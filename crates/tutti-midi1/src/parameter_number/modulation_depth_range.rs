@@ -1,18 +1,34 @@
-//! The data of Modulation Depth Range, RPN 5 (CA-026; General MIDI 2 section 3.4.4).
+//! The data of Modulation Depth Range, RPN 0/5 (CA-026; General MIDI 2 section 3.4.4).
 
 use tutti_units::Cents;
 
 use super::DataEntry;
 use crate::U7;
 
-/// The range the data carries: the MSB in semitones and the LSB in steps of 100/128 cent.
+/// Returns the range the data carries: semitones in the high byte, 100/128 cent steps in the low.
+///
+/// # Examples
+///
+/// The General MIDI 2 default is 50 cents:
+///
+/// ```
+/// use tutti_midi1::{U7, parameter_number::{DataEntry, modulation_depth_range}};
+/// use tutti_units::Cents;
+///
+/// let [high, low] = U7::array([0, 0x40]).unwrap();
+/// let range = modulation_depth_range::from_data_entry(DataEntry::new(high, low));
+/// assert_eq!(range, Cents::new(50.0));
+/// assert_eq!(modulation_depth_range::to_data_entry(range), DataEntry::new(high, low));
+/// ```
 #[must_use]
 pub fn from_data_entry(data: DataEntry) -> Cents {
     let (semitones, steps) = (f64::from(data.msb().get()), f64::from(data.lsb().get()));
     Cents::new(semitones * 100.0 + steps * 100.0 / 128.0)
 }
 
-/// The data nearest `range`, clamped to what the data carries.
+/// Returns the data nearest `range`, clamped to what the data can carry.
+///
+/// See [`from_data_entry`] for an example.
 #[must_use]
 pub fn to_data_entry(range: Cents) -> DataEntry {
     let cents = range.get().clamp(0.0, 12_700.0);

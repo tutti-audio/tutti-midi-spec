@@ -1,50 +1,56 @@
-//! Device Inquiry (MIDI 1.0 Detailed Specification, Device Inquiry: Identity Request and Identity
-//! Reply, Universal System Exclusive, General Information), whose reply a UMP Endpoint, MIDI-CI
-//! Discovery and the Universal Identity Reply each carry.
+//! Asking a device who it is: the Identity Reply of MIDI's Device Inquiry.
+//!
+//! The host sends an Identity Request and the device answers with its maker and model (MIDI 1.0
+//! Device Inquiry, Universal System Exclusive, General Information). A UMP Endpoint, MIDI-CI
+//! Discovery and the Universal Identity Reply each carry the answer.
 
 use crate::sysex::ManufacturerId;
 use crate::{U7, U14};
 
-/// The Identity Reply (sub-ID#2 `02`) of a Device Inquiry: a device's manufacturer, family,
-/// family member and software revision, as it reports them (MIDI 1.0 Detailed Specification,
-/// Device Inquiry; M2-104 section 7.1.3). Every wire byte is 7 bits.
+/// What a device reports about itself: its manufacturer, family, model and software revision.
 ///
-/// # Features
+/// It is the Identity Reply (sub-ID#2 `02`) of a Device Inquiry (MIDI 1.0 Device Inquiry; M2-104
+/// section 7.1.3). Every byte is 7 bits. With `serde` the fields are checked when read back.
 ///
-/// With the `serde` feature the fields serialize as they are, and each is checked when read back.
+/// # Examples
+///
+/// ```
+/// use tutti_midi1::device_inquiry::IdentityReply;
+///
+/// let bytes = [0x00, 0x21, 0x09, 0x34, 0x12, 0x01, 0x00, 1, 2, 3, 4];
+/// let reply = IdentityReply::from_bytes(bytes).unwrap();
+/// assert_eq!(reply.family_code.get(), 0x12 << 7 | 0x34);
+/// assert_eq!(reply.to_bytes(), bytes);
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct IdentityReply {
-    /// The manufacturer's System Exclusive id code (on the wire, three bytes: `xx 00 00` or
-    /// `00 xx yy`).
+    /// The manufacturer's System Exclusive id (on the wire `xx 00 00` or `00 xx yy`).
     pub manufacturer: ManufacturerId,
-    /// The device family code: 14 bits, sent as two data bytes, least significant first.
+    /// The device family code: 14 bits, sent least significant byte first.
     pub family_code: U14,
-    /// The device family member code: 14 bits, sent as two data bytes, least significant first.
+    /// The model within the family: 14 bits, sent least significant byte first.
     pub family_member_code: U14,
     /// The software revision level.
     pub software_revision_level: SoftwareRevisionLevel,
 }
 
 impl IdentityReply {
-    /// How many bytes the reply takes with its manufacturer id padded to three.
+    /// How many bytes [`to_bytes`](Self::to_bytes) writes, with the manufacturer id padded to three.
     pub const BYTES: usize = 11;
 
     /// The bytes after the manufacturer id.
     const TAIL: usize = 8;
 
-    /// The reply with its manufacturer id padded to three bytes, as MIDI-CI Discovery (M2-101) and
-    /// a UMP Device Identity Notification (M2-104 section 7.1.3) carry it: the id, the family and
-    /// the member least significant byte first, then the revision.
+    /// Returns the reply with its manufacturer id padded to three bytes.
     ///
-    /// ```
-    /// use tutti_midi1::device_inquiry::IdentityReply;
+    /// This is how MIDI-CI Discovery (M2-101) and a UMP Device Identity Notification (M2-104 section
+    /// 7.1.3) carry it: the id, the family and the model least significant byte first, then the
+    /// revision.
     ///
-    /// let bytes = [0x00, 0x21, 0x09, 0x34, 0x12, 0x01, 0x00, 1, 2, 3, 4];
-    /// let reply = IdentityReply::from_bytes(bytes).unwrap();
-    /// assert_eq!(reply.family_code.get(), 0x12 << 7 | 0x34);
-    /// assert_eq!(reply.to_bytes(), bytes);
-    /// ```
+    /// # Examples
+    ///
+    /// See [`IdentityReply`].
     #[must_use]
     pub const fn to_bytes(&self) -> [u8; Self::BYTES] {
         let [a, b, c] = self.manufacturer.to_bytes();
@@ -52,8 +58,13 @@ impl IdentityReply {
         [a.get(), b.get(), c.get(), f, g, m, n, r, s, t, u]
     }
 
-    /// Reads what [`to_bytes`](Self::to_bytes) writes. `None` when a byte is 128 or more or the
-    /// first three are no manufacturer id.
+    /// Reads what [`to_bytes`](Self::to_bytes) writes.
+    ///
+    /// Returns `None` if a byte is 128 or more, or the first three are no manufacturer id.
+    ///
+    /// # Examples
+    ///
+    /// See [`IdentityReply`].
     #[must_use]
     pub const fn from_bytes(bytes: [u8; Self::BYTES]) -> Option<Self> {
         let [a, b, c, f, g, m, n, r, s, t, u] = bytes;
@@ -63,8 +74,22 @@ impl IdentityReply {
         }
     }
 
-    /// The bytes of the reply in a Universal System Exclusive message, whose manufacturer id is one
-    /// byte or three ([`ManufacturerId::wire_bytes`]).
+    /// Returns the bytes of the reply as a Universal System Exclusive message carries them.
+    ///
+    /// The manufacturer id is one byte or three ([`ManufacturerId::wire_bytes`]).
+    ///
+    /// # Examples
+    ///
+    /// A one-byte id gives a nine-byte reply:
+    ///
+    /// ```
+    /// use tutti_midi1::device_inquiry::IdentityReply;
+    ///
+    /// let wire = [0x41, 0x34, 0x12, 0x01, 0x00, 1, 2, 3, 4, 0xF7];
+    /// let (reply, rest) = IdentityReply::split_first(&wire).unwrap();
+    /// assert_eq!(rest, [0xF7]);
+    /// assert!(reply.wire_bytes().eq(wire[..9].iter().copied()));
+    /// ```
     pub fn wire_bytes(&self) -> impl Iterator<Item = u8> {
         let id = self.manufacturer;
         let len = id.wire_bytes().len();
@@ -72,9 +97,9 @@ impl IdentityReply {
         id.chain(self.tail())
     }
 
-    /// How many bytes the reply takes in a Universal System Exclusive message whose manufacturer id
-    /// begins with `first`: what [`split_first`](Self::split_first) needs, and
-    /// [`wire_bytes`](Self::wire_bytes) writes.
+    /// Returns how many bytes the reply takes when its manufacturer id starts with `first`.
+    ///
+    /// # Examples
     ///
     /// ```
     /// use tutti_midi1::device_inquiry::IdentityReply;
@@ -87,8 +112,10 @@ impl IdentityReply {
         ManufacturerId::wire_len(first) + Self::TAIL
     }
 
-    /// Reads the reply that opens `bytes`, as a Universal System Exclusive message carries it, and
-    /// returns it with the bytes after it: the inverse of [`wire_bytes`](Self::wire_bytes).
+    /// Reads the reply at the start of `bytes`, and returns it with the bytes after it.
+    ///
+    /// It reads what [`wire_bytes`](Self::wire_bytes) writes. Returns `None` if the bytes are cut short
+    /// or a byte is not allowed. See [`wire_bytes`](Self::wire_bytes) for an example.
     #[must_use]
     pub fn split_first(bytes: &[u8]) -> Option<(Self, &[u8])> {
         let (manufacturer, rest) = ManufacturerId::split_first(bytes)?;
@@ -124,10 +151,12 @@ impl IdentityReply {
     }
 }
 
-/// The software revision level a device reports: four 7-bit bytes, "Format device specific", whose
-/// meaning the manufacturer chooses, "typically the version of software or firmware but may also be
-/// the version of hardware" (MIDI 1.0 Detailed Specification, Device Inquiry; M2-104 section
-/// 7.1.3).
+/// A device's software revision: four 7-bit bytes whose meaning its maker chooses.
+///
+/// The specification says "Format device specific", "typically the version of software or firmware
+/// but may also be the version of hardware" (Device Inquiry; M2-104 section 7.1.3).
+///
+/// # Examples
 ///
 /// ```
 /// use tutti_midi1::U7;
@@ -142,8 +171,7 @@ impl IdentityReply {
 pub struct SoftwareRevisionLevel([U7; 4]);
 
 impl From<[U7; 4]> for SoftwareRevisionLevel {
-    /// The four bytes as the wire carries them: a revision a peer declares in
-    /// its own format.
+    /// Takes the four bytes as the device sent them.
     fn from(bytes: [U7; 4]) -> Self {
         Self(bytes)
     }
@@ -156,13 +184,23 @@ impl From<SoftwareRevisionLevel> for [U7; 4] {
 }
 
 impl SoftwareRevisionLevel {
-    /// The four bytes.
+    /// Returns the four bytes.
     #[must_use]
     pub const fn get(self) -> [U7; 4] {
         self.0
     }
 
-    /// The level of four bytes, or `None` when one is 128 or more.
+    /// Returns the level in these four bytes, or `None` if one is 128 or more.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi1::device_inquiry::SoftwareRevisionLevel;
+    ///
+    /// let level = SoftwareRevisionLevel::from_bytes([1, 2, 3, 4]).unwrap();
+    /// assert_eq!(level.to_bytes(), [1, 2, 3, 4]);
+    /// assert_eq!(SoftwareRevisionLevel::from_bytes([1, 2, 3, 0x80]), None);
+    /// ```
     #[must_use]
     pub const fn from_bytes(bytes: [u8; 4]) -> Option<Self> {
         match U7::array(bytes) {
@@ -171,8 +209,9 @@ impl SoftwareRevisionLevel {
         }
     }
 
-    /// The four bytes as plain bytes, each below 128: the inverse of
-    /// [`from_bytes`](Self::from_bytes).
+    /// Returns the four bytes as plain bytes, each below 128.
+    ///
+    /// See [`from_bytes`](Self::from_bytes) for an example.
     #[must_use]
     pub const fn to_bytes(self) -> [u8; 4] {
         let [a, b, c, d] = self.0;

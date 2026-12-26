@@ -1,7 +1,6 @@
-//! What a Channel Voice message does to the state of its channel: the states a channel holds
-//! (the program, the parameters, the controllers, the pressure and the bend), the effect a
-//! message has on them, and the states Reset All Controllers returns to a normal position
-//! (RP-015).
+//! What a message changes on its channel: the program, parameters, controllers, pressure and pitch bend.
+//!
+//! Reset All Controllers returns some of them to a normal position (RP-015).
 
 use crate::channel_voice;
 use crate::control_change::{ControllerNumber, Stop};
@@ -9,22 +8,20 @@ use crate::parameter_number::{Nrpn, Rpn};
 use crate::reset_all_controllers;
 use crate::{U7, U14};
 
-/// The setting a Channel Mode message sets (MIDI 1.0 Detailed Specification, Channel Mode
-/// Messages): a command whose setting a receiver keeps, not a value a chase restores. Each is
-/// one setting, the last message of its pair being the one in force.
+/// Which channel-wide setting a Channel Mode message changes (MIDI 1.0 Detailed Specification, Channel Mode Messages).
+///
+/// It is a command a receiver keeps, not a value to restore later. In each pair, the last message wins.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum ChannelModeSetting {
-    /// Local Control (CC 122).
+    /// Local Control (controller 122).
     LocalControl,
-    /// Omni Mode Off or On (CC 124, 125).
+    /// Omni Mode Off or On (controllers 124, 125).
     Omni,
-    /// Mono Mode On or Poly Mode On (CC 126, 127).
+    /// Mono Mode On or Poly Mode On (controllers 126, 127).
     MonoPoly,
 }
 
-/// The value of a controller, the channel pressure or the pitch bend, as a Control Change, a
-/// Channel Pressure or a Pitch Bend Change sets it, at MIDI 1.0 resolution (MIDI 1.0 Detailed
-/// Specification, Table II).
+/// A value set by a controller, Channel Pressure or Pitch Bend message (MIDI 1.0 Table II).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum StateValue {
     /// A controller's value.
@@ -40,20 +37,29 @@ pub enum StateValue {
     PitchBend(U14),
 }
 
-/// One piece of the settings a MIDI channel holds (MIDI 1.0 Detailed Specification, Table II, Table III): its program, a parameter, a controller, the
-/// pressure or the pitch bend. A device that starts listening mid-stream needs each of them to
-/// sound like the others on the channel.
+/// One setting a MIDI channel keeps.
 ///
-/// The order is the order to tell them in: the program first (a controller's meaning can
-/// depend on the patch), the parameters (a bend range among them) before the bend they scale,
-/// then the controllers, the pressure and the bend. The parameters go by their 14-bit number.
+/// These are its program, a parameter, a controller, the pressure and the pitch bend (MIDI 1.0
+/// Tables II and III). A device that joins mid-song needs each of them to sound like the rest.
+///
+/// The order of the variants is the order to send them in: the program first, since a controller's
+/// meaning can depend on it. Then the parameters, such as the bend range, before the bend they
+/// scale. Then the controllers, the pressure and the bend. Parameters sort by their 14-bit number.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi1::control_change::ChannelState;
+///
+/// assert!(ChannelState::Program < ChannelState::PitchBend);
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum ChannelState {
-    /// The program, set by Program Change (MIDI 2.0: with its bank).
+    /// The program, set by Program Change (in MIDI 2.0, with its bank).
     Program,
-    /// A Registered Parameter Number (CC 101/100).
+    /// A Registered Parameter Number (controllers 101 and 100).
     Registered(Rpn),
-    /// A Non-Registered Parameter Number (CC 99/98).
+    /// A Non-Registered Parameter Number (controllers 99 and 98).
     NonRegistered(Nrpn),
     /// A controller's value.
     Controller(ControllerNumber),
@@ -64,10 +70,10 @@ pub enum ChannelState {
 }
 
 impl ChannelState {
-    /// The states Reset All Controllers (CC 121) returns to a normal position (RP-015,
-    /// Response to Reset All Controllers; M2-104 Appendix B.2 alike): the controllers of
-    /// [`reset_all_controllers::SET`], the channel pressure and the pitch bend. Not the
-    /// program, the bank, Volume, Pan, the effects and sound controllers, nor the parameters.
+    /// The settings Reset All Controllers returns to a normal position (RP-015; M2-104 Appendix B.2).
+    ///
+    /// They are the controllers of [`reset_all_controllers::SET`], the channel pressure and the pitch
+    /// bend. The program, bank, Volume, Pan, effects, sound controllers and parameters are left alone.
     pub const RESET_ALL_CONTROLLERS: [Self; reset_all_controllers::SET.len() + 2] = {
         const CONTROLLERS: [ControllerNumber; reset_all_controllers::SET.len()] =
             reset_all_controllers::SET;
@@ -81,10 +87,25 @@ impl ChannelState {
         all
     };
 
-    /// The value that sets this state as Reset All Controllers does, or `None` for a state it
-    /// keeps (exactly those not in [`RESET_ALL_CONTROLLERS`](Self::RESET_ALL_CONTROLLERS)): the
-    /// controllers by [`reset_all_controllers::controller_value`], the pressure and the bend by
-    /// [`reset_all_controllers::CHANNEL_PRESSURE`] and [`reset_all_controllers::PITCH_BEND`].
+    /// Returns the value Reset All Controllers gives this setting, or `None` if it leaves it alone.
+    ///
+    /// It is `None` exactly for the settings not in [`RESET_ALL_CONTROLLERS`](Self::RESET_ALL_CONTROLLERS).
+    ///
+    /// # Examples
+    ///
+    /// Expression goes to the top, the program stays:
+    ///
+    /// ```
+    /// use tutti_midi1::U7;
+    /// use tutti_midi1::control_change::{ChannelState, ControllerNumber, StateValue};
+    ///
+    /// let expression = ChannelState::Controller(ControllerNumber::EXPRESSION);
+    /// assert_eq!(
+    ///     expression.reset_value(),
+    ///     Some(StateValue::Controller { controller: ControllerNumber::EXPRESSION, value: U7::MAX }),
+    /// );
+    /// assert_eq!(ChannelState::Program.reset_value(), None);
+    /// ```
     #[must_use]
     pub fn reset_value(self) -> Option<StateValue> {
         match self {
@@ -99,32 +120,43 @@ impl ChannelState {
     }
 }
 
-/// What a Channel Voice message does to the settings of its channel (MIDI 1.0 Detailed
-/// Specification, Table II, Table IV): changes one of them,
-/// changes the mode, ends the notes, or resets the controllers.
+/// What a Channel Voice message does to its channel: sets a value, changes the mode, ends notes or resets controllers.
 ///
-/// Notes, Polyphonic Pressure and the per-note and relative controllers are not channel state
-/// ([`channel_voice::Message::effect`] answers `None`): a per-note controller ends with its note (M2-104
-/// section 7.4) and a relative one adds to what is there.
+/// Notes, polyphonic pressure and the per-note and relative controllers are not settings of a
+/// channel, so [`effect`](channel_voice::Message::effect) returns `None` for them. A per-note
+/// controller ends with its note (M2-104 section 7.4), and a relative one adds to what is there.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum ChannelEffect {
-    /// Sets an absolute value of the channel's state.
+    /// Sets a value of the channel.
     Sets(ChannelState),
-    /// A Channel Mode message (Local Control, Omni Mode Off, Omni Mode On, Mono Mode On, Poly
-    /// Mode On): a command, not a value to restore, whose setting a receiver still keeps. Omni,
-    /// Mono and Poly also end the channel's notes ([`ControllerNumber::ends_notes`]).
+    /// A Channel Mode message: Local Control, Omni Off or On, Mono or Poly.
+    ///
+    /// It is a command whose setting a receiver keeps, not a value to restore. Omni, Mono and Poly also end the notes ([`ControllerNumber::ends_notes`]).
     Mode(ChannelModeSetting),
-    /// All Sound Off (CC 120, [`Stop::Cut`]) or All Notes Off (CC 123, [`Stop::Release`]):
-    /// ends the channel's notes and sets nothing.
+    /// All Sound Off ([`Stop::Cut`]) or All Notes Off ([`Stop::Release`]): ends the notes and sets nothing.
     EndsNotes(Stop),
-    /// Reset All Controllers (CC 121): returns what RP-015 lists to its normal position.
+    /// Reset All Controllers: returns what RP-015 lists to its normal position.
     ResetsControllers,
 }
 
 impl channel_voice::Message {
-    /// Returns what this message does to its channel's settings, or `None` if it changes none (a
-    /// note, polyphonic pressure). Bank Select, parameter selection and Data Entry are returned
-    /// as controllers: combining them into a bank or parameter is up to the caller.
+    /// Returns what this message does to its channel, or `None` if it changes nothing.
+    ///
+    /// Notes and polyphonic pressure change nothing. Bank Select, parameter selection and Data Entry
+    /// come back as controllers: combining them is up to you.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi1::{U7, channel_voice::Message};
+    /// use tutti_midi1::control_change::{ChannelEffect, ChannelState};
+    ///
+    /// let program = Message::ProgramChange(U7::new(5).unwrap());
+    /// assert_eq!(program.effect(), Some(ChannelEffect::Sets(ChannelState::Program)));
+    ///
+    /// let c4 = tutti_midi1::channel_voice::NoteNumber::new(60).unwrap();
+    /// assert_eq!(Message::note_on(c4, U7::MAX).effect(), None);
+    /// ```
     #[must_use]
     pub fn effect(&self) -> Option<ChannelEffect> {
         match *self {
@@ -138,9 +170,19 @@ impl channel_voice::Message {
 }
 
 impl ControllerNumber {
-    /// What a Control Change of this controller does, in either protocol, or `None` for the
-    /// controllers that are events and not values: Portamento Control (CC 84), the Velocity
-    /// Prefix (CC 88), Data Increment and Data Decrement (CC 96, 97).
+    /// Returns what a Control Change of this controller does, in MIDI 1.0 or 2.0.
+    ///
+    /// It is `None` for the controllers that are events, not values: Portamento Control (84), the
+    /// Velocity Prefix (88), Data Increment and Decrement (96, 97).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi1::control_change::{ChannelEffect, ControllerNumber, Stop};
+    ///
+    /// assert_eq!(ControllerNumber::ALL_SOUND_OFF.effect(), Some(ChannelEffect::EndsNotes(Stop::Cut)));
+    /// assert_eq!(ControllerNumber::DATA_INCREMENT.effect(), None);
+    /// ```
     #[must_use]
     pub fn effect(self) -> Option<ChannelEffect> {
         Some(match self {

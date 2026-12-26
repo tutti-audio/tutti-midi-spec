@@ -1,7 +1,12 @@
-//! Registered and Non-Registered Parameter Numbers (MIDI 1.0 Detailed Specification, Registered
-//! and Non-Registered Parameter Numbers, Table IIIa): the [`Rpn`] and [`Nrpn`] a Data Entry
-//! follows, the [`DataEntry`] it carries, and the data of Pitch Bend Sensitivity, Channel
-//! Tuning ([`channel_tuning`]) and the Modulation Depth Range ([`modulation_depth_range`]).
+//! Parameters addressed by number, such as how far the pitch wheel bends.
+//!
+//! A device is told which parameter comes next, then sends its value with *Data Entry*. MIDI calls
+//! these Registered Parameter Numbers ([`Rpn`], with meanings fixed by the specification) and
+//! Non-Registered ones ([`Nrpn`], with meanings each maker picks). (MIDI 1.0 Detailed
+//! Specification, Table IIIa.)
+//!
+//! This module also reads the data of Pitch Bend Sensitivity, [`channel_tuning`] and
+//! [`modulation_depth_range`].
 
 pub mod channel_tuning;
 mod data_step;
@@ -13,14 +18,14 @@ pub use pitch_bend_sensitivity::{Cents, PitchBendSensitivity};
 
 use crate::{U7, U14};
 
-/// The address of a Registered Parameter Number (RPN): a 7-bit bank (the Parameter Number MSB)
-/// and a 7-bit index (the Parameter Number LSB). A device is told which parameter a following
-/// Data Entry sets by sending the address in controllers 101 and 100 (MIDI 1.0 Detailed
-/// Specification, Registered and Non-Registered Parameter Numbers, Table IIIa; UMP specification
-/// M2-104, section 7.4.7, calls it a Registered Controller).
+/// The address of a Registered Parameter Number: a 7-bit bank and a 7-bit index.
 ///
-/// The addresses of the controllers this crate types are named constants; any other address is
-/// [`new`](Self::new).
+/// The device picks the parameter from controllers 101 (bank) and 100 (index), then takes a Data
+/// Entry value (MIDI 1.0 Table IIIa). M2-104 section 7.4.7 calls it a Registered Controller.
+///
+/// The parameters this crate knows have named constants. Any other is made with [`new`](Self::new).
+///
+/// # Examples
 ///
 /// ```
 /// use tutti_midi1::parameter_number::Rpn;
@@ -42,83 +47,99 @@ const fn registered(bank: u8, index: u8) -> Rpn {
 }
 
 impl Rpn {
-    /// RPN #00/00, **Channel Pitch Bend Sensitivity**. Its data is the classic
-    /// MSB semitones, LSB cents form, not the per-note 7.25 fixed point.
+    /// RPN 0/0, how far the pitch wheel bends.
+    ///
+    /// Its data is semitones in the high byte and cents in the low byte, not the per-note 7.25 fixed
+    /// point.
     pub const PITCH_BEND_SENSITIVITY: Self = registered(0, 0);
 
-    /// Registered parameter 0/1, Channel Fine Tuning: 14 bits centred at `0x2000`, 100 cents over
-    /// the half range.
+    /// RPN 0/1, fine tuning: 14 bits centred at `0x2000`, 100 cents either way.
     pub const CHANNEL_FINE_TUNING: Self = registered(0, 1);
 
-    /// RPN #00/02, **Channel Coarse Tuning** (RP-022): the data MSB is semitones
-    /// centred at 64; the LSB is not used.
+    /// RPN 0/2, tuning in whole semitones (RP-022): the high byte, centred at 64. The low byte is unused.
     pub const CHANNEL_COARSE_TUNING: Self = registered(0, 2);
 
-    /// RPN #00/03, **Tuning Program Select** (MIDI Tuning Standard): the data
-    /// MSB is the tuning program, 0 to 127 (the tuning spec numbers them 1 to
-    /// 128).
+    /// RPN 0/3, which tuning program to use (MIDI Tuning Standard): the high byte, 0 to 127 (numbered 1 to 128 there).
     pub const TUNING_PROGRAM_SELECT: Self = registered(0, 3);
 
-    /// RPN #00/04, **Tuning Bank Select** (MIDI Tuning Standard): the data MSB
-    /// is the tuning bank, 0 to 127.
+    /// RPN 0/4, which tuning bank to use (MIDI Tuning Standard): the high byte, 0 to 127.
     pub const TUNING_BANK_SELECT: Self = registered(0, 4);
 
-    /// RPN #00/05, **Modulation Depth Range** (CA-026): scales the effective
-    /// range of the Modulation Wheel (CC 1). The MSB is semitones and the LSB
-    /// 100/128 cent, as GM2 section 3.4.4 words it.
+    /// RPN 0/5, how far the modulation wheel (controller 1) reaches (CA-026).
+    ///
+    /// The high byte is semitones and the low byte 100/128 cent steps (GM2 section 3.4.4).
     pub const MODULATION_DEPTH_RANGE: Self = registered(0, 5);
 
-    /// RPN #00/06, the **MPE Configuration Message** (RP-053; M2-104 lists it as
-    /// RPN 0x0006, "MPE MCM"). Its data is the member-channel count of the zone
-    /// the message's channel names; `0` disables the zone.
+    /// RPN 0/6, the MPE Configuration Message (RP-053; M2-104 lists it as RPN 0x0006, "MPE MCM").
+    ///
+    /// Its data is the number of member channels of the zone the message's channel names; 0 turns the
+    /// zone off.
     pub const MPE_CONFIGURATION_MESSAGE: Self = registered(0, 6);
 
-    /// RPN #00/07, **Sensitivity of Per-Note Pitch Bend** (M2-104 section
-    /// 7.4.13.1). Its data is a 7.25 fixed-point semitone range, shared by every
-    /// note number on the channel.
+    /// RPN 0/7, how far Per-Note Pitch Bend reaches (M2-104 section 7.4.13.1).
+    ///
+    /// Its data is a 7.25 fixed-point semitone range, shared by every note on the channel.
     pub const SENSITIVITY_OF_PER_NOTE_PITCH_BEND: Self = registered(0, 7);
 
-    /// The RPN Null Function, bank and index both `0x7F`: the number that selects no
-    /// parameter, which a MIDI 2.0 Protocol translation does not carry (M2-104 Appendix
-    /// D.3.3).
+    /// The RPN Null Function, 127/127: it selects no parameter.
+    ///
+    /// A MIDI 2.0 Protocol translation does not carry it (M2-104 Appendix D.3.3).
     pub const NULL: Self = Self::new(U7::new(0x7F).unwrap(), U7::new(0x7F).unwrap());
 
-    /// The address of `bank` and `index`.
+    /// Creates the address of `bank` and `index`.
+    ///
+    /// See [`Rpn`] for an example.
     #[inline]
     #[must_use]
     pub const fn new(bank: U7, index: U7) -> Self {
         Self { bank, index }
     }
 
-    /// Whether this is the Null Function, [`NULL`](Self::NULL).
+    /// Returns `true` for the Null Function, [`NULL`](Self::NULL).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi1::{U7, parameter_number::Rpn};
+    ///
+    /// assert!(Rpn::NULL.is_null());
+    /// assert!(!Rpn::PITCH_BEND_SENSITIVITY.is_null());
+    /// let tuned = Rpn::PITCH_BEND_SENSITIVITY.with_index(U7::new(1).unwrap());
+    /// assert_eq!(tuned, Rpn::CHANNEL_FINE_TUNING);
+    /// assert_eq!(tuned.with_bank(U7::new(3).unwrap()).bank().get(), 3);
+    /// ```
     #[inline]
     #[must_use]
     pub const fn is_null(self) -> bool {
         self.bank.get() == 0x7F && self.index.get() == 0x7F
     }
 
-    /// The bank (the RPN MSB).
+    /// Returns the bank (the RPN high byte).
     #[inline]
     #[must_use]
     pub const fn bank(self) -> U7 {
         self.bank
     }
 
-    /// The index (the RPN LSB).
+    /// Returns the index (the RPN low byte).
     #[inline]
     #[must_use]
     pub const fn index(self) -> U7 {
         self.index
     }
 
-    /// This address with `bank` as its bank (the RPN MSB) and the index kept.
+    /// Returns this address with a different bank.
+    ///
+    /// See [`is_null`](Self::is_null) for an example.
     #[inline]
     #[must_use]
     pub const fn with_bank(self, bank: U7) -> Self {
         Self::new(bank, self.index)
     }
 
-    /// This address with `index` as its index (the RPN LSB) and the bank kept.
+    /// Returns this address with a different index.
+    ///
+    /// See [`is_null`](Self::is_null) for an example.
     #[inline]
     #[must_use]
     pub const fn with_index(self, index: U7) -> Self {
@@ -126,11 +147,20 @@ impl Rpn {
     }
 }
 
-/// The address of a Non-Registered Parameter Number (NRPN): a 7-bit bank (the Parameter Number
-/// MSB) and a 7-bit index (the Parameter Number LSB), sent in controllers 99 and 98. The
-/// specification gives the addresses no meaning: each device assigns them (MIDI 1.0 Detailed
-/// Specification, Registered and Non-Registered Parameter Numbers; M2-104, section 7.4.7, calls it an Assignable
-/// Controller).
+/// The address of a Non-Registered Parameter Number: a 7-bit bank and a 7-bit index.
+///
+/// It is sent in controllers 99 (bank) and 98 (index), and each device decides what it means (MIDI
+/// 1.0 Table IIIa; M2-104 section 7.4.7 calls it an Assignable Controller).
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi1::{U7, parameter_number::Nrpn};
+///
+/// let [bank, index] = U7::array([1, 8]).unwrap();
+/// let nrpn = Nrpn::new(bank, index);
+/// assert_eq!((nrpn.bank(), nrpn.index()), (bank, index));
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Nrpn {
@@ -139,47 +169,64 @@ pub struct Nrpn {
 }
 
 impl Nrpn {
-    /// The NRPN Null Function, bank and index both `0x7F`: the number that selects no
-    /// parameter, which a MIDI 2.0 Protocol translation does not carry (M2-104 Appendix
-    /// D.3.3).
+    /// The NRPN Null Function, 127/127: it selects no parameter.
+    ///
+    /// A MIDI 2.0 Protocol translation does not carry it (M2-104 Appendix D.3.3).
     pub const NULL: Self = Self::new(U7::new(0x7F).unwrap(), U7::new(0x7F).unwrap());
 
-    /// The address of `bank` and `index`.
+    /// Creates the address of `bank` and `index`.
+    ///
+    /// See [`Nrpn`] for an example.
     #[inline]
     #[must_use]
     pub const fn new(bank: U7, index: U7) -> Self {
         Self { bank, index }
     }
 
-    /// Whether this is the Null Function, [`NULL`](Self::NULL).
+    /// Returns `true` for the Null Function, [`NULL`](Self::NULL).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi1::{U7, parameter_number::Nrpn};
+    ///
+    /// assert!(Nrpn::NULL.is_null());
+    /// let other = Nrpn::NULL.with_index(U7::MIN);
+    /// assert!(!other.is_null());
+    /// assert_eq!(other.with_bank(U7::MIN), Nrpn::new(U7::MIN, U7::MIN));
+    /// ```
     #[inline]
     #[must_use]
     pub const fn is_null(self) -> bool {
         self.bank.get() == 0x7F && self.index.get() == 0x7F
     }
 
-    /// The bank (the NRPN MSB).
+    /// Returns the bank (the NRPN high byte).
     #[inline]
     #[must_use]
     pub const fn bank(self) -> U7 {
         self.bank
     }
 
-    /// The index (the NRPN LSB).
+    /// Returns the index (the NRPN low byte).
     #[inline]
     #[must_use]
     pub const fn index(self) -> U7 {
         self.index
     }
 
-    /// This address with `bank` as its bank (the NRPN MSB) and the index kept.
+    /// Returns this address with a different bank.
+    ///
+    /// See [`is_null`](Self::is_null) for an example.
     #[inline]
     #[must_use]
     pub const fn with_bank(self, bank: U7) -> Self {
         Self::new(bank, self.index)
     }
 
-    /// This address with `index` as its index (the NRPN LSB) and the bank kept.
+    /// Returns this address with a different index.
+    ///
+    /// See [`is_null`](Self::is_null) for an example.
     #[inline]
     #[must_use]
     pub const fn with_index(self, index: U7) -> Self {
@@ -187,11 +234,13 @@ impl Nrpn {
     }
 }
 
-/// The Data Entry value of a parameter number: two 7-bit fields, Data Entry's MSB and LSB
-/// (MIDI 1.0 Detailed Specification, Registered and Non-Registered Parameter Numbers, Table III
-/// "Data entry MSB"; M2-104 section 7.4.7.1, M2-115 section 4.1).
-/// The pitch bend range is whole semitones and cents, the modulation depth range
-/// semitones and 100/128 cents, the channel tuning a 14-bit value or its MSB.
+/// The value of a parameter: the two Data Entry bytes, high and low.
+///
+/// What the two bytes mean depends on the parameter. The pitch bend range is semitones and cents;
+/// the modulation depth range is semitones and 100/128 cent steps; channel tuning is one 14-bit
+/// value or its high byte (MIDI 1.0 Table III; M2-104 section 7.4.7.1; M2-115 section 4.1).
+///
+/// # Examples
 ///
 /// ```
 /// use tutti_midi1::parameter_number::DataEntry;
@@ -207,13 +256,27 @@ pub struct DataEntry {
 }
 
 impl DataEntry {
-    /// The data of `msb` and `lsb`.
+    /// Creates the value from its high byte `msb` and low byte `lsb`.
+    ///
+    /// # Examples
+    ///
+    /// See [`DataEntry`].
     #[must_use]
     pub const fn new(msb: U7, lsb: U7) -> Self {
         Self { msb, lsb }
     }
 
-    /// The data of a 14-bit value `MSB << 7 | LSB`.
+    /// Creates the value from one 14-bit number, `high << 7 | low`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi1::{U14, parameter_number::DataEntry};
+    ///
+    /// let data = DataEntry::from_u14(U14::new(0x2001).unwrap());
+    /// assert_eq!((data.msb().get(), data.lsb().get()), (0x40, 1));
+    /// assert_eq!(data.to_u14(), U14::new(0x2001).unwrap());
+    /// ```
     #[must_use]
     pub const fn from_u14(value: U14) -> Self {
         Self {
@@ -222,19 +285,21 @@ impl DataEntry {
         }
     }
 
-    /// The fields as the 14-bit value `MSB << 7 | LSB`.
+    /// Returns the two bytes as one 14-bit number, `high << 7 | low`.
+    ///
+    /// See [`from_u14`](Self::from_u14) for an example.
     #[must_use]
     pub const fn to_u14(self) -> U14 {
         U14::from_msb_lsb(self.msb, self.lsb)
     }
 
-    /// The most significant field.
+    /// Returns the high byte.
     #[must_use]
     pub const fn msb(self) -> U7 {
         self.msb
     }
 
-    /// The least significant field.
+    /// Returns the low byte.
     #[must_use]
     pub const fn lsb(self) -> U7 {
         self.lsb
@@ -242,14 +307,14 @@ impl DataEntry {
 }
 
 impl From<U14> for DataEntry {
-    /// The entry of a 14-bit value, as [`from_u14`](DataEntry::from_u14).
+    /// The same as [`from_u14`](DataEntry::from_u14).
     fn from(value: U14) -> Self {
         Self::from_u14(value)
     }
 }
 
 impl From<DataEntry> for U14 {
-    /// The entry as one 14-bit value, as [`to_u14`](DataEntry::to_u14).
+    /// The same as [`to_u14`](DataEntry::to_u14).
     fn from(entry: DataEntry) -> Self {
         entry.to_u14()
     }

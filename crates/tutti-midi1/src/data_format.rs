@@ -1,10 +1,8 @@
-//! The MIDI 1.0 data format (MIDI 1.0 Detailed Specification, Data Format: Status Bytes, Running
-//! Status and Data Bytes): the bytes of one message, the System Exclusive message between SOX
-//! `0xF0` and EOX `0xF7`, and the reader of a byte stream.
+//! Turning messages into bytes, and bytes back into messages.
 //!
-//! [`channel_voice::Message::to_bytes`] and [`system::Message::to_bytes`] write a message;
-//! [`system_exclusive`] puts a System Exclusive payload between `0xF0` and `0xF7`. [`Parser`]
-//! reads the bytes back, one at a time, into [`Message`]s.
+//! This is the MIDI 1.0 data format (Data Format: Status Bytes, Running Status and Data Bytes). The first byte of a message is its *status* byte, with the top bit set, and *data* bytes follow with the top bit clear.
+//!
+//! To write, call `to_bytes` on a [`channel_voice::Message`] or a [`system::Message`], or wrap a System Exclusive payload with [`system_exclusive`]. To read, feed bytes to a [`Parser`].
 
 use core::iter::FusedIterator;
 use core::slice;
@@ -15,8 +13,17 @@ use crate::sysex::Byte;
 use crate::system::{self, Common, QuarterFrame, RealTime};
 use crate::{Message, MidiChannel, U7, U14};
 
-/// The bytes of one MIDI 1.0 message: a status byte and up to two data bytes (MIDI 1.0 Detailed
-/// Specification, Data Format, Table I).
+/// The bytes of one message: a status byte and up to two data bytes (Data Format, Table I).
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi1::system::{Message, RealTime};
+///
+/// let tick = Message::RealTime(RealTime::TimingClock).to_bytes();
+/// assert_eq!(tick.as_slice(), [0xF8]);
+/// assert_eq!(tick.padded(), [0xF8, 0, 0]);
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Bytes {
     bytes: [u8; 3],
@@ -45,14 +52,17 @@ impl Bytes {
         }
     }
 
-    /// The message's bytes, 1 to 3 of them.
+    /// Returns the message's bytes, 1 to 3 of them.
+    ///
+    /// See [`Bytes`] for an example.
     #[must_use]
     pub fn as_slice(&self) -> &[u8] {
         self.bytes.split_at(usize::from(self.len)).0
     }
 
-    /// The bytes with zeros after the last data byte: the form of a host event
-    /// with a fixed three-byte field.
+    /// Returns three bytes, with zeros after the last data byte.
+    ///
+    /// This is what a plug-in host's fixed three-byte event field takes. See [`Bytes`] for an example.
     #[must_use]
     pub const fn padded(self) -> [u8; 3] {
         self.bytes
@@ -60,10 +70,21 @@ impl Bytes {
 }
 
 impl channel_voice::Message {
-    /// How many data bytes follow a channel voice `status` byte: one for a
-    /// Program Change (`C0`..`CF`) or Channel Pressure (`D0`..`DF`), two for
-    /// the rest of `80`..`EF`. `None` for a data byte (top bit clear) and for
-    /// a system status (`F0`..`FF`), which is not a channel voice message.
+    /// Returns how many data bytes follow a Channel Voice status byte.
+    ///
+    /// It is one for Program Change (`C0` to `CF`) and Channel Pressure (`D0` to `DF`), and two for the
+    /// rest of `80` to `EF`. It is `None` for a data byte and for a system status (`F0` to `FF`).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi1::channel_voice::Message;
+    ///
+    /// assert_eq!(Message::data_len(0x90), Some(2));
+    /// assert_eq!(Message::data_len(0xC0), Some(1));
+    /// assert_eq!(Message::data_len(0xF8), None);
+    /// assert_eq!(Message::data_len(60), None);
+    /// ```
     #[must_use]
     pub const fn data_len(status: u8) -> Option<u8> {
         match status {
@@ -72,7 +93,18 @@ impl channel_voice::Message {
         }
     }
 
-    /// The message on `channel` as MIDI 1.0 bytes.
+    /// Returns the message on `channel` as MIDI 1.0 bytes.
+    ///
+    /// # Examples
+    ///
+    /// Pitch wheel at the centre, on the first channel:
+    ///
+    /// ```
+    /// use tutti_midi1::{MidiChannel, U14, channel_voice::Message};
+    ///
+    /// let bend = Message::PitchBend(U14::CENTER);
+    /// assert_eq!(bend.to_bytes(MidiChannel::MIN).as_slice(), [0xE0, 0x00, 0x40]);
+    /// ```
     #[must_use]
     pub fn to_bytes(self, channel: MidiChannel) -> Bytes {
         let c = channel.get();
@@ -99,7 +131,16 @@ impl channel_voice::Message {
 }
 
 impl system::Message {
-    /// The message as MIDI 1.0 bytes.
+    /// Returns the message as MIDI 1.0 bytes.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi1::{U7, system::{Common, Message}};
+    ///
+    /// let song = Message::Common(Common::SongSelect(U7::new(3).unwrap()));
+    /// assert_eq!(song.to_bytes().as_slice(), [0xF3, 3]);
+    /// ```
     #[must_use]
     pub fn to_bytes(self) -> Bytes {
         match self {
@@ -128,17 +169,21 @@ enum Frame {
     Done,
 }
 
-/// An iterator over the bytes of a System Exclusive message: SOX `0xF0`, the payload, then EOX
-/// `0xF7` (MIDI 1.0 Detailed Specification, Table VII). It is an `ExactSizeIterator`.
+/// An iterator over the bytes of a System Exclusive message.
+///
+/// It yields the start byte `0xF0` (SOX), the payload, then the end byte `0xF7` (EOX) (MIDI 1.0
+/// Detailed Specification, Table VII). Created by [`system_exclusive`].
 #[derive(Clone, Debug)]
 pub struct SystemExclusive<'a, B> {
     payload: slice::Iter<'a, B>,
     next: Frame,
 }
 
-/// Returns `payload` between SOX `0xF0` and EOX `0xF7`.
+/// Returns `payload` wrapped between the start byte `0xF0` and the end byte `0xF7`.
 ///
 /// # Examples
+///
+/// The bytes of "General MIDI System On", without its device id:
 ///
 /// ```
 /// use tutti_midi1::{U7, data_format::system_exclusive};
@@ -206,8 +251,16 @@ enum State {
     Sysex,
 }
 
-/// Returns the index of the first byte of `bytes` that is not a data byte (its top bit is set), or
-/// `None` if every byte is 7-bit.
+/// Returns the index of the first byte that is not a data byte, or `None` if all are 7-bit.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi1::data_format::first_non_seven_bit;
+///
+/// assert_eq!(first_non_seven_bit(&[1, 2, 0x80]), Some(2));
+/// assert_eq!(first_non_seven_bit(&[1, 2]), None);
+/// ```
 #[must_use]
 pub const fn first_non_seven_bit(bytes: &[u8]) -> Option<usize> {
     let mut at = 0;
@@ -220,10 +273,21 @@ pub const fn first_non_seven_bit(bytes: &[u8]) -> Option<usize> {
     None
 }
 
-/// Whether `byte` cuts short a System Exclusive message that is open: every status byte but a
-/// System Real Time one, which may sit inside the message, and `0xF7`, which is its proper end
-/// (MIDI 1.0 Detailed Specification, System Exclusive). [`Parser`] then drops the message without
-/// a [`Byte::End`].
+/// Returns `true` if `byte` cuts short an open System Exclusive message.
+///
+/// Every status byte does, except a System Real Time byte, which may sit inside the message, and
+/// `0xF7`, which ends it properly (MIDI 1.0 Detailed Specification, System Exclusive). A
+/// [`Parser`] then drops the message without a [`Byte::End`].
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi1::data_format::cuts_system_exclusive;
+///
+/// assert!(cuts_system_exclusive(0x90));
+/// assert!(!cuts_system_exclusive(0xF8));
+/// assert!(!cuts_system_exclusive(0xF7));
+/// ```
 #[must_use]
 pub const fn cuts_system_exclusive(byte: u8) -> bool {
     matches!(byte, 0x80..=0xF6)
@@ -231,46 +295,75 @@ pub const fn cuts_system_exclusive(byte: u8) -> bool {
 
 /// Reads MIDI 1.0 bytes, one at a time, into [`Message`]s.
 ///
-/// - **Running status** survives data and real-time bytes and ends at any other
-///   status byte, so a system common message, `0xF0` and `0xF7` cancel it
-///   (MIDI 1.0 Detailed Specification, Running Status).
-/// - **System Real Time bytes** (`0xF8..=0xFF`) can arrive in the middle of any other message;
-///   the parser returns them immediately and keeps reading the message they interrupted.
-/// - **SysEx** comes out a byte at a time: [`Byte::Start`] at `0xF0`, a [`Byte::Data`] for
-///   each data byte and [`Byte::End`] at `0xF7`, with no buffer and no length bound. A status
-///   byte other than a real-time one or `0xF7` ends the message with no `End`: the reader
-///   forgets it and yields the status byte's own message, if it is one, which is how the
-///   consumer learns the message was cut (a `0xF0` while one is open yields another `Start`).
-/// - **Stray bytes** (a data byte with no status, an undefined status, a lone
-///   `0xF7`) produce nothing.
+/// Bytes from a serial port arrive in no particular pieces, so feed them as they come.
 ///
-/// A Note On with velocity 0 is returned as a Note On; turning it into a Note Off is up to the
-/// caller.
+/// A Note On with velocity 0 is returned as a Note On; turning it into a Note Off is up to you.
 ///
 /// # Examples
+///
+/// One message needs all its bytes:
 ///
 /// ```
 /// use tutti_midi1::data_format::Parser;
 ///
 /// let mut parser = Parser::new();
-/// // Running status: the second Note On repeats the status byte of the first.
-/// let bytes = [0x90, 60, 100, 62, 100];
-/// assert_eq!(parser.push_all(&bytes).count(), 2);
+/// assert!(parser.push(0x90).is_none());
+/// assert!(parser.push(60).is_none());
+/// assert!(parser.push(100).is_some());
 /// ```
+///
+/// A device may leave out a repeated status byte, which MIDI calls *running status*:
+///
+/// ```
+/// use tutti_midi1::data_format::Parser;
+///
+/// let mut parser = Parser::new();
+/// // The second Note On has only its two data bytes.
+/// assert_eq!(parser.push_all(&[0x90, 60, 100, 62, 100]).count(), 2);
+/// ```
+///
+/// A clock byte may arrive in the middle of another message:
+///
+/// ```
+/// use tutti_midi1::data_format::Parser;
+///
+/// let mut parser = Parser::new();
+/// assert_eq!(parser.push_all(&[0x90, 60, 0xF8, 100]).count(), 2);
+/// ```
+///
+/// # Running status
+///
+/// Running status survives data and real-time bytes. Any other status byte ends it, including a
+/// System Common message, `0xF0` and `0xF7` (MIDI 1.0 Detailed Specification, Running Status).
+///
+/// # System Exclusive
+///
+/// A System Exclusive message comes out a byte at a time: [`Byte::Start`], a [`Byte::Data`] for
+/// each data byte, and [`Byte::End`]. No buffer is needed and there is no length limit.
+///
+/// A status byte other than real-time or `0xF7` cuts the message: no `End` comes, and you get the
+/// new message instead. A second `0xF0` yields another `Start`.
+///
+/// # Stray bytes
+///
+/// A data byte with no status, an undefined status and a lone `0xF7` produce nothing.
 #[derive(Clone, Debug)]
 pub struct Parser {
     state: State,
 }
 
-/// The one message at the start of `bytes`: the status byte says how many
-/// bytes count, and any after them (the padding of a fixed three-byte
-/// field, as a CLAP, VST2 or VST3 MIDI event has) are ignored. `None` for a
-/// SysEx or undefined status, a message cut short, or a data byte with its
-/// top bit set.
+/// Returns the one message at the start of `bytes`.
 ///
-/// Stateless, so a free function: [`Parser`] is the stream reader, and a
-/// padded field fed to its [`push`](Parser::push) would be read as
-/// running status data.
+/// Use it when each message comes in its own field, as in a CLAP, VST2 or VST3 MIDI event. The
+/// status byte says how many bytes count, and any after them are ignored.
+///
+/// Returns `None` for a System Exclusive or undefined status, a message cut short, or a data byte
+/// with its top bit set.
+///
+/// For a stream of bytes use [`Parser`]: fed a padded field, [`push`](Parser::push) would read the
+/// zeros as running status data.
+///
+/// # Examples
 ///
 /// ```
 /// use tutti_midi1::Message;
@@ -301,28 +394,58 @@ pub fn parse_exact(bytes: &[u8]) -> Option<Message> {
 }
 
 impl Parser {
-    /// A parser with nothing open. MIDI 1.0 has no group: a stream is one cable, so a group is
-    /// a property of the port it came in on, which the reader of the port adds.
+    /// Creates a parser with nothing read.
+    ///
+    /// MIDI 1.0 has no group: one stream is one cable, so a group belongs to the port it came in on.
+    ///
+    /// # Examples
+    ///
+    /// See [`Parser`].
     #[must_use]
     pub const fn new() -> Self {
         Self { state: State::Idle }
     }
 
-    /// Discards a partly read short message and the running status, but keeps a System Exclusive
-    /// message open. Call it when your source hands over one whole message at a time, such as a
-    /// plug-in host event, so that a missing data byte cannot attach to the next message.
+    /// Forgets a partly read short message and the running status.
+    ///
+    /// A System Exclusive message stays open. Call it when your source gives one whole message at a
+    /// time, so that a missing data byte cannot join the next message.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi1::data_format::Parser;
+    ///
+    /// let mut parser = Parser::new();
+    /// assert!(parser.push_all(&[0x90, 60]).next().is_none());
+    /// parser.end_of_message();
+    /// assert!(parser.push(100).is_none());
+    /// ```
     pub fn end_of_message(&mut self) {
         if matches!(self.state, State::Short { .. }) {
             self.state = State::Idle;
         }
     }
 
-    /// Discards everything the parser has read so far, including an open System Exclusive message.
+    /// Forgets everything read so far, including an open System Exclusive message.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi1::data_format::Parser;
+    ///
+    /// let mut parser = Parser::new();
+    /// assert!(parser.push(0xF0).is_some());
+    /// parser.reset();
+    /// assert!(parser.push(1).is_none());
+    /// ```
     pub fn reset(&mut self) {
         self.state = State::Idle;
     }
 
-    /// Feeds one byte to the parser. Returns the message that byte completes, if any.
+    /// Reads one byte, and returns the message it completes, if any.
+    ///
+    /// See [`Parser`] for examples.
     #[must_use]
     pub fn push(&mut self, byte: u8) -> Option<Message> {
         match byte {
@@ -336,8 +459,9 @@ impl Parser {
         }
     }
 
-    /// Feeds every byte of `bytes` to the parser and returns an iterator over the messages they
-    /// complete.
+    /// Reads every byte of `bytes`, returning an iterator over the messages they complete.
+    ///
+    /// The bytes are read as the iterator is used. See [`Parser`] for examples.
     pub fn push_all<'a>(&'a mut self, bytes: &'a [u8]) -> impl Iterator<Item = Message> + 'a {
         bytes.iter().filter_map(|&b| self.push(b))
     }

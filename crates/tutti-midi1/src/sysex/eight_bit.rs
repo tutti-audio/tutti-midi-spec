@@ -1,10 +1,15 @@
-//! 8-bit data in 7-bit data bytes, as a File Dump data packet carries it (MIDI 1.0 Detailed
-//! Specification, File Dump) and as MIDI-CI Property Exchange's Mcoded7 does after it (M2-103
-//! section 6.1.7).
+//! Sending ordinary 8-bit data inside System Exclusive, whose data bytes carry only 7 bits.
 //!
-//! Each group of up to seven bytes becomes a byte of their top bits, the first byte's at bit 6,
-//! then the low seven bits of each. A last group of fewer than seven is written the same way, its
-//! unused top bits zero.
+//! The method is the one a File Dump data packet uses (MIDI 1.0, File Dump), and MIDI-CI Property
+//! Exchange's Mcoded7 after it (M2-103 section 6.1.7).
+//!
+//! Each group of up to seven bytes is preceded by one byte holding their top bits, the first byte's
+//! at bit 6. Then come the low seven bits of each. A last group of fewer than seven is written the
+//! same way, its unused top bits zero.
+//!
+//! # Examples
+//!
+//! There and back:
 //!
 //! ```
 //! use tutti_midi1::U7;
@@ -20,14 +25,35 @@ use crate::data_format::first_non_seven_bit;
 /// The data bytes in a full group.
 const GROUP: usize = 7;
 
-/// How many data bytes `len` bytes take.
+/// Returns how many data bytes `len` bytes take.
+///
+/// # Examples
+///
+/// Seven bytes need one more:
+///
+/// ```
+/// use tutti_midi1::sysex::eight_bit;
+///
+/// assert_eq!(eight_bit::encoded_len(7), 8);
+/// assert_eq!(eight_bit::encoded_len(8), 10);
+/// ```
 #[must_use]
 pub const fn encoded_len(len: usize) -> usize {
     len + len.div_ceil(GROUP)
 }
 
-/// How many bytes `encoded_len` data bytes hold, or `None` when the last group would be its byte
-/// of top bits alone, which no data encodes to.
+/// Returns how many bytes `encoded_len` data bytes hold, or `None` if no data encodes to that many.
+///
+/// That is when the last group would be its top-bits byte alone.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi1::sysex::eight_bit;
+///
+/// assert_eq!(eight_bit::decoded_len(4), Some(3));
+/// assert_eq!(eight_bit::decoded_len(1), None);
+/// ```
 #[must_use]
 pub const fn decoded_len(encoded_len: usize) -> Option<usize> {
     if encoded_len % (GROUP + 1) == 1 {
@@ -37,14 +63,19 @@ pub const fn decoded_len(encoded_len: usize) -> Option<usize> {
     }
 }
 
-/// How many bytes the first `encoded_len` data bytes of a longer sequence hold: every one but a group's
-/// first, its top bits.
+/// Returns how many bytes the first `encoded_len` data bytes of a longer sequence hold.
+///
+/// Every byte counts except the first of each group. See [`whole_groups`] for an example.
 #[must_use]
 pub const fn decoded_so_far(encoded_len: usize) -> usize {
     encoded_len - encoded_len.div_ceil(GROUP + 1)
 }
 
-/// The part of `data`, the start of a longer sequence, that decodes by itself: its whole groups.
+/// Returns the start of `data` that can be decoded by itself: its whole groups.
+///
+/// Use it when a longer message arrives in pieces.
+///
+/// # Examples
 ///
 /// ```
 /// use tutti_midi1::sysex::eight_bit;
@@ -57,7 +88,9 @@ pub fn whole_groups(data: &[u8]) -> &[u8] {
     data.split_at(data.len() - data.len() % (GROUP + 1)).0
 }
 
-/// The data bytes that carry `bytes`, [`encoded_len`] of them.
+/// Returns the data bytes that carry `bytes`, [`encoded_len`] of them.
+///
+/// See the [module page](self) for an example.
 pub fn encode(bytes: &[u8]) -> impl Iterator<Item = U7> + '_ {
     bytes.chunks(GROUP).flat_map(|group| {
         let tops = group.iter().enumerate().fold(0, |tops, (place, byte)| {
@@ -69,8 +102,10 @@ pub fn encode(bytes: &[u8]) -> impl Iterator<Item = U7> + '_ {
     })
 }
 
-/// The bytes `data` carries, [`decoded_len`] of them, or `None` when one of `data` has its top bit
-/// set or [`decoded_len`] is `None`. The unused top bits of a short last group are ignored.
+/// Returns the bytes that `data` carries, [`decoded_len`] of them.
+///
+/// Returns `None` if a byte of `data` has its top bit set, or [`decoded_len`] is `None`. The unused
+/// top bits of a short last group are ignored. See the [module page](self) for an example.
 #[must_use]
 pub fn decode(data: &[u8]) -> Option<impl Iterator<Item = u8> + '_> {
     if first_non_seven_bit(data).is_some() {

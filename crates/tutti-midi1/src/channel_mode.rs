@@ -1,7 +1,8 @@
-//! The Channel Mode messages (MIDI 1.0 Detailed Specification, Channel Mode Messages, Table IV:
-//! controllers 120 to 127): the four modes of a receiver, the channel count of Mono Mode On and
-//! the flags a receiver keeps.
-//! What Reset All Controllers resets is in [`reset_all_controllers`](crate::reset_all_controllers).
+//! The Channel Mode messages: how a device listens (MIDI 1.0 Detailed Specification, Table IV, controllers 120 to 127).
+//!
+//! A device listens in one of four *modes*, made of two switches: Omni (listen to every channel) and
+//! Poly or Mono (many notes at once, or one). What Reset All Controllers resets is in
+//! [`reset_all_controllers`](crate::reset_all_controllers).
 
 mod mode;
 mod number_of_channels;

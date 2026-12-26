@@ -3,27 +3,17 @@
 use core::ops::{Add, AddAssign, Sub, SubAssign};
 use core::time::Duration;
 
-/// A point in time, measured in microseconds from an origin you choose.
+/// A point in time, as a number of microseconds after a starting point you choose.
 ///
-/// The unit is that of this workspace's timeouts, such as
-/// [`active_sensing`](crate::active_sensing)'s; `tutti-ump` re-exports the type.
+/// It reads no clock and has no `now`. Types that wait for a reply or a timeout take the current
+/// time as an argument, and tell you the `Instant` to call them again.
 ///
-/// `Instant` does not read a clock, and there is no `Instant::now`. Types in this
-/// crate that wait for something, such as a reply or a timeout, take the current
-/// time as an argument instead, and report when they next need to be called back as
-/// an `Instant`. You create instants from whatever clock your program uses.
-///
-/// Instants are only meaningful relative to one another: compare or subtract only
-/// instants measured from the same origin. Mixing origins is not detected. A
-/// [`Duration`] is the span between two instants.
-///
-/// The resolution is one microsecond. Adding a [`Duration`] to an instant, or
-/// subtracting one, rounds it up to whole microseconds, so a deadline is never earlier
-/// than the timeout it was set from. A span between two instants is whole microseconds.
+/// Compare only instants measured from the same origin: mixing origins is not detected.
+/// `tutti-ump` re-exports the type.
 ///
 /// # Examples
 ///
-/// Making instants from a monotonic `std::time::Instant`, read once as the origin:
+/// Making instants from a monotonic `std` clock, read once as the origin:
 ///
 /// ```
 /// use std::time::Instant as StdInstant;
@@ -35,6 +25,8 @@ use core::time::Duration;
 /// assert!(later > now);
 /// ```
 ///
+/// Subtracting gives a [`Duration`], and zero when the order is wrong:
+///
 /// ```
 /// use core::time::Duration;
 /// use tutti_midi1::Instant;
@@ -44,6 +36,11 @@ use core::time::Duration;
 /// assert_eq!(end - start, Duration::from_millis(5));
 /// assert_eq!(start.duration_since(end), Duration::ZERO);
 /// ```
+///
+/// # Resolution
+///
+/// The resolution is one microsecond. A [`Duration`] added or subtracted is rounded up to whole
+/// microseconds, so a deadline is never earlier than its timeout.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(transparent))]
@@ -70,9 +67,20 @@ impl Instant {
         self.0
     }
 
-    /// Returns `Some(t)` where `t` is this instant plus `span`, rounded up to whole
-    /// microseconds, or `None` if it cannot be represented (it would pass `u64::MAX`
-    /// microseconds).
+    /// Returns this instant plus `span`, or `None` if it would pass `u64::MAX` microseconds.
+    ///
+    /// `span` is rounded up to whole microseconds.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use core::time::Duration;
+    /// use tutti_midi1::Instant;
+    ///
+    /// let zero = Instant::from_micros(0);
+    /// assert_eq!(zero.checked_add(Duration::from_nanos(1)), Some(Instant::from_micros(1)));
+    /// assert_eq!(Instant::from_micros(u64::MAX).checked_add(Duration::from_micros(1)), None);
+    /// ```
     #[must_use]
     pub const fn checked_add(self, span: Duration) -> Option<Self> {
         let Some(micros) = micros(span) else {
@@ -84,8 +92,20 @@ impl Instant {
         }
     }
 
-    /// Returns `Some(t)` where `t` is this instant minus `span`, rounded up to whole
-    /// microseconds, or `None` if the result would be before the origin.
+    /// Returns this instant minus `span`, or `None` if that is before the origin.
+    ///
+    /// `span` is rounded up to whole microseconds.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use core::time::Duration;
+    /// use tutti_midi1::Instant;
+    ///
+    /// let five = Instant::from_micros(5);
+    /// assert_eq!(five.checked_sub(Duration::from_micros(2)), Some(Instant::from_micros(3)));
+    /// assert_eq!(five.checked_sub(Duration::from_micros(6)), None);
+    /// ```
     #[must_use]
     pub const fn checked_sub(self, span: Duration) -> Option<Self> {
         let Some(micros) = micros(span) else {
@@ -97,8 +117,7 @@ impl Instant {
         }
     }
 
-    /// Returns the amount of time elapsed from `earlier` to this instant, or `None`
-    /// if `earlier` is later than this instant.
+    /// Returns the time from `earlier` to this instant, or `None` if `earlier` is later.
     ///
     /// # Examples
     ///
@@ -109,6 +128,8 @@ impl Instant {
     /// let (a, b) = (Instant::from_micros(10), Instant::from_micros(25));
     /// assert_eq!(b.checked_duration_since(a), Some(Duration::from_micros(15)));
     /// assert_eq!(a.checked_duration_since(b), None);
+    /// // The saturating form gives zero instead.
+    /// assert_eq!(a.saturating_duration_since(b), Duration::ZERO);
     /// ```
     #[must_use]
     pub const fn checked_duration_since(self, earlier: Self) -> Option<Duration> {
@@ -118,8 +139,9 @@ impl Instant {
         }
     }
 
-    /// Returns the amount of time elapsed from `earlier` to this instant, or zero if
-    /// `earlier` is later than this instant.
+    /// Returns the time from `earlier` to this instant, or zero if `earlier` is later.
+    ///
+    /// See [`checked_duration_since`](Self::checked_duration_since) for an example.
     #[must_use]
     pub const fn saturating_duration_since(self, earlier: Self) -> Duration {
         match self.checked_duration_since(earlier) {
@@ -128,8 +150,9 @@ impl Instant {
         }
     }
 
-    /// Returns the amount of time elapsed from `earlier` to this instant, or zero if
-    /// `earlier` is later than this instant. It does not panic.
+    /// Returns the time from `earlier` to this instant, or zero if `earlier` is later.
+    ///
+    /// It is [`saturating_duration_since`](Self::saturating_duration_since), and does not panic.
     #[must_use]
     pub const fn duration_since(self, earlier: Self) -> Duration {
         self.saturating_duration_since(earlier)

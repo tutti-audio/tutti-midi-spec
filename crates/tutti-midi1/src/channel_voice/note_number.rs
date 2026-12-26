@@ -1,22 +1,24 @@
-//! The MIDI note number (MIDI 1.0 Detailed Specification, Note Number; M2-104 section 7.4.15.2)
-//! and its conversion with a musical note.
+//! Note numbers, and how they map to musical notes (MIDI 1.0 Detailed Specification, Note Number; M2-104 section 7.4.15.2).
 
 use crate::U7;
 use tutti_music::{Note, PitchClass};
 use tutti_units::Unit;
 
-/// A MIDI note number on the wire, from 0 to 127 ("note number (0 - 127)", Table II), not a
-/// musical pitch.
+/// The number of a key, 0 to 127, as MIDI sends it.
+///
+/// It is a number on the wire, not a pitch: convert it to a [`Note`] for the musical name.
 ///
 /// # Examples
+///
+/// Number 69 is the A above middle C:
 ///
 /// ```
 /// use tutti_midi1::channel_voice::NoteNumber;
 /// use tutti_music::Note;
 ///
-/// // Number 69 is A4.
 /// assert_eq!(NoteNumber::try_from(Note::A4).map(NoteNumber::get), Ok(69));
 /// assert_eq!(Note::from(NoteNumber::new(69).unwrap()), Note::A4);
+/// assert_eq!(NoteNumber::new(128), None);
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Unit)]
 #[cfg_attr(feature = "serde", unit(Serde))]
@@ -51,18 +53,18 @@ impl tutti_midi_set::Slot for NoteNumber {
     }
 }
 
-/// The error converting a [`Note`] outside MIDI's `0..=127` note numbers to a
-/// [`NoteNumber`].
+/// The error for a [`Note`] that no MIDI note number names (below C-1 or above G9).
+///
+/// The field is that note.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
 #[error("{0} has no MIDI note number")]
 pub struct NoteNumberError(pub Note);
 
-/// MIDI's note-number encoding of a pitch: number 0 is C-1 and 69 is A4.
+/// Returns the note a number stands for: 0 is C-1 and 69 is A4.
 ///
-/// A [`Note`] is an absolute pitch (a class and a scientific-pitch octave, A4 = 440 Hz). Number
-/// 69 is A4 (440 Hz) in twelve-tone equal temperament (UMP specification M2-104, section
-/// 7.4.15.2). The conversion counts semitones from that anchor, so it does not depend on which
-/// octave name (C3 or C4) a manufacturer gives note 60.
+/// A [`Note`] is an absolute pitch, and 69 is A4 (440 Hz) in equal temperament (M2-104 section
+/// 7.4.15.2). The count is in semitones from there, so it does not depend on which octave name a
+/// manufacturer gives note 60.
 impl From<NoteNumber> for Note {
     /// Every note number names a note, so this cannot fail.
     fn from(number: NoteNumber) -> Self {
@@ -77,7 +79,9 @@ impl From<NoteNumber> for Note {
 impl TryFrom<Note> for NoteNumber {
     type Error = NoteNumberError;
 
-    /// A note above G9 or below C-1 has no number and is refused.
+    /// # Errors
+    ///
+    /// Returns [`NoteNumberError`] for a note above G9 or below C-1.
     fn try_from(note: Note) -> Result<Self, Self::Error> {
         u8::try_from(note.semitones_above_c0() + MIDI_C0_OFFSET)
             .ok()

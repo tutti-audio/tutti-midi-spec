@@ -1,7 +1,12 @@
-//! [`Mode`]: the four MIDI modes, the combinations of Omni and Poly or Mono.
+//! [`Mode`]: the four MIDI modes, the pairs of Omni and Poly or Mono.
 
-/// A MIDI mode (MIDI 1.0 Detailed Specification, Channel Mode Messages: Modes 1 to 4), the
-/// combination of Omni On or Off and Poly or Mono.
+/// One of the four MIDI modes (Modes 1 to 4), each a pair of Omni on or off and Poly or Mono.
+///
+/// *Omni on* means the device listens to every channel. *Mono* means it plays one note at a time.
+///
+/// # Examples
+///
+/// A keyboard usually starts in Mode 3, Omni off and Poly:
 ///
 /// ```
 /// use tutti_midi1::channel_mode::Mode;
@@ -24,7 +29,9 @@ pub enum Mode {
 }
 
 impl Mode {
-    /// The mode's number, `1..=4`.
+    /// Returns the mode's number, 1 to 4.
+    ///
+    /// See [`Mode`] for an example.
     #[must_use]
     pub const fn number(self) -> u8 {
         match self {
@@ -35,13 +42,24 @@ impl Mode {
         }
     }
 
-    /// Whether Omni is On, Modes 1 and 2: the receiver takes every channel.
+    /// Returns `true` in Modes 1 and 2, where the device takes every channel.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi1::channel_mode::Mode;
+    ///
+    /// assert!(Mode::OmniOnMono.is_omni_on());
+    /// assert!(!Mode::OmniOffMono.is_omni_on());
+    /// ```
     #[must_use]
     pub const fn is_omni_on(self) -> bool {
         matches!(self, Self::OmniOnPoly | Self::OmniOnMono)
     }
 
-    /// The mode a number names, or `None` outside `1..=4`.
+    /// Returns the mode with this number, or `None` outside 1 to 4.
+    ///
+    /// See [`Mode`] for an example.
     #[must_use]
     pub const fn new(number: u8) -> Option<Self> {
         match number {

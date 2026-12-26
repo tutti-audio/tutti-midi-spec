@@ -2,27 +2,30 @@
 
 use crate::U7;
 
-/// A manufacturer's System Exclusive id (MIDI 1.0 Detailed Specification, Distribution of ID
-/// Numbers, Table VIIb Manufacturer's ID Numbers): one byte, or three bytes `00 xx yy`. The one-byte ids include the Special and
-/// Universal ids.
+/// The id that says whose System Exclusive message this is (MIDI 1.0 Distribution of ID Numbers, Table VIIb).
 ///
-/// `00` opens a three-byte id, so a one-byte id is never `00`, and `00 00 00` is unusable:
-/// [`TryFrom`] of three bytes refuses it. The ids written in an Identity Reply carry three bytes,
-/// a one-byte id followed by two zeros (M2-104 section 7.1.3).
+/// It is one byte, or three bytes `00 xx yy`. A one-byte id is never `00`, which starts a
+/// three-byte id, and `00 00 00` is not an id. The Special and Universal ids are one byte.
 ///
-/// With the `serde` feature it is the three bytes, read back through the same check.
+/// An Identity Reply writes every id as three bytes, a one-byte id followed by two zeros (M2-104
+/// section 7.1.3). With `serde` it is the three bytes, checked again when read.
+///
+/// # Examples
+///
+/// A one-byte and a three-byte id:
 ///
 /// ```
 /// use tutti_midi1::sysex::ManufacturerId;
-/// use tutti_midi1::U7;
 ///
-/// // A three-byte id, 00 21 09.
-/// let id = ManufacturerId::try_from([0x00, 0x21, 0x09].map(|raw| U7::new(raw).unwrap())).unwrap();
-/// assert!(id.is_extended());
-/// assert_eq!(id.to_bytes().map(U7::get), [0x00, 0x21, 0x09]);
-/// // A one-byte id, 0x41, writes as `41 00 00` in an Identity Reply.
-/// let id = ManufacturerId::try_from([0x41, 0, 0].map(|raw| U7::new(raw).unwrap())).unwrap();
-/// assert_eq!(id, ManufacturerId::one_byte(U7::new(0x41).unwrap()).unwrap());
+/// // 0x41 is Roland's id.
+/// let one = ManufacturerId::new([0x41, 0, 0]).unwrap();
+/// let three = ManufacturerId::new([0x00, 0x21, 0x09]).unwrap();
+/// assert!(!one.is_extended());
+/// assert!(three.is_extended());
+///
+/// // `00 00 00` and stray bytes after a one-byte id are refused.
+/// assert_eq!(ManufacturerId::new([0, 0, 0]), None);
+/// assert_eq!(ManufacturerId::new([0x41, 1, 0]), None);
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[cfg_attr(
@@ -32,59 +35,63 @@ use crate::U7;
 )]
 pub struct ManufacturerId([U7; 3]);
 
-/// Three System Exclusive id bytes that are no [`ManufacturerId`] ("00 and 00 00 00 are not to be
-/// used", Distribution of ID Numbers).
+/// Why three bytes are no [`ManufacturerId`] ("00 and 00 00 00 are not to be used", Distribution of ID Numbers).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
 pub enum ManufacturerIdError {
-    /// `00 00 00`, which is no id.
+    /// The bytes were `00 00 00`, which is no id.
     #[error("00 00 00 is no manufacturer id")]
     AllZero,
-    /// A one-byte id followed by a non-zero byte: the code would read it as the
-    /// one-byte id alone and so not give back what was read.
+    /// A one-byte id was followed by a byte that is not zero.
+    ///
+    /// Reading it as the one-byte id would lose those bytes.
     #[error("the one-byte manufacturer id {first:#04x} is followed by non-zero bytes")]
     TrailingBytes {
-        /// The first byte, the one-byte id the others follow.
+        /// The one-byte id that the others follow.
         first: u8,
     },
 }
 
 impl ManufacturerId {
-    /// Non-Commercial / Research, No Public Release: `7D`. A product that carries it is not
-    /// released to the public.
+    /// `7D`, for research and non-commercial use: a product that carries it is not released to the public.
     pub const NON_COMMERCIAL: Self = Self::universal(0x7D);
 
-    /// The MIDI 2.0 non-commercial id: `7C` (M2-101 Appendix D).
+    /// `7C`, the MIDI 2.0 non-commercial id (M2-101 Appendix D).
     ///
-    /// Unlike [`NON_COMMERCIAL`](Self::NON_COMMERCIAL) a product released to
-    /// the public may carry it, so long as the product earns no money, directly
-    /// or indirectly. It is for MIDI-CI Discovery and what that enables
-    /// (standard Profiles, standard Property Exchange Resources, Process
-    /// Inquiry), the Property Exchange DeviceInfo Resource and UMP Endpoint
-    /// Discovery only. It is not for a manufacturer-defined Profile, UMP System
-    /// Exclusive 8, a UMP Mixed Data Set or System Exclusive with custom data.
-    /// Those limits fall on the application: the id is a value like any other
-    /// here.
+    /// Unlike [`NON_COMMERCIAL`](Self::NON_COMMERCIAL), a released product may carry it, if it earns no
+    /// money, directly or indirectly.
+    ///
+    /// It is only for MIDI-CI Discovery and what that enables (standard Profiles, standard Property
+    /// Exchange Resources, Process Inquiry), the Property Exchange DeviceInfo Resource and UMP
+    /// Endpoint Discovery. It is not for a manufacturer's Profile, UMP System Exclusive 8, a UMP Mixed
+    /// Data Set or System Exclusive with custom data. Your application keeps to these limits: the id
+    /// is a value like any other here.
     pub const MIDI2_NON_COMMERCIAL: Self = Self::universal(0x7C);
 
-    /// Universal System Exclusive, Non-Real Time: `7E` (MIDI 1.0 Detailed Specification, "Special
-    /// IDs 7E and 7F are the Universal System Exclusive IDs"). The id that opens
-    /// the Universal messages of General Information, General MIDI, Sample Dump,
-    /// File Dump and MIDI Tuning, and every MIDI-CI message (M2-101 section
-    /// 5.2.1).
+    /// `7E`, the Universal System Exclusive id for messages that are not time-critical.
+    ///
+    /// It opens the General Information, General MIDI, Sample Dump, File Dump and MIDI Tuning
+    /// messages, and every MIDI-CI message (M2-101 section 5.2.1). `7E` and `7F` are the Universal ids.
     pub const UNIVERSAL_NON_REAL_TIME: Self = Self::universal(0x7E);
 
-    /// Universal System Exclusive, Real Time: `7F`: the id that opens the Universal messages of
-    /// MTC, Show Control, Notation Information, Device Control, MIDI Machine Control and
-    /// real-time MIDI Tuning.
+    /// `7F`, the Universal System Exclusive id for time-critical messages.
+    ///
+    /// It opens the MIDI Time Code, Show Control, Notation Information, Device Control, Machine
+    /// Control and real-time Tuning messages.
     pub const UNIVERSAL_REAL_TIME: Self = Self::universal(0x7F);
 
     const fn universal(byte: u8) -> Self {
         Self([U7::masked(byte), U7::MIN, U7::MIN])
     }
 
-    /// Returns the id for these three bytes, or `None` if a byte is 128 or more, or the three
-    /// bytes are not a valid id. See the `TryFrom` impl for the error values.
+    /// Returns the id in these three bytes, or `None` if a byte is 128 or more or they are no id.
+    ///
+    /// A first byte of `00` takes the other two as a three-byte id. Any other first byte is a one-byte
+    /// id, and the other two must be zero. To learn why it failed, use `TryFrom`.
+    ///
+    /// # Examples
+    ///
+    /// See [`ManufacturerId`].
     #[must_use]
     pub const fn new(bytes: [u8; 3]) -> Option<Self> {
         let [Some(first), Some(second), Some(third)] =
@@ -101,7 +108,16 @@ impl ManufacturerId {
         }
     }
 
-    /// The one-byte id `byte`; `None` for `00`, which opens a three-byte id.
+    /// Returns the one-byte id `byte`, or `None` for `00`, which starts a three-byte id.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi1::{U7, sysex::ManufacturerId};
+    ///
+    /// assert!(ManufacturerId::one_byte(U7::new(0x41).unwrap()).is_some());
+    /// assert_eq!(ManufacturerId::one_byte(U7::MIN), None);
+    /// ```
     #[must_use]
     pub const fn one_byte(byte: U7) -> Option<Self> {
         if byte.get() == 0 {
@@ -111,7 +127,17 @@ impl ManufacturerId {
         }
     }
 
-    /// The three-byte id `00 high low`; `None` for `00 00 00`.
+    /// Returns the three-byte id `00 high low`, or `None` for `00 00 00`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi1::{U7, sysex::ManufacturerId};
+    ///
+    /// let [high, low] = U7::array([0x21, 0x09]).unwrap();
+    /// assert_eq!(ManufacturerId::three_byte(high, low), ManufacturerId::new([0, 0x21, 0x09]));
+    /// assert_eq!(ManufacturerId::three_byte(U7::MIN, U7::MIN), None);
+    /// ```
     #[must_use]
     pub const fn three_byte(high: U7, low: U7) -> Option<Self> {
         if high.get() == 0 && low.get() == 0 {
@@ -121,16 +147,27 @@ impl ManufacturerId {
         }
     }
 
-    /// The three System Exclusive id bytes: `xx 00 00` for a one-byte id (what a
-    /// Identity Reply carries, M2-104 section 7.1.3) and `00 xx yy` for a three-byte one.
+    /// Returns the three id bytes: `xx 00 00` for a one-byte id and `00 xx yy` for a three-byte one.
+    ///
+    /// This is what an Identity Reply carries (M2-104 section 7.1.3).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi1::{U7, sysex::ManufacturerId};
+    ///
+    /// let roland = ManufacturerId::new([0x41, 0, 0]).unwrap();
+    /// assert_eq!(roland.to_bytes().map(U7::get), [0x41, 0, 0]);
+    /// ```
     #[inline]
     #[must_use]
     pub const fn to_bytes(self) -> [U7; 3] {
         self.0
     }
 
-    /// The bytes that open a System Exclusive message of this manufacturer: one for a one-byte id,
-    /// `00 xx yy` for a three-byte one.
+    /// Returns the bytes that start a System Exclusive message of this manufacturer: one, or `00 xx yy`.
+    ///
+    /// # Examples
     ///
     /// ```
     /// use tutti_midi1::U7;
@@ -148,16 +185,36 @@ impl ManufacturerId {
         }
     }
 
-    /// How many bytes the id takes in a System Exclusive message whose first id byte is `first`:
-    /// three after a `00`, which opens a longer id, else one.
+    /// Returns how many bytes the id takes in a message whose first id byte is `first`.
+    ///
+    /// It is three after a `00`, else one.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi1::sysex::ManufacturerId;
+    ///
+    /// assert_eq!(ManufacturerId::wire_len(0x00), 3);
+    /// assert_eq!(ManufacturerId::wire_len(0x41), 1);
+    /// ```
     #[must_use]
     pub const fn wire_len(first: u8) -> usize {
         if first == 0 { 3 } else { 1 }
     }
 
-    /// Reads the id that opens `bytes`, one byte or `00` and two more, and returns it with the
-    /// bytes after it: the inverse of [`wire_bytes`](Self::wire_bytes). `None` when `bytes` ends
-    /// inside the id, a byte of it is 128 or more, or it is `00 00 00`.
+    /// Reads the id at the start of `bytes`, and returns it with the bytes after it.
+    ///
+    /// Returns `None` if `bytes` ends inside the id, a byte of it is 128 or more, or it is `00 00 00`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi1::sysex::ManufacturerId;
+    ///
+    /// let (id, rest) = ManufacturerId::split_first(&[0x00, 0x21, 0x09, 0x55]).unwrap();
+    /// assert_eq!((id.is_extended(), rest), (true, &[0x55][..]));
+    /// assert_eq!(ManufacturerId::split_first(&[0x00, 0x21]), None);
+    /// ```
     #[must_use]
     pub fn split_first(bytes: &[u8]) -> Option<(Self, &[u8])> {
         let (&first, rest) = bytes.split_first()?;
@@ -168,7 +225,7 @@ impl ManufacturerId {
         Some((Self::three_byte(U7::new(high)?, U7::new(low)?)?, rest))
     }
 
-    /// Whether this is a three-byte id.
+    /// Returns `true` for a three-byte id.
     #[inline]
     #[must_use]
     pub const fn is_extended(self) -> bool {
@@ -182,15 +239,15 @@ impl From<ManufacturerId> for [U7; 3] {
     }
 }
 
-/// Reads the three System Exclusive id bytes of an Identity Reply: a
-/// first byte of `00` selects the three-byte id given by the other two, and any other first byte
-/// is a one-byte id whose other two bytes are zero (M2-104 section 7.1.3).
+/// Reads the three id bytes of an Identity Reply.
+///
+/// A first byte of `00` selects the three-byte id in the other two. Any other first byte is a
+/// one-byte id, and the other two are zero (M2-104 section 7.1.3).
 ///
 /// # Errors
 ///
-/// [`ManufacturerIdError::AllZero`] if all three bytes are zero.
-/// [`ManufacturerIdError::TrailingBytes`] if the first byte is a one-byte id (not `00`) and
-/// either of the other two is not zero: such bytes could not be turned back into the same value.
+/// - [`ManufacturerIdError::AllZero`] if all three bytes are zero.
+/// - [`ManufacturerIdError::TrailingBytes`] if the first byte is a one-byte id and either other byte is not zero: such bytes could not be turned back into the same value.
 impl TryFrom<[U7; 3]> for ManufacturerId {
     type Error = ManufacturerIdError;
 

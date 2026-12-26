@@ -1,18 +1,23 @@
-//! [`Receiver`]: the mode a receiver is in on one Basic Channel.
+//! [`Receiver`]: the mode a device is in on one Basic Channel.
 
 use crate::control_change::ControllerNumber;
 use crate::{MidiChannel, U7};
 
 use super::{Mode, NumberOfChannels};
 
-/// The Omni and Poly or Mono flags of a receiver on one Basic Channel (MIDI 1.0 Detailed
-/// Specification, Channel Mode Messages: "a receiver should set individual flags indicating
-/// Omni On/Off and Poly/Mono"), with the channel count of the last Mono Mode On.
+/// The Omni and Poly or Mono switches of a device on one Basic Channel.
 ///
-/// Mode messages are read on the Basic Channel alone. An instrument that is several
-/// receivers keeps one of these for each Basic Channel. Every Channel Mode message also turns
-/// notes off ([`ControllerNumber::stop`](crate::control_change::ControllerNumber::stop)),
-/// which is not this type's.
+/// The *Basic Channel* is the channel a device takes mode messages on. MIDI says "a receiver should
+/// set individual flags indicating Omni On/Off and Poly/Mono" (Channel Mode Messages). It also
+/// keeps the channel count of the last Mono Mode On.
+///
+/// An instrument that is several devices keeps one per Basic Channel. Every Channel Mode message
+/// also turns notes off ([`ControllerNumber::stop`](crate::control_change::ControllerNumber::stop)),
+/// which this type does not do.
+///
+/// # Examples
+///
+/// Switching to Mono:
 ///
 /// ```
 /// use tutti_midi1::channel_mode::{Mode, Receiver};
@@ -32,7 +37,9 @@ pub struct Receiver {
 }
 
 impl Receiver {
-    /// A receiver on `basic` in `mode`, a Mono mode taking the one channel.
+    /// Creates a receiver on `basic` in `mode`. A Mono mode starts with one channel.
+    ///
+    /// See [`Receiver`] for an example.
     #[must_use]
     pub const fn new(basic: MidiChannel, mode: Mode) -> Self {
         Self {
@@ -42,27 +49,42 @@ impl Receiver {
         }
     }
 
-    /// The Basic Channel.
+    /// Returns the Basic Channel.
     #[must_use]
     pub const fn basic_channel(self) -> MidiChannel {
         self.basic
     }
 
-    /// The mode it is in.
+    /// Returns the mode it is in.
     #[must_use]
     pub const fn mode(self) -> Mode {
         self.mode
     }
 
-    /// The channels the last Mono Mode On asked for.
+    /// Returns the channel count the last Mono Mode On asked for.
     #[must_use]
     pub const fn channels(self) -> NumberOfChannels {
         self.channels
     }
 
-    /// Reads a Control Change of `controller` at `value` received on `channel`: a Mode message
-    /// on the Basic Channel sets its flag. Whether the mode or the channel count changed. A
-    /// Mono Mode On asking for more than 16 channels changes nothing.
+    /// Reads a Control Change received on `channel`, and returns `true` if the mode or channel count changed.
+    ///
+    /// Only a mode message on the Basic Channel counts. A Mono Mode On asking for more than 16 channels
+    /// changes nothing.
+    ///
+    /// # Examples
+    ///
+    /// A message on another channel is ignored:
+    ///
+    /// ```
+    /// use tutti_midi1::channel_mode::{Mode, Receiver};
+    /// use tutti_midi1::control_change::ControllerNumber;
+    /// use tutti_midi1::{MidiChannel, U7};
+    ///
+    /// let mut receiver = Receiver::new(MidiChannel::MIN, Mode::OmniOffPoly);
+    /// assert!(!receiver.receive(MidiChannel::MAX, ControllerNumber::OMNI_MODE_ON, U7::MIN));
+    /// assert_eq!(receiver.mode(), Mode::OmniOffPoly);
+    /// ```
     pub fn receive(
         &mut self,
         channel: MidiChannel,

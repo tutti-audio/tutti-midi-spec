@@ -1,18 +1,19 @@
-//! What keeps a released key's note sounding: the Damper (sustain) pedal and Sostenuto, as one
-//! state machine for each note (MIDI 1.0 Detailed Specification, Damper Pedal and Sostenuto;
-//! General MIDI 2 sections 3.3.7 and 3.3.9).
+//! What keeps a note sounding after its key is released: the sustain pedal and sostenuto.
 //!
-//! [`Holds`] is one note's. The pedals' positions are the channel's, which the caller keeps,
-//! and whether Sostenuto is read at all is the caller's: an instrument without it never tells a
-//! note [`Holds::sostenuto_down`].
+//! The *sustain* (damper) pedal keeps every note, and the *sostenuto* pedal keeps only those whose
+//! keys are down when it is pressed. [`Holds`] follows this for one note (MIDI 1.0 Detailed
+//! Specification, Damper Pedal and Sostenuto; General MIDI 2 sections 3.3.7 and 3.3.9).
+//!
+//! You keep the pedal positions, which belong to the channel. Whether sostenuto is used at all is
+//! up to you: an instrument without it never calls [`Holds::sostenuto_down`].
 
-/// Whether a hold coming up lets the note go.
+/// Whether a note should be released now.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[must_use = "a note that is `Now` released must be released"]
 pub enum Release {
-    /// Nothing holds the note any more: release it now.
+    /// Nothing keeps the note any more: release it now.
     Now,
-    /// Something still holds it (or the hold that came up was not holding it).
+    /// Something still keeps it, or what came up was not keeping it.
     Kept,
 }
 
@@ -22,18 +23,32 @@ impl Release {
         if released { Self::Now } else { Self::Kept }
     }
 
-    /// Whether the note is released now.
+    /// Returns `true` if the note should be released now.
     #[must_use]
     pub const fn is_now(self) -> bool {
         matches!(self, Self::Now)
     }
 }
 
-/// What keeps a sounding note open: the key, the sustain pedal, sostenuto.
+/// What keeps one sounding note open: its key, the sustain pedal and sostenuto.
 ///
-/// A pure state machine. Each input says whether the note is released *now*;
-/// the caller owns the pedal positions (they are per channel) and the voice.
-/// A note is released the moment its last hold goes, never before.
+/// Each call reports whether the note is released now. A note is released the moment the last of
+/// these lets go, never before. You keep the pedal positions and the voice.
+///
+/// # Examples
+///
+/// The pedal keeps a note whose key is released:
+///
+/// ```
+/// use tutti_midi1::holds::{Holds, Release};
+///
+/// let mut note = Holds::struck();
+/// assert_eq!(note.key_up(true), Release::Kept);
+/// assert_eq!(note.sustain_up(), Release::Now);
+///
+/// // Without the pedal, releasing the key releases the note.
+/// assert_eq!(Holds::struck().key_up(false), Release::Now);
+/// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Holds {
     key: bool,
@@ -42,7 +57,11 @@ pub struct Holds {
 }
 
 impl Holds {
-    /// A note just struck: the key holds it, nothing else.
+    /// Creates a note that has just been played: only its key keeps it.
+    ///
+    /// # Examples
+    ///
+    /// See [`Holds`].
     #[must_use]
     pub const fn struck() -> Self {
         Self {
@@ -52,8 +71,13 @@ impl Holds {
         }
     }
 
-    /// The key came up while the sustain pedal is `pedal_down`. Returns
-    /// whether the note is released now.
+    /// Reports that the key was released while the sustain pedal is `pedal_down`.
+    ///
+    /// Returns whether the note is released now.
+    ///
+    /// # Examples
+    ///
+    /// See [`Holds`].
     pub fn key_up(&mut self, pedal_down: bool) -> Release {
         self.key = false;
         if pedal_down {
@@ -64,8 +88,21 @@ impl Holds {
         }
     }
 
-    /// The sustain pedal came up. Returns whether the note is released now:
-    /// only a note the pedal holds, with no other hold left.
+    /// Reports that the sustain pedal was released.
+    ///
+    /// The note is released now only if the pedal was keeping it and nothing else does.
+    ///
+    /// # Examples
+    ///
+    /// A pedal coming up does not release a key that is down:
+    ///
+    /// ```
+    /// use tutti_midi1::holds::{Holds, Release};
+    ///
+    /// let mut note = Holds::struck();
+    /// assert_eq!(note.sustain_up(), Release::Kept);
+    /// assert!(note.is_key_down());
+    /// ```
     pub fn sustain_up(&mut self) -> Release {
         Release::from_released(
             self.sustain && {
@@ -75,11 +112,24 @@ impl Holds {
         )
     }
 
-    /// The sustain pedal went from up to down on a note that may already be releasing: GM2
-    /// section 3.3.7's re-damper, which pianos and related timbres respond to. The pedal
-    /// takes a note whose key is up and that nothing keeps; whether it did. The receiver
-    /// returns such a voice to its envelope's decay or sustain only while its level is above
+    /// Lets the sustain pedal catch a note that is already fading, and returns whether it did.
+    ///
+    /// Some instruments, pianos among them, do this when the pedal is pressed just after the keys are
+    /// released (GM2 section 3.3.7, the re-damper). The pedal takes a note whose key is up and that
+    /// nothing keeps. Return such a voice to its decay or sustain stage only while its level is above
     /// the sustain level.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi1::holds::Holds;
+    ///
+    /// let mut note = Holds::struck();
+    /// assert!(!note.redamp(), "the key keeps it");
+    /// assert!(note.key_up(false).is_now());
+    /// assert!(note.redamp());
+    /// assert!(note.is_sustained());
+    /// ```
     #[must_use]
     pub fn redamp(&mut self) -> bool {
         let free = !self.key && !self.sustain && !self.sostenuto;
@@ -87,15 +137,32 @@ impl Holds {
         free
     }
 
-    /// The sostenuto pedal went down ([`SostenutoPedal::set_down`]): it holds the note if its key
-    /// is down. A note that has had its Note Off, kept by the sustain pedal or releasing, is
-    /// not latched (GM2 section 3.3.9).
+    /// Reports that the sostenuto pedal was pressed: it keeps the note if the key is down.
+    ///
+    /// A note already released, whether the sustain pedal keeps it or it is fading, is not caught
+    /// (GM2 section 3.3.9). Use [`SostenutoPedal::set_down`] to tell when the pedal moves.
+    ///
+    /// # Examples
+    ///
+    /// A note caught by sostenuto outlasts the sustain pedal:
+    ///
+    /// ```
+    /// use tutti_midi1::holds::{Holds, Release};
+    ///
+    /// let mut note = Holds::struck();
+    /// note.sostenuto_down();
+    /// assert_eq!(note.key_up(true), Release::Kept);
+    /// assert_eq!(note.sustain_up(), Release::Kept);
+    /// assert_eq!(note.sostenuto_up(), Release::Now);
+    /// ```
     pub fn sostenuto_down(&mut self) {
         self.sostenuto |= self.key;
     }
 
-    /// The sostenuto pedal came up. Returns whether the note is released now:
-    /// only a note it holds, with no other hold left.
+    /// Reports that the sostenuto pedal was released.
+    ///
+    /// The note is released now only if sostenuto was keeping it and nothing else does. See
+    /// [`sostenuto_down`](Self::sostenuto_down) for an example.
     pub fn sostenuto_up(&mut self) -> Release {
         Release::from_released(
             self.sostenuto && {
@@ -105,49 +172,65 @@ impl Holds {
         )
     }
 
-    /// Whether the key is down.
+    /// Returns `true` if the key is down.
     #[must_use]
     pub const fn is_key_down(self) -> bool {
         self.key
     }
 
-    /// Whether a pedal, and not the key, holds the note.
+    /// Returns `true` if a pedal keeps the note, whether or not the key does.
     #[must_use]
     pub const fn is_kept_by_pedal(self) -> bool {
         self.sustain || self.sostenuto
     }
 
-    /// Whether the sustain pedal holds the note.
+    /// Returns `true` if the sustain pedal keeps the note.
     #[must_use]
     pub const fn is_sustained(self) -> bool {
         self.sustain
     }
 
-    /// Whether sostenuto holds the note.
+    /// Returns `true` if sostenuto keeps the note.
     #[must_use]
     pub const fn is_caught_by_sostenuto(self) -> bool {
         self.sostenuto
     }
 }
 
-/// A channel's Sostenuto pedal (CC 66). It acts on the change from off to on and back (GM2
-/// section 3.3.9), so a value that repeats the position latches no further note.
+/// The position of one channel's sostenuto pedal (controller 66).
 ///
-/// On [`turn`](Self::set_down) answering `true`, tell every sounding note of the channel
-/// [`Holds::sostenuto_down`] or [`Holds::sostenuto_up`].
+/// The pedal acts when it moves, from off to on or back (GM2 section 3.3.9). A repeated value
+/// catches no further note. When [`set_down`](Self::set_down) returns `true`, tell every sounding
+/// note of the channel [`Holds::sostenuto_down`] or [`Holds::sostenuto_up`].
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi1::holds::SostenutoPedal;
+///
+/// let mut pedal = SostenutoPedal::default();
+/// assert!(pedal.set_down(true));
+/// assert!(!pedal.set_down(true), "a repeated value moves nothing");
+/// assert!(pedal.is_down());
+/// assert!(pedal.set_down(false));
+/// ```
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 pub struct SostenutoPedal {
     down: bool,
 }
 
 impl SostenutoPedal {
-    /// The pedal reads `down`: whether that moved it.
+    /// Records the pedal position, and returns whether that moved it.
+    ///
+    /// # Examples
+    ///
+    /// See [`SostenutoPedal`].
     #[must_use]
     pub fn set_down(&mut self, down: bool) -> bool {
         core::mem::replace(&mut self.down, down) != down
     }
 
-    /// Whether it is down.
+    /// Returns `true` if the pedal is down.
     #[must_use]
     pub const fn is_down(self) -> bool {
         self.down

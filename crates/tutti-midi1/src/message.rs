@@ -1,20 +1,31 @@
-//! [`Message`]: one MIDI 1.0 message read off a byte stream (MIDI 1.0 Detailed Specification,
+//! [`Message`]: one MIDI 1.0 message read from a byte stream (MIDI 1.0 Detailed Specification,
 //! Table I, Summary of Status Bytes).
 
 use crate::MidiChannel;
 use crate::sysex;
 use crate::{channel_voice, system};
 
-/// A MIDI 1.0 message (Table I), as the byte-stream [`Parser`](crate::data_format::Parser) returns it: a Channel
-/// Voice message with its channel, a System Common or Real Time message, or one byte of a System
-/// Exclusive message. System Exclusive messages arrive in pieces ([`sysex::Byte`]) because they
-/// have no length limit. The enum is not `non_exhaustive`: the MIDI 1.0 message set is closed.
+/// One MIDI 1.0 message, as the byte-stream [`Parser`](crate::data_format::Parser) returns it.
+///
+/// A System Exclusive message has no length limit, so it arrives one [`sysex::Byte`] at a time.
+/// The set of MIDI 1.0 messages is closed, so the enum is not `non_exhaustive`.
+///
+/// # Examples
+///
+/// A clock tick has no channel, a key press does:
+///
+/// ```
+/// use tutti_midi1::{Message, data_format::parse_exact};
+///
+/// assert!(matches!(parse_exact(&[0xF8]), Some(Message::System(_))));
+/// assert!(matches!(parse_exact(&[0x90, 60, 100]), Some(Message::ChannelVoice(..))));
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Message {
-    /// A Channel Voice message on a channel.
+    /// A message about playing, on one channel.
     ChannelVoice(MidiChannel, channel_voice::Message),
-    /// A System Common or System Real Time message.
+    /// A System Common or System Real Time message, which is for the whole device.
     System(system::Message),
-    /// One byte of a System Exclusive message.
+    /// One piece of a System Exclusive message.
     SysEx(sysex::Byte),
 }

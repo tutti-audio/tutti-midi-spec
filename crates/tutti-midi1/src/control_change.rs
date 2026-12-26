@@ -1,8 +1,9 @@
-//! Control Change: the controller numbers of Table III, and how a Channel Voice message changes
-//! the settings of a channel (MIDI 1.0 Detailed Specification, Control Change and Controller
-//! Numbers). The Registered and Non-Registered Parameter Numbers are in
-//! [`parameter_number`](crate::parameter_number). See [`ChannelEffect`] for the changes,
-//! including the states Reset All Controllers returns.
+//! Control Change: the knobs, sliders and pedals, and what they change on a channel.
+//!
+//! See [`ControllerNumber`] for the numbers (MIDI 1.0 Table III), and
+//! [`ChannelEffect`] for what a message does to a channel, including what Reset
+//! All Controllers returns. The Registered and Non-Registered Parameter Numbers are in
+//! [`parameter_number`](crate::parameter_number).
 
 mod channel_state;
 mod number;

@@ -1,16 +1,21 @@
-//! [`ControllerNumber`]: which Control Change controller a message addresses.
+//! [`ControllerNumber`]: which controller a Control Change message is for.
 //!
-//! An address, not a quantity: the index selects a controller, and the value
-//! it carries is a [`U7`](crate::U7). The index is 7 bits (MIDI 1.0 Detailed
-//! Specification, Control Change Messages), so the range is `0..=127`.
+//! It is an address, not a quantity: it picks a controller, and the value it carries is a
+//! [`U7`](crate::U7) (MIDI 1.0 Detailed Specification, Control Change Messages).
 
 use tutti_units::Unit;
 
-/// One of the 128 MIDI Control Change controllers, a control number of Table III "Controller
-/// Numbers" (MIDI 1.0 Detailed Specification, Control Change; 120 to 127 are the Channel Mode
-/// Messages of Table IV).
+/// The number of a controller: a knob, slider or pedal, from 0 to 127.
+///
+/// The numbers and names come from Table III "Controller Numbers" (MIDI 1.0 Detailed
+/// Specification, Control Change). 120 to 127 are the Channel Mode Messages of Table IV.
+///
+/// [`new`](Self::new) refuses a larger number, and [`masked`](Self::masked) keeps the low bits.
+/// With `serde` it is the bare number, checked again when read.
 ///
 /// # Examples
+///
+/// Volume is controller 7:
 ///
 /// ```
 /// use tutti_midi1::control_change::ControllerNumber;
@@ -18,11 +23,6 @@ use tutti_units::Unit;
 /// assert_eq!(ControllerNumber::new(7), Some(ControllerNumber::CHANNEL_VOLUME));
 /// assert_eq!(ControllerNumber::new(128), None);
 /// ```
-///
-/// Always in `0..=MAX`: [`new`](Self::new) refuses a larger number, and
-/// [`masked`](Self::masked) is the one constructor that masks. Serialized
-/// as the bare number, read back through `TryFrom<u8>`, so a document
-/// cannot carry a value the type refuses.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Unit)]
 #[cfg_attr(feature = "serde", unit(Serde))]
 #[unit(range(bits = 7))]
@@ -154,10 +154,12 @@ impl ControllerNumber {
     /// Poly Mode On (Mono Mode Off) (Table IV), controller 127.
     pub const POLY_MODE_ON: ControllerNumber = ControllerNumber(127);
 
-    /// The controller that carries the low 7 bits of this one's 14-bit value:
-    /// controllers 0 to 31 are the MSBs and 32 to 63 their LSBs, 32 apart (MIDI
-    /// 1.0 Table III). `None` for any other controller, an LSB
-    /// included.
+    /// Returns the controller that carries the low 7 bits of this one's 14-bit value.
+    ///
+    /// Controllers 0 to 31 are the high halves, and 32 to 63 their low halves, 32 apart (MIDI 1.0
+    /// Table III). Returns `None` for any other controller, a low half included.
+    ///
+    /// # Examples
     ///
     /// ```
     /// use tutti_midi1::control_change::ControllerNumber;
@@ -175,9 +177,12 @@ impl ControllerNumber {
         }
     }
 
-    /// Whether this is a Channel Mode controller, 120 to 127 (MIDI 1.0 Detailed
-    /// Specification, Channel Mode Messages): All Sound Off, Reset All Controllers, Local
-    /// Control, All Notes Off and the Omni, Mono and Poly modes.
+    /// Returns `true` for the Channel Mode controllers, 120 to 127.
+    ///
+    /// They are All Sound Off, Reset All Controllers, Local Control, All Notes Off and the Omni, Mono
+    /// and Poly modes (MIDI 1.0 Detailed Specification, Channel Mode Messages).
+    ///
+    /// # Examples
     ///
     /// ```
     /// use tutti_midi1::control_change::ControllerNumber;
@@ -191,12 +196,14 @@ impl ControllerNumber {
         self.0 >= 120
     }
 
-    /// How the message turns off the channel's sounding notes, or `None` for one that ends
-    /// no note: All Sound Off (120) cuts them; All Notes Off (123) and the messages that
-    /// "also function as All Notes Off", Omni Off, Omni On, Mono Mode On and Poly Mode On
-    /// (124 to 127), release them (MIDI 1.0 Detailed Specification, All Sound Off and Mode
-    /// Messages as All Notes Off Messages). Reset All Controllers (121) and Local Control
-    /// (122) end no note.
+    /// Returns how this message turns off the channel's notes, or `None` if it does not.
+    ///
+    /// All Sound Off (120) cuts them. All Notes Off (123) releases them, and so do the messages that
+    /// "also function as All Notes Off": Omni Off, Omni On, Mono Mode On and Poly Mode On (124 to 127).
+    /// Reset All Controllers (121) and Local Control (122) end no note (MIDI 1.0 Detailed
+    /// Specification, All Sound Off and Mode Messages as All Notes Off Messages).
+    ///
+    /// # Examples
     ///
     /// ```
     /// use tutti_midi1::control_change::{ControllerNumber, Stop};
@@ -215,8 +222,11 @@ impl ControllerNumber {
         }
     }
 
-    /// Whether the message turns off the channel's sounding notes: whether
+    /// Returns `true` if the message turns off the channel's notes.
+    ///
     /// [`stop`](Self::stop) says how.
+    ///
+    /// # Examples
     ///
     /// ```
     /// use tutti_midi1::control_change::ControllerNumber;
@@ -235,8 +245,7 @@ impl ControllerNumber {
 /// How a message that ends a channel's notes ends them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Stop {
-    /// Into the envelope's release, so a pedal that is down still keeps a note (All Notes Off,
-    /// and the mode messages that also function as it).
+    /// Let each note fade out, so a pedal that is down still keeps it (All Notes Off and the mode messages).
     Release,
     /// Silence at once; nothing keeps a note against it (All Sound Off).
     Cut,

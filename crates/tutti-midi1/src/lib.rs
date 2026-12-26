@@ -1,56 +1,70 @@
-//! The MIDI 1.0 Detailed Specification as Rust values: the 7-, 14- and 21-bit data values,
-//! the channel, and the messages built from them.
+//! Read and write MIDI 1.0 messages, the bytes that keyboards and other instruments send.
 //!
-//! For MIDI 2.0 packets (Universal MIDI Packets), see the `tutti-ump` crate, which builds on this one.
-//! The crate is `no_std` and does no I/O. Without the `receiver` feature it allocates nothing
-//! and needs no `alloc`.
+//! A keyboard tells a computer "this key went down, this hard". This crate turns those bytes into Rust values and back, following the MIDI 1.0 Detailed Specification.
 //!
-//! # Examples
+//! It does no input or output: you bring the bytes from your port or file.
 //!
-//! Reading a Note On from bytes, and writing it back:
+//! # Quick start
+//!
+//! Reading a key press, then writing it back:
 //!
 //! ```
-//! use tutti_midi1::{Message, data_format::Parser};
+//! use tutti_midi1::{Message, channel_voice, data_format::Parser};
 //!
+//! // Three bytes: "key down" on the second channel, middle C (60), velocity 100.
 //! let mut parser = Parser::new();
-//! let mut messages = parser.push_all(&[0x91, 60, 100]);
-//! let Some(Message::ChannelVoice(channel, voice)) = messages.next() else { panic!() };
-//! assert_eq!(channel.get(), 1);
+//! let message = parser.push_all(&[0x91, 60, 100]).next();
+//! let Some(Message::ChannelVoice(channel, voice)) = message else { panic!() };
+//!
+//! assert_eq!(channel.one_based(), 2);
+//! assert_eq!(voice.started_note().map(|note| note.get()), Some(60));
 //! assert_eq!(voice.to_bytes(channel).as_slice(), [0x91, 60, 100]);
 //! ```
 //!
-//! The root holds what every message carries ([`U7`], [`U14`], [`MidiChannel`]) and the
-//! [`Message`] they make. The rest of the crate is in modules, one for each part of the
-//! specification:
+//! # What should you use?
 //!
-//! - [`data_types`]: the nibble, the 21- and 28-bit values and [`DataBytes`](data_types::DataBytes).
-//! - [`data_format`]: the bytes of a message, System Exclusive between SOX and EOX, and the
-//!   reader of a byte stream.
-//! - [`channel_voice`]: the Channel Voice messages and note numbers.
-//! - [`control_change`]: controller numbers and the changes a message makes to a channel.
-//! - [`parameter_number`]: Registered and Non-Registered Parameter Numbers and Data Entry.
-//! - [`channel_mode`]: the Channel Mode messages' modes and channel count.
-//! - [`reset_all_controllers`]: what Reset All Controllers resets (RP-015).
-//! - [`holds`]: what the Damper pedal and Sostenuto keep sounding.
-//! - `receiver` (the `receiver` feature): which notes of the channels sound, and how each
-//!   moves.
-//! - [`system`]: System Common and System Real Time.
-//! - [`active_sensing`]: how long a receiver waits for the next message.
-//! - [`Instant`]: a point in time that the caller reads from its own clock.
-//! - [`sysex`]: System Exclusive ids; [`device_inquiry`]: the Identity Reply.
+//! To read and write bytes:
 //!
-//! # Features
+//! - [`data_format::Parser`] turns a stream of bytes into [`Message`]s.
+//! - [`channel_voice`] has the messages about playing: notes, pedals, pitch bend.
+//! - [`system`] has the clock, start and stop messages.
+//! - [`sysex`] has System Exclusive, the messages a manufacturer defines.
+//! - [`device_inquiry`] reads a device's reply to "who are you?".
 //!
-//! - `serde`: `Serialize` and `Deserialize` on the value types; a range-checked one reads
-//!   back through its own check.
-//! - `receiver`: `receiver::Receiver`, which needs `alloc`. Only `receiver::Receiver::new`
-//!   and a clone of a receiver allocate.
+//! To act on what arrives:
+//!
+//! - `receiver` keeps track of which notes should sound (a crate feature).
+//! - [`holds`] decides what the pedals keep sounding for one note.
+//! - [`active_sensing`] notices that a cable was pulled.
+//!
+//! To work with controllers and their numbers:
+//!
+//! - [`control_change`] names the controllers, the knobs and pedals.
+//! - [`parameter_number`] reads settings such as the pitch bend range.
+//! - [`channel_mode`] and [`reset_all_controllers`] cover the channel-wide commands.
+//!
+//! # Numbers on the wire
+//!
+//! A MIDI data byte has only 7 usable bits, so most values run from 0 to 127. That is [`U7`], and [`U14`] is two of them. A [`MidiChannel`] is one of 16.
+//!
+//! Wider numbers are in [`data_types`].
+//!
+//! # Time
+//!
+//! The crate reads no clock. Where something waits, you pass the current time as an [`Instant`].
+//!
+//! # Crate features
+//!
+//! - `receiver`: `receiver::Receiver`. It needs `alloc`, and allocates only when a receiver is built or cloned.
+//! - `serde`: `Serialize` and `Deserialize` on the value types. A range-checked one is checked again when read.
+//!
+//! The crate is `no_std`. Without `receiver` it needs no `alloc`. For MIDI 2.0 packets, see the `tutti-ump` crate, which builds on this one.
 
 #![cfg_attr(docsrs, feature(doc_cfg))]
 #![forbid(unsafe_code)]
 #![cfg_attr(not(test), no_std)]
 
-// The README's examples compile.
+// The README's examples are compiled as tests.
 #[cfg(doctest)]
 #[doc = include_str!("../README.md")]
 struct ReadmeDoctests;

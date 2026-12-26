@@ -1,41 +1,58 @@
-//! The wire-width integers MIDI 1.0 carries (MIDI 1.0 Detailed Specification, Data Bytes): a 4-bit
-//! nibble, a 7-bit data byte, the 14-bit value of two data bytes, the 21-bit value of three and the
-//! 28-bit value of four, each a value of a stated range, so a field cannot hold one the wire
-//! cannot carry.
+//! The small numbers MIDI 1.0 carries: a nibble, a data byte, and the 14-, 21- and 28-bit values (Data Bytes).
 //!
-//! The public constructor refuses a value out of range, and no constructor stores one.
+//! Each has a range, and no constructor stores a value outside it.
 
 use tutti_units::{Normalized, RoundFrom, Unit, Velocity};
 
 use crate::data_types::DataBytes;
 
-/// A 4-bit unsigned integer, from 0 to 15: the nibble of MIDI Time Code (RP-004/008, "a nibble
-/// (four bits)").
+/// A number from 0 to 15: the nibble of MIDI Time Code (RP-004/008, "a nibble (four bits)").
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi1::data_types::U4;
+///
+/// assert_eq!(U4::new(15).map(U4::get), Some(15));
+/// assert_eq!(U4::new(16), None);
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Unit)]
 #[cfg_attr(feature = "serde", unit(Serde))]
 #[unit(range(bits = 4))]
 pub struct U4(u8);
 
 impl U4 {
-    /// The two nibbles of `byte`, low first: how a character rides in the MIDI Time Code user
-    /// bits and cueing information (M1, MIDI Time Code).
+    /// Returns the two nibbles of `byte`, low one first.
+    ///
+    /// MIDI Time Code user bits and cueing information carry characters this way (M1, MIDI Time Code).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi1::data_types::U4;
+    ///
+    /// let [low, high] = U4::split_byte(0xA5);
+    /// assert_eq!((low.get(), high.get()), (5, 0xA));
+    /// assert_eq!(U4::join_byte(low, high), 0xA5);
+    /// ```
     #[must_use]
     pub const fn split_byte(byte: u8) -> [Self; 2] {
         [Self::masked(byte), Self::masked(byte >> 4)]
     }
 
-    /// The byte of two nibbles, `low` then `high`: the inverse of [`split_byte`](Self::split_byte).
+    /// Returns the byte of two nibbles, `low` then `high`.
+    ///
+    /// It reverses [`split_byte`](Self::split_byte), which has the example.
     #[must_use]
     pub const fn join_byte(low: Self, high: Self) -> u8 {
         low.get() | high.get() << 4
     }
 }
 
-/// A 7-bit unsigned integer, from 0 to 127: the size of one MIDI data byte (MIDI 1.0 Detailed
-/// Specification, Data Bytes: the Most Significant Bit is always 0).
+/// A number from 0 to 127: one MIDI data byte.
 ///
-/// Velocities, pressures, program numbers and controller values are `U7`s. A byte with the top
-/// bit set is a status byte, not data, so [`U7::new`] returns `None` for 128 and up.
+/// A byte with the top bit set is a status byte, not data (MIDI 1.0 Data Bytes: the top bit is
+/// always 0). So velocities, pressures, program numbers and controller values are `U7`s.
 ///
 /// # Examples
 ///
@@ -51,6 +68,7 @@ impl U4 {
 #[unit(range(bits = 7))]
 pub struct U7(u8);
 
+/// A nibble as the data byte that carries it.
 impl From<U4> for U7 {
     /// A nibble as the data byte that carries it, its high bits zero.
     fn from(nibble: U4) -> Self {
@@ -58,28 +76,58 @@ impl From<U4> for U7 {
     }
 }
 
-/// A 14-bit unsigned integer, from 0 to 16383, carried in two data bytes, the LSB then the MSB: a
-/// Pitch Bend Change or a Song Position Pointer (MIDI 1.0 Detailed Specification, Table II, Table V).
+/// A number from 0 to 16383, carried in two data bytes, the low one first.
+///
+/// Pitch bend and song position are `U14`s (MIDI 1.0 Tables II and V).
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi1::U14;
+///
+/// assert_eq!(U14::CENTER.get(), 8192);
+/// assert_eq!(U14::new(16_384), None);
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Unit)]
 #[cfg_attr(feature = "serde", unit(Serde))]
 #[unit(range(bits = 14))]
 pub struct U14(u16);
 
-/// A 28-bit unsigned integer, carried in four data bytes. MIDI-CI uses one to identify a device (its MUID).
+/// A 28-bit number in four data bytes. MIDI-CI uses one to identify a device (its MUID).
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi1::data_types::U28;
+///
+/// assert_eq!(U28::new(1).unwrap().to_le_bytes(), [1, 0, 0, 0]);
+/// assert_eq!(U28::new(0x1000_0000), None);
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Unit)]
 #[cfg_attr(feature = "serde", unit(Serde))]
 #[unit(range(bits = 28))]
 pub struct U28(u32);
 
 impl U28 {
-    /// The four 7-bit data bytes, least significant first.
+    /// Returns the four data bytes, least significant first.
+    ///
+    /// See [`U28`] for an example.
     #[inline]
     #[must_use]
     pub const fn to_le_bytes(self) -> [u8; 4] {
         DataBytes::to_le_bytes_masked(self.0 as u64)
     }
 
-    /// The value of a length, or `None` above 28 bits.
+    /// Returns a length as a `U28`, or `None` above 28 bits.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi1::data_types::U28;
+    ///
+    /// assert_eq!(U28::from_len(3).map(U28::get), Some(3));
+    /// assert_eq!(U28::from_len(1 << 28), None);
+    /// ```
     #[inline]
     #[must_use]
     pub const fn from_len(len: usize) -> Option<Self> {
@@ -90,8 +138,16 @@ impl U28 {
         }
     }
 
-    /// The value of four 7-bit data bytes, least significant first, or `None`
-    /// when a byte has its top bit set.
+    /// Returns the value of four data bytes, least significant first, or `None` if a top bit is set.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi1::data_types::U28;
+    ///
+    /// assert_eq!(U28::from_le_bytes([1, 0, 0, 0]), U28::new(1));
+    /// assert_eq!(U28::from_le_bytes([0x80, 0, 0, 0]), None);
+    /// ```
     #[inline]
     #[must_use]
     pub const fn from_le_bytes(bytes: [u8; 4]) -> Option<Self> {
@@ -102,50 +158,87 @@ impl U28 {
     }
 }
 
-/// A 21-bit value (`0..=0x1F_FFFF`): three 7-bit data bytes, as a MIDI Tuning
-/// frequency, a Sample Dump period, length or loop point, or a channel mask
-/// carries one (M1).
+/// A 21-bit number in three data bytes.
+///
+/// A MIDI Tuning frequency, a Sample Dump period, length or loop point, and a channel mask are
+/// `U21`s (M1).
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi1::data_types::U21;
+///
+/// assert_eq!(U21::MAX.get(), 0x1F_FFFF);
+/// assert_eq!(U21::new(0x20_0000), None);
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Unit)]
 #[cfg_attr(feature = "serde", unit(Serde))]
 #[unit(range(bits = 21))]
 pub struct U21(u32);
 
 impl U14 {
-    /// The middle of the 14-bit range, `0x2000`: a pitch bend wheel at rest.
+    /// The middle of the range, `0x2000`: a pitch wheel at rest.
     pub const CENTER: Self = Self::new(0x2000).unwrap();
 
-    /// The value whose upper seven bits are `msb` and lower seven `lsb`: the
-    /// inverse of [`msb`](Self::msb) and [`lsb`](Self::lsb).
+    /// Returns the value with `msb` as its upper seven bits and `lsb` as its lower seven.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi1::{U7, U14};
+    ///
+    /// let [msb, lsb] = U7::array([0x40, 1]).unwrap();
+    /// let value = U14::from_msb_lsb(msb, lsb);
+    /// assert_eq!(value.get(), 0x2001);
+    /// assert_eq!((value.msb(), value.lsb()), (msb, lsb));
+    /// ```
     #[inline]
     #[must_use]
     pub const fn from_msb_lsb(msb: U7, lsb: U7) -> Self {
         Self((msb.get() as u16) << 7 | lsb.get() as u16)
     }
 
-    /// The upper seven bits: the second data byte of a pitch bend or a song
-    /// position.
+    /// Returns the upper seven bits: the second data byte of a pitch bend or song position.
     #[inline]
     #[must_use]
     pub const fn msb(self) -> U7 {
         U7::masked((self.0 >> 7) as u8)
     }
 
-    /// The lower seven bits: the first data byte.
+    /// Returns the lower seven bits: the first data byte.
     #[inline]
     #[must_use]
     pub const fn lsb(self) -> U7 {
         U7::masked((self.0 & 0x7F) as u8)
     }
 
-    /// The two 7-bit data bytes, least significant first (the MIDI-CI and
-    /// MIDI Tuning order).
+    /// Returns the two data bytes, least significant first (the MIDI-CI and MIDI Tuning order).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi1::U14;
+    ///
+    /// assert_eq!(U14::new(0x2001).unwrap().to_le_bytes(), [0x01, 0x40]);
+    /// assert_eq!(U14::from_le_bytes([0x01, 0x40]), U14::new(0x2001));
+    /// assert_eq!(U14::from_le_bytes([0x80, 0]), None);
+    /// ```
     #[inline]
     #[must_use]
     pub const fn to_le_bytes(self) -> [u8; 2] {
         DataBytes::to_le_bytes_masked(self.0 as u64)
     }
 
-    /// The value of a length, or `None` above 14 bits.
+    /// Returns a length as a `U14`, or `None` above 14 bits.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi1::U14;
+    ///
+    /// assert_eq!(U14::from_len(0x3FFF), Some(U14::MAX));
+    /// assert_eq!(U14::from_len(0x4000), None);
+    /// ```
     #[inline]
     #[must_use]
     pub const fn from_len(len: usize) -> Option<Self> {
@@ -156,8 +249,9 @@ impl U14 {
         }
     }
 
-    /// The value of two 7-bit data bytes, least significant first, or `None`
-    /// when a byte has its top bit set.
+    /// Returns the value of two data bytes, least significant first, or `None` if a top bit is set.
+    ///
+    /// See [`to_le_bytes`](Self::to_le_bytes) for an example.
     #[inline]
     #[must_use]
     pub const fn from_le_bytes(bytes: [u8; 2]) -> Option<Self> {
@@ -169,17 +263,29 @@ impl U14 {
 }
 
 impl U21 {
-    /// The three 7-bit data bytes, least significant first (the order of the
-    /// Sample Dump Standard's `ff ff ff`, "LSB first", M1 p.36).
+    /// Returns the three data bytes, least significant first (Sample Dump's `ff ff ff`, "LSB first", M1 p.36).
+    ///
+    /// # Examples
+    ///
+    /// A sample period of 22 675 ns:
+    ///
+    /// ```
+    /// use tutti_midi1::data_types::U21;
+    ///
+    /// let period = U21::new(22_675).unwrap();
+    /// assert_eq!(period.to_le_bytes(), [0x13, 0x31, 0x01]);
+    /// assert_eq!(period.to_be_bytes(), [0x01, 0x31, 0x13]);
+    /// ```
     #[inline]
     #[must_use]
     pub const fn to_le_bytes(self) -> [u8; 3] {
         DataBytes::to_le_bytes_masked(self.0 as u64)
     }
 
-    /// The three 7-bit data bytes, most significant first (the order of MIDI
-    /// Tuning's frequency data `xx yy zz` and channel mask `ff gg hh`, M1
-    /// p.47).
+    /// Returns the three data bytes, most significant first.
+    ///
+    /// This is the order of MIDI Tuning's frequency data `xx yy zz` and channel mask `ff gg hh` (M1
+    /// p.47). See [`to_le_bytes`](Self::to_le_bytes) for an example.
     #[inline]
     #[must_use]
     pub const fn to_be_bytes(self) -> [u8; 3] {
@@ -187,8 +293,17 @@ impl U21 {
         [msb, mid, lsb]
     }
 
-    /// The value of three 7-bit data bytes, least significant first, or `None`
-    /// when a byte has its top bit set.
+    /// Returns the value of three data bytes, least significant first, or `None` if a top bit is set.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi1::data_types::U21;
+    ///
+    /// assert_eq!(U21::from_le_bytes([0x13, 0x31, 0x01]), U21::new(22_675));
+    /// assert_eq!(U21::from_be_bytes([0x43, 0, 0]).map(U21::get), Some(0x43 << 14));
+    /// assert_eq!(U21::from_le_bytes([0x80, 0, 0]), None);
+    /// ```
     #[inline]
     #[must_use]
     pub const fn from_le_bytes(bytes: [u8; 3]) -> Option<Self> {
@@ -198,8 +313,9 @@ impl U21 {
         }
     }
 
-    /// The value of three 7-bit data bytes, most significant first, or `None`
-    /// when a byte has its top bit set.
+    /// Returns the value of three data bytes, most significant first, or `None` if a top bit is set.
+    ///
+    /// See [`from_le_bytes`](Self::from_le_bytes) for an example.
     #[inline]
     #[must_use]
     pub const fn from_be_bytes(bytes: [u8; 3]) -> Option<Self> {
@@ -208,16 +324,29 @@ impl U21 {
 }
 
 impl U7 {
-    /// A switch controller's position: ON from 64, OFF below (MIDI 1.0 Detailed Specification,
-    /// Control Change: "recognize 0-63 as OFF and 64-127 as ON").
+    /// Returns `true` from 64 up: how a switch controller such as a pedal is read.
+    ///
+    /// The specification says to "recognize 0-63 as OFF and 64-127 as ON" (MIDI 1.0, Control Change).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi1::U7;
+    ///
+    /// assert!(U7::new(64).unwrap().is_on());
+    /// assert!(!U7::new(63).unwrap().is_on());
+    /// ```
     #[inline]
     #[must_use]
     pub const fn is_on(self) -> bool {
         self.0 >= 64
     }
 
-    /// The data bytes of `bytes`, or `None` when one has its top bit set: where a fixed field of
-    /// bytes from outside becomes data.
+    /// Returns the bytes as data bytes, or `None` if one has its top bit set.
+    ///
+    /// Use it where bytes from outside become data.
+    ///
+    /// # Examples
     ///
     /// ```
     /// use tutti_midi1::U7;
@@ -239,24 +368,36 @@ impl U7 {
         Some(data)
     }
 
-    /// The byte of this value in its seven low bits and `top` as its top bit: how a File Dump
-    /// data byte carries its sign (M1, File Dump).
+    /// Returns the byte with this value in its low seven bits and `top` as its top bit.
+    ///
+    /// A File Dump data byte carries a sample's sign this way (M1, File Dump).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi1::U7;
+    ///
+    /// assert_eq!(U7::new(0x41).unwrap().with_top_bit(true), 0xC1);
+    /// assert!(U7::has_top_bit(0xC1));
+    /// assert!(!U7::has_top_bit(0x41));
+    /// ```
     #[must_use]
     pub const fn with_top_bit(self, top: bool) -> u8 {
         self.get() | (top as u8) << 7
     }
 
-    /// Whether `byte` has its top bit, which a data byte cannot carry.
+    /// Returns `true` if `byte` has its top bit set, which a data byte cannot carry.
+    ///
+    /// See [`with_top_bit`](Self::with_top_bit) for an example.
     #[must_use]
     pub const fn has_top_bit(byte: u8) -> bool {
         byte >> 7 != 0
     }
 }
 
-/// The 7-bit data byte as a position on `0..=1`: `get() / 127`, rounded to the nearest `f64`.
+/// The data byte as a position from 0 to 1: `value / 127`, rounded to the nearest `f64`.
 ///
-/// The ends are exact, `0` is `0.0` and `127` is `1.0`. Every wire value comes back unchanged
-/// through the conversion the other way.
+/// Both ends are exact, and every data byte comes back unchanged through the other direction.
 ///
 /// # Examples
 ///
@@ -275,9 +416,10 @@ impl RoundFrom<U7> for Normalized {
     }
 }
 
-/// A position on `0..=1` as 7-bit data byte `round(n * 127)`, the nearest value, a half rounding away
-/// from zero. The result is at most half a step, `0.5 / 127` of the interval, from the exact
-/// position, and every wire value is the result for its own position.
+/// A position from 0 to 1 as the nearest data byte.
+///
+/// It is `round(n * 127)`, a half rounding away from zero, so the result is at most half a step
+/// (`0.5 / 127`) from the position.
 ///
 /// # Examples
 ///
@@ -296,7 +438,7 @@ impl RoundFrom<Normalized> for U7 {
     }
 }
 
-/// The 7-bit velocity on `0..=1`: `get() / 127`, as for a [`Normalized`].
+/// A 7-bit velocity as a position from 0 to 1: `value / 127`.
 ///
 /// # Examples
 ///
@@ -313,8 +455,9 @@ impl RoundFrom<U7> for Velocity {
     }
 }
 
-/// A velocity as 7-bit data byte `round(v * 127)`, as for a [`Normalized`]. A velocity below
-/// `0.5 / 127` is byte 0, which in a Note On means Note Off (MIDI 1.0 Detailed Specification, Note On).
+/// A velocity as the nearest data byte, `round(v * 127)`.
+///
+/// A velocity below `0.5 / 127` becomes 0, which in a Note On means Note Off (MIDI 1.0, Note On).
 ///
 /// # Examples
 ///
@@ -333,10 +476,9 @@ impl RoundFrom<Velocity> for U7 {
     }
 }
 
-/// The 14-bit value as a position on `0..=1`: `get() / 16383`, rounded to the nearest `f64`.
+/// The 14-bit value as a position from 0 to 1: `value / 16383`, rounded to the nearest `f64`.
 ///
-/// The ends are exact, `0` is `0.0` and `16383` is `1.0`. Every wire value comes back unchanged
-/// through the conversion the other way.
+/// Both ends are exact, and every value comes back unchanged through the other direction.
 ///
 /// # Examples
 ///
@@ -355,9 +497,10 @@ impl RoundFrom<U14> for Normalized {
     }
 }
 
-/// A position on `0..=1` as 14-bit value `round(n * 16383)`, the nearest value, a half rounding away
-/// from zero. The result is at most half a step, `0.5 / 16383` of the interval, from the exact
-/// position, and every wire value is the result for its own position.
+/// A position from 0 to 1 as the nearest 14-bit value.
+///
+/// It is `round(n * 16383)`, a half rounding away from zero, so the result is at most half a step
+/// (`0.5 / 16383`) from the position.
 ///
 /// # Examples
 ///
@@ -381,8 +524,11 @@ impl RoundFrom<Normalized> for U14 {
 // its top bit set; a caller that must tell the two apart checks the length.
 
 impl U7 {
-    /// The data byte that opens `input`, and the bytes after it; `None` when `input` is empty or
-    /// that byte has its top bit set.
+    /// Returns the data byte that starts `input`, and the bytes after it.
+    ///
+    /// Returns `None` if `input` is empty or that byte has its top bit set.
+    ///
+    /// # Examples
     ///
     /// ```
     /// use tutti_midi1::U7;
@@ -402,8 +548,19 @@ impl U7 {
         }
     }
 
-    /// The `N` data bytes that open `input`, and the bytes after them; `None` when `input` holds
-    /// fewer than `N` or one of them has its top bit set.
+    /// Returns the `N` data bytes that start `input`, and the bytes after them.
+    ///
+    /// Returns `None` if `input` has fewer than `N` bytes or one has its top bit set.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi1::U7;
+    ///
+    /// let (three, rest) = U7::split_first_chunk::<3>(&[1, 2, 3, 4]).unwrap();
+    /// assert_eq!((three.map(U7::get), rest), ([1, 2, 3], &[4][..]));
+    /// assert_eq!(U7::split_first_chunk::<3>(&[1, 2]), None);
+    /// ```
     #[must_use]
     pub const fn split_first_chunk<const N: usize>(input: &[u8]) -> Option<([Self; N], &[u8])> {
         match input.split_first_chunk() {
@@ -417,8 +574,19 @@ impl U7 {
 }
 
 impl U14 {
-    /// The value of the two data bytes that open `input`, least significant first (a pitch bend,
-    /// a MIDI-CI field), and the bytes after them.
+    /// Returns the value of the four data bytes that start `input`, low byte first, and the rest.
+    ///
+    /// A MUID is read this way.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi1::data_types::U28;
+    ///
+    /// let (value, rest) = U28::split_first_le_bytes(&[1, 0, 0, 0, 7]).unwrap();
+    /// assert_eq!((value.get(), rest), (1, &[7][..]));
+    /// assert_eq!(U28::split_first_le_bytes(&[1, 2, 3]), None);
+    /// ```
     #[must_use]
     pub const fn split_first_le_bytes(input: &[u8]) -> Option<(Self, &[u8])> {
         match input.split_first_chunk() {
@@ -430,8 +598,9 @@ impl U14 {
         }
     }
 
-    /// The value of the two data bytes that open `input`, most significant first (a MIDI Tuning
-    /// fraction, a Global Parameter Control slot), and the bytes after them.
+    /// Returns the value of the three data bytes that start `input`, high byte first, and the rest.
+    ///
+    /// A MIDI Tuning channel mask is in this order. See [`split_first_le_bytes`](Self::split_first_le_bytes) for an example.
     #[must_use]
     pub const fn split_first_be_bytes(input: &[u8]) -> Option<(Self, &[u8])> {
         match input.split_first_chunk() {

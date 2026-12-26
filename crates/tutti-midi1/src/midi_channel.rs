@@ -1,19 +1,29 @@
-//! [`MidiChannel`]: which of a group's 16 channels a message addresses.
+//! [`MidiChannel`]: which of a group's 16 channels a message is for.
 //!
-//! One of the 16 MIDI channels, numbered 0 to 15 on the wire. Hardware and software usually show
-//! them as 1 to 16: see [`MidiChannel::from_one_based`]. It is a different type from `Group` (in
-//! `tutti-ump`), so a group and a channel cannot be swapped by mistake.
+//! Channels are 0 to 15 on the wire, and hardware usually shows them as 1 to 16. It is a different type from `Group` (in `tutti-ump`), so the two cannot be swapped by mistake.
 
 use tutti_units::Unit;
 
-/// One of the 16 channels within a MIDI group: the Voice Channel `nnnn` of Table II, coded as
-/// "N-1, where N = Channel #" (MIDI 1.0 Detailed Specification, Table I, notes).
+/// One of the 16 channels a message can be sent on.
 ///
-/// Always in `MIN..=MAX` (`0..=15`; `MAX` is the channel hardware shows as 16):
-/// [`new`](Self::new) refuses a larger number, and
-/// [`masked`](Self::masked) is the one constructor that masks. Serialized
-/// as the bare number, read back through `TryFrom<u8>`, so a document
-/// cannot carry a value the type refuses.
+/// The wire number is 0 to 15 (the Voice Channel `nnnn` of Table II, coded as N-1). Users see 1 to
+/// 16: [`from_one_based`](Self::from_one_based) takes that, and `Display` writes it.
+///
+/// [`new`](Self::new) refuses a larger number, and [`masked`](Self::masked) keeps the low bits.
+/// With `serde` it is the bare number, checked again when read.
+///
+/// # Examples
+///
+/// Channel 10, where General MIDI plays drums:
+///
+/// ```
+/// use tutti_midi1::MidiChannel;
+///
+/// let drums = MidiChannel::from_one_based(10).unwrap();
+/// assert_eq!(drums.get(), 9);
+/// assert_eq!(drums.to_string(), "10");
+/// assert_eq!(MidiChannel::new(16), None);
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Unit)]
 #[cfg_attr(feature = "serde", unit(Serde))]
 #[unit(range(bits = 4))]
@@ -34,14 +44,26 @@ impl tutti_midi_set::Slot for MidiChannel {
 }
 
 impl MidiChannel {
-    /// Returns the channel number, 0 to 15, as a `usize`, for indexing an array of 16 elements.
+    /// Returns the wire number, 0 to 15, as an index into an array of 16.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi1::MidiChannel;
+    ///
+    /// let mut volume = [100u8; 16];
+    /// volume[MidiChannel::MAX.index()] = 0;
+    /// assert_eq!(volume[15], 0);
+    /// ```
     #[inline]
     #[must_use]
     pub const fn index(self) -> usize {
         self.0 as usize
     }
 
-    /// Returns an iterator over all 16 channels, in order from 0.
+    /// Returns an iterator over all 16 channels, lowest first.
+    ///
+    /// # Examples
     ///
     /// ```
     /// use tutti_midi1::MidiChannel;
@@ -54,14 +76,16 @@ impl MidiChannel {
         (Self::MIN.0..=Self::MAX.0).map(MidiChannel)
     }
 
-    /// Returns the channel that users see as number `number`, 1 to 16, or `None` for any other
-    /// number. [`new`](Self::new) takes the 0-based number sent on the wire. [`Display`](core::fmt::Display) writes
-    /// the same number back.
+    /// Returns the channel a user calls `number` (1 to 16), or `None` for any other number.
+    ///
+    /// [`new`](Self::new) takes the wire number, 0 to 15.
+    ///
+    /// # Examples
     ///
     /// ```
     /// use tutti_midi1::MidiChannel;
     ///
-    /// assert_eq!(MidiChannel::from_one_based(10), Some(MidiChannel::new(9).unwrap()));
+    /// assert_eq!(MidiChannel::from_one_based(10), MidiChannel::new(9));
     /// assert_eq!(MidiChannel::from_one_based(0), None);
     /// assert_eq!(MidiChannel::from_one_based(17), None);
     /// ```
@@ -74,7 +98,9 @@ impl MidiChannel {
         }
     }
 
-    /// The number users see, 1 to 16: the inverse of [`from_one_based`](Self::from_one_based).
+    /// Returns the number users see, 1 to 16.
+    ///
+    /// # Examples
     ///
     /// ```
     /// use tutti_midi1::MidiChannel;
@@ -89,8 +115,9 @@ impl MidiChannel {
     }
 }
 
-/// The 1-based number a person reads ([`from_one_based`](MidiChannel::from_one_based)'s): `MidiChannel::new(9).unwrap()` is
-/// `10`. [`Debug`](core::fmt::Debug) keeps the wire number.
+/// Writes the number users see: `MidiChannel::new(9).unwrap()` is `10`.
+///
+/// `Debug` keeps the wire number.
 impl core::fmt::Display for MidiChannel {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         core::fmt::Display::fmt(&self.one_based(), f)

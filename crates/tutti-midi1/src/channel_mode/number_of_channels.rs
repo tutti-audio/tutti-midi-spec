@@ -1,14 +1,17 @@
-//! [`NumberOfChannels`]: the channel count of Mono Mode On (Table IV).
+//! [`NumberOfChannels`]: how many channels Mono Mode On asks for (Table IV).
 
 use tutti_units::Unit;
 
 use crate::U7;
 
-/// How many channels a Mono Mode On message (controller 126,
-/// [`ControllerNumber::MONO_MODE_ON`](crate::control_change::ControllerNumber::MONO_MODE_ON)) asks a
-/// device to use, counting up from the Basic Channel: 1 to 16, or 0 for one channel per voice, as
-/// many as the device has, up to Channel 16 (MIDI 1.0 Detailed Specification, Channel Mode
-/// Messages, Table IV and Omni-Off/Mono: "M, where M is the number of channels").
+/// How many channels a Mono Mode On message asks a device to use, 0 to 16.
+///
+/// The channels count up from the *Basic Channel*, the one the device is set to. 0 means one
+/// channel per voice, as many as the device has, up to Channel 16 (Table IV, "M, where M is the
+/// number of channels"). The message is controller 126,
+/// [`ControllerNumber::MONO_MODE_ON`](crate::control_change::ControllerNumber::MONO_MODE_ON).
+///
+/// # Examples
 ///
 /// ```
 /// use tutti_midi1::channel_mode::NumberOfChannels;
@@ -25,17 +28,26 @@ use crate::U7;
 pub struct NumberOfChannels(u8);
 
 impl NumberOfChannels {
-    /// `0`: "the number of channels equals the number of voices in the receiver" (Table IV).
+    /// 0: "the number of channels equals the number of voices in the receiver" (Table IV).
     pub const NUMBER_OF_VOICES: Self = Self(0);
 
-    /// The count in a MIDI 1.0 Control Change 126's data byte, or `None` for a count past
-    /// 16.
+    /// Returns the count in the data byte of a Control Change 126, or `None` above 16.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi1::{U7, channel_mode::NumberOfChannels};
+    ///
+    /// assert_eq!(NumberOfChannels::from_data_byte(U7::new(17).unwrap()), None);
+    /// ```
     #[must_use]
     pub const fn from_data_byte(byte: U7) -> Option<Self> {
         Self::new(byte.get())
     }
 
-    /// The data byte of a MIDI 1.0 Control Change 126 that carries this count.
+    /// Returns the data byte of a Control Change 126 that carries this count.
+    ///
+    /// See [`NumberOfChannels`] for an example.
     #[must_use]
     pub const fn to_data_byte(self) -> U7 {
         U7::masked(self.0)

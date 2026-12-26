@@ -1,14 +1,17 @@
-//! Active Sensing (MIDI 1.0 Detailed Specification, p. 32): a transmitter that sends `FEH`
-//! leaves no more than 300 ms between messages, and a receiver that has had one and then
-//! hears nothing for over 330 ms takes the cable to be disconnected.
+//! Noticing that a cable was pulled, with MIDI's Active Sensing message.
 //!
-//! [`Monitor`] is that receiver's rule for one input. It reads no clock and waits for
-//! nothing: the caller gives it each message's time, calls it back at its
-//! [`deadline`](Monitor::deadline), and, when it answers that the time passed, turns off all
-//! voices and returns to normal operation (`turn_voices_off` of the
-//! `receiver` feature's receivers).
+//! A device that sends Active Sensing (byte `FEH`) promises never to be silent for long. When the
+//! silence passes [`TIMEOUT`], the connection is taken to be lost. This is MIDI 1.0 Detailed
+//! Specification, p. 32: transmitters leave at most 300 ms between messages, receivers judge at
+//! over 330 ms.
+//!
+//! [`Monitor`] is that rule for one input. It reads no clock: you give it each message's time.
+//! When it answers `true`, turn off all voices and return to normal operation
+//! (`turn_voices_off` of the `receiver` feature's receiver).
 //!
 //! # Examples
+//!
+//! One input, followed through a silence:
 //!
 //! ```
 //! use core::time::Duration;
@@ -32,15 +35,18 @@ use core::time::Duration;
 
 use crate::Instant;
 
-/// The longest silence a receiver allows after an Active Sensing (`FEH`): the specification
-/// has transmitters send within 270 ms and receivers judge at over 330 ms (p. 32).
+/// The longest silence allowed after an Active Sensing message: 330 ms.
+///
+/// The specification has transmitters send within 270 ms and receivers judge at over 330 ms (p. 32).
 pub const TIMEOUT: Duration = Duration::from_millis(330);
 
-/// The Active Sensing state of one input. See the module docs.
+/// The Active Sensing state of one input.
 ///
-/// Every method that answers `true` says that the input was silent for longer than
-/// [`TIMEOUT`]: the receiver turns off all voices, before it acts on the message that brought
-/// the answer. The monitor is then as new, expecting nothing until the next `FEH`.
+/// Every method that returns `true` says the input was silent for longer than [`TIMEOUT`]. Turn off
+/// all voices before acting on the message that brought the answer. The monitor is then as new, and
+/// expects nothing until the next `FEH`.
+///
+/// See the [module page](self) for an example.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Monitor {
@@ -49,14 +55,32 @@ pub struct Monitor {
 }
 
 impl Monitor {
-    /// A monitor that has had no Active Sensing.
+    /// Creates a monitor that has had no Active Sensing.
+    ///
+    /// See the [module page](self) for an example.
     #[must_use]
     pub const fn new() -> Self {
         Self { deadline: None }
     }
 
-    /// An Active Sensing (`FEH`) arrived at `now`: from here a message is expected within
-    /// [`TIMEOUT`].
+    /// Records an Active Sensing (`FEH`) that arrived at `now`.
+    ///
+    /// From here on, a message is expected within [`TIMEOUT`]. Returns `true` if the silence before
+    /// this message was already too long.
+    ///
+    /// # Examples
+    ///
+    /// A second `FEH` that comes too late:
+    ///
+    /// ```
+    /// use core::time::Duration;
+    /// use tutti_midi1::{Instant, active_sensing::Monitor};
+    ///
+    /// let mut monitor = Monitor::new();
+    /// let start = Instant::from_micros(0);
+    /// assert!(!monitor.receive_active_sensing(start));
+    /// assert!(monitor.receive_active_sensing(start + Duration::from_secs(1)));
+    /// ```
     #[must_use = "a timed out input turns off all voices"]
     pub fn receive_active_sensing(&mut self, now: Instant) -> bool {
         let timed_out = self.on_timeout(now);
@@ -64,7 +88,24 @@ impl Monitor {
         timed_out
     }
 
-    /// Any other message, or byte of one, arrived at `now`.
+    /// Records any other message, or byte of one, that arrived at `now`.
+    ///
+    /// It pushes the deadline back. Returns `true` if the silence before it was too long.
+    ///
+    /// # Examples
+    ///
+    /// Each message buys another 330 ms:
+    ///
+    /// ```
+    /// use core::time::Duration;
+    /// use tutti_midi1::{Instant, active_sensing::Monitor};
+    ///
+    /// let mut monitor = Monitor::new();
+    /// let ms = |n| Instant::from_micros(0) + Duration::from_millis(n);
+    /// assert!(!monitor.receive_active_sensing(ms(0)));
+    /// assert!(!monitor.receive_other(ms(300)));
+    /// assert!(!monitor.on_timeout(ms(600)));
+    /// ```
     #[must_use = "a timed out input turns off all voices"]
     pub fn receive_other(&mut self, now: Instant) -> bool {
         let timed_out = self.on_timeout(now);
@@ -74,14 +115,17 @@ impl Monitor {
         timed_out
     }
 
-    /// When to call [`on_timeout`](Self::on_timeout), if nothing arrives before. `None` while
-    /// nothing is expected.
+    /// Returns when to call [`on_timeout`](Self::on_timeout) if nothing arrives first.
+    ///
+    /// It is `None` while nothing is expected.
     #[must_use]
     pub const fn deadline(&self) -> Option<Instant> {
         self.deadline
     }
 
-    /// Whether the silence has passed [`TIMEOUT`] at `now`. It answers `true` once.
+    /// Returns `true` if the silence has passed [`TIMEOUT`] at `now`.
+    ///
+    /// It answers `true` once. See the [module page](self) for an example.
     #[must_use = "a timed out input turns off all voices"]
     pub fn on_timeout(&mut self, now: Instant) -> bool {
         let timed_out = self.deadline.is_some_and(|deadline| now >= deadline);

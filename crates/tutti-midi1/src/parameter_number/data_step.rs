@@ -1,12 +1,17 @@
-//! [`DataStep`]: what Data Increment and Data Decrement do to a registered parameter's value
-//! (RP-018).
+//! [`DataStep`]: what the Data Increment and Decrement messages do to a parameter (RP-018).
 
 use crate::control_change::ControllerNumber;
 use crate::{U7, U14};
 
 use super::{DataEntry, Rpn};
 
-/// Data Increment (CC 96) or Data Decrement (CC 97). Their value byte is ignored (RP-018).
+/// Data Increment (controller 96) or Data Decrement (97): step a parameter up or down.
+///
+/// Their value byte is ignored (RP-018).
+///
+/// # Examples
+///
+/// Pitch Bend Sensitivity counts in cents, so 99 cents steps into a semitone:
 ///
 /// ```
 /// use tutti_midi1::U7;
@@ -25,7 +30,17 @@ pub enum DataStep {
 }
 
 impl DataStep {
-    /// The step `controller` asks for, or `None` if it is neither.
+    /// Returns the step `controller` asks for, or `None` if it asks for neither.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi1::control_change::ControllerNumber;
+    /// use tutti_midi1::parameter_number::DataStep;
+    ///
+    /// assert_eq!(DataStep::from_controller(ControllerNumber::DATA_INCREMENT), Some(DataStep::Increment));
+    /// assert_eq!(DataStep::from_controller(ControllerNumber::DATA_ENTRY_MSB), None);
+    /// ```
     #[must_use]
     pub fn from_controller(controller: ControllerNumber) -> Option<Self> {
         match controller {
@@ -35,10 +50,15 @@ impl DataStep {
         }
     }
 
-    /// The data of `rpn` after this step from `data` (RP-018). Pitch Bend Sensitivity steps
-    /// its cents, which carry into the semitones at 100; Channel Coarse Tuning and the Tuning
-    /// Program and Bank Selects step the MSB; every other parameter steps the 14-bit value.
-    /// Each stops at its ends.
+    /// Returns the value of parameter `rpn` after this step from `data` (RP-018).
+    ///
+    /// Pitch Bend Sensitivity steps its cents, which carry into semitones at 100. Channel Coarse Tuning
+    /// and the Tuning Program and Bank Selects step the high byte. Every other parameter steps the
+    /// 14-bit value. Each stops at its ends.
+    ///
+    /// # Examples
+    ///
+    /// See [`DataStep`].
     #[must_use]
     pub fn apply(self, rpn: Rpn, data: DataEntry) -> DataEntry {
         let by: i32 = match self {

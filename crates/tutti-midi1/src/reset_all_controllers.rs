@@ -1,19 +1,23 @@
-//! Reset All Controllers (CC 121, MIDI 1.0 Detailed Specification, Channel Mode Messages, Reset
-//! All Controllers): what it resets and what it keeps, as MIDI Association recommended practice
-//! RP-015 ("Response to Reset All Controllers") defines it. M2-104 Appendix B.2 leaves the
-//! function as MIDI 1.0 defines it.
+//! What the Reset All Controllers message (controller 121) resets, and what it keeps.
 //!
-//! It sets Modulation (CC 1) to 0, Expression (CC 11) to 127 and the pedals (CC 64 to 67) to 0
-//! ([`SET`]); the channel pressure to 0 ([`CHANNEL_PRESSURE`]); the polyphonic pressure of every
-//! note to 0 ([`POLYPHONIC_PRESSURE`]); the pitch bend to the centre ([`PITCH_BEND`]); and the
-//! selected RPN and NRPN to the null function ([`RPN`], [`NRPN`]).
+//! The rules are the MIDI Association's recommended practice RP-015, "Response to Reset All
+//! Controllers" (MIDI 1.0 Detailed Specification, Channel Mode Messages). M2-104 Appendix B.2
+//! leaves the function as MIDI 1.0 has it.
 //!
-//! It keeps Bank Select (CC 0 and 32), Volume (CC 7), Pan (CC 10), the program, the effect
-//! controllers (CC 91 to 95), the sound controllers (CC 70 to 79), the other channel mode
-//! messages (CC 120 to 127) and the values of the registered and non-registered parameters
-//! ([`controller`] answers per controller). The MIDI 2.0 per-note controllers (Registered
-//! Per-Note Controllers, Assignable Per-Note Controllers and Per-Note Pitch Bend) are not reset
-//! either (M2-104 Appendix B.2).
+//! It sets Modulation to 0, Expression to 127 and the pedals (64 to 67) to 0 ([`SET`]). It also sets
+//! these:
+//!
+//! - channel pressure to 0 ([`CHANNEL_PRESSURE`]);
+//! - every note's polyphonic pressure to 0 ([`POLYPHONIC_PRESSURE`]);
+//! - pitch bend to the centre ([`PITCH_BEND`]);
+//! - the selected RPN and NRPN to "none" ([`RPN`], [`NRPN`]).
+//!
+//! It keeps Bank Select, Volume, Pan, the program, the effect controllers (91 to 95), the sound
+//! controllers (70 to 79), the other mode messages (120 to 127) and the parameter values.
+//!
+//! The MIDI 2.0 per-note controllers and Per-Note Pitch Bend are kept too (M2-104 Appendix B.2).
+//!
+//! # Examples
 //!
 //! ```
 //! use tutti_midi1::U7;
@@ -33,19 +37,22 @@ use crate::{U7, U14};
 pub enum Reset {
     /// The controller is set to this value ("Set Expression (#11) to 127").
     Set(U7),
-    /// The controller is not reset (a "Do NOT reset" line of RP-015).
+    /// The controller is kept (a "Do NOT reset" line of RP-015).
     NotReset,
-    /// RP-015 names the controller in no line: "Any other controllers that a device can respond
-    /// to should be set to 0, or the behavior should be specified and/or documented".
+    /// RP-015 names it in no line, so the device decides.
+    ///
+    /// "Any other controllers that a device can respond to should be set to 0, or the behavior should be specified and/or documented".
     Other,
 }
 
-/// The controllers it sets: Modulation (CC 1), Expression (CC 11) and the pedals (CC 64 to
-/// 67: Hold, Portamento, Sostenuto, Soft), with Hold 2 (CC 69, set to 0 too under RP-015's
-/// rule that any other controller a device responds to is set to 0) and the LSB of Modulation
-/// (CC 33) and Expression (CC 43), which go with their MSBs (a receiver that gets an MSB sets
-/// its concept of the LSB to zero, MIDI 1.0 Detailed Specification, Control Change
-/// messages).
+/// The controllers that are set.
+///
+/// They are Modulation (1), Expression (11) and the pedals Hold, Portamento, Sostenuto and Soft
+/// (64 to 67). Hold 2 (69) is set too, under RP-015's rule that any other controller a device
+/// responds to goes to 0.
+///
+/// The low halves of Modulation (33) and Expression (43) go with their high halves: a receiver that
+/// gets a high half sets its low half to zero (MIDI 1.0, Control Change messages).
 pub const SET: [ControllerNumber; 9] = [
     ControllerNumber::MODULATION_WHEEL,
     match ControllerNumber::MODULATION_WHEEL.lsb() {
@@ -64,12 +71,12 @@ pub const SET: [ControllerNumber; 9] = [
     ControllerNumber::HOLD_2,
 ];
 
-/// Every controller RP-015 says is not reset ("Do NOT reset"): Bank Select (controllers 0 and
-/// 32), Volume (7), Pan (10), the Sound Controllers (70 to 79), the Effect Controllers (91 to
-/// 95) and the other Channel Mode messages (120 to 127). Program Change and the values of the
-/// registered and non-registered parameters are kept as well, but they are not controllers
-/// of this list. The MIDI-CI Profiles that restate part of this are M2-121 section 5.1.4.2 and
-/// M2-125 section 5.3.2.
+/// Every controller RP-015 says to keep ("Do NOT reset").
+///
+/// They are Bank Select (0 and 32), Volume (7), Pan (10), the Sound Controllers (70 to 79), the
+/// Effect Controllers (91 to 95) and the Channel Mode messages (120 to 127). The program and the
+/// parameter values are kept too, but are not controllers. The MIDI-CI Profiles that restate part
+/// of this are M2-121 section 5.1.4.2 and M2-125 section 5.3.2.
 pub const NOT_RESET: [ControllerNumber; 27] = {
     let mut out = [ControllerNumber::BANK_SELECT; 27];
     let mut next = 1;
@@ -91,21 +98,32 @@ pub const NOT_RESET: [ControllerNumber; 27] = {
 /// What the channel pressure is reset to: 0.
 pub const CHANNEL_PRESSURE: U7 = U7::MIN;
 
-/// What the polyphonic pressure of every note is reset to: 0.
+/// What every note's polyphonic pressure is reset to: 0.
 pub const POLYPHONIC_PRESSURE: U7 = U7::MIN;
 
 /// What the pitch bend is reset to: the centre, `0x2000` (64/0).
 pub const PITCH_BEND: U14 = U14::new(0x2000).unwrap();
 
-/// The selected Registered Parameter Number after the reset: the null function (RP-015 sets
-/// CC 100 and 101 to 127). The value of a registered parameter is kept.
+/// The selected Registered Parameter Number afterwards: none (RP-015 sets controllers 100 and 101 to 127).
+///
+/// The parameter's value is kept.
 pub const RPN: Rpn = Rpn::NULL;
 
-/// The selected Non-Registered Parameter Number after the reset: the null function (RP-015
-/// sets CC 98 and 99 to 127). The value of a non-registered parameter is kept.
+/// The selected Non-Registered Parameter Number afterwards: none (RP-015 sets controllers 98 and 99 to 127).
+///
+/// The parameter's value is kept.
 pub const NRPN: Nrpn = Nrpn::NULL;
 
-/// What the reset does to `number`.
+/// Returns what the reset does to controller `number`.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi1::control_change::ControllerNumber;
+/// use tutti_midi1::reset_all_controllers::{controller, Reset};
+///
+/// assert_eq!(controller(ControllerNumber::DATA_ENTRY_MSB), Reset::Other);
+/// ```
 #[must_use]
 pub fn controller(number: ControllerNumber) -> Reset {
     if SET.contains(&number) {
@@ -122,8 +140,18 @@ pub fn controller(number: ControllerNumber) -> Reset {
     }
 }
 
-/// The value the reset sets `number` to, or `None` for one it keeps or leaves to the
-/// device.
+/// Returns the value the reset gives `number`, or `None` if it keeps it or leaves it to the device.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi1::U7;
+/// use tutti_midi1::control_change::ControllerNumber;
+/// use tutti_midi1::reset_all_controllers::controller_value;
+///
+/// assert_eq!(controller_value(ControllerNumber::DAMPER_PEDAL), Some(U7::MIN));
+/// assert_eq!(controller_value(ControllerNumber::PAN), None);
+/// ```
 #[must_use]
 pub fn controller_value(number: ControllerNumber) -> Option<U7> {
     match controller(number) {
