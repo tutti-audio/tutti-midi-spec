@@ -155,6 +155,29 @@ impl Message {
         }
     }
 
+    /// Returns whether this ends every note of its channel: All Sound Off, All Notes Off or a
+    /// mode message (MIDI 1.0 Detailed Specification, "Mode Messages as All Notes Off
+    /// Messages").
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_ump::midi1::{MidiChannel, U7, channel_voice, control_change::ControllerNumber};
+    /// use tutti_ump::Message;
+    ///
+    /// let off = channel_voice::Message::control_change(ControllerNumber::ALL_NOTES_OFF, U7::MIN);
+    /// assert!(Message::midi1(MidiChannel::MIN, off).ends_notes());
+    /// ```
+    #[must_use]
+    pub fn ends_notes(&self) -> bool {
+        matches!(
+            *self,
+            Self::Midi1ChannelVoice(_, channel_voice::Message::ControlChange { controller, .. })
+            | Self::Midi2ChannelVoice(_, ChannelVoice::ControlChange { controller, .. })
+                if controller.ends_notes()
+        )
+    }
+
     /// Returns the [default Note Off](Self::default_note_off) for the note this message
     /// starts, in the same Protocol, or `None` if it starts none.
     ///

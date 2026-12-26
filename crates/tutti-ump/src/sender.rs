@@ -37,37 +37,19 @@ use alloc::vec::Vec;
 
 use tutti_midi1::channel_voice::{self, NoteNumber};
 use tutti_midi1::control_change::ControllerNumber;
-use tutti_midi1::reset_all_controllers as reset;
 use tutti_midi1::system::{self, RealTime};
-use tutti_midi1::{MidiChannel, U7};
 
-use crate::midi2::{BendValue, ChannelVoice, ControlValue};
-use crate::{Address, Group, Message, Ump};
+use crate::midi2::ChannelVoice;
+use crate::{Address, Message, Ump};
 
-const GROUPS: usize = 16;
-const CHANNELS: usize = 16;
-/// The controls put back: the controllers of Reset All Controllers, the wheel and the
-/// pressure.
-const CONTROLS: usize = reset::SET.len() + 2;
-const BEND: usize = reset::SET.len();
-const PRESSURE: usize = BEND + 1;
-const EVERY_CONTROL: u32 = (1 << CONTROLS) - 1;
-/// The bits of the pedals in [`reset::SET`]: what keeps a note sounding or changes how the
-/// next one sounds.
-const PEDALS: u32 = pedals();
+mod controls;
+mod counts;
+mod record;
 
-const fn pedals() -> u32 {
-    let mut bits = 0;
-    let mut i = 0;
-    while i < reset::SET.len() {
-        let number = reset::SET[i].get();
-        if number >= 64 && number <= 69 {
-            bits |= 1 << i;
-        }
-        i += 1;
-    }
-    bits
-}
+use controls::Moved;
+pub use counts::Counts;
+use counts::count;
+pub use record::Record;
 
 /// Where each channel and note goes, for a [`Sender`] that moves notes.
 ///
@@ -181,13 +163,18 @@ impl Entry {
 
 /// Sends messages to an output and remembers what it must undo.
 ///
-/// - Every Note On sent gets one Note Off, when its key ends, when an All Notes Off, All Sound
-///   Off or mode message reaches its channel (before that message goes), at a Stop, or at
-///   [`release`](Self::release).
-/// - At a Stop the pedals, wheel, pressure and the other controllers of Reset All Controllers
-///   that are away from rest are put back. The same goes before a Reset All Controllers, for a
-///   receiver that does not know it.
-/// - A System Reset is passed on and the sender forgets its Group, as the receiver does.
+/// Every Note On sent gets one Note Off: when its key ends, when an All Notes Off, All Sound
+/// Off or mode message reaches its channel, at a System Reset, or at
+/// [`release`](Self::release). Where it sits says what else it does.
+///
+/// - [`new`](Self::new) is for the source of the messages, a sequencer or a keyboard. It ends
+///   the notes before it sends the All Notes Off, ends them at a Stop, and puts the pedals,
+///   wheel, pressure and the other controllers of Reset All Controllers back to rest at a
+///   Stop and before a Reset All Controllers.
+/// - [`relay`](Self::relay) is for a part between a source and an output, such as a
+///   transposer. It adds only what its own notes need: it passes each message on and then
+///   ends what the message ends, and leaves Stop and the controls to the source. When it goes
+///   away it lifts the pedals that keep a note sounding.
 ///
 /// It allocates when made and nowhere else.
 ///
@@ -198,93 +185,120 @@ impl Entry {
 pub struct Sender {
     notes: Vec<Entry>,
     capacity: usize,
-    /// For each channel of each Group: a bit per control away from rest, and in the upper half
-    /// a bit for one last moved in the MIDI 2.0 Protocol.
-    moved: [u32; GROUPS * CHANNELS],
-    collisions: u64,
-    late: u64,
+    moved: Moved,
+    relay: bool,
+    counts: Counts,
 }
 
 type Emit<'a> = dyn FnMut(Ump) -> bool + 'a;
 
 impl Sender {
-    /// Creates a sender with room for `capacity` notes on at once.
-    ///
-    /// See the [module](self) docs for an example.
-    #[must_use]
-    pub fn new(capacity: usize) -> Self {
-        Self {
-            notes: Vec::with_capacity(capacity),
-            capacity,
-            moved: [0; GROUPS * CHANNELS],
-            collisions: 0,
-            late: 0,
-        }
-    }
-
-    /// Returns how many notes it has room for.
+    /// Returns the sender of a source, with room for `capacity` notes.
     ///
     /// # Examples
     ///
     /// ```
-    /// assert_eq!(tutti_ump::sender::Sender::new(32).capacity(), 32);
+    /// let sender = tutti_ump::sender::Sender::new(16);
+    /// assert_eq!(sender.capacity(), 16);
+    /// ```
+    #[must_use]
+    pub fn new(capacity: usize) -> Self {
+        Self::made(capacity, false)
+    }
+
+    /// Returns the sender of a part between a source and an output, with room for `capacity`
+    /// notes. See [`Sender`] for what it leaves to the source.
+    ///
+    /// # Examples
+    ///
+    /// A Stop passes through and ends nothing:
+    ///
+    /// ```
+    /// use tutti_ump::midi1::{U7, channel_voice, system};
+    /// use tutti_ump::sender::Sender;
+    /// use tutti_ump::{Group, Message, Ump};
+    ///
+    /// let note = channel_voice::NoteNumber::new(60).unwrap();
+    /// let on = channel_voice::Message::note_on(note, U7::MAX);
+    /// let stop = system::Message::RealTime(system::RealTime::Stop);
+    /// let mut relay = Sender::relay(4);
+    /// let mut sent = 0;
+    /// let mut out = |_| {
+    ///     sent += 1;
+    ///     true
+    /// };
+    /// relay.send(Message::midi1(tutti_ump::midi1::MidiChannel::MIN, on).into(), &mut out).unwrap();
+    /// relay.send(Message::System(Group::MIN, stop).into(), &mut out).unwrap();
+    /// assert_eq!(sent, 2);
+    /// ```
+    #[must_use]
+    pub fn relay(capacity: usize) -> Self {
+        Self::made(capacity, true)
+    }
+
+    fn made(capacity: usize, relay: bool) -> Self {
+        Self {
+            notes: Vec::with_capacity(capacity),
+            capacity,
+            moved: Moved::new(),
+            relay,
+            counts: Counts::default(),
+        }
+    }
+
+    /// Returns how many notes it keeps.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// assert_eq!(tutti_ump::sender::Sender::relay(8).capacity(), 8);
     /// ```
     #[must_use]
     pub const fn capacity(&self) -> usize {
         self.capacity
     }
 
-    /// Returns the most messages [`release`](Self::release) gives, so an output buffer can be
-    /// sized for it.
-    ///
-    /// It is one Note Off for each note, and the controls of every channel.
+    /// Returns the most messages [`release`](Self::release) gives.
     ///
     /// # Examples
     ///
     /// ```
-    /// use tutti_ump::sender::Sender;
-    ///
-    /// assert_eq!(Sender::new(8).max_releases(), 8 + 16 * 16 * 11);
+    /// // A relay lifts at most three pedals on each of 256 channels.
+    /// assert_eq!(tutti_ump::sender::Sender::relay(4).max_releases(), 4 + 3 * 256);
     /// ```
     #[must_use]
     pub const fn max_releases(&self) -> usize {
-        self.capacity + GROUPS * CHANNELS * CONTROLS
+        self.capacity + Moved::most(self.relay)
     }
 
     /// Returns how many Note Offs wait to be sent because the output refused them.
     ///
     /// # Examples
     ///
-    /// ```
-    /// assert_eq!(tutti_ump::sender::Sender::new(1).pending_offs(), 0);
-    /// ```
+    /// See [`flush`](Self::flush).
     #[must_use]
     pub fn pending_offs(&self) -> usize {
         self.notes.iter().filter(|entry| entry.is_due()).count()
     }
 
-    /// Returns how many Note Offs the output refused at first, counted once each.
+    /// Returns what was refused, dropped or sent late so far.
     ///
     /// # Examples
     ///
     /// ```
-    /// assert_eq!(tutti_ump::sender::Sender::new(1).late_note_offs(), 0);
+    /// use tutti_ump::midi1::{MidiChannel, channel_voice::{Message as Voice, NoteNumber}};
+    /// use tutti_ump::sender::Sender;
+    /// use tutti_ump::{Message, Ump};
+    ///
+    /// let note = NoteNumber::new(60).unwrap();
+    /// let off = Voice::note_off_without_velocity(note);
+    /// let mut sender = Sender::new(4);
+    /// let _ = sender.send(Ump::from(Message::midi1(MidiChannel::MIN, off)), |_| true);
+    /// assert_eq!(sender.counts().unmatched_note_offs, 1);
     /// ```
     #[must_use]
-    pub const fn late_note_offs(&self) -> u64 {
-        self.late
-    }
-
-    /// Returns how many Note Ons went to an output note another input note was sounding.
-    ///
-    /// # Examples
-    ///
-    /// ```
-    /// assert_eq!(tutti_ump::sender::Sender::new(1).collisions(), 0);
-    /// ```
-    #[must_use]
-    pub const fn collisions(&self) -> u64 {
-        self.collisions
+    pub const fn counts(&self) -> Counts {
+        self.counts
     }
 
     /// Sends `packet` to `emit`, which returns whether it took what it was given.
@@ -421,23 +435,35 @@ impl Sender {
         self.send_offs(&mut emit);
     }
 
-    /// Ends every note and puts every control back, forgetting what the output took.
+    /// Ends every note, with its Note Off, and leaves every control where it is: before a
+    /// bypass, say. A Note Off the output refuses is kept, as ever.
     ///
-    /// What it refuses is kept, for another call. Use it when the output is closed or the
-    /// route to it changes.
+    /// # Examples
+    ///
+    /// ```
+    /// let mut sender = tutti_ump::sender::Sender::new(4);
+    /// sender.end_notes(|_| unreachable!("no note is on"));
+    /// ```
+    pub fn end_notes(&mut self, mut emit: impl FnMut(Ump) -> bool) {
+        self.end_where(|_| true, &mut emit);
+    }
+
+    /// Ends every note, then puts back the controls: all of them for a source, the pedals that
+    /// keep a note sounding for a relay. Use it when the output is closed or the route to it
+    /// changes. What it refuses is kept, for another call.
     ///
     /// # Examples
     ///
     /// ```
     /// use tutti_ump::midi1::{MidiChannel, channel_voice::NoteNumber};
-    /// use tutti_ump::midi2::Velocity;
+    /// use tutti_ump::midi2::{ChannelVoice, Velocity};
     /// use tutti_ump::sender::Sender;
-    /// use tutti_ump::midi2::ChannelVoice;
     /// use tutti_ump::{Message, Ump};
     ///
     /// let note = NoteNumber::new(60).unwrap();
+    /// let on = ChannelVoice::note_on(note, Velocity::MAX);
     /// let mut sender = Sender::new(4);
-    /// sender.send(Ump::from(Message::midi2(MidiChannel::MIN, ChannelVoice::note_on(note, Velocity::MAX))), |_| true).unwrap();
+    /// sender.send(Ump::from(Message::midi2(MidiChannel::MIN, on)), |_| true).unwrap();
     /// let mut sent = 0;
     /// sender.release(|_| {
     ///     sent += 1;
@@ -446,38 +472,12 @@ impl Sender {
     /// assert_eq!(sent, 1);
     /// ```
     pub fn release(&mut self, mut emit: impl FnMut(Ump) -> bool) {
-        self.end_notes(|_| true, &mut emit);
-        self.restore(|_| true, EVERY_CONTROL, &mut emit);
+        self.end_where(|_| true, &mut emit);
+        self.moved.restore(|_| true, self.relay, &mut emit);
     }
 
-    /// Ends every note and lifts the pedals that are down, and leaves the other controls where
-    /// they are: for a seek or a loop wrap, where what follows sets those anew.
-    ///
-    /// # Examples
-    ///
-    /// ```
-    /// use tutti_midi1::control_change::ControllerNumber;
-    /// use tutti_midi1::{MidiChannel, U7, channel_voice};
-    /// use tutti_ump::{Message, Ump, sender::Sender};
-    ///
-    /// let mut sender = Sender::new(4);
-    /// for controller in [ControllerNumber::DAMPER_PEDAL, ControllerNumber::MODULATION_WHEEL] {
-    ///     let moved = channel_voice::Message::control_change(controller, U7::MAX);
-    ///     sender.send(Ump::from(Message::midi1(tutti_ump::Address::from(MidiChannel::MIN), moved)), |_| true).unwrap();
-    /// }
-    /// let mut sent = 0;
-    /// sender.release_notes(|_| {
-    ///     sent += 1;
-    ///     true
-    /// });
-    /// assert_eq!(sent, 1, "the damper alone");
-    /// ```
-    pub fn release_notes(&mut self, mut emit: impl FnMut(Ump) -> bool) {
-        self.end_notes(|_| true, &mut emit);
-        self.restore(|_| true, PEDALS, &mut emit);
-    }
-
-    /// Gives `emit` what [`release`](Self::release) would send, and changes nothing.
+    /// Gives `emit` what [`release`](Self::release) would send, and changes nothing: for a
+    /// last call that cannot be refused and tried again.
     ///
     /// # Examples
     ///
@@ -493,13 +493,31 @@ impl Sender {
         for sent in self.notes.iter().filter_map(|entry| entry.sent) {
             emit(sent.off);
         }
-        for (index, &bits) in self.moved.iter().enumerate() {
-            for control in 0..CONTROLS {
-                if bits & (1 << control) != 0 {
-                    emit(rest(index, control, bits));
-                }
-            }
-        }
+        self.moved.lifts(self.relay, &mut emit);
+    }
+
+    /// Reads a packet that went to the output without going through the sender, so that what
+    /// it moved is put back with the rest.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_ump::midi1::{U7, channel_voice, control_change::ControllerNumber};
+    /// use tutti_ump::sender::Sender;
+    /// use tutti_ump::{Message, Ump};
+    ///
+    /// let damper = channel_voice::Message::control_change(ControllerNumber::DAMPER_PEDAL, U7::MAX);
+    /// let mut relay = Sender::relay(4);
+    /// relay.passed(Message::midi1(tutti_ump::midi1::MidiChannel::MIN, damper).into());
+    /// let mut lifts = 0;
+    /// relay.releases(|_| {
+    ///     lifts += 1;
+    ///     true
+    /// });
+    /// assert_eq!(lifts, 1);
+    /// ```
+    pub fn passed(&mut self, packet: Ump) {
+        self.moved.track(packet);
     }
 
     fn handle<M: NoteMap + ?Sized>(
@@ -511,9 +529,10 @@ impl Sender {
     ) -> Result<(), SendError> {
         self.send_offs(emit);
         let Ok(message) = packet.decode() else {
-            return pass(packet, forward, emit);
+            return self.pass(packet, forward, emit);
         };
-        if message.ended_note().is_none() && !map.keeps(&message) {
+        let grouped = !matches!(message, Message::Utility(_) | Message::Stream(_));
+        if grouped && message.ended_note().is_none() && !map.keeps(&message) {
             if let Some((address, note)) = message.started_note() {
                 self.remember(Key { address, note }, None);
             }
@@ -534,21 +553,36 @@ impl Sender {
                 }
                 self.channel_message(address, message, packet, map, forward, emit)
             }
-            Message::System(group, system::Message::RealTime(RealTime::Stop)) => {
-                let sent = pass(packet, forward, emit);
-                self.end_notes(|from| from.address.group == group, emit);
-                self.restore(|to| to.group == group, EVERY_CONTROL, emit);
+            Message::System(group, system::Message::RealTime(RealTime::Stop)) if !self.relay => {
+                let sent = self.pass(packet, forward, emit);
+                self.end_where(|from| from.address.group == group, emit);
+                self.moved.restore(|to| to.group == group, false, emit);
                 sent
             }
+            // The receiver ends its own notes; each Note On still gets its Note Off.
             Message::System(group, system::Message::RealTime(RealTime::Reset)) => {
-                let sent = pass(packet, forward, emit);
+                let sent = self.pass(packet, forward, emit);
+                self.end_where(|from| from.address.group == group, emit);
                 if sent.is_ok() {
-                    self.forget(group);
+                    self.moved.forget(group);
                 }
                 sent
             }
-            _ => pass(packet, forward, emit),
+            _ => self.pass(packet, forward, emit),
         }
+    }
+
+    /// Sends a packet as it is, unless another path has.
+    fn pass(&mut self, packet: Ump, forward: bool, emit: &mut Emit<'_>) -> Result<(), SendError> {
+        if !forward {
+            return Ok(());
+        }
+        if !emit(packet) {
+            count(&mut self.counts.refused_messages);
+            return Err(SendError::Refused);
+        }
+        self.moved.track(packet);
+        Ok(())
     }
 
     fn note_on<M: NoteMap + ?Sized>(
@@ -560,6 +594,7 @@ impl Sender {
         emit: &mut Emit<'_>,
     ) -> Result<(), SendError> {
         if self.notes.len() >= self.capacity {
+            count(&mut self.counts.refused_notes);
             return Err(SendError::Full);
         }
         let mapped = map
@@ -570,6 +605,7 @@ impl Sender {
                 Some((key, moved_to(message, packet, from, key)?))
             });
         let Some((key, on)) = mapped else {
+            count(&mut self.counts.dropped_notes);
             self.remember(from, None);
             return Err(SendError::Dropped);
         };
@@ -577,16 +613,18 @@ impl Sender {
             .and_then(|off| off.retargeted(key.address, key.note))
             .map(Ump::from);
         let Some(off) = off else {
+            count(&mut self.counts.dropped_notes);
             self.remember(from, None);
             return Err(SendError::Dropped);
         };
-        // A Note Off the output still owes this key goes first.
+        // A Note Off the output refused for this key goes first.
         if self.notes.iter().any(|e| e.is_due() && e.sends(key)) || !emit(on) {
+            count(&mut self.counts.refused_notes);
             self.remember(from, None);
             return Err(SendError::Refused);
         }
         if self.notes.iter().any(|e| e.sends(key)) {
-            self.collisions = self.collisions.saturating_add(1);
+            count(&mut self.counts.collisions);
         }
         self.remember(from, Some(Sounding { key, off }));
         Ok(())
@@ -610,11 +648,11 @@ impl Sender {
         forward: bool,
         emit: &mut Emit<'_>,
     ) -> Result<(), SendError> {
-        let index = self
-            .notes
-            .iter()
-            .position(|e| e.state == State::On && e.from == from)
-            .ok_or(SendError::NoNote)?;
+        let on = |e: &Entry| e.state == State::On && e.from == from;
+        let Some(index) = self.notes.iter().position(on) else {
+            count(&mut self.counts.unmatched_note_offs);
+            return Err(SendError::NoNote);
+        };
         let entry = &mut self.notes[index];
         match &mut entry.sent {
             None => {
@@ -661,31 +699,32 @@ impl Sender {
                 let note = self
                     .latest(from)
                     .map(|key| key.note)
-                    .or_else(|| map.note(address, source))
-                    .ok_or(SendError::Dropped)?;
-                moved_to(message, packet, from, Key { address: to, note })
+                    .or_else(|| map.note(address, source));
+                note.and_then(|note| moved_to(message, packet, from, Key { address: to, note }))
             }
             None if to == address => Some(packet),
             None => message.retargeted(to, NoteNumber::MIN).map(Ump::from),
-        }
-        .ok_or(SendError::Dropped)?;
-        match controller(&message) {
-            Some(number) if number.ends_notes() => {
-                self.end_notes(|from| from.address == address, emit);
+        };
+        let Some(out) = out else {
+            count(&mut self.counts.dropped_messages);
+            return Err(SendError::Dropped);
+        };
+        let ends = message.ends_notes();
+        if self.relay {
+            // The message goes first, then what it ends.
+            let sent = self.pass(out, forward, emit);
+            if ends {
+                self.end_where(|from| from.address == address, emit);
             }
-            Some(ControllerNumber::RESET_ALL_CONTROLLERS) => {
-                self.restore(|at| at == to, EVERY_CONTROL, emit);
-            }
-            _ => {}
+            return sent;
         }
-        if !forward {
-            return Ok(());
+        if ends {
+            self.end_where(|from| from.address == address, emit);
         }
-        if !emit(out) {
-            return Err(SendError::Refused);
+        if controller(&message) == Some(ControllerNumber::RESET_ALL_CONTROLLERS) {
+            self.moved.restore(|at| at == to, false, emit);
         }
-        self.track(to, out);
-        Ok(())
+        self.pass(out, forward, emit)
     }
 
     /// The output key of the latest note of `from`.
@@ -725,28 +764,44 @@ impl Sender {
                 .iter()
                 .any(|e| e.state == State::On && e.from == from && e.sends(sent.key));
             if !done {
-                result = result.and(send_to(message, packet, from, sent.key, emit));
+                result = result.and(self.send_to(message, packet, from, sent.key, emit));
             }
         }
         if on {
-            return if sounded {
-                result
-            } else {
-                Err(SendError::Dropped)
-            };
+            if sounded {
+                return result;
+            }
+            count(&mut self.counts.dropped_messages);
+            return Err(SendError::Dropped);
         }
-        let key = self
-            .latest(from)
-            .or_else(|| {
-                let address = map.address(from.address)?;
-                let note = map.note(from.address, from.note)?;
-                Some(Key { address, note })
-            })
-            .ok_or(SendError::Dropped)?;
-        send_to(message, packet, from, key, emit)
+        let key = self.latest(from).or_else(|| {
+            let address = map.address(from.address)?;
+            let note = map.note(from.address, from.note)?;
+            Some(Key { address, note })
+        });
+        let Some(key) = key else {
+            count(&mut self.counts.dropped_messages);
+            return Err(SendError::Dropped);
+        };
+        self.send_to(message, packet, from, key, emit)
     }
 
-    fn end_notes(&mut self, ends: impl Fn(Key) -> bool, emit: &mut Emit<'_>) {
+    fn send_to(
+        &mut self,
+        message: Message,
+        packet: Ump,
+        from: Key,
+        to: Key,
+        emit: &mut Emit<'_>,
+    ) -> Result<(), SendError> {
+        let Some(packet) = moved_to(message, packet, from, to) else {
+            count(&mut self.counts.dropped_messages);
+            return Err(SendError::Dropped);
+        };
+        self.pass(packet, true, emit)
+    }
+
+    fn end_where(&mut self, ends: impl Fn(Key) -> bool, emit: &mut Emit<'_>) {
         self.notes.retain(|e| !(e.sent.is_none() && ends(e.from)));
         for entry in &mut self.notes {
             if entry.state == State::On && ends(entry.from) {
@@ -775,7 +830,7 @@ impl Sender {
     }
 
     fn send_offs(&mut self, emit: &mut Emit<'_>) {
-        let late = &mut self.late;
+        let late = &mut self.counts.late_note_offs;
         self.notes.retain_mut(|entry| {
             let (true, Some(sent)) = (entry.is_due(), entry.sent) else {
                 return true;
@@ -784,87 +839,11 @@ impl Sender {
                 return false;
             }
             if entry.state == State::Due {
-                *late = late.saturating_add(1);
+                count(late);
                 entry.state = State::Late;
             }
             true
         });
-    }
-
-    fn restore(&mut self, of: impl Fn(Address) -> bool, controls: u32, emit: &mut Emit<'_>) {
-        for (index, bits) in self.moved.iter_mut().enumerate() {
-            if *bits == 0 || !of(address_of(index)) {
-                continue;
-            }
-            for control in 0..CONTROLS {
-                if *bits & controls & (1 << control) != 0 && emit(rest(index, control, *bits)) {
-                    *bits &= !(1 << control);
-                }
-            }
-        }
-    }
-
-    fn forget(&mut self, group: Group) {
-        self.notes.retain(|e| e.from.address.group != group);
-        let start = group.index() * CHANNELS;
-        self.moved[start..start + CHANNELS].fill(0);
-    }
-
-    /// Notes what `packet`, which the output took, moved.
-    fn track(&mut self, to: Address, packet: Ump) {
-        let Ok(message) = packet.decode() else {
-            return;
-        };
-        let bits = &mut self.moved[to.group.index() * CHANNELS + to.channel.index()];
-        let mut set = |control: usize, away: bool, midi2: bool| {
-            *bits &= !((1 << control) | (1 << (control + 16)));
-            if away {
-                *bits |= (1 << control) | (u32::from(midi2) << (control + 16));
-            }
-        };
-        let which = |number| reset::SET.iter().position(|&c| c == number);
-        let rest_of = |number| reset::controller_value(number).unwrap_or(U7::MIN);
-        match message {
-            Message::Midi1ChannelVoice(_, voice) => match voice {
-                channel_voice::Message::ControlChange { controller, value } => {
-                    if let Some(control) = which(controller) {
-                        set(control, value != rest_of(controller), false);
-                    }
-                }
-                channel_voice::Message::PitchBend(bend) => {
-                    set(BEND, bend != reset::PITCH_BEND, false);
-                }
-                channel_voice::Message::ChannelPressure(value) => {
-                    set(PRESSURE, value != reset::CHANNEL_PRESSURE, false);
-                }
-                _ => {}
-            },
-            Message::Midi2ChannelVoice(_, voice) => match voice {
-                ChannelVoice::ControlChange { controller, value } => {
-                    if let Some(control) = which(controller) {
-                        set(
-                            control,
-                            value != ControlValue::from(rest_of(controller)),
-                            true,
-                        );
-                    }
-                }
-                ChannelVoice::PitchBend(bend) => set(BEND, bend != BendValue::CENTER, true),
-                ChannelVoice::ChannelPressure(value) => {
-                    set(PRESSURE, value != ControlValue::MIN, true);
-                }
-                _ => {}
-            },
-            _ => {}
-        }
-    }
-}
-
-fn pass(packet: Ump, forward: bool, emit: &mut Emit<'_>) -> Result<(), SendError> {
-    if !forward || emit(packet) {
-        Ok(())
-    } else {
-        Err(SendError::Refused)
     }
 }
 
@@ -878,17 +857,6 @@ fn moved_to(message: Message, packet: Ump, from: Key, to: Key) -> Option<Ump> {
     }
 }
 
-fn send_to(
-    message: Message,
-    packet: Ump,
-    from: Key,
-    to: Key,
-    emit: &mut Emit<'_>,
-) -> Result<(), SendError> {
-    let packet = moved_to(message, packet, from, to).ok_or(SendError::Dropped)?;
-    pass(packet, true, emit)
-}
-
 fn controller(message: &Message) -> Option<ControllerNumber> {
     match *message {
         Message::Midi1ChannelVoice(_, channel_voice::Message::ControlChange { controller, .. })
@@ -897,57 +865,6 @@ fn controller(message: &Message) -> Option<ControllerNumber> {
         }
         _ => None,
     }
-}
-
-fn address_of(index: usize) -> Address {
-    // Both are below 16, since `index` is below the 256 channels.
-    Address {
-        group: Group::new((index / CHANNELS) as u8).unwrap_or(Group::MIN),
-        channel: MidiChannel::new((index % CHANNELS) as u8).unwrap_or(MidiChannel::MIN),
-    }
-}
-
-/// The message that puts control `control` of channel `index` back to rest.
-fn rest(index: usize, control: usize, bits: u32) -> Ump {
-    let address = address_of(index);
-    let midi2 = bits & (1 << (control + 16)) != 0;
-    let message = match reset::SET.get(control) {
-        Some(&number) => {
-            let value = reset::controller_value(number).unwrap_or(U7::MIN);
-            if midi2 {
-                Message::midi2(
-                    address,
-                    ChannelVoice::control_change(number, ControlValue::from(value)),
-                )
-            } else {
-                Message::midi1(
-                    address,
-                    channel_voice::Message::control_change(number, value),
-                )
-            }
-        }
-        None if control == BEND => {
-            if midi2 {
-                Message::midi2(address, ChannelVoice::PitchBend(BendValue::CENTER))
-            } else {
-                Message::midi1(
-                    address,
-                    channel_voice::Message::PitchBend(reset::PITCH_BEND),
-                )
-            }
-        }
-        None => {
-            if midi2 {
-                Message::midi2(address, ChannelVoice::ChannelPressure(ControlValue::MIN))
-            } else {
-                Message::midi1(
-                    address,
-                    channel_voice::Message::ChannelPressure(reset::CHANNEL_PRESSURE),
-                )
-            }
-        }
-    };
-    Ump::from(message)
 }
 
 #[cfg(test)]

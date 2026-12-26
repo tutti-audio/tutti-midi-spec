@@ -1,0 +1,52 @@
+//! What a [`Sender`](super::Sender) did not send as it was given.
+
+/// What a [`Sender`](super::Sender) refused, dropped or sent late so far. Each count stops at
+/// its limit.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_ump::sender::Counts;
+///
+/// let one = Counts { collisions: 1, ..Counts::default() };
+/// assert_eq!((one + one).collisions, 2);
+/// ```
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Counts {
+    /// Note Ons not sent: the sender was full, the output refused the packet, or the output
+    /// note still had a Note Off to deliver that the output refused again.
+    pub refused_notes: u64,
+    /// Note Ons the map gave no output for, such as a note moved out of range.
+    pub dropped_notes: u64,
+    /// Per-note messages and Portamento Controls dropped with their note.
+    pub dropped_messages: u64,
+    /// Other messages the output refused. They are lost.
+    pub refused_messages: u64,
+    /// Note Offs the output refused. Each is kept and sent again, and is counted once.
+    pub late_note_offs: u64,
+    /// Note Offs that matched no Note On, and were not sent.
+    pub unmatched_note_offs: u64,
+    /// Note Ons sent on an output note that another input note was already sounding.
+    pub collisions: u64,
+}
+
+impl core::ops::Add for Counts {
+    type Output = Self;
+
+    fn add(self, other: Self) -> Self {
+        let add = u64::saturating_add;
+        Self {
+            refused_notes: add(self.refused_notes, other.refused_notes),
+            dropped_notes: add(self.dropped_notes, other.dropped_notes),
+            dropped_messages: add(self.dropped_messages, other.dropped_messages),
+            refused_messages: add(self.refused_messages, other.refused_messages),
+            late_note_offs: add(self.late_note_offs, other.late_note_offs),
+            unmatched_note_offs: add(self.unmatched_note_offs, other.unmatched_note_offs),
+            collisions: add(self.collisions, other.collisions),
+        }
+    }
+}
+
+pub(super) fn count(counter: &mut u64) {
+    *counter = counter.saturating_add(1);
+}

@@ -1,0 +1,179 @@
+//! What a stream passed on as it is has left sounding.
+
+use alloc::vec::Vec;
+
+use tutti_midi1::channel_voice::NoteNumber;
+use tutti_midi1::system::{self, RealTime};
+
+use super::controls::Moved;
+use crate::{Address, Message, Ump};
+
+/// One Note On that was sent and has had no Note Off.
+#[derive(Clone, Copy, Debug)]
+struct Sounding {
+    address: Address,
+    note: NoteNumber,
+    off: Ump,
+    /// Whether a message that ends the channel's notes came after it.
+    silenced: bool,
+}
+
+/// Remembers which notes sound after a stream of packets passed on as it is, so that they can
+/// be ended when the output goes away, or the part that sends to it does.
+///
+/// Unlike a [`Sender`](super::Sender) it changes nothing: [`send`](Self::send) offers each
+/// packet as it is, a Note Off that matches no Note On too.
+///
+/// It keeps what the output takes. A Note On starts a note, and a Note Off ends the oldest
+/// note of its number, Group and channel. A System Reset that the output takes ends every note
+/// of its Group. After All Notes Off, All Sound Off or a mode message a note is still kept,
+/// since none of them replaces its Note Off (MIDI 1.0 Detailed Specification, "Mode Messages
+/// as All Notes Off Messages"); its place goes to a new note when there is no other.
+///
+/// A Note On past the capacity is refused and not offered to the output, as nothing could end
+/// it. It allocates when made and nowhere else.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_ump::midi1::{U7, channel_voice};
+/// use tutti_ump::sender::Record;
+/// use tutti_ump::{Message, Ump};
+///
+/// let note = channel_voice::NoteNumber::new(60).unwrap();
+/// let on = channel_voice::Message::note_on(note, U7::MAX);
+/// let mut record = Record::new(16);
+/// assert!(record.send(Message::midi1(tutti_ump::midi1::MidiChannel::MIN, on).into(), |_| true));
+/// let mut ends = Vec::new();
+/// record.releases(|packet: Ump| {
+///     ends.push(packet.words()[0]);
+///     true
+/// });
+/// assert_eq!(ends, [0x2080_3C40]);
+/// ```
+#[derive(Debug)]
+pub struct Record {
+    /// Oldest first. Never longer than `capacity`.
+    notes: Vec<Sounding>,
+    capacity: usize,
+    moved: Moved,
+}
+
+impl Record {
+    /// Returns a record of at most `capacity` notes sounding at once.
+    ///
+    /// # Examples
+    ///
+    /// See [`Record`](Record#examples).
+    #[must_use]
+    pub fn new(capacity: usize) -> Self {
+        Self {
+            notes: Vec::with_capacity(capacity),
+            capacity,
+            moved: Moved::new(),
+        }
+    }
+
+    /// Returns the most notes it keeps.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// assert_eq!(tutti_ump::sender::Record::new(4).capacity(), 4);
+    /// ```
+    #[must_use]
+    pub const fn capacity(&self) -> usize {
+        self.capacity
+    }
+
+    /// Returns the most messages [`releases`](Self::releases) gives.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// assert_eq!(tutti_ump::sender::Record::new(4).max_releases(), 4 + 3 * 256);
+    /// ```
+    #[must_use]
+    pub const fn max_releases(&self) -> usize {
+        self.capacity + Moved::most(true)
+    }
+
+    /// Offers `packet` to `emit`, which returns whether it took it, and keeps what it starts
+    /// or ends. Returns `false` for a packet that did not go out.
+    ///
+    /// # Examples
+    ///
+    /// See [`Record`](Record#examples).
+    #[must_use = "a packet that did not go out is lost"]
+    pub fn send(&mut self, packet: Ump, emit: impl FnOnce(Ump) -> bool) -> bool {
+        let Ok(message) = packet.decode() else {
+            return emit(packet);
+        };
+        if let Some((address, note)) = message.ended_note() {
+            let taken = emit(packet);
+            if taken
+                && let Some(index) = self
+                    .notes
+                    .iter()
+                    .position(|on| on.address == address && on.note == note)
+            {
+                self.notes.remove(index);
+            }
+            return taken;
+        }
+        if let Some((address, note)) = message.started_note() {
+            let full = self.notes.len() >= self.capacity;
+            let silenced = self.notes.iter().position(|on| on.silenced);
+            if full && silenced.is_none() {
+                return false;
+            }
+            let taken = emit(packet);
+            if taken && let Some(off) = message.releasing() {
+                if full && let Some(index) = silenced {
+                    self.notes.remove(index);
+                }
+                self.notes.push(Sounding {
+                    address,
+                    note,
+                    off: off.into(),
+                    silenced: false,
+                });
+            }
+            return taken;
+        }
+        let taken = emit(packet);
+        if taken {
+            self.moved.track(packet);
+            self.follow(message);
+        }
+        taken
+    }
+
+    /// Gives `emit` what ends every note sounding, and changes nothing: a Note Off for each,
+    /// in the protocol of its Note On, oldest first, then what lifts each pedal left down
+    /// that keeps a note sounding. What `emit` does not take is not sent again.
+    ///
+    /// # Examples
+    ///
+    /// See [`Record`](Record#examples).
+    pub fn releases(&self, mut emit: impl FnMut(Ump) -> bool) {
+        for on in &self.notes {
+            emit(on.off);
+        }
+        self.moved.lifts(true, &mut emit);
+    }
+
+    /// What a message that names no note says of the notes sounding.
+    fn follow(&mut self, message: Message) {
+        if let Message::System(group, system::Message::RealTime(RealTime::Reset)) = message {
+            self.notes.retain(|on| on.address.group != group);
+        } else if message.ends_notes()
+            && let Message::Midi1ChannelVoice(address, _) | Message::Midi2ChannelVoice(address, _) =
+                message
+        {
+            for on in &mut self.notes {
+                on.silenced |= on.address == address;
+            }
+        }
+    }
+}

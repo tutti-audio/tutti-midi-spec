@@ -2,7 +2,9 @@ use alloc::vec;
 use alloc::vec::Vec;
 
 use super::*;
-use crate::midi2::Velocity;
+use crate::Group;
+use crate::midi2::{BendValue, ChannelVoice, Velocity};
+use tutti_midi1::{MidiChannel, U7};
 
 fn note(n: u8) -> NoteNumber {
     NoteNumber::new(n).unwrap()
@@ -152,19 +154,25 @@ fn a_control_goes_back_in_the_protocol_it_moved_in() {
     assert_eq!(wire, [vec![0x40E0_0000, 0x8000_0000]]);
 }
 
-/// A refused Note Off is the sender's to send again; a System Reset is passed and its Group
-/// forgotten, since the receiver ends its own notes (p. 33).
+/// A refused Note Off is the sender's to send again. A System Reset is passed, each note of
+/// its Group gets its Note Off all the same, and its controls are forgotten (p. 33).
 #[test]
-fn a_refused_note_off_waits_and_a_reset_forgets_the_group() {
+fn a_refused_note_off_waits_and_a_reset_ends_the_notes_of_its_group() {
     let mut sender = Sender::new(4);
     sent(&mut sender, on(0, 60));
     assert_eq!(sender.send(off(0, 60), |_| false), Ok(()));
-    assert_eq!((sender.pending_offs(), sender.late_note_offs()), (1, 1));
+    assert_eq!(
+        (sender.pending_offs(), sender.counts().late_note_offs),
+        (1, 1)
+    );
     // It goes before the next note of the key.
     assert_eq!(sent(&mut sender, on(0, 60)), [0x2080_3C40, 0x2090_3C64]);
     assert_eq!(sender.pending_offs(), 0);
     sent(&mut sender, cc(0, 64, 127));
-    assert_eq!(sent(&mut sender, system(RealTime::Reset)), [0x10FF_0000]);
+    assert_eq!(
+        sent(&mut sender, system(RealTime::Reset)),
+        [0x10FF_0000, 0x2080_3C40]
+    );
     let mut left = 0;
     sender.releases(|_| {
         left += 1;
@@ -186,7 +194,7 @@ fn a_full_sender_refuses_a_note_and_bounds_its_releases() {
     );
     for channel in 0..16 {
         for number in [1, 33, 11, 43, 64, 65, 66, 67, 69] {
-            sent(&mut sender, cc(channel, number, 1));
+            sent(&mut sender, cc(channel, number, 100));
         }
         sent(
             &mut sender,
@@ -233,7 +241,7 @@ fn a_moved_note_is_ended_where_it_went() {
     // Two keys onto one output note.
     sender.send_mapped(on(0, 60), &To(2, 2), &mut push).unwrap();
     sender.send_mapped(on(1, 61), &To(2, 1), &mut push).unwrap();
-    assert_eq!(sender.collisions(), 1);
+    assert_eq!(sender.counts().collisions, 1);
     // Per-note pressure follows the note, not the new map.
     let pressure = voice(
         0,
@@ -328,25 +336,52 @@ fn a_glide_source_follows_the_note_it_names() {
     assert_eq!(wire, [0x2090_3E64, 0x20B0_543E]);
 }
 
+/// A relay passes on what its source sends and adds only what its own notes need.
+///
+/// Spec: m1/tx/redundant-note-off
 #[test]
-fn releasing_the_notes_lifts_the_pedals_and_keeps_the_other_controls() {
-    let mut sender = Sender::new(4);
-    let damper = cc(0, 64, 127);
-    let modulation = cc(0, 1, 100);
-    for packet in [damper, modulation, on(0, 60)] {
-        sent(&mut sender, packet);
+fn a_relay_leaves_stop_and_the_controls_to_the_source() {
+    let mut relay = Sender::relay(4);
+    for packet in [cc(0, 64, 127), cc(0, 1, 100), on(0, 60)] {
+        sent(&mut relay, packet);
     }
-    let mut out = Vec::new();
-    sender.release_notes(|packet| {
-        out.extend_from_slice(packet.words());
+    assert_eq!(sent(&mut relay, system(RealTime::Stop)), [0x10FC_0000]);
+    assert_eq!(sent(&mut relay, cc(0, 121, 0)), [0x20B0_7900]);
+    // Passed on first, then what it ends.
+    assert_eq!(sent(&mut relay, cc(0, 123, 0)), [0x20B0_7B00, 0x2080_3C40]);
+    let mut wire = Vec::new();
+    for packet in [cc(1, 64, 64), cc(1, 66, 63), cc(1, 67, 127), cc(1, 69, 127)] {
+        sent(&mut relay, packet);
+    }
+    relay.release(|ump| {
+        wire.push(ump.words()[0]);
         true
     });
-    assert_eq!(out.len(), 2, "the note off and the damper");
-    assert_eq!(out[1], cc(0, 64, 0).words()[0]);
-    let mut rest = Vec::new();
-    sender.release(|packet| {
-        rest.extend_from_slice(packet.words());
-        true
-    });
-    assert_eq!(rest, cc(0, 1, 0).words());
+    // The pedals that keep a note sounding, not the soft pedal or one below the middle.
+    assert_eq!(wire, [0x20B1_4000, 0x20B1_4500]);
+}
+
+#[test]
+fn what_is_not_sent_is_counted_by_kind() {
+    struct Nowhere;
+    impl NoteMap for Nowhere {
+        fn note(&self, _: Address, _: NoteNumber) -> Option<NoteNumber> {
+            None
+        }
+    }
+    let mut sender = Sender::new(1);
+    let _ = sender.send_mapped(on(0, 60), &Nowhere, |_| true);
+    let _ = sender.send(on(0, 61), |_| true);
+    let _ = sender.send(off(0, 62), |_| true);
+    let _ = sender.send(cc(0, 7, 1), |_| false);
+    let counts = sender.counts();
+    assert_eq!(
+        (
+            counts.dropped_notes,
+            counts.refused_notes,
+            counts.unmatched_note_offs,
+            counts.refused_messages,
+        ),
+        (1, 1, 1, 1)
+    );
 }
