@@ -302,7 +302,7 @@ m1/rx/active-sensing-330 | receiver | recommended | M1 p.32 Active Sensing | cov
 m1/rx/active-sensing-normal | receiver | required | M1 p.32 Active Sensing | covered | after a timeout the receiver is back to normal and times nothing until the next FE |
 m1/tx/system-reset-manual | sender | recommended | M1 p.33 System Reset | na-app | System Reset is sent sparingly, typically by a manual control | p.33: when to send it is the choice of the app
 m1/tx/system-reset-not-at-power-up | sender | recommended | M1 p.33 System Reset | na-app | System Reset is not sent automatically at power-up | p.33: what a product sends when it starts is its own wiring
-m1/tx/system-reset-no-echo | sender | required | M1 p.33 System Reset | covered | a received System Reset is never echoed back out | merge::Merger does not send a received System Reset on; the MPE Sender takes the messages of its app, not of a wire, and passes it to its output
+m1/tx/system-reset-no-echo | sender | required | M1 p.33 System Reset | covered | a received System Reset is never echoed back out | merge::Merger does not send a received System Reset on; the MPE Sender takes the messages of its app, not of a wire, and passes it to its output; a tutti-ump Relay sits inside one device and passes it to the instrument behind it
 m1/rx/system-reset-omni-poly | receiver | recommended | M1 p.33 System Reset | missing | System Reset sets Omni on and Poly where the receiver has them |
 m1/rx/system-reset-local-on | receiver | recommended | M1 p.33 System Reset | instrument | System Reset sets Local On | M1 p.33: the state of a product's own keyboard path
 m1/rx/system-reset-song-position | receiver | recommended | M1 p.33 System Reset | covered | System Reset sets Song Position to 0 |

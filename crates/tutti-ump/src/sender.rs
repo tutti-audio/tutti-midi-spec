@@ -256,6 +256,9 @@ pub type Relay = NoteSender<PassOn>;
 ///   transposer. It adds only what its own notes need: it passes each message on and then
 ///   ends what the message ends, and leaves Stop and the controls to the source. When it goes
 ///   away it lifts the pedals that keep a note sounding.
+///   A System Reset passes too, for the instrument behind it. Only a stream that goes from one
+///   wire to another must leave it out (MIDI 1.0 Detailed Specification p. 33), which
+///   [`Merger`](tutti_midi1::merge::Merger) does.
 ///
 /// It allocates when made and nowhere else.
 ///
