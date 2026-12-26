@@ -211,8 +211,8 @@ fn a_no_change_word_brings_no_stored_change_to_a_sounding_note() {
     assert_eq!(rig.tuning_of(1), Some(0.0));
 }
 
-/// CA-020 (MTS page 5): the non-real-time form does not update the currently sounding notes:
-/// the sounding one is left, the next Note On has the new tuning.
+/// CA-020 (MTS page 5): a non-real-time message retunes no note that already sounds. The next
+/// Note On takes the new tuning.
 ///
 /// Spec: mts/rx/non-real-time-change
 #[test]
@@ -435,9 +435,9 @@ fn non_real_time_scale_octave_leaves_the_sounding_notes() {
     assert!((rig.strike_tuning(0, 60) - 0.10).abs() < 1e-6);
 }
 
-/// CA-020 (MTS page 5): a non-real-time change will not update the currently sounding notes.
-/// A later real-time message updates what it names, and leaves a sounding note where it was
-/// for everything else: another key of the program, or the channel's Scale/Octave offset.
+/// CA-020 (MTS page 5): a note keeps its pitch through a non-real-time change. A real-time
+/// message that follows retunes only what it names, so one about another key of the program or
+/// about the channel's Scale/Octave offset still leaves that note alone.
 ///
 /// Spec: mts/rx/non-real-time-change
 #[test]
