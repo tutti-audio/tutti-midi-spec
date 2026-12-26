@@ -4,14 +4,14 @@ use core::num::NonZeroUsize;
 
 use tutti_general_midi::mpe::{Event, Receiver};
 use tutti_general_midi::receiver::{Config, Event as Plain};
+use tutti_midi_receiver as plain_channel_voice;
+use tutti_midi_receiver::ControllerState;
+use tutti_midi_receiver::{NoteControl, NoteEvent};
 use tutti_midi1::channel_voice::{self, NoteNumber};
 use tutti_midi1::control_change::ControllerNumber;
 use tutti_midi1::receiver as midi1;
 use tutti_midi1::{MidiChannel, U7, U14};
 use tutti_ump::Group;
-use tutti_ump::controller_state::ControllerState;
-use tutti_ump::per_note::{NoteControl, NoteEvent};
-use tutti_ump::receiver as plain_channel_voice;
 use tutti_units::Semitones;
 use tutti_universal_sysex::receiver as universal_receiver;
 use tutti_universal_sysex::tuning::Capacity;

@@ -1,25 +1,16 @@
-//! Following the knobs, pressure and bend of each single note (M2-104 section 7.4).
-//!
-//! When you press a key, a keyboard may then send messages about *that note alone*: how hard you
-//! press it, or a slide of your finger that bends only it. [`PerNoteState`] reads them and tells
-//! you what happened to each sounding note, as [`NoteEvent`]s.
-//!
-//! It makes no sound and owns no voice (one sounding copy of a note). So an instrument and a
-//! plugin host share one copy of the rules.
-
 use alloc::vec;
 use alloc::vec::Vec;
 use tutti_midi1::channel_voice::NoteNumber;
 use tutti_midi1::parameter_number::Rpn;
 use tutti_units::{Bipolar, Losses, RoundFrom, Semitones};
 
-use crate::Address;
-use crate::function_block::GroupsSpanned;
-use crate::midi2::{
+use tutti_ump::Address;
+use tutti_ump::function_block::GroupsSpanned;
+use tutti_ump::midi2::{
     Attribute, BendValue, ChannelVoice, ControlValue, PerNoteManagement, Pitch,
     RegisteredPerNoteController,
 };
-use crate::reserved::MaybeReserved;
+use tutti_ump::reserved::MaybeReserved;
 
 const CHANNELS: usize = 16;
 const KEYS: usize = 128;
@@ -35,7 +26,7 @@ const Q7_25_ONE: f64 = 33_554_432.0;
 /// # Examples
 ///
 /// ```
-/// use tutti_ump::per_note::sensitivity_data;
+/// use tutti_midi_receiver::sensitivity_data;
 /// use tutti_ump::tutti_units::Semitones;
 ///
 /// assert_eq!(sensitivity_data(Semitones::new(48.0)).get(), 48 << 25);
@@ -73,9 +64,9 @@ pub const MAX_EVENTS: usize = KEYS * LIVE_NOTES + NOTE_CONTROLS + 2;
 ///
 /// ```
 /// # use tutti_ump::function_block::GroupsSpanned;
-/// # use tutti_ump::midi1::{MidiChannel, channel_voice::NoteNumber};
+/// # use tutti_midi_receiver::midi1::{MidiChannel, channel_voice::NoteNumber};
 /// # use tutti_ump::midi2::{Attribute, BendValue, ChannelVoice, ControlValue, Pitch};
-/// # use tutti_ump::per_note::{NoteControl, NoteEvent, PerNoteState};
+/// # use tutti_midi_receiver::{NoteControl, NoteEvent, PerNoteState};
 /// # use tutti_ump::tutti_units::Semitones;
 /// # use tutti_ump::Address;
 /// # let mut notes = PerNoteState::<u32>::new(GroupsSpanned::new(1).unwrap(), Semitones::new(48.0));
@@ -111,9 +102,9 @@ pub enum NoteControl {
 ///
 /// ```
 /// # use tutti_ump::function_block::GroupsSpanned;
-/// # use tutti_ump::midi1::{MidiChannel, channel_voice::NoteNumber};
+/// # use tutti_midi_receiver::midi1::{MidiChannel, channel_voice::NoteNumber};
 /// # use tutti_ump::midi2::{Attribute, BendValue, ChannelVoice, ControlValue, Pitch};
-/// # use tutti_ump::per_note::{NoteControl, NoteEvent, PerNoteState};
+/// # use tutti_midi_receiver::{NoteControl, NoteEvent, PerNoteState};
 /// # use tutti_ump::tutti_units::Semitones;
 /// # use tutti_ump::Address;
 /// # let mut notes = PerNoteState::<u32>::new(GroupsSpanned::new(1).unwrap(), Semitones::new(48.0));
@@ -408,9 +399,9 @@ fn sounding(
 ///
 /// ```
 /// # use tutti_ump::function_block::GroupsSpanned;
-/// # use tutti_ump::midi1::{MidiChannel, channel_voice::NoteNumber};
+/// # use tutti_midi_receiver::midi1::{MidiChannel, channel_voice::NoteNumber};
 /// # use tutti_ump::midi2::{Attribute, BendValue, ChannelVoice, ControlValue, Pitch};
-/// # use tutti_ump::per_note::{NoteControl, NoteEvent, PerNoteState};
+/// # use tutti_midi_receiver::{NoteControl, NoteEvent, PerNoteState};
 /// # use tutti_ump::tutti_units::Semitones;
 /// # use tutti_ump::Address;
 /// # let mut notes = PerNoteState::<u32>::new(GroupsSpanned::new(1).unwrap(), Semitones::new(48.0));
@@ -474,6 +465,9 @@ fn sounding(
 ///
 /// [`new`](Self::new) allocates a few hundred KiB for each Group (128 notes on 16 channels).
 /// Nothing allocates after it.
+///
+/// It makes no sound and owns no voice (one sounding copy of a note). So an instrument and a
+/// plugin host share one copy of the rules.
 #[derive(Debug)]
 pub struct PerNoteState<Id> {
     groups: usize,
@@ -522,10 +516,10 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
     /// ```
     /// use tutti_ump::Group;
     /// use tutti_ump::function_block::GroupsSpanned;
-    /// use tutti_ump::midi1::channel_voice::NoteNumber;
-    /// use tutti_ump::midi1::MidiChannel;
+    /// use tutti_midi_receiver::midi1::channel_voice::NoteNumber;
+    /// use tutti_midi_receiver::midi1::MidiChannel;
     /// use tutti_ump::midi2::Attribute;
-    /// use tutti_ump::per_note::PerNoteState;
+    /// use tutti_midi_receiver::PerNoteState;
     /// use tutti_ump::Address;
     /// use tutti_ump::tutti_units::Semitones;
     ///
@@ -566,9 +560,9 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
     ///
     /// ```
     /// # use tutti_ump::function_block::GroupsSpanned;
-    /// # use tutti_ump::midi1::{MidiChannel, channel_voice::NoteNumber};
+    /// # use tutti_midi_receiver::midi1::{MidiChannel, channel_voice::NoteNumber};
     /// # use tutti_ump::midi2::{Attribute, BendValue, ChannelVoice, ControlValue, Pitch};
-    /// # use tutti_ump::per_note::{NoteControl, NoteEvent, PerNoteState};
+    /// # use tutti_midi_receiver::{NoteControl, NoteEvent, PerNoteState};
     /// # use tutti_ump::tutti_units::Semitones;
     /// # use tutti_ump::Address;
     /// # let mut notes = PerNoteState::<u32>::new(GroupsSpanned::new(1).unwrap(), Semitones::new(48.0));
@@ -592,9 +586,9 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
     ///
     /// ```
     /// # use tutti_ump::function_block::GroupsSpanned;
-    /// # use tutti_ump::midi1::{MidiChannel, channel_voice::NoteNumber};
+    /// # use tutti_midi_receiver::midi1::{MidiChannel, channel_voice::NoteNumber};
     /// # use tutti_ump::midi2::{Attribute, BendValue, ChannelVoice, ControlValue, Pitch};
-    /// # use tutti_ump::per_note::{NoteControl, NoteEvent, PerNoteState};
+    /// # use tutti_midi_receiver::{NoteControl, NoteEvent, PerNoteState};
     /// # use tutti_ump::tutti_units::Semitones;
     /// # use tutti_ump::Address;
     /// # let mut notes = PerNoteState::<u32>::new(GroupsSpanned::new(1).unwrap(), Semitones::new(48.0));
@@ -636,9 +630,9 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
     ///
     /// ```
     /// # use tutti_ump::function_block::GroupsSpanned;
-    /// # use tutti_ump::midi1::{MidiChannel, channel_voice::NoteNumber};
+    /// # use tutti_midi_receiver::midi1::{MidiChannel, channel_voice::NoteNumber};
     /// # use tutti_ump::midi2::{Attribute, BendValue, ChannelVoice, ControlValue, Pitch};
-    /// # use tutti_ump::per_note::{NoteControl, NoteEvent, PerNoteState};
+    /// # use tutti_midi_receiver::{NoteControl, NoteEvent, PerNoteState};
     /// # use tutti_ump::tutti_units::Semitones;
     /// # use tutti_ump::Address;
     /// # let mut notes = PerNoteState::<u32>::new(GroupsSpanned::new(1).unwrap(), Semitones::new(48.0));
@@ -733,9 +727,9 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
     ///
     /// ```
     /// # use tutti_ump::function_block::GroupsSpanned;
-    /// # use tutti_ump::midi1::{MidiChannel, channel_voice::NoteNumber};
+    /// # use tutti_midi_receiver::midi1::{MidiChannel, channel_voice::NoteNumber};
     /// # use tutti_ump::midi2::{Attribute, BendValue, ChannelVoice, ControlValue, Pitch};
-    /// # use tutti_ump::per_note::{NoteControl, NoteEvent, PerNoteState};
+    /// # use tutti_midi_receiver::{NoteControl, NoteEvent, PerNoteState};
     /// # use tutti_ump::tutti_units::Semitones;
     /// # use tutti_ump::Address;
     /// # let mut notes = PerNoteState::<u32>::new(GroupsSpanned::new(1).unwrap(), Semitones::new(48.0));
@@ -796,9 +790,9 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
     ///
     /// ```
     /// # use tutti_ump::function_block::GroupsSpanned;
-    /// # use tutti_ump::midi1::{MidiChannel, channel_voice::NoteNumber};
+    /// # use tutti_midi_receiver::midi1::{MidiChannel, channel_voice::NoteNumber};
     /// # use tutti_ump::midi2::{Attribute, BendValue, ChannelVoice, ControlValue, Pitch};
-    /// # use tutti_ump::per_note::{NoteControl, NoteEvent, PerNoteState};
+    /// # use tutti_midi_receiver::{NoteControl, NoteEvent, PerNoteState};
     /// # use tutti_ump::tutti_units::Semitones;
     /// # use tutti_ump::Address;
     /// # let mut notes = PerNoteState::<u32>::new(GroupsSpanned::new(1).unwrap(), Semitones::new(48.0));
@@ -846,9 +840,9 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
     ///
     /// ```
     /// # use tutti_ump::function_block::GroupsSpanned;
-    /// # use tutti_ump::midi1::{MidiChannel, channel_voice::NoteNumber};
+    /// # use tutti_midi_receiver::midi1::{MidiChannel, channel_voice::NoteNumber};
     /// # use tutti_ump::midi2::{Attribute, BendValue, ChannelVoice, ControlValue, Pitch};
-    /// # use tutti_ump::per_note::{NoteControl, NoteEvent, PerNoteState};
+    /// # use tutti_midi_receiver::{NoteControl, NoteEvent, PerNoteState};
     /// # use tutti_ump::tutti_units::Semitones;
     /// # use tutti_ump::Address;
     /// # let mut notes = PerNoteState::<u32>::new(GroupsSpanned::new(1).unwrap(), Semitones::new(48.0));
@@ -958,9 +952,9 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
     ///
     /// ```
     /// # use tutti_ump::function_block::GroupsSpanned;
-    /// # use tutti_ump::midi1::{MidiChannel, channel_voice::NoteNumber};
+    /// # use tutti_midi_receiver::midi1::{MidiChannel, channel_voice::NoteNumber};
     /// # use tutti_ump::midi2::{Attribute, BendValue, ChannelVoice, ControlValue, Pitch};
-    /// # use tutti_ump::per_note::{NoteControl, NoteEvent, PerNoteState};
+    /// # use tutti_midi_receiver::{NoteControl, NoteEvent, PerNoteState};
     /// # use tutti_ump::tutti_units::Semitones;
     /// # use tutti_ump::Address;
     /// # let mut notes = PerNoteState::<u32>::new(GroupsSpanned::new(1).unwrap(), Semitones::new(48.0));
@@ -997,9 +991,9 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
     ///
     /// ```
     /// # use tutti_ump::function_block::GroupsSpanned;
-    /// # use tutti_ump::midi1::{MidiChannel, channel_voice::NoteNumber};
+    /// # use tutti_midi_receiver::midi1::{MidiChannel, channel_voice::NoteNumber};
     /// # use tutti_ump::midi2::{Attribute, BendValue, ChannelVoice, ControlValue, Pitch};
-    /// # use tutti_ump::per_note::{NoteControl, NoteEvent, PerNoteState};
+    /// # use tutti_midi_receiver::{NoteControl, NoteEvent, PerNoteState};
     /// # use tutti_ump::tutti_units::Semitones;
     /// # use tutti_ump::Address;
     /// # let mut notes = PerNoteState::<u32>::new(GroupsSpanned::new(1).unwrap(), Semitones::new(48.0));
@@ -1021,7 +1015,6 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
 /// What the channel note receiver (the `receiver` feature) asks of the state by a note's id:
 /// its receiver knows a strike by its id where a caller of the public functions knows its
 /// number too.
-#[cfg(feature = "receiver")]
 impl<Id: Copy + Eq> PerNoteState<Id> {
     /// The Per-Note Pitch Bend sensitivity of each channel of the first Group.
     pub(crate) fn sensitivities(&self) -> [Semitones; CHANNELS] {

@@ -25,9 +25,8 @@ The starting point of a General MIDI 2 device:
 
 ```rust
 use tutti_general_midi::tutti_midi1::MidiChannel;
-use tutti_general_midi::tutti_ump::controller_state::ControllerState;
-use tutti_general_midi::tutti_units::Amplitude;
-use tutti_general_midi::{INITIAL_VALUES, channel, channel_volume};
+use tutti_general_midi::tutti_units::{Amplitude, Normalized};
+use tutti_general_midi::{DEFAULT_LEVEL, channel, channel_volume};
 
 fn main() {
     // Channel 10 plays drums from the start. Code counts channels from 0.
@@ -35,9 +34,10 @@ fn main() {
     assert_eq!(channel::default_role(tenth), channel::Role::Rhythm);
 
     // A channel that nothing has changed yet is a little below full volume.
-    let state = ControllerState::new(INITIAL_VALUES);
-    let level = channel_volume::gain(state.volume(), state.expression());
-    assert!(level < Amplitude::UNITY);
+    assert!(DEFAULT_LEVEL < Normalized::MAX);
+    // Volume and expression both all the way up leave the sound as it is.
+    let full = channel_volume::gain(Normalized::MAX, Normalized::MAX);
+    assert_eq!(full, Amplitude::UNITY);
 }
 ```
 

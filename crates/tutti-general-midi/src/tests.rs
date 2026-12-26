@@ -1,8 +1,8 @@
+use tutti_midi_receiver::ControllerState;
 use tutti_midi1::channel_voice::NoteNumber;
 use tutti_midi1::control_change::ControllerNumber;
 use tutti_midi1::parameter_number::{DataEntry, Rpn, modulation_depth_range as range_data};
 use tutti_midi1::{U7, U14};
-use tutti_ump::controller_state::ControllerState;
 use tutti_ump::midi2::ControlValue;
 use tutti_units::{Amplitude, Bipolar, Cents, Pan, Semitones};
 

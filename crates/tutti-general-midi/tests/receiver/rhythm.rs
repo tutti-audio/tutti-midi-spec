@@ -167,7 +167,7 @@ fn a_rhythm_note_that_ended_leaves_nothing() {
 fn a_rhythm_hit_past_its_ignored_note_off_is_no_loss() {
     for ends in [false, true] {
         let mut rig = Rig::new(config());
-        for _ in 0..=tutti_ump::per_note::LIVE_NOTES {
+        for _ in 0..=tutti_midi_receiver::LIVE_NOTES {
             let id = rig.strike(9, 38);
             assert_eq!(rig.lift(9, 38), []);
             if ends {

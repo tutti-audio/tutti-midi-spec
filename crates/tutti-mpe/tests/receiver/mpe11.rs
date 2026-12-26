@@ -2,11 +2,11 @@
 
 use core::num::NonZeroUsize;
 
+use tutti_midi_receiver::{NoteControl, NoteEvent};
 use tutti_midi1::channel_voice;
 use tutti_mpe::receiver::{Event, Receiver, Scope};
 use tutti_ump::Group;
 use tutti_ump::midi2::{Attribute, ChannelVoice, Pitch, RegisteredPerNoteController};
-use tutti_ump::per_note::{NoteControl, NoteEvent};
 use tutti_units::Losses;
 
 use crate::support::{

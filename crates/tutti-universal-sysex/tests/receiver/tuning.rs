@@ -2,9 +2,9 @@
 //! (RPN 3 and 4), Single Note Tuning Change and Scale/Octave Tuning, and what each says to a
 //! note that sounds and one that starts.
 
+use tutti_midi_receiver::{NoteControl, NoteEvent};
 use tutti_midi1::channel_voice::Message as Midi1;
 use tutti_ump::Message;
-use tutti_ump::per_note::{NoteControl, NoteEvent};
 use tutti_units::Losses;
 use tutti_universal_sysex::tuning::{KeyTable, Name};
 

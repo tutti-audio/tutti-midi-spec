@@ -49,20 +49,20 @@ expect pass "the workspace as it is"
 fresh
 add tutti-mpe dependencies 'tutti-universal-sysex = { workspace = true, optional = true }'
 expect fail "an optional sideways dependency" \
-  "tutti-mpe (level 3) depends on tutti-universal-sysex (level 3) [optional]"
+  "tutti-mpe (level 4) depends on tutti-universal-sysex (level 4) [optional]"
 
 fresh
-add tutti-midi-ci dependencies 'tutti-mpe.workspace = true'
+add tutti-midi-ci dependencies 'tutti-midi-receiver.workspace = true'
 expect fail "a sideways dependency" \
-  "tutti-midi-ci (level 3) depends on tutti-mpe (level 3): a"
+  "tutti-midi-ci (level 3) depends on tutti-midi-receiver (level 3): a"
 
 fresh
-add tutti-network-midi build-dependencies 'tutti-mpe.workspace = true'
+add tutti-network-midi build-dependencies 'tutti-midi-receiver.workspace = true'
 expect fail "a sideways build dependency" \
-  "tutti-network-midi (level 3) depends on tutti-mpe (level 3) [build]"
+  "tutti-network-midi (level 3) depends on tutti-midi-receiver (level 3) [build]"
 
 fresh
-add tutti-midi-ci dev-dependencies 'tutti-mpe.workspace = true'
+add tutti-midi-ci dev-dependencies 'tutti-midi-receiver.workspace = true'
 expect pass "a sideways dev-dependency"
 
 fresh
@@ -76,7 +76,7 @@ expect fail "a row above its crate's level" \
   "tutti-midi-derive is at level 1 in the CONTRIBUTING.md table; its dependencies put it at level 0"
 
 fresh
-sed -i.orig '/^| 4 | \[`tutti-midi-file`\]/d' "$scratch/ws/CONTRIBUTING.md"
+sed -i.orig '/^| 5 | \[`tutti-midi-file`\]/d' "$scratch/ws/CONTRIBUTING.md"
 expect fail "a crate with no row" "tutti-midi-file has no row in the CONTRIBUTING.md table"
 
 exit $failed

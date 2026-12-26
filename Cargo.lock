@@ -931,6 +931,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tutti-general-midi",
+ "tutti-midi-receiver",
  "tutti-midi-set",
  "tutti-midi1",
  "tutti-mpe",
@@ -998,6 +999,7 @@ dependencies = [
  "tutti-midi-ci",
  "tutti-midi-ci-profiles",
  "tutti-midi-derive",
+ "tutti-midi-receiver",
  "tutti-midi-set",
  "tutti-midi-testing",
  "tutti-midi1",
@@ -1037,6 +1039,22 @@ dependencies = [
  "tutti-units",
  "tutti-universal-sysex",
  "unicode-normalization",
+]
+
+[[package]]
+name = "tutti-midi-receiver"
+version = "0.1.0"
+dependencies = [
+ "assert_no_alloc",
+ "criterion",
+ "libm",
+ "proptest",
+ "tutti-midi-set",
+ "tutti-midi-testing",
+ "tutti-midi1",
+ "tutti-test-support",
+ "tutti-ump",
+ "tutti-units",
 ]
 
 [[package]]
@@ -1085,6 +1103,7 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror",
+ "tutti-midi-receiver",
  "tutti-midi-set",
  "tutti-midi1",
  "tutti-mpe",
@@ -1167,7 +1186,6 @@ dependencies = [
  "tutti-midi1",
  "tutti-music",
  "tutti-test-support",
- "tutti-ump",
  "tutti-units",
  "unicode-normalization",
 ]
@@ -1205,6 +1223,7 @@ dependencies = [
  "serde_json",
  "thiserror",
  "tutti-midi-derive",
+ "tutti-midi-receiver",
  "tutti-midi-set",
  "tutti-midi-testing",
  "tutti-midi1",

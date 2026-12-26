@@ -1,8 +1,8 @@
 //! What a channel is told: its controllers, pressure, bend and registered parameters.
 
+use tutti_midi_receiver::ControllerState;
 use tutti_midi1::control_change::ChannelState as ResetState;
 use tutti_midi1::parameter_number::{DataEntry, Nrpn};
-use tutti_ump::controller_state::ControllerState;
 use tutti_units::Normalized;
 
 use super::*;

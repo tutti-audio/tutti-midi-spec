@@ -4,8 +4,8 @@ use tutti_midi1::MidiChannel;
 use tutti_midi1::control_change::ControllerNumber;
 
 use super::*;
-use crate::Group;
-use crate::midi2::Velocity;
+use tutti_ump::Group;
+use tutti_ump::midi2::Velocity;
 
 const PITCH_60: u32 = 60 << 25;
 

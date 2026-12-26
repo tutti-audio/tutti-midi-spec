@@ -153,6 +153,8 @@ mod routing;
 
 use alloc::vec::Vec;
 
+use tutti_midi_receiver::{self as channel_voice, NoteData};
+use tutti_midi_receiver::{NoteControl, NoteEvent};
 use tutti_midi1::channel_voice::{self as midi1_voice, NoteNumber};
 use tutti_midi1::control_change::ControllerNumber;
 use tutti_midi1::parameter_number::Rpn;
@@ -161,8 +163,6 @@ use tutti_midi1::{MidiChannel, U7};
 use tutti_mpe::receiver::{self as mpe, NoteExpression};
 use tutti_mpe::{Layout, Zones, mcm};
 use tutti_ump::midi2::{Bank, ChannelVoice, ControlValue, Pitch};
-use tutti_ump::per_note::{NoteControl, NoteEvent};
-use tutti_ump::receiver::{self as channel_voice, NoteData};
 use tutti_ump::{Address, Group, Message, Ump};
 use tutti_units::{Losses, Normalized, RoundFrom, Semitones};
 use tutti_universal_sysex::controller_destination_setting;

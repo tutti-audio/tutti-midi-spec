@@ -1,0 +1,37 @@
+[package]
+name = "tutti-midi-receiver"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+description = "Keep track of what MIDI messages have said: the notes sounding, the knobs and the pedals"
+license.workspace = true
+repository.workspace = true
+readme = "README.md"
+keywords = ["midi", "midi2", "audio", "real-time", "no_std"]
+categories = ["multimedia::audio", "no-std"]
+exclude = ["tests/", "benches/"]
+
+[lints]
+workspace = true
+
+[dependencies]
+tutti-midi1 = { workspace = true, features = ["receiver"] }
+tutti-ump = { workspace = true }
+tutti-units = { workspace = true }
+tutti-midi-set = { workspace = true }
+libm = { workspace = true }
+
+[dev-dependencies]
+assert_no_alloc = { workspace = true }
+criterion = { workspace = true }
+proptest = { workspace = true }
+tutti-midi-testing = { workspace = true }
+tutti-test-support = { workspace = true }
+
+[[bench]]
+name = "receive"
+harness = false
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]

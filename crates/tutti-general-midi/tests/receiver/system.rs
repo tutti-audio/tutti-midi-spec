@@ -3,7 +3,7 @@
 use tutti_general_midi::INITIAL_VALUES;
 use tutti_general_midi::percussion::SFX_SET;
 use tutti_general_midi::system_message::{RESET_DEADLINE, Status};
-use tutti_ump::controller_state::ControllerState;
+use tutti_midi_receiver::ControllerState;
 use tutti_units::Seconds;
 use tutti_universal_sysex::tuning::{
     FrequencyData, KeyChange, KeyChanges, NonRealTime, Offsets, ScaleOctave,

@@ -1,7 +1,7 @@
 //! Channels, polyphony and modes (GM2 sections 2.2, 2.3, 2.5 and 3.5).
 
 use tutti_general_midi::{INITIAL_VALUES, POLYPHONY};
-use tutti_ump::controller_state::ControllerState;
+use tutti_midi_receiver::ControllerState;
 
 use super::*;
 

@@ -15,6 +15,8 @@ mod tuning;
 
 use core::num::NonZeroUsize;
 
+use tutti_midi_receiver as channel_voice;
+use tutti_midi_receiver::{ControllerState, InitialValues};
 use tutti_midi_set::Set;
 use tutti_midi1::channel_voice::NoteNumber;
 use tutti_midi1::control_change::ControllerNumber;
@@ -22,9 +24,7 @@ use tutti_midi1::parameter_number::Rpn;
 use tutti_midi1::receiver as midi1;
 use tutti_midi1::{MidiChannel, U7, U14};
 use tutti_ump::Group;
-use tutti_ump::controller_state::{ControllerState, InitialValues};
 use tutti_ump::midi2::{ChannelVoice, ControlValue, Velocity};
-use tutti_ump::receiver as channel_voice;
 use tutti_units::{Cents, Semitones};
 use tutti_universal_sysex::device_control;
 use tutti_universal_sysex::receiver::{Config, Event, Receiver};

@@ -2,9 +2,9 @@
 
 use tutti_general_midi::mpe::Event;
 use tutti_general_midi::receiver::Config;
+use tutti_midi_receiver::{NoteControl, NoteEvent};
 use tutti_midi1::control_change::ControllerNumber;
 use tutti_ump::midi2::{ChannelVoice, ControlValue};
-use tutti_ump::per_note::{NoteControl, NoteEvent};
 use tutti_ump::reserved::MaybeReserved;
 use tutti_ump::{Message, Ump};
 use tutti_universal_sysex::controller_destination_setting::{

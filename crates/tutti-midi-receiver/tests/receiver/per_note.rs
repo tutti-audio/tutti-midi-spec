@@ -1,8 +1,8 @@
 //! The per-note messages of the notes a receiver keeps.
 
+use tutti_midi_receiver::{LIVE_NOTES, NOTE_CONTROLS};
 use tutti_midi1::parameter_number::Rpn;
 use tutti_ump::midi2::{PerNoteManagement, Pitch, RegisteredPerNoteController};
-use tutti_ump::per_note::{LIVE_NOTES, NOTE_CONTROLS};
 use tutti_ump::reserved::MaybeReserved;
 use tutti_ump::{Message, Ump};
 use tutti_units::Losses;

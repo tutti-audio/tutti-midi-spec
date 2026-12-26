@@ -6,7 +6,7 @@
 //! It owns no synthesizer voice, starts no thread and never waits.
 //!
 //! You name each note with an id of your own, such as the number of the voice that plays it, as in
-//! [`per_note::PerNoteState`](tutti_ump::per_note::PerNoteState). Changes are reported with that
+//! [`per_note::PerNoteState`](tutti_midi_receiver::PerNoteState). Changes are reported with that
 //! module's [`NoteEvent`]s and [`NoteControl`]s.
 //!
 //! # Examples
@@ -62,6 +62,7 @@
 use alloc::vec::Vec;
 use core::num::NonZeroUsize;
 
+use tutti_midi_receiver::{NoteControl, NoteEvent};
 use tutti_midi1::channel_voice::{self, NoteNumber};
 use tutti_midi1::control_change::ControllerNumber;
 use tutti_midi1::parameter_number::{DataEntry, DataStep, PitchBendSensitivity, Rpn};
@@ -69,7 +70,6 @@ use tutti_midi1::{MidiChannel, U7};
 use tutti_ump::midi2::{
     Attribute, BendValue, ChannelVoice, ControlValue, Pitch, RegisteredPerNoteController,
 };
-use tutti_ump::per_note::{NoteControl, NoteEvent};
 use tutti_ump::translation::Translator;
 use tutti_ump::{Address, Group, Message, Ump};
 use tutti_units::{Bipolar, Losses, RoundFrom, Semitones};

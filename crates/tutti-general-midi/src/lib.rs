@@ -17,26 +17,25 @@
 //!
 //! ```
 //! use tutti_general_midi::tutti_midi1::MidiChannel;
-//! use tutti_general_midi::tutti_ump::controller_state::ControllerState;
-//! use tutti_general_midi::tutti_units::Amplitude;
-//! use tutti_general_midi::{INITIAL_VALUES, channel, channel_volume};
+//! use tutti_general_midi::tutti_units::{Amplitude, Normalized};
+//! use tutti_general_midi::{DEFAULT_LEVEL, channel, channel_volume};
 //!
 //! // Channel 10 plays drums from the start. Code counts channels from 0.
 //! let tenth = MidiChannel::new(9).unwrap();
 //! assert_eq!(channel::default_role(tenth), channel::Role::Rhythm);
 //!
 //! // A channel that nothing has changed yet is a little below full volume.
-//! let state = ControllerState::new(INITIAL_VALUES);
-//! let level = channel_volume::gain(state.volume(), state.expression());
-//! assert!(level < Amplitude::UNITY);
+//! assert!(DEFAULT_LEVEL < Normalized::MAX);
+//! // Volume and expression both all the way up leave the sound as it is.
+//! let full = channel_volume::gain(Normalized::MAX, Normalized::MAX);
+//! assert_eq!(full, Amplitude::UNITY);
 //! ```
 //!
 //! # Which part do you need?
 //!
 //! **What a channel starts with**
 //!
-//! - [`INITIAL_VALUES`], which a
-//!   [`ControllerState`](tutti_ump::controller_state::ControllerState) takes to start a channel.
+//! - `INITIAL_VALUES` (feature `receiver`), which a `ControllerState` takes to start a channel.
 //! - [`channel`]: whether a channel plays melody or drums (section 2.4).
 //!
 //! **Turning a knob's value into something you can use.** A knob sends a *Control Change* (CC)
@@ -86,8 +85,9 @@
 #[cfg(feature = "receiver")]
 extern crate alloc;
 
+#[cfg(feature = "receiver")]
+use tutti_midi_receiver::InitialValues;
 use tutti_midi1::U14;
-use tutti_ump::controller_state::InitialValues;
 use tutti_units::Normalized;
 
 pub mod channel;
@@ -127,6 +127,10 @@ pub use tutti_mpe;
 /// The MIDI 2.0 packets, groups and controller values this crate reads, re-exported.
 pub use tutti_ump;
 
+/// The receiver this crate's [`receiver`] is built on, re-exported.
+#[cfg(feature = "receiver")]
+pub use tutti_midi_receiver;
+
 /// The units this crate's methods take and return, re-exported.
 pub use tutti_units;
 
@@ -144,7 +148,7 @@ pub const POLYPHONY: usize = 32;
 /// chorus send is 0. The pitch wheel reaches 2 semitones (two keys) and the modulation wheel 50
 /// cents (half a key). Sections 3.3.4 to 3.3.6, 3.3.19, 3.3.20, 3.4.1 and 3.4.4 give these.
 ///
-/// The values that a [`ControllerState`](tutti_ump::controller_state::ControllerState) starts at
+/// The values that a [`ControllerState`](tutti_midi_receiver::ControllerState) starts at
 /// zero, off or centre are General MIDI 2's defaults too (sections 3.3, 3.6 and 3.7). General MIDI
 /// System Level 1 starts with volume 100 and a bend of 2 semitones (RP-003 p.3).
 ///
@@ -154,12 +158,14 @@ pub const POLYPHONY: usize = 32;
 ///
 /// ```
 /// use tutti_general_midi::INITIAL_VALUES;
-/// use tutti_ump::controller_state::ControllerState;
+/// use tutti_midi_receiver::ControllerState;
 /// use tutti_units::Cents;
 ///
 /// let state = ControllerState::new(INITIAL_VALUES);
 /// assert_eq!(state.modulation_range(), Cents::new(50.0));
 /// ```
+#[cfg(feature = "receiver")]
+#[cfg_attr(docsrs, doc(cfg(feature = "receiver")))]
 pub const INITIAL_VALUES: InitialValues = InitialValues {
     volume: channel_volume::DEFAULT,
     pan: pan::DEFAULT,

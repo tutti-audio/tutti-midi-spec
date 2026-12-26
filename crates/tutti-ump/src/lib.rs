@@ -67,8 +67,8 @@
 //! **To find out what a device can do**, see [`stream`], [`discovery`] and [`function_block`]
 //! (the parts a device is divided into). [`retry`] says how long to wait for an answer.
 //!
-//! **To track what a receiver is doing**, see [`controller_state`] (knobs, wheels and pedals),
-//! [`per_note`] (controllers of a single note) and `receiver` (which notes are sounding).
+//! **To track what a receiver is doing** (knobs and pedals, the controllers of a single note and
+//! which notes are sounding), use the `tutti-midi-receiver` crate.
 //!
 //! **For the smaller parts**, [`utility`] has timestamps, and [`soundfont_nrpn`] has the
 //! controller sequence that SoundFont files use. [`reserved`] and [`unicode`] hold types that
@@ -102,9 +102,8 @@
 //!
 //! Decoding, encoding and joining pieces never allocate. These do:
 //!
-//! - Creating a [`sysex7::Assembler`] with `boxed`, a [`byte_stream::Writer`], a
-//!   [`midi2::Tracker`], a [`per_note::PerNoteState`] or a `receiver::Receiver`, each when it is
-//!   made. Cloning either of the last two allocates again.
+//! - Creating a [`sysex7::Assembler`] with `boxed`, a [`byte_stream::Writer`] or a
+//!   [`midi2::Tracker`], each when it is made.
 //! - The `String` conversions of [`stream::Name`] and [`stream::ProductInstanceId`].
 //! - Checking that a [`stream::Name`] is in Unicode Normalization Form C (M2-104 section 1.8),
 //!   for text with more than four combining marks.
@@ -116,7 +115,6 @@
 //!   and for [`Ump`] as its four words. A range-checked field is checked again when read. A
 //!   [`discovery::Endpoint`] is saved as the arguments of its builder, and reading it runs the
 //!   builder, which checks the values.
-//! - `receiver`: the `receiver` module. It turns on `tutti-midi1`'s `receiver` feature.
 //!
 //! The crate is `no_std` (with `alloc`), does no input or output and has no `unsafe` code. The
 //! format is the MIDI Association's specification M2-104.
@@ -136,7 +134,6 @@ mod address;
 pub mod assembler;
 pub mod byte_stream;
 mod codec;
-pub mod controller_state;
 pub mod discovery;
 pub mod flex;
 mod form;
@@ -147,10 +144,6 @@ mod midi1_messages;
 pub mod midi2;
 pub mod mixed_data_set;
 mod note_message;
-pub mod per_note;
-#[cfg(feature = "receiver")]
-#[cfg_attr(docsrs, doc(cfg(feature = "receiver")))]
-pub mod receiver;
 pub mod reserved;
 pub mod retry;
 mod scale;

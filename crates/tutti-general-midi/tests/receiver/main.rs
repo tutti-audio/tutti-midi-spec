@@ -26,6 +26,7 @@ use core::num::NonZeroUsize;
 
 use tutti_general_midi::channel::{PERCUSSION_BANK, Role, SOUND_SET_BANK};
 use tutti_general_midi::receiver::{Config, Event, InitializedMode, Receiver};
+use tutti_midi_receiver as channel_voice;
 use tutti_midi_set::Set;
 use tutti_midi1::channel_voice::NoteNumber;
 use tutti_midi1::control_change::ControllerNumber;
@@ -34,7 +35,6 @@ use tutti_midi1::receiver::{self as midi1, Overlap};
 use tutti_midi1::{MidiChannel, U7, U14};
 use tutti_ump::Group;
 use tutti_ump::midi2::{Bank, BendValue, ChannelVoice, ControlValue, Velocity};
-use tutti_ump::receiver as channel_voice;
 use tutti_units::{Losses, Semitones};
 use tutti_universal_sysex::device_control;
 use tutti_universal_sysex::receiver as universal_receiver;
@@ -231,7 +231,7 @@ impl Rig {
             .to_vec()
     }
 
-    fn state(&self, on: u8) -> tutti_ump::controller_state::ControllerState {
+    fn state(&self, on: u8) -> tutti_midi_receiver::ControllerState {
         *self
             .receiver
             .universal_receiver()

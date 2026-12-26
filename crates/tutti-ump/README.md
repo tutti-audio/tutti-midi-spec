@@ -13,7 +13,6 @@ MIDI is how a keyboard tells a computer that you pressed a note.
 - Convert between MIDI 1.0 and MIDI 2.0.
 - Join long messages back together from their pieces.
 - Ask a device what it can do, and answer when asked.
-- Keep track of which notes are sounding.
 
 ## Example
 
@@ -47,7 +46,7 @@ fn main() {
 
 `cargo doc --open -p tutti-ump` builds the documentation, which says which type to use for what.
 
-The crate is `no_std` (with `alloc`). The `serde` feature saves and loads messages, and the `receiver` feature tracks sounding notes. It needs Rust 1.100 or later; that minimum is raised only in a minor release.
+The crate is `no_std` (with `alloc`). The `serde` feature saves and loads messages. It needs Rust 1.100 or later; that minimum is raised only in a minor release.
 
 ## License
 

@@ -112,7 +112,7 @@
 //!   first ([`midi1::Receiver::is_soft_down`](tutti_midi1::receiver::Receiver::is_soft_down)).
 //!   Reset All Controllers and System On lift it. A drum channel ignores it.
 //! - **The Sound Controllers** (CC 71 to 78, sections 3.3.11 to 3.3.18) are each channel's
-//!   [`sound_controller`](tutti_ump::controller_state::ControllerState::sound_controller). They
+//!   [`sound_controller`](tutti_midi_receiver::ControllerState::sound_controller). They
 //!   start at no change. Reset All Controllers leaves them (RP-015). System On returns them to no
 //!   change. A drum channel ignores them.
 //! - **The reverb and chorus sends** (CC 91 and 93) start at 40 and 0.
@@ -193,6 +193,8 @@ use alloc::boxed::Box;
 use alloc::vec::Vec;
 use core::num::NonZeroUsize;
 
+use tutti_midi_receiver::{self as channel_voice, NoteData, ParserState};
+use tutti_midi_receiver::{ControllerState, InitialValues};
 use tutti_midi_set::Set;
 use tutti_midi1::channel_voice::{self as midi1_voice, NoteNumber};
 use tutti_midi1::control_change::ControllerNumber;
@@ -201,9 +203,7 @@ use tutti_midi1::parameter_number::Rpn;
 use tutti_midi1::receiver::{self as midi1, BasicChannels, Overlap};
 use tutti_midi1::reset_all_controllers;
 use tutti_midi1::{MidiChannel, U7};
-use tutti_ump::controller_state::{ControllerState, InitialValues};
 use tutti_ump::midi2::{Bank, ChannelVoice, ControlValue};
-use tutti_ump::receiver::{self as channel_voice, NoteData, ParserState};
 use tutti_ump::{Address, Group, Message, Ump, sysex7};
 use tutti_units::{Losses, Normalized, RoundFrom, Semitones};
 use tutti_universal_sysex::controller_destination_setting::{self, ControlSource};
@@ -908,7 +908,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
     ///
     /// A Bank Select is kept until the next Program Change, and comes with it. A Control Change
     /// that the channel routes is read as itself, and so is a Data Entry. See
-    /// [`channel_voice::Receiver::translate`](tutti_ump::receiver::Receiver::translate).
+    /// [`channel_voice::Receiver::translate`](tutti_midi_receiver::Receiver::translate).
     pub fn translate(
         &mut self,
         channel: MidiChannel,
@@ -2094,7 +2094,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// Writes the messages that bring a fresh receiver with the same configuration up to date.
     ///
     /// This carries each channel's role, drum kit and mode, and what
-    /// [`channel_voice::Receiver::chase`](tutti_ump::receiver::Receiver::chase) carries. It writes
+    /// [`channel_voice::Receiver::chase`](tutti_midi_receiver::Receiver::chase) carries. It writes
     /// at most [`chase_messages`](Self::chase_messages) packets.
     ///
     /// Feed the new receiver every packet in order. Give it a channel message through

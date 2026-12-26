@@ -1,5 +1,7 @@
 # Files outside tutti-ump and tutti-midi1 allowed MIDI bit work: `path count reason`.
 # The count only goes down (check-bitwork.sh); a file that reaches 0 loses its row.
+crates/tutti-midi-receiver/src/controller_state.rs 9 the set of controller numbers that hold a 14-bit pair, the bend range split into data bytes, and the relative step narrowed from a float
+crates/tutti-midi-receiver/src/per_note.rs 1 a 7.25 pitch in f64 narrowed to its word (no float-to-integer conversion in tutti-units)
 crates/tutti-midi-ci/src/discovery.rs 3 bitflags positions of the MIDI-CI Discovery category bits (MIDI-CI table)
 crates/tutti-midi-ci/src/property_exchange/flow.rs 1 a bool-as-u8 transaction id step
 crates/tutti-midi-ci/src/process_inquiry/values.rs 15 bitflags positions of the Process Inquiry feature and report bits (MIDI-CI tables)

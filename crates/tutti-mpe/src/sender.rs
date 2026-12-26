@@ -23,6 +23,7 @@
 use alloc::boxed::Box;
 use alloc::vec::Vec;
 
+use tutti_midi_receiver::{NoteControl, NoteEvent, PerNoteState};
 use tutti_midi_set::Set;
 use tutti_midi1::channel_voice::Message as Midi1;
 use tutti_midi1::channel_voice::NoteNumber;
@@ -34,7 +35,6 @@ use tutti_ump::function_block::GroupsSpanned;
 use tutti_ump::midi2::{
     Attribute, BendValue, ChannelVoice, ControlValue, Pitch, RegisteredPerNoteController, Velocity,
 };
-use tutti_ump::per_note::{NoteControl, NoteEvent, PerNoteState};
 use tutti_ump::reserved::MaybeReserved;
 use tutti_ump::translation::Translator;
 use tutti_ump::{Address, Group as UmpGroup, Message, Ump};

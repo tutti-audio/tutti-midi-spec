@@ -157,7 +157,7 @@ fn assert_same_channels(successor: &Rig, writer: &Rig, case: &dyn Fn() -> String
             "channel {number}, {}",
             case()
         );
-        let sounds = |state: &tutti_ump::controller_state::ControllerState| {
+        let sounds = |state: &tutti_midi_receiver::ControllerState| {
             (70..=79)
                 .map(|cc| state.sound_controller(ControllerNumber::new(cc).unwrap()))
                 .collect::<Vec<_>>()

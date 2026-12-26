@@ -6,11 +6,11 @@
 
 use core::ops::BitOrAssign;
 
+use tutti_midi_receiver::ControllerState;
+use tutti_midi_receiver::sensitivity_data;
 use tutti_midi_set::Slot;
 use tutti_midi1::parameter_number::Nrpn;
-use tutti_ump::controller_state::ControllerState;
 use tutti_ump::midi2::BendValue;
-use tutti_ump::per_note::sensitivity_data;
 use tutti_ump::soundfont_nrpn;
 use tutti_universal_sysex::gm;
 use tutti_universal_sysex::tuning::{KeyChanges, KeyTable, Name, NonRealTime, RealTime};

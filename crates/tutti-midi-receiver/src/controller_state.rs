@@ -1,73 +1,12 @@
-//! What a channel remembers besides its notes: knobs, pedals, pitch wheel and settings.
-//!
-//! A keyboard sends notes, but also knob and pedal movements. A sound generator must keep the
-//! latest of each, on each *channel* (a numbered stream of messages, one per instrument).
-//! [`ControllerState`] is that memory, for one channel.
-//!
-//! Feed it what arrives, then read it while making sound:
-//!
-//! - [`control`](ControllerState::control) takes a knob or pedal message (a *Control Change*).
-//! - [`set_wheel`](ControllerState::set_wheel) and [`set_pressure`](ControllerState::set_pressure)
-//!   take the pitch wheel and channel pressure.
-//! - [`set_registered`](ControllerState::set_registered) takes a standard setting, such as how
-//!   far the wheel bends.
-//! - [`chase`](ControllerState::chase) writes the state out again as messages, to hand it on.
-//!
-//! The starting values are yours ([`InitialValues`]), and so is the sound each value makes.
-//!
-//! What the notes do about these is the note receiver's job. A Damper or Sostenuto pedal keeps
-//! notes sounding ([`crate::midi1::holds`]). Portamento On/Off, the Legato Footswitch and
-//! Portamento Control say how the next notes are struck. Their values are kept here like any
-//! other controller's.
-//!
-//! # Which Control Changes are kept
-//!
-//! Every controller number keeps the value it was last given, except two kinds that carry none:
-//!
-//! - Bank Select (CC 0 and 32), Data Entry (6 and 38) and the setting selects (98 to 101), which
-//!   a MIDI 2.0 receiver ignores (M2-104 section 7.4.6). The bank belongs to a Program Change.
-//! - The Channel Mode messages, 120 to 127, which are commands (MIDI 1.0 Detailed
-//!   Specification, Channel Mode Messages).
-//!
-//! # Starting values
-//!
-//! A controller starts at 0, with these exceptions:
-//!
-//! - Volume, Pan, Expression and the two send levels come from [`InitialValues`].
-//! - The Sound Controllers (CC 70 to 79) start at their centre.
-//! - Balance (CC 8) starts at 64, its neutral position: "64 (40H) = equal balance" (MIDI 1.0
-//!   Detailed Specification 4.2.1, Controller Effect, p.13). The Default Control Change Mapping
-//!   Profile (M2-113 appendix A) gives the same value. Reset All Controllers leaves it, since
-//!   RP-015 does not name it.
-//!
-//! # Assignable Controllers
-//!
-//! These are settings whose meaning each device chooses (M2-104 section 7.4.7). Only those of
-//! SoundFont are kept: bank 120, indexes 0 to 99, one per sound parameter (SoundFont 2.04
-//! section 9.6, see [`crate::soundfont_nrpn`]). Each starts at the value that changes nothing.
-//! Reset All Controllers keeps them (RP-015: non-registered parameters are not reset).
-//!
-//! # Resolution
-//!
-//! A controller keeps what its message carried. A MIDI 2.0 Control Change carries 32 bits
-//! (M2-104 section 7.4.6, p.52). MIDI 1.0 sends some controllers as two messages, an *MSB* (CC 0
-//! to 31) and an *LSB* (CC 32 to 63), which make 14 bits (MIDI 1.0 Detailed Specification 4.2.1
-//! p.11). An MSB sets its LSB to zero.
-//!
-//! The LSB stays a controller of its own, translated or not (M2-104 appendix D.3.3, p.104). So an
-//! LSB arriving after a 32-bit value makes a 14-bit pair of the top 7 bits of each.
-//!
-//! [`controller`](ControllerState::controller) returns a pair's 14 bits scaled to 32 (M2-115
-//! section 3). Its top 7 bits are the MSB and its top 14 the pair.
-
-use crate::midi2::{BendValue, ChannelVoice, ControlValue};
-use crate::soundfont_nrpn;
-use crate::translation::is_ignored_by_midi2_receivers;
+use crate::soundfont_selector::UNMOVED;
 use tutti_midi1::control_change::{ChannelState as ResetState, ControllerNumber, StateValue};
 use tutti_midi1::parameter_number::{
     DataEntry, DataStep, Nrpn, PitchBendSensitivity, Rpn, channel_tuning, modulation_depth_range,
 };
 use tutti_midi1::{U7, U14};
+use tutti_ump::midi2::{BendValue, ChannelVoice, ControlValue};
+use tutti_ump::soundfont_nrpn;
+use tutti_ump::translation::is_ignored_by_midi2_receivers;
 use tutti_units::{Bipolar, Cents, Normalized, RoundFrom, Semitones};
 
 const MOD_WHEEL: u8 = ControllerNumber::MODULATION_WHEEL.get();
@@ -104,8 +43,8 @@ fn fourteen(word: ControlValue) -> U14 {
 /// An instrument with a two-semitone pitch wheel:
 ///
 /// ```
-/// use tutti_ump::controller_state::{ControllerState, InitialValues};
-/// use tutti_ump::midi1::U7;
+/// use tutti_midi_receiver::{ControllerState, InitialValues};
+/// use tutti_midi_receiver::midi1::U7;
 /// use tutti_ump::tutti_units::{Cents, Semitones};
 ///
 /// let initial = InitialValues {
@@ -149,16 +88,15 @@ pub enum Changed {
 
 /// The knobs, pedals, pitch wheel and settings of one channel.
 ///
-/// It is a small `Copy` value, so you can hand it on whole. See the
-/// [module docs](self) for what it keeps and where each value starts.
+/// It is a `Copy` value, so you can hand it on whole.
 ///
 /// # Examples
 ///
 /// A volume knob turned down, then read back:
 ///
 /// ```
-/// # use tutti_ump::controller_state::{ControllerState, InitialValues};
-/// # use tutti_ump::midi1::{U7, control_change::ControllerNumber};
+/// # use tutti_midi_receiver::{ControllerState, InitialValues};
+/// # use tutti_midi_receiver::midi1::{U7, control_change::ControllerNumber};
 /// # use tutti_ump::tutti_units::{Cents, Semitones};
 /// # let initial = InitialValues {
 /// #     volume: U7::new(100).unwrap(), pan: U7::new(64).unwrap(), expression: U7::MAX,
@@ -172,6 +110,64 @@ pub enum Changed {
 /// channel.control(ControllerNumber::CHANNEL_VOLUME, ControlValue::MIN);
 /// assert_eq!(channel.volume(), Normalized::MIN);
 /// ```
+///
+/// # Feeding it
+///
+/// Feed it what arrives, then read it while making sound:
+///
+/// - [`control`](ControllerState::control) takes a knob or pedal message (a *Control Change*).
+/// - [`set_wheel`](ControllerState::set_wheel) and [`set_pressure`](ControllerState::set_pressure)
+///   take the pitch wheel and channel pressure.
+/// - [`set_registered`](ControllerState::set_registered) takes a standard setting, such as how
+///   far the wheel bends.
+/// - [`chase`](ControllerState::chase) writes the state out again as messages, to hand it on.
+///
+/// The starting values are yours ([`InitialValues`]), and so is the sound each value makes.
+///
+/// What the notes do about these is the note receiver's job. A Damper or Sostenuto pedal keeps
+/// notes sounding ([`tutti_midi1::holds`]). Portamento On/Off, the Legato Footswitch and
+/// Portamento Control say how the next notes are struck. Their values are kept here like any
+/// other controller's.
+///
+/// # Which Control Changes are kept
+///
+/// Every controller number keeps the value it was last given, except two kinds that carry none:
+///
+/// - Bank Select (CC 0 and 32), Data Entry (6 and 38) and the setting selects (98 to 101), which
+///   a MIDI 2.0 receiver ignores (M2-104 section 7.4.6). The bank belongs to a Program Change.
+/// - The Channel Mode messages, 120 to 127, which are commands (MIDI 1.0 Detailed
+///   Specification, Channel Mode Messages).
+///
+/// # Starting values
+///
+/// A controller starts at 0, with these exceptions:
+///
+/// - Volume, Pan, Expression and the two send levels come from [`InitialValues`].
+/// - The Sound Controllers (CC 70 to 79) start at their centre.
+/// - Balance (CC 8) starts at 64, its neutral position: "64 (40H) = equal balance" (MIDI 1.0
+///   Detailed Specification 4.2.1, Controller Effect, p.13). The Default Control Change Mapping
+///   Profile (M2-113 appendix A) gives the same value. Reset All Controllers leaves it, since
+///   RP-015 does not name it.
+///
+/// # Assignable Controllers
+///
+/// These are settings whose meaning each device chooses (M2-104 section 7.4.7). Only those of
+/// SoundFont are kept: bank 120, indexes 0 to 99, one per sound parameter (SoundFont 2.04
+/// section 9.6, see [`tutti_ump::soundfont_nrpn`]). Each starts at the value that changes nothing.
+/// Reset All Controllers keeps them (RP-015: non-registered parameters are not reset).
+///
+/// # Resolution
+///
+/// A controller keeps what its message carried. A MIDI 2.0 Control Change carries 32 bits
+/// (M2-104 section 7.4.6, p.52). MIDI 1.0 sends some controllers as two messages, an *MSB* (CC 0
+/// to 31) and an *LSB* (CC 32 to 63), which make 14 bits (MIDI 1.0 Detailed Specification 4.2.1
+/// p.11). An MSB sets its LSB to zero.
+///
+/// The LSB stays a controller of its own, translated or not (M2-104 appendix D.3.3, p.104). So an
+/// LSB arriving after a 32-bit value makes a 14-bit pair of the top 7 bits of each.
+///
+/// [`controller`](ControllerState::controller) returns a pair's 14 bits scaled to 32 (M2-115
+/// section 3). Its top 7 bits are the MSB and its top 14 the pair.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ControllerState {
     /// The value of each Control Change, by number. For an MSB of `pairs`, the pair's 14 bits
@@ -227,7 +223,7 @@ impl ControllerState {
             bend_range: initial.bend_range,
             coarse: Semitones::new(0.0),
             fine: Semitones::new(0.0),
-            generators: [soundfont_nrpn::UNMOVED; soundfont_nrpn::GENERATORS],
+            generators: [UNMOVED; soundfont_nrpn::GENERATORS],
             tuning_bank: U7::MIN,
             tuning_program: U7::MIN,
         };
@@ -251,13 +247,13 @@ impl ControllerState {
     /// under the top 7 bits of their MSB's value.
     ///
     /// Bank Select, Data Entry, the selects and the Channel Mode messages change nothing (see the
-    /// [module docs](self)). A MIDI 1.0 input translated by M2-104 appendix D.3 goes here too.
+    /// [type's page](Self)). A MIDI 1.0 input translated by M2-104 appendix D.3 goes here too.
     ///
     /// # Examples
     ///
     /// ```
-    /// # use tutti_ump::controller_state::{ControllerState, InitialValues};
-    /// # use tutti_ump::midi1::{U7, control_change::ControllerNumber};
+    /// # use tutti_midi_receiver::{ControllerState, InitialValues};
+    /// # use tutti_midi_receiver::midi1::{U7, control_change::ControllerNumber};
     /// # use tutti_ump::tutti_units::{Cents, Semitones};
     /// # let initial = InitialValues {
     /// #     volume: U7::new(100).unwrap(), pan: U7::new(64).unwrap(), expression: U7::MAX,
@@ -300,8 +296,8 @@ impl ControllerState {
     /// Volume sent in two halves, 100 then 5:
     ///
     /// ```
-    /// # use tutti_ump::controller_state::{ControllerState, InitialValues};
-    /// # use tutti_ump::midi1::{U7, control_change::ControllerNumber};
+    /// # use tutti_midi_receiver::{ControllerState, InitialValues};
+    /// # use tutti_midi_receiver::midi1::{U7, control_change::ControllerNumber};
     /// # use tutti_ump::tutti_units::{Cents, Semitones};
     /// # let initial = InitialValues {
     /// #     volume: U7::new(100).unwrap(), pan: U7::new(64).unwrap(), expression: U7::MAX,
@@ -310,7 +306,7 @@ impl ControllerState {
     /// # };
     /// # let mut channel = ControllerState::new(initial);
     /// use tutti_ump::midi2::ControlValue;
-    /// use tutti_ump::midi1::U14;
+    /// use tutti_midi_receiver::midi1::U14;
     ///
     /// let lsb = ControllerNumber::new(39).unwrap();
     /// channel.control_midi1(ControllerNumber::CHANNEL_VOLUME, U7::new(100).unwrap());
@@ -333,8 +329,8 @@ impl ControllerState {
     /// # Examples
     ///
     /// ```
-    /// # use tutti_ump::controller_state::{ControllerState, InitialValues};
-    /// # use tutti_ump::midi1::{U7, control_change::ControllerNumber};
+    /// # use tutti_midi_receiver::{ControllerState, InitialValues};
+    /// # use tutti_midi_receiver::midi1::{U7, control_change::ControllerNumber};
     /// # use tutti_ump::tutti_units::{Cents, Semitones};
     /// # let initial = InitialValues {
     /// #     volume: U7::new(100).unwrap(), pan: U7::new(64).unwrap(), expression: U7::MAX,
@@ -385,7 +381,7 @@ impl ControllerState {
     ///
     /// A MIDI 2.0 value comes back as given and a MIDI 1.0 value scaled up (M2-115 section 3). An
     /// MSB given in MIDI 1.0 returns the 14 bits of its pair. [`ControlValue::to_u7`] gives the
-    /// MIDI 1.0 value. A controller with no value here (see the [module docs](self)) reads 0.
+    /// MIDI 1.0 value. A controller with no value here (see [`ControllerState`]) reads 0.
     ///
     /// # Examples
     ///
@@ -427,8 +423,8 @@ impl ControllerState {
     /// # Examples
     ///
     /// ```
-    /// # use tutti_ump::controller_state::{ControllerState, InitialValues};
-    /// # use tutti_ump::midi1::{U7, control_change::ControllerNumber};
+    /// # use tutti_midi_receiver::{ControllerState, InitialValues};
+    /// # use tutti_midi_receiver::midi1::{U7, control_change::ControllerNumber};
     /// # use tutti_ump::tutti_units::{Cents, Semitones};
     /// # let initial = InitialValues {
     /// #     volume: U7::new(100).unwrap(), pan: U7::new(64).unwrap(), expression: U7::MAX,
@@ -458,8 +454,8 @@ impl ControllerState {
     /// # Examples
     ///
     /// ```
-    /// # use tutti_ump::controller_state::{ControllerState, InitialValues};
-    /// # use tutti_ump::midi1::{U7, control_change::ControllerNumber};
+    /// # use tutti_midi_receiver::{ControllerState, InitialValues};
+    /// # use tutti_midi_receiver::midi1::{U7, control_change::ControllerNumber};
     /// # use tutti_ump::tutti_units::{Cents, Semitones};
     /// # let initial = InitialValues {
     /// #     volume: U7::new(100).unwrap(), pan: U7::new(64).unwrap(), expression: U7::MAX,
@@ -488,8 +484,8 @@ impl ControllerState {
     /// # Examples
     ///
     /// ```
-    /// # use tutti_ump::controller_state::{ControllerState, InitialValues};
-    /// # use tutti_ump::midi1::{U7, control_change::ControllerNumber};
+    /// # use tutti_midi_receiver::{ControllerState, InitialValues};
+    /// # use tutti_midi_receiver::midi1::{U7, control_change::ControllerNumber};
     /// # use tutti_ump::tutti_units::{Cents, Semitones};
     /// # let initial = InitialValues {
     /// #     volume: U7::new(100).unwrap(), pan: U7::new(64).unwrap(), expression: U7::MAX,
@@ -513,8 +509,8 @@ impl ControllerState {
     /// With a range of two semitones, halfway up is one semitone:
     ///
     /// ```
-    /// # use tutti_ump::controller_state::{ControllerState, InitialValues};
-    /// # use tutti_ump::midi1::{U7, control_change::ControllerNumber};
+    /// # use tutti_midi_receiver::{ControllerState, InitialValues};
+    /// # use tutti_midi_receiver::midi1::{U7, control_change::ControllerNumber};
     /// # use tutti_ump::tutti_units::{Cents, Semitones};
     /// # let initial = InitialValues {
     /// #     volume: U7::new(100).unwrap(), pan: U7::new(64).unwrap(), expression: U7::MAX,
@@ -546,8 +542,8 @@ impl ControllerState {
     /// Widening the wheel to 12 semitones:
     ///
     /// ```
-    /// # use tutti_ump::controller_state::{ControllerState, InitialValues};
-    /// # use tutti_ump::midi1::{U7, control_change::ControllerNumber};
+    /// # use tutti_midi_receiver::{ControllerState, InitialValues};
+    /// # use tutti_midi_receiver::midi1::{U7, control_change::ControllerNumber};
     /// # use tutti_ump::tutti_units::{Cents, Semitones};
     /// # let initial = InitialValues {
     /// #     volume: U7::new(100).unwrap(), pan: U7::new(64).unwrap(), expression: U7::MAX,
@@ -555,8 +551,8 @@ impl ControllerState {
     /// #     bend_range: Semitones::new(2.0), modulation_range: Cents::new(50.0),
     /// # };
     /// # let mut channel = ControllerState::new(initial);
-    /// use tutti_ump::controller_state::Changed;
-    /// use tutti_ump::midi1::parameter_number::{DataEntry, Rpn};
+    /// use tutti_midi_receiver::Changed;
+    /// use tutti_midi_receiver::midi1::parameter_number::{DataEntry, Rpn};
     ///
     /// let twelve = DataEntry::new(U7::new(12).unwrap(), U7::MIN);
     /// assert_eq!(channel.set_registered(Rpn::PITCH_BEND_SENSITIVITY, twelve), Some(Changed::Pitch));
@@ -587,8 +583,8 @@ impl ControllerState {
     /// # Examples
     ///
     /// ```
-    /// # use tutti_ump::controller_state::{ControllerState, InitialValues};
-    /// # use tutti_ump::midi1::{U7, control_change::ControllerNumber};
+    /// # use tutti_midi_receiver::{ControllerState, InitialValues};
+    /// # use tutti_midi_receiver::midi1::{U7, control_change::ControllerNumber};
     /// # use tutti_ump::tutti_units::{Cents, Semitones};
     /// # let initial = InitialValues {
     /// #     volume: U7::new(100).unwrap(), pan: U7::new(64).unwrap(), expression: U7::MAX,
@@ -596,7 +592,7 @@ impl ControllerState {
     /// #     bend_range: Semitones::new(2.0), modulation_range: Cents::new(50.0),
     /// # };
     /// # let mut channel = ControllerState::new(initial);
-    /// use tutti_ump::midi1::parameter_number::Nrpn;
+    /// use tutti_midi_receiver::midi1::parameter_number::Nrpn;
     /// use tutti_ump::midi2::ControlValue;
     /// use tutti_ump::soundfont_nrpn;
     ///
@@ -636,8 +632,8 @@ impl ControllerState {
     /// # Examples
     ///
     /// ```
-    /// # use tutti_ump::controller_state::{ControllerState, InitialValues};
-    /// # use tutti_ump::midi1::{U7, control_change::ControllerNumber};
+    /// # use tutti_midi_receiver::{ControllerState, InitialValues};
+    /// # use tutti_midi_receiver::midi1::{U7, control_change::ControllerNumber};
     /// # use tutti_ump::tutti_units::{Cents, Semitones};
     /// # let initial = InitialValues {
     /// #     volume: U7::new(100).unwrap(), pan: U7::new(64).unwrap(), expression: U7::MAX,
@@ -645,7 +641,7 @@ impl ControllerState {
     /// #     bend_range: Semitones::new(2.0), modulation_range: Cents::new(50.0),
     /// # };
     /// # let mut channel = ControllerState::new(initial);
-    /// use tutti_ump::midi1::parameter_number::Nrpn;
+    /// use tutti_midi_receiver::midi1::parameter_number::Nrpn;
     /// use tutti_ump::midi2::ControlValue;
     /// use tutti_ump::soundfont_nrpn;
     ///
@@ -664,8 +660,8 @@ impl ControllerState {
     /// # Examples
     ///
     /// ```
-    /// # use tutti_ump::controller_state::{ControllerState, InitialValues};
-    /// # use tutti_ump::midi1::{U7, control_change::ControllerNumber};
+    /// # use tutti_midi_receiver::{ControllerState, InitialValues};
+    /// # use tutti_midi_receiver::midi1::{U7, control_change::ControllerNumber};
     /// # use tutti_ump::tutti_units::{Cents, Semitones};
     /// # let initial = InitialValues {
     /// #     volume: U7::new(100).unwrap(), pan: U7::new(64).unwrap(), expression: U7::MAX,
@@ -699,8 +695,8 @@ impl ControllerState {
     /// # Examples
     ///
     /// ```
-    /// # use tutti_ump::controller_state::{ControllerState, InitialValues};
-    /// # use tutti_ump::midi1::{U7, control_change::ControllerNumber};
+    /// # use tutti_midi_receiver::{ControllerState, InitialValues};
+    /// # use tutti_midi_receiver::midi1::{U7, control_change::ControllerNumber};
     /// # use tutti_ump::tutti_units::{Cents, Semitones};
     /// # let initial = InitialValues {
     /// #     volume: U7::new(100).unwrap(), pan: U7::new(64).unwrap(), expression: U7::MAX,
@@ -708,7 +704,7 @@ impl ControllerState {
     /// #     bend_range: Semitones::new(2.0), modulation_range: Cents::new(50.0),
     /// # };
     /// # let mut channel = ControllerState::new(initial);
-    /// use tutti_ump::midi1::parameter_number::Rpn;
+    /// use tutti_midi_receiver::midi1::parameter_number::Rpn;
     ///
     /// let data = channel.registered_data(Rpn::PITCH_BEND_SENSITIVITY).unwrap();
     /// // Two semitones and no cents.
@@ -746,8 +742,8 @@ impl ControllerState {
     /// # Examples
     ///
     /// ```
-    /// # use tutti_ump::controller_state::{ControllerState, InitialValues};
-    /// # use tutti_ump::midi1::{U7, control_change::ControllerNumber};
+    /// # use tutti_midi_receiver::{ControllerState, InitialValues};
+    /// # use tutti_midi_receiver::midi1::{U7, control_change::ControllerNumber};
     /// # use tutti_ump::tutti_units::{Cents, Semitones};
     /// # let initial = InitialValues {
     /// #     volume: U7::new(100).unwrap(), pan: U7::new(64).unwrap(), expression: U7::MAX,
@@ -755,7 +751,7 @@ impl ControllerState {
     /// #     bend_range: Semitones::new(2.0), modulation_range: Cents::new(50.0),
     /// # };
     /// # let mut channel = ControllerState::new(initial);
-    /// use tutti_ump::midi1::parameter_number::Rpn;
+    /// use tutti_midi_receiver::midi1::parameter_number::Rpn;
     /// use tutti_ump::midi2::ControlValue;
     ///
     /// // One more semitone on a range of two: the semitones are the top 7 bits.
@@ -780,8 +776,8 @@ impl ControllerState {
     /// The wheel range steps by one cent:
     ///
     /// ```
-    /// # use tutti_ump::controller_state::{ControllerState, InitialValues};
-    /// # use tutti_ump::midi1::{U7, control_change::ControllerNumber};
+    /// # use tutti_midi_receiver::{ControllerState, InitialValues};
+    /// # use tutti_midi_receiver::midi1::{U7, control_change::ControllerNumber};
     /// # use tutti_ump::tutti_units::{Cents, Semitones};
     /// # let initial = InitialValues {
     /// #     volume: U7::new(100).unwrap(), pan: U7::new(64).unwrap(), expression: U7::MAX,
@@ -789,7 +785,7 @@ impl ControllerState {
     /// #     bend_range: Semitones::new(2.0), modulation_range: Cents::new(50.0),
     /// # };
     /// # let mut channel = ControllerState::new(initial);
-    /// use tutti_ump::midi1::parameter_number::{DataStep, Rpn};
+    /// use tutti_midi_receiver::midi1::parameter_number::{DataStep, Rpn};
     ///
     /// let next = channel.step_data(Rpn::PITCH_BEND_SENSITIVITY, DataStep::Increment).unwrap();
     /// assert_eq!((next.msb().get(), next.lsb().get()), (2, 1));
@@ -813,8 +809,8 @@ impl ControllerState {
     /// # Examples
     ///
     /// ```
-    /// # use tutti_ump::controller_state::{ControllerState, InitialValues};
-    /// # use tutti_ump::midi1::{U7, control_change::ControllerNumber};
+    /// # use tutti_midi_receiver::{ControllerState, InitialValues};
+    /// # use tutti_midi_receiver::midi1::{U7, control_change::ControllerNumber};
     /// # use tutti_ump::tutti_units::{Cents, Semitones};
     /// # let initial = InitialValues {
     /// #     volume: U7::new(100).unwrap(), pan: U7::new(64).unwrap(), expression: U7::MAX,
@@ -861,8 +857,8 @@ impl ControllerState {
     /// # Examples
     ///
     /// ```
-    /// # use tutti_ump::controller_state::{ControllerState, InitialValues};
-    /// # use tutti_ump::midi1::{U7, control_change::ControllerNumber};
+    /// # use tutti_midi_receiver::{ControllerState, InitialValues};
+    /// # use tutti_midi_receiver::midi1::{U7, control_change::ControllerNumber};
     /// # use tutti_ump::tutti_units::{Cents, Semitones};
     /// # let initial = InitialValues {
     /// #     volume: U7::new(100).unwrap(), pan: U7::new(64).unwrap(), expression: U7::MAX,
@@ -912,8 +908,8 @@ impl ControllerState {
     /// # Examples
     ///
     /// ```
-    /// # use tutti_ump::controller_state::{ControllerState, InitialValues};
-    /// # use tutti_ump::midi1::{U7, control_change::ControllerNumber};
+    /// # use tutti_midi_receiver::{ControllerState, InitialValues};
+    /// # use tutti_midi_receiver::midi1::{U7, control_change::ControllerNumber};
     /// # use tutti_ump::tutti_units::{Cents, Semitones};
     /// # let initial = InitialValues {
     /// #     volume: U7::new(100).unwrap(), pan: U7::new(64).unwrap(), expression: U7::MAX,
@@ -1009,8 +1005,8 @@ impl ControllerState {
     /// # Examples
     ///
     /// ```
-    /// # use tutti_ump::controller_state::{ControllerState, InitialValues};
-    /// # use tutti_ump::midi1::{U7, control_change::ControllerNumber};
+    /// # use tutti_midi_receiver::{ControllerState, InitialValues};
+    /// # use tutti_midi_receiver::midi1::{U7, control_change::ControllerNumber};
     /// # use tutti_ump::tutti_units::{Cents, Semitones};
     /// # let initial = InitialValues {
     /// #     volume: U7::new(100).unwrap(), pan: U7::new(64).unwrap(), expression: U7::MAX,
@@ -1062,8 +1058,8 @@ impl ControllerState {
     /// # Examples
     ///
     /// ```
-    /// # use tutti_ump::controller_state::{ControllerState, InitialValues};
-    /// # use tutti_ump::midi1::{U7, control_change::ControllerNumber};
+    /// # use tutti_midi_receiver::{ControllerState, InitialValues};
+    /// # use tutti_midi_receiver::midi1::{U7, control_change::ControllerNumber};
     /// # use tutti_ump::tutti_units::{Cents, Semitones};
     /// # let initial = InitialValues {
     /// #     volume: U7::new(100).unwrap(), pan: U7::new(64).unwrap(), expression: U7::MAX,
@@ -1101,8 +1097,8 @@ impl ControllerState {
     /// # Examples
     ///
     /// ```
-    /// # use tutti_ump::controller_state::{ControllerState, InitialValues};
-    /// # use tutti_ump::midi1::{U7, control_change::ControllerNumber};
+    /// # use tutti_midi_receiver::{ControllerState, InitialValues};
+    /// # use tutti_midi_receiver::midi1::{U7, control_change::ControllerNumber};
     /// # use tutti_ump::tutti_units::{Cents, Semitones};
     /// # let initial = InitialValues {
     /// #     volume: U7::new(100).unwrap(), pan: U7::new(64).unwrap(), expression: U7::MAX,
@@ -1110,7 +1106,7 @@ impl ControllerState {
     /// #     bend_range: Semitones::new(2.0), modulation_range: Cents::new(50.0),
     /// # };
     /// # let mut channel = ControllerState::new(initial);
-    /// use tutti_ump::midi1::parameter_number::{DataEntry, Rpn};
+    /// use tutti_midi_receiver::midi1::parameter_number::{DataEntry, Rpn};
     ///
     /// // Coarse tuning counts whole semitones from 64.
     /// let up_one = DataEntry::new(U7::new(65).unwrap(), U7::MIN);
@@ -1138,8 +1134,8 @@ impl ControllerState {
     /// # Examples
     ///
     /// ```
-    /// # use tutti_ump::controller_state::{ControllerState, InitialValues};
-    /// # use tutti_ump::midi1::{U7, control_change::ControllerNumber};
+    /// # use tutti_midi_receiver::{ControllerState, InitialValues};
+    /// # use tutti_midi_receiver::midi1::{U7, control_change::ControllerNumber};
     /// # use tutti_ump::tutti_units::{Cents, Semitones};
     /// # let initial = InitialValues {
     /// #     volume: U7::new(100).unwrap(), pan: U7::new(64).unwrap(), expression: U7::MAX,
