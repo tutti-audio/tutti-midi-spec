@@ -446,7 +446,7 @@ m2-115/4.3#3 | both | permitted | M2-115 §4.3 | informative | a one-bit value o
 m2-115/4.4#1 | receiver | recommended | M2-115 §4.4 | covered | fixed-point values narrowing to fewer bits are rounded |
 m2-115/4.4#2 | receiver | permitted | M2-115 §4.4 | covered | rounding on narrowing is followed by a clamp, because rounding can leave the range |
 m2-115/4.4.1 | sender | recommended | M2-115 §4.4.1 | covered | downscaling rounds by adding half the step, shifting and clamping |
-m2-115/5#1 | both | recommended | M2-115 §5 | missing | stepped values and enumerations keep the full resolution |
+m2-115/5#1 | both | recommended | M2-115 §5 | covered | stepped values and enumerations keep the full resolution |
 
 # Receiver behaviour: what a receiver does, where the clauses above name a message or its form.
 # The citation of a missing row here is unverified: it comes from a coverage map of the receiver rules,

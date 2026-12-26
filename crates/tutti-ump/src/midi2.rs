@@ -11,6 +11,7 @@ mod control_value;
 mod data_words;
 mod per_note_management;
 mod pitch;
+mod stepped;
 mod velocity;
 
 pub use attribute::{Attribute, OtherAttribute, OtherAttributeError};
@@ -19,6 +20,7 @@ pub use bend_value::BendValue;
 pub use control_value::ControlValue;
 pub use per_note_management::Tracker;
 pub use pitch::Pitch;
+pub use stepped::StepCount;
 pub use velocity::Velocity;
 
 use crate::reserved::MaybeReserved;
