@@ -1615,7 +1615,7 @@ mod mmc {
         let (_, commands) = to_commands(0x7F, &[0x0E, 0x56, 0x02, 0x01, 0x02, 0x00, 0x01, 0x02]);
         assert_eq!(commands.len(), 4, "{commands:?}");
         assert!(
-            matches!(commands[0], machine_control::Command::Reserved(r) if r.name == name(0x0E))
+            matches!(commands[0], machine_control::Command::Reserved(r) if r.name.code() == name(0x0E).code())
         );
         assert!(
             matches!(commands[1], machine_control::Command::Reserved(r) if r.data.as_slice() == u7_vec(&[1, 2]))

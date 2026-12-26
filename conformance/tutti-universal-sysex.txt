@@ -133,6 +133,9 @@ rp-013/p.11#3 | both | required | RP-013 p.11 and p.30 | covered | Bit 6 is the 
 rp-013/p.11#4 | both | required | RP-013 pp.11-12, 40 | covered | field widths of speed, step count, segment count and track numbering |
 rp-013/p.14#1 | both | required | RP-013 p.55 | covered | the Time Standard byte is the type in bits 5-6 |
 rp-013/p.15#1 | both | required | RP-013 p.15 Index List | covered | Commands 01-0D carry no data |
+rp-013/p.17#1 | both | required | RP-013 pp.17-18 Index List | covered | each command has a code and a message type |
+rp-013/p.18#1 | both | required | RP-013 pp.18-20 Index List | covered | each information field has a code, a message type and an access: read only, read and write, or none |
+rp-013/p.18#2 | both | required | RP-013 p.19 Index List | covered | the time code fields 01 to 0F have two byte forms at their code plus 20, read only |
 rp-013/p.26#1 | both | required | RP-013 pp.26-28 | covered | READ and UPDATE list names; UPDATE is begin 00 or end 01, and 7F ends all |
 rp-013/p.28#1 | both | required | RP-013 p.29 | covered | a LOCATE target is 44 06 01 and a time code with subframes |
 rp-013/p.28#2 | both | required | RP-013 p.28 LOCATE [I/F] | covered | LOCATE 00 names a general purpose register 08-0F |

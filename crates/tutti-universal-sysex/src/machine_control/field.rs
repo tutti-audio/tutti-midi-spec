@@ -10,9 +10,10 @@ use tutti_units::Unit;
 use crate::bits::Bits;
 use crate::inline_list::InlineList;
 
+use super::names::InformationFieldName;
 use super::values::{
-    Fragment, InformationFieldName, Position, SegmentBytes, Slot, Speed, StandardShortTimeCode,
-    StandardTimeCode, StandardTrackBitmap, UserBits,
+    Fragment, Position, SegmentBytes, Slot, Speed, StandardShortTimeCode, StandardTimeCode,
+    StandardTrackBitmap, UserBits,
 };
 use super::{BytesError, Command, Sequence};
 
@@ -1111,6 +1112,68 @@ pub struct OtherField {
 }
 
 impl InformationField {
+    /// Returns the field's name: that of the short form for a short time code.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_universal_sysex::machine_control::{InformationField, InformationFieldName};
+    ///
+    /// let field = InformationField::Wait;
+    /// assert_eq!(field.name(), InformationFieldName::WAIT);
+    /// ```
+    #[must_use]
+    pub fn name(&self) -> InformationFieldName {
+        match *self {
+            Self::TimeCode(which, _) => InformationFieldName::from(which),
+            Self::ShortTimeCode(which, _) => {
+                let name = InformationFieldName::from(which);
+                name.short_name().unwrap_or(name)
+            }
+            Self::Signature(_) => InformationFieldName::SIGNATURE,
+            Self::UpdateRate(_) => InformationFieldName::UPDATE_RATE,
+            Self::ResponseError(_) => InformationFieldName::RESPONSE_ERROR,
+            Self::CommandError(_) => InformationFieldName::COMMAND_ERROR,
+            Self::CommandErrorLevel(_) => InformationFieldName::COMMAND_ERROR_LEVEL,
+            Self::TimeStandard(_) => InformationFieldName::TIME_STANDARD,
+            Self::SelectedTimeCodeSource(_) => InformationFieldName::SELECTED_TIME_CODE_SOURCE,
+            Self::SelectedTimeCodeUserbits(_) => InformationFieldName::SELECTED_TIME_CODE_USERBITS,
+            Self::MotionControlTally(_) => InformationFieldName::MOTION_CONTROL_TALLY,
+            Self::VelocityTally(_) => InformationFieldName::VELOCITY_TALLY,
+            Self::StopMode(_) => InformationFieldName::STOP_MODE,
+            Self::FastMode(_) => InformationFieldName::FAST_MODE,
+            Self::RecordMode(_) => InformationFieldName::RECORD_MODE,
+            Self::RecordStatus(_) => InformationFieldName::RECORD_STATUS,
+            Self::TrackRecordStatus(_) => InformationFieldName::TRACK_RECORD_STATUS,
+            Self::TrackRecordReady(_) => InformationFieldName::TRACK_RECORD_READY,
+            Self::GlobalMonitor(_) => InformationFieldName::GLOBAL_MONITOR,
+            Self::RecordMonitor(_) => InformationFieldName::RECORD_MONITOR,
+            Self::TrackSyncMonitor(_) => InformationFieldName::TRACK_SYNC_MONITOR,
+            Self::TrackInputMonitor(_) => InformationFieldName::TRACK_INPUT_MONITOR,
+            Self::StepLength(_) => InformationFieldName::STEP_LENGTH,
+            Self::PlaySpeedReference(_) => InformationFieldName::PLAY_SPEED_REFERENCE,
+            Self::FixedSpeed(_) => InformationFieldName::FIXED_SPEED,
+            Self::LifterDefeat(_) => InformationFieldName::LIFTER_DEFEAT,
+            Self::ControlDisable(_) => InformationFieldName::CONTROL_DISABLE,
+            Self::ResolvedPlayMode(_) => InformationFieldName::RESOLVED_PLAY_MODE,
+            Self::ChaseMode(_) => InformationFieldName::CHASE_MODE,
+            Self::GeneratorCommandTally(_) => InformationFieldName::GENERATOR_COMMAND_TALLY,
+            Self::GeneratorSetUp(_) => InformationFieldName::GENERATOR_SET_UP,
+            Self::GeneratorUserBits(_) => InformationFieldName::GENERATOR_USERBITS,
+            Self::MtcCommandTally(_) => InformationFieldName::MIDI_TIME_CODE_COMMAND_TALLY,
+            Self::MtcSetUp(_) => InformationFieldName::MIDI_TIME_CODE_SET_UP,
+            Self::ProcedureResponse(_) => InformationFieldName::PROCEDURE_RESPONSE,
+            Self::EventResponse(_) => InformationFieldName::EVENT_RESPONSE,
+            Self::TrackMute(_) => InformationFieldName::TRACK_MUTE,
+            Self::VitcInsertEnable(_) => InformationFieldName::VITC_INSERT_ENABLE,
+            Self::ResponseSegment(_) => InformationFieldName::RESPONSE_SEGMENT,
+            Self::Failure(_) => InformationFieldName::FAILURE,
+            Self::Wait => InformationFieldName::WAIT,
+            Self::Resume => InformationFieldName::RESUME,
+            Self::Other(other) => other.name,
+        }
+    }
+
     /// Whether this holds "as selected locally", which a WRITE may set and no response reports
     /// (RP-013 pp.55 and 58 to 72).
     pub(super) fn is_write_only(&self) -> bool {

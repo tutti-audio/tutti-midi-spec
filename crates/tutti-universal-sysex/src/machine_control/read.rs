@@ -30,10 +30,11 @@ use super::command::{
 };
 use super::command_string::{CommandString, Commands};
 use super::field::*;
+use super::names::{CommandName, InformationFieldName};
 use super::values::{
-    Extension, Fragment, InformationFieldName, Position, SEGMENT_BYTES, SegmentBytes, Selection,
-    Slot, Speed, StandardShortTimeCode, StandardTimeCode, StandardTrackBitmap, Step, UserBitFlags,
-    UserBits, labels_of,
+    Extension, Fragment, Position, SEGMENT_BYTES, SegmentBytes, Selection, Slot, Speed,
+    StandardShortTimeCode, StandardTimeCode, StandardTrackBitmap, Step, UserBitFlags, UserBits,
+    labels_of,
 };
 use super::{Bytes, MAX_DATA, Sequence};
 use crate::device_id::{DeviceId, Recipient};
@@ -902,7 +903,7 @@ fn command_item(data: &mut Data<'_>) -> Parsed<Command> {
     let base = name.extension() == Extension::Base;
     let reserved = |data: &mut Data<'_>| {
         Ok(Command::Reserved(ReservedCommand {
-            name,
+            name: CommandName::from_name(name),
             data: data.fragment()?,
         }))
     };

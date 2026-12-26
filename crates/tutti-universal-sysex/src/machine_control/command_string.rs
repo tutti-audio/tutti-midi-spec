@@ -10,8 +10,9 @@ use tutti_midi1::U7;
 
 use super::command::Command;
 use super::field::{ErrorCommand, ErrorKind};
+use super::names::InformationFieldName;
 use super::read::{self, Reject};
-use super::values::{Extension, Fragment, InformationFieldName, Slot};
+use super::values::{Extension, Fragment, Slot};
 use super::{Bytes, MAX_DATA};
 use crate::universal::MalformedError;
 

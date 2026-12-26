@@ -5,7 +5,8 @@ use crate::machine_control::mtc;
 use tutti_midi1::U7;
 
 use super::field::{EventFlags, Register, Segment, TriggerSource};
-use super::values::{Fragment, InformationFieldName, Position, Selection, Slot, Speed, Step};
+use super::names::{CommandName, InformationFieldName};
+use super::values::{Fragment, Position, Selection, Slot, Speed, Step};
 use super::{InformationField, Sequence};
 use crate::device_id::{DeviceId, Recipient};
 
@@ -145,7 +146,7 @@ pub enum Group {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct ReservedCommand {
     /// Its code.
-    pub name: InformationFieldName,
+    pub name: CommandName,
     /// Its data, without the count byte.
     pub data: Fragment,
 }
@@ -259,6 +260,61 @@ pub enum Command {
 }
 
 impl Command {
+    /// Returns the command's name.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_universal_sysex::machine_control::{Command, CommandName, MessageType};
+    ///
+    /// let name = Command::Stop.name();
+    /// assert_eq!(name, CommandName::STOP);
+    /// assert_eq!(name.message_type(), Some(MessageType::TransportControl));
+    /// ```
+    #[must_use]
+    pub const fn name(&self) -> CommandName {
+        match *self {
+            Self::Stop => CommandName::STOP,
+            Self::Play => CommandName::PLAY,
+            Self::DeferredPlay => CommandName::DEFERRED_PLAY,
+            Self::FastForward => CommandName::FAST_FORWARD,
+            Self::Rewind => CommandName::REWIND,
+            Self::RecordStrobe => CommandName::RECORD_STROBE,
+            Self::RecordExit => CommandName::RECORD_EXIT,
+            Self::RecordPause => CommandName::RECORD_PAUSE,
+            Self::Pause => CommandName::PAUSE,
+            Self::Eject => CommandName::EJECT,
+            Self::Chase => CommandName::CHASE,
+            Self::CommandErrorReset => CommandName::COMMAND_ERROR_RESET,
+            Self::MmcReset => CommandName::MMC_RESET,
+            Self::Write(_) => CommandName::WRITE,
+            Self::MaskedWrite(_) => CommandName::MASKED_WRITE,
+            Self::Read(_) => CommandName::READ,
+            Self::Update(_) => CommandName::UPDATE,
+            Self::Locate(_) => CommandName::LOCATE,
+            Self::VariablePlay(_) => CommandName::VARIABLE_PLAY,
+            Self::Search(_) => CommandName::SEARCH,
+            Self::Shuttle(_) => CommandName::SHUTTLE,
+            Self::Step(_) => CommandName::STEP,
+            Self::AssignSystemMaster(_) => CommandName::ASSIGN_SYSTEM_MASTER,
+            Self::GeneratorCommand(_) => CommandName::GENERATOR_COMMAND,
+            Self::MidiTimeCodeCommand(_) => CommandName::MIDI_TIME_CODE_COMMAND,
+            Self::Move(_) => CommandName::MOVE,
+            Self::Add(_) => CommandName::ADD,
+            Self::Subtract(_) => CommandName::SUBTRACT,
+            Self::DropFrameAdjust(_) => CommandName::DROP_FRAME_ADJUST,
+            Self::Procedure(_) => CommandName::PROCEDURE,
+            Self::Event(_) => CommandName::EVENT,
+            Self::Group(_) => CommandName::GROUP,
+            Self::CommandSegment(_) => CommandName::COMMAND_SEGMENT,
+            Self::DeferredVariablePlay(_) => CommandName::DEFERRED_VARIABLE_PLAY,
+            Self::RecordStrobeVariable(_) => CommandName::RECORD_STROBE_VARIABLE,
+            Self::Wait => CommandName::WAIT,
+            Self::Resume => CommandName::RESUME,
+            Self::Reserved(command) => command.name,
+        }
+    }
+
     /// Whether this goes in a message of its own: COMMAND SEGMENT, WAIT, RESUME and, by this
     /// crate's choice, ASSIGN SYSTEM MASTER.
     pub(super) const fn goes_alone(&self) -> bool {

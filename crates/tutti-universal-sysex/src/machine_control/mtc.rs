@@ -7,7 +7,7 @@ use tutti_midi_derive::WireEnum;
 use tutti_midi1::U7;
 
 use super::CommandSuccess;
-use super::values::InformationFieldName;
+use super::names::InformationFieldName;
 use crate::bits::Bits;
 
 /// What MIDI TIME CODE COMMAND (`4B`, RP-013 p.31) asks for.

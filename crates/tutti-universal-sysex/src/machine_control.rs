@@ -100,6 +100,7 @@ mod flags;
 pub mod generator;
 mod groups;
 pub mod mtc;
+mod names;
 mod read;
 mod segmentation;
 mod values;
@@ -142,13 +143,13 @@ pub use field::{
     SegmentCount, SegmentPlace, Signature, SignatureBytes, StopMode, SupportBitmap, TimeCodeName,
     TimeCodeSource, TriggerSource, VitcControl, VitcFirstLine, VitcInsertEnable, VitcSecondLine,
 };
+pub use names::{CommandName, InformationFieldName, MessageType};
 pub use segmentation::{MAX_SEGMENTED, MAX_SEGMENTS, Reassembler, SegmentError, Segments, Text};
 pub use values::{
-    AudioTrack, CodeStatus, Direction, Extension, Fragment, InformationFieldName,
-    MAX_TRACK_BITMAP_BYTES, Mantissa, Position, PositionError, SEGMENT_BYTES, SegmentBytes,
-    Selection, Shift, ShortFrames, Sign, Slot, Speed, StandardShortTimeCode, StandardTimeCode,
-    StandardTrackBitmap, Step, StepCount, Subframes, TimeLabel, TimeTail, Track, UserBitFlags,
-    UserBits,
+    AudioTrack, CodeStatus, Direction, Extension, Fragment, MAX_TRACK_BITMAP_BYTES, Mantissa,
+    Position, PositionError, SEGMENT_BYTES, SegmentBytes, Selection, Shift, ShortFrames, Sign,
+    Slot, Speed, StandardShortTimeCode, StandardTimeCode, StandardTrackBitmap, Step, StepCount,
+    Subframes, TimeLabel, TimeTail, Track, UserBitFlags, UserBits,
 };
 
 pub(crate) use read::{commands, fields};

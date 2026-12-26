@@ -14,6 +14,7 @@ mod mmc_codec;
 mod mmc_engines;
 mod mmc_errors;
 mod mmc_formats;
+mod mmc_names;
 mod mtc_cueing;
 mod mtc_engines;
 mod mtc_user_bits;

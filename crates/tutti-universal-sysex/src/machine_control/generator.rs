@@ -8,7 +8,7 @@ use tutti_midi_derive::WireEnum;
 use tutti_midi1::U7;
 
 use super::CommandSuccess;
-use super::values::InformationFieldName;
+use super::names::InformationFieldName;
 use crate::bits::Bits;
 use crate::mtc::Rate;
 use tutti_units::Hz;
