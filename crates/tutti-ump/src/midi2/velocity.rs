@@ -37,6 +37,12 @@ impl Velocity {
     /// 3).
     pub const CENTER: Self = Self(0x8000);
 
+    /// The release velocity of a key whose release was not measured, `0x8000`.
+    ///
+    /// It is what a MIDI 1.0 Note On of velocity 0 becomes (M2-104 Appendix D.3.1). See
+    /// [`Message::default_note_off`](crate::Message::default_note_off).
+    pub const DEFAULT_RELEASE: Self = Self::CENTER;
+
     /// The hardest strike, `0xFFFF`.
     pub const MAX: Self = Self(u16::MAX);
 

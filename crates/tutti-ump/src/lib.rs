@@ -142,8 +142,10 @@ pub mod flex;
 mod form;
 pub mod function_block;
 mod message;
+mod midi1_messages;
 pub mod midi2;
 pub mod mixed_data_set;
+mod note_message;
 pub mod per_note;
 #[cfg(feature = "receiver")]
 #[cfg_attr(docsrs, doc(cfg(feature = "receiver")))]
@@ -167,6 +169,7 @@ pub use tutti_units;
 pub use address::{Address, Group};
 pub use form::Form;
 pub use message::{Message, Unknown};
+pub use midi1_messages::Midi1Messages;
 pub use tutti_midi1::Instant;
 pub use ump::{MessageType, Ump, packets};
 

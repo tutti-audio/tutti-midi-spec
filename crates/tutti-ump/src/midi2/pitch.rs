@@ -109,6 +109,27 @@ impl Pitch {
         Semitones::new(f64::from(self.0) / f64::from(1u32 << 25))
     }
 
+    /// Returns this pitch moved by `semitones` whole notes, or `None` if it leaves the range.
+    ///
+    /// Use it when a note is moved to another key: the fraction of a semitone stays. Unlike
+    /// [`offset_by`](Self::offset_by) it is exact and does not stop at the ends.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_ump::midi2::Pitch;
+    ///
+    /// let quarter_sharp = Pitch::from_q7_9((60 << 9) | 256);
+    /// assert_eq!(quarter_sharp.transposed(12), Some(Pitch::from_q7_9((72 << 9) | 256)));
+    /// assert_eq!(quarter_sharp.transposed(-61), None);
+    /// ```
+    #[must_use]
+    pub fn transposed(self, semitones: i8) -> Option<Self> {
+        u32::try_from(i64::from(self.0) + (i64::from(semitones) << 25))
+            .ok()
+            .map(Self)
+    }
+
     /// Returns the pitch moved by `offset` semitones, rounded to the nearest step.
     ///
     /// It stops at either end of the range instead of wrapping around.
