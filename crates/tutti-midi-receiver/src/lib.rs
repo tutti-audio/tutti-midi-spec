@@ -86,7 +86,7 @@
 //!   Control Change 88 is no velocity prefix (section 7.4.6), and 0, 6, 32, 38 and 98 to 101
 //!   change nothing.
 //! - **Channel Pressure** (pressing harder on keys that are down) and **Pitch Bend** (the pitch
-//!   Pitch Bend) apply to the whole channel, at 32 bits (sections 7.4.10 and 7.4.11).
+//!   wheel) apply to the whole channel, at 32 bits (sections 7.4.10 and 7.4.11).
 //! - **Registered Controllers** (numbered settings) 0 to 5, and Relative ones, set the channel's
 //!   settings (sections 7.4.7 and 7.4.8) and stay until set again (MIDI 1.0 Detailed
 //!   Specification 4.2.1). RPN 00/03 and 00/04 keep the chosen tuning program and bank. What they
