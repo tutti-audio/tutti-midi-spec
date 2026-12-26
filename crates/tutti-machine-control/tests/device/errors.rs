@@ -91,10 +91,10 @@ fn mmc_reset_is_as_at_power_up() {
 #[test]
 fn a_write_to_a_read_only_field_changes_nothing() {
     let mut device = device();
-    // WRITE of COMMAND ERROR LEVEL 7E, then of STOP MODE, which is not supported.
+    // WRITE of COMMAND ERROR LEVEL 7E, then of RECORD MODE, which is not supported.
     let _ = ask(
         &mut device,
-        &[0x40, 0x06, 0x44, 0x01, 0x7E, 0x4A, 0x01, 0x00],
+        &[0x40, 0x06, 0x44, 0x01, 0x7E, 0x4C, 0x01, 0x00],
     );
     assert_eq!(read_field(&mut device, 0x44), [0x44, 0x01, 0x00]);
     let field = read_field(&mut device, 0x43);
@@ -118,8 +118,8 @@ fn a_write_to_a_read_only_field_changes_nothing() {
 fn a_read_of_an_unsupported_field_names_it_in_a_response_error() {
     let mut device = device();
     assert_eq!(
-        ask(&mut device, &[0x42, 0x04, 0x1F, 0x44, 0x1F, 0x4A]),
-        [vec![0x42, 0x02, 0x1F, 0x4A], vec![0x44, 0x01, 0x00]]
+        ask(&mut device, &[0x42, 0x04, 0x1F, 0x44, 0x1F, 0x4C]),
+        [vec![0x42, 0x02, 0x1F, 0x4C], vec![0x44, 0x01, 0x00]]
     );
 }
 

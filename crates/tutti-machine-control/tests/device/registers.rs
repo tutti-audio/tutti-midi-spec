@@ -316,17 +316,21 @@ fn the_user_bits_are_the_last_read() {
     assert_eq!(field, [0x47, 0x09, 1, 2, 3, 4, 5, 6, 7, 8, 0]);
 }
 
-/// A WRITE of three settings asks the application three things, the most one command can.
+/// A WRITE of every setting the application hears of asks it ten things, the most one command
+/// can. SELECTED TIME CODE twice is one.
 #[test]
-fn one_command_asks_at_most_three_things() {
+fn one_command_asks_at_most_ten_things() {
     let mut device = ControlledDevice::new(Config::new(crate::rig::device_id(crate::rig::ID)));
-    let mut write = vec![0x40, 0x12];
+    let mut write = vec![0x40, 0x27];
     write.extend([0x45, 0x01, 0x20, 0x46, 0x01, 0x00]);
     write.extend([SELECTED, 0x20, 0x00, 0x01, 0x00, 0x00]);
     write.extend([SELECTED, 0x20, 0x00, 0x02, 0x00, 0x00]);
+    for name in [0x4A, 0x4B, 0x55, 0x56, 0x57, 0x59, 0x5A] {
+        write.extend([name, 0x01, 0x00]);
+    }
     send(&mut device, &write).unwrap();
     let told = outputs(&mut device);
-    assert_eq!(told.len(), 3);
+    assert_eq!(told.len(), 10);
     assert!(
         told.iter()
             .all(|output| matches!(output, Output::Setting(_)))

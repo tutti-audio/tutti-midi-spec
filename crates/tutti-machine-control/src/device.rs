@@ -9,10 +9,11 @@ use tutti_midi1::device_inquiry::IdentityReply;
 use tutti_ump::Instant;
 use tutti_universal_sysex::general_information;
 use tutti_universal_sysex::machine_control::{
-    Arithmetic, Command, CommandName, CommandString, ControlDisable, Direction, ErrorKind,
-    InformationField, InformationFieldName, LifterDefeat, Locate, MessageType,
-    MotionControlProcess, Move, Payload, Reassembler, Sequence, Speed, Step, SupportBitmap,
-    SystemMaster, TimeCodeName, TimeCodeSource, Update, UserBitFlags, UserBits,
+    Arithmetic, ChaseMode, Command, CommandName, CommandString, ControlDisable, Direction,
+    ErrorKind, FastMode, InformationField, InformationFieldName, LifterDefeat, Locate, MessageType,
+    MotionControlProcess, Move, Payload, PlaySpeedReference, Reassembler, ResolvedPlayMode,
+    Sequence, Speed, Step, StopMode, SupportBitmap, SystemMaster, TimeCodeName, TimeCodeSource,
+    Update, UserBitFlags, UserBits,
 };
 use tutti_universal_sysex::mtc::Moment;
 use tutti_universal_sysex::tutti_units::Losses;
@@ -79,7 +80,7 @@ const TIME_CODES: [InformationFieldName; REGISTERS] = [
 ];
 
 /// The other information fields a device supports.
-const FIELDS: [InformationFieldName; 13] = [
+const FIELDS: [InformationFieldName; 18] = [
     InformationFieldName::SIGNATURE,
     InformationFieldName::UPDATE_RATE,
     InformationFieldName::COMMAND_ERROR,
@@ -89,6 +90,11 @@ const FIELDS: [InformationFieldName; 13] = [
     InformationFieldName::SELECTED_TIME_CODE_USERBITS,
     InformationFieldName::MOTION_CONTROL_TALLY,
     InformationFieldName::VELOCITY_TALLY,
+    InformationFieldName::STOP_MODE,
+    InformationFieldName::FAST_MODE,
+    InformationFieldName::PLAY_SPEED_REFERENCE,
+    InformationFieldName::RESOLVED_PLAY_MODE,
+    InformationFieldName::CHASE_MODE,
     InformationFieldName::STEP_LENGTH,
     InformationFieldName::FIXED_SPEED,
     InformationFieldName::LIFTER_DEFEAT,
@@ -96,8 +102,9 @@ const FIELDS: [InformationFieldName; 13] = [
 ];
 
 /// The settings one command can change that the application must hear of: SELECTED TIME CODE,
-/// TIME STANDARD, SELECTED TIME CODE SOURCE, FIXED SPEED and LIFTER DEFEAT.
-const OUTPUTS: usize = 5;
+/// TIME STANDARD, SELECTED TIME CODE SOURCE, STOP MODE, FAST MODE, PLAY SPEED REFERENCE, FIXED
+/// SPEED, LIFTER DEFEAT, RESOLVED PLAY MODE and CHASE MODE.
+const OUTPUTS: usize = 10;
 
 /// STEP LENGTH at power up: half a frame (p.65).
 const DEFAULT_STEP_LENGTH: U7 = U7::masked(50);
@@ -119,8 +126,9 @@ pub enum Output {
     /// Send this General Information Identity Reply from the device's ID (RP-013 p.49).
     SendIdentity(IdentityReply),
     /// The controller changed this field, which the application acts on: SELECTED TIME CODE (set
-    /// the position counter to it), TIME STANDARD, SELECTED TIME CODE SOURCE, FIXED SPEED or
-    /// LIFTER DEFEAT.
+    /// the position counter to it), TIME STANDARD, SELECTED TIME CODE SOURCE, STOP MODE (whether
+    /// to monitor after a STOP), FAST MODE, PLAY SPEED REFERENCE, FIXED SPEED, LIFTER DEFEAT,
+    /// RESOLVED PLAY MODE or CHASE MODE.
     Setting(InformationField),
     /// Move the transport. Then say where it is with
     /// [`set_position`](ControlledDevice::set_position), or that it cannot with
@@ -137,6 +145,29 @@ pub enum Output {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[error("no room for the commands of the message")]
 pub struct QueueFull;
+
+/// The settings a controller chooses and the application acts on. A WRITE of "as selected
+/// locally" takes the value at power up.
+#[derive(Clone, Copy, Debug)]
+struct Modes {
+    stop: StopMode,
+    fast: FastMode,
+    play_speed_reference: PlaySpeedReference,
+    resolved_play: ResolvedPlayMode,
+    chase: ChaseMode,
+}
+
+impl Modes {
+    /// No monitoring while stopped or winding, the device's own speed, and play and chase that
+    /// resolve to no frame reference.
+    const AT_POWER_UP: Self = Self {
+        stop: StopMode::Disabled,
+        fast: FastMode::Unmonitored,
+        play_speed_reference: PlaySpeedReference::Internal,
+        resolved_play: ResolvedPlayMode::Normal,
+        chase: ChaseMode::AbsoluteStandard,
+    };
+}
 
 /// What waits for [`ControlledDevice::poll`], with whom its message was to. Whether that is this
 /// device is decided when it is carried out, by the groups as they are then.
@@ -223,6 +254,7 @@ pub struct ControlledDevice {
     step_length: U7,
     fixed_speed: U7,
     lifter: LifterDefeat,
+    modes: Modes,
     disabled: bool,
     /// The latest instant given.
     now: Instant,
@@ -276,6 +308,7 @@ impl ControlledDevice {
             step_length: DEFAULT_STEP_LENGTH,
             fixed_speed: STANDARD_SPEED,
             lifter: LifterDefeat::NoDefeat,
+            modes: Modes::AT_POWER_UP,
             disabled: false,
             now: Instant::from_micros(0),
             identity_asked: false,
@@ -803,6 +836,15 @@ impl ControlledDevice {
             InformationFieldName::VELOCITY_TALLY => {
                 InformationField::VelocityTally(self.transport.velocity)
             }
+            InformationFieldName::STOP_MODE => InformationField::StopMode(self.modes.stop),
+            InformationFieldName::FAST_MODE => InformationField::FastMode(self.modes.fast),
+            InformationFieldName::PLAY_SPEED_REFERENCE => {
+                InformationField::PlaySpeedReference(self.modes.play_speed_reference)
+            }
+            InformationFieldName::RESOLVED_PLAY_MODE => {
+                InformationField::ResolvedPlayMode(self.modes.resolved_play)
+            }
+            InformationFieldName::CHASE_MODE => InformationField::ChaseMode(self.modes.chase),
             InformationFieldName::STEP_LENGTH => InformationField::StepLength(self.step_length),
             InformationFieldName::FIXED_SPEED => InformationField::FixedSpeed(self.fixed_speed),
             InformationFieldName::LIFTER_DEFEAT => InformationField::LifterDefeat(self.lifter),
@@ -1141,6 +1183,42 @@ impl ControlledDevice {
                 };
                 self.setting(InformationField::LifterDefeat(self.lifter));
             }
+            InformationField::StopMode(mode) => {
+                self.modes.stop = match mode {
+                    StopMode::Local => Modes::AT_POWER_UP.stop,
+                    other => other,
+                };
+                self.setting(InformationField::StopMode(self.modes.stop));
+            }
+            InformationField::FastMode(mode) => {
+                self.modes.fast = match mode {
+                    FastMode::Local => Modes::AT_POWER_UP.fast,
+                    other => other,
+                };
+                self.setting(InformationField::FastMode(self.modes.fast));
+            }
+            InformationField::PlaySpeedReference(reference) => {
+                self.modes.play_speed_reference = match reference {
+                    PlaySpeedReference::Local => Modes::AT_POWER_UP.play_speed_reference,
+                    other => other,
+                };
+                let reference = self.modes.play_speed_reference;
+                self.setting(InformationField::PlaySpeedReference(reference));
+            }
+            InformationField::ResolvedPlayMode(mode) => {
+                self.modes.resolved_play = match mode {
+                    ResolvedPlayMode::Local => Modes::AT_POWER_UP.resolved_play,
+                    other => other,
+                };
+                self.setting(InformationField::ResolvedPlayMode(self.modes.resolved_play));
+            }
+            InformationField::ChaseMode(mode) => {
+                self.modes.chase = match mode {
+                    ChaseMode::Local => Modes::AT_POWER_UP.chase,
+                    other => other,
+                };
+                self.setting(InformationField::ChaseMode(self.modes.chase));
+            }
             InformationField::ControlDisable(control) => {
                 self.disabled = control == ControlDisable::Disable;
             }
@@ -1184,6 +1262,7 @@ impl ControlledDevice {
         self.step_length = DEFAULT_STEP_LENGTH;
         self.fixed_speed = STANDARD_SPEED;
         self.lifter = LifterDefeat::NoDefeat;
+        self.modes = Modes::AT_POWER_UP;
         self.disabled = false;
         self.controller_waiting = false;
         let pushed = self.outputs.try_push(Output::Reset);

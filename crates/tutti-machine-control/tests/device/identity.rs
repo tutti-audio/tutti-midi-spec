@@ -34,8 +34,8 @@ fn the_signature_says_what_is_supported() {
     assert_eq!(fields[..5], [0x7E, 0x7F, 0x03, 0, 0]);
     // Their short forms 21 to 2F.
     assert_eq!(fields[5..10], [0x7E, 0x7F, 0x03, 0, 0]);
-    // 40 to 46 without the RESPONSE ERROR 42; 47 to 49; 54; 56 to 58.
-    assert_eq!(fields[10..14], [0x7B, 0x07, 0x40, 0x0E]);
+    // 40 to 46 without the RESPONSE ERROR 42; 47 to 4B; 54; 55 to 5A.
+    assert_eq!(fields[10..14], [0x7B, 0x1F, 0x40, 0x3F]);
 }
 
 /// A device has the Identity Request answered when it was given a reply, to its own ID or to

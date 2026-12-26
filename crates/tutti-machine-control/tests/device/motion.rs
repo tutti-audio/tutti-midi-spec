@@ -464,3 +464,30 @@ fn a_locate_reads_its_target_at_the_target_s_own_rate() {
         locate
     );
 }
+
+/// STOP MODE `4A`, FAST MODE `4B`, PLAY SPEED REFERENCE `55`, RESOLVED PLAY MODE `59` and CHASE
+/// MODE `5A` are each one byte, `00` at power up. `01` is kept and `7F` takes the device's own
+/// choice, which is what it has at power up.
+///
+/// Spec: rp-013/p.58#8, rp-013/p.59#5, rp-013/p.65#2, rp-013/p.67#1, rp-013/p.67#5
+#[test]
+fn the_one_byte_modes_are_told_and_read_back() {
+    let mut device = device();
+    for name in [0x4A, 0x4B, 0x55, 0x59, 0x5A] {
+        assert_eq!(read_field(&mut device, name), [name, 0x01, 0x00]);
+        for (written, kept) in [(0x01, 0x01), (0x7F, 0x00)] {
+            let told = run(&mut device, &[0x40, 0x03, name, 0x01, written]);
+            assert!(matches!(told[..], [Output::Setting(_)]), "{name:#x}");
+            assert_eq!(read_field(&mut device, name), [name, 0x01, kept]);
+        }
+    }
+}
+
+/// MMC RESET puts the modes back.
+#[test]
+fn a_reset_puts_the_modes_back() {
+    let mut device = device();
+    let _ = run(&mut device, &[0x40, 0x03, 0x4A, 0x01, 0x01]);
+    let _ = run(&mut device, &[0x0D]);
+    assert_eq!(read_field(&mut device, 0x4A), [0x4A, 0x01, 0x00]);
+}
