@@ -1,11 +1,11 @@
-//! Which Member Channel a new note takes: the sender's to choose (M1-100 Appendix A.3,
-//! "Allocation of Notes to Member Channels").
+//! Which Member Channel a new note takes (M1-100 Appendix A.3, "Allocation of Notes to Member
+//! Channels").
 
 use core::cmp::Reverse;
 
 use tutti_midi1::MidiChannel;
 
-/// One Member Channel as a [`MemberChoice`] sees it.
+/// What a [`MemberChoice`] knows about one Member Channel when it picks one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Candidate {
     pub(super) channel: MidiChannel,
@@ -25,52 +25,80 @@ impl Candidate {
         since_note_on: 0,
     };
 
-    /// The Member Channel.
+    /// Returns the Member Channel.
     #[must_use]
     pub const fn channel(&self) -> MidiChannel {
         self.channel
     }
 
-    /// How many notes it plays: its Active Notes.
+    /// Returns how many notes it is playing (the spec's Active Notes).
     #[must_use]
     pub const fn notes(&self) -> u16 {
         self.notes
     }
 
-    /// Whether one of them is the new note's key.
+    /// Returns whether one of its notes is on the same key as the new one.
     #[must_use]
     pub const fn plays_key(&self) -> bool {
         self.plays_key
     }
 
-    /// How many notes have been struck in the zones since its last Note Off. The more, the
-    /// longer ago; a channel that has had none reads all of them.
+    /// Returns how many notes have been started since this channel last had a Note Off.
+    ///
+    /// A larger number means longer ago. A channel that never had one reads the count of all notes
+    /// started. The count covers all zones.
     #[must_use]
     pub const fn since_note_off(&self) -> u32 {
         self.since_note_off
     }
 
-    /// How many notes have been struck in the zones since it was last given one.
+    /// Returns how many notes have been started since this channel was last given one.
     #[must_use]
     pub const fn since_note_on(&self) -> u32 {
         self.since_note_on
     }
 }
 
-/// How a [`Sender`](super::Sender) allocates a new note to a Member Channel.
+/// Decides which Member Channel a new note goes to.
+///
+/// Each note wants a channel to itself, but there may be more notes than channels. Implement this
+/// to choose your own way, and pass it to
+/// [`Sender::with_choice`](super::Sender::with_choice). [`LeastActive`] and [`IdleLongest`] are
+/// ready made.
+///
+/// # Examples
+///
+/// A choice that always uses the lowest channel:
+///
+/// ```
+/// use tutti_mpe::sender::{Candidate, MemberChoice, Sender};
+/// use tutti_mpe::Zones;
+///
+/// struct Lowest;
+///
+/// impl MemberChoice for Lowest {
+///     fn pick<'m>(&mut self, members: &'m [Candidate]) -> &'m Candidate {
+///         &members[0]
+///     }
+/// }
+///
+/// let sender = Sender::<Zones, _>::with_choice(Lowest);
+/// ```
 pub trait MemberChoice {
-    /// The one of `members`, a zone's Member Channels (never empty, lowest first), the note
-    /// takes.
+    /// Returns the channel the new note takes.
+    ///
+    /// `members` are a zone's Member Channels, lowest first. It is never empty.
     fn pick<'m>(&mut self, members: &'m [Candidate]) -> &'m Candidate;
 }
 
-/// The choice M1-100 Appendix A.3 (page 17) gives as the simplest workable implementation: the
-/// Member Channel with the lowest count of Active Notes, and of those the one with the oldest
-/// last Note Off.
+/// Picks the channel playing the fewest notes, and of those the one free the longest.
 ///
-/// A.3 also allows a controller to prefer the Member that last played the same Note Number.
-/// That is left out: a note's release still sounds on the channel it was freed from, and this
-/// choice keeps the channel freed longest ago for the next note whatever its key.
+/// This is the default. It is what M1-100 Appendix A.3 (page 17) gives as the simplest workable
+/// way: the lowest count of Active Notes, then the oldest last Note Off.
+///
+/// A released note goes on sounding on the channel it left. So the channel that was freed longest
+/// ago is the safest to reuse. A.3 also allows preferring the channel that last played the same
+/// note; this choice does not.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct LeastActive;
 
@@ -83,25 +111,26 @@ impl MemberChoice for LeastActive {
     }
 }
 
-/// The choice that keeps a key off a Member Channel that already plays it: the note takes the
-/// unoccupied Member Channel with the oldest last Note Off; with none unoccupied, it shares a
-/// Member Channel that does not play its key, if there is one, and of those the one with the
-/// fewest Active Notes, then the one given a note longest ago. The lowest Channel takes a tie.
+/// Like [`LeastActive`], but avoids putting a key on a channel that is already playing it.
+///
+/// The note takes the unused channel that was released longest ago. When every channel is in use,
+/// it shares one that does not play its key, if there is one. Among those it takes the one with the
+/// fewest notes, then the one given a note longest ago. Of equal channels, the lowest wins.
+///
+/// # Why
 ///
 /// Neither specification names a policy: the Sender determines the allocation (M1-100 Appendix
 /// A.3, page 17; M2-120 Appendix B, page 27).
 ///
-/// - **An unoccupied Channel first**, and a shared one only when there is none, is what both
-///   require of a controller (M1-100 section 2.2.4.1, page 13; M2-120 section 3.6.1, page 26).
-///   Which of them, by the oldest last Note Off, is A.3's and Appendix B's simplest
-///   implementation, as [`LeastActive`] has it.
-/// - **Keeping identical Note Numbers apart** is A.3's aim when it prefers the Channel that
-///   last played a Note Number for that number again: stacked identical notes sound bad. Both
-///   also say two Channels may rightly play one number, which this choice leaves to happen.
-/// - **The oldest Note On** as the last rule between shared Channels is this choice's own.
+/// - Both require a controller to use an unused channel before sharing one (M1-100 section
+///   2.2.4.1, page 13; M2-120 section 3.6.1, page 26). The oldest last Note Off among unused ones is
+///   A.3's and Appendix B's simplest way, as in [`LeastActive`].
+/// - A.3 aims to keep identical notes apart, because stacked identical notes sound bad. Both
+///   documents also say two channels may rightly play one note, and this choice allows it.
+/// - Preferring the oldest Note On between shared channels is this crate's own rule.
 ///
-/// A.3 and Appendix B also permit preferring, for a Note Number, the Channel that last played
-/// it. That is not done here.
+/// A.3 and Appendix B also permit preferring the channel that last played a note number. This
+/// choice does not.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct IdleLongest;
 

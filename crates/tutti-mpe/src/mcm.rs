@@ -1,4 +1,4 @@
-//! The MPE Configuration Message that declares a zone (M1-100 section 2.2.1, RPN 6).
+//! The MPE Configuration Message, which sets up a zone or turns it off (M1-100 section 2.2.1).
 
 use tutti_midi1::parameter_number::{DataEntry, Rpn};
 use tutti_midi1::{MidiChannel, U7};
@@ -7,22 +7,50 @@ use tutti_ump::midi2::{ChannelVoice, ControlValue};
 
 use crate::zone::{Configuration, Kind, MemberCount};
 
-/// The MPE Configuration Message (MCM): a message sent on a zone's Manager Channel that turns the zone
-/// on, with a number of Member Channels, or off (M1-100 section 2.2.1).
+/// The message that turns an MPE zone on, with a number of Member Channels, or off.
 ///
-/// It is sent as Registered Parameter Number 0/6, whose data MSB is the zone's number of Member
-/// Channels. Convert with `TryFrom` and `From` to and from the triple
-/// `(MidiChannel, Rpn, DataEntry)`: the channel it is sent on, the parameter and its data. Collect the triple from the Control Change
-/// messages 101, 100 and 6 of a MIDI 1.0 stream, or from a UMP Registered Controller message.
+/// A controller sends it so that the synthesizer uses the same channels it does. The spec calls it
+/// the MPE Configuration Message (MCM).
+///
+/// It is sent on the zone's Manager Channel as Registered Parameter Number (RPN, a numbered
+/// setting) 0/6. The value's upper byte is the number of Member Channels.
+///
+/// # Examples
+///
+/// `From` and `TryFrom` convert to and from the three things the message is made of: its channel,
+/// the parameter number and the parameter's data:
+///
+/// ```
+/// use tutti_midi1::{MidiChannel, parameter_number::{DataEntry, Rpn}};
+/// use tutti_mpe::{mcm::Message, zone::{Configuration, Kind, MemberCount}};
+///
+/// // Turn on the Lower Zone with 7 Member Channels.
+/// let message = Message::Configure(Configuration::new(Kind::Lower, MemberCount::new(7).unwrap()));
+/// let (channel, rpn, data): (MidiChannel, Rpn, DataEntry) = message.into();
+/// assert_eq!(channel, Kind::Lower.manager_channel());
+/// assert_eq!(rpn, Rpn::MPE_CONFIGURATION_MESSAGE);
+/// assert_eq!(data.msb().get(), 7);
+/// assert_eq!(Message::try_from((channel, rpn, data)), Ok(message));
+/// assert_eq!(message.kind(), Kind::Lower);
+/// ```
+///
+/// # Reading it from a stream
+///
+/// This type does not read a stream itself. From MIDI 1.0 bytes, collect Control Change 101 and
+/// 100 (the parameter number) and 6 (the data's upper byte). From MIDI 2.0 packets, take the three
+/// values from a Registered Controller message. The `receiver` and `sender` modules do this for
+/// you.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Message {
-    /// Activate the zone `configuration` describes, or reconfigure it ("MPE Zone is configured").
+    /// Turn on the zone `configuration` describes, or change it.
     Configure(Configuration),
-    /// Deactivate the zone of this kind: the message carried a count of `0`.
+    /// Turn off the zone of this kind: the message carried a count of `0`.
     Deactivate(Kind),
 }
 
-/// A triple that is no MPE Configuration Message (M1-100 section 2.2.1: "All other values are
+/// Why a channel, parameter and data are not an MPE Configuration Message.
+///
+/// The spec has a receiver ignore such a message (M1-100 section 2.2.1: "All other values are
 /// invalid and should be ignored").
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
@@ -41,30 +69,42 @@ pub enum Error {
 impl TryFrom<(MidiChannel, Rpn, DataEntry)> for Message {
     type Error = Error;
 
-    /// Decodes an MCM into the zone it addresses and what it asks. A count of `0` is the spec's
-    /// deactivate-this-zone value, a [`Message::Deactivate`]; the count is the data's MSB and the LSB
-    /// "has no function".
+    /// Reads the message from its channel, parameter and data.
+    ///
+    /// A count of `0` is [`Message::Deactivate`]. The count is the data's upper byte; the lower byte
+    /// "has no function" and is not read.
+    ///
+    /// # Errors
+    ///
+    /// - [`Error::NotMpeConfigurationRpn`] if the parameter is not RPN 0/6.
+    /// - [`Error::NotManagerChannel`] if the channel is not the spec's Channel 1 or 16.
+    /// - [`Error::TooManyMemberChannels`] if the count is over 15.
+    ///
+    /// They are checked in that order.
     ///
     /// # Examples
+    ///
+    /// A count of 0 on Channel 16 turns the Upper Zone off, and a count of 16 is refused:
     ///
     /// ```
     /// use tutti_midi1::parameter_number::{DataEntry, Rpn};
     /// use tutti_midi1::{MidiChannel, U7};
-    /// use tutti_mpe::mcm::Message;
+    /// use tutti_mpe::mcm::{Error, Message};
     /// use tutti_mpe::zone::Kind;
     ///
-    /// // Count 0 on channel 16 deactivates the Upper Zone.
-    /// let data = DataEntry::new(U7::MIN, U7::MIN);
-    /// let channel = MidiChannel::new(15).unwrap();
+    /// let channel = MidiChannel::new(15).unwrap(); // the spec's Channel 16
+    /// let rpn = Rpn::MPE_CONFIGURATION_MESSAGE;
+    ///
+    /// let off = DataEntry::new(U7::MIN, U7::MIN);
+    /// assert_eq!(Message::try_from((channel, rpn, off)), Ok(Message::Deactivate(Kind::Upper)));
+    ///
+    /// let count = U7::new(16).unwrap();
+    /// let too_many = DataEntry::new(count, U7::MIN);
     /// assert_eq!(
-    ///     Message::try_from((channel, Rpn::MPE_CONFIGURATION_MESSAGE, data)),
-    ///     Ok(Message::Deactivate(Kind::Upper))
+    ///     Message::try_from((channel, rpn, too_many)),
+    ///     Err(Error::TooManyMemberChannels(count))
     /// );
     /// ```
-    ///
-    /// # Errors
-    ///
-    /// [`Error`] names why the triple is no MCM.
     fn try_from((channel, parameter, data): (MidiChannel, Rpn, DataEntry)) -> Result<Self, Error> {
         if parameter != Rpn::MPE_CONFIGURATION_MESSAGE {
             return Err(Error::NotMpeConfigurationRpn(parameter));
@@ -85,7 +125,19 @@ impl TryFrom<(MidiChannel, Rpn, DataEntry)> for Message {
 
 #[cfg(any(feature = "receiver", feature = "sender"))]
 impl Message {
-    /// Returns the message as a MIDI 2.0 Registered Controller, with the channel it goes on.
+    /// Returns the channel to send on and the message as a MIDI 2.0 Registered Controller.
+    ///
+    /// Only with the `receiver` or `sender` feature.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_mpe::mcm::Message;
+    /// use tutti_mpe::zone::Kind;
+    ///
+    /// let (channel, _voice) = Message::Deactivate(Kind::Upper).to_channel_voice();
+    /// assert_eq!(channel, Kind::Upper.manager_channel());
+    /// ```
     #[must_use]
     pub fn to_channel_voice(self) -> (MidiChannel, ChannelVoice) {
         let (channel, controller, data) = self.into();
@@ -98,9 +150,10 @@ impl Message {
 }
 
 impl From<Message> for (MidiChannel, Rpn, DataEntry) {
-    /// The message as the channel it goes on (the addressed zone's Manager Channel, which is how a
-    /// receiver knows the zone), [`Rpn::MPE_CONFIGURATION_MESSAGE`] and the member count in the data MSB, `0`
-    /// for [`Message::Deactivate`], so it round-trips with [`Message::try_from`].
+    /// The channel, parameter and data that carry the message.
+    ///
+    /// The channel is the zone's Manager Channel, which is how a receiver knows which zone is meant. The
+    /// count is in the data's upper byte, `0` for [`Message::Deactivate`].
     fn from(mcm: Message) -> Self {
         let count = match mcm {
             Message::Configure(configuration) => U7::from(configuration.member_count()),
@@ -115,8 +168,9 @@ impl From<Message> for (MidiChannel, Rpn, DataEntry) {
 }
 
 impl Message {
-    /// The kind of zone the message addresses: the Lower Zone for Manager Channel 1, the Upper Zone
-    /// for Manager Channel 16 (M1-100 section 2.2.1).
+    /// Returns which zone the message is about (M1-100 section 2.2.1).
+    ///
+    /// See [the type's example](Self#examples).
     #[must_use]
     pub const fn kind(self) -> Kind {
         match self {

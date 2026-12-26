@@ -1,14 +1,15 @@
-//! The number of Member Channels of a zone (M1-100 section 2.2.1).
+//! [`MemberCount`], how many Member Channels a zone has (M1-100 section 2.2.1).
 
 use tutti_midi1::U7;
 use tutti_units::Unit;
 
-/// The number of Member Channels in an MPE zone, from 1 to 15 (M1-100 section 2.2.1: "Number of
-/// Member MIDI Channels in the Zone").
+/// How many Member Channels a zone has, from 1 to 15.
 ///
-/// The zone's Manager Channel is not counted. (The MPE Profile of MIDI-CI, M2-120, counts it;
-/// do not add one here.) A count of 0 is not a zone: in an MPE Configuration Message it
-/// deactivates one ([`mcm::Message::Deactivate`](crate::mcm::Message::Deactivate)).
+/// This is the number of notes that can each move on their own. The Manager Channel is not
+/// counted. The MPE Profile of MIDI-CI (M2-120) does count it, so do not add one here.
+///
+/// A count of 0 is not a zone. In an MPE Configuration Message it turns a zone off
+/// ([`mcm::Message::Deactivate`](crate::mcm::Message::Deactivate)).
 ///
 /// # Examples
 ///
@@ -19,13 +20,15 @@ use tutti_units::Unit;
 /// assert_eq!(MemberCount::new(0), None);
 /// assert_eq!(MemberCount::new(16), None);
 /// ```
+///
+/// Specification: M1-100 section 2.2.1, "Number of Member MIDI Channels in the Zone".
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Unit)]
 #[cfg_attr(feature = "serde", unit(Serde))]
 #[unit(range(what = "within 1..=15", valid = |raw| raw >= 1 && raw <= 15))]
 pub struct MemberCount(u8);
 
 impl From<MemberCount> for U7 {
-    /// The count as the data an MPE Configuration Message carries.
+    /// The count as the data byte of an MPE Configuration Message.
     fn from(count: MemberCount) -> Self {
         Self::masked(count.get())
     }

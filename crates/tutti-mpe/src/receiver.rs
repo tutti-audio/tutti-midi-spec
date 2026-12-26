@@ -1,45 +1,63 @@
-//! A receiver of the notes of MPE zones: which Channels and notes each message reaches, and the
-//! pitch, pressure and timbre of every note.
+//! Reads what an MPE controller plays: which notes each message reaches, and the pitch, pressure
+//! and timbre of every note.
 //!
-//! [`Receiver`] is one UMP Group's sixteen Channels. It reads MIDI 2.0 Channel Voice messages
-//! ([`receive`](Receiver::receive)), and MIDI 1.0 ones through
-//! [`translate`](Receiver::translate). It owns no voice, starts no thread, takes no time and
-//! never waits. A note is known by the caller's id, as in
-//! [`per_note::PerNoteState`](tutti_ump::per_note::PerNoteState), and what happens to a note is
-//! reported with that module's [`NoteEvent`]s and [`NoteControl`]s.
+//! [`Receiver`] is for one UMP *Group*, a set of 16 MIDI channels. You give it each message as it
+//! arrives. It tells you which notes changed, and you can ask for any note's values at any time.
+//! It owns no synthesizer voice, starts no thread and never waits.
 //!
-//! The zones and the rules of their specification are a [`Layout`]: [`Zones`](crate::Zones) is
-//! MPE 1.1 (M1-100), which an MPE Configuration Message also sets, and the MIDI-CI MPE Profile
-//! (M2-120) is implemented on its zone set by the `tutti-midi-ci-profiles` crate.
+//! You name each note with an id of your own, such as the number of the voice that plays it, as in
+//! [`per_note::PerNoteState`](tutti_ump::per_note::PerNoteState). Changes are reported with that
+//! module's [`NoteEvent`]s and [`NoteControl`]s.
+//!
+//! # Examples
+//!
+//! See [`Receiver`].
 //!
 //! # What a note gets
 //!
-//! - **Pitch** is its Note Number (or its Attribute Pitch), plus the Pitch Bend of its Member
-//!   Channel, plus the Pitch Bend of the Manager Channel, each over its own Pitch Bend
-//!   Sensitivity (M1-100 Appendix C).
-//! - **Pressure** is the greater of the Member Channel's and the Manager Channel's Channel
-//!   Pressure, and **timbre** (Control Change 74) is the Member Channel's offset by the Manager
-//!   Channel's distance from the centre, stopping at either end. The specifications ask for a
-//!   meaningful combination and leave which to the manufacturer (M1-100 Appendix D).
-//! - **A routed CC 74** ([`route_timbre`](Receiver::route_timbre)) is not the third dimension:
-//!   the timbre stays where it was, and what CC 74 says is the
-//!   [routed position](Receiver::routed_position) of each note, combined as timbre is.
-//! - After its Note Off a note keeps the Member Channel's values as they were and goes on
-//!   following the Manager Channel's (M1-100 sections 2.2.6 to 2.2.8).
+//! A note's values combine its Member Channel's, which are its own, with the Manager Channel's,
+//! which are the whole zone's:
 //!
-//! A value that no [`NoteEvent::Control`] has given a note is the neutral one: the pitch of its
-//! key, no pressure and a timbre of [`ControlValue::CENTER`].
+//! - **Pitch** is its key, plus the pitch bend of its Member Channel, plus the pitch bend of the
+//!   Manager Channel. Each bend is scaled by that channel's own range (M1-100 Appendix C).
+//! - **Pressure** (how hard the finger presses) is the greater of the two channels' values.
+//! - **Timbre** (Control Change 74, the third dimension, often a finger sliding along the key) is
+//!   the Member Channel's, shifted by how far the Manager Channel's is from the centre. It stops at
+//!   either end.
 //!
-//! Everything else in a zone (pedals, Program Change, tuning, other controllers) is not read
-//! here: [`Received::scope`] says which notes it reaches, or that the zone ignores it. The
-//! `tutti-general-midi` crate's `mpe` receiver joins this one with a receiver of those.
+//! The specifications ask for a meaningful combination and leave which one to the manufacturer
+//! (M1-100 Appendix D). A note also starts from its Attribute Pitch when the Note On carries one.
 //!
-//! # Capacity
+//! Before any [`NoteEvent::Control`] gives a note a value, it has the pitch of its key, no pressure
+//! and a timbre of [`ControlValue::CENTER`].
 //!
-//! [`Receiver::new`] sizes it, nothing allocates after that and no call reports more than
-//! [`Receiver::max_events`]. A note started when it is full
-//! takes the place of the oldest released note, else of the oldest note, which is then told to
-//! stop and counted in [`losses`](Receiver::losses).
+//! After its Note Off a note still sounds as it fades. It keeps the Member Channel's values as they
+//! were, and goes on following the Manager Channel's (M1-100 sections 2.2.6 to 2.2.8).
+//!
+//! # Controller 74 used for something else
+//!
+//! An instrument can route Control Change 74 elsewhere with
+//! [`route_timbre`](Receiver::route_timbre). The timbre then stays where it was, and the
+//! controller's position is read with [`routed_position`](Receiver::routed_position).
+//!
+//! # Other messages
+//!
+//! Pedals, Program Change, tuning and other controllers are not acted on here.
+//! [`Received::scope`] says which notes such a message reaches, or that the zone ignores it. The
+//! `mpe` receiver of the `tutti-general-midi` crate adds them to this one.
+//!
+//! # Zones
+//!
+//! The zones and their rules are a [`Layout`]. [`Zones`](crate::Zones) is MPE 1.1
+//! (M1-100), which an MPE Configuration Message also sets. The MIDI-CI MPE Profile (M2-120) is in
+//! the `tutti-midi-ci-profiles` crate.
+//!
+//! # Memory
+//!
+//! [`Receiver::new`] sets aside room for a fixed number of notes, and nothing allocates after that.
+//! No call reports more than [`Receiver::max_events`] events. When the receiver is full, a new note
+//! takes the place of the oldest released note. If none is released, it takes the oldest note,
+//! which you are told to stop, and which is counted in [`losses`](Receiver::losses).
 
 use alloc::vec::Vec;
 use core::num::NonZeroUsize;
@@ -58,48 +76,51 @@ use tutti_units::{Bipolar, Losses, RoundFrom, Semitones};
 
 use crate::{Layout, mcm};
 
-/// The notes a message reaches.
+/// Which notes a message reaches.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Scope {
-    /// The Channel is in no zone: the message is for the notes of the Channel, as without MPE.
+    /// The channel is in no zone: handle the message as ordinary MIDI. The receiver does not
+    /// keep these notes.
     Conventional,
-    /// Every note of the zone of this Manager Channel, released or not.
+    /// Every note of the zone with this Manager Channel, released or not.
     Zone(MidiChannel),
-    /// The notes of this Member Channel, each until its Note Off.
+    /// The notes of this Member Channel that have had no Note Off.
     Member(MidiChannel),
 }
 
-/// What the caller is to do with a note.
+/// What you should do with a note or a channel.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Event<Id> {
-    /// The note started, or one of its values changed.
+    /// A note started, or one of its values changed.
     Note(NoteEvent<Id>),
-    /// Release the note, as at its Note Off (All Notes Off).
+    /// Release the note, as at its Note Off. An All Notes Off asks for this.
     Release(Id),
-    /// Stop the note at once. The receiver has forgotten it.
+    /// Stop the note at once, with no fade. The receiver has forgotten it.
     Stop(Id),
-    /// Return the Channel's controls to their defaults: it entered or left MPE control.
+    /// Return this channel's controls to their defaults: it entered or left a zone.
     ResetControls(MidiChannel),
 }
 
-/// What a message did.
+/// What one message did: which notes it reaches and what to do.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Received<'a, Id> {
     /// The notes the message reaches, or `None` when the zone ignores it.
     pub scope: Option<Scope>,
-    /// What it did to the notes and Channels, in order.
+    /// What to do to notes and channels, in order.
     pub events: &'a [Event<Id>],
 }
 
-/// The values of one note, its Member Channel's and Manager Channel's combined (see the module
-/// docs).
+/// The current pitch, pressure and timbre of one note.
+///
+/// Each already combines the note's Member Channel with its Manager Channel; see
+/// [what a note gets](self#what-a-note-gets).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct NoteExpression {
     /// The pitch the note sounds at, without any Channel Tuning.
     pub pitch: Pitch,
-    /// Its pressure.
+    /// How hard it is pressed.
     pub pressure: ControlValue,
-    /// Its third dimension of control, centred at [`ControlValue::CENTER`].
+    /// Its third dimension of control, neutral at [`ControlValue::CENTER`].
     pub timbre: ControlValue,
 }
 
@@ -254,12 +275,22 @@ impl<L: Layout> Channels<L> {
     }
 }
 
-/// The receiver of one Group's MPE zones, over the caller's note id `Id`. See the module docs.
+/// Follows the notes played on the MPE zones of one Group of 16 channels.
+///
+/// `Id` is your name for a note, and `L` says which zones and rules apply, usually
+/// [`Zones`](crate::Zones). The receiver starts with no zone: give it some with
+/// [`set_layout`](Self::set_layout), or let an MPE Configuration Message do it.
+///
+/// See [the module docs](self) for how a note's values are worked out.
+///
+/// # Examples
+///
+/// Set up a zone, play a note and bend it:
 ///
 /// ```
 /// use core::num::NonZeroUsize;
+/// use tutti_midi1::MidiChannel;
 /// use tutti_midi1::channel_voice::NoteNumber;
-/// use tutti_midi1::{MidiChannel, U7};
 /// use tutti_mpe::Zones;
 /// use tutti_mpe::receiver::Receiver;
 /// use tutti_mpe::zone::{Configuration, Kind, MemberCount};
@@ -270,14 +301,20 @@ impl<L: Layout> Channels<L> {
 /// let lower = Configuration::new(Kind::Lower, MemberCount::new(7).unwrap());
 /// receiver.set_layout(Some(Zones::from_zone(lower.into())));
 ///
-/// let member = MidiChannel::new(1).unwrap();
+/// // Note On and Note Off go to `start` and `note_off`, with your id for the note.
+/// let member = MidiChannel::new(1).unwrap(); // the spec's Channel 2
 /// let middle_c = NoteNumber::new(60).unwrap();
 /// receiver.start(member, middle_c, Attribute::NoAttributeData, 7);
+///
+/// // Everything else goes to `receive`.
 /// receiver.receive(member, ChannelVoice::PitchBend(BendValue::MAX));
 /// let pitch = receiver.expression(7).unwrap().pitch;
 /// assert_eq!(pitch.to_semitones().get(), 60.0 + 48.0);
+///
+/// // Released, the note still fades out. Call `end` when its sound is over.
 /// assert_eq!(receiver.note_off(member, middle_c), Some(7));
 /// receiver.end(7);
+/// assert_eq!(receiver.expression(7), None);
 /// ```
 #[derive(Debug)]
 pub struct Receiver<Id, L> {
@@ -295,8 +332,8 @@ pub struct Receiver<Id, L> {
 }
 
 impl<Id: Copy + Eq, L: Layout> Clone for Receiver<Id, L> {
-    /// A copy with the original's room: a derived clone would shrink it, and a message would
-    /// then allocate.
+    /// The copy has room for as many notes as the original, so it does not allocate later.
+    // A derived clone would shrink the vectors, and a message would then allocate.
     fn clone(&self) -> Self {
         let mut notes = Vec::with_capacity(self.notes.capacity());
         notes.extend_from_slice(&self.notes);
@@ -314,20 +351,38 @@ impl<Id: Copy + Eq, L: Layout> Clone for Receiver<Id, L> {
 }
 
 impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
-    /// The most packets [`chase`](Self::chase) writes: two MPE Configuration Messages and, for
-    /// each Channel, its sensitivity, mode, Pitch Bend, Channel Pressure and CC 74, the last
-    /// twice for one whose CC 74 is routed.
+    /// The most packets [`chase`](Self::chase) writes.
+    ///
+    /// That is two MPE Configuration Messages and, for each of the 16 channels, its sensitivity, mode,
+    /// Pitch Bend, Channel Pressure and Control Change 74, the last twice when it is routed.
     pub const CHASE_MESSAGES: usize = 2 + 16 * 6;
 
-    /// The most events one call of a receiver of `capacity` notes reports: three values of
-    /// every note, or every note stopped and every channel reset, and a start's four.
+    /// Returns the most events one call reports, for a receiver that keeps `capacity` notes.
+    ///
+    /// Use it to size your own buffer. It covers three values of every note, or every note stopped and
+    /// every channel reset, plus the four events of a new note.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use core::num::NonZeroUsize;
+    /// use tutti_mpe::Zones;
+    /// use tutti_mpe::receiver::Receiver;
+    ///
+    /// // Three per note, 16 channel resets and the four events of a new note.
+    /// let capacity = NonZeroUsize::new(16).unwrap();
+    /// assert_eq!(Receiver::<u32, Zones>::max_events(capacity), 68);
+    /// ```
     #[must_use]
     pub const fn max_events(capacity: NonZeroUsize) -> usize {
         3 * capacity.get() + 16 + 4
     }
 
-    /// A receiver of `group` with no zone, which keeps at most `capacity` notes. Allocates;
-    /// nothing else does.
+    /// Creates a receiver for `group` with no zone, keeping at most `capacity` notes.
+    ///
+    /// It allocates here, and nothing else allocates.
+    ///
+    /// See [the type's example](Self#examples).
     #[must_use]
     pub fn new(group: Group, capacity: NonZeroUsize) -> Self {
         let out = Vec::with_capacity(Self::max_events(capacity));
@@ -347,16 +402,34 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
         }
     }
 
-    /// Returns the zones in force, with the Pitch Bend Sensitivities the messages have set.
+    /// Returns the zones in force, with any pitch bend ranges that messages have set.
     #[must_use]
     pub fn layout(&self) -> Option<&L> {
         self.channels.layout.as_ref()
     }
 
-    /// Takes `layout` as the zones: what the application configured, or what the MPE Profile
-    /// enabled. The notes of each channel that enters or leaves MPE control, or moves to
-    /// another zone, are stopped, and the channel's controls are reset (M1-100 section 2.2.3,
-    /// M2-120 section 3.3). A note that stays is told its pitch if a sensitivity changed it.
+    /// Replaces the zones with `layout`, set by your application or by the MPE Profile.
+    ///
+    /// A channel that joins a zone, leaves one or moves to another has its notes stopped and its
+    /// controls reset (M1-100 section 2.2.3, M2-120 section 3.3). A note that stays is told its new
+    /// pitch if a bend range changed. Returns the events this causes.
+    ///
+    /// # Examples
+    ///
+    /// Setting zones over ordinary MIDI resets the channels that join, here Channels 1 to 8:
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_mpe::Zones;
+    /// # use tutti_mpe::receiver::{Event, Receiver};
+    /// # use tutti_mpe::zone::{Configuration, Kind, MemberCount};
+    /// # use tutti_ump::Group;
+    /// # let mut receiver = Receiver::<u32, Zones>::new(Group::MIN, NonZeroUsize::new(16).unwrap());
+    /// let lower = Configuration::new(Kind::Lower, MemberCount::new(7).unwrap());
+    /// let events = receiver.set_layout(Some(Zones::from_zone(lower.into())));
+    /// assert_eq!(events.len(), 8);
+    /// assert!(events.iter().all(|e| matches!(e, Event::ResetControls(_))));
+    /// ```
     pub fn set_layout(&mut self, layout: Option<L>) -> &[Event<Id>] {
         self.out.clear();
         let mut layout = layout;
@@ -367,10 +440,12 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
         &self.out
     }
 
-    /// Returns the RPN 0 (Pitch Bend Sensitivity) that a Data Increment or Decrement
-    /// (`controller`, RP-018) makes of the sensitivity the zones give `channel`, for a caller
-    /// that knows RPN 0 is selected there. `None` for another controller or a channel of no
-    /// zone.
+    /// Returns the message that sets the range a Data Increment or Decrement gives `channel`.
+    ///
+    /// `controller` is one of those two Control Changes (RP-018), which step a setting up or down. Call
+    /// this only when you know Pitch Bend Sensitivity (RPN 0) is selected on the channel. Returns
+    /// `None` for another controller or a channel in no zone. It changes nothing: pass the result to
+    /// [`receive`](Self::receive).
     #[must_use]
     pub fn sensitivity_after_step(
         &self,
@@ -386,14 +461,41 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
         })
     }
 
-    /// Reads a MIDI 1.0 Channel Voice message of `channel` as MIDI 2.0 by the Default
-    /// Translation (M2-104 Appendix D.3), for [`receive`](Self::receive),
-    /// [`start`](Self::start) or [`note_off`](Self::note_off): a Note On at velocity 0 is a
-    /// Note Off. `None` for a message that is part of a sequence not yet complete.
+    /// Turns a MIDI 1.0 message into the MIDI 2.0 one that this receiver reads.
     ///
-    /// RPN 0 (Pitch Bend Sensitivity) and RPN 6 (the MPE Configuration Message) are complete at
-    /// their Data Entry MSB, since neither needs the LSB, and a Data Increment or Decrement
-    /// (RP-018) of RPN 0 comes back as the sensitivity it makes.
+    /// Use it for a MIDI 1.0 cable, then pass the result to [`receive`](Self::receive),
+    /// [`start`](Self::start) or [`note_off`](Self::note_off). The translation is the Default
+    /// Translation (M2-104 Appendix D.3): for example, a Note On at velocity 0 is a Note Off.
+    ///
+    /// Returns `None` while a message is one part of a sequence that is not yet complete. The sequences
+    /// for Pitch Bend Sensitivity (RPN 0) and the MPE Configuration Message (RPN 6) are complete at
+    /// their Data Entry MSB, since neither needs the second half. A Data Increment or Decrement
+    /// (RP-018) of RPN 0 comes back as the range it makes.
+    ///
+    /// # Examples
+    ///
+    /// A MIDI 1.0 pitch wheel at its centre:
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_midi1::MidiChannel;
+    /// # use tutti_midi1::channel_voice::NoteNumber;
+    /// # use tutti_mpe::Zones;
+    /// # use tutti_mpe::receiver::Receiver;
+    /// # use tutti_mpe::zone::{Configuration, Kind, MemberCount};
+    /// # use tutti_ump::Group;
+    /// # use tutti_ump::midi2::{Attribute, BendValue, ChannelVoice};
+    /// # let mut receiver = Receiver::<u32, Zones>::new(Group::MIN, NonZeroUsize::new(16).unwrap());
+    /// # let lower = Configuration::new(Kind::Lower, MemberCount::new(7).unwrap());
+    /// # receiver.set_layout(Some(Zones::from_zone(lower.into())));
+    /// # let member = MidiChannel::new(1).unwrap();
+    /// # let middle_c = NoteNumber::new(60).unwrap();
+    /// use tutti_midi1::{U14, channel_voice::Message};
+    ///
+    /// let bend = Message::PitchBend(U14::CENTER);
+    /// let voice = receiver.translate(member, bend);
+    /// assert_eq!(voice, Some(ChannelVoice::PitchBend(BendValue::CENTER)));
+    /// ```
     pub fn translate(
         &mut self,
         channel: MidiChannel,
@@ -425,13 +527,16 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
         }
     }
 
-    /// Reads one Channel Voice message of `channel`: the zone configuration, the controls of
-    /// notes, the sensitivities and the mode messages. A Note On or Note Off does nothing
-    /// here: they are [`start`](Self::start)'s, which takes the note's id, and
-    /// [`note_off`](Self::note_off)'s.
+    /// Reads one message received on `channel`.
     ///
-    /// An MPE Configuration Message (M1-100 section 2.2.1) is read on any channel it may
-    /// arrive on, whether or not the channel is in a zone, when the [`Layout`] has one.
+    /// It takes the zone configuration, note controls, pitch bend ranges and mode messages. A Note On or
+    /// Note Off does nothing here: pass them to [`start`](Self::start), which takes your id for the
+    /// note, and [`note_off`](Self::note_off).
+    ///
+    /// An MPE Configuration Message (M1-100 section 2.2.1) is read on any channel it may arrive on,
+    /// even one in no zone, when the [`Layout`] has one.
+    ///
+    /// See [the type's example](Self#examples).
     pub fn receive(&mut self, channel: MidiChannel, voice: ChannelVoice) -> Received<'_, Id> {
         self.out.clear();
         let scope = self.read(channel, voice);
@@ -441,13 +546,17 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
         }
     }
 
-    /// Starts a note under the caller's `id` with the values its channels have been sent, and
-    /// reports [`NoteEvent::Started`] and each value that is not the neutral one. An
-    /// [`Attribute`] pitch is the note's own pitch before any bend (M2-104 section 7.4.15).
+    /// Starts a note, under your `id`, with the values its channels already have.
     ///
-    /// Nothing is kept for a channel in no zone ([`Scope::Conventional`]), or for a note the
-    /// zone does not take (`None`). On a monophonic Member Channel the older notes of the
-    /// channel are stopped first.
+    /// It reports [`NoteEvent::Started`], then each value that is not the neutral one. A pitch carried
+    /// in the Note On's [`Attribute`] replaces the key's pitch, before any bend (M2-104 section
+    /// 7.4.15).
+    ///
+    /// On a channel in no zone ([`Scope::Conventional`]), or for a note the zone does not take
+    /// (`None`), nothing is kept. On a Member Channel that plays one note at a time, the older notes of
+    /// the channel are stopped first.
+    ///
+    /// See [the type's example](Self#examples).
     pub fn start(
         &mut self,
         channel: MidiChannel,
@@ -463,9 +572,31 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
         }
     }
 
-    /// Returns the note a Note Off of `note` on `channel` is for, the oldest that has had
-    /// none, and releases it: it keeps its Member Channel's values from here and goes on
-    /// following the Manager Channel. `None` when there is no such note.
+    /// Releases the oldest sounding note of key `note` on `channel`, and returns its id.
+    ///
+    /// The note keeps its Member Channel's values from here on, and still follows the Manager Channel.
+    /// Returns `None` when there is no such note.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_midi1::MidiChannel;
+    /// # use tutti_midi1::channel_voice::NoteNumber;
+    /// # use tutti_mpe::Zones;
+    /// # use tutti_mpe::receiver::Receiver;
+    /// # use tutti_mpe::zone::{Configuration, Kind, MemberCount};
+    /// # use tutti_ump::Group;
+    /// # use tutti_ump::midi2::{Attribute, BendValue, ChannelVoice};
+    /// # let mut receiver = Receiver::<u32, Zones>::new(Group::MIN, NonZeroUsize::new(16).unwrap());
+    /// # let lower = Configuration::new(Kind::Lower, MemberCount::new(7).unwrap());
+    /// # receiver.set_layout(Some(Zones::from_zone(lower.into())));
+    /// # let member = MidiChannel::new(1).unwrap();
+    /// # let middle_c = NoteNumber::new(60).unwrap();
+    /// receiver.start(member, middle_c, Attribute::NoAttributeData, 1);
+    /// assert_eq!(receiver.note_off(member, middle_c), Some(1));
+    /// assert_eq!(receiver.note_off(member, middle_c), None); // already released
+    /// ```
     pub fn note_off(&mut self, channel: MidiChannel, note: NoteNumber) -> Option<Id> {
         let channels = &self.channels;
         let found = self
@@ -476,8 +607,31 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
         Some(found.id)
     }
 
-    /// The note `id` is released as at its Note Off, by a rule of the caller's: it keeps its
-    /// Member Channel's values from here. Nothing for a note already released, or not kept.
+    /// Releases note `id` by a rule of your own, as its Note Off would.
+    ///
+    /// It does nothing for a note already released, or one the receiver does not keep.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_midi1::MidiChannel;
+    /// # use tutti_midi1::channel_voice::NoteNumber;
+    /// # use tutti_mpe::Zones;
+    /// # use tutti_mpe::receiver::{Receiver, Scope};
+    /// # use tutti_mpe::zone::{Configuration, Kind, MemberCount};
+    /// # use tutti_ump::Group;
+    /// # use tutti_ump::midi2::Attribute;
+    /// # let mut receiver = Receiver::<u32, Zones>::new(Group::MIN, NonZeroUsize::new(16).unwrap());
+    /// # let lower = Configuration::new(Kind::Lower, MemberCount::new(7).unwrap());
+    /// # receiver.set_layout(Some(Zones::from_zone(lower.into())));
+    /// # let member = MidiChannel::new(1).unwrap();
+    /// # let middle_c = NoteNumber::new(60).unwrap();
+    /// receiver.start(member, middle_c, Attribute::NoAttributeData, 7);
+    /// receiver.release(7);
+    /// // Its Note Off finds nothing left to release.
+    /// assert_eq!(receiver.note_off(member, middle_c), None);
+    /// ```
     pub fn release(&mut self, id: Id) {
         let channels = &self.channels;
         if let Some(note) = self
@@ -489,9 +643,10 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
         }
     }
 
-    /// Releases every note of every zone, each an [`Event::Release`]: what a port whose
-    /// Active Sensing stopped asks (MIDI 1.0 Detailed Specification, Active Sensing). The
-    /// zones and what the channels were told stay.
+    /// Releases every note of every zone, and returns an [`Event::Release`] for each.
+    ///
+    /// Call it when a port's *Active Sensing* (a regular "still here" signal) stops (MIDI 1.0 Detailed
+    /// Specification, Active Sensing). The zones and the channels' values stay.
     pub fn turn_voices_off(&mut self) -> &[Event<Id>] {
         self.out.clear();
         for manager in MidiChannel::all() {
@@ -502,20 +657,26 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
         &self.out
     }
 
-    /// Returns the receiver to the state [`new`](Self::new) gave, as a System Reset (`FF`)
-    /// asks: it returns a device to its power-up condition and turns its voices off (MIDI 1.0
-    /// Detailed Specification, System Reset). [`receive`](Self::receive) reads Channel Voice
-    /// messages only, so the caller calls this at a System Reset of the receiver's Group.
+    /// Returns the receiver to its new state, as a System Reset (`FF`) message asks.
     ///
-    /// No zone is left, those of [`set_layout`](Self::set_layout) included, and with the
-    /// zones go their Pitch Bend Sensitivities and modes. Every note is stopped, a released
-    /// one too, and each Channel leaving MPE control has its controls reset (M1-100 section
-    /// 2.2.3). No parameter stays selected, and no Data Entry or velocity prefix from before
-    /// the Reset reaches a later message. The [losses](Self::losses) are kept.
+    /// A System Reset returns a device to its power-up condition and turns its voices off (MIDI 1.0
+    /// Detailed Specification, System Reset). [`receive`](Self::receive) does not read it, so call this
+    /// when one arrives on the receiver's Group.
     ///
-    /// M1-100 has no clause on System Reset. A device may be in MPE Mode on power-up (section
-    /// 2.2.2): an application whose instrument is gives that layout to
-    /// [`set_layout`](Self::set_layout) after this.
+    /// # What is cleared
+    ///
+    /// - The zones, those of [`set_layout`](Self::set_layout) too, with their pitch bend ranges and
+    ///   modes.
+    /// - Every note, released ones too, each with an [`Event::Stop`].
+    /// - Every channel that leaves a zone gets an [`Event::ResetControls`] (M1-100 section 2.2.3).
+    /// - Half-received parameter sequences and velocity prefixes.
+    ///
+    /// The [losses](Self::losses) are kept.
+    ///
+    /// # Zones on power-up
+    ///
+    /// M1-100 has no clause on System Reset. A device may be in MPE Mode on power-up (section 2.2.2).
+    /// If yours is, give its zones to [`set_layout`](Self::set_layout) after this.
     pub fn system_reset(&mut self) -> &[Event<Id>] {
         self.out.clear();
         self.apply(None);
@@ -524,13 +685,14 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
         &self.out
     }
 
-    /// Forgets every note, and keeps the zones and what the channels were told.
+    /// Forgets every note, keeping the zones and the channels' values. It reports no events.
     pub fn forget_notes(&mut self) {
         self.notes.clear();
     }
 
-    /// Forgets every note and everything the channels were told, their modes too, and keeps
-    /// the zones with their Pitch Bend Sensitivities and the [losses](Self::losses).
+    /// Forgets every note and every channel value and mode, and reports no events.
+    ///
+    /// The zones and their pitch bend ranges stay, and so do the [losses](Self::losses).
     pub fn reset_controls(&mut self) {
         self.notes.clear();
         self.channels.controls = [NEUTRAL; 16];
@@ -542,25 +704,78 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
         self.translator.reset();
     }
 
-    /// Returns what the Pitch Bends of note `id`'s Member and Manager Channels add to its own
-    /// pitch, each over its sensitivity, or `None` for a note this receiver does not keep.
+    /// Returns how far note `id` is bent from its own pitch, or `None` if it is not kept.
+    ///
+    /// This is the Member Channel's bend plus the Manager Channel's, each scaled by its range.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_midi1::MidiChannel;
+    /// # use tutti_midi1::channel_voice::NoteNumber;
+    /// # use tutti_mpe::Zones;
+    /// # use tutti_mpe::receiver::Receiver;
+    /// # use tutti_mpe::zone::{Configuration, Kind, MemberCount};
+    /// # use tutti_ump::Group;
+    /// # use tutti_ump::midi2::{Attribute, BendValue, ChannelVoice};
+    /// # let mut receiver = Receiver::<u32, Zones>::new(Group::MIN, NonZeroUsize::new(16).unwrap());
+    /// # let lower = Configuration::new(Kind::Lower, MemberCount::new(7).unwrap());
+    /// # receiver.set_layout(Some(Zones::from_zone(lower.into())));
+    /// # let member = MidiChannel::new(1).unwrap();
+    /// # let middle_c = NoteNumber::new(60).unwrap();
+    /// receiver.start(member, middle_c, Attribute::NoAttributeData, 1);
+    /// receiver.receive(member, ChannelVoice::PitchBend(BendValue::MAX));
+    /// assert_eq!(receiver.pitch_bend(1).map(|bend| bend.get()), Some(48.0));
+    /// assert_eq!(receiver.pitch_bend(2), None);
+    /// ```
     #[must_use]
     pub fn pitch_bend(&self, id: Id) -> Option<Semitones> {
         let note = self.notes.iter().find(|note| note.id == id)?;
         Some(self.channels.pitch_bend(note))
     }
 
-    /// Takes CC 74 of `channel` away from the third dimension (`routed`), or gives it back:
-    /// what a Controller Destination Setting that routes it asks (General MIDI 2 section 4.6.2,
-    /// "it will now only control what the most recent Controller Destination Setting message
-    /// specifies"). MPE (M1-100 section 2.2.8) has a receiver respond to CC 74 and combine the
-    /// two Channels' for each note, and leaves what it controls to the manufacturer, so a routed
-    /// one is still received and combined, as the [routed position](Self::routed_position).
+    /// Takes Control Change 74 of `channel` away from the timbre, or (`routed` false) gives it back.
     ///
-    /// Routing it leaves each note's timbre where it was, and starts the position there. Giving
-    /// it back returns the Channel's third dimension to the centre (section 4.6.2, "that
-    /// controller will be reset to its default") and tells the notes. A Channel that enters or
-    /// leaves a zone has nothing routed. For a Channel in no zone it does nothing.
+    /// Use it when a message assigns the controller to something else, as a Controller Destination
+    /// Setting does: "it will now only control what the most recent Controller Destination Setting
+    /// message specifies" (General MIDI 2 section 4.6.2). MPE has a receiver respond to Control Change
+    /// 74 and combine both channels' values, and leaves what it controls to the manufacturer (M1-100
+    /// section 2.2.8). So a routed controller is still received and combined, as the
+    /// [routed position](Self::routed_position).
+    ///
+    /// Routing leaves each note's timbre where it was, and starts the position there. Giving it back
+    /// returns the channel's timbre to the centre ("that controller will be reset to its default",
+    /// section 4.6.2) and returns the events for the notes. A channel that joins or leaves a zone has
+    /// nothing routed. For a channel in no zone this does nothing.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_midi1::MidiChannel;
+    /// # use tutti_midi1::channel_voice::NoteNumber;
+    /// # use tutti_mpe::Zones;
+    /// # use tutti_mpe::receiver::Receiver;
+    /// # use tutti_mpe::zone::{Configuration, Kind, MemberCount};
+    /// # use tutti_ump::Group;
+    /// # use tutti_ump::midi2::{Attribute, BendValue, ChannelVoice};
+    /// # let mut receiver = Receiver::<u32, Zones>::new(Group::MIN, NonZeroUsize::new(16).unwrap());
+    /// # let lower = Configuration::new(Kind::Lower, MemberCount::new(7).unwrap());
+    /// # receiver.set_layout(Some(Zones::from_zone(lower.into())));
+    /// # let member = MidiChannel::new(1).unwrap();
+    /// # let middle_c = NoteNumber::new(60).unwrap();
+    /// use tutti_midi1::control_change::ControllerNumber;
+    /// use tutti_ump::midi2::ControlValue;
+    ///
+    /// receiver.start(member, middle_c, Attribute::NoAttributeData, 1);
+    /// receiver.route_timbre(member, true);
+    /// let slide = ControllerNumber::SOUND_CONTROLLER_5; // Control Change 74
+    /// receiver.receive(member, ChannelVoice::control_change(slide, ControlValue::MAX));
+    ///
+    /// assert_eq!(receiver.expression(1).unwrap().timbre, ControlValue::CENTER);
+    /// assert_eq!(receiver.routed_position(1), Some(ControlValue::MAX));
+    /// ```
     pub fn route_timbre(&mut self, channel: MidiChannel, routed: bool) -> &[Event<Id>] {
         self.out.clear();
         let Some(manager) = self.channels.manager_of(channel) else {
@@ -581,33 +796,68 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
         &self.out
     }
 
-    /// Returns where CC 74 is for note `id`, its Member Channel's and Manager Channel's
-    /// combined as the timbre is, and kept as it was at its Note Off for its Member Channel's
-    /// part (M1-100 section 2.2.8): the note's position of a
-    /// [routed](Self::route_timbre) CC 74, and its timbre while nothing is routed. `None` for a
-    /// note this receiver does not keep.
+    /// Returns where Control Change 74 is for note `id`, or `None` if the note is not kept.
+    ///
+    /// The Member and Manager Channels are combined as for the timbre, and after a Note Off the Member
+    /// Channel's part stays as it was (M1-100 section 2.2.8). While nothing is routed this equals the
+    /// timbre. See [`route_timbre`](Self::route_timbre) for an example.
     #[must_use]
     pub fn routed_position(&self, id: Id) -> Option<ControlValue> {
         let note = self.notes.iter().find(|note| note.id == id)?;
         Some(self.channels.position(note))
     }
 
-    /// Writes what brings a fresh receiver to this one's zones and what their channels were
-    /// told, as MIDI 2.0 messages for [`receive`](Self::receive), at most
-    /// [`CHASE_MESSAGES`](Self::CHASE_MESSAGES):
-    /// [`chase_configuration`](Self::chase_configuration),
-    /// [`chase_kept_timbre`](Self::chase_kept_timbre), then
-    /// [`chase_controls`](Self::chase_controls). The notes are not carried, and nor is what is
-    /// [routed](Self::route_timbre), which is no channel message: a caller that routes gives the
-    /// successor its routing between the last two.
+    /// Writes the messages that bring a new receiver to this one's zones and channel values.
+    ///
+    /// This is a *chase*: use it when playback jumps, or when another receiver takes over. It calls
+    /// `emit` with at most [`CHASE_MESSAGES`](Self::CHASE_MESSAGES) MIDI 2.0 packets, for
+    /// [`receive`](Self::receive). It runs [`chase_configuration`](Self::chase_configuration),
+    /// [`chase_kept_timbre`](Self::chase_kept_timbre) and [`chase_controls`](Self::chase_controls) in
+    /// that order.
+    ///
+    /// Notes are not carried. Nor is [routing](Self::route_timbre), which is not a MIDI message: if you
+    /// route, apply it to the new receiver between the last two steps.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_midi1::MidiChannel;
+    /// # use tutti_midi1::channel_voice::NoteNumber;
+    /// # use tutti_mpe::Zones;
+    /// # use tutti_mpe::receiver::Receiver;
+    /// # use tutti_mpe::zone::{Configuration, Kind, MemberCount};
+    /// # use tutti_ump::Group;
+    /// # use tutti_ump::midi2::{Attribute, BendValue, ChannelVoice};
+    /// # let mut receiver = Receiver::<u32, Zones>::new(Group::MIN, NonZeroUsize::new(16).unwrap());
+    /// # let lower = Configuration::new(Kind::Lower, MemberCount::new(7).unwrap());
+    /// # receiver.set_layout(Some(Zones::from_zone(lower.into())));
+    /// # let member = MidiChannel::new(1).unwrap();
+    /// # let middle_c = NoteNumber::new(60).unwrap();
+    /// receiver.receive(member, ChannelVoice::PitchBend(BendValue::MAX));
+    /// let mut packets = Vec::new();
+    /// receiver.chase(|packet| packets.push(packet));
+    /// // The zone, two bend ranges and the one bent channel.
+    /// assert_eq!(packets.len(), 4);
+    ///
+    /// // `chase` is these three in turn.
+    /// let mut parts = Vec::new();
+    /// receiver.chase_configuration(|packet| parts.push(packet));
+    /// receiver.chase_kept_timbre(|packet| parts.push(packet));
+    /// receiver.chase_controls(|packet| parts.push(packet));
+    /// assert_eq!(parts, packets);
+    /// ```
     pub fn chase(&self, mut emit: impl FnMut(Ump)) {
         self.chase_configuration(&mut emit);
         self.chase_kept_timbre(&mut emit);
         self.chase_controls(&mut emit);
     }
 
-    /// Writes the CC 74 that leaves the timbre of each [routed](Self::route_timbre) channel of
-    /// a zone where it is here, when that is not the centre: for the successor before it routes.
+    /// Writes the timbre of each [routed](Self::route_timbre) channel that is not at the centre.
+    ///
+    /// Send these to the new receiver before you route the controller there.
+    ///
+    /// See the example of [`chase`](Self::chase).
     pub fn chase_kept_timbre(&self, mut emit: impl FnMut(Ump)) {
         for channel in MidiChannel::all() {
             let controls = self.channels.controls(channel);
@@ -623,6 +873,8 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
     }
 
     /// Writes the MPE Configuration Message of each zone, when the [`Layout`] has one.
+    ///
+    /// See the example of [`chase`](Self::chase).
     pub fn chase_configuration(&self, mut emit: impl FnMut(Ump)) {
         let configuration = self
             .channels
@@ -634,10 +886,14 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
         }
     }
 
-    /// Writes what each channel of a zone was told: the Pitch Bend Sensitivity of each Manager
-    /// Channel and, on its lowest Member Channel, that of the Member Channels; a mode the zone
-    /// was switched to; and each Pitch Bend, Channel Pressure and CC 74 that is not neutral, a
-    /// [routed](Self::route_timbre) CC 74 where it is not at the timbre it left.
+    /// Writes the values the channels of each zone have.
+    ///
+    /// These are: the pitch bend range of each Manager Channel and, on its lowest Member Channel, of the
+    /// Member Channels; a mode the zone was switched to; and each Pitch Bend, Channel Pressure and
+    /// Control Change 74 that is not neutral. For a [routed](Self::route_timbre) channel, Control Change
+    /// 74 is written where it differs from the kept timbre.
+    ///
+    /// See the example of [`chase`](Self::chase).
     pub fn chase_controls(&self, mut emit: impl FnMut(Ump)) {
         let Some(layout) = self.channels.layout else {
             return;
@@ -689,21 +945,50 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
         }
     }
 
-    /// The note `id` has ended: its voice was freed. Nothing reaches it from here.
+    /// Forgets note `id`, whose sound is over.
+    ///
+    /// Call it when your voice is free again.
+    ///
+    /// See [the type's example](Self#examples).
     pub fn end(&mut self, id: Id) {
         self.notes.retain(|note| note.id != id);
     }
 
-    /// Returns the values of note `id`, or `None` for a note this receiver does not keep.
+    /// Returns the values of note `id`, or `None` if the receiver does not keep it.
+    ///
+    /// See [the type's example](Self#examples).
     #[must_use]
     pub fn expression(&self, id: Id) -> Option<NoteExpression> {
         let note = self.notes.iter().find(|note| note.id == id)?;
         Some(self.channels.expression(note))
     }
 
-    /// The ids of the notes `scope` reaches, oldest first: every note of a zone, or the notes
-    /// of a Member Channel that have had no Note Off. None for
-    /// [`Scope::Conventional`], whose notes the receiver does not keep.
+    /// Returns the ids of the notes `scope` reaches, oldest first.
+    ///
+    /// For a zone that is every note; for a Member Channel, the notes that have had no Note Off. For
+    /// [`Scope::Conventional`] it returns none, since the receiver does not keep those notes.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_midi1::MidiChannel;
+    /// # use tutti_midi1::channel_voice::NoteNumber;
+    /// # use tutti_mpe::Zones;
+    /// # use tutti_mpe::receiver::{Receiver, Scope};
+    /// # use tutti_mpe::zone::{Configuration, Kind, MemberCount};
+    /// # use tutti_ump::Group;
+    /// # use tutti_ump::midi2::Attribute;
+    /// # let mut receiver = Receiver::<u32, Zones>::new(Group::MIN, NonZeroUsize::new(16).unwrap());
+    /// # let lower = Configuration::new(Kind::Lower, MemberCount::new(7).unwrap());
+    /// # receiver.set_layout(Some(Zones::from_zone(lower.into())));
+    /// # let member = MidiChannel::new(1).unwrap();
+    /// # let middle_c = NoteNumber::new(60).unwrap();
+    /// receiver.start(member, middle_c, Attribute::NoAttributeData, 7);
+    /// let zone = Scope::Zone(Kind::Lower.manager_channel());
+    /// assert_eq!(receiver.notes(zone).collect::<Vec<_>>(), [7]);
+    /// assert_eq!(receiver.notes(Scope::Member(member)).collect::<Vec<_>>(), [7]);
+    /// ```
     pub fn notes(&self, scope: Scope) -> impl Iterator<Item = Id> {
         self.notes
             .iter()
@@ -711,8 +996,8 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
             .map(|note| note.id)
     }
 
-    /// What was [evicted](Losses::evicted): a note that was dropped for a new one before its
-    /// Note Off.
+    /// Returns the count of notes dropped for a new one before their Note Off
+    /// ([evicted](Losses::evicted)).
     #[must_use]
     pub fn losses(&self) -> Losses {
         self.losses

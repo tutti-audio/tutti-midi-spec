@@ -1,46 +1,60 @@
 # tutti-mpe
 
-[![crates.io](https://img.shields.io/crates/v/tutti-mpe.svg)](https://crates.io/crates/tutti-mpe)
-[![docs.rs](https://docs.rs/tutti-mpe/badge.svg)](https://docs.rs/tutti-mpe)
-[![license](https://img.shields.io/crates/l/tutti-mpe.svg)](#license)
+[![license](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](#license)
+[![rust 1.100+](https://img.shields.io/badge/rust-1.100%2B-orange.svg)](https://github.com/tutti-audio/tutti-midi-spec/blob/main/Cargo.toml)
 
-MIDI Polyphonic Expression over `tutti-midi1`: the MPE 1.1 zone configuration (MIDI Association specification RP-053, also called M1-100), the MPE Configuration Message that declares a zone (RPN 6), and the Pitch Bend Sensitivities of a zone's manager and member channels (the type is `tutti-midi1`'s `PitchBendSensitivity`). The MIDI-CI MPE Profile (M2-120) has its own zones and channel counts, in `tutti-midi-ci-profiles`; the channels of such a zone are this crate's `profile::Zone`.
+Let every finger on a controller bend its own note, using MIDI Polyphonic Expression (MPE).
 
-With the `receiver` feature, which brings in `tutti-ump`, `receiver::Receiver` is the sans-IO receiver of the notes in the zones: it reads MIDI 1.0 or MIDI 2.0 Channel Voice messages, applies the zone rules, and answers the pitch, pressure and third dimension of every note, known by the caller's id. The MIDI-CI MPE Profile's receive rules are implemented for it in `tutti-midi-ci-profiles`. It allocates when it is built and never after.
+- Read what an MPE controller plays: the pitch, pressure and timbre of every note.
+- Turn ordinary MIDI 2.0 notes into MPE, to drive an MPE synthesizer.
+- Set up MPE zones, the groups of MIDI channels that give notes a channel of their own.
+- Reading a controller never allocates after setup, so it is safe in a real-time audio callback.
 
-With the `sender` feature, which brings in `tutti-ump`, `sender::Sender` makes MPE of MIDI 2.0 input: it gives each note a Member Channel (`sender::LeastActive`, `sender::IdleLongest`, or a `sender::MemberChoice` of the caller's) and sends the note's pitch, pressure and third dimension on it, sends the MPE Configuration Message of the zones it is configured with, and follows the MIDI-CI MPE Profile's rules over that Profile's zones. It is for a control thread and allocates.
+## Example
 
-The receiver and the sender apply zones through one trait, `Layout`.
-
-The MPE Configuration Message that activates the Lower Zone with 7 Member Channels:
-
-```
-use tutti_midi1::{MidiChannel, parameter_number::{DataEntry, Rpn}};
-use tutti_mpe::{mcm::Message, zone::{Configuration, Kind, MemberCount}};
-
-// Activate the Lower Zone with 7 Member Channels.
-let message = Message::Configure(Configuration::new(Kind::Lower, MemberCount::new(7).unwrap()));
-let (channel, rpn, data): (MidiChannel, Rpn, DataEntry) = message.into();
-assert_eq!(channel, Kind::Lower.manager_channel());
-assert_eq!(rpn, Rpn::MPE_CONFIGURATION_MESSAGE);
-assert_eq!(Message::try_from((channel, rpn, data)), Ok(message));
+```toml
+[dependencies]
+tutti-mpe = { git = "https://github.com/tutti-audio/tutti-midi-spec", features = ["receiver"] }
+tutti-midi1 = { git = "https://github.com/tutti-audio/tutti-midi-spec" }
+tutti-ump = { git = "https://github.com/tutti-audio/tutti-midi-spec" }
 ```
 
-It builds on [`tutti-midi1`](https://docs.rs/tutti-midi1), [`tutti-ump`](https://docs.rs/tutti-ump) and [`tutti-units`](https://docs.rs/tutti-units). `no_std` with `alloc`.
+A controller bends one note and leaves the other alone:
 
-## Features
+```rust
+use core::num::NonZeroUsize;
+use tutti_midi1::MidiChannel;
+use tutti_midi1::channel_voice::NoteNumber;
+use tutti_mpe::Zones;
+use tutti_mpe::receiver::Receiver;
+use tutti_mpe::zone::{Configuration, Kind, MemberCount};
+use tutti_ump::Group;
+use tutti_ump::midi2::{Attribute, BendValue, ChannelVoice};
 
-- `receiver`: the receiver of the notes in the zones.
-- `sender`: the sender of MIDI 2.0 input as MPE.
-- `serde`: `Serialize` and `Deserialize` on the values a project saves, each checked as it is read back.
+// One zone: Channel 1 manages, Channels 2 to 8 take the notes.
+let mut receiver = Receiver::<u32, Zones>::new(Group::MIN, NonZeroUsize::new(16).unwrap());
+let lower = Configuration::new(Kind::Lower, MemberCount::new(7).unwrap());
+receiver.set_layout(Some(Zones::from_zone(lower.into())));
 
-Part of [tutti-midi-spec](https://github.com/tutti-audio/tutti-midi-spec): the MIDI specification crates for Rust.
+// Two notes, each on its own channel. Channels count from 0 here.
+let (first, second) = (MidiChannel::new(1).unwrap(), MidiChannel::new(2).unwrap());
+receiver.start(first, NoteNumber::new(60).unwrap(), Attribute::NoAttributeData, 1);
+receiver.start(second, NoteNumber::new(64).unwrap(), Attribute::NoAttributeData, 2);
+
+// Bend the first note's channel all the way up: 48 semitones by default.
+receiver.receive(first, ChannelVoice::PitchBend(BendValue::MAX));
+
+let pitch = |id| receiver.expression(id).unwrap().pitch.to_semitones().get();
+assert_eq!(pitch(1), 108.0);
+assert_eq!(pitch(2), 64.0);
+```
+
+The [documentation of the crate](https://github.com/tutti-audio/tutti-midi-spec/blob/main/crates/tutti-mpe/src/lib.rs) says which type to use for what. Build it with `cargo doc --open -p tutti-mpe --all-features`.
+
+The crate follows MPE 1.1 (MIDI Association specification RP-053, also called M1-100). It is `no_std` (with `alloc`). The optional features are `receiver`, `sender` and `serde`. It needs Rust 1.100 or later.
 
 ## License
 
-Licensed under either of [Apache License, Version 2.0](LICENSE-APACHE) or
-[MIT license](LICENSE-MIT) at your option.
+Licensed under either of [Apache License, Version 2.0](https://github.com/tutti-audio/tutti-midi-spec/blob/main/LICENSE-APACHE) or [MIT license](https://github.com/tutti-audio/tutti-midi-spec/blob/main/LICENSE-MIT) at your option.
 
-Unless you explicitly state otherwise, any contribution intentionally submitted for inclusion
-in this crate by you, as defined in the Apache-2.0 license, shall be dual licensed as above,
-without any additional terms or conditions.
+Unless you explicitly state otherwise, any contribution intentionally submitted for inclusion in this crate by you, as defined in the Apache-2.0 license, shall be dual licensed as above, without any additional terms or conditions.

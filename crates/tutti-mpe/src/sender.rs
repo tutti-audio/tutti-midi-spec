@@ -1,12 +1,24 @@
-//! The sender of MPE: MIDI 2.0 input as the Member Channels of MPE zones.
+//! Turns ordinary MIDI 2.0 notes into MPE, to drive an MPE synthesizer.
 //!
-//! [`Sender`] is what an output edge runs. It gives each note a Member Channel, chosen by a
-//! [`MemberChoice`] (M1-100 Appendix A.3, "Allocation of Notes to Member Channels"), and sends
-//! there what the note's Pitch Bend, Channel Pressure and third dimension are. Its zones are
-//! those it configures a receiver with by the MPE Configuration Message
-//! ([`configure`](Sender::configure)), or those something else put in force
-//! ([`set_layout`](Sender::set_layout)), such as the MIDI-CI MPE Profile (M2-120); the rules of
-//! each are a [`Layout`].
+//! In MIDI 2.0 each note can already bend on its own. An MPE synthesizer expects each note on a
+//! channel of its own instead. [`Sender`] gives every note such a *Member Channel* and sends the
+//! note's pitch, pressure and timbre there.
+//!
+//! # Examples
+//!
+//! See [`Sender`].
+//!
+//! # Zones
+//!
+//! Give the sender its zones with [`configure`](Sender::configure), which also tells the
+//! synthesizer about them. When something else set the zones up, such as the MIDI-CI MPE Profile
+//! (M2-120), give them with [`set_layout`](Sender::set_layout). The rules of each are a
+//! [`Layout`].
+//!
+//! # Choosing a channel
+//!
+//! Which channel a note gets is decided by a [`MemberChoice`] (M1-100 Appendix A.3, "Allocation of
+//! Notes to Member Channels"): [`LeastActive`] by default, [`IdleLongest`], or your own.
 
 use alloc::boxed::Box;
 use alloc::vec::Vec;
@@ -44,68 +56,18 @@ const MAX_MEMBERS: usize = 15;
 /// 4.5), the one a receiver makes of Control Change 74 on a Member.
 const THIRD_DIMENSION: u8 = ControllerNumber::SOUND_CONTROLLER_5.get();
 
-/// MIDI 2.0 in, MPE out: what an output edge runs for a receiver configured for MPE 1.1
-/// (M1-100), or for one that has the MIDI-CI MPE Profile enabled (M2-120). The inverse of a
-/// receiver's MPE translation, for the MIDI 2.0 and the MIDI 1.0 Protocol alike: its output is
-/// MIDI 2.0 Channel Voice, which [`Message::to_midi1`](tutti_ump::Message::to_midi1) makes
-/// MIDI 1.0.
+/// Takes MIDI 2.0 messages and sends them on as MPE.
 ///
-/// A Group with no zone, and a channel in none, passes unchanged, the MPE Configuration Message
-/// apart.
+/// The sender suits a synthesizer set up for MPE 1.1 (M1-100), or one with the MIDI-CI MPE Profile
+/// (M2-120) turned on. It takes MIDI 2.0 or MIDI 1.0 input. Its output is MIDI 2.0 Channel Voice,
+/// which [`Message::to_midi1`](tutti_ump::Message::to_midi1) turns into MIDI 1.0.
 ///
-/// **A System Reset** (`FF`) puts its Group back where a new sender has it, and is sent on. It
-/// returns a device to its power-up condition (MIDI 1.0 Detailed Specification, System Reset),
-/// and a sender powers up with no zone: the zones of [`configure`](Self::configure) and of
-/// [`set_layout`](Self::set_layout) go, and no MPE Configuration Message is sent, since M1-100
-/// has no rule by which a reset configures zones. The sounding notes are forgotten with no Note
-/// Off, as are what the source channels were told and any MIDI 1.0 controller sequence not yet
-/// complete. An application that wants the zones again gives them again. Other Groups keep
-/// theirs.
+/// It is meant for an ordinary thread, not a real-time audio callback: it allocates. To undo
+/// input you fed but did not send, restore a clone made before.
 ///
-/// **An MPE Configuration Message fed from a source** (RPN 0/6 on Channel 1 or 16, M1-100
-/// section 2.2.1) reconfigures the receiver it reaches, so the sender takes it too: the zones of
-/// [`configure`](Self::configure), or those of [`set_layout`](Self::set_layout), become what the
-/// message makes of them ([`Layout::apply_configuration`]), and the message is sent on as it is, on
-/// whichever Channel it names, a Member of the other zone included. The notes of a channel that
-/// entered or left a zone are forgotten, and the bend range is sent again (section 2.2.5). While
-/// the Group has a layout whose rules have no such message, such as the MIDI-CI MPE Profile's
-/// (M2-120 section 2.2), it is not sent. A MIDI 1.0 source's is complete at its Data Entry MSB.
+/// # Examples
 ///
-/// In a zone:
-///
-/// - **A note takes the Member Channel the [`MemberChoice`] picks** (M1-100 Appendix A.3
-///   leaves the allocation to the sender): [`LeastActive`] unless
-///   [`with_choice`](Self::with_choice) names another, such as [`IdleLongest`]. A key struck again stays on its Member.
-///   Any channel of the zone is a source of notes, the Manager too.
-/// - **A Member's Pitch Bend is the whole bend of its note**: the source channel's Pitch Bend
-///   over its Pitch Bend Sensitivity (RPN 0/0), the Per-Note Pitch Bend over its (RPN 0/7), and
-///   the pitch a Note On attribute or Registered Per-Note Controller 3 gives ([`PerNoteState`]
-///   has the rules of those), over the one bend range of the zone. A bend past the range is
-///   sent as the range's end. Nothing is sent as the Manager's Pitch Bend, which would move the
-///   notes of every source channel.
-/// - **A Member's Channel Pressure** is the greater of its note's and its source channel's; its
-///   **Control Change 74** is its note's (Assignable Per-Note Controller 74), else its source
-///   channel's, else the centre. Each is sent before the Note On (M1-100 section 2.4) and as it
-///   changes, in the form [`Layout::filter_transmitted`] gives, and not at all when it gives none.
-/// - **The bend range** is the widest Per-Note Pitch Bend Sensitivity of the zone's source
-///   channels, at least the range the zone was set with, whole semitones up to 96. It is sent
-///   on every Member Channel the layout lets take it (M1-100 section 2.2.5), else on the
-///   Manager Channel (the MPE Profile's one range, M2-120 section 3.5). The Manager's own MPE
-///   1.1 range is never sent.
-/// - **Every other message** is sent on the Manager Channel as it is, when the Manager is its
-///   source and the layout lets it. From a Member nothing is sent: it would act on one source
-///   channel of many, and the zone has one Manager. Its All Sound Off and All Notes Off are the
-///   Note Offs of its notes. The Manager's All Sound Off, which an MPE 1.1 Manager Channel is
-///   not sent (M1-100 Appendix E), goes to every Member Channel.
-/// - **Never sent**: what the layout forbids the Manager Channel (for MPE 1.1, M1-100
-///   Appendix E's Omni On, Mono Mode On and Poly Mode On), and the per-note controllers MPE
-///   has no message for.
-///
-/// On a Member that plays several notes the last change of any of them is what the channel
-/// holds; a note that joins one changes nothing on it.
-///
-/// For a control thread: it allocates. What was fed and then not sent is undone by a clone made
-/// before.
+/// Set up a zone, then feed a note:
 ///
 /// ```
 /// use tutti_midi1::MidiChannel;
@@ -129,7 +91,102 @@ const THIRD_DIMENSION: u8 = ControllerNumber::SOUND_CONTROLLER_5.get();
 /// };
 /// let message = Message::Midi2ChannelVoice(Address::from(MidiChannel::MIN), note_on);
 /// assert!(sender.feed(message.into(), |ump| out.push(ump)));
+/// // The note went to a Member Channel, not the Manager Channel 0 it came in on.
+/// let Ok(Message::Midi2ChannelVoice(address, sent)) = out.last().unwrap().decode() else {
+///     panic!()
+/// };
+/// assert_eq!(sent, note_on);
+/// assert_eq!(address.channel.get(), 1);
+///
+/// // The synthesizer refused the zone: the next message sends it again, first.
+/// sender.resend_configuration(Group::MIN);
+/// out.clear();
+/// sender.feed(message.into(), |ump| out.push(ump));
+/// assert!(out.len() > 1);
 /// ```
+///
+/// # Outside a zone
+///
+/// A Group with no zone, and a channel in none, pass through unchanged. The MPE Configuration
+/// Message is the exception, below.
+///
+/// # Notes and channels
+///
+/// A note takes the Member Channel the [`MemberChoice`] picks (M1-100 Appendix A.3 leaves this
+/// to the sender): [`LeastActive`] unless [`with_choice`](Self::with_choice) names another. A
+/// key struck again stays on its channel. Any channel of a zone can be a source of notes, the
+/// Manager too.
+///
+/// When a Member Channel plays several notes, it holds the last change of any of them. A note
+/// that joins one changes nothing on the channel.
+///
+/// # Pitch
+///
+/// A Member Channel's Pitch Bend is the whole bend of its note. It adds up:
+///
+/// - the source channel's Pitch Bend, over its range (RPN 0/0);
+/// - the note's Per-Note Pitch Bend, over its range (RPN 0/7);
+/// - a pitch given by a Note On attribute or Registered Per-Note Controller 3
+///   ([`PerNoteState`] has the rules).
+///
+/// A bend past the zone's range is sent as the end of the range. Nothing is sent as the
+/// Manager's Pitch Bend, which would move the notes of every source channel.
+///
+/// The zone's bend range is the widest Per-Note Pitch Bend range of its source channels, and at
+/// least the range the zone was set with, in whole semitones up to 96. It is sent on every
+/// Member Channel the layout lets take it (M1-100 section 2.2.5), else on the Manager Channel
+/// (the MPE Profile's one range, M2-120 section 3.5). The Manager's own MPE 1.1 range is never
+/// sent.
+///
+/// # Pressure and timbre
+///
+/// A Member's Channel Pressure is the greater of its note's and its source channel's. Its
+/// Control Change 74 is its note's (Assignable Per-Note Controller 74), else its source
+/// channel's, else the centre.
+///
+/// Both are sent before the Note On (M1-100 section 2.4) and again as they change, in the form
+/// [`Layout::filter_transmitted`] gives, and not at all when it gives none.
+///
+/// # Other messages
+///
+/// Any other message is sent on the Manager Channel as it is, when the Manager is its source and
+/// the layout lets it. From a Member Channel nothing is sent: it would act on one source channel
+/// of many, and a zone has one Manager.
+///
+/// - All Sound Off and All Notes Off from a Member become Note Offs of its notes.
+/// - The Manager's All Sound Off goes to every Member Channel, since an MPE 1.1 Manager Channel
+///   is not sent it (M1-100 Appendix E).
+/// - What the layout forbids the Manager Channel is never sent (for MPE 1.1, M1-100 Appendix E's
+///   Omni On, Mono Mode On and Poly Mode On).
+/// - Per-note controllers that MPE has no message for are never sent.
+///
+/// # A configuration message in the input
+///
+/// An MPE Configuration Message from a source (RPN 0/6 on Channel 1 or 16, M1-100 section 2.2.1)
+/// reconfigures the synthesizer it reaches, so the sender follows it. The zones of
+/// [`configure`](Self::configure), or of [`set_layout`](Self::set_layout), become what the
+/// message makes of them ([`Layout::apply_configuration`]). The message is sent on as it is, on
+/// whichever channel it names, a Member of the other zone included. The notes of a channel that
+/// joined or left a zone are forgotten, and the bend range is sent again (section 2.2.5).
+///
+/// While the Group has a layout whose rules have no such message, such as the MIDI-CI MPE
+/// Profile's (M2-120 section 2.2), it is not sent. From a MIDI 1.0 source the message is
+/// complete at its Data Entry MSB.
+///
+/// # System Reset
+///
+/// A System Reset (`FF`) puts its Group back as a new sender has it, and is sent on. It returns
+/// a device to its power-up condition (MIDI 1.0 Detailed Specification, System Reset), and a
+/// sender powers up with no zone:
+///
+/// - The zones of [`configure`](Self::configure) and of [`set_layout`](Self::set_layout) go.
+///   Give them again if you want them. No MPE Configuration Message is sent, since M1-100 has no
+///   rule by which a reset configures zones.
+/// - Sounding notes are forgotten with no Note Off.
+/// - What the source channels were told, and half-received MIDI 1.0 controller sequences, are
+///   forgotten.
+///
+/// Other Groups keep their state.
 #[derive(Clone, Debug)]
 pub struct Sender<L = Zones, C = LeastActive> {
     choice: C,
@@ -147,8 +204,9 @@ impl<L: Layout, C: MemberChoice + Default> Default for Sender<L, C> {
 }
 
 impl<L: Layout> Sender<L> {
-    /// A sender with no zone, which passes everything, and gives a note the
-    /// Member [`LeastActive`] picks.
+    /// Creates a sender with no zone, which passes everything through.
+    ///
+    /// Notes get the channel [`LeastActive`] picks. See [the type's example](Self#examples).
     #[must_use]
     pub fn new() -> Self {
         Self::with_choice(LeastActive)
@@ -156,8 +214,9 @@ impl<L: Layout> Sender<L> {
 }
 
 impl<L: Layout, C: MemberChoice> Sender<L, C> {
-    /// A sender with no zone, which passes everything, and gives a note the
-    /// Member `choice` picks.
+    /// Creates a sender with no zone, where `choice` picks each note's Member Channel.
+    ///
+    /// See [`MemberChoice`] for an example.
     #[must_use]
     pub fn with_choice(choice: C) -> Self {
         Self {
@@ -168,16 +227,38 @@ impl<L: Layout, C: MemberChoice> Sender<L, C> {
         }
     }
 
-    /// Takes `layout` as zones in force on `group` by other means than this sender, such as the
-    /// MIDI-CI MPE Profile: they are sent no MPE Configuration Message. The notes of a zone
-    /// that went, or whose channels changed, are forgotten, since the receiver stops them
-    /// (M1-100 section 2.2.3, M2-120 section 3.3); a zone that stays keeps its notes, whatever
-    /// its range or the forms it takes. A zone's bend range is sent before its first note.
+    /// Takes zones on `group` that something else put in force, such as the MIDI-CI MPE Profile.
     ///
-    /// While a Group has such a layout the zones of [`configure`](Self::configure) are kept and
-    /// not used; once it goes they apply, and their Configuration Messages are sent ahead of the
-    /// next packet fed on the Group. The receiver's configuration is not known once another
-    /// layout was in force, so each zone is sent one.
+    /// No MPE Configuration Message is sent for them. Use [`configure`](Self::configure) when the
+    /// sender should set up the synthesizer itself.
+    ///
+    /// The notes of a zone that went away, or whose channels changed, are forgotten, since the
+    /// synthesizer stops them (M1-100 section 2.2.3, M2-120 section 3.3). A zone that stays keeps its
+    /// notes, even if its range or message forms changed. A zone's bend range is sent before its first
+    /// note.
+    ///
+    /// # Together with `configure`
+    ///
+    /// While a Group has such a layout, the zones of [`configure`](Self::configure) are kept and not
+    /// used. When the layout goes (`None`), they apply again, and their Configuration Messages are sent
+    /// ahead of the next packet fed on the Group. Each zone is sent one, since the synthesizer's state
+    /// is no longer known.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_mpe::Zones;
+    /// use tutti_mpe::sender::Sender;
+    /// use tutti_mpe::zone::{Configuration, Kind, MemberCount};
+    /// use tutti_ump::Group;
+    ///
+    /// let mut sender = Sender::<Zones>::new();
+    /// let lower = Configuration::new(Kind::Lower, MemberCount::new(7).unwrap());
+    /// sender.set_layout(Group::MIN, Some(Zones::from_zone(lower.into())));
+    /// assert!(sender.is_alternate_translation_active(Group::MIN));
+    /// sender.set_layout(Group::MIN, None);
+    /// assert!(!sender.is_alternate_translation_active(Group::MIN));
+    /// ```
     pub fn set_layout(&mut self, group: UmpGroup, layout: Option<L>) {
         let state = &mut self.groups[group.index()];
         state.layout = layout;
@@ -185,25 +266,44 @@ impl<L: Layout, C: MemberChoice> Sender<L, C> {
         self.apply(group);
     }
 
-    /// Whether an Alternate Translation Mode is active on `group` (M2-104 Appendix D.4): the
-    /// Group has MPE zones, so what is fed in them is translated for MPE and not passed as
-    /// it is. That is so whether a Profile put the zones in force
-    /// ([`set_layout`](Self::set_layout)), or they came without one, from
-    /// [`configure`](Self::configure) or an MPE Configuration Message fed from a source.
-    /// The appendix has a product tell its user while this is so (D.4.2).
+    /// Returns whether `group` has MPE zones, so that input in them is translated and not passed on.
+    ///
+    /// The MIDI 2.0 specification calls this an Alternate Translation Mode and has a product tell its
+    /// user when one is active (M2-104 Appendix D.4 and D.4.2). It is so whether the zones came from
+    /// [`set_layout`](Self::set_layout), [`configure`](Self::configure) or a Configuration Message in
+    /// the input.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_mpe::Zones;
+    /// use tutti_mpe::sender::Sender;
+    /// use tutti_mpe::zone::{Configuration, Kind, MemberCount};
+    /// use tutti_ump::Group;
+    ///
+    /// let mut sender = Sender::<Zones>::new();
+    /// assert!(!sender.is_alternate_translation_active(Group::MIN));
+    /// let lower = Configuration::new(Kind::Lower, MemberCount::new(7).unwrap());
+    /// sender.configure(Group::MIN, Some(Zones::from_zone(lower.into())), |_| {});
+    /// assert!(sender.is_alternate_translation_active(Group::MIN));
+    /// ```
     #[must_use]
     pub fn is_alternate_translation_active(&self, group: UmpGroup) -> bool {
         self.groups[group.index()].active().is_some()
     }
 
-    /// Takes `zones` as the MPE 1.1 zones (M1-100) an application chose for `group`, and calls
-    /// `out` at once with the MPE Configuration Message of each zone that starts or changes its
-    /// Member Channels (section 2.2.1), and with one that has no Member Channels for each zone
-    /// that goes. The notes of a zone that went, or whose channels changed, are forgotten,
-    /// since the receiver stops them (section 2.2.3); a zone that stays keeps its notes and is
-    /// sent no message. A zone's Member Channel Pitch Bend Sensitivity is sent before its first
-    /// note. While the Group has a layout of [`set_layout`](Self::set_layout) these zones are
+    /// Sets the MPE 1.1 zones of `group`, and calls `out` with the messages that tell the synthesizer.
+    ///
+    /// Each zone that starts or changes its Member Channels gets an MPE Configuration Message (M1-100
+    /// section 2.2.1). Each zone that goes away gets one with no Member Channels. A zone that stays the
+    /// same keeps its notes and gets no message.
+    ///
+    /// The notes of a zone that went away, or whose channels changed, are forgotten, since the
+    /// synthesizer stops them (section 2.2.3). A zone's Member Channel bend range is sent before its
+    /// first note. While the Group has a layout from [`set_layout`](Self::set_layout), these zones are
     /// kept and nothing is sent.
+    ///
+    /// See [the type's example](Self#examples).
     pub fn configure(&mut self, group: UmpGroup, zones: Option<Zones>, mut out: impl FnMut(Ump)) {
         self.groups[group.index()].zones = zones;
         self.apply(group);
@@ -225,10 +325,13 @@ impl<L: Layout, C: MemberChoice> Sender<L, C> {
         }
     }
 
-    /// The receiver of `group` may not hold the zones of [`configure`](Self::configure) it was
-    /// sent (a Configuration Message the device refused): ahead of the next packet fed on the
-    /// Group each side is sent its zone again, or no zone, and the notes of the Group's zones
-    /// are forgotten, since the receiver stops them (M1-100 section 2.2.3).
+    /// Sends the zones of `group` again, ahead of the next packet fed on it.
+    ///
+    /// Call it when the synthesizer may not have the zones it was sent, for instance after the device
+    /// refused a Configuration Message. Both sides get their zone, or no zone, again. The notes of the
+    /// Group's zones are forgotten, since the synthesizer stops them (M1-100 section 2.2.3).
+    ///
+    /// See [the type's example](Self#examples).
     pub fn resend_configuration(&mut self, group: UmpGroup) {
         self.groups[group.index()].unconfirmed = true;
     }
@@ -255,23 +358,30 @@ impl<L: Layout, C: MemberChoice> Sender<L, C> {
         }
     }
 
-    /// The receiver may hold other values than it was told: each Member is told
-    /// its own again at its next change or note, and each zone its bend range.
+    /// Sends channel values again, for a synthesizer that may have lost them.
+    ///
+    /// Each Member Channel gets its values again at its next change or note, and each zone its bend
+    /// range. Nothing is sent by this call.
     pub fn resend(&mut self) {
         for playing in self.groups.iter_mut().filter_map(|g| g.playing.as_mut()) {
             playing.resend();
         }
     }
 
-    /// Calls `out` with each message `packet` becomes, in the order to send
-    /// them, and returns whether MPE carries it: `false` for a message of a
-    /// zone that is never sent, which calls `out` with nothing. One that is
-    /// carried may call it with nothing too, when it changes no sounding
-    /// note. A System Reset is itself, after the sender has taken its Group
-    /// back to power-up (see [`Sender`]). Any other packet that is not channel
-    /// voice, or is of a channel in no zone, is itself too; in a zone a MIDI 1.0 message takes the rules of the
-    /// MIDI 2.0 one it means ([`Translator`]). An MPE Configuration Message
-    /// changes the sender's zones, or is `false` (see [`Sender`]).
+    /// Takes one input packet and calls `out` with each packet to send for it, in order.
+    ///
+    /// Returns `false` for a message in a zone that MPE never sends; `out` is not called for that
+    /// message. `true` with no call means the message changes no sounding note.
+    ///
+    /// # What happens to each packet
+    ///
+    /// - A channel message in a zone is translated. A MIDI 1.0 message follows the rules of the MIDI
+    ///   2.0 one it means ([`Translator`]).
+    /// - A System Reset first returns its Group to power-up (see [`Sender`]), then passes.
+    /// - An MPE Configuration Message changes the sender's zones, or gives `false` (see [`Sender`]).
+    /// - Anything else that is not a channel message, or is on a channel in no zone, passes unchanged.
+    ///
+    /// Zones waiting to be sent again are written first. See [the type's example](Sender#examples).
     pub fn feed(&mut self, packet: Ump, mut out: impl FnMut(Ump)) -> bool {
         let address = match packet.decode() {
             Ok(Message::Midi1ChannelVoice(address, _) | Message::Midi2ChannelVoice(address, _)) => {

@@ -1,5 +1,8 @@
-//! The zone of the MPE Profile (M2-120 section 1.4 "Zone", sections 2.1 and 3.1). The Profile's
-//! own zone types are in the `tutti-midi-ci-profiles` crate, which uses this one.
+//! Zones as the MIDI-CI MPE Profile lays them out (M2-120).
+//!
+//! MIDI-CI lets two devices agree on features, and a *Profile* is one agreed way of behaving. The
+//! MPE Profile's zones are not fixed to the two ends of the 16 channels, as MPE 1.1's are
+//! ([`zone`](crate::zone)). The rest of the Profile is in the `tutti-midi-ci-profiles` crate.
 
 use core::ops::Range;
 
@@ -7,17 +10,40 @@ use tutti_midi1::MidiChannel;
 
 use crate::zone::MemberCount;
 
-/// The channels of one Zone of the MPE Profile (M2-120 section 1.4: "Contiguous MIDI Channels
-/// comprising a Manager Channel and one or more Member Channels"): a Manager Channel with 1 to 15
-/// Member Channels above it, ending by channel 16.
+/// One zone of the MPE Profile: a Manager Channel and the Member Channels above it.
 ///
-/// The Manager Channel is the lowest of the Zone and may be any channel (M2-120 section 2.1), and
-/// the Member Channels are the `member_count` channels above it, so the Zone ends by channel 16
-/// (section 3.1 steps 3 and 5). A [`zone::Configuration`](crate::zone::Configuration) is the
-/// MPE 1.1 zone (M1-100), whose Manager Channel is fixed by its kind.
+/// Use [`zone::Configuration`](crate::zone::Configuration) instead for plain MPE 1.1, where the
+/// Manager Channel is fixed by the zone's kind.
 ///
-/// The count is of Member Channels, as M1-100's is. The Profile's Number of Channels counts the
-/// Manager Channel too, and the Profile's wire edge converts.
+/// Here the Manager Channel is the lowest of the zone and may be any channel. The zone must end by
+/// channel 16. The count is of Member Channels; the Profile's "Number of Channels" counts the
+/// Manager Channel too, so add one when you speak to the Profile.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi1::MidiChannel;
+/// use tutti_mpe::profile::Zone;
+/// use tutti_mpe::zone::MemberCount;
+///
+/// let members = MemberCount::new(3).unwrap();
+/// // Managed from channel 5 (0 is the first), with notes on 6, 7 and 8.
+/// let zone = Zone::new(MidiChannel::new(5).unwrap(), members).unwrap();
+/// assert_eq!(zone.member_channels().map(|c| c.get()).collect::<Vec<_>>(), [6, 7, 8]);
+/// // From channel 13, three Member Channels would pass the last channel, 15.
+/// assert_eq!(Zone::new(MidiChannel::new(13).unwrap(), members), None);
+///
+/// let five = MidiChannel::new(5).unwrap();
+/// assert_eq!(zone.manager_channel(), five);
+/// assert_eq!(zone.member_count(), members);
+/// assert!(zone.contains(five));
+/// // A zone from channel 8 shares channel 8 with this one.
+/// let next = Zone::new(MidiChannel::new(8).unwrap(), members).unwrap();
+/// assert!(zone.overlaps(next));
+/// ```
+///
+/// Specification: M2-120 section 1.4 "Zone" ("Contiguous MIDI Channels comprising a Manager
+/// Channel and one or more Member Channels"), section 2.1 and section 3.1 steps 3 and 5.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Zone {
     manager_channel: MidiChannel,
@@ -30,8 +56,8 @@ impl From<Zone> for (MidiChannel, MemberCount) {
     }
 }
 
-/// The serde form of a zone is the pair of its Manager Channel and Member Channel count; reading
-/// one refuses a zone that runs past channel 16.
+/// Saved as the pair of its Manager Channel and Member Channel count. Reading one back refuses a
+/// zone that runs past channel 16.
 #[cfg(feature = "serde")]
 impl serde::Serialize for Zone {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
@@ -57,8 +83,9 @@ impl<'de> serde::Deserialize<'de> for Zone {
 }
 
 impl Zone {
-    /// The zone of `member_count` Member Channels above `manager_channel`, or `None` when it would
-    /// run past channel 16.
+    /// Creates the zone of `member_count` Member Channels above `manager_channel`.
+    ///
+    /// Returns `None` if the zone would pass channel 16. See [the type's example](Self#examples).
     #[must_use]
     pub const fn new(manager_channel: MidiChannel, member_count: MemberCount) -> Option<Self> {
         if manager_channel.get() + member_count.get() <= MidiChannel::MAX.get() {
@@ -71,30 +98,40 @@ impl Zone {
         }
     }
 
-    /// The Manager Channel.
+    /// Returns the Manager Channel.
+    ///
+    /// See [the type's example](Self#examples).
     #[must_use]
     pub const fn manager_channel(self) -> MidiChannel {
         self.manager_channel
     }
 
-    /// How many Member Channels the zone has.
+    /// Returns how many Member Channels the zone has.
+    ///
+    /// See [the type's example](Self#examples).
     #[must_use]
     pub const fn member_count(self) -> MemberCount {
         self.member_count
     }
 
-    /// The Member Channels, in ascending order.
+    /// Returns the Member Channels, lowest first.
+    ///
+    /// See [the type's example](Self#examples).
     pub fn member_channels(self) -> impl ExactSizeIterator<Item = MidiChannel> + Clone {
         self.member_numbers().map(MidiChannel::masked)
     }
 
-    /// Whether `channel` is the Manager or a Member.
+    /// Returns whether `channel` is the zone's Manager Channel or one of its Members.
+    ///
+    /// See [the type's example](Self#examples).
     #[must_use]
     pub const fn contains(self, channel: MidiChannel) -> bool {
         channel.get() >= self.manager_channel.get() && channel.get() <= self.last()
     }
 
-    /// Whether the two zones share a channel.
+    /// Returns whether the two zones use a channel in common.
+    ///
+    /// See [the type's example](Self#examples).
     #[must_use]
     pub const fn overlaps(self, other: Self) -> bool {
         self.manager_channel.get() <= other.last() && other.manager_channel.get() <= self.last()

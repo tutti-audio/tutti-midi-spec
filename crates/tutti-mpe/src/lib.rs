@@ -1,42 +1,85 @@
-#![doc = include_str!("../README.md")]
-//! Types for MIDI Polyphonic Expression (MPE) 1.1 (M1-100, MIDI Association RP-053): the zones
-//! that divide the 16 MIDI channels among notes, the message that sets them up, the receiver of
-//! the notes in them and the sender that puts notes there.
+//! Lets every finger on a controller bend its own note: MIDI Polyphonic Expression (MPE).
 //!
-//! In MPE, each sounding note gets its own channel so it can have its own pitch bend, pressure
-//! and timbre, which MIDI 1.0 otherwise only has per *channel*. A zone is a Manager Channel
-//! (channel 1 for the Lower Zone, 16 for the Upper Zone) and 1 to 15 Member Channels beside it. A
-//! [`Zone`] is one zone ([`zone::Configuration`]: a Lower or an Upper one, [`zone::Kind`], with its
-//! Member Channels) with its Manager Channel's and its Member Channels' Pitch Bend Sensitivities
-//! ([`PitchBendSensitivity`](tutti_midi1::parameter_number::PitchBendSensitivity)), [`Zones`] the
-//! one or two an instrument occupies, and [`mcm::Message`] the MPE Configuration Message (RPN 0/6) that
-//! configures or deactivates a zone. A zone has 1 to 15 Member Channels ([`zone::MemberCount`]); the types
-//! admit nothing else, and a persisted zone is read back through the same check.
+//! Plain MIDI has one pitch bend wheel per *channel* (one of the 16 numbered streams a cable
+//! carries), so bending it moves every note on that channel. An MPE controller gives each
+//! sounding note a channel of its own. Each note can then have its own pitch bend, pressure and
+//! *timbre* (the third direction of movement, often sliding a finger along a key).
 //!
-//! A [`mcm::Message`] converts to and from the three values an MPE Configuration Message is made of: the
-//! channel it is sent on, the parameter number (RPN 0/6) and its data (`(MidiChannel, Rpn,
-//! DataEntry)`). This crate does not read them from a stream. From MIDI 1.0 bytes, collect
-//! the Control Change messages 101 and 100 (the parameter number) and 6 (the data MSB) that
-//! `tutti-midi1` parses; from a UMP stream, take them from a Registered Controller message of
-//! `tutti-ump`.
+//! The channels set aside for this form a *zone*: one *Manager Channel*, for what concerns every
+//! note (a sustain pedal, say), and 1 to 15 *Member Channels*, one for each note. With this crate
+//! you can set up zones, read what an MPE controller plays, and turn ordinary MIDI 2.0 notes into
+//! MPE.
 //!
-//! The MIDI-CI MPE Profile (M2-120) has its own zones, channel counts and Channel Response, in the
-//! `tutti-midi-ci-profiles` crate. What this crate shares with it is [`profile::Zone`], the channels
-//! of one such zone.
+//! # Quick start
 //!
-//! With the `receiver` feature, which brings in `tutti-ump`, [`receiver::Receiver`] applies the
-//! zones to what arrives: which notes each message reaches, and the pitch, pressure and third
-//! dimension of every note.
+//! A controller bends one note and leaves the other alone. This needs the `receiver` feature:
 //!
-//! With the `sender` feature, which brings in `tutti-ump`, [`sender::Sender`] makes MPE of MIDI
-//! 2.0 input: it gives each note a Member Channel ([`sender::MemberChoice`], by default
-//! [`sender::LeastActive`], or [`sender::IdleLongest`]) and sends that note's pitch, pressure and third dimension there.
+//! ```
+//! use core::num::NonZeroUsize;
+//! use tutti_midi1::MidiChannel;
+//! use tutti_midi1::channel_voice::NoteNumber;
+//! use tutti_mpe::Zones;
+//! use tutti_mpe::receiver::Receiver;
+//! use tutti_mpe::zone::{Configuration, Kind, MemberCount};
+//! use tutti_ump::Group;
+//! use tutti_ump::midi2::{Attribute, BendValue, ChannelVoice};
 //!
-//! Both work over a `Layout`, the zones and the rules of their specification. Without either
-//! feature the crate takes only `tutti-midi1` and `tutti-units`.
+//! // One zone: Channel 1 manages, Channels 2 to 8 take the notes.
+//! let mut receiver = Receiver::<u32, Zones>::new(Group::MIN, NonZeroUsize::new(16).unwrap());
+//! let lower = Configuration::new(Kind::Lower, MemberCount::new(7).unwrap());
+//! receiver.set_layout(Some(Zones::from_zone(lower.into())));
 //!
-//! The MPE defaults of the Pitch Bend Sensitivities, 2 and 48 semitones, are
-//! [`Zone::MANAGER_CHANNEL_DEFAULT`] and [`Zone::MEMBER_CHANNEL_DEFAULT`].
+//! // Two notes, each on its own channel. Channels count from 0 here.
+//! let (first, second) = (MidiChannel::new(1).unwrap(), MidiChannel::new(2).unwrap());
+//! receiver.start(first, NoteNumber::new(60).unwrap(), Attribute::NoAttributeData, 1);
+//! receiver.start(second, NoteNumber::new(64).unwrap(), Attribute::NoAttributeData, 2);
+//!
+//! // Bend the first note's channel all the way up: 48 semitones by default.
+//! receiver.receive(first, ChannelVoice::PitchBend(BendValue::MAX));
+//!
+//! let pitch = |id| receiver.expression(id).unwrap().pitch.to_semitones().get();
+//! assert_eq!(pitch(1), 108.0);
+//! assert_eq!(pitch(2), 64.0);
+//! ```
+//!
+//! The numbers 1 and 2 passed to `start` are yours: they name the notes, for example the voices
+//! of your synthesizer.
+//!
+//! # Where to look
+//!
+//! To describe the zones:
+//!
+//! - [`zone::Configuration`]: which channels one zone uses.
+//! - [`Zone`]: a zone and how far its pitch bend reaches.
+//! - [`Zones`]: the one or two zones of an instrument.
+//! - [`mcm::Message`]: the message that tells a device to set up a zone.
+//!
+//! To play and to be played:
+//!
+//! - `receiver::Receiver` (feature `receiver`): reads what an MPE controller sends, and gives the
+//!   pitch, pressure and timbre of every note.
+//! - `sender::Sender` (feature `sender`): gives each note a channel of its own, to drive an MPE
+//!   synthesizer.
+//!
+//! MIDI-CI, the MIDI devices' way to negotiate features, has its own MPE Profile with its own
+//! zones. [`profile::Zone`] is one of them; the rest of the Profile is in the
+//! `tutti-midi-ci-profiles` crate.
+//!
+//! # Specification
+//!
+//! MPE 1.1 is the MIDI Association's RP-053, also called M1-100. Section numbers in these pages
+//! refer to it unless they say otherwise. The MIDI-CI MPE Profile is M2-120.
+//!
+//! # Crate features
+//!
+//! All are off by default.
+//!
+//! - `receiver`: the `receiver` module.
+//! - `sender`: the `sender` module.
+//! - `serde`: `Serialize` and `Deserialize` for the values a project saves (zones and pitch bend
+//!   ranges), each checked as it is read back.
+//!
+//! The crate is `no_std` and needs `alloc`.
 
 #![cfg_attr(docsrs, feature(doc_cfg))]
 #![forbid(unsafe_code)]
@@ -63,3 +106,8 @@ mod zones;
 #[cfg_attr(docsrs, doc(cfg(any(feature = "receiver", feature = "sender"))))]
 pub use layout::Layout;
 pub use zones::{Zone, Zones};
+
+// The README's examples are compiled as tests.
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct ReadmeDoctests;
