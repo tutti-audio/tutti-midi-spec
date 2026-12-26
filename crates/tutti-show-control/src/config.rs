@@ -62,6 +62,7 @@ pub struct Config {
     pub(crate) cue_lists: bool,
     pub(crate) paths: Paths,
     pub(crate) max_subsections: usize,
+    pub(crate) timed_commands: bool,
 }
 
 impl Config {
@@ -88,6 +89,7 @@ impl Config {
             cue_lists: true,
             paths: Paths::Base(None),
             max_subsections: usize::MAX,
+            timed_commands: true,
         }
     }
 
@@ -248,6 +250,25 @@ impl Config {
     #[must_use]
     pub const fn without_cue_paths(mut self) -> Self {
         self.paths = Paths::Unsupported;
+        self
+    }
+
+    /// Makes the device one that takes no times: a TIMED_GO is a GO, and a SET changes its
+    /// control at once (RP-002 section 5, TIMED_GO and SET).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_show_control::Config;
+    /// use tutti_universal_sysex::DeviceId;
+    /// use tutti_universal_sysex::show_control::CommandFormat;
+    ///
+    /// let config = Config::new(DeviceId::DEFAULT, CommandFormat::Sound).without_timed_commands();
+    /// # let _ = config;
+    /// ```
+    #[must_use]
+    pub const fn without_timed_commands(mut self) -> Self {
+        self.timed_commands = false;
         self
     }
 

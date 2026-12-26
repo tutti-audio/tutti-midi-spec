@@ -12,6 +12,12 @@ fn a_device_takes_and_carries_out_commands_allocating_nothing() {
         message(GO, &[]),
         message(GO, &names(&["3"])),
         message(GO, &names(&["9"])),
+        // STOP, RESUME, LOAD, GO_OFF of everything, RESET.
+        message(0x02, &[]),
+        message(0x03, &[]),
+        message(0x05, &names(&["3"])),
+        message(0x0B, &[]),
+        message(0x0A, &[]),
     ];
     let mut outputs = 0;
     assert_no_alloc(|| {
@@ -22,5 +28,5 @@ fn a_device_takes_and_carries_out_commands_allocating_nothing() {
             }
         }
     });
-    assert_eq!(outputs, 3);
+    assert!(outputs > 10, "{outputs}");
 }

@@ -66,4 +66,4 @@ mod config;
 mod device;
 
 pub use config::{Config, GroupId};
-pub use device::{AddCueError, CueDevice, Output, QueueFull};
+pub use device::{AddCueError, CueDevice, NotActive, Output, QueueFull};

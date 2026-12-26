@@ -3,8 +3,11 @@
 use core::cmp::Ordering;
 use core::time::Duration;
 
+use tutti_midi1::{U7, U14};
 use tutti_units::Losses;
-use tutti_universal_sysex::show_control::{Command, Cue, CueField, MAX_CUE_BYTES};
+use tutti_universal_sysex::show_control::{
+    Command, Cue, CueField, MAX_CUE_BYTES, StandardTimeSpecification,
+};
 use tutti_universal_sysex::universal::RealTime;
 use tutti_universal_sysex::{Addressed, Read, Recipient, Universal};
 
@@ -22,12 +25,58 @@ pub enum Output {
         /// How long the change is to take, or `None` for the cue's own time.
         duration: Option<Duration>,
     },
+    /// Take the cue to its off state.
+    GoOff {
+        /// The cue.
+        cue: Cue,
+        /// How long the change is to take, or `None` for the cue's own time.
+        duration: Option<Duration>,
+    },
+    /// Halt the change the cue is making, so that [`Output::Resume`] can go on with it.
+    Stop {
+        /// The cue.
+        cue: Cue,
+    },
+    /// Go on with the change of a stopped cue.
+    Resume {
+        /// The cue.
+        cue: Cue,
+    },
+    /// Put the cue in standby: make ready what it takes to start it at once.
+    Load {
+        /// The cue.
+        cue: Cue,
+    },
+    /// Give a generic control a value.
+    Set {
+        /// The control. [`LightingFunction`](tutti_universal_sysex::show_control::LightingFunction)
+        /// names those of lighting.
+        control: U14,
+        /// The value.
+        value: U14,
+        /// How long the change is to take, or `None` for at once.
+        duration: Option<Duration>,
+    },
+    /// Run a macro.
+    Fire(U7),
+    /// Turn every function and output off, without changing the settings of the controls.
+    AllOff,
+    /// Bring every function and output back as it was before [`Output::AllOff`].
+    Restore,
+    /// End every cue and bring every timed function to its state at power up, without changing
+    /// the settings of the controls. A [`Output::Load`] follows for the first cue of each list.
+    Reset,
 }
 
 /// A message refused because its command does not fit with those that wait.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[error("no room for another command")]
 pub struct QueueFull;
+
+/// The cue is not one that was started and has not ended.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
+#[error("the cue is not active")]
+pub struct NotActive;
 
 /// Why a cue was not added.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
@@ -67,6 +116,15 @@ struct List {
     path: Option<CueField>,
     list: Option<CueField>,
     standby: Standby,
+    /// The number of the cue that was started last and has not been taken off.
+    current: Option<CueField>,
+}
+
+/// A cue that was started, or is going off, and has not ended.
+#[derive(Clone, Copy, Debug)]
+struct Active {
+    cue: Cue,
+    stopped: bool,
 }
 
 /// The cue, list and path a command names, as far as the device supports them.
@@ -76,6 +134,16 @@ struct Named {
     list: Option<CueField>,
     /// The base path where the command names none.
     path: Option<CueField>,
+}
+
+/// Whether `cue` is one `named` means: its number, its list if one is named, and its path.
+fn is_named(cue: &Cue, named: &Named) -> bool {
+    cue.number().cmp_numbers(&named.number) == Ordering::Equal
+        && named
+            .list
+            .as_ref()
+            .is_none_or(|list| same(cue.list(), Some(list)))
+        && same(cue.path(), named.path.as_ref())
 }
 
 /// The order of two optional fields: none before any, then as cue numbers order.
@@ -95,6 +163,10 @@ fn order(one: &Cue, other: &Cue) -> Ordering {
     compare(one.path(), other.path())
         .then_with(|| compare(one.list(), other.list()))
         .then_with(|| one.number().cmp_numbers(other.number()))
+}
+
+fn is_same_cue(one: &Cue, other: &Cue) -> bool {
+    order(one, other) == Ordering::Equal
 }
 
 fn subsections(field: &CueField) -> impl Iterator<Item = &str> {
@@ -139,6 +211,9 @@ pub struct CueDevice {
     config: Config,
     cues: Table<Cue>,
     lists: Table<List>,
+    active: Table<Active>,
+    /// An ALL_OFF has not been restored from.
+    all_off: bool,
     commands: Queue<Command>,
     outputs: Queue<Output>,
     losses: Losses,
@@ -160,6 +235,8 @@ impl CueDevice {
         Self {
             cues: Table::new(config.cue_capacity),
             lists: Table::new(config.list_capacity),
+            active: Table::new(config.active_capacity),
+            all_off: false,
             commands: Queue::new(config.command_capacity),
             outputs: Queue::new(outputs),
             losses: Losses::ZERO,
@@ -204,7 +281,7 @@ impl CueDevice {
         if too_deep {
             return Err(AddCueError::TooManySubsections);
         }
-        let Err(at) = self.cues.binary_search_by(|held| order(held, &cue)) else {
+        let Err(at) = self.cues.binary_search_by(|entry| order(entry, &cue)) else {
             return Ok(());
         };
         if self.cues.is_full() {
@@ -215,6 +292,7 @@ impl CueDevice {
                 path: cue.path().copied(),
                 list: cue.list().copied(),
                 standby: Standby::Top,
+                current: None,
             };
             self.lists.push(list).map_err(|_| AddCueError::ListsFull)?;
         }
@@ -249,7 +327,20 @@ impl CueDevice {
             return Ok(());
         }
         let command = message.command();
-        if !matches!(command, Command::Go(_)) {
+        if !matches!(
+            command,
+            Command::Go(_)
+                | Command::Stop(_)
+                | Command::Resume(_)
+                | Command::TimedGo { .. }
+                | Command::Load(_)
+                | Command::Set { .. }
+                | Command::Fire(_)
+                | Command::AllOff
+                | Command::Restore
+                | Command::Reset
+                | Command::GoOff(_)
+        ) {
             return Ok(());
         }
         self.commands.push(command).map_err(|_| {
@@ -284,7 +375,33 @@ impl CueDevice {
         self.outputs.pop()
     }
 
-    /// The commands refused because no more could wait.
+    /// Says that the change of `cue` has ended: it can no longer be stopped. A cue that went to
+    /// a state that is on is still the one a GO_OFF with no number takes off.
+    ///
+    /// # Errors
+    ///
+    /// [`NotActive`] if `cue` was not started or has ended already.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_show_control::{Config, CueDevice, NotActive};
+    /// use tutti_universal_sysex::DeviceId;
+    /// use tutti_universal_sysex::show_control::{CommandFormat, Cue};
+    ///
+    /// let mut device = CueDevice::new(Config::new(DeviceId::DEFAULT, CommandFormat::Sound));
+    /// assert_eq!(device.completed(&Cue::new("1")?), Err(NotActive));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    pub fn completed(&mut self, cue: &Cue) -> Result<(), NotActive> {
+        let at = self.active_at(cue).ok_or(NotActive)?;
+        let done = self.active[at].cue;
+        self.active.retain(|entry| !is_same_cue(&entry.cue, &done));
+        Ok(())
+    }
+
+    /// The commands refused because no more could wait, and the cues not started because no
+    /// more could be active.
     ///
     /// # Examples
     ///
@@ -303,7 +420,7 @@ impl CueDevice {
     }
 
     /// How many commands for this device changed nothing because no cue they could mean is
-    /// there and open.
+    /// there: none by that number, or none that is stopped or running as the command needs.
     ///
     /// # Examples
     ///
@@ -340,11 +457,56 @@ impl CueDevice {
     fn carry_out(&mut self, command: Command) {
         let done = match command {
             Command::Go(cue) => self.go(cue, None),
+            Command::TimedGo { time, cue } => {
+                let duration = self.duration(Some(time));
+                self.go(cue, duration)
+            }
+            Command::Load(cue) => self.load(cue),
+            Command::Stop(cue) => self.stop_or_resume(cue, true),
+            Command::Resume(cue) => self.stop_or_resume(cue, false),
+            Command::GoOff(cue) => self.go_off(cue),
+            Command::Set {
+                control,
+                value,
+                time,
+            } => {
+                let duration = self.duration(time);
+                self.ask(Output::Set {
+                    control,
+                    value,
+                    duration,
+                });
+                true
+            }
+            Command::Fire(number) => {
+                self.ask(Output::Fire(number));
+                true
+            }
+            Command::AllOff => {
+                self.all_off = true;
+                self.ask(Output::AllOff);
+                true
+            }
+            Command::Restore => {
+                if core::mem::take(&mut self.all_off) {
+                    self.ask(Output::Restore);
+                }
+                true
+            }
+            Command::Reset => {
+                self.reset();
+                true
+            }
             _ => true,
         };
         if !done {
             self.ignored_commands = self.ignored_commands.saturating_add(1);
         }
+    }
+
+    /// The duration a command states, or `None` if it states none or the device takes none.
+    fn duration(&self, time: Option<StandardTimeSpecification>) -> Option<Duration> {
+        time.filter(|_| self.config.timed_commands)?.duration()
     }
 
     /// What `cue` names, without what the device does not support, or `None` if nothing is left
@@ -423,9 +585,9 @@ impl CueDevice {
 
     /// Whether the list at `list` is one a command meaning `path` and `list_named` reaches.
     fn reaches(&self, list: usize, path: Option<&CueField>, named: Option<&CueField>) -> bool {
-        let held = &self.lists[list];
-        same(held.path.as_ref(), path)
-            && named.is_none_or(|named| same(held.list.as_ref(), Some(named)))
+        let entry = &self.lists[list];
+        same(entry.path.as_ref(), path)
+            && named.is_none_or(|named| same(entry.list.as_ref(), Some(named)))
     }
 
     /// GO: the cue named, in every list that has it, or else the next cue.
@@ -470,16 +632,162 @@ impl CueDevice {
         done
     }
 
-    /// Starts `cue` of the list at `list`, and moves the standby past it.
+    fn active_at(&self, cue: &Cue) -> Option<usize> {
+        self.active
+            .iter()
+            .position(|entry| is_same_cue(&entry.cue, cue))
+    }
+
+    /// Notes that `cue` is changing, or returns `false` if no more can be active.
+    fn activate(&mut self, cue: Cue) -> bool {
+        match self.active_at(&cue) {
+            Some(at) => {
+                self.active[at].stopped = false;
+                true
+            }
+            None => self
+                .active
+                .push(Active {
+                    cue,
+                    stopped: false,
+                })
+                .is_ok(),
+        }
+    }
+
+    /// Starts `cue` of the list at `list`, and moves the standby past it. With no room for
+    /// another active cue it is not started, and counted.
     fn start(&mut self, list: usize, cue: Cue, duration: Option<Duration>) {
+        if !self.activate(cue) {
+            self.losses += Losses::refused(1);
+            return;
+        }
+        self.lists[list].current = Some(*cue.number());
         let cues = &self.cues[self.cues_of(list)];
         let next = cues
-            .partition_point(|held| held.number().cmp_numbers(cue.number()) != Ordering::Greater);
+            .partition_point(|entry| entry.number().cmp_numbers(cue.number()) != Ordering::Greater);
         self.lists[list].standby = match cues.get(next) {
             Some(next) => Standby::At(*next.number()),
             None => Standby::Past,
         };
         self.ask(Output::Start { cue, duration });
+    }
+
+    /// LOAD: the cue named becomes the one in standby, in every list that has it.
+    fn load(&mut self, cue: Cue) -> bool {
+        let Some(Named { number, list, path }) = self.named(&cue) else {
+            return false;
+        };
+        let mut done = false;
+        for at in 0..self.lists.len() {
+            if self.reaches(at, path.as_ref(), list.as_ref())
+                && let Some(cue) = self.find(at, &number)
+            {
+                self.lists[at].standby = Standby::At(*cue.number());
+                self.ask(Output::Load { cue });
+                done = true;
+            }
+        }
+        done
+    }
+
+    /// STOP, or RESUME when `stop` is false: the active cues named, or with no number all of
+    /// them.
+    fn stop_or_resume(&mut self, cue: Option<Cue>, stop: bool) -> bool {
+        let named = match cue {
+            Some(cue) => match self.named(&cue) {
+                Some(named) => Some(named),
+                None => return false,
+            },
+            None => None,
+        };
+        let mut done = false;
+        for at in 0..self.active.len() {
+            let Active { cue, stopped } = self.active[at];
+            let meant = named.as_ref().is_none_or(|named| is_named(&cue, named));
+            if meant && stopped != stop {
+                self.active[at].stopped = stop;
+                self.ask(if stop {
+                    Output::Stop { cue }
+                } else {
+                    Output::Resume { cue }
+                });
+                done = true;
+            }
+        }
+        // With no number there is nothing it failed to find.
+        done || named.is_none()
+    }
+
+    /// GO_OFF: the cue named, in every list that has it, or with no number every active and
+    /// current cue.
+    fn go_off(&mut self, cue: Option<Cue>) -> bool {
+        match cue {
+            Some(cue) => {
+                let Some(Named { number, list, path }) = self.named(&cue) else {
+                    return false;
+                };
+                let mut done = false;
+                for at in 0..self.lists.len() {
+                    if self.reaches(at, path.as_ref(), list.as_ref())
+                        && let Some(cue) = self.find(at, &number)
+                    {
+                        self.take_off(at, cue);
+                        done = true;
+                    }
+                }
+                done
+            }
+            None => {
+                for at in 0..self.active.len() {
+                    let cue = self.active[at].cue;
+                    if let Some(list) = self.list_of(&cue) {
+                        self.take_off(list, cue);
+                    }
+                }
+                for list in 0..self.lists.len() {
+                    if let Some(current) = self.lists[list].current
+                        && let Some(cue) = self.find(list, &current)
+                    {
+                        self.take_off(list, cue);
+                    }
+                }
+                true
+            }
+        }
+    }
+
+    /// Takes `cue` of the list at `list` off. A cue with no room among the active ones is taken
+    /// off all the same, as leaving it on would be worse, and counted.
+    fn take_off(&mut self, list: usize, cue: Cue) {
+        if !self.activate(cue) {
+            self.losses += Losses::refused(1);
+        }
+        let current = self.lists[list].current;
+        if same(current.as_ref(), Some(cue.number())) {
+            self.lists[list].current = None;
+        }
+        self.ask(Output::GoOff {
+            cue,
+            duration: None,
+        });
+    }
+
+    /// RESET: no cue is active, and the first of each list on the base path is in standby.
+    fn reset(&mut self) {
+        self.active.clear();
+        self.all_off = false;
+        self.ask(Output::Reset);
+        let path = self.base_path();
+        for at in 0..self.lists.len() {
+            self.lists[at].current = None;
+            self.lists[at].standby = Standby::Top;
+            if self.reaches(at, path.as_ref(), None)
+                && let Some(cue) = self.standby_of(at)
+            {
+                self.ask(Output::Load { cue });
+            }
+        }
     }
 
     /// Adds `output` to what the app is asked.

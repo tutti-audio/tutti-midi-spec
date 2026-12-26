@@ -366,32 +366,32 @@ rp-002/3.2.1#4 | device | permitted | RP-002 §3.2.1 Drop Frame Notes, note 1 | 
 rp-002/3.2.1#5 | both | recommended | RP-002 §3.2.1 Drop Frame Notes, note 3 | covered | drop-frame numbers are converted to non-drop before an offset is calculated, and the result is non-drop | same note in RP-013 p.10; no RP-013 row states it
 rp-002/4.2#1 | device | permitted | RP-002 §4.2, §4.3-4.5 | informative | a device stated to conform to a Recommended Minimum Set takes every command and data of that set | permitted: RP-002 §4.2 says conformance to a set is a statement about a product; the commands themselves have their own rows
 rp-002/4.5#1 | both | required | RP-002 §4.5 N.B. | na-adapter | two-phase commit needs a return path from each device's MIDI OUT to the controller | §4.5: the connection of ports
-rp-002/5.go#1 | device | required | RP-002 §5 GO | missing | GO with no cue number starts the next cue in numerical order |
-rp-002/5.go#2 | device | required | RP-002 §5 GO | missing | GO with a cue number starts that cue |
-rp-002/5.go#3 | device | required | RP-002 §5 GO | missing | a transition takes the time stored with the cue and goes on until complete |
-rp-002/5.go#4 | device | required | RP-002 §5 GO | missing | with several cue lists, GO with no number starts the identically numbered next cues in all open lists | also TIMED_GO and GO/JAM_CLOCK
-rp-002/5.go#5 | device | required | RP-002 §5 GO | missing | a cue number sent without a list starts every cue of that number in all open lists | also TIMED_GO and GO/JAM_CLOCK
-rp-002/5.stop#1 | device | required | RP-002 §5 STOP | missing | STOP with no cue number halts all active transitions |
-rp-002/5.stop#2 | device | required | RP-002 §5 STOP | missing | STOP with a cue number halts only that transition |
-rp-002/5.resume#1 | device | required | RP-002 §5 RESUME | missing | RESUME with no cue number continues all stopped transitions |
-rp-002/5.resume#2 | device | required | RP-002 §5 RESUME | missing | RESUME with a cue number continues only that transition |
-rp-002/5.timed-go#1 | device | required | RP-002 §5 TIMED_GO | missing | TIMED_GO makes the transition in the time sent, from instant to 24 hours, choosing the cue as GO does |
-rp-002/5.timed-go#2 | device | recommended | RP-002 §5 TIMED_GO | missing | a device without TIMED_GO does a GO with the same cue data and ignores the time |
+rp-002/5.go#1 | device | required | RP-002 §5 GO | covered | GO with no cue number starts the next cue in numerical order |
+rp-002/5.go#2 | device | required | RP-002 §5 GO | covered | GO with a cue number starts that cue |
+rp-002/5.go#3 | device | required | RP-002 §5 GO | covered | a transition takes the time stored with the cue and goes on until complete |
+rp-002/5.go#4 | device | required | RP-002 §5 GO | covered | with several cue lists, GO with no number starts the identically numbered next cues in all open lists | also TIMED_GO and GO/JAM_CLOCK
+rp-002/5.go#5 | device | required | RP-002 §5 GO | covered | a cue number sent without a list starts every cue of that number in all open lists | also TIMED_GO and GO/JAM_CLOCK
+rp-002/5.stop#1 | device | required | RP-002 §5 STOP | covered | STOP with no cue number halts all active transitions |
+rp-002/5.stop#2 | device | required | RP-002 §5 STOP | covered | STOP with a cue number halts only that transition |
+rp-002/5.resume#1 | device | required | RP-002 §5 RESUME | covered | RESUME with no cue number continues all stopped transitions |
+rp-002/5.resume#2 | device | required | RP-002 §5 RESUME | covered | RESUME with a cue number continues only that transition |
+rp-002/5.timed-go#1 | device | required | RP-002 §5 TIMED_GO | covered | TIMED_GO makes the transition in the time sent, from instant to 24 hours, choosing the cue as GO does |
+rp-002/5.timed-go#2 | device | recommended | RP-002 §5 TIMED_GO | covered | a device without TIMED_GO does a GO with the same cue data and ignores the time |
 rp-002/5.timed-go#3 | controller | recommended | RP-002 §5 TIMED_GO | na-app | a controller sends GO, not TIMED_GO, when the cue's stored time is wanted | §5 TIMED_GO: the operator's choice of command
-rp-002/5.load#1 | device | required | RP-002 §5 LOAD | missing | LOAD puts the cue in standby so that a later GO is immediate |
-rp-002/5.load#2 | device | required | RP-002 §5 LOAD | missing | a LOAD number without a list loads every cue of that number in all open lists |
-rp-002/5.set#1 | device | required | RP-002 §5 SET | missing | SET gives a generic control its value, reached in the time sent when there is one |
-rp-002/5.set#2 | device | recommended | RP-002 §5 SET | missing | a device without timed SET ignores the time and still sets the value |
+rp-002/5.load#1 | device | required | RP-002 §5 LOAD | covered | LOAD puts the cue in standby so that a later GO is immediate |
+rp-002/5.load#2 | device | required | RP-002 §5 LOAD | covered | a LOAD number without a list loads every cue of that number in all open lists |
+rp-002/5.set#1 | device | required | RP-002 §5 SET | covered | SET gives a generic control its value, reached in the time sent when there is one |
+rp-002/5.set#2 | device | recommended | RP-002 §5 SET | covered | a device without timed SET ignores the time and still sets the value |
 rp-002/5.set#3 | both | required | RP-002 §5 SET, Standard Generic Control Numbers for Lighting | covered | lighting control numbers name submasters 0-127, playback masters 128-191 (two each), playback speeds 192-223, chase masters 224-255, chase speeds 256-287, grand master 510, fade speed 511, channels 512-1023 |
 rp-002/5.fire#1 | device | permitted | RP-002 §5 FIRE | informative | macros are programmed at the device or loaded by file dump | §5 FIRE: "either programmed at the Controlled Device, or loaded"
-rp-002/5.all-off#1 | device | required | RP-002 §5 ALL_OFF | missing | ALL_OFF turns every function and output off and leaves the control settings unchanged |
-rp-002/5.restore#1 | device | required | RP-002 §5 RESTORE | missing | RESTORE returns the operating status to exactly what it was before ALL_OFF |
-rp-002/5.reset#1 | device | required | RP-002 §5 RESET | missing | RESET ends all active cues and returns timed functions to their power-up state without changing control values |
-rp-002/5.reset#2 | device | required | RP-002 §5 RESET | missing | RESET loads the first cue of each applicable cue list into standby |
+rp-002/5.all-off#1 | device | required | RP-002 §5 ALL_OFF | covered | ALL_OFF turns every function and output off and leaves the control settings unchanged |
+rp-002/5.restore#1 | device | required | RP-002 §5 RESTORE | covered | RESTORE returns the operating status to exactly what it was before ALL_OFF |
+rp-002/5.reset#1 | device | required | RP-002 §5 RESET | covered | RESET ends all active cues and returns timed functions to their power-up state without changing control values |
+rp-002/5.reset#2 | device | required | RP-002 §5 RESET | covered | RESET loads the first cue of each applicable cue list into standby |
 rp-002/5.reset#3 | device | permitted | RP-002 §5 RESET | informative | whether RESET also opens closed cue lists and paths is the device maker's choice | permitted: RP-002 §5 RESET leaves to the maker whether closed lists and paths open; no present test shows either choice
-rp-002/5.go-off#1 | device | required | RP-002 §5 GO_OFF | missing | GO_OFF takes the current cue, or the named one, to off in the cue's stored time |
-rp-002/5.go-off#2 | device | required | RP-002 §5 GO_OFF | missing | with several lists, GO_OFF with no number takes all active cues in open lists to off |
-rp-002/5.go-off#3 | device | required | RP-002 §5 GO_OFF | missing | a GO_OFF number without a list takes every cue of that number in open lists to off |
+rp-002/5.go-off#1 | device | required | RP-002 §5 GO_OFF | covered | GO_OFF takes the current cue, or the named one, to off in the cue's stored time |
+rp-002/5.go-off#2 | device | required | RP-002 §5 GO_OFF | covered | with several lists, GO_OFF with no number takes all active cues in open lists to off |
+rp-002/5.go-off#3 | device | required | RP-002 §5 GO_OFF | covered | a GO_OFF number without a list takes every cue of that number in open lists to off |
 rp-002/5.go-off#4 | controller | permitted | RP-002 §5 GO_OFF | na-app | a controller may prompt the programmer to create a GO_OFF along with a new cue | §5 GO_OFF: user interface
 rp-002/5.go-jam#1 | device | required | RP-002 §5 GO/JAM_CLOCK | missing | GO/JAM_CLOCK starts an Auto Follow cue and sets its cue list's clock to the cue's Go Time |
 rp-002/5.go-jam#2 | device | required | RP-002 §5 GO/JAM_CLOCK | missing | GO/JAM_CLOCK with no number is ignored when the next cue is Manual |
@@ -816,7 +816,7 @@ dls-2.2/1.11#2 | receiver | required | DLS 2.2 §1.11 p.25 | missing | DLS Syste
 rp-002/2.2#5 | both | required | RP-002 §2.2 | missing | the device ID of a Show Control message names its destination, also in a response, and never its source |
 rp-002/3.1#9 | receiver | recommended | RP-002 §3.1 | covered | a device accepts two or more decimal points together in a cue field |
 rp-002/3.1#10 | sender | recommended | RP-002 §3.1 | covered | a sender puts at least one digit between two decimal points of a cue field |
-rp-002/4.3#1 | device | recommended | RP-002 §4.3 | missing | a controlled device takes all the general commands, though none of them is required |
+rp-002/4.3#1 | device | recommended | RP-002 §4.3 | covered | a controlled device takes all the general commands, though none of them is required |
 rp-002/5.reset#4 | device | recommended | RP-002 §5 RESET | na-app | a maker states in the MIDI implementation document whether RESET opens closed cue lists and paths | §5 RESET: product documentation
 rp-002/6.7#6 | device | required | RP-002 §6.7 status tables | missing | a status code goes only in a response to a message its table row names, such as unknown cue number only for STANDBY |
 rp-035/1.2#1 | sender | recommended | RP-035 §1.2 | na-app | an author checks that content plays correctly with and without each recommended or optional feature | §1.2: the author's own testing

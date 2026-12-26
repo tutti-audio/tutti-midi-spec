@@ -70,6 +70,16 @@ impl<T> Table<T> {
     }
 }
 
+impl<T> Table<T> {
+    pub(crate) fn retain(&mut self, keep: impl FnMut(&T) -> bool) {
+        self.items.retain(keep);
+    }
+
+    pub(crate) fn clear(&mut self) {
+        self.items.clear();
+    }
+}
+
 impl<T> core::ops::Deref for Table<T> {
     type Target = [T];
 
