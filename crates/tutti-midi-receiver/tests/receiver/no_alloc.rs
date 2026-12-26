@@ -87,14 +87,18 @@ fn play(receiver: &mut Receiver<u32>, saved: &mut Checkpoint) -> usize {
             },
             18 => {
                 receiver.release(id.saturating_sub(random(16) as u32));
-                receiver.fade(id.saturating_sub(random(16) as u32));
+                receiver.stop_fading(id.saturating_sub(random(16) as u32));
                 receiver.end(id.saturating_sub(random(16) as u32));
                 receiver.receive_ignored_note_off(on, key(number));
                 let tuned = MidiChannel::all().filter(|&c| c != on).collect();
-                events += receiver.set_master_tuning(Semitones::new(0.5), tuned).len();
-                events += receiver
-                    .retune(id.saturating_sub(1), Semitones::new(0.25))
-                    .len();
+                events += {
+                    receiver.set_master_tuning(Semitones::new(0.5), tuned);
+                    receiver.count_events()
+                };
+                events += {
+                    receiver.retune(id.saturating_sub(1), Semitones::new(0.25));
+                    receiver.count_events()
+                };
                 continue;
             }
             19 => ChannelVoice::AssignableController {
@@ -113,19 +117,24 @@ fn play(receiver: &mut Receiver<u32>, saved: &mut Checkpoint) -> usize {
                 }
             }
         };
-        events += receiver
-            .receive(on, message, id, |mut keys| keys.next().map(|key| key.id))
-            .events
-            .len();
-        events += receiver.recapture(on).len();
+        events += {
+            receiver.receive(on, message, id, |mut keys| keys.next().map(|key| key.id));
+            receiver.count_events()
+        };
+        events += {
+            receiver.recapture(on);
+            receiver.count_events()
+        };
         let _: Option<Semitones> = receiver.pitch(id);
     }
     receiver.chase(|_| {});
     receiver.checkpoint_into(saved).unwrap();
-    events += receiver
-        .copy_channel(channel(0), channel(1), |_, _| Semitones::new(0.0))
-        .len();
-    events += receiver.restore(saved).unwrap().len();
+    events += {
+        receiver.copy_channel(channel(0), channel(1), |_, _| Semitones::new(0.0));
+        receiver.count_events()
+    };
+    receiver.restore(saved).unwrap();
+    events += receiver.count_events();
     receiver.forget_notes();
     receiver.reset();
     events

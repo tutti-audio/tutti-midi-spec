@@ -37,7 +37,6 @@ use tutti_ump::Group;
 use tutti_ump::midi2::{Bank, BendValue, ChannelVoice, ControlValue, Velocity};
 use tutti_units::{Losses, Semitones};
 use tutti_universal_sysex::device_control;
-use tutti_universal_sysex::receiver as universal_receiver;
 use tutti_universal_sysex::tuning::Capacity;
 use tutti_universal_sysex::{Addressed, DeviceId, Recipient, Universal, gm, universal};
 
@@ -141,13 +140,13 @@ fn general_midi(mode: gm::Mode) -> Universal {
 }
 
 /// The note events among `events`.
-fn notes(events: &[Event<u32>]) -> Vec<midi1::Event<u32, channel_voice::NoteData>> {
+fn notes(
+    events: &[Event<u32>],
+) -> Vec<midi1::Event<u32, channel_voice::NoteStart, channel_voice::NoteData>> {
     events
         .iter()
         .filter_map(|event| match event {
-            Event::Universal(universal_receiver::Event::ChannelVoice(
-                channel_voice::Event::Note(note),
-            )) => Some(*note),
+            Event::ChannelVoice(channel_voice::Event::Note(note)) => Some(*note),
             _ => None,
         })
         .collect()
@@ -169,9 +168,11 @@ fn pitches(events: &[Event<u32>]) -> Vec<(u8, f64)> {
     events
         .iter()
         .filter_map(|event| match event {
-            Event::Universal(universal_receiver::Event::ChannelVoice(
-                channel_voice::Event::ChannelPitch { channel, pitch },
-            )) => Some((channel.get(), pitch.get())),
+            Event::ChannelVoice(channel_voice::Event::ChannelPitch {
+                channel,
+                channel_tuning,
+                channel_bend,
+            }) => Some((channel.get(), (*channel_tuning + *channel_bend).get())),
             _ => None,
         })
         .collect()

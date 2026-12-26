@@ -87,10 +87,10 @@ fn a_receiver_in_no_zone_chases_what_the_general_midi_receiver_does() {
     assert_eq!(chased, plain);
 }
 
-/// A value moved on a Manager Channel, or on a channel in no zone, and put back to its initial
-/// status is not sent.
+/// A value moved and put back on a Manager Channel, or on a channel in no zone, has been told,
+/// which a fresh receiver has not: the chase sends it once, at the value it has.
 #[test]
-fn a_value_put_back_to_the_initial_status_is_not_chased() {
+fn a_value_put_back_to_the_initial_status_is_sent_as_told() {
     let mut rig = Rig::lower_zone(5);
     for on in [0, 9] {
         for (controller, value) in [(1, 90), (1, 0), (33, 0), (71, 40), (71, 64)] {
@@ -99,12 +99,16 @@ fn a_value_put_back_to_the_initial_status_is_not_chased() {
     }
     let moved: Vec<_> = packets(&rig)
         .into_iter()
-        .filter(|ump| match ump.decode() {
-            Ok(Message::Midi2ChannelVoice(_, ChannelVoice::ControlChange { controller, .. })) => {
-                [1, 33, 71].contains(&controller.get())
+        .filter_map(|ump| match ump.decode() {
+            Ok(Message::Midi2ChannelVoice(
+                address,
+                ChannelVoice::ControlChange { controller, value },
+            )) if [1, 33, 71].contains(&controller.get()) => {
+                Some((address.channel.get(), controller.get(), value.to_u7().get()))
             }
-            _ => false,
+            _ => None,
         })
         .collect();
-    assert_eq!(moved, []);
+    // Channel 10 is a Rhythm Channel, which takes none of the three: it was told nothing.
+    assert_eq!(moved, [(0, 1, 0), (0, 33, 0), (0, 71, 64)]);
 }

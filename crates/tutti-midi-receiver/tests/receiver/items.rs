@@ -81,9 +81,10 @@ fn every_item_goes_through_every_operation() {
         let on = channel(0);
         let other = channel(1);
 
-        let received = receiver.receive(on, sent(item), 1, |_| None);
-        assert!(received.changed.contains(item), "{item:?}");
-        assert!(received.channels.contains(on), "{item:?}");
+        receiver.receive(on, sent(item), 1, |_| None);
+        let changes = receiver.take_changes();
+        assert!(changes.items.contains(item), "{item:?}");
+        assert!(changes.channels.contains(on), "{item:?}");
         assert!(receiver.moved(on).contains(item), "{item:?}");
         let set = receiver.items(on);
         assert!(set.differences(&fresh.items(on)).contains(item), "{item:?}");
@@ -98,7 +99,7 @@ fn every_item_goes_through_every_operation() {
         assert!(receiver.moved(on).contains(item), "{item:?}");
 
         if item != ChannelItem::Value(ChannelValue::Omni) {
-            let _ = receiver.copy_channel(on, other, |_, _| Semitones::new(0.0));
+            receiver.copy_channel(on, other, |_, _| Semitones::new(0.0));
             let differs = receiver.items(other).differences(&set);
             assert_eq!(differs, ItemSet::EMPTY, "copied {item:?}");
             assert!(receiver.moved(other).contains(item), "copied {item:?}");
@@ -116,7 +117,7 @@ fn every_item_goes_through_every_operation() {
         let differs = successor.items(on).differences(&set);
         assert_eq!(differs, ItemSet::EMPTY, "chased {item:?}");
 
-        let _ = receiver.return_item(on, item, &config.start, |_, _| Semitones::new(0.0));
+        receiver.return_item(on, item, &config.start, |_, _| Semitones::new(0.0));
         let differs = receiver.items(on).differences(&fresh.items(on));
         assert!(!differs.contains(item), "returned {item:?}");
         assert!(!receiver.moved(on).contains(item), "returned {item:?}");
@@ -135,8 +136,9 @@ fn a_controller_the_translator_takes_is_read_by_number() {
             value: U7::new(value).unwrap(),
         };
         let _ = receiver.translate(channel(0), message);
-        let read = receiver.channel(channel(0)).last_value(controller);
-        assert_eq!(read.get(), value, "CC {number}");
+        let read = receiver.channel(channel(0)).last_told(controller);
+        let told = U7::new(value).map(ControlValue::from);
+        assert_eq!(read, told, "CC {number}");
     }
 }
 
@@ -144,9 +146,10 @@ fn a_controller_the_translator_takes_is_read_by_number() {
 #[test]
 fn a_note_changes_no_item() {
     let mut receiver = Receiver::<u32>::new(Group::MIN, POLY);
-    let received = receiver.receive(channel(3), note_on(60), 1, |_| None);
-    assert_eq!(received.changed, ItemSet::EMPTY);
-    assert_eq!(received.channels, Set::from([channel(3)]));
+    receiver.receive(channel(3), note_on(60), 1, |_| None);
+    let changes = receiver.take_changes();
+    assert_eq!(changes.items, ItemSet::EMPTY);
+    assert_eq!(changes.channels, Set::from([channel(3)]));
 }
 
 /// A Control Change changes its own item and, for an LSB, the item of the MSB whose value it
@@ -159,9 +162,9 @@ fn an_lsb_changes_the_item_of_its_msb_too() {
     };
     let mut receiver = Receiver::<u32>::new(Group::MIN, POLY);
     for (number, expected) in [(7, vec![item(7)]), (39, vec![item(7), item(39)])] {
-        let received = receiver.receive(channel(0), control_change(number, 100), 1, |_| None);
+        receiver.receive(channel(0), control_change(number, 100), 1, |_| None);
         assert_eq!(
-            received.changed.iter().collect::<Vec<_>>(),
+            receiver.take_changes().items.iter().collect::<Vec<_>>(),
             expected,
             "CC {number}"
         );

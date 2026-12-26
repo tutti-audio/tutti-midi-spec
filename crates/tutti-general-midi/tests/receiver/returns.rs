@@ -114,6 +114,20 @@ fn comparable(receiver: &Receiver<u32>, exclusively: bool) -> Vec<Ump> {
         .collect()
 }
 
+/// Whether `ump` writes the value a number nothing told `receiver` already has.
+fn says_nothing_new(receiver: &Receiver<u32>, ump: Ump) -> bool {
+    let Ok(tutti_ump::Message::Midi2ChannelVoice(
+        address,
+        ChannelVoice::ControlChange { controller, value },
+    )) = ump.decode()
+    else {
+        return false;
+    };
+    let voice = receiver.universal_receiver().channel_voice_receiver();
+    let state = voice.channel(address.channel);
+    state.last_told(controller).is_none() && state.controller(controller).to_u7() == value.to_u7()
+}
+
 /// A receiver that read a whole stream, sent back to a position of it: given what returns the
 /// stream's settings and then the chase of the position, it is as a fresh receiver given the
 /// same, and what returns the settings changes nothing that acts on a fresh one.
@@ -148,12 +162,12 @@ fn the_returns_and_a_chase_take_a_receiver_back(midi1: bool) {
                 let mut returned = Receiver::new(Group::MIN, config);
                 feed(&mut returned, &back, midi1);
                 assert_eq!(acting(&downstream), acting(&returned), "{}", case());
-                assert_eq!(
-                    comparable(&downstream, exclusively),
-                    comparable(&returned, exclusively),
-                    "{}",
-                    case()
-                );
+                // No message makes a number untold: where only the downstream receiver was
+                // told one, its chase writes the value the other starts with.
+                let expected = comparable(&returned, exclusively);
+                let mut moved = comparable(&downstream, exclusively);
+                moved.retain(|&ump| expected.contains(&ump) || !says_nothing_new(&returned, ump));
+                assert_eq!(moved, expected, "{}", case());
                 let mut chased = Receiver::new(Group::MIN, config);
                 feed(&mut chased, &chase(&position), midi1);
                 assert_eq!(acting(&returned), acting(&chased), "{}", case());

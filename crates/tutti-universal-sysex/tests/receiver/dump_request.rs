@@ -30,10 +30,8 @@ fn parse(payload: &[u8]) -> Addressed {
 /// The bytes of the reply to the request `payload`.
 fn reply(rig: &mut Rig, payload: &[u8]) -> Option<Vec<u8>> {
     let response = rig.receiver.receive_universal(parse(payload));
-    assert!(response.events.is_empty(), "a request moves nothing");
-    response
-        .reply
-        .map(|reply| reply.payload().as_slice().iter().map(|b| b.get()).collect())
+    assert!(rig.receiver.events().is_empty(), "a request moves nothing");
+    response.map(|reply| reply.payload().as_slice().iter().map(|b| b.get()).collect())
 }
 
 /// Sixteen `A`s.

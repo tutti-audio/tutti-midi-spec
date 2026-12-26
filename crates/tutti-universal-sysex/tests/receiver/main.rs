@@ -10,13 +10,14 @@ mod dump_request;
 mod master_tuning;
 mod mono_return;
 mod no_alloc;
+mod pitch;
 mod reset;
 mod tuning;
 
 use core::num::NonZeroUsize;
 
 use tutti_midi_receiver as channel_voice;
-use tutti_midi_receiver::ChannelSettings;
+use tutti_midi_receiver::{ChannelSettings, Event};
 use tutti_midi_set::Set;
 use tutti_midi1::channel_voice::NoteNumber;
 use tutti_midi1::control_change::ControllerNumber;
@@ -27,7 +28,7 @@ use tutti_ump::Group;
 use tutti_ump::midi2::{ChannelVoice, ControlValue, Velocity};
 use tutti_units::Semitones;
 use tutti_universal_sysex::device_control;
-use tutti_universal_sysex::receiver::{Config, Event, Receiver};
+use tutti_universal_sysex::receiver::{Config, Receiver};
 use tutti_universal_sysex::tuning::{
     Capacity, Count, FrequencyData, KeyChange, KeyChanges, NonRealTime, Offsets, RealTime,
     ScaleOctave, SingleNoteTuningChangeBank,
@@ -84,6 +85,23 @@ fn registered(rpn: Rpn, value: u32) -> ChannelVoice {
     }
 }
 
+/// The events of the list a call started.
+pub(crate) trait Events {
+    fn events(&mut self) -> Vec<Event<u32>>;
+    /// Takes them without keeping them, so without allocating.
+    fn count_events(&mut self) -> usize;
+}
+
+impl Events for Receiver<u32> {
+    fn events(&mut self) -> Vec<Event<u32>> {
+        core::iter::from_fn(|| self.next_event()).collect()
+    }
+
+    fn count_events(&mut self) -> usize {
+        core::iter::from_fn(|| self.next_event()).count()
+    }
+}
+
 /// A receiver and the id its next note takes.
 struct Rig {
     receiver: Receiver<u32>,
@@ -104,12 +122,12 @@ impl Rig {
         if matches!(message, ChannelVoice::NoteOn { .. }) {
             self.next += 1;
         }
-        self.receiver
-            .receive(channel(on), message, id, |mut keys| {
+        {
+            self.receiver.receive(channel(on), message, id, |mut keys| {
                 keys.next_back().map(|key| key.id)
-            })
-            .events
-            .to_vec()
+            });
+            self.receiver.events()
+        }
     }
 
     /// Strikes `number` on channel `on` and returns the note's id.
@@ -132,13 +150,13 @@ impl Rig {
 
     /// Reads a Universal message sent to all devices.
     fn universal(&mut self, message: Universal) -> Vec<Event<u32>> {
-        self.receiver
-            .receive_universal(Addressed {
+        {
+            self.receiver.receive_universal(Addressed {
                 device_id: Recipient::AllCall,
                 message,
-            })
-            .events
-            .to_vec()
+            });
+            self.receiver.events()
+        }
     }
 
     fn tuning_of(&self, id: u32) -> Option<f64> {
@@ -163,12 +181,12 @@ impl Rig {
     }
 }
 
-/// The notes `events` retune, and their key tunings.
+/// The notes `events` retune, and where their keys are now.
 fn retunes(events: &[Event<u32>]) -> Vec<(u32, f64)> {
     events
         .iter()
         .filter_map(|event| match event {
-            Event::Retune { id, tuning } => Some((*id, tuning.get())),
+            Event::Retune { id, key } => Some((*id, key.get())),
             _ => None,
         })
         .collect()
@@ -179,9 +197,11 @@ fn channel_pitches(events: &[Event<u32>]) -> Vec<(u8, f64)> {
     events
         .iter()
         .filter_map(|event| match event {
-            Event::ChannelVoice(channel_voice::Event::ChannelPitch { channel, pitch }) => {
-                Some((channel.get(), pitch.get()))
-            }
+            Event::ChannelPitch {
+                channel,
+                channel_tuning,
+                channel_bend,
+            } => Some((channel.get(), (*channel_tuning + *channel_bend).get())),
             _ => None,
         })
         .collect()

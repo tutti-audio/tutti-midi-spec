@@ -1,5 +1,8 @@
 //! A zone note's pitch, pressure and third dimension, and the tuning under them.
 
+use tutti_general_midi::mpe::Event;
+use tutti_general_midi::receiver::Event as Plain;
+use tutti_midi_receiver as plain_channel_voice;
 use tutti_midi_set::Set;
 use tutti_midi1::parameter_number::Rpn;
 use tutti_ump::midi2::{ChannelVoice, ControlValue};
@@ -12,6 +15,20 @@ use crate::support::*;
 fn assert_near(pitch: Option<f64>, semitones: f64) {
     let pitch = pitch.unwrap();
     assert!((pitch - semitones).abs() < 0.001, "{pitch} for {semitones}");
+}
+
+/// Where `events` say the note of channel `on` sounds: the parts they give of it and of its
+/// channel's tuning.
+fn told(events: &[Event<u32>], on: u8) -> Option<f64> {
+    let tuning = events.iter().find_map(|event| match event {
+        Event::GeneralMidi(Plain::ChannelVoice(plain_channel_voice::Event::ChannelPitch {
+            channel: of,
+            channel_tuning,
+            ..
+        })) if *of == channel(on) => Some(channel_tuning.get()),
+        _ => None,
+    })?;
+    pitches(events).first().map(|note| note.1 + tuning)
 }
 
 /// Member and Manager bends add on the note, and pressure and CC 74 reach it, while the
@@ -70,11 +87,11 @@ fn a_zone_note_is_tuned_as_any_note_and_bent_on_top() {
         .receive(channel(0), plus_two, 99, |_| None)
         .events
         .to_vec();
-    assert_near(pitches(&events).first().map(|told| told.1), 62.05);
+    assert_near(told(&events, 1), 62.05);
     let events = rig.universal(real_time(device_control::Message::MasterCoarseTuning(u7(
         0x41,
     ))));
-    assert_near(pitches(&events).first().map(|told| told.1), 63.05);
+    assert_near(told(&events, 1), 63.05);
     rig.send(1, bend(0x3FFF));
     assert_near(rig.pitch(id), 111.05);
     let values = rig.receiver.expression(id).unwrap();

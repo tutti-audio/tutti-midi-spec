@@ -125,11 +125,18 @@ pub const MAX_EVENTS: usize = {
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum NoteControl {
-    /// The absolute pitch the note sounds at. It does not include the channel's Pitch Bend.
+    /// The note's own pitch, in the two parts that are the note's: it does not include what
+    /// its channel adds (see [`NotePitch`](crate::NotePitch)).
     ///
     /// See [`PerNoteState`] for how it is worked out. A note that is sent no `Pitch` sounds at its
     /// key, and once it is [`Cleared`](NoteEvent::Cleared) it is its key's again.
-    Pitch(Pitch),
+    Pitch {
+        /// Where the note sounds before any bend:
+        /// [`NotePitch::key`](crate::NotePitch::key).
+        key: Semitones,
+        /// Its Per-Note Pitch Bend: [`NotePitch::per_note_bend`](crate::NotePitch::per_note_bend).
+        per_note_bend: Semitones,
+    },
     /// How hard this key is pressed.
     Pressure(ControlValue),
     /// Any other knob of the standard list (M2-104 Appendix A).
@@ -158,10 +165,13 @@ pub enum NoteControl {
 /// # let note = NoteNumber::new(60).unwrap();
 /// let bend = ChannelVoice::PerNotePitchBend { note, value: BendValue::MAX };
 /// assert!(notes.receive(address, bend).is_empty()); // nothing sounds yet
-/// let pitch = Pitch::from(NoteNumber::new(108).unwrap()); // 60 + 48 semitones
+/// let control = NoteControl::Pitch {
+///     key: Semitones::new(60.0),
+///     per_note_bend: Semitones::new(48.0),
+/// };
 /// assert_eq!(notes.start(address, note, Attribute::NoAttributeData, 1), [
 ///     NoteEvent::Started { id: 1, address, note },
-///     NoteEvent::Control { id: 1, note, control: NoteControl::Pitch(pitch) },
+///     NoteEvent::Control { id: 1, note, control },
 /// ]);
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -286,7 +296,7 @@ impl PerNote {
 
     /// What a note reads of this value; the pitch and its bend are read through the sounding
     /// pitch, so they are none.
-    fn note_control(self, value: ControlValue) -> Option<NoteControl> {
+    pub(crate) fn note_control(self, value: ControlValue) -> Option<NoteControl> {
         match self {
             Self::Bend | Self::Registered(RegisteredPerNoteController::Pitch7_25) => None,
             Self::Pressure => Some(NoteControl::Pressure(value)),
@@ -311,7 +321,7 @@ impl NoteControl {
     /// does not know.
     fn neutral(self) -> Self {
         match self {
-            Self::Pitch(pitch) => Self::Pitch(pitch),
+            Self::Pitch { key, per_note_bend } => Self::Pitch { key, per_note_bend },
             Self::Pressure(_) => Self::Pressure(ControlValue::MIN),
             Self::Registered(controller, _) => Self::Registered(controller, neutral(controller)),
             Self::Assignable(index, _) => Self::Assignable(index, ControlValue::MIN),
@@ -466,6 +476,19 @@ fn sounding(
 ) -> Pitch {
     let sum = key_pitch(key, own_pitch, tuning).get() + per_note_bend(bend).get();
     Pitch::from_q7_25(0).offset_by(Semitones::new(sum))
+}
+
+/// The [`NoteControl::Pitch`] of a note.
+fn pitch_control(
+    key: NoteNumber,
+    own_pitch: Option<Pitch>,
+    tuning: Semitones,
+    bend: Option<Semitones>,
+) -> NoteControl {
+    NoteControl::Pitch {
+        key: key_pitch(key, own_pitch, tuning),
+        per_note_bend: per_note_bend(bend),
+    }
 }
 
 /// The per-note knobs, pressure and bend of every note, and which notes are sounding.
@@ -830,8 +853,10 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
     /// let flat = Semitones::new(-0.5);
     /// assert_eq!(notes.start_tuned(address, note, Attribute::NoAttributeData, flat, 1).len(), 1);
     /// let up = ChannelVoice::PerNotePitchBend { note, value: BendValue::MAX };
-    /// let pitch = Pitch::from(note).offset_by(Semitones::new(47.5));
-    /// let control = NoteControl::Pitch(pitch);
+    /// let control = NoteControl::Pitch {
+    ///     key: Semitones::new(59.5),
+    ///     per_note_bend: Semitones::new(48.0),
+    /// };
     /// assert_eq!(notes.receive(address, up), [NoteEvent::Control { id: 1, note, control }]);
     /// ```
     pub fn start_tuned(
@@ -870,9 +895,8 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
         self.out.push(NoteEvent::Started { id, address, note });
         // A note told nothing sounds at its tuned key, which is the
         // instrument's own default: no event.
-        let now = sounding(note, own_pitch, tuning, bend);
-        if now != sounding(note, None, tuning, None) {
-            let control = NoteControl::Pitch(now);
+        if sounding(note, own_pitch, tuning, bend) != sounding(note, None, tuning, None) {
+            let control = pitch_control(note, own_pitch, tuning, bend);
             self.out.push(NoteEvent::Control { id, note, control });
         }
         for control in stored_controls(&self.values, at) {
@@ -902,7 +926,10 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
     /// // Not bent: nothing to report.
     /// assert!(notes.retune(address, note, 1, Semitones::new(0.5)).is_empty());
     /// notes.receive(address, ChannelVoice::PerNotePitchBend { note, value: BendValue::CENTER });
-    /// let control = NoteControl::Pitch(Pitch::from(note).offset_by(Semitones::new(-0.5)));
+    /// let control = NoteControl::Pitch {
+    ///     key: Semitones::new(59.5),
+    ///     per_note_bend: Semitones::new(0.0),
+    /// };
     /// assert_eq!(notes.retune(address, note, 1, Semitones::new(-0.5)),
     ///            [NoteEvent::Control { id: 1, note, control }]);
     /// ```
@@ -922,7 +949,7 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
         {
             entry.tuning = tuning;
             if entry.own_pitch.is_none() && entry.bend.is_some() {
-                let control = NoteControl::Pitch(sounding(note, None, tuning, entry.bend));
+                let control = pitch_control(note, None, tuning, entry.bend);
                 self.out.push(NoteEvent::Control { id, note, control });
             }
         }
@@ -1013,7 +1040,7 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
         let bend = self.slot_bend(at, address);
         for entry in self.live[at].responding_mut() {
             entry.bend = bend;
-            let control = NoteControl::Pitch(sounding(note, entry.own_pitch, entry.tuning, bend));
+            let control = pitch_control(note, entry.own_pitch, entry.tuning, bend);
             let id = entry.id;
             self.out.push(NoteEvent::Control { id, note, control });
         }
@@ -1036,7 +1063,7 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
             for entry in self.live[at].responding_mut() {
                 let id = entry.id;
                 if entry.own_pitch.is_some() || entry.bend.is_some() {
-                    let control = NoteControl::Pitch(sounding(note, None, entry.tuning, None));
+                    let control = pitch_control(note, None, entry.tuning, None);
                     self.out.push(NoteEvent::Cleared { id, note, control });
                 }
                 for control in stored_controls(&self.values, at) {
@@ -1271,33 +1298,40 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
             .map(Self::key)
     }
 
-    /// The pitch note `id` of `note` on `address` sounds at, without the channel's Pitch Bend
-    /// and Channel Tuning.
-    pub(crate) fn pitch(&self, address: Address, note: NoteNumber, id: Id) -> Option<Pitch> {
-        let stored = self.live_note(address, note, id)?;
-        Some(sounding(note, stored.own_pitch, stored.tuning, stored.bend))
-    }
-
-    /// The [`key_pitch`] of note `id`.
-    pub(crate) fn key_pitch(
+    /// The two parts of the pitch of note `id` that are its own, its [`key_pitch`] and its
+    /// [`per_note_bend`].
+    pub(crate) fn note_parts(
         &self,
         address: Address,
         note: NoteNumber,
         id: Id,
-    ) -> Option<Semitones> {
+    ) -> Option<(Semitones, Semitones)> {
         let stored = self.live_note(address, note, id)?;
-        Some(key_pitch(note, stored.own_pitch, stored.tuning))
+        let key = key_pitch(note, stored.own_pitch, stored.tuning);
+        Some((key, per_note_bend(stored.bend)))
     }
 
-    /// The [`per_note_bend`] of note `id`.
-    pub(crate) fn per_note_bend(
-        &self,
-        address: Address,
-        note: NoteNumber,
-        id: Id,
-    ) -> Option<Semitones> {
-        let stored = self.live_note(address, note, id)?;
-        Some(per_note_bend(stored.bend))
+    /// The same two parts of a note of `note` that started now, with no tuning of its key.
+    pub(crate) fn key_parts(&self, address: Address, note: NoteNumber) -> (Semitones, Semitones) {
+        let none = Semitones::new(0.0);
+        let Some(at) = self.slot(address, note) else {
+            return (Semitones::new(f64::from(note.get())), none);
+        };
+        let own = self
+            .values
+            .get(
+                at,
+                PerNote::Registered(RegisteredPerNoteController::Pitch7_25).id(),
+            )
+            .map(|value| Pitch::from_q7_25(value.get()));
+        let bend = self.slot_bend(at, address);
+        (key_pitch(note, own, none), per_note_bend(bend))
+    }
+
+    /// Whether note `id` has left its key's values behind (Per-Note Management, Detach).
+    pub(crate) fn is_detached(&self, address: Address, note: NoteNumber, id: Id) -> bool {
+        self.live_note(address, note, id)
+            .is_some_and(|stored| stored.detached)
     }
 
     fn live_note(&self, address: Address, note: NoteNumber, id: Id) -> Option<&Entry<Id>> {

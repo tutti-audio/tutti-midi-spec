@@ -52,7 +52,7 @@ fn note(id: u32, on: u8, number: u8, glide_from: Option<u8>) -> Note<u32> {
         id,
         channel: channel(on),
         key: key(number),
-        velocity: VELOCITY,
+        data: VELOCITY,
         glide_from: glide_from.map(key),
     }
 }
@@ -66,13 +66,13 @@ fn start(id: u32, on: u8, number: u8) -> Event<u32> {
 fn release(id: u32) -> Event<u32> {
     Event::Release {
         id,
-        velocity: Some(VELOCITY),
+        data: Some(VELOCITY),
     }
 }
 
 /// The release of note `id`, which had no Note Off.
 fn release_without_note_off(id: u32) -> Event<u32> {
-    Event::Release { id, velocity: None }
+    Event::Release { id, data: None }
 }
 
 /// A receiver and the id its next note takes.

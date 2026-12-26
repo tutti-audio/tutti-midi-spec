@@ -2,6 +2,7 @@ use crate::items::{ChannelItem, ChannelValue, DataController, Generator, ItemSet
 use crate::per_note::{sensitivity_data, sensitivity_range};
 use crate::reset_list::{Reset, ResetLists, Rule};
 use crate::soundfont_selector::UNMOVED;
+use tutti_midi_set::Set;
 use tutti_midi1::control_change::{ChannelState as ResetState, ControllerNumber, StateValue};
 use tutti_midi1::parameter_number::{
     DataEntry, DataStep, Nrpn, PitchBendSensitivity, Rpn, channel_tuning, modulation_depth_range,
@@ -142,8 +143,9 @@ pub struct ChannelSettings {
     /// The value of each Control Change, by number. For an MSB of `pairs`, the pair's 14 bits
     /// scaled to 32, so that each fact has one reading.
     controllers: [ControlValue; 128],
-    /// Bit `n`: controller `n`, 0 to 31, and `n + 32` were last told as a MIDI 1.0 pair.
-    pairs: u32,
+    /// The MSBs, of the controllers 0 to 31, that with their LSBs were last told as a MIDI 1.0
+    /// pair.
+    pairs: Set<ControllerNumber>,
     /// Channel Pressure.
     pressure: Normalized,
     modulation_depth_range: Cents,
@@ -163,9 +165,22 @@ pub struct ChannelSettings {
     program: Option<Program>,
     /// The Per-Note Pitch Bend Sensitivity (RPN 7).
     per_note_pitch_bend_sensitivity: Semitones,
-    /// The last value of each controller number that keeps none above, at [`translator_slot`].
-    translator_values: [U7; TRANSLATOR_CONTROLLERS],
+    /// The numbers a message, a reset or a setter has given a value.
+    told: Set<ControllerNumber>,
 }
+
+/// The MSBs, controllers 0 to 31.
+const EVERY_MSB: Set<ControllerNumber> = {
+    let mut set = Set::EMPTY;
+    let mut number = 0;
+    while number < LSB_OFFSET {
+        if let Some(msb) = ControllerNumber::new(number) {
+            set = msb.added_to(set);
+        }
+        number += 1;
+    }
+    set
+};
 
 impl ChannelSettings {
     /// The most messages [`chase`](Self::chase) writes: 218.
@@ -184,7 +199,7 @@ impl ChannelSettings {
     pub const DEFAULT: Self = {
         let mut state = Self {
             controllers: [ControlValue::MIN; 128],
-            pairs: u32::MAX,
+            pairs: EVERY_MSB,
             pressure: Normalized::MIN,
             modulation_depth_range: Cents::new(50.0),
             pitch_bend: Bipolar::NEUTRAL,
@@ -196,7 +211,7 @@ impl ChannelSettings {
             tuning_program: U7::MIN,
             program: None,
             per_note_pitch_bend_sensitivity: Semitones::new(48.0),
-            translator_values: [U7::MIN; TRANSLATOR_CONTROLLERS],
+            told: Set::EMPTY,
         };
         let mut number = *SOUND_CONTROLLERS.start();
         while number <= *SOUND_CONTROLLERS.end() {
@@ -229,8 +244,13 @@ impl ChannelSettings {
     pub const fn with_midi1(mut self, controller: ControllerNumber, value: U7) -> Self {
         let number = controller.get();
         if controller.lsb().is_some() && has_value(controller) {
+            self.told = controller.added_to(self.told);
+            if let Some(lsb) = controller.lsb() {
+                self.told = lsb.added_to(self.told);
+            }
             self.set_msb(number, value);
         } else if has_value(controller) && (number < LSB_OFFSET || number >= 2 * LSB_OFFSET) {
+            self.told = controller.added_to(self.told);
             self.controllers[number as usize] = ControlValue::from_u7(value);
         }
         self
@@ -335,18 +355,21 @@ impl ChannelSettings {
     /// ```
     pub fn set_controller(&mut self, controller: ControllerNumber, value: ControlValue) {
         let number = controller.get();
-        if let Some(slot) = translator_slot(controller) {
-            self.translator_values[slot] = value.to_u7();
+        self.told.insert(controller);
+        self.controllers[usize::from(number)] = value;
+        if keeps_no_value(controller) {
             return;
         }
-        self.controllers[usize::from(number)] = value;
         if number < LSB_OFFSET {
-            self.pairs &= !(1 << number);
+            self.pairs.remove(controller);
         } else if number < 2 * LSB_OFFSET {
             let msb = number - LSB_OFFSET;
             let pair = U14::from_msb_lsb(self.controllers[usize::from(msb)].to_u7(), value.to_u7());
             self.controllers[usize::from(msb)] = ControlValue::from(pair);
-            self.pairs |= 1 << msb;
+            if let Some(msb) = ControllerNumber::new(msb) {
+                self.pairs.insert(msb);
+                self.told.insert(msb);
+            }
         }
     }
 
@@ -377,6 +400,11 @@ impl ChannelSettings {
     /// ```
     pub fn set_controller_midi1(&mut self, controller: ControllerNumber, value: U7) {
         if controller.lsb().is_some() && has_value(controller) {
+            // The MSB gives its LSB a value too: zero.
+            self.told.insert(controller);
+            if let Some(lsb) = controller.lsb() {
+                self.told.insert(lsb);
+            }
             self.set_msb(controller.get(), value);
         } else {
             self.set_controller(controller, ControlValue::from(value));
@@ -424,11 +452,20 @@ impl ChannelSettings {
         };
         let fresh = from;
         self.controllers[usize::from(number)] = fresh.controller(controller);
+        let own = Set::from([controller]);
+        let mut taken = own;
         if let Some(lsb) = controller.lsb() {
             self.controllers[usize::from(lsb.get())] = fresh.controller(lsb);
-            let pair = 1 << number;
-            self.pairs = (self.pairs & !pair) | (fresh.pairs & pair);
+            self.pairs = self
+                .pairs
+                .difference(own)
+                .union(fresh.pairs.intersection(own));
+            taken.insert(lsb);
         }
+        self.told = self
+            .told
+            .difference(taken)
+            .union(fresh.told.intersection(taken));
     }
 
     /// MSB `number`, 0 to 31, at `value`, with its LSB at zero.
@@ -436,7 +473,9 @@ impl ChannelSettings {
         self.controllers[number as usize] =
             ControlValue::from_u14(U14::from_msb_lsb(value, U7::MIN));
         self.controllers[(number + LSB_OFFSET) as usize] = ControlValue::MIN;
-        self.pairs |= 1 << number;
+        if let Some(msb) = ControllerNumber::new(number) {
+            self.pairs = msb.added_to(self.pairs);
+        }
     }
 
     /// Returns the value of `msb`, 0 to 31, and whether it is read as a 14-bit pair.
@@ -447,15 +486,25 @@ impl ChannelSettings {
 
     /// Whether MSB `number`, 0 to 31, is read as a 14-bit pair.
     fn is_pair(&self, number: u8) -> bool {
-        self.pairs & (1 << number) != 0
+        ControllerNumber::new(number).is_some_and(|msb| self.pairs.contains(msb))
     }
 
-    /// Returns the last 7-bit value a message gave the controller `number`, whatever the number
-    /// means: for a format that reads controllers by number.
+    /// Returns the last value the controller `number` was given, whatever the number means: for
+    /// a format that reads controllers by number. `None` while no message, reset or setter has
+    /// given it one; a value the channel only started with is not one.
     ///
-    /// A number that keeps a value reads its top 7 bits, so for a MIDI 1.0 pair the MSB and the
-    /// LSB each read what they were told. Bank Select, Data Entry, the selects and the Channel
-    /// Mode messages read what last arrived, 0 before any.
+    /// A number that keeps a value reads it at full width, as [`controller`](Self::controller)
+    /// does, so for a MIDI 1.0 pair the MSB reads the 14 bits and the LSB what it was told. Bank
+    /// Select, Data Entry, the selects and the Channel Mode messages, which have no value there,
+    /// read what last arrived.
+    ///
+    /// Whether a number was told is part of these settings' equality, and a chase carries it: a
+    /// number told here and not in the target is written, at the same value too. A value the
+    /// caller puts in [`Config::start`](crate::Config::start) with a setter counts as told there.
+    ///
+    /// No message makes a number untold: where the target was told one that was not told here,
+    /// the two stay apart in that, and a chase writes it only if the values differ. The numbers
+    /// with no value are never chased.
     ///
     /// # Examples
     ///
@@ -463,18 +512,26 @@ impl ChannelSettings {
     /// use tutti_midi_receiver::ChannelSettings;
     /// use tutti_midi_receiver::midi1::U7;
     /// use tutti_midi_receiver::midi1::control_change::ControllerNumber;
+    /// use tutti_ump::midi2::ControlValue;
     ///
     /// let mut channel = ChannelSettings::DEFAULT;
-    /// channel.set_controller_midi1(ControllerNumber::DATA_ENTRY_MSB, U7::new(12).unwrap());
-    /// assert_eq!(channel.last_value(ControllerNumber::DATA_ENTRY_MSB).get(), 12);
-    /// assert_eq!(channel.last_value(ControllerNumber::CHANNEL_VOLUME).get(), 100);
+    /// let entry = ControllerNumber::DATA_ENTRY_MSB;
+    /// assert_eq!(channel.last_told(entry), None);
+    /// channel.set_controller_midi1(entry, U7::new(12).unwrap());
+    /// assert_eq!(channel.last_told(entry), Some(ControlValue::from(U7::new(12).unwrap())));
+    /// // Volume starts at 100, which nobody told the channel.
+    /// assert_eq!(channel.last_told(ControllerNumber::CHANNEL_VOLUME), None);
     /// ```
     #[must_use]
-    pub fn last_value(&self, number: ControllerNumber) -> U7 {
-        match translator_slot(number) {
-            Some(slot) => self.translator_values[slot],
-            None => self.controller(number).to_u7(),
-        }
+    pub fn last_told(&self, number: ControllerNumber) -> Option<ControlValue> {
+        self.told
+            .contains(number)
+            .then(|| self.controllers[usize::from(number.get())])
+    }
+
+    /// Whether `controller` was told here and not in `from`.
+    pub(crate) fn newly_told(&self, from: &Self, controller: ControllerNumber) -> bool {
+        self.told.difference(from.told).contains(controller)
     }
 
     /// Returns the value of `controller` as 32 bits.
@@ -488,6 +545,9 @@ impl ChannelSettings {
     /// See the example on [`set_controller`](Self::set_controller).
     #[must_use]
     pub fn controller(&self, controller: ControllerNumber) -> ControlValue {
+        if keeps_no_value(controller) {
+            return ControlValue::MIN;
+        }
         self.controllers[usize::from(controller.get())]
     }
 
@@ -925,6 +985,23 @@ impl ChannelSettings {
 
     /// Resets what a Reset All Controllers message of `value` resets of these settings, on a
     /// channel with `lists` that started as `start`.
+    /// The controllers a Reset All Controllers of `value` under `lists` names: RP-015's and
+    /// the lists', whatever it makes of each.
+    pub(crate) fn reset_names(
+        lists: &ResetLists,
+        value: ControlValue,
+    ) -> impl Iterator<Item = ControllerNumber> {
+        (0..=127)
+            .filter_map(ControllerNumber::new)
+            .filter(move |&controller| {
+                let rp_015 = ResetState::RESET_ALL_CONTROLLERS.iter().any(|state| {
+                matches!(state.reset_value(), Some(StateValue::Controller { controller: named, .. })
+                    if named == controller)
+            });
+                rp_015 || matches!(lists.controller(controller, value), Rule::Listed(_))
+            })
+    }
+
     pub(crate) fn reset_by(&mut self, lists: &ResetLists, value: ControlValue, start: &Self) {
         let before = *self;
         self.reset_all_controllers();
@@ -1006,6 +1083,13 @@ impl ChannelSettings {
     /// Controllers that are events (Portamento Control, the velocity prefix, Data Increment and
     /// Decrement) are left out, since sending them again would act again. There are at most
     /// [`CHASE_MESSAGES`](Self::CHASE_MESSAGES).
+    ///
+    /// A number told here and not in `fresh` differs, at the same value too, and is written; one
+    /// both were told is written only if the values differ. There is one difference a chase
+    /// cannot close: no message makes a number untold, so where `fresh` was told a number that
+    /// was not told here, it is written only if the values differ, and the two stay apart in
+    /// [`last_told`](Self::last_told) and in equality. The numbers with no value of their own
+    /// and the events are never written.
     ///
     /// # Examples
     ///
@@ -1091,8 +1175,7 @@ impl ChannelSettings {
             tuning_program,
             program,
             per_note_pitch_bend_sensitivity,
-            // No item: what a number with no value of its own was last told.
-            translator_values: _,
+            told,
         } = self;
         let channel_values = [
             (ChannelValue::Program, *program != from.program),
@@ -1139,10 +1222,15 @@ impl ChannelSettings {
                     }
                     let number = controller.get().get();
                     let at = usize::from(number);
-                    let mut differs = controllers[at] != from.controllers[at];
+                    // A number told here and not there differs, at the same value too; one told
+                    // there alone does not by that, since no message makes it untold.
+                    let newly = told.difference(from.told);
+                    let mut differs =
+                        controllers[at] != from.controllers[at] || newly.contains(controller.get());
                     if let Some(lsb) = controller.get().lsb().and_then(DataController::new) {
                         let low = usize::from(lsb.get().get());
-                        let low_differs = controllers[low] != from.controllers[low];
+                        let low_differs =
+                            controllers[low] != from.controllers[low] || newly.contains(lsb.get());
                         let pair = self.is_pair(number);
                         differs |= low_differs || pair != from.is_pair(number);
                         if low_differs || (pair && differs) {
@@ -1433,22 +1521,10 @@ impl ChannelSettings {
     }
 }
 
-/// How many controller numbers have no value of their own: CC 0, 6, 32, 38, 98 to 101 and 120
-/// to 127.
-const TRANSLATOR_CONTROLLERS: usize = 16;
-
-/// Where [`ChannelSettings`] keeps the last value of `controller`, if it keeps no value of it.
-pub(crate) const fn translator_slot(controller: ControllerNumber) -> Option<usize> {
-    let number = controller.get();
-    Some(match number {
-        0 => 0,
-        6 => 1,
-        32 => 2,
-        38 => 3,
-        98..=101 => 4 + (number - 98) as usize,
-        120.. => 8 + (number - 120) as usize,
-        _ => return None,
-    })
+/// Whether `controller` has no value here: CC 0, 6, 32, 38, 98 to 101 and 120 to 127. What
+/// last arrived under it is read with [`ChannelSettings::last_told`] alone.
+pub(crate) const fn keeps_no_value(controller: ControllerNumber) -> bool {
+    matches!(controller.get(), 0 | 6 | 32 | 38 | 98..=101 | 120..)
 }
 
 /// A channel as its items see it: the settings and the mode.

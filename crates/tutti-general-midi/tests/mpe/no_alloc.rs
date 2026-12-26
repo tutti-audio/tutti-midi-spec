@@ -88,7 +88,7 @@ fn play(receiver: &mut Receiver<u32>) -> usize {
     for id in 0..80_u32 {
         count(send(receiver, 1 + (id % 15) as u8, note_on(60), 1_000 + id));
     }
-    receiver.fade(1_000);
+    receiver.stop_fading(1_000);
     receiver.release(1_001);
     receiver.end(1_002);
     count(receiver.turn_voices_off().len());

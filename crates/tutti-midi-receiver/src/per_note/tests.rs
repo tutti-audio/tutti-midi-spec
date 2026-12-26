@@ -176,7 +176,7 @@ fn pitch_event(id: u32, note: u8, hcu: u32) -> NoteEvent<u32> {
     NoteEvent::Control {
         id,
         note: NoteNumber::new(note).unwrap(),
-        control: NoteControl::Pitch(Pitch::from_q7_25(hcu << 25)),
+        control: unbent(hcu),
     }
 }
 
@@ -185,7 +185,15 @@ fn cleared_pitch(id: u32, note: u8, semitones: u32) -> NoteEvent<u32> {
     NoteEvent::Cleared {
         id,
         note: NoteNumber::new(note).unwrap(),
-        control: NoteControl::Pitch(Pitch::from_q7_25(semitones << 25)),
+        control: unbent(semitones),
+    }
+}
+
+/// The pitch of a note at `semitones` with no Per-Note Pitch Bend.
+fn unbent(semitones: u32) -> NoteControl {
+    NoteControl::Pitch {
+        key: Semitones::new(f64::from(semitones)),
+        per_note_bend: Semitones::new(0.0),
     }
 }
 
@@ -193,9 +201,9 @@ fn cleared_pitch(id: u32, note: u8, semitones: u32) -> NoteEvent<u32> {
 fn sounding(events: &NoteEvent<u32>) -> f64 {
     match events {
         NoteEvent::Control {
-            control: NoteControl::Pitch(pitch),
+            control: NoteControl::Pitch { key, per_note_bend },
             ..
-        } => pitch.to_semitones().get(),
+        } => (*key + *per_note_bend).get(),
         other => panic!("not a pitch: {other:?}"),
     }
 }
@@ -632,7 +640,7 @@ fn a_pitch_then_a_bend_sounds_as_the_sum() {
     // Pitch Bend half way up over 48 semitones: +24.
     let events = bend(&mut notes, target, 5, 0xC000_0000);
     assert!(matches!(events[..], [NoteEvent::Control { id: i, .. }] if i == id));
-    assert_eq!(sounding(&events[0]), 84.5, "{events:?}");
+    assert!((sounding(&events[0]) - 84.5).abs() < 1e-6, "{events:?}");
 }
 
 /// A Pitch 7.25 keeps at least nine fractional bits: each of the 512
@@ -660,7 +668,7 @@ fn a_bend_then_a_pitch_sounds_as_the_sum_too() {
     let events = bend(&mut notes, target, 5, 0xC000_0000);
     assert!((sounding(&events[0]) - 29.0).abs() < 1e-4, "key 5 plus 24");
     let events = send_note_pitch(&mut notes, target, 5, PITCH_60 + (1 << 24));
-    assert_eq!(sounding(&events[0]), 84.5, "{events:?}");
+    assert!((sounding(&events[0]) - 84.5).abs() < 1e-6, "{events:?}");
     // And a note that starts after both is handed the sum at once.
     let events = start(&mut notes, target, 5);
     assert!((sounding(&events[1]) - 84.5).abs() < 1e-4, "{events:?}");
@@ -742,15 +750,15 @@ fn a_detached_note_hears_no_pitch_bend_or_sensitivity() {
     assert_eq!(sensitivity(&mut notes, target, 12), vec![]);
 }
 
-/// The sum saturates at the ends of the pitch range (Q7.25 spans 0 to
-/// just under 128): a full bend down from key 5 over 48 semitones is 0.
+/// The two parts are not limited to the range of a pitch (Q7.25 spans 0 to just under 128):
+/// a full bend down from key 5 over 48 semitones is told as it is.
 #[test]
-fn a_sum_past_the_range_saturates() {
+fn a_bend_past_the_range_of_a_pitch_is_told_whole() {
     let mut notes = state();
     let target = address(0, 0);
     start(&mut notes, target, 5);
     let events = bend(&mut notes, target, 5, 0);
-    assert_eq!(sounding(&events[0]), 0.0);
+    assert_eq!(sounding(&events[0]), -43.0);
 }
 
 /// The state allocates nothing after `new`: its event buffer never outgrows
@@ -918,9 +926,10 @@ fn a_value_with_no_room_is_refused_and_told_to_no_note() {
     assert_eq!(bend(&mut notes, target, 5, 0xC000_0000), []);
     assert_eq!(send_note_pitch(&mut notes, target, 5, PITCH_60), []);
     assert_eq!(notes.losses(), Losses::refused(4));
+    let parts = notes.note_parts(target, key(5), note);
     assert_eq!(
-        notes.pitch(target, key(5), note).map(Pitch::q7_25),
-        Some(5 << 25)
+        parts.map(|(key, bend)| (key.get(), bend.get())),
+        Some((5.0, 0.0))
     );
     assert_eq!(notes.receive(target, assignable(5, 1, 50)).len(), 1);
     assert_eq!(
@@ -998,7 +1007,7 @@ fn a_start_and_a_reset_name_the_values_in_one_order() {
     send_note_pitch(&mut notes, target, 60, 62 << 25);
     let id = started(&start(&mut notes, target, 61));
     notes.end(target, key(61), id);
-    let pitch = |semitones: u32| NoteControl::Pitch(Pitch::from_q7_25(semitones << 25));
+    let pitch = unbent;
     let at = |value| ControlValue::new(value);
     assert_eq!(
         controls(&start(&mut notes, target, 60)),
@@ -1046,7 +1055,10 @@ fn a_cleared_control_carries_its_neutral_value() {
     assert_eq!(told.len(), C::ALL.len() + 2);
     for control in told {
         let (value, expected) = match control {
-            NoteControl::Pitch(pitch) => (pitch.q7_25(), 60 << 25),
+            NoteControl::Pitch { .. } => {
+                assert_eq!(control, unbent(60));
+                continue;
+            }
             NoteControl::Pressure(value) => (value.get(), 0),
             NoteControl::Assignable(_, value) => (value.get(), 0),
             NoteControl::Registered(controller, value) => {

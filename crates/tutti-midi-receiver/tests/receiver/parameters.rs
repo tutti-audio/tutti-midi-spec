@@ -9,6 +9,8 @@ use tutti_midi1::parameter_number::{Nrpn, Rpn};
 use tutti_ump::Message;
 use tutti_units::Losses;
 
+use tutti_midi_set::Set;
+
 use super::*;
 
 const NRPNS: Config = Config {
@@ -67,9 +69,10 @@ fn a_parameter_kept_by_number_goes_through_every_operation() {
     let (on, other) = (channel(0), channel(1));
     let registered_one = registered_parameter(0x3D, 2);
     let own = assignable_parameter(3, 4);
-    let received = receiver.receive(on, assignable(3, 4, 77), 1, |_| None);
-    assert_eq!(received.parameter, Some(own));
-    assert!(received.changed.is_empty());
+    receiver.receive(on, assignable(3, 4, 77), 1, |_| None);
+    let changes = receiver.take_changes();
+    assert_eq!(changes.parameters, Set::from([on]));
+    assert!(changes.items.is_empty());
     let message = ChannelVoice::RegisteredController {
         controller: registered_one.rpn().unwrap(),
         value: ControlValue::new(5),
@@ -91,10 +94,10 @@ fn a_parameter_kept_by_number_goes_through_every_operation() {
     assert_eq!(into, saved);
     receiver.reset();
     assert_eq!(receiver.parameters(on).count(), 0);
-    let _ = receiver.restore(&into).unwrap();
+    receiver.restore(&into).unwrap();
     assert_eq!(receiver.parameters(on).collect::<Vec<_>>(), chased);
 
-    let _ = receiver.copy_channel(on, other, |_, _| Semitones::new(0.0));
+    receiver.copy_channel(on, other, |_, _| Semitones::new(0.0));
     assert_eq!(receiver.parameters(other).collect::<Vec<_>>(), chased);
 
     let mut successor = fresh.clone();
@@ -108,10 +111,10 @@ fn a_parameter_kept_by_number_goes_through_every_operation() {
     }
     assert_eq!(successor.parameters(on).collect::<Vec<_>>(), chased);
 
-    let _ = receiver.return_item(on, own, &POLY.start, |_, _| Semitones::new(0.0));
+    receiver.return_item(on, own, &POLY.start, |_, _| Semitones::new(0.0));
     assert_eq!(receiver.parameter(on, own), None);
     assert_eq!(receiver.parameters(on).count(), 1);
-    let _ = receiver.reset_channel(on, &POLY.start);
+    receiver.reset_channel(on, &POLY.start);
     assert_eq!(receiver.parameters(on).count(), 0);
     assert_eq!(receiver.parameters(other).count(), 2);
 }

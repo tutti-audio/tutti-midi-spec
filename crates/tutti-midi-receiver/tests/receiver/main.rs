@@ -6,6 +6,7 @@
 mod channel;
 mod chase;
 mod checkpoint;
+mod events;
 mod items;
 mod master_tuning;
 mod no_alloc;
@@ -19,7 +20,7 @@ use core::num::NonZeroUsize;
 
 use tutti_midi_receiver::ChannelSettings;
 use tutti_midi_receiver::{Config, Event, NoteData, Receiver};
-use tutti_midi_receiver::{NoteControl, NoteEvent};
+use tutti_midi_receiver::{NoteControl, NoteEvent, NotePitch, NoteStart};
 use tutti_midi1::channel_voice::NoteNumber;
 use tutti_midi1::control_change::ControllerNumber;
 use tutti_midi1::parameter_number::Rpn;
@@ -90,7 +91,17 @@ fn start(id: u32, on: u8, number: u8) -> Event<u32> {
         id,
         channel: channel(on),
         key: key(number),
-        velocity: DATA,
+        data: NoteStart {
+            velocity: DATA.velocity,
+            attribute: DATA.attribute,
+            pitch: NotePitch {
+                key: Semitones::new(f64::from(number)),
+                per_note_bend: Semitones::new(0.0),
+                channel_tuning: Semitones::new(0.0),
+                channel_bend: Semitones::new(0.0),
+            },
+            pressure: ControlValue::MIN,
+        },
         glide_from: None,
     }))
 }
@@ -99,36 +110,59 @@ fn start(id: u32, on: u8, number: u8) -> Event<u32> {
 fn release(id: u32) -> Event<u32> {
     Event::Note(midi1::Event::Release {
         id,
-        velocity: Some(DATA),
+        data: Some(DATA),
     })
 }
 
 /// The release of note `id`, which had no Note Off.
 fn release_without_note_off(id: u32) -> Event<u32> {
-    Event::Note(midi1::Event::Release { id, velocity: None })
+    Event::Note(midi1::Event::Release { id, data: None })
 }
 
-/// The notes a per-note value reached.
+/// The notes `events` tell a value of their own, in a start or after it.
 fn controlled(events: &[Event<u32>]) -> Vec<u32> {
     events
         .iter()
         .filter_map(|event| match event {
             Event::PerNote(NoteEvent::Control { id, .. }) => Some(*id),
+            Event::Note(
+                midi1::Event::Start(note)
+                | midi1::Event::Retarget { to: note, .. }
+                | midi1::Event::Retrigger { to: note, .. },
+            ) => {
+                let start = note.data;
+                let plain = f64::from(note.key.get());
+                let apart = start.pitch.key.get() != plain
+                    || start.pitch.per_note_bend.get() != 0.0
+                    || start.pressure != ControlValue::MIN;
+                apart.then_some(note.id)
+            }
             _ => None,
         })
         .collect()
 }
 
-/// The pitches the notes were told, as note numbers.
+/// The pitches the notes were told, as note numbers, without their channels': what a start
+/// gives apart from the plain key, and each change after it.
 fn note_pitches(events: &[Event<u32>]) -> Vec<(u32, f64)> {
     events
         .iter()
         .filter_map(|event| match event {
             Event::PerNote(NoteEvent::Control {
                 id,
-                control: NoteControl::Pitch(pitch),
+                control: NoteControl::Pitch { key, per_note_bend },
                 ..
-            }) => Some((*id, pitch.to_semitones().get())),
+            }) => Some((*id, (*key + *per_note_bend).get())),
+            Event::Note(
+                midi1::Event::Start(note)
+                | midi1::Event::Retarget { to: note, .. }
+                | midi1::Event::Retrigger { to: note, .. },
+            ) => {
+                let pitch = note.data.pitch;
+                let plain = f64::from(note.key.get());
+                let apart = pitch.key.get() != plain || pitch.per_note_bend.get() != 0.0;
+                apart.then(|| (note.id, (pitch.key + pitch.per_note_bend).get()))
+            }
             _ => None,
         })
         .collect()
@@ -139,10 +173,31 @@ fn channel_pitches(events: &[Event<u32>]) -> Vec<(u8, f64)> {
     events
         .iter()
         .filter_map(|event| match event {
-            Event::ChannelPitch { channel, pitch } => Some((channel.get(), pitch.get())),
+            Event::ChannelPitch {
+                channel,
+                channel_tuning,
+                channel_bend,
+            } => Some((channel.get(), (*channel_tuning + *channel_bend).get())),
             _ => None,
         })
         .collect()
+}
+
+/// The events of the list a call started.
+pub(crate) trait Events {
+    fn events(&mut self) -> Vec<Event<u32>>;
+    /// Takes them without keeping them, so without allocating.
+    fn count_events(&mut self) -> usize;
+}
+
+impl Events for Receiver<u32> {
+    fn events(&mut self) -> Vec<Event<u32>> {
+        core::iter::from_fn(|| self.next_event()).collect()
+    }
+
+    fn count_events(&mut self) -> usize {
+        core::iter::from_fn(|| self.next_event()).count()
+    }
 }
 
 /// A receiver and the id its next note takes.
@@ -166,12 +221,12 @@ impl Rig {
         if matches!(message, ChannelVoice::NoteOn { .. }) {
             self.next += 1;
         }
-        self.receiver
-            .receive(channel(on), message, id, |mut keys| {
+        {
+            self.receiver.receive(channel(on), message, id, |mut keys| {
                 keys.next_back().map(|key| key.id)
-            })
-            .events
-            .to_vec()
+            });
+            self.receiver.events()
+        }
     }
 
     /// The pitch of the sounding note `id`.

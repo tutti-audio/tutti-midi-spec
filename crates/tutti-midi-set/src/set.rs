@@ -462,6 +462,41 @@ impl<T: Slot> Set<T> {
     }
 }
 
+impl<T: Slot<Bits = u128>> Set<T> {
+    /// Returns the set with these bits, in a `const`: [`new`](Self::new) for a `u128`. `None`
+    /// where a bit is outside [`Slot::SLOTS`].
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_set::{Set, Slot};
+    /// # #[derive(Clone, Copy, Debug)]
+    /// # struct Number(u8);
+    /// # impl Slot for Number {
+    /// #     type Bits = u128;
+    /// #     const SLOTS: u128 = 0xFF;
+    /// #     fn position(self) -> u8 {
+    /// #         self.0
+    /// #     }
+    /// #     fn from_position(slot: u8) -> Option<Self> {
+    /// #         (slot < 8).then_some(Self(slot))
+    /// #     }
+    /// # }
+    ///
+    /// const SECOND: Option<Set<Number>> = Set::from_u128(2);
+    /// assert!(SECOND.is_some_and(|set| set.contains(Number(1)) && set.len() == 1));
+    /// assert_eq!(Set::<Number>::from_u128(256), None);
+    /// ```
+    #[must_use]
+    pub const fn from_u128(bits: u128) -> Option<Self> {
+        if bits & T::SLOTS == bits {
+            Some(Self(bits, PhantomData))
+        } else {
+            None
+        }
+    }
+}
+
 impl<T: Slot<Bits = u16>> Set<T> {
     /// Creates a set from raw bits in a `const`.
     ///

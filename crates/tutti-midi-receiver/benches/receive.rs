@@ -37,10 +37,10 @@ fn receive(criterion: &mut Criterion) {
                 let message = messages[i % messages.len()];
                 i += 1;
                 n += 1;
-                let received = receiver.receive(channel, black_box(message), n, |mut keys| {
+                let note = receiver.receive(channel, black_box(message), n, |mut keys| {
                     keys.next().map(|key| key.id)
                 });
-                black_box(received.events.len())
+                black_box((note, core::iter::from_fn(|| receiver.next_event()).count()))
             })
         });
     };

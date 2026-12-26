@@ -42,7 +42,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let on = ChannelVoice::note_on(key, Velocity::new(0x8000));
     // You choose the id, here 1, that the note is known by.
     let received = receiver.receive(MidiChannel::MIN, on, 1, |_| None);
-    assert_eq!(received.note, Some(1));
+    assert_eq!(received, Some(1));
     Ok(())
 }
 ```

@@ -105,9 +105,11 @@ fn a_fresh_receiver_chases_nothing() {
     assert_eq!(chase(&Rig::new(POLY)), []);
 }
 
-/// A chase writes what differs from the start: a value moved and put back to it is not sent.
+/// A chase writes what differs from its target, and a number told is not one told nothing. So
+/// a fresh successor is told each controller moved and put back, once, at the value it has, and
+/// no value that is not a number's; a successor that has been told the same is sent nothing.
 #[test]
-fn a_value_put_back_to_the_start_is_not_chased() {
+fn a_value_put_back_to_the_start_is_chased_as_told() {
     let mut source = Rig::new(POLY);
     // Modulation and Pan are put back as MIDI 1.0 pairs, which is how they start.
     for (controller, value) in [(1, 90), (1, 0), (33, 0), (10, 1), (10, 64), (42, 0)] {
@@ -121,7 +123,69 @@ fn a_value_put_back_to_the_start_is_not_chased() {
     source.send(0, ChannelVoice::ChannelPressure(ControlValue::MIN));
     source.send(0, registered(0, 12 << 25));
     source.send(0, registered(0, 2 << 25));
-    assert_eq!(chase(&source), []);
+    let told = [(1, 0), (33, 0), (10, 64), (42, 0), (71, 64)];
+    assert_eq!(
+        chase(&source),
+        told.map(|(number, value)| (0, control_change(number, value)))
+    );
+
+    let start = ChannelSettings::DEFAULT;
+    let mut messages = Vec::new();
+    let target = *source.receiver.channel(channel(0));
+    source
+        .receiver
+        .channel(channel(0))
+        .chase(&target, |voice| messages.push(voice));
+    assert_eq!(messages, []);
+    // A target told them that then moved is sent the value alone, not the others again.
+    let mut moved = target;
+    moved.set_controller_midi1(ControllerNumber::SOUND_CONTROLLER_2, U7::new(40).unwrap());
+    source
+        .receiver
+        .channel(channel(0))
+        .chase(&moved, |voice| messages.push(voice));
+    assert_eq!(messages, [control_change(71, 64)]);
+    assert_ne!(*source.receiver.channel(channel(0)), start);
+}
+
+/// A controller value an app or a format puts in the start counts as told there: a fresh
+/// receiver reads it, two with the same start chase nothing to each other, and a return to the
+/// start by `reset`, `reset_channel` or `reset_controller` takes what was told from the start.
+#[test]
+fn a_start_carries_told_numbers() {
+    let given = ControllerNumber::SOUND_CONTROLLER_5;
+    let other = ControllerNumber::new(20).unwrap();
+    let mut start = ChannelSettings::DEFAULT;
+    start.set_controller(given, ControlValue::CENTER);
+    let config = Config { start, ..POLY };
+    let mut rig = Rig::new(config);
+    let told = |rig: &Rig, number| rig.receiver.channel(channel(0)).last_told(number);
+    assert_eq!(told(&rig, given), Some(ControlValue::CENTER));
+    assert_eq!(told(&rig, other), None);
+    assert_eq!(chase(&rig), []);
+
+    for return_to_start in [
+        |rig: &mut Rig| {
+            rig.receiver.reset();
+        },
+        |rig: &mut Rig| {
+            let start = rig.receiver.config().start;
+            rig.receiver.reset_channel(channel(0), &start);
+        },
+    ] {
+        rig.send(0, control_change(given.get(), 1));
+        rig.send(0, control_change(other.get(), 1));
+        assert!(told(&rig, other).is_some());
+        return_to_start(&mut rig);
+        assert_eq!(told(&rig, given), Some(ControlValue::CENTER));
+        assert_eq!(told(&rig, other), None);
+    }
+
+    let mut settings = start;
+    settings.set_controller(other, ControlValue::MIN);
+    assert_ne!(settings, start, "told the value it started with");
+    settings.reset_controller(other, &start);
+    assert_eq!(settings, start);
 }
 
 /// The mode of the Basic Channel is carried both ways, Omni and Mono, and `reset` returns the
@@ -185,7 +249,30 @@ fn a_chase_from_a_status_brings_a_successor_in_that_status_here() {
             .receiver
             .items(on)
             .differences(&source.receiver.items(on));
-        assert!(differs.is_empty(), "{on:?}: {differs:?}");
+        // The successor's status put Volume there, which tells it; nothing told the writer,
+        // and no message takes that back: the one difference a chase leaves. The values are
+        // the writer's.
+        let volume = [
+            ControllerNumber::CHANNEL_VOLUME,
+            ControllerNumber::CHANNEL_VOLUME.lsb().unwrap(),
+        ];
+        let settings = |rig: &Rig| *rig.receiver.channel(on);
+        for number in volume {
+            assert_eq!(
+                settings(&successor).controller(number),
+                settings(&source).controller(number)
+            );
+            assert_eq!(settings(&source).last_told(number), None);
+        }
+        let left: Vec<_> = differs.iter().collect();
+        assert!(
+            left.iter().all(|item| volume.iter().any(|&number| {
+                tutti_midi_receiver::DataController::new(number)
+                    .map(tutti_midi_receiver::ChannelItem::Controller)
+                    == Some(*item)
+            })),
+            "{on:?}: {differs:?}"
+        );
         assert_eq!(
             successor.receiver.channel_notes().mode(on),
             source.receiver.channel_notes().mode(on),

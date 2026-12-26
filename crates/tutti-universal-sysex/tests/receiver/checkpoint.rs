@@ -116,11 +116,12 @@ fn apply(rig: &mut Rig, step: &Step, id: u32) -> String {
             format!("{named:?}")
         }
         Step::TunedChannels(channels) => {
-            format!("{:?}", receiver.set_tuned_channels(Set::masked(channels)))
+            receiver.set_tuned_channels(Set::masked(channels));
+            format!("{:?}", receiver.events())
         }
         Step::Reset => {
             receiver.reset();
-            "reset".into()
+            format!("reset {:?}", receiver.events())
         }
     }
 }
@@ -200,8 +201,7 @@ fn a_restored_receiver_goes_on_as_the_one_that_read_everything() {
         let checkpoint = full.receiver.checkpoint();
         // One that was elsewhere, with notes sounding.
         let mut jumped = after(&stream(3 + split as u64, 100, 40), 0);
-        assert_no_alloc(|| jumped.receiver.restore(&checkpoint).map(<[_]>::len))
-            .expect("the same capacity");
+        assert_no_alloc(|| jumped.receiver.restore(&checkpoint)).expect("the same capacity");
         let notes = jumped.receiver.channel_voice_receiver().channel_notes();
         assert_eq!(notes.sounding_notes().count(), 0);
         end_notes(&mut full, PREFIX);
@@ -226,7 +226,7 @@ fn a_checkpoint_of_another_capacity_is_refused() {
     rig.universal(coarse_tuning(0x42));
     let before = told(&rig);
     assert_eq!(
-        rig.receiver.restore(&checkpoint).map(<[_]>::len),
+        rig.receiver.restore(&checkpoint),
         Err(CapacityMismatch::Tuning {
             checkpoint: with_room(1, 1).tuning,
             receiver: room().tuning,
@@ -259,4 +259,25 @@ fn the_reader_says_when_a_message_is_part_way_through() {
     assert!(open[..open.len() - 1].iter().all(|&open| open));
     reader.push(short[0]);
     assert!(!reader.is_receiving());
+}
+
+/// What is not yet taken is the receiver's state, so a copy made between a message and the
+/// take has it: the events left of the list, and the changes.
+#[test]
+fn a_clone_keeps_what_is_not_taken() {
+    let mut rig = Rig::new(room());
+    rig.strike(0, 60);
+    let _ = rig.receiver.take_changes();
+    let _ = rig.receiver.receive_universal(Addressed {
+        device_id: Recipient::AllCall,
+        message: coarse_tuning(0x42),
+    });
+    assert!(rig.receiver.next_event().is_some());
+    let mut copy = rig.receiver.clone();
+    let left = rig.receiver.events();
+    assert!(!left.is_empty());
+    assert_eq!(copy.events(), left);
+    let changes = rig.receiver.take_changes();
+    assert!(changes.master && !changes.base.channels.contains(channel(0)));
+    assert_eq!(copy.take_changes(), changes);
 }

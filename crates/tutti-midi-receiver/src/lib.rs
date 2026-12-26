@@ -37,7 +37,7 @@
 //!
 //! // Note 60 is middle C. You pick the id, here 1, to know this note by.
 //! let on = ChannelVoice::note_on(key, Velocity::new(0x8000));
-//! assert_eq!(receiver.receive(channel, on, 1, |_| None).note, Some(1));
+//! assert_eq!(receiver.receive(channel, on, 1, |_| None), Some(1));
 //!
 //! // The channel bends by up to 2 semitones, so the note is now 62.
 //! let bend = ChannelVoice::PitchBend(BendValue::MAX);
@@ -197,7 +197,8 @@ pub use per_note::{
     PerNoteCapacity, PerNoteState, sensitivity_data,
 };
 pub use receiver::{
-    CapacityMismatch, Checkpoint, Config, Event, NoteData, ParserState, Received, Receiver,
+    CapacityMismatch, Changes, Checkpoint, Config, Event, NoteData, NotePitch, NoteStart,
+    ParserState, Receiver,
 };
 pub use reset_list::{Reset, ResetList, ResetLists, ResetValues, Unlisted};
 pub use settings::{Changed, Channel, ChannelSettings, Program};

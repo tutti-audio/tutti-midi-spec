@@ -1284,7 +1284,10 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
     fn tell(&mut self, note: &Note<Id>, changed: Changed) {
         let now = self.channels.expression(note);
         let control = match changed {
-            Changed::Pitch => NoteControl::Pitch(now.pitch),
+            Changed::Pitch => NoteControl::Pitch {
+                key: note.base.to_semitones(),
+                per_note_bend: self.channels.pitch_bend(note),
+            },
             Changed::Pressure => NoteControl::Pressure(now.pressure),
             Changed::Timbre => {
                 NoteControl::Registered(RegisteredPerNoteController::SoundController5, now.timbre)

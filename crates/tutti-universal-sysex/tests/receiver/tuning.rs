@@ -2,7 +2,6 @@
 //! (RPN 3 and 4), Single Note Tuning Change and Scale/Octave Tuning, and what each says to a
 //! note that sounds and one that starts.
 
-use tutti_midi_receiver::{NoteControl, NoteEvent};
 use tutti_midi1::channel_voice::Message as Midi1;
 use tutti_ump::Message;
 use tutti_units::Losses;
@@ -56,7 +55,7 @@ fn a_real_time_change_retunes_the_sounding_note_and_only_it() {
         out,
         [Event::Retune {
             id: 1,
-            tuning: Semitones::new(0.25)
+            key: Semitones::new(60.25)
         }]
     );
     assert_eq!(rig.pitch(1), Some(60.25));
@@ -94,11 +93,11 @@ fn a_real_time_message_brings_nothing_to_a_note_it_does_not_reach() {
         0,
         &[key_change(60, frequency_data(61, 0))],
     ));
-    assert_eq!(retunes(&out), [(1, 1.0)], "program 0's note alone");
+    assert_eq!(retunes(&out), [(1, 61.0)], "program 0's note alone");
     let out = pending().universal(scale_octave(Timing::RealTime, 1, cents(&[(0, -50)])));
-    assert_eq!(retunes(&out), [(1, -0.5)], "channel 0's note alone");
+    assert_eq!(retunes(&out), [(1, 59.5)], "channel 0's note alone");
     let out = pending().select(0, Rpn::TUNING_PROGRAM_SELECT, 1);
-    assert_eq!(retunes(&out), [(1, 2.0)], "the selecting channel's alone");
+    assert_eq!(retunes(&out), [(1, 62.0)], "the selecting channel's alone");
 }
 
 /// The tail of a note a Mono Channel retriggered over still sounds, so it follows a real-time
@@ -121,7 +120,7 @@ fn a_retriggered_notes_tail_follows_the_tuning_until_it_is_ended() {
             &[key_change(60, frequency_data(up, 0))],
         )
     };
-    assert_eq!(retunes(&rig.universal(change(61))), [(1, 1.0)]);
+    assert_eq!(retunes(&rig.universal(change(61))), [(1, 61.0)]);
     rig.receiver.end(1);
     assert!(rig.universal(change(62)).is_empty());
 }
@@ -144,14 +143,13 @@ fn a_real_time_change_retunes_a_releasing_note_and_no_ended_one() {
         0,
         &[key_change(60, frequency_data(61, 0))],
     );
-    assert_eq!(retunes(&rig.universal(change)), [(1, 1.0)]);
+    assert_eq!(retunes(&rig.universal(change)), [(1, 61.0)]);
     assert_eq!(rig.tuning_of(2), None);
 }
 
-/// A note with a bent Per-Note Pitch is told its new pitch with the retune: the key's new
-/// tuning, the Per-Note Pitch Bend still on it.
+/// A retune says where the key is now; the note's bend, which it does not change, stays on it.
 #[test]
-fn a_retuned_note_with_a_per_note_bend_is_told_its_new_pitch() {
+fn a_retune_of_a_note_with_a_per_note_bend_keeps_its_bend() {
     let mut rig = Rig::new(config(poly(16)));
     rig.strike(0, 60);
     let bend = ChannelVoice::PerNotePitchBend {
@@ -165,25 +163,11 @@ fn a_retuned_note_with_a_per_note_bend_is_told_its_new_pitch() {
         0,
         &[key_change(60, frequency_data(61, 0))],
     ));
-    assert_eq!(retunes(&out), [(1, 1.0)]);
-    let [
-        _,
-        Event::ChannelVoice(channel_voice::Event::PerNote(NoteEvent::Control {
-            id, control, ..
-        })),
-    ] = out[..]
-    else {
-        panic!("{out:?}");
-    };
-    assert_eq!(id, 1);
-    let NoteControl::Pitch(pitch) = control else {
-        panic!("{control:?}");
-    };
+    assert_eq!(retunes(&out), [(1, 61.0)]);
+    assert_eq!(out.len(), 1, "{out:?}");
     // Key 60 a semitone up, and a full Per-Note Pitch Bend of 48 semitones.
-    assert!(
-        (pitch.to_semitones().get() - 109.0).abs() < 1e-4,
-        "{pitch:?}"
-    );
+    let pitch = rig.pitch(1).unwrap();
+    assert!((pitch - 109.0).abs() < 1e-4, "{pitch}");
 }
 
 /// A "no change" word names no key: it brings a sounding note nothing, not even what a
@@ -298,9 +282,9 @@ fn rpn_3_and_4_select_the_channels_tuning_and_retune_its_sounding_notes() {
     rig.strike(0, 60);
     rig.strike(1, 60);
     let out = rig.select(0, Rpn::TUNING_PROGRAM_SELECT, 2);
-    assert_eq!(retunes(&out), [(1, 2.0)]);
+    assert_eq!(retunes(&out), [(1, 62.0)]);
     let out = rig.select(0, Rpn::TUNING_BANK_SELECT, 1);
-    assert_eq!(retunes(&out), [(1, 1.0)], "bank 1 now");
+    assert_eq!(retunes(&out), [(1, 61.0)], "bank 1 now");
     assert_eq!(rig.strike_tuning(0, 60), 1.0);
     assert_eq!(rig.strike_tuning(2, 60), 0.0, "channel 2 is on program 0");
     assert_eq!(rig.selection(0), (2, 1));
@@ -334,7 +318,7 @@ fn a_midi_1_program_select_retunes_the_sounding_note() {
             out.extend(rig.send(0, voice));
         }
     }
-    assert_eq!(retunes(&out), [(1, 1.0)]);
+    assert_eq!(retunes(&out), [(1, 61.0)]);
     assert_eq!(rig.selection(0), (2, 0));
 }
 
@@ -399,7 +383,7 @@ fn the_channel_mask_picks_the_channels_and_real_time_moves_their_sounding_notes(
         0x8001,
         Octave::TwoByte(words),
     ));
-    assert_eq!(retunes(&out), [(1, 0.5), (3, 0.5)]);
+    assert_eq!(retunes(&out), [(1, 60.5), (3, 60.5)]);
     assert_eq!(rig.strike_tuning(1, 60), 0.0, "channel 2 is not named");
     assert_eq!(rig.strike_tuning(15, 60), 0.5);
 }
@@ -419,7 +403,7 @@ fn real_time_offsets_add_to_the_sounding_notes_program() {
     ));
     rig.strike(0, 60);
     let out = rig.universal(scale_octave(Timing::RealTime, 1, cents(&[(0, -25)])));
-    assert_eq!(retunes(&out), [(1, 0.75)]);
+    assert_eq!(retunes(&out), [(1, 60.75)]);
 }
 
 /// CA-021: the non-real-time form is a setup message: it does not move a sounding note.
@@ -462,7 +446,7 @@ fn a_later_real_time_message_does_not_bring_a_non_real_time_change_to_a_sounding
     rig.strike(0, 64);
     rig.universal(non_real_time_key_60());
     let out = rig.universal(real_time_key_64);
-    assert_eq!(retunes(&out), [(2, 1.0)], "key 64 alone");
+    assert_eq!(retunes(&out), [(2, 65.0)], "key 64 alone");
 
     // A real-time Scale/Octave moves the sounding note by its offset alone.
     let mut rig = Rig::new(config(poly(16)));
@@ -470,7 +454,7 @@ fn a_later_real_time_message_does_not_bring_a_non_real_time_change_to_a_sounding
     rig.universal(non_real_time_key_60());
     let out = rig.universal(scale_octave(Timing::RealTime, 0xFFFF, cents(&[(0, 50)])));
     assert_eq!(retunes(&out).len(), 1);
-    assert!((retunes(&out)[0].1 - 0.5).abs() < 1e-6, "{out:?}");
+    assert!((retunes(&out)[0].1 - 60.5).abs() < 1e-6, "{out:?}");
 }
 
 /// CA-021: a non-real-time Scale/Octave is a setup message too: a real-time change of a
@@ -489,7 +473,7 @@ fn a_real_time_key_change_does_not_bring_a_non_real_time_offset_to_a_sounding_no
         0,
         &[key_change(60, frequency_data(62, 0))],
     ));
-    assert_eq!(retunes(&out), [(1, 2.0)]);
+    assert_eq!(retunes(&out), [(1, 62.0)]);
     let next = rig.strike_tuning(0, 60);
     assert!((next - 2.5).abs() < 1e-6, "{next}");
 }
@@ -500,7 +484,10 @@ fn a_real_time_key_change_does_not_bring_a_non_real_time_offset_to_a_sounding_no
 fn a_channel_that_takes_no_tuning_takes_no_key_tuning() {
     let mut rig = Rig::new(config(poly(16)));
     let melodic = MidiChannel::all().filter(|c| c.get() != 9).collect();
-    assert!(rig.receiver.set_tuned_channels(melodic).is_empty());
+    assert!({
+        rig.receiver.set_tuned_channels(melodic);
+        rig.receiver.events().is_empty()
+    });
     assert_eq!(rig.receiver.tuned_channels(), melodic);
     rig.universal(note_change(
         Timing::NonRealTime,
@@ -560,9 +547,7 @@ fn a_retarget_and_a_glide_carry_the_tuning_of_their_keys() {
     rig.send(0, control_change(ControllerNumber::PORTAMENTO_ON_OFF, 127));
     assert_eq!(rig.strike_tuning(0, 60), 0.25);
     let out = rig.send(0, note_on(64));
-    let Some(Event::ChannelVoice(channel_voice::Event::Note(midi1::Event::Retarget { from, to }))) =
-        out.first().copied()
-    else {
+    let Some(Event::Note(midi1::Event::Retarget { from, to })) = out.first().copied() else {
         panic!("{out:?}");
     };
     assert_eq!((from, to.id), (1, 2));
@@ -585,9 +570,9 @@ fn a_fading_note_follows_the_tuning_until_it_is_ended() {
     };
     let mut rig = Rig::new(config(poly(16)));
     rig.strike(0, 60);
-    rig.receiver.fade(1);
+    rig.receiver.stop_fading(1);
     rig.strike(0, 60);
-    assert_eq!(retunes(&rig.universal(change(61))), [(1, 1.0), (2, 1.0)]);
+    assert_eq!(retunes(&rig.universal(change(61))), [(1, 61.0), (2, 61.0)]);
     rig.send(0, control_change(ControllerNumber::ALL_SOUND_OFF, 0));
     assert!(rig.universal(change(62)).is_empty());
     assert_eq!((rig.tuning_of(1), rig.tuning_of(2)), (None, None));
@@ -603,7 +588,7 @@ fn a_full_receiver_forgets_the_tuning_of_the_oldest_fading_note_first() {
         let id = rig.strike(0, 62);
         // With its key up, a fading note takes no place in the note receiver.
         rig.send(0, ChannelVoice::note_off(key(62), Velocity::CENTER));
-        rig.receiver.fade(id);
+        rig.receiver.stop_fading(id);
     }
     // Room for 4: the first note sounds still, and of the faded notes 2 to 5 the oldest went.
     assert_eq!(rig.tuning_of(1), Some(0.0));

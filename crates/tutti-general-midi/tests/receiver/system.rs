@@ -26,6 +26,13 @@ fn change_settings(rig: &mut Rig) {
     rig.drum_set(10, 0);
 }
 
+/// Every channel's sounds cut, then the reset said.
+fn cut_then_reset(status: Status) -> Vec<Event<u32>> {
+    let cuts = MidiChannel::all()
+        .map(|channel| Event::ChannelVoice(tutti_midi_receiver::Event::SoundOff { channel }));
+    cuts.chain([Event::Reset(status)]).collect()
+}
+
 /// GM2 sections 4.9.1 and 4.9.2 with 2.5 and 3: System On mutes every sound, which the one
 /// [`Event::Reset`] says, and leaves the initial status: no note, the pedals up, every channel's
 /// controllers at General MIDI's values whatever the device's own mode has, and Channel 10 the
@@ -41,7 +48,7 @@ fn general_midi_on_mutes_and_returns_every_channel_to_its_defaults() {
         rig.strike(5, 62);
         assert_eq!(
             rig.universal(ALL, general_midi(message)),
-            [Event::Reset(status)]
+            cut_then_reset(status)
         );
         assert_eq!(rig.channel_notes().sounding_notes().count(), 0);
         assert!(!rig.channel_notes().is_damper_down(channel(0)));
@@ -125,7 +132,7 @@ fn general_midi_off_returns_to_the_devices_own_mode() {
     rig.strike(0, 60);
     assert_eq!(
         rig.universal(ALL, general_midi(gm::Mode::SystemOff)),
-        [Event::Reset(Status::Initialized)]
+        cut_then_reset(Status::Initialized)
     );
     assert_eq!(rig.channel_notes().sounding_notes().count(), 0);
     for on in 0..16 {
@@ -249,9 +256,9 @@ fn all_sound_off_stops_a_note_that_fades() {
     let down = rig.strike(0, 62);
     let elsewhere = rig.strike(1, 64);
     rig.receiver.release(released);
-    rig.receiver.fade(released);
-    rig.receiver.fade(down);
-    rig.receiver.fade(elsewhere);
+    rig.receiver.stop_fading(released);
+    rig.receiver.stop_fading(down);
+    rig.receiver.stop_fading(elsewhere);
     assert_eq!(
         stops(&rig.send(0, control_change(120, 0))),
         [released, down]
@@ -281,7 +288,7 @@ fn all_sound_off_stops_what_a_mono_takeover_left() {
 fn general_midi_on_leaves_no_fading_note_to_stop() {
     let mut rig = Rig::new(config());
     let id = rig.strike(0, 60);
-    rig.receiver.fade(id);
+    rig.receiver.stop_fading(id);
     let events = rig.universal(ALL, general_midi(gm::Mode::Level2SystemOn));
     assert!(events.contains(&Event::Reset(Status::Level2)), "{events:?}");
     assert_eq!(stops(&rig.send(0, control_change(120, 0))), [] as [u32; 0]);

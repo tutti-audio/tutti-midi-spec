@@ -13,7 +13,6 @@ use tutti_midi1::receiver as midi1;
 use tutti_midi1::{MidiChannel, U7, U14};
 use tutti_ump::Group;
 use tutti_units::Semitones;
-use tutti_universal_sysex::receiver as universal_receiver;
 use tutti_universal_sysex::tuning::Capacity;
 use tutti_universal_sysex::{Addressed, DeviceId, Recipient, Universal, universal};
 
@@ -81,13 +80,13 @@ pub(crate) fn real_time(message: tutti_universal_sysex::device_control::Message)
 /// The note events among `events`.
 pub(crate) fn note_events(
     events: &[Event<u32>],
-) -> Vec<midi1::Event<u32, plain_channel_voice::NoteData>> {
+) -> Vec<midi1::Event<u32, plain_channel_voice::NoteStart, plain_channel_voice::NoteData>> {
     events
         .iter()
         .filter_map(|event| match event {
-            Event::GeneralMidi(Plain::Universal(universal_receiver::Event::ChannelVoice(
-                plain_channel_voice::Event::Note(note),
-            ))) => Some(*note),
+            Event::GeneralMidi(Plain::ChannelVoice(plain_channel_voice::Event::Note(note))) => {
+                Some(*note)
+            }
             _ => None,
         })
         .collect()
@@ -115,16 +114,27 @@ pub(crate) fn stopped(events: &[Event<u32>]) -> Vec<u32> {
         .collect()
 }
 
-/// The pitches told of notes, `(id, note number)`, in order.
+/// The pitches told of notes, `(id, note number)`, in order, without what tunes their
+/// channels: what a start gives apart from the plain key, and each change after it.
 pub(crate) fn pitches(events: &[Event<u32>]) -> Vec<(u32, f64)> {
     events
         .iter()
         .filter_map(|event| match event {
             Event::Expression(NoteEvent::Control {
                 id,
-                control: NoteControl::Pitch(pitch),
+                control: NoteControl::Pitch { key, per_note_bend },
                 ..
-            }) => Some((*id, pitch.to_semitones().get())),
+            }) => Some((*id, (*key + *per_note_bend).get())),
+            Event::GeneralMidi(Plain::ChannelVoice(plain_channel_voice::Event::Note(
+                midi1::Event::Start(note)
+                | midi1::Event::Retarget { to: note, .. }
+                | midi1::Event::Retrigger { to: note, .. },
+            ))) => {
+                let pitch = note.data.pitch;
+                let plain = f64::from(note.key.get());
+                let apart = pitch.key.get() != plain || pitch.per_note_bend.get() != 0.0;
+                apart.then(|| (note.id, (pitch.key + pitch.per_note_bend).get()))
+            }
             _ => None,
         })
         .collect()

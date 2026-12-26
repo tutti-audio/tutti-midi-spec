@@ -246,10 +246,10 @@ fn a_chase_after_system_on_compares_with_general_midi() {
     assert_same_channels(&successor, &rig, &String::new);
 }
 
-/// A value moved and put back to its initial status is not sent: the chase is that of a
-/// receiver nobody moved.
+/// A value moved and put back has been told, which a receiver nobody moved has not: the chase
+/// sends it once, at the value it has. A bend put back is not sent.
 #[test]
-fn a_value_put_back_to_the_initial_status_is_not_chased() {
+fn a_value_put_back_to_the_initial_status_is_sent_as_told() {
     let mut rig = Rig::new(config());
     for on in [0, 9] {
         for (controller, value) in [(1, 90), (1, 0), (33, 0), (71, 40), (71, 64)] {
@@ -268,7 +268,12 @@ fn a_value_put_back_to_the_initial_status_is_not_chased() {
             _ => false,
         })
         .collect();
-    assert_eq!(moved, []);
+    let told = [(1, 0), (33, 0), (71, 64)];
+    // Channel 10 is a Rhythm Channel, which takes none of the three: it was told nothing.
+    let expected = told.map(|(number, value)| (0, control_change(number, value)));
+    assert_eq!(moved, expected);
+    let successor = successor_of(&rig, own_mode(false));
+    assert_eq!(chased(&successor), chased(&rig));
 }
 
 /// The devices a sweep of states is run over, by the Rhythm Channels of their own mode. The

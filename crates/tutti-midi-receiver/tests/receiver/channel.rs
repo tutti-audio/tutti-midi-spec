@@ -234,10 +234,15 @@ fn reset_all_controllers_returns_every_listed_state_and_keeps_the_rest() {
         events.contains(&release(1)),
         "the pedal went up: {events:?}"
     );
-    assert_eq!(
-        rig.receiver.channel(channel(0)),
-        untouched.receiver.channel(channel(0))
-    );
+    // The reset tells the numbers of its list, at the values they started with, and its own.
+    let mut expected = *untouched.receiver.channel(channel(0));
+    expected.set_controller(ControllerNumber::RESET_ALL_CONTROLLERS, ControlValue::MIN);
+    for state in ResetState::RESET_ALL_CONTROLLERS {
+        if let ResetState::Controller(controller) = state {
+            expected.set_controller(controller, fresh.controller(controller));
+        }
+    }
+    assert_eq!(*rig.receiver.channel(channel(0)), expected);
     let notes = rig.receiver.channel_notes();
     assert!(!notes.is_damper_down(channel(0)));
     assert!(!notes.is_sostenuto_down(channel(0)));
@@ -356,15 +361,17 @@ fn a_channel_is_reset_to_the_initial_values_given() {
 fn a_pitch_control_is_part_of_the_channels_pitch() {
     let mut rig = Rig::new(POLY);
     rig.send(0, note_on(60));
-    let moved = rig
-        .receiver
-        .set_pitch_control(channel(0), Semitones::new(-3.0))
-        .to_vec();
+    let moved = {
+        rig.receiver
+            .set_pitch_control(channel(0), Semitones::new(-3.0));
+        rig.receiver.events()
+    };
     assert_eq!(
         moved,
         [Event::ChannelPitch {
             channel: channel(0),
-            pitch: Semitones::new(-3.0),
+            channel_tuning: Semitones::new(-3.0),
+            channel_bend: Semitones::new(0.0),
         }]
     );
     assert_eq!(rig.receiver.pitch(1), Some(Semitones::new(57.0)));
@@ -383,7 +390,10 @@ fn resetting_the_controllers_alone_leaves_the_pedals() {
     rig.send(1, control_change(64, 127));
     rig.send(1, note_on(60));
     rig.send(1, bend(u32::MAX));
-    let events = rig.receiver.reset_controllers(channel(1)).to_vec();
+    let events = {
+        rig.receiver.reset_controllers(channel(1));
+        rig.receiver.events()
+    };
     assert_eq!(channel_pitches(&events), [(1, 0.0)]);
     assert!(rig.receiver.channel_notes().is_damper_down(channel(1)));
     assert_eq!(rig.send(1, note_off(60)), []);
@@ -404,7 +414,10 @@ fn a_cleared_channel_forgets_its_notes_and_per_note_values_and_keeps_its_setting
         },
     );
     rig.send(1, note_on(60));
-    let events = rig.receiver.clear_channel(channel(1)).to_vec();
+    let events = {
+        rig.receiver.clear_channel(channel(1));
+        rig.receiver.events()
+    };
     assert!(
         events.contains(&Event::Note(midi1::Event::Stop(1))),
         "{events:?}"
@@ -447,9 +460,10 @@ fn one_controller_returns_to_its_default() {
     let _ = receiver.receive(on, note_on(60), 1, |_| None);
     let _ = receiver.receive(on, note_off(60), 2, |_| None);
     let item = |controller| ChannelItem::Controller(DataController::new(controller).unwrap());
-    let lifted = receiver
-        .return_item(on, item(ControllerNumber::DAMPER_PEDAL), &INITIAL, none)
-        .to_vec();
+    let lifted = {
+        receiver.return_item(on, item(ControllerNumber::DAMPER_PEDAL), &INITIAL, none);
+        receiver.events()
+    };
     assert!(
         matches!(
             lifted[..],
@@ -458,7 +472,7 @@ fn one_controller_returns_to_its_default() {
         "{lifted:?}"
     );
     let pan = receiver.channel(on).pan_steps();
-    let _ = receiver.return_item(on, item(ControllerNumber::CHANNEL_VOLUME), &INITIAL, none);
+    receiver.return_item(on, item(ControllerNumber::CHANNEL_VOLUME), &INITIAL, none);
     let fresh = INITIAL;
     assert_eq!(receiver.channel(on).volume(), fresh.volume());
     assert_eq!(receiver.channel(on).pan_steps(), pan);
@@ -505,9 +519,8 @@ fn a_copied_channel_is_sent_what_the_other_was() {
     let struck = rig.next;
     rig.send(1, note_on(60));
     let copy = |receiver: &mut Receiver<u32>, from, to| {
-        receiver
-            .copy_channel(channel(from), channel(to), |_, _| Semitones::new(0.0))
-            .to_vec()
+        receiver.copy_channel(channel(from), channel(to), |_, _| Semitones::new(0.0));
+        receiver.events()
     };
     let events = copy(&mut rig.receiver, 0, 1);
     assert_eq!(channel_pitches(&events), [(1, 12.0)]);

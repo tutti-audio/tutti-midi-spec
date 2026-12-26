@@ -27,7 +27,7 @@ fn no_call_reports_more_than_max_events() {
         for number in 0..64 {
             let id = rig.strike(0, 12 * (number % 10));
             if round == 0 {
-                rig.receiver.fade(id);
+                rig.receiver.stop_fading(id);
             }
         }
     }
@@ -96,7 +96,7 @@ fn play(receiver: &mut Receiver<u32>) -> usize {
                 continue;
             }
             31 => {
-                receiver.fade(id.saturating_sub(random(16) as u32));
+                receiver.stop_fading(id.saturating_sub(random(16) as u32));
                 receiver.release(id.saturating_sub(random(16) as u32));
                 receiver.end(id.saturating_sub(random(16) as u32));
                 continue;

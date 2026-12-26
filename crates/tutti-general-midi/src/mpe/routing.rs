@@ -682,6 +682,14 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
             .universal_receiver()
             .channel_voice_receiver();
         let state = lower.channel(channel);
+        // A successor already has the start value here where neither this Channel nor the
+        // Manager Channel, whose writes reach every Channel of the zone, moved the number.
+        let manager = self.manager_of(channel).unwrap_or(channel);
+        if !self.moved_from_start(channel, controller)
+            && !self.moved_from_start(manager, controller)
+        {
+            return;
+        }
         // One that differs in the controller and its LSB, so the chase writes both.
         let mut other = *state;
         let unlike = |of| ControlValue::new(!state.controller(of).get());

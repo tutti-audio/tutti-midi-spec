@@ -36,7 +36,7 @@ fn a_midi1_note_is_translated() {
     let [Event::Note(midi1::Event::Start(note))] = events[..] else {
         panic!("{events:?}");
     };
-    assert!(note.velocity.velocity > Velocity::CENTER);
+    assert!(note.data.velocity > Velocity::CENTER);
     let events = rig.send_midi1(0, on(0));
     assert!(
         matches!(
@@ -102,7 +102,8 @@ fn a_parameter_value_stays_until_it_is_changed() {
 #[test]
 fn a_data_step_with_nothing_selected_changes_nothing() {
     let mut rig = Rig::new(POLY);
-    let before = *rig.receiver.channel(channel(0));
+    let before = rig.receiver.items(channel(0));
     assert_eq!(rig.send_midi1(0, midi1_control(96, 0)), []);
-    assert_eq!(*rig.receiver.channel(channel(0)), before);
+    let changed = rig.receiver.items(channel(0)).differences(&before);
+    assert!(changed.is_empty(), "{changed:?}");
 }

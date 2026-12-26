@@ -1,7 +1,8 @@
 //! What a Manager Channel says to its whole zone.
 
 use tutti_general_midi::channel::{PERCUSSION_BANK, Role};
-use tutti_general_midi::mpe::Scope;
+use tutti_general_midi::mpe::{Event, Scope};
+use tutti_general_midi::receiver::Event as Plain;
 
 use crate::support::*;
 
@@ -175,8 +176,8 @@ fn all_sound_off_stops_a_fading_note_once() {
     let member = rig.strike(1, 60);
     let plain = rig.strike(5, 62);
     rig.receiver.release(member);
-    rig.receiver.fade(member);
-    rig.receiver.fade(plain);
+    rig.receiver.stop_fading(member);
+    rig.receiver.stop_fading(plain);
     assert_eq!(stopped(&rig.send(1, control_change(120, 0))), [member]);
     assert_eq!(stopped(&rig.send(5, control_change(120, 0))), [plain]);
 }
@@ -259,4 +260,48 @@ fn what_a_channel_of_a_zone_ignores_reaches_no_note() {
     let another = rig.strike(1, 64);
     assert_eq!(rig.pitch(member), Some(60.0));
     assert_eq!(rig.pitch(another), Some(64.0));
+}
+
+/// A zone's note you stop fading counts as let go: its Member Channel's later messages no
+/// longer move it.
+///
+/// Spec: m1-100/rx/released-note
+#[test]
+fn a_fading_zone_note_no_longer_follows_its_member_channel() {
+    let mut rig = Rig::lower_zone(3);
+    let id = rig.strike(1, 60);
+    rig.receiver.stop_fading(id);
+    rig.send(1, bend(0x3FFF));
+    assert_eq!(rig.pitch(id), Some(60.0));
+}
+
+/// The channels `events` cuts.
+fn cuts(events: &[Event<u32>]) -> Vec<u8> {
+    events
+        .iter()
+        .filter_map(|event| match event {
+            Event::GeneralMidi(Plain::ChannelVoice(tutti_midi_receiver::Event::SoundOff {
+                channel,
+            })) => Some(channel.get()),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Each call that ends sounds at once cuts their channels: All Sound Off on a Member Channel
+/// and on a Channel of no zone, and a System Reset all 16. The Manager Channel ignores All
+/// Sound Off (M1-100 Appendix E), so it cuts nothing.
+#[test]
+fn a_caller_that_cuts_by_sound_off_alone_has_nothing_left() {
+    let mut rig = Rig::lower_zone(3);
+    rig.strike(1, 60);
+    rig.strike(5, 62);
+    assert_eq!(cuts(&rig.send(0, control_change(120, 0))), [0u8; 0]);
+    assert_eq!(cuts(&rig.send(1, control_change(120, 0))), [1]);
+    assert_eq!(cuts(&rig.send(5, control_change(120, 0))), [5]);
+
+    rig.strike(1, 60);
+    let events = rig.receiver.system_reset().to_vec();
+    let all: Vec<u8> = (0..16).collect();
+    assert_eq!(cuts(&events), all);
 }

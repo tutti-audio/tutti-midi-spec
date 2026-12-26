@@ -261,7 +261,11 @@ fn a_routed_data_entry_from_midi_1_sets_no_parameter() {
     input(&mut rig, change(ControllerNumber::RPN_LSB, 0));
     input(&mut rig, change(ControllerNumber::DATA_ENTRY_MSB, 12));
     input(&mut rig, change(ControllerNumber::DATA_ENTRY_LSB, 0));
-    assert_eq!(rig.state(0), untouched, "no parameter is set");
+    // The Translator was told the two selects, which is all that reads differently.
+    let mut selected = untouched;
+    selected.set_controller_midi1(ControllerNumber::RPN_MSB, u7(0));
+    selected.set_controller_midi1(ControllerNumber::RPN_LSB, u7(0));
+    assert_eq!(rig.state(0), selected, "no parameter is set");
     assert!(rig.channel_pitch(0) > 1.0, "it reaches Pitch Control");
     let prefix = change(ControllerNumber::new(88).unwrap(), 5);
     assert_eq!(rig.receiver.translate(channel(0), prefix), None);

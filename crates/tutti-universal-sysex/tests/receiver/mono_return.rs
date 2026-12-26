@@ -23,9 +23,9 @@ fn release_key_62(rig: &mut Rig) {
     assert!(
         events.iter().any(|event| matches!(
             event,
-            Event::ChannelVoice(channel_voice::Event::Note(midi1::Event::Retrigger {
+            Event::Note(midi1::Event::Retrigger {
                 to, ..
-            })) if to.id == 1
+            }) if to.id == 1
         )),
         "{events:?}"
     );
@@ -45,7 +45,7 @@ fn a_change_after_a_return_retunes_the_note() {
     let mut rig = rig_with_fading_note();
     release_key_62(&mut rig);
     let events = rig.universal(retune_key_60(Timing::RealTime, 61));
-    assert_eq!(retunes(&events), [(1, 1.0)]);
+    assert_eq!(retunes(&events), [(1, 61.0)]);
 }
 
 /// The tail keeps the tuning it sounded at through a non-real-time change, and the return
@@ -60,7 +60,7 @@ fn a_change_reaches_a_tail_tuned_apart_from_the_return() {
     release_key_62(&mut rig);
     assert_eq!(rig.tuning_of(1), Some(1.0));
     let events = rig.universal(retune_key_60(Timing::RealTime, 61));
-    assert_eq!(retunes(&events), [(1, 1.0)]);
+    assert_eq!(retunes(&events), [(1, 61.0)]);
     let again = rig.universal(retune_key_60(Timing::RealTime, 61));
     assert_eq!(retunes(&again), [], "both are there now");
 }
@@ -74,5 +74,5 @@ fn a_tail_tuned_apart_is_remembered_through_a_second_return() {
     rig.strike(0, 62);
     release_key_62(&mut rig);
     let events = rig.universal(retune_key_60(Timing::RealTime, 61));
-    assert_eq!(retunes(&events), [(1, 1.0)]);
+    assert_eq!(retunes(&events), [(1, 61.0)]);
 }

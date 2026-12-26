@@ -85,10 +85,16 @@ fn a_change_of_the_tuned_channels_moves_their_pitch() {
     let mut rig = Rig::new(config(poly(16)));
     rig.universal(coarse_tuning(0x4C));
     let without = |on: u8| MidiChannel::all().filter(|c| c.get() != on).collect();
-    let out = rig.receiver.set_tuned_channels(without(9)).to_vec();
+    let out = {
+        rig.receiver.set_tuned_channels(without(9));
+        rig.receiver.events()
+    };
     let moved = channel_pitches(&out);
     assert!(moved.contains(&(9, 0.0)), "{moved:?}");
-    let out = rig.receiver.set_tuned_channels(without(8)).to_vec();
+    let out = {
+        rig.receiver.set_tuned_channels(without(8));
+        rig.receiver.events()
+    };
     let moved = channel_pitches(&out);
     assert!(
         moved.contains(&(8, 0.0)) && moved.contains(&(9, 12.0)),
@@ -148,19 +154,16 @@ fn the_master_volume_and_balance_are_kept_by_their_recipient() {
         message: device_control(message),
     };
     let balance = device_control::Message::MasterBalance(U14::MAX);
-    assert!(
-        rig.receiver
-            .receive_universal(heard(own, balance))
-            .events
-            .is_empty()
-    );
+    assert!({
+        rig.receiver.receive_universal(heard(own, balance));
+        rig.receiver.events().is_empty()
+    });
     assert_eq!(rig.receiver.master().balances(), [U14::CENTER, U14::MAX]);
     let volume = device_control::Message::MasterVolume(U14::MIN);
-    assert!(
+    assert!({
         rig.receiver
-            .receive_universal(heard(Recipient::AllCall, volume))
-            .events
-            .is_empty()
-    );
+            .receive_universal(heard(Recipient::AllCall, volume));
+        rig.receiver.events().is_empty()
+    });
     assert_eq!(rig.receiver.master().volumes(), [U14::MIN, U14::MAX]);
 }

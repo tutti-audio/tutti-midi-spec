@@ -159,7 +159,7 @@ fn a_restore_stops_every_sound() {
     for (id, number) in [(1, 40), (2, 41), (3, 42)] {
         receiver.note_on(channel(0), key(number), VELOCITY, id);
     }
-    receiver.fade(3);
+    receiver.stop_fading(3);
     let losses = receiver.losses();
     let mut stops = receiver.restore(&checkpoint).to_vec();
     stops.sort_by_key(|event| format!("{event:?}"));

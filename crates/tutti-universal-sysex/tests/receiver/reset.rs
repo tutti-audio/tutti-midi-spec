@@ -88,21 +88,28 @@ fn master_settings_put_back_retune_the_channels() {
     rig.universal(coarse_tuning(0x4C));
     let kept = *rig.receiver.master();
     rig.receiver.reset();
+    rig.receiver.set_master(kept);
     let pitches = rig
         .receiver
-        .set_master(kept)
+        .events()
         .iter()
         .filter(|event| {
             matches!(
                 event,
-                Event::ChannelVoice(channel_voice::Event::ChannelPitch { pitch, .. })
-                    if pitch.get() == 12.0
+                Event::ChannelPitch { channel_tuning, .. }
+                    if channel_tuning.get() == 12.0
             )
         })
         .count();
     assert_eq!(pitches, 16);
     assert_eq!(*rig.receiver.master(), kept);
-    assert!(rig.receiver.set_master(kept).is_empty(), "nothing moves");
+    assert!(
+        {
+            rig.receiver.set_master(kept);
+            rig.receiver.events().is_empty()
+        },
+        "nothing moves"
+    );
 }
 
 /// Clearing a channel stops its notes and drops their tuning; another channel's note keeps its
@@ -112,7 +119,10 @@ fn a_cleared_channel_no_longer_keeps_the_tuning_of_its_notes() {
     let mut rig = Rig::new(config(poly(16)));
     let first = rig.strike(1, 60);
     let second = rig.strike(2, 60);
-    let events = rig.receiver.clear_channel(channel(1)).to_vec();
+    let events = {
+        rig.receiver.clear_channel(channel(1));
+        rig.receiver.events()
+    };
     assert!(!events.is_empty());
     assert_eq!(rig.tuning_of(first), None);
     assert_eq!(rig.tuning_of(second), Some(0.0));
@@ -126,20 +136,18 @@ fn returning_the_damper_to_its_default_releases_its_notes() {
     rig.send(0, control_change(damper, 127));
     rig.strike(0, 60);
     rig.send(0, ChannelVoice::note_off(key(60), Velocity::CENTER));
-    let events = rig
-        .receiver
-        .return_item(
+    let events = {
+        rig.receiver.return_item(
             channel(0),
             ChannelItem::Controller(DataController::new(damper).unwrap()),
             &INITIAL,
-        )
-        .to_vec();
+        );
+        rig.receiver.events()
+    };
     assert!(
         matches!(
             events[..],
-            [Event::ChannelVoice(channel_voice::Event::Note(
-                midi1::Event::Release { id: 1, .. }
-            ))]
+            [Event::Note(midi1::Event::Release { id: 1, .. })]
         ),
         "{events:?}"
     );
@@ -153,8 +161,11 @@ fn a_copied_channel_takes_the_others_temperament() {
     rig.select(0, Rpn::TUNING_PROGRAM_SELECT, 0);
     let id = rig.strike(1, 60);
     assert_eq!(rig.tuning_of(id), Some(0.0));
-    let events = rig.receiver.copy_channel(channel(0), channel(1)).to_vec();
-    assert_eq!(retunes(&events), [(id, 1.0)]);
+    let events = {
+        rig.receiver.copy_channel(channel(0), channel(1));
+        rig.receiver.events()
+    };
+    assert_eq!(retunes(&events), [(id, 61.0)]);
     assert_eq!(rig.receiver.key_tuning(channel(1), key(60)).get(), 1.0);
     rig.receiver.copy_channel(channel(2), channel(1));
     assert_eq!(rig.tuning_of(id), Some(0.0));

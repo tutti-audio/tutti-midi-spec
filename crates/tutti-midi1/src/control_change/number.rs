@@ -29,6 +29,44 @@ use tutti_units::Unit;
 pub struct ControllerNumber(u8);
 
 impl ControllerNumber {
+    /// Returns `set` with this number in it, as [`Set::insert`](tutti_midi_set::Set::insert)
+    /// puts it, in a `const`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_set::Set;
+    /// use tutti_midi1::control_change::ControllerNumber;
+    ///
+    /// const VOLUME: Set<ControllerNumber> = ControllerNumber::CHANNEL_VOLUME.added_to(Set::EMPTY);
+    /// assert!(VOLUME.contains(ControllerNumber::CHANNEL_VOLUME));
+    /// assert_eq!(VOLUME.len(), 1);
+    /// ```
+    #[must_use]
+    pub const fn added_to(self, set: tutti_midi_set::Set<Self>) -> tutti_midi_set::Set<Self> {
+        // Every `u128` is a set of the 128 numbers.
+        match tutti_midi_set::Set::from_u128(set.bits() | (1 << self.0)) {
+            Some(with) => with,
+            None => set,
+        }
+    }
+}
+
+impl tutti_midi_set::Slot for ControllerNumber {
+    type Bits = u128;
+
+    const SLOTS: u128 = u128::MAX;
+
+    fn position(self) -> u8 {
+        self.get()
+    }
+
+    fn from_position(slot: u8) -> Option<Self> {
+        ControllerNumber::new(slot)
+    }
+}
+
+impl ControllerNumber {
     // The names are Table III's (Table IV for 120 to 127); the meaning a Table III name gives a
     // controller by default, and the one General MIDI 2 (RP-023) gives 91 and 93, are in the
     // doc. They live on the type, not as loose constants, so that `MODULATION_WHEEL` cannot be

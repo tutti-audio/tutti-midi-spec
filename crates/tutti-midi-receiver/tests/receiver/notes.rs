@@ -26,7 +26,7 @@ fn a_release_carries_its_velocity_and_attribute() {
     };
     let release = midi1::Event::Release {
         id: 1,
-        velocity: Some(data),
+        data: Some(data),
     };
     assert_eq!(rig.send(0, off), [Event::Note(release)]);
 }
@@ -40,7 +40,7 @@ fn a_note_on_at_velocity_zero_starts_a_note() {
     let [Event::Note(midi1::Event::Start(note))] = events[..] else {
         panic!("{events:?}");
     };
-    assert_eq!((note.id, note.velocity.velocity), (1, Velocity::MIN));
+    assert_eq!((note.id, note.data.velocity), (1, Velocity::MIN));
 }
 
 /// M2-104 section 7.4.15.3: an Attribute Pitch 7.9 is the pitch of its note, which goes with
@@ -287,7 +287,10 @@ fn all_sound_off_ends_the_per_note_notes() {
         rig.send(0, control_change(120, 0)),
         [
             Event::Note(midi1::Event::Stop(1)),
-            Event::Note(midi1::Event::Stop(2))
+            Event::Note(midi1::Event::Stop(2)),
+            Event::SoundOff {
+                channel: channel(0)
+            }
         ]
     );
     for number in [60, 62] {
@@ -362,7 +365,7 @@ fn a_fading_note_is_no_portamento_source_and_follows_its_number_until_it_is_ende
     let mut rig = Rig::new(POLY);
     rig.send(0, note_on(60));
     rig.receiver.release(1);
-    rig.receiver.fade(1);
+    rig.receiver.stop_fading(1);
     let pressure = ChannelVoice::PolyPressure {
         note: key(60),
         value: ControlValue::MAX,
@@ -398,13 +401,13 @@ fn a_note_off_that_is_ignored_leaves_the_note_sounding_and_makes_its_eviction_no
 fn a_note_is_started_and_ended_by_its_parts() {
     let mut receiver = Receiver::<u32>::new(Group::MIN, POLY);
     let started = receiver.receive_note_on(channel(0), key(60), DATA, 7);
-    assert_eq!(started.note, Some(7));
+    assert_eq!(started, Some(7));
     assert_eq!(receiver.pitch(7), Some(Semitones::new(60.0)));
     let ended = receiver.receive_note_off(channel(0), key(60), DATA, |_| None);
-    assert_eq!(ended.note, Some(7));
-    assert!(ended.events.contains(&release(7)));
+    assert_eq!(ended, Some(7));
+    assert!(receiver.events().contains(&release(7)));
     // A second Note Off of the key ends nothing.
     let again = receiver.receive_note_off(channel(0), key(60), DATA, |_| None);
-    assert_eq!(again.note, None);
-    assert!(again.events.is_empty());
+    assert_eq!(again, None);
+    assert!(receiver.events().is_empty());
 }

@@ -206,7 +206,7 @@ fn a_repeated_sostenuto_value_latches_no_later_note() {
 fn a_release_carries_its_velocity() {
     let released = |velocity| Event::Release {
         id: 1_u32,
-        velocity,
+        data: velocity,
     };
     let struck = || {
         let mut receiver = Receiver::<u32, u16>::new(POLY);
@@ -252,7 +252,7 @@ fn velocity_zero_is_an_off_in_midi1_and_an_on_in_midi2() {
 
     let mut receiver = Receiver::<u32, u16>::new(POLY);
     let received = receiver.note_on(channel(0), key(62), 0, 1);
-    assert!(matches!(received.events, [Event::Start(note)] if note.velocity == 0));
+    assert!(matches!(received.events, [Event::Start(note)] if note.data == 0));
 }
 
 /// A whole MIDI 1.0 message: a Note On starts, a Control Change is the pedal's, and a Pitch
@@ -404,7 +404,7 @@ fn turning_the_voices_off_releases_every_note_of_the_channel() {
     rig.control_change(0, 66, 127);
     rig.note_on(1, 64);
     let off = rig.receiver.turn_voices_off(channel(0)).to_vec();
-    let released = |id| Event::Release { id, velocity: None };
+    let released = |id| Event::Release { id, data: None };
     assert_eq!(off, [released(1), released(2)]);
     assert!(!rig.receiver.is_damper_down(channel(0)));
     assert!(!rig.receiver.is_sostenuto_down(channel(0)));
@@ -447,11 +447,11 @@ fn all_sound_off_stops_faded_and_taken_over_sounds() {
     let mut rig = Rig::new(POLY);
     rig.note_on(0, 60);
     rig.note_off(0, 60);
-    rig.receiver.fade(1);
+    rig.receiver.stop_fading(1);
     rig.note_on(0, 62);
-    rig.receiver.fade(2);
+    rig.receiver.stop_fading(2);
     rig.note_on(0, 64);
-    rig.receiver.fade(3);
+    rig.receiver.stop_fading(3);
     rig.receiver.end(3);
     assert_eq!(rig.sounding(), 0);
     assert_eq!(
@@ -476,7 +476,7 @@ fn all_sound_off_of_a_full_receiver_names_every_sound() {
     let mut rig = Rig::new(POLY);
     for number in 0..16 {
         rig.note_on(0, number);
-        rig.receiver.fade(u32::from(number) + 1);
+        rig.receiver.stop_fading(u32::from(number) + 1);
     }
     for number in 16..32 {
         rig.note_on(0, number);
@@ -484,6 +484,34 @@ fn all_sound_off_of_a_full_receiver_names_every_sound() {
     let events = rig.control_change(0, 120, 0);
     assert_eq!(events.len(), 32);
     assert!(events.len() <= POLY.max_events());
+}
+
+/// A note you stop is let go of by the pedals and its key counts as up, but on a Mono
+/// Channel the key stays down and sounds again when the note over it is let go (Mode 4,
+/// pp. 20 to 24).
+///
+/// Spec: m1/rx/channel-modes
+#[test]
+fn a_stopped_note_returns_only_on_a_mono_channel() {
+    for stop in [Receiver::stop, Receiver::stop_fading] {
+        let mut rig = Rig::new(POLY);
+        rig.control_change(0, 64, 127);
+        rig.note_on(0, 60);
+        stop(&mut rig.receiver, 1);
+        assert_eq!(rig.receiver.keys_down(channel(0)).count(), 0);
+        assert_eq!(rig.control_change(0, 64, 0), []);
+
+        let mut rig = Rig::new(MONO);
+        rig.note_on(0, 60);
+        rig.note_on(0, 62);
+        stop(&mut rig.receiver, 2);
+        assert_eq!(rig.receiver.keys_down(channel(0)).count(), 2);
+        let events = rig.note_off(0, 62);
+        assert!(
+            matches!(events[..], [Event::Start(Note { id: 1, .. })]),
+            "{events:?}"
+        );
+    }
 }
 
 /// Every position the receiver keeps of a pedal or switch is among [`SWITCH_CONTROLLERS`], so

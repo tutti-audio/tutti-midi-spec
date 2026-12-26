@@ -146,7 +146,9 @@ fn stream(mut seed: u64, length: usize, lowest: u8) -> Vec<Step> {
 /// Applies `step`, a Note On as the strike `id`, and writes down what came of it.
 fn apply(receiver: &mut Receiver<u32>, step: Step, id: u32) -> String {
     let choose = |mut keys: midi1::KeysDown<'_, u32, NoteData>| keys.next_back().map(|key| key.id);
-    match step {
+    // What an earlier step or a restore left is not this step's.
+    let _ = (receiver.events(), receiver.take_changes());
+    let said = match step {
         Step::Voice(on, message) => {
             format!("{:?}", receiver.receive(channel(on), message, id, choose))
         }
@@ -157,15 +159,20 @@ fn apply(receiver: &mut Receiver<u32>, step: Step, id: u32) -> String {
             ),
             None => "kept".into(),
         },
-        Step::MasterTuning(semitones, channels) => format!(
-            "{:?}",
-            receiver.set_master_tuning(Semitones::new(semitones), Set::masked(channels))
-        ),
-        Step::PitchControl(on, semitones) => format!(
-            "{:?}",
-            receiver.set_pitch_control(channel(on), Semitones::new(semitones))
-        ),
-    }
+        Step::MasterTuning(semitones, channels) => {
+            receiver.set_master_tuning(Semitones::new(semitones), Set::masked(channels));
+            "tuned".into()
+        }
+        Step::PitchControl(on, semitones) => {
+            receiver.set_pitch_control(channel(on), Semitones::new(semitones));
+            "controlled".into()
+        }
+    };
+    format!(
+        "{said} {:?} {:?}",
+        receiver.events(),
+        receiver.take_changes()
+    )
 }
 
 fn after(steps: &[Step], first: u32) -> Receiver<u32> {
@@ -234,7 +241,10 @@ fn a_restored_receiver_goes_on_as_the_one_that_read_everything() {
         // One that was elsewhere, with notes sounding.
         let mut jumped = after(&stream(3 + split as u64, 100, 40), 0);
         let sounding = jumped.channel_notes().sounding_notes().count();
-        let stops = assert_no_alloc(|| jumped.restore(&checkpoint).unwrap().len());
+        let stops = assert_no_alloc(|| {
+            jumped.restore(&checkpoint).unwrap();
+            jumped.count_events()
+        });
         assert!(stops >= sounding, "{stops} of {sounding}");
         assert_eq!(jumped.channel_notes().sounding_notes().count(), 0);
         assert_eq!(jumped.checkpoint(), checkpoint);

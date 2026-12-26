@@ -74,7 +74,7 @@ fn a_forgotten_faded_or_taken_over_sound_is_counted() {
     for (id, number) in (1..).zip(60..63) {
         rig.note_on(0, number);
         rig.note_off(0, number);
-        rig.receiver.fade(id);
+        rig.receiver.stop_fading(id);
     }
     assert_eq!(rig.receiver.losses(), Losses::evicted(1));
     assert_eq!(

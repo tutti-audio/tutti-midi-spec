@@ -1,6 +1,7 @@
 //! M1-100's receive rules, with the figures of its examples.
 
 use core::num::NonZeroUsize;
+use tutti_units::Semitones;
 
 use tutti_midi_receiver::{NoteControl, NoteEvent};
 use tutti_midi1::channel_voice;
@@ -115,10 +116,18 @@ fn a_new_note_takes_the_latest_values_sent_while_no_note_played() {
         })
         .collect();
     let expression = receiver.expression(1).unwrap();
+    let [NoteControl::Pitch { key, per_note_bend }, rest @ ..] = &controls[..] else {
+        panic!("{controls:?}");
+    };
+    assert_eq!(*key, Semitones::new(60.0));
+    let told = (*key + *per_note_bend).get();
+    assert!(
+        (told - expression.pitch.to_semitones().get()).abs() < 1e-6,
+        "{told}"
+    );
     assert_eq!(
-        controls,
+        rest,
         [
-            NoteControl::Pitch(expression.pitch),
             NoteControl::Pressure(expression.pressure),
             NoteControl::Registered(
                 RegisteredPerNoteController::SoundController5,

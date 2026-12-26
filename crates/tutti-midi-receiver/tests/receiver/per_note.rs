@@ -86,23 +86,17 @@ fn a_reserved_per_note_controller_number_moves_no_note() {
 }
 
 /// M2-104 section 7.4.15.2 and Appendix C.3: a Pitch 7.25 that arrives before its Note On is
-/// what the note starts with, after its start.
+/// what the note starts with.
 #[test]
 fn a_pitch_sent_before_its_note_on_is_what_the_note_starts_with() {
     let mut rig = Rig::new(POLY);
     rig.send(0, management(0, PerNoteManagement::DetachAndReset));
     rig.send(0, pitch_7_25(0));
-    assert_eq!(
-        rig.send(0, note_on(0)),
-        [
-            start(1, 0, 0),
-            Event::PerNote(NoteEvent::Control {
-                id: 1,
-                note: key(0),
-                control: NoteControl::Pitch(Pitch::from_q7_25(PITCH_60)),
-            })
-        ]
-    );
+    let [Event::Note(midi1::Event::Start(note))] = rig.send(0, note_on(0))[..] else {
+        panic!("one start");
+    };
+    assert_eq!(note.data.pitch.key, Semitones::new(60.0));
+    assert_eq!(note.data.pitch.per_note_bend, Semitones::new(0.0));
 }
 
 /// M2-104 section 7.4.5: a tail follows a value with the note that replaced it, until a
@@ -206,7 +200,10 @@ fn a_reset_returns_the_playing_note_and_the_next_one_to_defaults() {
     assert_eq!(
         rig.send(0, management(5, PerNoteManagement::Reset)),
         [
-            told(NoteControl::Pitch(Pitch::from(key(5)))),
+            told(NoteControl::Pitch {
+                key: Semitones::new(5.0),
+                per_note_bend: Semitones::new(0.0),
+            }),
             told(NoteControl::Registered(volume, ControlValue::MAX)),
         ]
     );
@@ -319,11 +316,19 @@ fn a_per_note_bend_is_added_to_the_keys_tuning() {
         (note_pitches(&events)[0].1 - 84.5).abs() < 1e-6,
         "{events:?}"
     );
-    let events = rig.receiver.retune(1, Semitones::new(-0.25)).to_vec();
-    assert!(
-        (note_pitches(&events)[0].1 - 83.75).abs() < 1e-6,
-        "{events:?}"
+    let events = {
+        rig.receiver.retune(1, Semitones::new(-0.25));
+        rig.receiver.events()
+    };
+    // The bend is a part of its own: the retune moves the key alone.
+    assert_eq!(
+        events,
+        [Event::Retune {
+            id: 1,
+            key: Semitones::new(59.75)
+        }]
     );
+    assert!((rig.pitch(1).expect("sounding") - 83.75).abs() < 1e-6);
 }
 
 /// M2-104 section 7.4.5 (p. 51): only a Detach stops the notes of a number responding, so the
@@ -381,9 +386,10 @@ fn a_notes_key_pitch_and_its_bend_are_read_apart() {
     let mut rig = Rig::new(POLY);
     let tuning = |_, _| Semitones::new(0.5);
     let parts = |rig: &Rig, id| {
+        let pitch = rig.receiver.note_pitch(id);
         (
-            rig.receiver.key_pitch(id).map(Semitones::get),
-            rig.receiver.per_note_bend(id).map(Semitones::get),
+            pitch.map(|pitch| pitch.key.get()),
+            pitch.map(|pitch| pitch.per_note_bend.get()),
         )
     };
     rig.send(0, registered(2, 65 << 25));

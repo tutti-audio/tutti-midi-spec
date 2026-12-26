@@ -16,10 +16,11 @@ fn the_master_tuning_is_part_of_each_channels_pitch_and_each_notes() {
     let mut rig = Rig::new(POLY);
     rig.send(0, note_on(60));
     rig.send(0, registered(2, 67 << 25));
-    let events = rig
-        .receiver
-        .set_master_tuning(Semitones::new(2.0), every_channel())
-        .to_vec();
+    let events = {
+        rig.receiver
+            .set_master_tuning(Semitones::new(2.0), every_channel());
+        rig.receiver.events()
+    };
     let moved = channel_pitches(&events);
     assert_eq!(moved.len(), 16);
     assert_eq!(moved[0], (0, 5.0));
@@ -38,10 +39,11 @@ fn a_channel_the_master_tuning_leaves_out_keeps_its_pitch() {
     let melodic: Set<MidiChannel> = MidiChannel::all()
         .filter(|channel| channel.get() != 9)
         .collect();
-    let events = rig
-        .receiver
-        .set_master_tuning(Semitones::new(12.0), melodic)
-        .to_vec();
+    let events = {
+        rig.receiver
+            .set_master_tuning(Semitones::new(12.0), melodic);
+        rig.receiver.events()
+    };
     let moved = channel_pitches(&events);
     assert_eq!(moved.len(), 15);
     assert!(
@@ -57,10 +59,11 @@ fn a_channel_the_master_tuning_leaves_out_keeps_its_pitch() {
         .iter()
         .filter(|channel| channel.get() != 0)
         .collect();
-    let events = rig
-        .receiver
-        .set_master_tuning(Semitones::new(12.0), without_0)
-        .to_vec();
+    let events = {
+        rig.receiver
+            .set_master_tuning(Semitones::new(12.0), without_0);
+        rig.receiver.events()
+    };
     assert_eq!(channel_pitches(&events)[0], (0, 0.0));
 }
 
@@ -68,8 +71,7 @@ fn a_channel_the_master_tuning_leaves_out_keeps_its_pitch() {
 #[test]
 fn a_reset_returns_the_master_tuning_to_a440() {
     let mut rig = Rig::new(POLY);
-    let _ = rig
-        .receiver
+    rig.receiver
         .set_master_tuning(Semitones::new(1.0), every_channel());
     let copy = rig.receiver.clone();
     assert_eq!(copy.channel_pitch(channel(0)).get(), 1.0, "a copy keeps it");

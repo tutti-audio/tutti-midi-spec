@@ -314,7 +314,9 @@ fn a_data_step_moves_the_selected_parameter() {
     let mut settings = state();
     let before = settings;
     settings.set_controller_midi1(ControllerNumber::DATA_INCREMENT, u7(0));
-    assert_eq!(settings, before);
+    let mut items = ItemSet::EMPTY;
+    settings.differences(&before, &mut items);
+    assert!(items.is_empty(), "{items:?}");
     let data = settings
         .step_data(Rpn::PITCH_BEND_SENSITIVITY, DataStep::Increment)
         .unwrap();
@@ -429,10 +431,24 @@ fn a_control_change_with_no_value_changes_no_value() {
         .into_iter()
         .chain(120..=127)
     {
+        assert_eq!(settings.last_told(number(raw)), None, "CC {raw}");
         settings.set_controller(number(raw), ControlValue::MAX);
-        assert_eq!(settings.last_value(number(raw)), U7::MAX, "CC {raw}");
+        assert_eq!(
+            settings.last_told(number(raw)),
+            Some(ControlValue::MAX),
+            "CC {raw}"
+        );
         settings.set_controller_midi1(number(raw), u7(9));
-        assert_eq!(settings.last_value(number(raw)), u7(9), "CC {raw}");
+        assert_eq!(
+            settings.last_told(number(raw)),
+            Some(ControlValue::from(u7(9))),
+            "CC {raw}"
+        );
+        assert_eq!(
+            settings.controller(number(raw)),
+            ControlValue::MIN,
+            "CC {raw}"
+        );
     }
     let mut items = ItemSet::EMPTY;
     settings.differences(&fresh, &mut items);
@@ -605,6 +621,11 @@ fn a_sound_controller_keeps_its_32_bits_and_is_chased() {
         state.reset_all_controllers();
         let mut messages = Vec::new();
         state.chase(&fresh, |message| messages.push(message));
+        // The reset tells the numbers it names, which the chase writes too.
+        messages.retain(|message| {
+            matches!(message, ChannelVoice::ControlChange { controller, .. }
+                if (70..=79).contains(&controller.get()))
+        });
         assert_eq!(
             messages,
             [ChannelVoice::ControlChange { controller, value }],
@@ -625,8 +646,14 @@ fn the_send_levels_are_kept_and_chased() {
     state.reset_all_controllers();
     assert_eq!(state.reverb_send(), value);
     assert_eq!(state.chorus_send(), ControlValue::CENTER);
+    // The reset tells the numbers it names, which the chase writes too.
+    let mut sends = chased(&state);
+    sends.retain(|message| {
+        matches!(message, ChannelVoice::ControlChange { controller, .. }
+            if [91, 93].contains(&controller.get()))
+    });
     assert_eq!(
-        chased(&state),
+        sends,
         [
             ChannelVoice::ControlChange {
                 controller: ControllerNumber::EFFECTS_1_DEPTH,

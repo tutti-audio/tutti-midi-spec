@@ -842,8 +842,8 @@ impl Note {
 
     fn apply_control(&mut self, control: NoteControl) {
         match control {
-            NoteControl::Pitch(pitch) => {
-                let from_key = pitch.to_semitones().get() - f64::from(self.key.get());
+            NoteControl::Pitch { key, per_note_bend } => {
+                let from_key = (key + per_note_bend).get() - f64::from(self.key.get());
                 self.told.pitch = Semitones::new(from_key);
             }
             NoteControl::Pressure(value) => self.told.pressure = value,
@@ -860,7 +860,7 @@ impl Note {
     fn clear_control(&mut self, control: NoteControl) {
         match control {
             // A pitch has nothing to fall back on but its key's, which `control` has.
-            NoteControl::Pitch(_) => self.apply_control(control),
+            NoteControl::Pitch { .. } => self.apply_control(control),
             NoteControl::Pressure(_) => self.told.pressure = ControlValue::MIN,
             NoteControl::Assignable(THIRD_DIMENSION, _)
             | NoteControl::Registered(RegisteredPerNoteController::SoundController5, _) => {

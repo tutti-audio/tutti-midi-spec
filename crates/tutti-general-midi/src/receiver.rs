@@ -86,7 +86,7 @@
 //!
 //! **Drums cut each other off.** A Note On mutes every sounding note of the channel in the same
 //! group of the kit ([`percussion::exclusive_group`], section 2.8.1). You get an
-//! [`Event::Universal`] with a [`Stop`](midi1::Event::Stop) before the new note starts. A note
+//! [`Event::ChannelVoice`] with a [`Stop`](midi1::Event::Stop) before the new note starts. A note
 //! keeps the group it was struck in, even after the kit changes.
 //!
 //! **No tuning moves its keys**: no key or Scale/Octave tuning and no Master Tuning (CA-025;
@@ -611,8 +611,8 @@ impl Config {
 /// Something you are asked to do.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Event<Id> {
-    /// Start, move, release, retune or stop a note.
-    Universal(universal_receiver::Event<Id>),
+    /// Start, move, release, retune or stop a note, or cut a channel's sounds.
+    ChannelVoice(tutti_midi_receiver::Event<Id>),
     /// A channel changed between melody and drums, so its Program Changes pick from the other
     /// sounds.
     Role {
@@ -622,6 +622,7 @@ pub enum Event<Id> {
         role: Role,
     },
     /// The device was reset by a GM System message, or by an MPE receiver's System Reset.
+    /// A [`SoundOff`](tutti_midi_receiver::Event::SoundOff) for each channel comes before it.
     ///
     /// Mute every sound, tails too, without a click, within
     /// [`RESET_DEADLINE`](crate::system_message::RESET_DEADLINE). The receiver has already
@@ -641,9 +642,9 @@ pub struct Received<'a, Id> {
     /// The items of those channels whose value it set or changed, to recompute only what they
     /// feed.
     pub changed: ItemSet,
-    /// The one parameter it gave a value, read with
+    /// The channels where it gave a parameter a value, read with
     /// [`channel_voice::Receiver::parameter`](tutti_midi_receiver::Receiver::parameter).
-    pub parameter: Option<tutti_midi_receiver::Parameter>,
+    pub parameters: Set<MidiChannel>,
 }
 
 /// What a system message did.
@@ -727,7 +728,10 @@ fn initial_positions(initial: ChannelSettings) -> Positions {
     for (controller, position) in positions.iter_mut().enumerate() {
         let told = |number| {
             ControllerNumber::new(number).map_or(ControlValue::MIN, |controller| {
-                initial.last_value(controller).into()
+                let value = initial
+                    .last_told(controller)
+                    .unwrap_or_else(|| initial.controller(controller));
+                value.to_u7().into()
             })
         };
         *position = match controller {
@@ -1006,7 +1010,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
                 events: &self.out,
                 channels: Set::EMPTY,
                 changed: ItemSet::EMPTY,
-                parameter: None,
+                parameters: Set::EMPTY,
             };
         };
         if let ChannelVoice::ProgramChange { program, bank } = message {
@@ -1026,17 +1030,18 @@ impl<Id: Copy + Eq> Receiver<Id> {
                     events: &self.out,
                     channels: Set::from([channel]),
                     changed: changed.into_iter().collect(),
-                    parameter: None,
+                    parameters: Set::EMPTY,
                 };
             }
         }
         let notes = self.universal.channel_voice_receiver().channel_notes();
         let was_down = notes.is_damper_down(channel);
-        let received = self.universal.receive(channel, message, id, choose);
-        let (note, channels, changed) = (received.note, received.channels, received.changed);
-        let parameter = received.parameter;
-        self.out
-            .extend(received.events.iter().map(|&event| Event::Universal(event)));
+        // What was changed before this message is not part of what it did.
+        self.universal.take_changes();
+        let note = self.universal.receive(channel, message, id, choose);
+        let changes = self.universal.take_changes().base;
+        let (channels, changed, parameters) = (changes.channels, changes.items, changes.parameters);
+        self.take_events();
         if matches!(message, ChannelVoice::NoteOn { .. }) && note.is_some() {
             // The id is the new strike's from here on.
             self.grouped.retain(|&(old, _)| old != id);
@@ -1059,9 +1064,8 @@ impl<Id: Copy + Eq> Receiver<Id> {
                 controller: ControllerNumber::DAMPER_PEDAL,
                 value,
             } if self.config.redamper && !was_down && value.to_u7().is_on() => {
-                let events = self.universal.recapture(channel);
-                self.out
-                    .extend(events.iter().map(|&event| Event::Universal(event)));
+                self.universal.recapture(channel);
+                self.take_events();
             }
             _ => {}
         }
@@ -1071,7 +1075,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
             events: &self.out,
             channels,
             changed,
-            parameter,
+            parameters,
         }
     }
 
@@ -1126,15 +1130,11 @@ impl<Id: Copy + Eq> Receiver<Id> {
             }
         }
         let initial = self.mode_of(self.status).initial_values;
-        let events = match DataController::new(controller) {
-            Some(data) => {
-                self.universal
-                    .return_item(channel, ChannelItem::Controller(data), &initial)
-            }
-            None => &[],
-        };
-        self.out
-            .extend(events.iter().map(|&event| Event::Universal(event)));
+        if let Some(data) = DataController::new(controller) {
+            self.universal
+                .return_item(channel, ChannelItem::Controller(data), &initial);
+            self.take_events();
+        }
     }
 
     /// What `channel`'s routings add to its pitch with Channel Pressure at `pressure`, 0 to 1,
@@ -1161,9 +1161,8 @@ impl<Id: Copy + Eq> Receiver<Id> {
         let pressure = lower.channel(channel).pressure();
         let pitch = self.pitch_control_at(channel, pressure.get(), None);
         if pitch != lower.pitch_control(channel) {
-            let events = self.universal.set_pitch_control(channel, pitch);
-            self.out
-                .extend(events.iter().map(|&event| Event::Universal(event)));
+            self.universal.set_pitch_control(channel, pitch);
+            self.take_events();
         }
     }
 
@@ -1221,11 +1220,8 @@ impl<Id: Copy + Eq> Receiver<Id> {
                     .sounding_notes()
                     .any(|(sounding, on, _)| sounding == old && on == channel);
             if mutes {
-                let stop = channel_voice::Event::Note(midi1::Event::Stop(old));
-                self.out
-                    .push(Event::Universal(universal_receiver::Event::ChannelVoice(
-                        stop,
-                    )));
+                let stop = tutti_midi_receiver::Event::Note(midi1::Event::Stop(old));
+                self.out.push(Event::ChannelVoice(stop));
                 self.universal.end(old);
                 self.grouped.swap_remove(index);
             } else {
@@ -1268,7 +1264,9 @@ impl<Id: Copy + Eq> Receiver<Id> {
     ///     message: Universal::NonRealTime(NonRealTime::GeneralMidi(gm::Mode::Level2SystemOn)),
     /// };
     /// let response = receiver.receive_universal(system_on);
-    /// assert_eq!(response.events, [Event::Reset(Status::Level2)]);
+    /// // Every channel's sounds are cut, then the reset is said.
+    /// assert_eq!(response.events.len(), 17);
+    /// assert_eq!(response.events.last(), Some(&Event::Reset(Status::Level2)));
     /// ```
     pub fn receive_universal(&mut self, heard: Addressed) -> Response<'_, Id> {
         self.out.clear();
@@ -1281,8 +1279,9 @@ impl<Id: Copy + Eq> Receiver<Id> {
                 let mut kept = *self.universal.master();
                 master::reset_to_initial_status(&mut kept);
                 self.universal.reset();
+                self.take_events();
                 // No tuning is kept, so no pitch moves.
-                let _ = self.universal.set_master(kept);
+                self.universal.set_master(kept);
                 self.enter(status);
                 self.out.push(Event::Reset(status));
             }
@@ -1301,10 +1300,8 @@ impl<Id: Copy + Eq> Receiver<Id> {
         {
             self.apply_key_based_control(&message);
         } else {
-            let response = self.universal.receive_universal(heard);
-            reply = response.reply;
-            self.out
-                .extend(response.events.iter().map(|&event| Event::Universal(event)));
+            reply = self.universal.receive_universal(heard);
+            self.take_events();
         }
         Response {
             events: &self.out,
@@ -1541,10 +1538,9 @@ impl<Id: Copy + Eq> Receiver<Id> {
             positions,
             keys,
         } = checkpoint;
-        let stops = self.universal.restore(universal)?;
+        self.universal.restore(universal)?;
         self.out.clear();
-        self.out
-            .extend(stops.iter().map(|&event| Event::Universal(event)));
+        self.take_events();
         self.status = *status;
         self.rhythm = *rhythm;
         self.programs = *programs;
@@ -1568,15 +1564,22 @@ impl<Id: Copy + Eq> Receiver<Id> {
         self.universal.release(id);
     }
 
+    /// Ends the sound of note `id` at once by a rule of your own.
+    ///
+    /// See [`universal_receiver::Receiver::stop`].
+    pub fn stop(&mut self, id: Id) {
+        self.universal.stop(id);
+    }
+
     /// Says that note `id` is fading out by a rule of your own.
     ///
-    /// See [`universal_receiver::Receiver::fade`].
+    /// See [`universal_receiver::Receiver::stop_fading`].
     ///
     /// # Examples
     ///
     /// See the example on [`end`](Self::end).
-    pub fn fade(&mut self, id: Id) {
-        self.universal.fade(id);
+    pub fn stop_fading(&mut self, id: Id) {
+        self.universal.stop_fading(id);
     }
 
     /// Says that note `id` has gone silent, so the receiver forgets it.
@@ -1716,9 +1719,8 @@ impl<Id: Copy + Eq> Receiver<Id> {
         let before = self.positions[channel.index()];
         self.track_controller_position(channel, all, ControlValue::MIN);
         self.positions[channel.index()][switches.clone()].copy_from_slice(&before[switches]);
-        let events = self.universal.reset_controllers(channel);
-        self.out
-            .extend(events.iter().map(|&event| Event::Universal(event)));
+        self.universal.reset_controllers(channel);
+        self.take_events();
         self.apply_pitch_control(channel);
         &self.out
     }
@@ -1754,9 +1756,8 @@ impl<Id: Copy + Eq> Receiver<Id> {
     pub fn clear_channel(&mut self, channel: MidiChannel) -> &[Event<Id>] {
         self.out.clear();
         let mode = self.mode_of(self.status);
-        let events = self.universal.clear_channel(channel);
-        self.out
-            .extend(events.iter().map(|&event| Event::Universal(event)));
+        self.universal.clear_channel(channel);
+        self.take_events();
         let index = channel.index();
         self.programs[index] = Selected::INITIAL;
         self.routes[index] = Route::default();
@@ -1770,9 +1771,8 @@ impl<Id: Copy + Eq> Receiver<Id> {
         if role != self.role(channel) {
             self.switch_role(channel, role);
         }
-        let events = self.universal.reset_channel(channel, &mode.initial_values);
-        self.out
-            .extend(events.iter().map(|&event| Event::Universal(event)));
+        self.universal.reset_channel(channel, &mode.initial_values);
+        self.take_events();
         self.set_mono(channel, mode.mono);
         &self.out
     }
@@ -1786,9 +1786,8 @@ impl<Id: Copy + Eq> Receiver<Id> {
     #[cfg(feature = "mpe")]
     pub(crate) fn copy_channel(&mut self, from: MidiChannel, channel: MidiChannel) -> &[Event<Id>] {
         self.out.clear();
-        let events = self.universal.copy_channel(from, channel);
-        self.out
-            .extend(events.iter().map(|&event| Event::Universal(event)));
+        self.universal.copy_channel(from, channel);
+        self.take_events();
         self.programs[channel.index()] = self.programs[from.index()];
         self.routes[channel.index()] = self.routes[from.index()];
         self.positions[channel.index()] = self.positions[from.index()];
@@ -1853,9 +1852,8 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// ```
     pub fn turn_voices_off(&mut self) -> &[Event<Id>] {
         self.out.clear();
-        let events = self.universal.turn_voices_off();
-        self.out
-            .extend(events.iter().map(|&event| Event::Universal(event)));
+        self.universal.turn_voices_off();
+        self.take_events();
         &self.out
     }
 
@@ -1912,9 +1910,12 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// receiver.reset();
     /// assert_eq!(receiver.role(channel), Role::Melody);
     /// ```
-    pub fn reset(&mut self) {
+    pub fn reset(&mut self) -> &[Event<Id>] {
+        self.out.clear();
         self.universal.reset();
+        self.take_events();
         self.enter(Status::Initialized);
+        &self.out
     }
 
     /// Returns whether `channel` plays melody or drums now.
@@ -2653,7 +2654,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
     ) {
         self.chase_pressure_routing(channel, clear_pressure, emit);
         self.chase_control_routing(channel, emit);
-        self.chase_positions(channel, emit);
+        self.chase_positions(channel, |_| false, emit);
     }
 
     /// Where `channel`'s Channel Pressure is routed, as [`chase_route`](Self::chase_route)
@@ -2697,7 +2698,12 @@ impl<Id: Copy + Eq> Receiver<Id> {
 
     /// Where `channel`'s routed controller is, and each other the rest of the chase does not
     /// write.
-    pub(crate) fn chase_positions(&self, channel: MidiChannel, emit: &mut impl FnMut(Ump)) {
+    pub(crate) fn chase_positions(
+        &self,
+        channel: MidiChannel,
+        written: impl Fn(ControllerNumber) -> bool,
+        emit: &mut impl FnMut(Ump),
+    ) {
         let route = &self.routes[channel.index()];
         let address = Address {
             group: self.group,
@@ -2706,10 +2712,17 @@ impl<Id: Copy + Eq> Receiver<Id> {
         let fresh = self.fresh_positions();
         // The routed controller's position, which after its message is a position alone,
         // whatever its own job was left at.
+        // A successor's routed controller is already at its start where nothing told this one,
+        // it has not moved and nothing has `written` it; writing it would tell the successor a
+        // number this was not.
+        let settings = self.universal.channel_voice_receiver().channel(channel);
         let routed = route.control_change.and_then(|(controller, _)| {
             let number = controller.get();
             let position = *self.positions[channel.index()].get(usize::from(number))?;
-            Some((ControllerNumber::new(number)?, position))
+            let controller = ControllerNumber::new(number)?;
+            let at_start = fresh.get(usize::from(number)) == Some(&position);
+            (settings.last_told(controller).is_some() || !at_start || written(controller))
+                .then_some((controller, position))
         });
         for (controller, value) in routed
             .into_iter()
@@ -2751,6 +2764,13 @@ impl<Id: Copy + Eq> Receiver<Id> {
         mode
     }
 
+    /// Moves the universal receiver's events to this list.
+    fn take_events(&mut self) {
+        while let Some(event) = self.universal.next_event() {
+            self.out.push(Event::ChannelVoice(event));
+        }
+    }
+
     /// Puts the Channels, their controllers reset by the caller, in `status`.
     fn enter(&mut self, status: Status) {
         let mode = self.mode_of(status);
@@ -2764,9 +2784,8 @@ impl<Id: Copy + Eq> Receiver<Id> {
         self.keys.fill([Controls::PRESET; KEYS]);
         for channel in MidiChannel::all() {
             if status != Status::Initialized {
-                let events = self.universal.reset_channel(channel, &mode.initial_values);
-                self.out
-                    .extend(events.iter().map(|&event| Event::Universal(event)));
+                self.universal.reset_channel(channel, &mode.initial_values);
+                self.take_events();
             }
             let mono = mode.mono && !self.rhythm.contains(channel);
             self.universal.set_mono(channel, mono);
@@ -2778,9 +2797,8 @@ impl<Id: Copy + Eq> Receiver<Id> {
     fn tune_melody_channels(&mut self) {
         let rhythm = self.rhythm;
         let melody = MidiChannel::all().filter(|&channel| !rhythm.contains(channel));
-        let events = self.universal.set_tuned_channels(melody.collect());
-        self.out
-            .extend(events.iter().map(|&event| Event::Universal(event)));
+        self.universal.set_tuned_channels(melody.collect());
+        self.take_events();
     }
 
     /// A Program Change (sections 3.2 and 3.3.1): on a switchable Channel its bank's role is

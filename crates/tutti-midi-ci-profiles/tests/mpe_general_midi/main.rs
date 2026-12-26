@@ -17,7 +17,6 @@ use tutti_mpe::zone::MemberCount;
 use tutti_ump::Group;
 use tutti_ump::midi2::{ChannelVoice, Velocity};
 use tutti_units::Semitones;
-use tutti_universal_sysex::receiver as universal_receiver;
 use tutti_universal_sysex::tuning::Capacity;
 
 type Profiled = Receiver<u32, ZoneSet<Zone>>;
@@ -66,13 +65,15 @@ fn control_change(controller: ControllerNumber, value: u8) -> ChannelVoice {
     ChannelVoice::control_change(controller, U7::new(value).unwrap().into())
 }
 
-fn note_events(events: &[Event<u32>]) -> Vec<midi1::Event<u32, channel_voice::NoteData>> {
+fn note_events(
+    events: &[Event<u32>],
+) -> Vec<midi1::Event<u32, channel_voice::NoteStart, channel_voice::NoteData>> {
     events
         .iter()
         .filter_map(|event| match event {
-            Event::GeneralMidi(Plain::Universal(universal_receiver::Event::ChannelVoice(
-                channel_voice::Event::Note(note),
-            ))) => Some(*note),
+            Event::GeneralMidi(Plain::ChannelVoice(channel_voice::Event::Note(note))) => {
+                Some(*note)
+            }
             _ => None,
         })
         .collect()
