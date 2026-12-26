@@ -296,7 +296,7 @@ fn rpn_and_nrpn_keep_their_own_numbers() {
 /// shall use Zero-Extension Scaling on all Registered Controller (RPN) Messages
 /// where the index (RPN LSB) is 0-31". MSB 127, LSB 127 is 0x3FFF, which
 /// zero-extended is `0x3FFF << 18` (0xFFFC_0000), not the scaled 0xFFFF_FFFF.
-/// Spec: m2-115/4.1#1, m2-115/4.3#1
+/// Spec: m2-115/4.1#1, m2-115/4.3#1, m2-115/4#1
 #[test]
 fn registered_controllers_0_to_31_are_zero_extended_in_every_bank() {
     for (bank, index) in [(0, 0), (0, 1), (0, 6), (0, 31), (1, 0), (1, 31), (127, 7)] {
@@ -471,7 +471,7 @@ fn groups_keep_their_own_sequences() {
 /// Change before any Bank Select has no bank, bank select then two Program
 /// Changes sends the same bank (B=1) on both, and a lone CC 32 pairs with the
 /// CC 0 last sent.
-/// Spec: m2-104/7.4.6#3, m2-104/7.4.6#4, m2-104/d.3.3#8
+/// Spec: m2-104/7.4.6#3, m2-104/7.4.6#4, m2-104/d.3.3#8, m2-115/1.3#1
 #[test]
 fn the_valid_bank_select_rides_on_every_program_change_until_changed() {
     let mut t = translation::Translator::new();
@@ -779,7 +779,7 @@ fn reset_all_controllers_nulls_both_halves_of_the_number() {
 /// (M2-115 section 3), so `0x3FFF` is `0xFFFF` and `0x2000` the centre `0x8000`.
 /// The CC 88 itself is absorbed (M2-104 section 7.4.6: it is not used
 /// for High Resolution Velocity in the MIDI 2.0 Protocol).
-/// Spec: m2-104/7.4.6#6, ca-031/rx/velocity-prefix
+/// Spec: m2-104/7.4.6#6, ca-031/rx/velocity-prefix, m2-115/1.3#1
 #[test]
 fn a_velocity_prefix_is_the_low_seven_bits_of_the_next_note_on() {
     let note_on = |v: u8| -> Ump {

@@ -311,6 +311,7 @@ fn a_set_carries_data_of_its_resource() {
     );
 }
 
+/// Spec: m2-103/7.2#2
 // M2-103 §14.2, Table 79: a Get needs `canGet`, a `resId` where `requireResId` says,
 // a page where `canPaginate` says, an encoding the entry lists, and Flow Control
 // where `fcOnGet` says.

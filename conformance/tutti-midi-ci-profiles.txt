@@ -1,7 +1,7 @@
 # the MIDI-CI Profiles: the clauses of the `tutti-midi-ci-profiles` list. Nothing of a specification is quoted here.
 # id | side | kind | section | status | paraphrase | note
 # The columns and statuses are in xtask/src/conformance/mod.rs; `cargo xtask check-conformance` checks them.
-m2-113/2.2#1 | both |  | M2-113 §2.2 | covered | Profile ID is 7E 21 00 01 with level 00 or 01 |
+m2-113/2.2#1 | both | required | M2-113 §2.2 | covered | Profile ID is 7E 21 00 01 with level 00 or 01 |
 m2-113/2.2.1#1 | both | required | M2-113 §2.2.1 | covered | the Source or Destination of every Profile message here is a Channel, 0x00 to 0x0F |
 m2-113/2.3#1 | receiver | required | M2-113 §2.3 | missing | on Set Profile On a device routes every Control Change as Appendix A lists |
 m2-113/2.3#2 | receiver | required | M2-113 §2.3 | missing | those routings stay fixed while the Profile is on |
@@ -41,8 +41,7 @@ m2-118/3.3#2 | sender | permitted | M2-118 §3.3 | missing | a Sender can learn 
 m2-118/3.3#3 | receiver | required | M2-118 §3.3 | missing | a Function Block of two or more Groups applies GM2 Channel rules to each Group |
 m2-118/3.5#1 | both | permitted | M2-118 §3.5 | missing | the Profile can be carried in the protocols and formats listed after it |
 m2-119/1.2.1#1 | both | permitted | M2-119 §1.2.1 | informative | glossary: a Profile can list mandatory and optional messages and features, definition only | a glossary definition of a Profile, with no requirement (M2-119 l.192-202 p.7)
-m2-119/3#1 | receiver | required | M2-119 §3 | missing | a device meets every required Melody Channel feature of GM2 |
-m2-119/3.1#1 | receiver | required | M2-119 §3.1 | missing | a device meets every required Melody Channel feature of GM2 |
+m2-119/3#1 | receiver | required | M2-119 §3, §3.1 | missing | a device meets every required Melody Channel feature of GM2 |
 m2-119/3.1.1#1 | receiver | permitted | M2-119 §3.1.1 | missing | GM2 lets Bank Select and Program Change switch a Channel between Melody and Rhythm |
 m2-119/3.3#1 | both | permitted | M2-119 §3.3 | missing | the Profile can be carried in the protocols and formats listed after it |
 m2-120/1.2#1 | sender | permitted | M2-120 §1.2 | missing | a note on its own Channel can be shaped separately from notes on other Channels |
@@ -52,8 +51,8 @@ m2-120/1.4.1#3 | receiver | permitted | M2-120 §1.4.1 | missing | glossary: a p
 m2-120/1.4.1#4 | receiver | required | M2-120 §1.4.1 | covered | polyphonic Channel response: a new note starts a new note |
 m2-120/1.4.1#5 | receiver | permitted | M2-120 §1.4.1 | missing | glossary: a released note can keep sounding through its release or a pedal, definition only |
 m2-120/1.4.1#6 | both | permitted | M2-120 §1.4.1 | missing | glossary: the third dimension of control is CC 74 or RC 0x20 0x21, definition only |
-m2-120/2.1#1 | both |  | M2-120 §2.1 | covered | a zone is a Manager Channel, the lowest, plus Member Channels |
-m2-120/2.2#1 | both |  | M2-120 §2.2 | covered | the Manager is always the lowest channel of the Profile |
+m2-120/2.1#1 | both | required | M2-120 §2.1 | covered | a zone is a Manager Channel, the lowest, plus Member Channels |
+m2-120/2.2#1 | both | required | M2-120 §2.2 | covered | the Manager is always the lowest channel of the Profile |
 m2-120/3.1#1 | sender | required | M2-120 §3.1 | covered | Set Profile On asks for no more Channels than the Responder declared |
 m2-120/3.1#2 | both | permitted | M2-120 §3.1 | informative | the example steps can overlap with those of the Common Rules for Profiles | it comments on the examples (M2-120 l.502-503 p.13)
 m2-120/3.3#1 | receiver | required | M2-120 §3.3 | covered | entering or leaving MPE stops all sounding notes and resets controls to defaults |
@@ -121,8 +120,8 @@ m2-120/4.9#1 | both | required | M2-120 §4.9 | missing | MPE devices use Profil
 m2-120/4.9#2 | sender | required | M2-120 §4.9 | covered | a Sender using bipolar pressure does not send Channel Pressure |
 m2-120/4.9#3 | sender | required | M2-120 §4.9 | covered | a Sender using bipolar third dimension does not send CC 74 |
 m2-120/4.9#4 | both | required | M2-120 §4.9 | covered | bipolar controllers are used on Manager and Member Channels, with the stated centre values and RPN data sent as an atomic MSB and LSB pair |
-m2-120/4.10#1 | receiver |  | M2-120 §4.10 | covered | the Profile leaves Polyphonic Key Pressure response undefined |
-m2-120/4.11#1 | receiver |  | M2-120 §4.11 | covered | the Profile leaves MIDI 2 per-note controller response undefined |
+m2-120/4.10#1 | receiver | permitted | M2-120 §4.10 | covered | the Profile leaves Polyphonic Key Pressure response undefined |
+m2-120/4.11#1 | receiver | permitted | M2-120 §4.11 | covered | the Profile leaves MIDI 2 per-note controller response undefined |
 m2-120/5#1 | sender | recommended | M2-120 §5 | covered | a Sender sends initial controller values before a Note On |
 m2-120/5#2 | sender | permitted | M2-120 §5 | missing | a Sender decides whether other controllers need an initial value |
 m2-120/a.3#1 | sender | required | M2-120 §A.3 | covered | the Number of Channels does not exceed the Maximum the Responder declared |
@@ -131,8 +130,8 @@ m2-120/b#2 | sender | permitted | M2-120 §B | informative | example: a note can
 m2-120/c.3#1 | sender | recommended | M2-120 §C.3 | covered | pbMan and pbMem are kept as state, so pbTotal is the sum of their latest values |
 m2-120/d#1 | sender | permitted | M2-120 §D | missing | some controllers start Channel Pressure above zero before a Note On |
 m2-120/d#2 | both | permitted | M2-120 §D | missing | a maker can choose its own way of combining Manager and Member expression |
-m2-120/table-4#1 | both |  | M2-120 Table 4 | covered | MPE Profile ID is 7E 31 00 01 01 |
-m2-120/table-8#1 | both |  | M2-120 Table 8 | covered | four feature bytes: a bitmap then Pitch Bend, Pressure and third dimension enums |
+m2-120/table-4#1 | both | required | M2-120 Table 4 | covered | MPE Profile ID is 7E 31 00 01 01 |
+m2-120/table-8#1 | both | required | M2-120 Table 8 | covered | four feature bytes: a bitmap then Pitch Bend, Pressure and third dimension enums |
 m2-121/1.2.1#1 | both | permitted | M2-121 §1.2.1 | informative | glossary: the term Hundred Cent Unit is preferred over semitone, definition only | a definition of a term, with no requirement (M2-121 l.222-230 p.7)
 m2-121/1.2.1#2 | both | permitted | M2-121 §1.2.1 | missing | the Initiator and Responder roles can swap between two devices |
 m2-121/1.2.1#3 | both | permitted | M2-121 §1.2.1 | missing | either device can start a Transaction at any time |
@@ -145,13 +144,13 @@ m2-121/1.3.2#1 | both | permitted | M2-121 §1.3.2 | missing | a conformant devi
 m2-121/3.1#1 | receiver | required | M2-121 §3.1 | instrument | the sound engine has nine adjustable drawbars per voice | it is the product's sound engine (M2-121 l.434-435 p.12)
 m2-121/3.1#2 | receiver | recommended | M2-121 §3.1 | instrument | the original organ was fully polyphonic, so nine drawbars per voice weigh on a design | it is the product's sound engine (M2-121 l.436-437 p.12)
 m2-121/3.1#3 | receiver | permitted | M2-121 §3.1 | instrument | several organ types can use the Profile | it is the product's sound engine (M2-121 l.439-440 p.12)
-m2-121/4#1 | both |  | M2-121 §4 | covered | the Drawbar Organ Profile works per channel |
-m2-121/4.1#1 | both |  | M2-121 §4.1 | covered | level 7F means the same as level 02 |
+m2-121/4#1 | both | required | M2-121 §4 | covered | the Drawbar Organ Profile works per channel |
+m2-121/4.1#1 | both | required | M2-121 §4.1 | covered | level 7F means the same as level 02 |
 m2-121/4.2#1 | sender | permitted | M2-121 §4.2 | missing | an Initiator can learn the optional features through Profile Details Inquiry |
 m2-121/4.2.1#1 | sender | permitted | M2-121 §4.2.1 | missing | an Initiator can ask for a bitmap of the Responder's optional features |
 m2-121/4.2.2#1 | receiver | required | M2-121 §4.2.2 | covered | a Responder answers Profile Details target 0x01 with the bitmap of its optional features |
 m2-121/4.2.2#2 | both | permitted | M2-121 §4.2.2 | missing | later revisions can add bits to the bitmap |
-m2-121/5#1 | receiver | required | M2-121 §5 | missing | a Drawbar Organ device implements the messages of this section |
+m2-121/5#1 | receiver | required | M2-121 §5 | informative | a Drawbar Organ device implements the messages of this section | it only points at §5.1.1 to §5.1.4, whose rows carry the rules (M2-121 §5)
 m2-121/5.1.1#1 | receiver | required | M2-121 §5.1.1 | missing | the device sounds notes at least from note 36 to 96 | the key range is a constant; no code here sounds notes
 m2-121/5.1.1#2 | receiver | permitted | M2-121 §5.1.1 | missing | user settings, MTS or tuning controllers can change that range |
 m2-121/5.1.1#3 | receiver | required | M2-121 §5.1.1 | covered | by default the device ignores velocity in Note On and Note Off |
@@ -179,18 +178,18 @@ m2-121/5.1.4.6#2 | receiver | required | M2-121 §5.1.4.6 | covered | Mono Mode 
 m2-121/5.1.4.7#1 | receiver | required | M2-121 §5.1.4.7 | covered | Poly Mode On turns off every note and sets Mode 3 |
 m2-121/6#1 | receiver | permitted | M2-121 §6 | missing | a device can implement the optional messages of this section |
 m2-121/6.1.1#1 | receiver | permitted | M2-121 §6.1.1 | covered | a device can respond to the optional Control Changes |
-m2-121/6.1.2.1#1 | both |  | M2-121 §6.1.2.1 | covered | six value ranges select the vibrato or chorus type |
-m2-121/6.1.2.2#1 | both |  | M2-121 §6.1.2.2 to 6.1.2.6 | covered | two-state controllers split at 80000000 with their two meanings |
+m2-121/6.1.2.1#1 | both | required | M2-121 §6.1.2.1 | covered | six value ranges select the vibrato or chorus type |
+m2-121/6.1.2.2#1 | both | required | M2-121 §6.1.2.2 to 6.1.2.6 | covered | two-state controllers split at 80000000 with their two meanings |
 m2-121/6.1.2.7#1 | receiver | permitted | M2-121 §6.1.2.7 | instrument | a device can use its own controller for the Key Click amount on Note Off | the choice of controller is the product's (M2-121 l.813-814 p.20)
 m2-121/6.1.3#1 | receiver | recommended | M2-121 §6.1.3 | missing | Poly Pressure is ignored by default |
 m2-121/6.1.3#2 | receiver | permitted | M2-121 §6.1.3 | missing | user settings can override that |
 m2-121/6.1.4#1 | receiver | recommended | M2-121 §6.1.4 | missing | Channel Pressure is ignored by default |
 m2-121/6.1.4#2 | receiver | permitted | M2-121 §6.1.4 | missing | user settings can override that |
 m2-121/6.1.5#1 | receiver | permitted | M2-121 §6.1.5 | missing | Pitch Bend Sensitivity can be set with RC 0x00 0x00 |
-m2-121/table-5#1 | sender |  | M2-121 Table 5 | covered | optional features are a one-byte bitmap D0 to D4 |
+m2-121/table-5#1 | sender | required | M2-121 Table 5 | covered | optional features are a one-byte bitmap D0 to D4 |
 m2-121/table-6#1 | both | required | M2-121 Table 6 | covered | nine drawbar settings, each with a value range and a discrete value |
 m2-121/table-7#1 | both | required | M2-121 Table 7 | covered | nine drawbars are RC 40 30 to 38 |
-m2-121/table-10#1 | both |  | M2-121 Table 10 | covered | optional parameters are RC 40 39 to 41 with 3F reserved |
+m2-121/table-10#1 | both | required | M2-121 Table 10 | covered | optional parameters are RC 40 39 to 41 with 3F reserved |
 m2-122/1.2.1#1 | both | permitted | M2-122 §1.2.1 | informative | glossary: a Profile can list mandatory and optional messages and features, definition only | a glossary definition of a Profile, with no requirement (M2-122 l.207-216 p.6-7)
 m2-122/1.2.1#2 | both | permitted | M2-122 §1.2.1 | missing | glossary: UMP devices can use Message Types beyond MIDI 1.0 byte streams, definition only |
 m2-122/1.3.1#1 | both | permitted | M2-122 §1.3.1 | missing | a conformant device uses either the MIDI 2.0 or the MIDI 1.0 Protocol |
@@ -207,8 +206,8 @@ m2-123/1.2.1#4 | both | permitted | M2-123 §1.2.1 | missing | glossary: UMP dev
 m2-123/2.2#1 | both | permitted | M2-123 §2.2 | informative | goal: articulations written for one library's violin play the same on another library's violin | the text is marked "For example" (M2-123 l.464-465 p.11)
 m2-123/2.2#2 | both | permitted | M2-123 §2.2 | informative | goal: articulations written for a violin play the same on a clarinet | it illustrates a goal and asks nothing (M2-123 l.475-476 p.12)
 m2-123/2.4#1 | both | permitted | M2-123 §2.4 | na-other-side | scope: other aspects of articulation can be handled by later specifications | the subject is future MIDI specifications (M2-123 l.493-496 p.12)
-m2-123/3.1#1 | both |  | M2-123 §3.1 | covered | a Single Channel Profile |
-m2-123/3.2#1 | both |  | M2-123 §3.2 | covered | Profile ID is 7E 21 01 01 01 |
+m2-123/3.1#1 | both | required | M2-123 §3.1 | covered | a Single Channel Profile |
+m2-123/3.2#1 | both | required | M2-123 §3.2 | covered | Profile ID is 7E 21 01 01 01 |
 m2-123/4.1#1 | sender | recommended | M2-123 §4.1 | covered | Attribute Type 0x10 to 0x1F is shown to users as Classification 1 to 16 |
 m2-123/4.1#2 | sender | recommended | M2-123 §4.1 | missing | the Subclass field names the articulation's Subclass, shown to users as 1 to 16 |
 m2-123/4.1#3 | sender | recommended | M2-123 §4.1 | missing | the Variation field is shown to users as Variation 1 to 16 |
@@ -220,11 +219,10 @@ m2-123/4.2#1 | receiver | required | M2-123 §4.2 | covered | a Note On with Att
 m2-123/4.2#2 | receiver | required | M2-123 §4.2 | covered | a missing sound is replaced by the fallback rules of section 6.1 |
 m2-123/5#1 | receiver | permitted | M2-123 §5 | instrument | a designer freely chooses the sound that suits each named Classification and Subclass | it is the product's sound design (M2-123 l.642-643 p.16)
 m2-123/5.1#1 | sender | recommended | M2-123 §5.1 | missing | while the Profile is on a Sender puts articulation Attribute data in every note | NoteOn builds the Attribute; nothing sends one in every note
-m2-123/5.1#2 | sender | recommended | M2-123 §5.1 | missing | a DAW puts articulation Attribute data in every note |
 m2-123/5.1#3 | sender | permitted | M2-123 §5.1 | missing | a Sender with no articulation for a note can use Attribute Type 0x00 |
 m2-123/5.1#4 | receiver | required | M2-123 §5.1 | missing | for any other Attribute Type the receiver decides the articulation |
 m2-123/5.1#5 | both | required | M2-123 §5.1 | covered | Attribute Types 0x18 and 0x19 are reserved and not used |
-m2-123/5.2#1 | both |  | M2-123 §5.2 | covered | subclass tables number articulations from 0 with some values reserved |
+m2-123/5.2#1 | both | required | M2-123 §5.2 | covered | subclass tables number articulations from 0 with some values reserved |
 m2-123/5.2.1#1 | receiver | recommended | M2-123 §5.2.1 | covered | sounds that last as long as the note is down are Classification 0x10 sustains |
 m2-123/5.2.1#2 | receiver | recommended | M2-123 §5.2.1 | instrument | naturally short percussion sounds are Classification 0x10 strikes | it is only about what the sound does (M2-123 l.699 p.17)
 m2-123/5.2.1#3 | receiver | recommended | M2-123 §5.2.1 | instrument | long ringing percussion, chimes and cymbals are Classification 0x10 too | it is only about what the sound does (M2-123 l.699-701 p.17)
@@ -233,17 +231,17 @@ m2-123/5.2.1#5 | receiver | required | M2-123 §5.2.1 | instrument | a device or
 m2-123/5.2.1#6 | receiver | permitted | M2-123 §5.2.1 | instrument | vibrato can differ when instrument types change | it is only about what the sound does (M2-123 l.715-717 p.17)
 m2-123/5.2.1#7 | receiver | recommended | M2-123 §5.2.1 | instrument | a library fills all 16 Variations of Subclass 0 before using Subclass 1 | it is which sounds the product ships (M2-123 l.775 p.18)
 m2-123/5.2.2#1 | receiver | recommended | M2-123 §5.2.2 | covered | damped timpani or chimes go in Classification 0x11, normal ones in 0x10 |
-m2-123/5.2.3#1 | both |  | M2-123 §5.2.3 Table 10 | covered | subclass values for same-note trills and repeats |
+m2-123/5.2.3#1 | both | required | M2-123 §5.2.3 Table 10 | covered | subclass values for same-note trills and repeats |
 m2-123/5.2.4#1 | receiver | permitted | M2-123 §5.2.4 | instrument | wide intervallic trills are tremolos that can start on the root or the note above | it is how the sampled sound is made (M2-123 l.923 p.21)
-m2-123/5.2.5#1 | both |  | M2-123 §5.2.5 Table 12 | covered | subclass values for additional sustained colors |
-m2-123/5.2.6#1 | both |  | M2-123 §5.2.6 Table 13 | covered | subclass values for pitch and dynamic gestures |
-m2-123/5.2.7#1 | both |  | M2-123 §5.2.7 Table 14 | covered | subclass values for scales, runs and arpeggios |
-m2-123/5.2.8#1 | both |  | M2-123 §5.2.8 Table 15 | covered | subclass values for effects and noises |
+m2-123/5.2.5#1 | both | required | M2-123 §5.2.5 Table 12 | covered | subclass values for additional sustained colors |
+m2-123/5.2.6#1 | both | required | M2-123 §5.2.6 Table 13 | covered | subclass values for pitch and dynamic gestures |
+m2-123/5.2.7#1 | both | required | M2-123 §5.2.7 Table 14 | covered | subclass values for scales, runs and arpeggios |
+m2-123/5.2.8#1 | both | required | M2-123 §5.2.8 Table 15 | covered | subclass values for effects and noises |
 m2-123/5.2.9#1 | both | required | M2-123 §5.2.9 | covered | Attribute Types 0x18 and 0x19 are not used for custom sounds |
 m2-123/5.2.10#1 | receiver | permitted | M2-123 §5.2.10 | covered | a receiver can use Attribute Types 0x1A to 0x1F for custom sounds |
 m2-123/5.2.10#2 | receiver | permitted | M2-123 §5.2.10 | missing | a maker can index custom sounds in the Subclass field however it likes |
 m2-123/5.2.10#3 | both | required | M2-123 §5.2.10 | missing | for custom sounds the Variation, Direction, Round Robin and String fields keep their meanings |
-m2-123/6.1#1 | receiver | required | M2-123 §6.1 | missing | a missing sound is replaced by a substitute under the rules that follow |
+m2-123/6.1#1 | receiver | required | M2-123 §6.1 | informative | a missing sound is replaced by a substitute under the rules that follow | lead-in to the fallback rules 6.1#2 to 6.1#4; the duty to substitute is also 4.2#2 (M2-123 §6.1 p.27)
 m2-123/6.1#2 | receiver | required | M2-123 §6.1 | covered | a missing Variation falls back to a Variation of the same Subclass |
 m2-123/6.1#3 | receiver | required | M2-123 §6.1 | covered | a missing Subclass falls back to Subclass 0 of the same Classification |
 m2-123/6.1#4 | receiver | required | M2-123 §6.1 | covered | a missing Subclass 0 falls back to Classification 0x01 Subclass 0, Attribute Type 0x10 |
@@ -267,11 +265,11 @@ m2-123/8.1.2#2 | both | permitted | M2-123 §8.1.2 | informative | example: a tr
 m2-123/8.1.2#3 | both | permitted | M2-123 §8.1.2 | informative | example: a trumpet player moves a plunger between open and closed | the text is marked as an example (M2-123 l.1472-1474 p.31)
 m2-123/8.2#1 | both | permitted | M2-123 §8.2 | covered | instruments can offer several playing positions on the playing surface |
 m2-123/9#1 | both | permitted | M2-123 §9 | missing | Profile Details Inquiry can discover a receiver's implementation details |
-m2-123/9.1#1 | sender |  | M2-123 §9.1 and 9.2 | covered | the features reply data is 130 bytes and the manufacturer sounds reply 96 |
+m2-123/9.1#1 | sender | required | M2-123 §9.1 and 9.2 | covered | the features reply data is 130 bytes and the manufacturer sounds reply 96 |
 m2-123/9.1.1#1 | sender | permitted | M2-123 §9.1.1 | covered | an Initiator can ask for a report of optional features and sounds |
 m2-123/9.1.2#1 | receiver | recommended | M2-123 §9.1.2 | covered | a Responder answers Profile Details target 0x01 with a reply |
 m2-123/9.1.2#2 | receiver | required | M2-123 §9.1.2 | covered | a receiver with no sounds in a Subclass declares 0 variations there |
-m2-123/9.1.2#3 | receiver |  | M2-123 §9.1.2 p.33 (with §4.1 p.14) | covered | each Subclass declares from 0 to 16 variations |
+m2-123/9.1.2#3 | receiver | required | M2-123 §9.1.2 p.33 (with §4.1 p.14) | covered | each Subclass declares from 0 to 16 variations |
 m2-123/9.2#1 | both | permitted | M2-123 §9.2 | missing | a receiver that declares custom sound discovery supports a further inquiry for them |
 m2-123/9.2.1#1 | sender | permitted | M2-123 §9.2.1 | missing | an Initiator can ask for a report of manufacturer specific sounds |
 m2-123/9.2.2#1 | receiver | recommended | M2-123 §9.2.2 | covered | a Responder answers Profile Details target 0x40 with a reply |
@@ -279,7 +277,7 @@ m2-123/9.2.2#2 | receiver | required | M2-123 §9.2.2 | covered | a receiver wit
 m2-123/10#1 | both | recommended | M2-123 §10 | missing | a device with this Profile on also supports the Default Control Change Mapping Profile |
 m2-123/a#1 | both | recommended | M2-123 §A | informative | the appendix's examples are not specification rules | the appendix says nothing in it is mandatory or a specification rule (M2-123 l.1749-1750 p.38)
 m2-123/a#2 | both | permitted | M2-123 §A | informative | an instrument type can have uses beyond those the appendix lists | the appendix says nothing in it is mandatory or a specification rule (M2-123 l.1749-1750 p.38)
-m2-123/table-19#1 | both |  | M2-123 Table 19 | covered | mute type is chosen by 32 equal value subranges, some reserved |
+m2-123/table-19#1 | both | required | M2-123 Table 19 | covered | mute type is chosen by 32 equal value subranges, some reserved |
 m2-125/1.2.1#1 | both | permitted | M2-125 §1.2.1 | missing | the Initiator and Responder roles can swap between two devices |
 m2-125/1.2.1#2 | both | permitted | M2-125 §1.2.1 | missing | either device can start a Transaction at any time |
 m2-125/1.2.1#3 | both | permitted | M2-125 §1.2.1 | informative | glossary: a Profile can list mandatory and optional messages and features, definition only | a glossary definition of a Profile, with no requirement (M2-125 l.279-288 p.8)
@@ -288,8 +286,8 @@ m2-125/1.2.1#5 | both | permitted | M2-125 §1.2.1 | missing | glossary: a Trans
 m2-125/1.2.1#6 | both | permitted | M2-125 §1.2.1 | missing | glossary: UMP devices can use Message Types beyond MIDI 1.0 byte streams, definition only |
 m2-125/1.3.1#1 | both | permitted | M2-125 §1.3.1 | missing | a conformant device uses either the MIDI 2.0 or the MIDI 1.0 Protocol |
 m2-125/1.3.2#1 | both | permitted | M2-125 §1.3.2 | missing | a conformant device uses RC messages in MIDI 2.0 or RPN messages in MIDI 1.0 |
-m2-125/3#1 | both |  | M2-125 §3 | covered | the Drum Note Map Profile works per channel |
-m2-125/3.1#1 | both |  | M2-125 §3.1 | covered | level 7F means the same as level 01 |
+m2-125/3#1 | both | required | M2-125 §3 | covered | the Drum Note Map Profile works per channel |
+m2-125/3.1#1 | both | required | M2-125 §3.1 | covered | level 7F means the same as level 01 |
 m2-125/4#1 | receiver | required | M2-125 §4 | covered | a conforming device uses the Note Number mapping of Table 5 |
 m2-125/4.1#1 | receiver | required | M2-125 §4.1 | covered | a device maps the sounds it can play to the Table 5 note numbers |
 m2-125/4.1#2 | receiver | permitted | M2-125 §4.1 | missing | a device can offer only some of the listed sounds |
@@ -325,26 +323,29 @@ m2-125/7.1.1#1 | sender | permitted | M2-125 §7.1.1 | covered | an Initiator ca
 m2-125/7.1.2#1 | receiver | required | M2-125 §7.1.2 | covered | a Responder answers a Profile Details Inquiry with a reply |
 m2-125/7.1.2#2 | receiver | recommended | M2-125 §7.1.2 | missing | a device also sends the reply unasked when its data changes |
 m2-125/7.1.2#3 | receiver | recommended | M2-125 §7.1.2 | informative | example: a program change that alters which notes have sounds triggers a new reply | the text is marked "For example" (M2-125 l.998-1000 p.23)
-m2-125/table-8#1 | both |  | M2-125 Table 8 | covered | Key-Based controllers are 7, 10, 71 to 75 and 91 |
-m2-125/table-9#1 | both |  | M2-125 Table 9 | covered | features inquiry names the drum Profile ID and target 01 |
-m2-125/table-11#1 | sender |  | M2-125 Table 11 | covered | ten feature bytes: controller support bits then sound bits for notes 27 to 88 |
+m2-125/table-8#1 | both | required | M2-125 Table 8 | covered | Key-Based controllers are 7, 10, 71 to 75 and 91 |
+m2-125/table-9#1 | both | required | M2-125 Table 9 | covered | features inquiry names the drum Profile ID and target 01 |
+m2-125/table-11#1 | sender | required | M2-125 Table 11 | covered | ten feature bytes: controller support bits then sound bits for notes 27 to 88 |
 
 # Receiver behaviour: what a receiver does, where the clauses above name a message or its form.
 # The citation of a missing row here is unverified: it comes from a coverage map of the receiver rules,
 # and at most its section heading was checked against the text.
-m2-120/rx/channel-response | receiver |  | M2-120 §1.4.1 | covered | a Channel responds mono, a new note stopping the old, or poly |
-m2-120/rx/profile-change-stops-notes | receiver |  | M2-120 §3.3 | covered | entering or leaving the Profile stops sounding notes and resets controls |
-m2-120/rx/overlapping-set-profile-on | receiver |  | M2-120 §3.4 | covered | a Set Profile On that overlaps an MPE instance is refused or replaces it |
-m2-120/rx/shared-bend-range | receiver |  | M2-120 §3.5 | covered | the Manager and Members share a bend range set on the Manager, 48 by default |
-m2-120/rx/follow-bend-sensitivity | receiver |  | M2-120 §3.5 | covered | a note receiver follows the sensitivity on the Manager, from 0 to 96 |
-m2-120/rx/mono-response | receiver |  | M2-120 §3.6.2 | covered | in mono response a new note stops the older one |
+m2-120/rx/channel-response | receiver | required | M2-120 §1.4.1 | covered | a Channel responds mono, a new note stopping the old, or poly |
+m2-120/rx/profile-change-stops-notes | receiver | required | M2-120 §3.3 | covered | entering or leaving the Profile stops sounding notes and resets controls |
+m2-120/rx/overlapping-set-profile-on | receiver | required | M2-120 §3.4 | covered | a Set Profile On that overlaps an MPE instance is refused or replaces it |
+m2-120/rx/shared-bend-range | receiver | required | M2-120 §3.5 | covered | the Manager and Members share a bend range set on the Manager, 48 by default |
+m2-120/rx/follow-bend-sensitivity | receiver | required | M2-120 §3.5 | covered | a note receiver follows the sensitivity set on the Manager |
+m2-120/rx/mono-response | receiver | required | M2-120 §3.6.2 | covered | in mono response a new note stops the older one |
 m2-120/rx/channel-response-type | receiver | permitted | M2-120 §3.7 | missing | a receiver answers the Channel Response Type notification | optional
-m2-120/rx/manager-message-on-member | receiver |  | M2-120 §4.1 | covered | a Manager message on a Member Channel is ignored |
-m2-120/rx/combine-manager-and-member | receiver |  | M2-120 §4.2 | covered | bend, pressure and third dimension on Manager and Member combine, linearly |
-m2-120/rx/track-with-no-note | receiver |  | M2-120 §4.3 | covered | bend, pressure and third dimension are tracked with no note playing |
-m2-120/rx/released-note | receiver |  | M2-120 §4.3 | covered | after its Note Off a note ignores Member expression |
-m2-120/rx/program-change | receiver |  | M2-120 §4.6 | covered | Program Change is taken on the Manager Channel |
-m2-120/rx/sound-and-notes-off-scope | receiver |  | M2-120 §4.7 | covered | All Sound Off, Reset All Controllers and All Notes Off reach the notes of their scope |
-m2-120/rx/mode-messages | receiver |  | M2-120 §4.7 | covered | mode messages are not answered on MPE Channels |
-m2-120/rx/bipolar-controllers | receiver |  | M2-120 §4.8 | covered | the bipolar controllers replace pressure or the third dimension as a form |
-m2-120/tx/no-configuration-message | sender |  | M2-120 §2.2 | covered | a sender to a Profile zone sends no MPE Configuration Message, which enabling the Profile replaces |
+m2-120/rx/manager-message-on-member | receiver | recommended | M2-120 §4.1 | covered | a Manager message on a Member Channel is ignored |
+m2-120/rx/combine-manager-and-member | receiver | required | M2-120 §4.2 to 4.5 | covered | bend, pressure and third dimension on Manager and Member combine for each note |
+m2-120/rx/track-with-no-note | receiver | required | M2-120 §4.3 | covered | bend, pressure and third dimension are tracked with no note playing |
+m2-120/rx/released-note | receiver | required | M2-120 §4.3 | covered | after its Note Off a note ignores Member expression |
+m2-120/rx/program-change | receiver | required | M2-120 §4.6 | covered | with poly response, Program Change and Bank Select are taken on the Manager Channel and ignored on Members |
+m2-120/rx/sound-and-notes-off-scope | receiver | required | M2-120 §4.7 | covered | Reset All Controllers and All Notes Off are answered on the Manager and ignored on Members |
+m2-120/rx/mode-messages | receiver | required | M2-120 §4.7 | covered | mode messages are not answered on MPE Channels |
+m2-120/rx/bipolar-controllers | receiver | permitted | M2-120 §4.8 | covered | the bipolar controllers replace pressure or the third dimension as a form |
+m2-120/tx/no-configuration-message | sender | permitted | M2-120 §2.2 | covered | a sender to a Profile zone sends no MPE Configuration Message, which enabling the Profile replaces |
+m2-120/rx/linear-bend | receiver | recommended | M2-120 §4.3 | missing | bend is linear across the sensitivity range |
+m2-120/rx/bend-sensitivity-range | receiver | recommended | M2-120 §3.5 | missing | a sensitivity from 0 to 96 is accepted |
+m2-120/rx/all-sound-off | receiver | recommended | M2-120 §4.7 | missing | All Sound Off is answered on Manager and Member Channels |

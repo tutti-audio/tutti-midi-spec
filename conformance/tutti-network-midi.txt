@@ -9,9 +9,8 @@ m2-124/1.4.1#4 | both | permitted | M2-124 §1.4.1 | missing | glossary: a Trans
 m2-124/1.4.1#5 | both | permitted | M2-124 §1.4.1 | missing | glossary: UMP devices can use Message Types beyond MIDI 1.0 byte streams, definition only |
 m2-124/2.1#1 | host | permitted | M2-124 §2.1 | missing | a device can expose several Host UMP Endpoints, one UDP port each |
 m2-124/2.1#2 | host | permitted | M2-124 §2.1 | missing | a Host Endpoint authenticates for itself and serves as many Clients as it has room for |
-m2-124/2.2#1 | client | required | M2-124 §2.2 | missing | a Client uses its own UDP port to talk to a Host |
-m2-124/2.2#2 | client | required | M2-124 §2.2 | covered | a Client runs no second session to one Host from the same port |
-m2-124/2.2#3 | client | required | M2-124 §2.2 | missing | a second session to a Host needs a different Client port |
+m2-124/2.2#1 | client | required | M2-124 §2.2, §3.3 | missing | a Client uses its own UDP port to talk to a Host |
+m2-124/2.2#2 | client | required | M2-124 §2.2, §3.3 | covered | a Client runs no second session to one Host from the same port |
 m2-124/2.2#4 | both | permitted | M2-124 §2.2 | missing | a device can be Host and Client at once |
 m2-124/2.4#1 | both | permitted | M2-124 §2.4 | informative | network interruptions last from milliseconds to much longer | it describes transports with "can" and asks nothing (M2-124 l.611-612 p.16)
 m2-124/2.4#2 | both | permitted | M2-124 §2.4 | informative | a wireless LAN can offer little error recovery | it describes what a wireless LAN may do and asks nothing (M2-124 l.609-616 p.16)
@@ -25,14 +24,12 @@ m2-124/3.2#1 | host | required | M2-124 §3.2 | missing | a Host holds one dedic
 m2-124/3.2#2 | host | required | M2-124 §3.2 | missing | a Host sends from that port |
 m2-124/3.2#3 | host | required | M2-124 §3.2 | missing | an advertising Host puts the port in the SRV record |
 m2-124/3.2#4 | host | required | M2-124 §3.2 | covered | a Host tells its Clients apart by source IP address and port |
-m2-124/3.2#5 | host | required | M2-124 §3.2 | missing | a device with several Hosts gives each its own port |
-m2-124/3.3#1 | client | required | M2-124 §3.3 | missing | a Client holds one dedicated UDP port |
+m2-124/3.2#5 | host | required | M2-124 §3.2, §10 | missing | a device with several Hosts gives each its own port |
 m2-124/3.3#2 | client | recommended | M2-124 §3.3 | missing | a Client takes a free port just before connecting |
 m2-124/3.3#3 | client | permitted | M2-124 §3.3 | missing | a Client can free its port after the Session ends |
 m2-124/3.3#4 | client | permitted | M2-124 §3.3 | missing | a Client can take a new port for each Session |
 m2-124/3.3#5 | client | permitted | M2-124 §3.3 | missing | a constrained device can use one port for several Clients |
-m2-124/3.3#6 | client | required | M2-124 §3.3 | missing | a Client does not connect twice at once to one Host from the same port |
-m2-124/3.3#7 | both | recommended | M2-124 §3.3 | missing | a device that is both Host and Client does not share one port between the roles |
+m2-124/3.3#7 | both | recommended | M2-124 §3.3, §9 | missing | a device that is both Host and Client does not share one port between the roles |
 m2-124/4.1#1 | both | required | M2-124 §4.1 | missing | with Discovery on, Hosts are found by mDNS with DNS-SD |
 m2-124/4.1#2 | both | permitted | M2-124 §4.1 | missing | an endpoint can connect directly by entering an address and port |
 m2-124/4.1#3 | both | permitted | M2-124 §4.1 | missing | an application can use the OS mDNS service or its own to advertise |
@@ -41,18 +38,17 @@ m2-124/4.2#1 | host | permitted | M2-124 §4.2 | missing | a device can advertis
 m2-124/4.2#2 | host | required | M2-124 §4.2 | covered | several Host instances on one hostname have unique Service Instance Names |
 m2-124/4.2#3 | host | recommended | M2-124 §4.2 | covered | Service Instance Names stay the same across power cycles |
 m2-124/4.2#4 | both | recommended | M2-124 §4.2 | missing | the Service Instance Name is not shown to the user |
-m2-124/4.2#5 | both | recommended | M2-124 §4.2 | missing | the UMP Endpoint Name of the TXT record is what the user sees |
+m2-124/4.2#5 | both | recommended | M2-124 §4.2, §4.4 | missing | the UMP Endpoint Name of the TXT record is what the user sees |
 m2-124/4.3#1 | host | required | M2-124 §4.3 | covered | the hostname includes the .local domain |
 m2-124/4.3#2 | host | required | M2-124 §4.3 | missing | hostnames are unique in a network |
 m2-124/4.3#3 | host | recommended | M2-124 §4.3 | missing | a device lets the user set the hostname |
 m2-124/4.3#4 | host | recommended | M2-124 §4.3 | missing | a device without a screen puts a unique id in its hostname |
 m2-124/4.4#1 | host | required | M2-124 §4.4 | covered | every device has a TXT record with extra information about the service |
 m2-124/4.4#2 | both | permitted | M2-124 §4.4 | missing | systems can use the Endpoint Name and Product Instance Id to recall a device on reconnect |
-m2-124/4.4#3 | both | recommended | M2-124 §4.4 | missing | the UMPEndpointName field is the name shown to the user |
 m2-124/4.4#4 | host | required | M2-124 §4.4 | missing | the TXT name equals the name in the Invitation replies and the Endpoint Name Notification |
 m2-124/4.4#5 | host | required | M2-124 §4.4 | covered | the TXT Endpoint Name is not empty |
 m2-124/4.4#6 | host | required | M2-124 §4.4 | covered | the Endpoint Name is UTF-8 and at most 98 bytes |
-m2-124/4.4#7 | host | required | M2-124 §4.4 | missing | each Host instance of a device has its own Endpoint Name |
+m2-124/4.4#7 | host | required | M2-124 §4.4, §10 | missing | each Host instance of a device has its own Endpoint Name |
 m2-124/4.4#8 | host | required | M2-124 §4.4 | covered | the Product Instance Id is ASCII 32 to 126 only |
 m2-124/4.4#9 | host | required | M2-124 §4.4 | missing | the TXT Product Instance Id equals the one in the Product Instance Id Notification |
 m2-124/4.4#10 | host | required | M2-124 §4.4 | covered | the TXT Product Instance Id is not empty |
@@ -60,7 +56,6 @@ m2-124/4.4#11 | host | recommended | M2-124 §4.4 | covered | the Product Instan
 m2-124/4.4#12 | host | recommended | M2-124 §4.4 | missing | all Hosts of one device use the same Product Instance Id |
 m2-124/4.6#1 | host | recommended | M2-124 §4.6 | covered | a Host keeps its service TTL to one minute or less |
 m2-124/5.1.1#1 | both | recommended | M2-124 §5.1.1 | covered | a UDP packet stays within 1400 bytes |
-m2-124/5.1.1#2 | both | recommended | M2-124 §5.1.1 | missing | an implementation takes care to avoid fragmented packets |
 m2-124/5.2#1 | both | required | M2-124 §5.2 | covered | every UDP packet starts with the word 0x4D494449 |
 m2-124/5.2#2 | both | required | M2-124 §5.2 | covered | a receiver checks that first word |
 m2-124/5.2#3 | both | required | M2-124 §5.2 | covered | a packet that fails the check is ignored whole |
@@ -78,7 +73,6 @@ m2-124/5.5#2 | both | recommended | M2-124 §5.5 | covered | a sender does not r
 m2-124/6.1#1 | both | permitted | M2-124 §6.1 | missing | state: Idle means peers may know each other but no Invitation was sent |
 m2-124/6.2 | sender | recommended | M2-124 §6.2 | covered | wait 300 ms to 2 s before repeating a command |
 m2-124/6.2#1 | both | recommended | M2-124 §6.2 | covered | some Commands are repeated until their reply or a timeout |
-m2-124/6.2#2 | both | recommended | M2-124 §6.2 | missing | a reasonable delay is left before each repeat |
 m2-124/6.2#3 | both | required | M2-124 §6.2 | covered | at its timeout a device stops repeating and sends a Bye, unless it was repeating a Bye |
 m2-124/6.2#4 | both | recommended | M2-124 §6.2 | covered | the list of Commands that are repeated |
 m2-124/6.4#1 | client | required | M2-124 §6.4 | covered | a Client starts a Session by sending an Invitation |
@@ -138,7 +132,7 @@ m2-124/6.8#8 | client | required | M2-124 §6.8 | covered | a Client that receiv
 m2-124/6.8#9 | client | required | M2-124 §6.8 | covered | a Client that receives it without having flagged user authentication support NAKs it, reason 0x02 |
 m2-124/6.8#10 | host | required | M2-124 §6.8 | covered | the first user challenge carries Authentication State 0x00 |
 m2-124/6.8#11 | host | required | M2-124 §6.8 | covered | a failed user authentication gets one of two listed replies |
-m2-124/6.8#12 | receiver |  | M2-124 §6.7-6.8 Tables 15 and 17 | covered | higher Authentication State values are reserved |
+m2-124/6.8#12 | receiver | required | M2-124 §6.7-6.8 Tables 15 and 17 | covered | higher Authentication State values are reserved |
 m2-124/6.9#1 | client | recommended | M2-124 §6.9 | covered | a Client answers Authentication Required with an Invitation with Authentication |
 m2-124/6.9#2 | client | recommended | M2-124 §6.9 | covered | the Client asks the user for the secret, or uses a cached one |
 m2-124/6.9#3 | host | required | M2-124 §6.9 | covered | matching digests get Invitation Reply: Accepted |
@@ -194,7 +188,7 @@ m2-124/6.16#3 | both | required | M2-124 §6.16 | covered | a received Bye is an
 m2-124/6.16#4 | both | required | M2-124 §6.16 | covered | a Bye is answered even when no Session exists |
 m2-124/6.16#5 | both | required | M2-124 §6.16 | covered | Bye text is UTF-8 with no byte order mark |
 m2-124/6.16#6 | both | required | M2-124 §6.16 | covered | Bye text that ends inside a word is zero padded |
-m2-124/6.16#9 | both |  | M2-124 §6.16 Table 27 | covered | the list of Bye reason codes |
+m2-124/6.16#9 | both | required | M2-124 §6.16 Table 27 | covered | the list of Bye reason codes |
 m2-124/6.17#1 | both | required | M2-124 §6.17 | covered | a Bye is answered with Bye Reply |
 m2-124/6.17#2 | both | required | M2-124 §6.17 | covered | a Bye Reply stops the repeated Bye |
 m2-124/6.17#3 | both | required | M2-124 §6.17 | covered | a Bye Reply with no Established Session is ignored |
@@ -227,7 +221,6 @@ m2-124/7.2.2#6 | both | recommended | M2-124 §7.2.2 | informative | example: wi
 m2-124/7.2.2#7 | both | required | M2-124 §7.2.2 | covered | earlier payloads are put first, in the order they were sent |
 m2-124/7.2.3 | receiver | recommended | M2-124 §7.2.3 | covered | delay a Retransmit Request briefly, 10 ms as the example |
 m2-124/7.2.3#1 | both | permitted | M2-124 §7.2.3 | covered | a device can send a Retransmit Request |
-m2-124/7.2.3#2 | both | recommended | M2-124 §7.2.3 | missing | it waits briefly, for example 10 ms, before asking |
 m2-124/7.2.3#3 | both | recommended | M2-124 §7.2.3 | covered | the request is repeated with growing delay until data, an error, a NAK or a timeout |
 m2-124/7.2.3#4 | both | recommended | M2-124 §7.2.3 | covered | a device that gets a request resends from the requested sequence number |
 m2-124/7.2.3#5 | both | recommended | M2-124 §7.2.3, §7.2.4 Table 31 | covered | a device without requested data sends a Retransmit Error naming the first command it can still send | §7.2.3 (lines 2113-2115) "should send a Retransmit Error Command specifying the first missing Sequence Number", against Table 31 (lines 2180-2181) "The Sequence Number of the first UMP Data Command that could be retransmitted". Table 31 defines the field, and §7.2.4 (lines 2160-2161) forbids resending the rest, so only its number tells the receiver where to ask again
@@ -252,11 +245,9 @@ m2-124/8#5 | host | required | M2-124 §8 | covered | a Host answers a Ping from
 m2-124/9#1 | both | permitted | M2-124 §9 | missing | a device can also connect to other Hosts as a Client |
 m2-124/9#2 | both | required | M2-124 §9 | covered | a device in both roles uses one Endpoint Name and Product Instance Id in both |
 m2-124/9#3 | both | permitted | M2-124 §9 | covered | equal names help others match an Invitation to a known Host |
-m2-124/9#4 | both | recommended | M2-124 §9 | missing | the two roles use their own UDP ports |
 m2-124/10#1 | both | permitted | M2-124 §10 | missing | a device can have several UMP Endpoints |
-m2-124/10#2 | host | required | M2-124 §10 | missing | each exposed Endpoint is its own Host with its own port and name |
-m2-124/A.1.1 | sender |  | M2-124 App. A.1.1 | covered | example Invitation packet |
-m2-124/A.1.2 | sender |  | M2-124 App. A.1.2 | covered | example UMP Data packet with one Timing Clock, sequence 16 |
-m2-124/A.1.3 | sender |  | M2-124 App. A.1.3 | covered | example UMP Data command with a Note On and a Note Off, sequence 17 |
+m2-124/A.1.1 | sender | permitted | M2-124 App. A.1.1 | covered | example Invitation packet |
+m2-124/A.1.2 | sender | permitted | M2-124 App. A.1.2 | covered | example UMP Data packet with one Timing Clock, sequence 16 |
+m2-124/A.1.3 | sender | permitted | M2-124 App. A.1.3 | covered | example UMP Data command with a Note On and a Note Off, sequence 17 |
 m2-124/a.3#1 | both | permitted | M2-124 §A.3 | covered | example: a Sender can send further packets with Zero Length UMP Data while idle |
 rfc6763/4.1.1 | sender | required | RFC 6763 §4.1.1 | covered | an instance name is one DNS label of at most 63 octets |

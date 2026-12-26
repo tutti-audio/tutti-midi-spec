@@ -1,110 +1,110 @@
 # MIDI 1.0 and its recommended practices: the clauses of the `tutti-midi1` list. Nothing of a specification is quoted here.
 # id | side | kind | section | status | paraphrase | note
 # The columns and statuses are in xtask/src/conformance/mod.rs; `cargo xtask check-conformance` checks them.
-m1/channel-mode-messages | receiver |  | M1 p.20 | covered | controllers 120 to 127 are Channel Mode messages; 123 to 127 also turn notes off |
+m1/channel-mode-messages | receiver | required | M1 p.20 | covered | controllers 120 to 127 are Channel Mode messages; 123 to 127 also turn notes off |
 m1/control-change-switch | receiver | recommended | M1 p.12 | covered | a switch controller reads 0 to 63 as off and 64 to 127 as on |
-m1/data-byte#1 | both |  | M1 p.6 | covered | a data byte has its most significant bit clear |
-m1/data-byte#2 | both |  | M1 p.6 | covered | a data byte carries seven bits |
-m1/file-dump#1 | both |  | M1 p.43 | covered | File Dump sends the top (sign) bit of each stored byte apart from its low seven bits |
-m1/mtc/user-bits#1 | both |  | RP-004 p.6 | covered | user bits are eight nibble groups; as 8-bit characters the odd-numbered group is the low nibble |
-m1/p.34#1 | both |  | M1 pp.34-35 | covered | every Universal message starts with 7E or 7F and then the device ID |
-m1/p.34#2 | both |  | M1 p.41 | covered | a File Dump message is 7E, device ID, 07 and a sub-ID#2 of 01 to 03 |
-m1/p.34#3 | both |  | RP-004 p.6 | covered | the User Bits message is 7F, device ID, 01 02 |
-m1/p.34#4 | both |  | M1 pp.54-55 | covered | a Notation Information message is 7F, device ID, 03 and a sub-ID#2 of 01, 02 or 42 |
-m1/p.34#5 | both |  | M1 pp.36-38 | covered | Sample Dump messages are Non-Real Time with sub-ID#1 01-03, 05 or 7B-7F |
-m1/p.34#6 | both |  | M1 p.53; RP-002 §2.1 | covered | a Show Control message is 7F, device ID, 02 |
+m1/data-byte#1 | both | required | M1 p.6 | covered | a data byte has its most significant bit clear |
+m1/data-byte#2 | both | required | M1 p.6 | covered | a data byte carries seven bits |
+m1/file-dump#1 | both | required | M1 p.43 | covered | File Dump sends the top (sign) bit of each stored byte apart from its low seven bits |
+m1/mtc/user-bits#1 | both | required | RP-004 p.6 | covered | user bits are eight nibble groups; as 8-bit characters the odd-numbered group is the low nibble |
+m1/p.34#1 | both | required | M1 pp.34-35 | covered | every Universal message starts with 7E or 7F and then the device ID |
+m1/p.34#2 | both | required | M1 p.41 | covered | a File Dump message is 7E, device ID, 07 and a sub-ID#2 of 01 to 03 |
+m1/p.34#3 | both | required | RP-004 p.6 | covered | the User Bits message is 7F, device ID, 01 02 |
+m1/p.34#4 | both | required | M1 pp.54-55 | covered | a Notation Information message is 7F, device ID, 03 and a sub-ID#2 of 01, 02 or 42 |
+m1/p.34#5 | both | required | M1 pp.36-38 | covered | Sample Dump messages are Non-Real Time with sub-ID#1 01-03, 05 or 7B-7F |
+m1/p.34#6 | both | required | M1 p.53; RP-002 §2.1 | covered | a Show Control message is 7F, device ID, 02 |
 m1/p.34#7 | receiver | recommended | M1 p.34 | covered | a receiver ignores a non-Universal message whose ID is not its own |
-m1/p.34#8 | both |  | M1 pp.6, 35 | covered | a Universal message has a 7E or 7F ID and seven-bit data bytes |
-m1/p.34#30 | receiver |  | M1 p.34 | covered | a message a receiver does not act on converts to no Universal message |
-m1/p.35#1 | both |  | M1 p.35 | covered | a Universal message is F0, ID, device ID, sub-IDs, F7 |
-m1/p.35#2 | receiver |  | M1 p.35 | covered | Universal messages are told apart by their sub-IDs |
-m1/p.36#1 | both |  | M1 p.36 | covered | handshake messages ACK, NAK, Cancel, Wait and EOF are sub-IDs 7F down to 7B with a packet number |
-m1/p.36#2 | both |  | M1 pp.37-38; CA-019 | covered | format 8 to 28 bits, 21-bit period and word numbers, loop numbers below 7F 7F, channels 1 to 127 |
-m1/p.37#1 | both |  | M1 p.37 | covered | Dump Request is sub-ID 03 with the sample number LSB first |
-m1/p.37#2 | both |  | M1 p.37 | covered | Dump Header carries sample number, format, period, length, sustain loop and loop type, counts LSB first |
-m1/p.37#3 | both |  | M1 p.37 | covered | sample format is 8 to 28 bits and loop type is 00, 01 or 7F |
-m1/p.37#4 | both |  | M1 p.37 | covered | a data packet is 127 bytes, 120 of data, with an XOR checksum from 7E on |
-m1/p.37#5 | both |  | M1 p.38 | covered | Loop Point Transmission is 17 bytes and Loop Points Request 10 |
-m1/p.37#40 | both |  | M1 p.37 | covered | the loop types are 00, 01 and 7F; another value names none of them |
-m1/p.39#1 | both |  | M1 p.39 | covered | sample words are left-justified in 2, 3 or 4 seven-bit bytes giving 60, 40 or 30 words a packet |
-m1/p.40#1 | both |  | M1 p.40 | covered | the Identity Request is 7E, device ID, 06 01 |
-m1/p.40#2 | both |  | M1 p.44 | covered | File Dump uses the generic handshake flags including EOF |
-m1/p.40#3 | receiver |  | M1 p.41 | covered | File Dump sub-ID#2 values are 01 to 03 |
-m1/p.40#4 | sender |  | M1 p.40 | covered | Identity Request is F0 7E device 06 01 F7 |
-m1/p.40#5 | sender |  | M1 p.40 | covered | Identity Request is F0 7E device 06 01 F7 |
-m1/p.40#6 | sender |  | M1 p.40 | covered | Identity Reply: manufacturer (1 or 3 bytes), family and member LSB first, four revision bytes |
+m1/p.34#8 | both | required | M1 pp.6, 35 | covered | a Universal message has a 7E or 7F ID and seven-bit data bytes |
+m1/p.34#30 | receiver | recommended | M1 p.34 | covered | a message a receiver does not act on converts to no Universal message |
+m1/p.35#1 | both | required | M1 p.35 | covered | a Universal message is F0, ID, device ID, sub-IDs, F7 |
+m1/p.35#2 | receiver | required | M1 p.35 | covered | Universal messages are told apart by their sub-IDs |
+m1/p.36#1 | both | required | M1 p.36 | covered | handshake messages ACK, NAK, Cancel, Wait and EOF are sub-IDs 7F down to 7B with a packet number |
+m1/p.36#2 | both | required | M1 pp.37-38; CA-019 | covered | format 8 to 28 bits, 21-bit period and word numbers, loop numbers below 7F 7F, channels 1 to 127 |
+m1/p.37#1 | both | required | M1 p.37 | covered | Dump Request is sub-ID 03 with the sample number LSB first |
+m1/p.37#2 | both | required | M1 p.37 | covered | Dump Header carries sample number, format, period, length, sustain loop and loop type, counts LSB first |
+m1/p.37#3 | both | required | M1 p.37 | covered | sample format is 8 to 28 bits and loop type is 00, 01 or 7F |
+m1/p.37#4 | both | required | M1 p.37 | covered | a data packet is 127 bytes, 120 of data, with an XOR checksum from 7E on |
+m1/p.37#5 | both | required | M1 p.38 | covered | Loop Point Transmission is 17 bytes and Loop Points Request 10 |
+m1/p.37#40 | both | required | M1 p.37 | covered | the loop types are 00, 01 and 7F; another value names none of them |
+m1/p.39#1 | both | required | M1 p.39 | covered | sample words are left-justified in 2, 3 or 4 seven-bit bytes giving 60, 40 or 30 words a packet |
+m1/p.40#1 | both | required | M1 p.40 | covered | the Identity Request is 7E, device ID, 06 01 |
+m1/p.40#2 | both | required | M1 p.44 | covered | File Dump uses the generic handshake flags including EOF |
+m1/p.40#3 | receiver | required | M1 p.41 | covered | File Dump sub-ID#2 values are 01 to 03 |
+m1/p.40#4 | sender | required | M1 p.40 | covered | Identity Request is F0 7E device 06 01 F7 |
+m1/p.40#5 | sender | required | M1 p.40 | covered | Identity Request is F0 7E device 06 01 F7 |
+m1/p.40#6 | sender | required | M1 p.40 | covered | Identity Reply: manufacturer (1 or 3 bytes), family and member LSB first, four revision bytes |
 m1/p.40#7 | receiver | recommended | M1 p.40 | covered | a device answers its own device ID and the all-call 7F |
-m1/p.40#8 | both |  | M1 p.40 | covered | 7F addresses every device whatever its own ID |
-m1/p.40#9 | sender |  | M1 p.40 | covered | Identity Request is sub-IDs 06 01 |
-m1/p.40#10 | sender |  | M1 p.42 | covered | File Dump header carries sender ID, four type bytes, four-byte length LSB first and name |
+m1/p.40#8 | both | required | M1 p.40 | covered | 7F addresses every device whatever its own ID |
+m1/p.40#9 | sender | required | M1 p.40 | covered | Identity Request is sub-IDs 06 01 |
+m1/p.40#10 | sender | required | M1 p.42 | covered | File Dump header carries sender ID, four type bytes, four-byte length LSB first and name |
 m1/p.40#11 | sender | required | M1 p.41 | covered | the File Dump source device ID cannot be the all-call 7F |
-m1/p.40#12 | sender |  | M1 pp.41-42 | covered | a File Dump request carries source, type and an optional name |
+m1/p.40#12 | sender | required | M1 pp.41-42 | covered | a File Dump request carries source, type and an optional name |
 m1/p.40#13 | sender | recommended | M1 p.41 | covered | the recommended file types are four ASCII bytes |
-m1/p.40#14 | sender |  | M1 p.42 | covered | a file name is printable ASCII 20 to 7E |
-m1/p.40#15 | both |  | M1 p.40 | covered | Identity Reply takes a one-byte or three-byte manufacturer ID |
-m1/p.42#1 | both |  | M1 p.43 | covered | short 7-bit group with sign bits in the top bits of the first byte |
-m1/p.42#2 | both |  | M1 p.43 | covered | seven stored bytes are sent as a sign byte then seven low parts |
-m1/p.42#3 | both |  | M1 p.43 | covered | a File Dump data packet is at most 137 bytes |
-m1/p.42#4 | both |  | M1 p.43 | covered | the checksum is the XOR of all bytes after F0 |
-m1/p.42#5 | both |  | M1 p.43 | covered | the byte count is the number of encoded data bytes minus one |
-m1/p.52#1 | both |  | M1 p.52 | covered | 09 01 turns General MIDI on and 09 02 off |
-m1/p.53#1 | both |  | RP-004 p.2 | covered | the two-bit type names 24, 25, 30 drop and 30 non-drop frames |
-m1/p.53#2 | receiver |  | RP-004 p.5 | covered | Full Message carries the type bits above the hour bits |
-m1/p.53#3 | both |  | RP-004 p.5 | covered | Full Message byte layout |
-m1/p.53#4 | both |  | RP-004 pp.2, 5 | covered | the hours byte packs the type over the hours |
-m1/p.53#5 | sender |  | RP-004 pp.2, 5 | covered | a frame number is one of its rate | RP-004 bounds the field at 29; the lower bound of 24 and 25 fps is what the named rate means
-m1/p.53#6 | sender |  | RP-004 pp.1-2 | covered | eight quarter frame nibbles carry a position |
-m1/p.53#8 | both |  | RP-013 p.55 | covered | the Time Standard byte is the type bits over zero hours |
-m1/p.53#11 | both |  | RP-004 p.5 | covered | a time code carries one rate, its type bits |
-m1/p.53#12 | both |  | RP-004 p.2 | covered | the eight nibbles carry a whole position and a receiver ignores the reserved bits |
-m1/p.53#13 | receiver |  | RP-004 pp.2, 5 | covered | frame, seconds, minutes and hour fields have limited ranges |
-m1/p.54#1 | both |  | M1 p.54 | covered | Bar Number is 14 bits LSB first with codes for not running, count-in, song bars and unknown |
-m1/p.54#2 | both |  | M1 p.55 | covered | Time Signature has immediate (02) and delayed (42) forms |
-m1/p.54#3 | both |  | M1 p.55 | covered | a time signature is a numerator and a denominator given as a negative power of 2 |
+m1/p.40#14 | sender | required | M1 p.42 | covered | a file name is printable ASCII 20 to 7E |
+m1/p.40#15 | both | required | M1 p.40 | covered | Identity Reply takes a one-byte or three-byte manufacturer ID |
+m1/p.42#1 | both | required | M1 p.43 | covered | short 7-bit group with sign bits in the top bits of the first byte |
+m1/p.42#2 | both | required | M1 p.43 | covered | seven stored bytes are sent as a sign byte then seven low parts |
+m1/p.42#3 | both | required | M1 p.43 | covered | a File Dump data packet is at most 137 bytes |
+m1/p.42#4 | both | required | M1 p.43 | covered | the checksum is the XOR of all bytes after F0 |
+m1/p.42#5 | both | required | M1 p.43 | covered | the byte count is the number of encoded data bytes minus one |
+m1/p.52#1 | both | required | M1 p.52 | covered | 09 01 turns General MIDI on and 09 02 off |
+m1/p.53#1 | both | required | RP-004 p.2 | covered | the two-bit type names 24, 25, 30 drop and 30 non-drop frames |
+m1/p.53#2 | both | required | RP-004 p.5 | covered | Full Message carries the type bits above the hour bits |
+m1/p.53#3 | both | required | RP-004 p.5 | covered | Full Message byte layout |
+m1/p.53#4 | both | required | RP-004 pp.2, 5 | covered | the hours byte packs the type over the hours |
+m1/p.53#5 | sender | required | RP-004 pp.2, 5 | covered | a frame number is one of its rate | RP-004 bounds the field at 29; the lower bound of 24 and 25 fps is what the named rate means
+m1/p.53#6 | sender | required | RP-004 pp.1-2 | covered | eight quarter frame nibbles carry a position |
+m1/p.53#8 | both | required | RP-013 p.55 | covered | the Time Standard byte is the type bits over zero hours |
+m1/p.53#11 | both | required | RP-004 p.5 | covered | a time code carries one rate, its type bits |
+m1/p.53#12 | both | recommended | RP-004 p.2 | covered | a receiver ignores the reserved bits of the quarter frame fields |
+m1/p.53#13 | both | required | RP-004 pp.2, 5 | covered | frame, seconds, minutes and hour fields have limited ranges |
+m1/p.54#1 | both | required | M1 p.54 | covered | Bar Number is 14 bits LSB first with codes for not running, count-in, song bars and unknown |
+m1/p.54#2 | both | required | M1 p.55 | covered | Time Signature has immediate (02) and delayed (42) forms |
+m1/p.54#3 | both | required | M1 p.55 | covered | a time signature is a numerator and a denominator given as a negative power of 2 |
 m1/p.55#1 | sender | required | M1 p.55 | covered | extra time signatures come as pairs, each adding 2 to the length of 4 |
-m1/p.55#2 | both |  | M1 p.55 | covered | the length byte counts the data that follows, 4 plus pairs |
-m1/p.57#1 | both |  | M1 p.57 | covered | Master Volume and Balance are 14-bit values LSB first |
-m1/p.57#2 | receiver |  | M1 p.57 | covered | Master Volume carries two data bytes; with fewer it is no message |
-m1/p.57#3 | sender |  | M1 p.57 | covered | Master Volume is sub-IDs 04 01 with a 14-bit value LSB first |
-m1/sample-dump/data-packet#1 | both |  | M1 p.39 | covered | sample words go most significant first, left-justified, unused low bits zero |
-m1/song-position-pointer | both |  | M1 p.27 | covered | Song Position counts the MIDI beats of 6 clocks, a sixteenth note each, that have elapsed |
-m1/tuning/frequency#1 | both |  | M1 p.48 | covered | frequency data is a semitone byte then 14 fraction bits, high part first |
-rp-015/details#1 | receiver |  | RP-015 Details | covered | Reset All Controllers sets listed controllers, keeps others such as bank, volume and pan |
+m1/p.55#2 | both | required | M1 p.55 | covered | the length byte counts the data that follows, 4 plus pairs |
+m1/p.57#1 | both | required | M1 p.57 | covered | Master Volume and Balance are 14-bit values LSB first |
+m1/p.57#2 | receiver | required | M1 p.57 | covered | Master Volume carries two data bytes; with fewer it is no message |
+m1/p.57#3 | sender | required | M1 p.57 | covered | Master Volume is sub-IDs 04 01 with a 14-bit value LSB first |
+m1/sample-dump/data-packet#1 | both | required | M1 p.39 | covered | sample words go most significant first, left-justified, unused low bits zero |
+m1/song-position-pointer | both | required | M1 p.27 | covered | Song Position counts the MIDI beats of 6 clocks, a sixteenth note each, that have elapsed |
+m1/tuning/frequency#1 | both | required | M1 p.48 | covered | frequency data is a semitone byte then 14 fraction bits, high part first |
+rp-015/details#1 | receiver | recommended | RP-015 Details | covered | Reset All Controllers sets listed controllers, keeps others such as bank, volume and pan |
 
 # Receiver behaviour: what a receiver does, where the clauses above name a message or its form.
 # The citation of a missing row here is unverified: it comes from a coverage map of the receiver rules,
 # and at most its section heading was checked against the text.
-m1/rx/velocity-zero-is-a-note-off | receiver |  | M1 Note On | covered | a MIDI 1.0 Note On with velocity 0 is a Note Off |
-m1/rx/msb-zeroes-lsb | receiver |  | M1 Control Changes | covered | receiving an MSB sets its LSB to zero |
-m1/rx/switches | receiver |  | M1 Control Changes | covered | a switch is off from 0 to 63 and on from 64 to 127 |
-m1/rx/damper-pedal | receiver |  | M1 Damper Pedal | covered | the damper pedal keeps released notes sounding |
-m1/rx/portamento-switch | receiver |  | M1 Portamento | covered | Control Change 65 turns portamento on and off |
-m1/rx/sostenuto | receiver |  | M1 Sostenuto | covered | sostenuto keeps only the notes down when the pedal went down |
-m1/rx/soft-pedal | receiver |  | M1 Soft Pedal | covered | the soft pedal softens notes | the receiver keeps the position; how much softer a note sounds is the instrument part
-m1/rx/legato-footswitch | receiver |  | M1 Legato Footswitch | covered | Control Change 68 makes the channel legato |
-m1/rx/hold-2 | receiver |  | M1 Hold 2 | missing | Hold 2 lengthens the release | the receiver keeps its position and Reset All Controllers clears it; what it does to a sound is the instrument's
-m1/rx/portamento-control | receiver |  | M1 Portamento Control | covered | Control Change 84 glides the next note from a source, reusing a sounding source, also in mono or legato |
-m1/rx/portamento-control-note-off | receiver |  | M1 p.16 | covered | a note a Portamento Control glides to is ended by its own key, not the source key |
-m1/rx/portamento-control-ignores-switch | receiver |  | M1 p.16 | covered | a Portamento Control glides whether or not Portamento is on |
-rp-021/rx/sound-controllers | receiver |  | RP-021 and RP-023 | missing | Control Changes 70 to 79, 91 and 93 shape the sound | instrument timbre
-ca-031/rx/velocity-prefix | receiver |  | CA-031 | covered | Control Change 88 adds the low velocity bits to the next note for a MIDI 1.0 receiver |
-m1/rx/parameter-selection | receiver |  | M1 Registered and Non-Registered Parameter Numbers | covered | data entry applies to the selected parameter, and the null function ignores it |
-m1/rx/nrpn-disabled-at-power-up | receiver |  | M1 Non-Registered Parameter Numbers | missing | non-registered parameters are disabled at power-up | the instrument part
-m1/rx/parameter-values-persist | receiver |  | M1 Registered Parameter Numbers | covered | a parameter value stays until it is changed |
-rp-018/rx/increment-and-decrement | receiver |  | RP-018 | covered | Control Changes 96 and 97 step the selected parameter, the LSB wrapping at 100 |
+m1/rx/velocity-zero-is-a-note-off | receiver | required | M1 Note On | covered | a MIDI 1.0 Note On with velocity 0 is a Note Off |
+m1/rx/msb-zeroes-lsb | receiver | recommended | M1 Control Changes | covered | receiving an MSB sets its LSB to zero |
+m1/rx/switches | receiver | recommended | M1 Control Changes | covered | a switch is off from 0 to 63 and on from 64 to 127 |
+m1/rx/damper-pedal | receiver | required | M1 Damper Pedal | covered | the damper pedal keeps released notes sounding |
+m1/rx/portamento-switch | receiver | required | M1 Portamento | covered | Control Change 65 turns portamento on and off |
+m1/rx/sostenuto | receiver | required | M1 Sostenuto | covered | sostenuto keeps only the notes down when the pedal went down |
+m1/rx/soft-pedal | receiver | required | M1 Soft Pedal | covered | the soft pedal softens notes | the receiver keeps the position; how much softer a note sounds is the instrument part
+m1/rx/legato-footswitch | receiver | required | M1 Legato Footswitch | covered | Control Change 68 makes the channel legato |
+m1/rx/hold-2 | receiver | permitted | M1 p.A-5 | missing | Hold 2, controller 69, is a second hold switch for other hold functions such as freeze | the receiver keeps its position and Reset All Controllers clears it; what it does to a sound is the instrument's
+m1/rx/portamento-control | receiver | required | M1 Portamento Control | covered | Control Change 84 glides the next note from a source, reusing a sounding source, also in mono or legato |
+m1/rx/portamento-control-note-off | receiver | required | M1 p.16 | covered | a note a Portamento Control glides to is ended by its own key, not the source key |
+m1/rx/portamento-control-ignores-switch | receiver | required | M1 p.16 | covered | a Portamento Control glides whether or not Portamento is on |
+rp-021/rx/sound-controllers | receiver | recommended | RP-021 and RP-023 | missing | Control Changes 70 to 79, 91 and 93 shape the sound | instrument timbre
+ca-031/rx/velocity-prefix | receiver | permitted | CA-031 | covered | Control Change 88 adds the low velocity bits to the next note for a MIDI 1.0 receiver |
+m1/rx/parameter-selection | receiver | required | M1 Registered and Non-Registered Parameter Numbers | covered | data entry applies to the selected parameter, and the null function ignores it |
+m1/rx/nrpn-disabled-at-power-up | receiver | recommended | M1 Non-Registered Parameter Numbers | missing | non-registered parameters are disabled at power-up | the instrument part
+m1/rx/parameter-values-persist | receiver | required | M1 Registered Parameter Numbers | covered | a parameter value stays until it is changed |
+rp-018/rx/increment-and-decrement | receiver | recommended | RP-018 | covered | 96 and 97 step the parameter by 1 whatever the data byte: RPN 0 and 1 in the LSB, RPN 2 to 4 in the MSB; cents wrap at 100 |
 rp-015/rx/resets | receiver | recommended | RP-015 | covered | Reset All Controllers resets expression, modulation, pedals, bend, pressures and the parameter selection |
 rp-015/rx/keeps | receiver | recommended | RP-015 | covered | Reset All Controllers keeps bank, volume, pan, program, effects, sound controllers, modes and parameter values |
-m1/rx/reset-all-controllers-omni-on | receiver |  | M1 Channel Mode Messages | covered | Reset All Controllers is ignored while Omni is on |
+m1/rx/reset-all-controllers-omni-on | receiver | recommended | M1 Channel Mode Messages | covered | Reset All Controllers is ignored while Omni is on |
 m1/rx/system-reset-parameters | receiver | recommended | M1 System Real Time, System Reset p.33 | covered | System Reset returns to power-up: no parameter selected, and no Data Entry, bank or velocity prefix from before it is applied |
-m1/rx/all-sound-off | receiver |  | M1 All Sound Off | covered | All Sound Off silences at once |
-m1/rx/local-control | receiver |  | M1 Local Control | missing | Local Control cuts the local controller from the sound generator |
-m1/rx/all-notes-off | receiver |  | M1 All Notes Off | covered | All Notes Off releases MIDI notes and respects the damper |
-m1/rx/all-notes-off-omni-on | receiver |  | M1 All Notes Off | covered | All Notes Off is ignored while Omni is on |
-m1/rx/mode-messages-end-notes | receiver |  | M1 Channel Mode Messages | covered | Control Changes 124 to 127 also act as All Notes Off |
-m1/rx/channel-modes | receiver |  | M1 Channel Modes | covered | Omni and Mono or Poly switch on the Basic Channel, with a defined handling of an unimplemented mode |
-m1/rx/mono-mode | receiver |  | M1 Mono Mode | covered | in Mono a channel sounds one note, legato on overlap |
-m1/rx/voice-assignment | receiver |  | M1 Channel Modes | na-other-side | which voice takes a note, and what a repeated key does | M1 Channel Modes: voice allocation is the receiver own algorithm
-m1/rx/identity-request | receiver |  | M1 Device Inquiry | missing | an Identity Request is answered | no receiver answers it
-m1/rx/device-id-addressing | receiver |  | M1 System Exclusive | missing | a SysEx for another device ID is not acted on | the decoded message names its recipient; the caller filters
-m1/rx/active-sensing | receiver |  | M1 Active Sensing | covered | after Active Sensing stops, sounding notes are turned off |
-rp-022/rx/tuning-data | receiver |  | RP-022 and RPN 00/01 | covered | Coarse Tuning is semitones about 64 in the MSB, Fine Tuning 14 bits about 2000H |
+m1/rx/all-sound-off | receiver | required | M1 All Sound Off | covered | All Sound Off silences at once |
+m1/rx/local-control | receiver | required | M1 Local Control | missing | Local Control cuts the local controller from the sound generator |
+m1/rx/all-notes-off | receiver | recommended | M1 All Notes Off | covered | All Notes Off releases MIDI notes and respects the damper |
+m1/rx/all-notes-off-omni-on | receiver | recommended | M1 All Notes Off | covered | All Notes Off is ignored while Omni is on |
+m1/rx/mode-messages-end-notes | receiver | recommended | M1 Channel Mode Messages | covered | Control Changes 124 to 127 also act as All Notes Off |
+m1/rx/channel-modes | receiver | required | M1 Channel Modes | covered | Omni and Mono or Poly switch on the Basic Channel, with a defined handling of an unimplemented mode |
+m1/rx/mono-mode | receiver | required | M1 Mono Mode | covered | in Mono a channel sounds one note, legato on overlap |
+m1/rx/voice-assignment | receiver | permitted | M1 Channel Modes | na-other-side | which voice takes a note, and what a repeated key does | M1 Channel Modes: voice allocation is the receiver own algorithm
+m1/rx/identity-request | receiver | required | M1 Device Inquiry | missing | an Identity Request is answered | no receiver answers it
+m1/rx/device-id-addressing | receiver | required | M1 System Exclusive | missing | a SysEx for another device ID is not acted on | the decoded message names its recipient; the caller filters
+m1/rx/active-sensing | receiver | recommended | M1 Active Sensing | covered | after Active Sensing stops, sounding notes are turned off |
+rp-022/rx/tuning-data | receiver | required | M1 p.18; RP-022 | covered | Coarse Tuning is semitones about 64 in the MSB, Fine Tuning 14 bits about 2000H |

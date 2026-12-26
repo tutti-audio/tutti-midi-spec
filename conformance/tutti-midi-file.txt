@@ -73,14 +73,14 @@ m2-116/7.2#1 | both | permitted | M2-116 §7.2 | covered | the sequence data can
 m2-116/7.3 | both | required | M2-116 §7.3 | covered | End of Clip is last and no data follows it |
 m2-116/7.3#1 | both | required | M2-116 §7.3 | covered | the last event of the sequence data is End of Clip with a Delta Clockstamp before it |
 m2-116/7.3#2 | both | required | M2-116 §7.3 | covered | no data follows End of Clip |
-m2-116/hdr/1 | both |  | M2-116 Table 5 | covered | byte 1 of the 8-byte file header |
-m2-116/hdr/2 | both |  | M2-116 Table 5 | covered | byte 2 of the 8-byte file header |
-m2-116/hdr/3 | both |  | M2-116 Table 5 | covered | byte 3 of the 8-byte file header |
-m2-116/hdr/4 | both |  | M2-116 Table 5 | covered | byte 4 of the 8-byte file header |
-m2-116/hdr/5 | both |  | M2-116 Table 5 | covered | byte 5 of the 8-byte file header |
-m2-116/hdr/6 | both |  | M2-116 Table 5 | covered | byte 6 of the 8-byte file header |
-m2-116/hdr/7 | both |  | M2-116 Table 5 | covered | byte 7 of the 8-byte file header |
-m2-116/hdr/8 | both |  | M2-116 Table 5 | covered | byte 8 of the 8-byte file header |
+m2-116/hdr/1 | both | required | M2-116 Table 5 | covered | byte 1 of the 8-byte file header |
+m2-116/hdr/2 | both | required | M2-116 Table 5 | covered | byte 2 of the 8-byte file header |
+m2-116/hdr/3 | both | required | M2-116 Table 5 | covered | byte 3 of the 8-byte file header |
+m2-116/hdr/4 | both | required | M2-116 Table 5 | covered | byte 4 of the 8-byte file header |
+m2-116/hdr/5 | both | required | M2-116 Table 5 | covered | byte 5 of the 8-byte file header |
+m2-116/hdr/6 | both | required | M2-116 Table 5 | covered | byte 6 of the 8-byte file header |
+m2-116/hdr/7 | both | required | M2-116 Table 5 | covered | byte 7 of the 8-byte file header |
+m2-116/hdr/8 | both | required | M2-116 Table 5 | covered | byte 8 of the 8-byte file header |
 smf/channel-prefix#1 | both | permitted | SMF 1.0 §channel-prefix | covered | MIDI Channel Prefix FF 20 01 cc associates a channel with the events that follow |
 smf/channel-prefix#2 | both | required | SMF 1.0 §channel-prefix | covered | the prefix channel holds until the next channel event or prefix |
 smf/channel-prefix#3 | both | permitted | SMF 1.0 §channel-prefix | covered | the prefix may let several tracks share a format 0 file |
@@ -156,7 +156,7 @@ smf/header-chunk#18 | both | required | SMF 1.0 §header-chunk | covered | 30 fr
 smf/instrument-name#1 | both | permitted | SMF 1.0 §instrument-name | covered | an Instrument Name may go with the MIDI Prefix event to say its channel |
 smf/key-signature#1 | both | required | SMF 1.0 §key-signature | covered | Key Signature FF 59 02 sf mi: sf is -7 flats to 7 sharps, mi is 0 major or 1 minor |
 smf/lyric#1 | both | required | SMF 1.0 §lyric | na-other-side | each syllable is generally its own lyric event at the syllable's time | SMF 1.0 Lyric: "Generally, each syllable will be a separate lyric event" is how a program writing lyrics usually divides them
-smf/meta-events | both |  | SMF 1.0 §meta-events | covered | meta events are FF, type, length, data, with defined types and 01 to 0F for text |
+smf/meta-events | both | required | SMF 1.0 §meta-events | covered | meta events are FF, type, length, data, with defined types and 01 to 0F for text |
 smf/meta-events#1 | both | permitted | SMF 1.0 §meta-events | na-other-side | a program need not support every meta-event | SMF 1.0 Meta-Events: "It is not required for every program to support every meta-event" permits a program to omit support; a program that keeps unknown meta-events (see track-chunks#24) breaks nothing
 smf/meta-events#2 | both | required | SMF 1.0 §meta-events | na-other-side | FF, the type and fixed lengths are written in hexadecimal in the syntax lines | SMF 1.0 Meta-Events: the sentence explains the notation of the syntax descriptions below it, not a rule on a file
 smf/meta-events#3 | both | required | SMF 1.0 §meta-events | na-other-side | two lower-case letters in a syntax line stand for an 8-bit value | SMF 1.0 Meta-Events: "A notation such as dd or se" explains the spec's own notation
@@ -248,11 +248,11 @@ rp-017/rec2#2 | reader | recommended | RP-017 recommendation 2 | covered | a pla
 rp-017/rec3#1 | writer | recommended | RP-017 recommendation 3 | na-other-side | lyrics keep to the listed ASCII characters | RP-017 recommendation 3: a choice of the program that writes the lyrics
 rp-017/rec3#2 | writer | recommended | RP-017 recommendation 3 | na-other-side | the five characters later used for escapes are avoided | RP-017 recommendation 3: advice to writers; RP-026 §2 has since reserved the five
 rp-026/note#1 | reader | required | RP-026 note | covered | the extensions apply to no other text meta event |
-rp-026/1#1 | both |  | RP-026 §1 | informative | Lyric events are now called Lyric/Display events | RP-026 §1: a change of name
+rp-026/1#1 | both | permitted | RP-026 §1 | informative | Lyric events are now called Lyric/Display events | RP-026 §1: a change of name
 rp-026/2#1 | both | required | RP-026 §2 | covered | backslash, brackets and braces are reserved for codes and tags |
 rp-026/3#1 | both | required | RP-026 §3 | covered | \r, \n and \t are carriage return, line feed and horizontal tab |
 rp-026/3#2 | both | required | RP-026 §3 | covered | a backslash before \ [ ] { or } makes it a display character |
-rp-026/3#3 | both |  | RP-026 §3 | informative | other command codes are not defined yet | RP-026 §3: "not yet defined, and will be assigned by AMEI/MMA"
+rp-026/3#3 | both | permitted | RP-026 §3 | informative | other command codes are not defined yet | RP-026 §3: "not yet defined, and will be assigned by AMEI/MMA"
 rp-026/4#1 | both | required | RP-026 §4 | covered | text between [ and ] is a Ruby part |
 rp-026/4#2 | reader | required | RP-026 §4 a, §6 | covered | a Ruby part annotates the text before its [ in the same event |
 rp-026/4#3 | reader | required | RP-026 §4 b | covered | with no text before [, a Ruby part annotates the previous Lyric event's text |
@@ -268,9 +268,9 @@ rp-026/5#7 | reader | recommended | RP-026 §5 | covered | after an undefined co
 rp-026/5#8 | reader | recommended | RP-026 §5 | covered | a byte order mark makes the set Unicode |
 rp-026/5#9 | both | required | RP-026 §5 | covered | {#Item=text} is song information |
 rp-026/5#10 | reader | required | RP-026 §5 | covered | TITLE, COMPOSER, LYRICS and ARTIST, in three capitalisations, are the items |
-rp-026/5#11 | both |  | RP-026 §5 | covered | {#} is a null tag that ends the tags before it |
+rp-026/5#11 | both | required | RP-026 §5 | covered | {#} is a null tag that ends the tags before it |
 rp-026/5#12 | reader | required | RP-026 §5 | covered | a tag ends at its closing brace |
 rp-026/5#13 | reader | permitted | RP-026 §5 | covered | the start of another item ends the current one |
 rp-026/5#14 | writer | recommended | RP-026 §5 | na-other-side | song information is at the start of the Lyric events, after the code set tag | RP-026 §5: a rule on where a writer puts it; a reader here reads a tag wherever it is
-rp-026/5#15 | reader |  | RP-026 §5 | informative | each item has one state variable | RP-026 §5: describes how a parser models the items; the rules on it are 5#12 and 5#13
-rp-026/6#1 | both |  | RP-026 §6 | informative | characters, syllables and Ruby in Kanji-based languages | RP-026 §6: explanation; its Ruby grammar is 4#1 and 4#2
+rp-026/5#15 | reader | permitted | RP-026 §5 | informative | each item has one state variable | RP-026 §5: describes how a parser models the items; the rules on it are 5#12 and 5#13
+rp-026/6#1 | both | permitted | RP-026 §6 | informative | characters, syllables and Ruby in Kanji-based languages | RP-026 §6: explanation; its Ruby grammar is 4#1 and 4#2

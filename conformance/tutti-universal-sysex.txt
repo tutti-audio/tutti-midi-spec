@@ -1,215 +1,216 @@
 # Universal System Exclusive, its recommended practices, the MIDI Tuning Standard: the clauses of the `tutti-universal-sysex` list. Nothing of a specification is quoted here.
 # id | side | kind | section | status | paraphrase | note
 # The columns and statuses are in xtask/src/conformance/mod.rs; `cargo xtask check-conformance` checks them.
-ca-018/1#2 | both |  | CA-018 File Reference Message, <len> | covered | The length field counts the data bytes left before EOX |
-ca-018/close#1 | both |  | CA-018 Close File | covered | Close File is sub-ID 04 with the context and a zero length |
-ca-018/open#1 | both |  | CA-018 Open File | covered | Open File carries context, LSB-first length, a four-byte type and a NUL-terminated URL |
-ca-018/open#2 | both |  | CA-018 Select Contents, Open File and Select Contents | covered | DLS or SoundFont selection is a count followed by eight-byte instrument maps; the combined message adds type and URL |
-ca-018/wav#1 | both |  | CA-018 Select data for a WAV file | covered | WAV selection carries bank, program, base and range keys, LSB-first fine tuning and volume |
-ca-019#1 | both |  | CA-019 Sample Name Request and Transmission; M1 p.37 (sample numbers LSB first) | covered | Sample name request and transmission carry a sample number LSB first, a language tag defaulting to empty, and a name | the CA-019 example labels bytes 00 01 sample #1; LSB first they are 128
-ca-019#2 | both |  | CA-019 Extended Dump Header | covered | Extended header has a fixed-point sample rate and five-byte (35-bit) length and loop points |
-ca-019#3 | both |  | CA-019 Extended Loop Point Transmission and Request | covered | Loop type codes and the extended loop point messages 05 06 and 05 07 |
-ca-020#1 | both |  | MTS doc, CA-020 Key-Based Tuning Dump, Checksum Calculation | covered | Key-based dump adds a bank byte to the bulk dump and XORs all bytes except F0, F7 and checksum |
-ca-020#2 | both |  | MTS doc, CA-020 Single Note Tuning Change (Bank) | covered | Bank note change exists real time (retunes sounding notes) and non-real time (does not) |
-ca-021#1 | both |  | MTS doc, CA-021 Scale/Octave Tuning | covered | One-byte offsets span -64 to +63 cents and two-byte offsets about -100 to +100, centred on 40 |
-ca-021#2 | both |  | MTS doc, Scale/Octave Tuning Dump 1 and 2 byte formats | covered | Scale/octave dumps 08 05 and 08 06 carry twelve offsets and a checksum |
+ca-018/1#2 | both | required | CA-018 File Reference Message, <len> | covered | The length field counts the data bytes left before EOX |
+ca-018/close#1 | both | required | CA-018 Close File | covered | Close File is sub-ID 04 with the context and a zero length |
+ca-018/open#1 | both | required | CA-018 Open File | covered | Open File carries context, LSB-first length, a four-byte type and a NUL-terminated URL |
+ca-018/open#2 | both | required | CA-018 Select Contents, Open File and Select Contents | covered | DLS or SoundFont selection is a count followed by eight-byte instrument maps; the combined message adds type and URL |
+ca-018/wav#1 | both | required | CA-018 Select data for a WAV file | covered | WAV selection carries bank, program, base and range keys, LSB-first fine tuning and volume |
+ca-019#1 | both | required | CA-019 Sample Name Request and Transmission; M1 p.37 (sample numbers LSB first) | covered | Sample name request and transmission carry a sample number LSB first, a language tag defaulting to empty, and a name | the CA-019 example labels bytes 00 01 sample #1; LSB first they are 128
+ca-019#2 | both | required | CA-019 Extended Dump Header | covered | Extended header has a fixed-point sample rate and five-byte (35-bit) length and loop points |
+ca-019#3 | both | required | CA-019 Extended Loop Point Transmission and Request | covered | Loop type codes and the extended loop point messages 05 06 and 05 07 |
+ca-020#1 | both | required | MTS doc, CA-020 Key-Based Tuning Dump, Checksum Calculation | covered | Key-based dump adds a bank byte to the bulk dump and XORs all bytes except F0, F7 and checksum |
+ca-020#2 | both | required | MTS doc, CA-020 Single Note Tuning Change (Bank) | covered | Bank note change exists real time (retunes sounding notes) and non-real time (does not) |
+ca-021#1 | both | required | MTS doc, CA-021 Scale/Octave Tuning | covered | One-byte offsets span -64 to +63 cents and two-byte offsets about -100 to +100, centred on 40 |
+ca-021#2 | both | required | MTS doc, Scale/Octave Tuning Dump 1 and 2 byte formats | covered | Scale/octave dumps 08 05 and 08 06 carry twelve offsets and a checksum |
 ca-021#3 | both | required | MTS doc, CA-021 channel/options bytes | covered | Three bytes map channels by bit and the five spare bits must be zero |
-ca-021#4 | both |  | MTS doc, CA-021 Scale/Octave Tuning 1 and 2 byte forms | covered | Sub-IDs 08 and 09 are the one- and two-byte forms, each real time or non-real time |
-ca-022/3#1 | both |  | CA-022 p.2, Control Change source | covered | Sub-ID 03 adds a controller number after the channel; 02 is polyphonic key pressure |
+ca-021#4 | both | required | MTS doc, CA-021 Scale/Octave Tuning 1 and 2 byte forms | covered | Sub-IDs 08 and 09 are the one- and two-byte forms, each real time or non-real time |
+ca-022/3#1 | both | required | CA-022 p.2, Control Change source | covered | Sub-ID 03 adds a controller number after the channel; 02 is polyphonic key pressure |
 ca-022/3#2 | receiver | required | CA-022 pp.2-3, Control Change and Controlled Parameters | covered | Controllers other than 01-1F and 40-5F must be ignored; parameters from 06 are reserved |
 ca-022/3#3 | both | permitted | CA-022 p.2, message length | covered | One message may carry several parameter and range pairs |
-ca-022/example#1 | both |  | CA-022 p.3, Example | covered | Channel pressure example maps to pitch 42, filter cutoff 60 and LFO amplitude depth 20 |
-ca-023/1#1 | both |  | CA-023 Key-Based Instrument Control | covered | Message is channel, key and controller/value pairs |
-ca-023/1#2 | both |  | CA-023 controller list note | covered | Bank Select, Data Entry, RPN/NRPN and Mode Change numbers may not be used (78 and 79 are redefined) |
+ca-022/example#1 | both | required | CA-022 p.3, Example | covered | Channel pressure example maps to pitch 42, filter cutoff 60 and LFO amplitude depth 20 |
+ca-023/1#1 | both | required | CA-023 Key-Based Instrument Control | covered | Message is channel, key and controller/value pairs |
+ca-023/1#2 | both | required | CA-023 controller list note | covered | Bank Select, Data Entry, RPN/NRPN and Mode Change numbers may not be used (78 and 79 are redefined) |
 ca-023/1#4 | both | permitted | CA-023 Key-Based Instrument Control | covered | Several controller/value pairs may go in one message |
-ca-024/1#1 | both |  | CA-024 Slot Path Length | covered | A zero path length addresses top-level parameters; field widths are declared in the message |
+ca-024/1#1 | both | required | CA-024 Slot Path Length | covered | A zero path length addresses top-level parameters; field widths are declared in the message |
 ca-024/1#3 | both | permitted | CA-024 sw and parameter-value list | covered | A byte-sized path count, then any number of parameter-value pairs |
-ca-024/example#1 | both |  | CA-024 Example Message | covered | Mixer example with a two-entry path, one-byte id and two-byte LSB-first value |
-ca-024/reverb#1 | both |  | CA-024 Slot 0101 Reverb and pp field order | covered | Reverb is slot 01 01 and parameter ids are sent MSB first |
-ca-025#1 | both |  | CA-025 Master Fine and Coarse Tuning | covered | Fine tuning is 04 03 LSB first centred at 00 40; coarse is 04 04 with zero LSB |
-ca-025#2 | both |  | M1 p.57, M1 p.40, CA-025 | covered | Byte layouts of Master Volume, Identity Request and Master Coarse Tuning |
-ca-028/1#1 | both |  | CA-028 Map Entire File With Bank Offset | covered | Count zero followed by extension 00 01 with length, bank and flags offsets the file by a bank |
-midi-org-universal/nrt-0a#1 | both |  | MIDI.org Universal SysEx table, sub-ID 0A (local copy) | covered | Sub-IDs 01-04 are DLS on, off, voice allocation off and on |
-midi-org-universal/nrt-0a#2 | receiver |  | MIDI.org Universal SysEx table, sub-ID 0A (local copy) | covered | the table lists only sub-IDs 01-04 for DLS, with no data |
+ca-024/example#1 | both | required | CA-024 Example Message | covered | Mixer example with a two-entry path, one-byte id and two-byte LSB-first value |
+ca-024/reverb#1 | both | required | CA-024 p.1 layout, pp field | covered | Parameter ids are sent MSB first |
+ca-025#1 | both | required | CA-025 Master Fine and Coarse Tuning | covered | Fine tuning is 04 03 LSB first centred at 00 40; coarse is 04 04 with zero LSB |
+ca-025#2 | both | required | M1 p.57, M1 p.40, CA-025 | covered | Byte layouts of Master Volume, Identity Request and Master Coarse Tuning |
+ca-028/1#1 | both | required | CA-028 Map Entire File With Bank Offset | covered | Count zero followed by extension 00 01 with length, bank and flags offsets the file by a bank |
+midi-org-universal/nrt-0a#1 | both | required | MIDI.org Universal SysEx table, sub-ID 0A (local copy) | covered | Sub-IDs 01-04 are DLS on, off, voice allocation off and on |
+midi-org-universal/nrt-0a#2 | receiver | required | MIDI.org Universal SysEx table, sub-ID 0A (local copy) | covered | the table lists only sub-IDs 01-04 for DLS, with no data |
 mts/bulk-dump-request#1 | both | required | MTS Bulk Tuning Dump Request and (Bank) | covered | Request names a program, optionally a bank |
 mts/bulk-tuning-dump#1 | both | recommended | MTS Bulk Tuning Dump, Checksum Calculation | covered | Dump has a 16-character name, 128 words and a checksum that receivers may ignore |
-mts/bulk-tuning-dump#2 | both |  | MTS Bulk Tuning Dump | covered | A bulk dump carries all 128 key words |
-mts/checksum#1 | receiver |  | MTS Checksum Calculation | covered | Other dumps carry a 7-bit XOR checksum over the message bytes |
-mts/frequency-data#1 | both |  | MTS Frequency Data Format examples | covered | Three bytes give a semitone and a 14-bit fraction, with examples around middle C and A440 |
-mts/frequency-data#2 | both |  | MTS Frequency Data Format examples | covered | 7F 7F 7F means no change and 7F 7F 7E is the top frequency |
+mts/bulk-tuning-dump#2 | both | required | MTS Bulk Tuning Dump | covered | A bulk dump carries all 128 key words |
+mts/checksum#1 | both | required | MTS Checksum Calculation | covered | Other dumps carry a 7-bit XOR checksum over the message bytes |
+mts/frequency-data#1 | both | required | MTS Frequency Data Format examples | covered | Three bytes give a semitone and a 14-bit fraction, with examples around middle C and A440 |
+mts/frequency-data#2 | both | required | MTS Frequency Data Format examples | covered | 7F 7F 7F means no change and 7F 7F 7E is the top frequency |
 mts/frequency-data#3 | receiver | recommended | MTS Frequency Data Format | covered | A receiver leaves its stored tuning untouched on a no-change word |
-mts/frequency-data#4 | sender |  | MTS Frequency Data Format | covered | only 7F 7F 7F is reserved, so a frequency is never sent as it |
-mts/frequency-data#5 | both |  | MTS Frequency Data Format | covered | A frequency word is 21 bits |
-mts/frequency-data#6 | both |  | MTS Frequency Data Format | covered | A frequency word is 21 bits |
-mts/single-note-tuning-change#1 | both |  | MTS Single Note Tuning Change (Real-Time) | covered | Real-time message has no bank and is 8 plus four bytes per change long |
-mts/single-note-tuning-change#2 | both |  | MTS Single Note Tuning Change, kk | covered | Key numbers are 0-127 |
+mts/frequency-data#4 | sender | required | MTS Frequency Data Format | covered | only 7F 7F 7F is reserved, so a frequency is never sent as it |
+mts/frequency-data#5 | both | required | MTS Frequency Data Format | covered | A frequency word is 21 bits |
+mts/frequency-data#6 | both | required | MTS Frequency Data Format | covered | A frequency word is 21 bits |
+mts/single-note-tuning-change#1 | both | required | MTS Single Note Tuning Change (Real-Time) | covered | Real-time message has no bank and is 8 plus four bytes per change long |
+mts/single-note-tuning-change#2 | both | required | MTS Single Note Tuning Change, kk | covered | Key numbers are 0-127 |
 mts/single-note-tuning-change#3 | both | permitted | MTS Single Note Tuning Change, ll | covered | Several changes may be packed into one message, counted by one data byte |
-mts/single-note-tuning-change#4 | both |  | MTS Single Note Tuning Change and Bulk Tuning Dump | covered | The change count is one data byte and tuning names are 16 ASCII characters |
-mts/tuning#1 | both |  | MTS Bulk Tuning Dump and Single Note Tuning Change | covered | A table is 128 words and a change count fits one data byte |
-mts/tuning#2 | both |  | MTS Frequency Data Format | covered | Semitone byte then a 14-bit fraction, most significant first, in .0061 cent steps |
-mts/tuning#3 | both |  | MTS Frequency Data Format | covered | 7F 7F 7F is reserved to mean no change |
-mts/tuning#4 | both |  | MTS Frequency Data Format | covered | Frequency data is 21 bits |
-mts/tuning#5 | both |  | MTS doc, CA-020 and CA-021 message layouts | covered | Layouts of the key-based dump, bank note change and one-byte scale/octave form |
-mts/tuning#6 | both |  | MTS Checksum Calculation | covered | The key-based dump ends in an XOR checksum |
+mts/single-note-tuning-change#4 | both | required | MTS Single Note Tuning Change and Bulk Tuning Dump | covered | The change count is one data byte and tuning names are 16 ASCII characters |
+mts/tuning#1 | both | required | MTS Bulk Tuning Dump and Single Note Tuning Change | covered | A table is 128 words and a change count fits one data byte |
+mts/tuning#2 | both | required | MTS Frequency Data Format | covered | Semitone byte then a 14-bit fraction, most significant first, in .0061 cent steps |
+mts/tuning#3 | both | required | MTS Frequency Data Format | covered | 7F 7F 7F is reserved to mean no change |
+mts/tuning#4 | both | required | MTS Frequency Data Format | covered | Frequency data is 21 bits |
+mts/tuning#5 | both | required | MTS doc, CA-020 and CA-021 message layouts | covered | Layouts of the key-based dump, bank note change and one-byte scale/octave form |
+mts/tuning#6 | both | required | MTS Checksum Calculation | covered | The key-based dump ends in an XOR checksum |
 rp-002/2.1#1 | sender | recommended | RP-002 §2.1 note 2, §2.6 | covered | A whole Show Control message should not pass 128 bytes |
-rp-002/2.2#1 | both |  | RP-002 §2.2 and §4.1 | covered | Device ids are individual, group or all-call; all-types with all-call resets everything |
-rp-002/3.1#1 | both |  | RP-002 §3.1 | covered | Cue number, list and path are ASCII fields separated by 00 |
+rp-002/2.2#1 | both | required | RP-002 §2.2 and §4.1 | covered | Device ids are individual, group or all-call; all-types with all-call resets everything |
+rp-002/3.1#1 | both | required | RP-002 §3.1 | covered | Cue number, list and path are ASCII fields separated by 00 |
 rp-002/3.1#2 | receiver | recommended | RP-002 §3.1 | covered | A device should accept extra delimiters, even with no cue fields |
 rp-002/3.1#3 | both | required | RP-002 §3.1 and §5 field notes | covered | List needs a number and path needs a list; fields are ASCII digits and points |
-rp-002/3.2.1#1 | both |  | RP-002 §3.2.1 | covered | Five-byte time code with type, colour, sign and final-byte flags, then fraction or status |
-rp-002/4.1#1 | both |  | RP-002 §4.1 | covered | Command format code list |
-rp-002/5#1 | both |  | RP-002 §4.3, §4.4, §5 | covered | Data carried by the general and sound commands |
+rp-002/3.2.1#1 | both | required | RP-002 §3.2.1 | covered | Five-byte time code with type, colour, sign and final-byte flags, then fraction or status |
+rp-002/4.1#1 | both | required | RP-002 §4.1 | covered | Command format code list |
+rp-002/5#1 | both | required | RP-002 §4.3, §4.4, §5 | covered | Data carried by the general and sound commands |
 rp-002/5#2 | both | required | RP-002 §5 commands 20-26, §6.9.1 | covered | Two-phase messages carry checksum and sequence, STANDBY and GO_2PC four data values |
-rp-002/6.5#1 | sender |  | RP-002 §6.5 | covered | the checksum sums two-byte values and the device ID, masked with 7F7F | the byte order inside each value is not stated; read low byte first, as every two-byte field of MSC is sent
+rp-002/6.5#1 | sender | required | RP-002 §6.5 | covered | the checksum sums two-byte values and the device ID, masked with 7F7F | the byte order inside each value is not stated; read low byte first, as every two-byte field of MSC is sent
 rp-002/6.5#2 | receiver | required | RP-002 §6.5 | covered | The receiver recomputes the checksum and rejects a mismatch |
-rp-002/6.5#3 | both |  | RP-002 §6.5 and §5 | covered | Checksum is two 7-bit bytes from a 7F7F mask, sent LSB first |
-rp-002/3.2.1#2 | receiver |  | RP-002 §3.2.1 Drop Frame Notes, note 2 | covered | A non-existent drop-frame number that is loaded stands for the next number that exists |
-rp-002/6.7#1 | both |  | RP-002 §6.7 and ABORT status table | covered | Status is s1 times 4 plus s2 times 512 |
-rp-002/msc#1 | receiver |  | RP-002 §2.3-2.5 | covered | code 00 is reserved for extensions and not all codes are defined |
-rp-004/cueing#1 | both |  | RP-004 MIDI Cueing Set-Up Messages | covered | Set-up time is rate-typed time code plus 00-99 fractional frames |
-rp-004/cueing#2 | both |  | RP-004 Real Time MIDI Cueing | covered | Real-time set-ups drop the time and reserve the delete types and most specials |
-rp-004/cueing#3 | both |  | RP-004 p.7 | covered | a Set-Up message is 7E, device, 04, the set-up type, time, event number and information |
-rp-004/cueing#4 | both |  | RP-004 p.10 | covered | a Real Time set-up is 7F, device, 05, the type, event number and information |
-rp-004/mtc#1 | sender |  | RP-004 Time Code Type | covered | Only 24, 25, 30 drop and 30 non-drop have codes |
-rp-004/mtc#2 | both |  | RP-004 Set-Up Types, Event Number | covered | Types 00-0E with an LSB-first event number; punch events number the track |
-rp-004/mtc#3 | both |  | RP-004 Additional Information | covered | Extra information is nibblized low nibble first, names as ASCII |
-rp-004/mtc#4 | both |  | RP-004 set-up type 00 Special | covered | Special codes 00 00 to 05 00 replace the event number |
-rp-004/mtc#5 | both |  | RP-004 Full Message and User Bits | covered | Sub-ID 01 01 is Full Message and 01 02 is User Bits |
-rp-004/mtc#6 | both |  | RP-004 Full Message field ranges and type | covered | Time labels stay within the ranges of their rate |
-rp-004/mtc#7 | receiver |  | RP-004 p.3 | covered | eight quarter frames, ascending or descending, assemble one time |
-rp-004/user-bits#1 | both |  | RP-004 User Bits Message | covered | Fifteen bytes: eight group nibbles and a byte with the two group flag bits |
+rp-002/6.5#3 | both | required | RP-002 §6.5 and §5 | covered | Checksum is two 7-bit bytes from a 7F7F mask, sent LSB first |
+rp-002/3.2.1#2 | receiver | required | RP-002 §3.2.1 Drop Frame Notes, note 2 | covered | A non-existent drop-frame number that is loaded stands for the next number that exists |
+rp-002/6.7#1 | both | required | RP-002 §6.7 and ABORT status table | covered | Status is s1 times 4 plus s2 times 512 |
+rp-002/msc#1 | receiver | required | RP-002 §2.3-2.5 | covered | code 00 is reserved for extensions and not all codes are defined |
+rp-004/cueing#1 | both | required | RP-004 MIDI Cueing Set-Up Messages | covered | Set-up time is rate-typed time code plus 00-99 fractional frames |
+rp-004/cueing#2 | both | required | RP-004 Real Time MIDI Cueing | covered | Real-time set-ups drop the time and reserve the delete types and most specials |
+rp-004/cueing#3 | both | required | RP-004 p.7 | covered | a Set-Up message is 7E, device, 04, the set-up type, time, event number and information |
+rp-004/cueing#4 | both | required | RP-004 p.10 | covered | a Real Time set-up is 7F, device, 05, the type, event number and information |
+rp-004/mtc#1 | sender | required | RP-004 Time Code Type | covered | Only 24, 25, 30 drop and 30 non-drop have codes |
+rp-004/mtc#2 | both | required | RP-004 Set-Up Types, Event Number | covered | Types 00-0E with an LSB-first event number; punch events number the track |
+rp-004/mtc#3 | both | required | RP-004 Additional Information | covered | Extra information is nibblized low nibble first, names as ASCII |
+rp-004/mtc#4 | both | required | RP-004 set-up type 00 Special | covered | Special codes 00 00 to 05 00 replace the event number |
+rp-004/mtc#5 | both | required | RP-004 Full Message and User Bits | covered | Sub-ID 01 01 is Full Message and 01 02 is User Bits |
+rp-004/mtc#6 | both | required | RP-004 Full Message field ranges and type | covered | Time labels stay within the ranges of their rate |
+rp-004/mtc#7 | receiver | required | RP-004 p.3 | covered | eight quarter frames, ascending or descending, assemble one time |
+rp-004/user-bits#1 | both | required | RP-004 User Bits Message | covered | Fifteen bytes: eight group nibbles and a byte with the two group flag bits |
 rp-004/user-bits#2 | receiver | recommended | RP-004 User Bits Message | covered | Groups used as characters should be reassembled from group 8 down to group 1 |
-rp-004/user-bits#3 | both |  | RP-004 User Bits Message format | covered | Fixed 15-byte layout with high bits zero in u1-u9 |
-rp-013/p.2#1 | both |  | RP-013 p.15 Index List | covered | STOP is 01 and PLAY is 02 |
+rp-004/user-bits#3 | both | required | RP-004 User Bits Message format | covered | Fixed 15-byte layout with high bits zero in u1-u9 |
+rp-013/p.2#1 | both | required | RP-013 p.15 Index List | covered | STOP is 01 and PLAY is 02 |
 rp-013/p.2#2 | sender | required | RP-013 p.1 note 2 | covered | Command data must not pass 48 bytes |
 rp-013/p.2#3 | sender | required | RP-013 p.1 note 2 | covered | The commands or responses field must not pass 48 bytes |
-rp-013/p.2#4 | sender |  | RP-013 p.1 | covered | the message is F0 7F device 06 commands F7 |
-rp-013/p.2#5 | receiver |  | M1 p.6; RP-013 p.1 | covered | an MMC data byte is a seven-bit SysEx data byte |
-rp-013/p.2#6 | both |  | RP-013 p.1 | covered | the commands are the bytes after F0 7F device 06 |
-rp-013/p.2#7 | receiver |  | M1 p.6; RP-013 p.1 | covered | a byte with its top bit set is no data byte of an MMC message |
-rp-013/p.2#8 | both |  | RP-013 p.6 | covered | Command device and group addresses are 00-7E |
+rp-013/p.2#4 | sender | required | RP-013 p.1 | covered | the message is F0 7F device 06 commands F7 |
+rp-013/p.2#5 | receiver | required | M1 p.6; RP-013 p.1 | covered | an MMC data byte is a seven-bit SysEx data byte |
+rp-013/p.2#6 | both | required | RP-013 p.1 | covered | the commands are the bytes after F0 7F device 06 |
+rp-013/p.2#7 | receiver | required | M1 p.6; RP-013 p.1 | covered | a byte with its top bit set is no data byte of an MMC message |
+rp-013/p.2#8 | both | required | RP-013 p.6 | covered | Command device and group addresses are 00-7E |
 rp-013/p.4#1 | both | permitted | RP-013 p.1 note 1 | covered | several commands may share one sysex |
-rp-013/p.4#2 | both |  | RP-013 p.3 | covered | a response device ID names its source |
-rp-013/p.4#3 | both |  | RP-013 p.3 | covered | a response carries its source device ID |
-rp-013/p.5#1 | both |  | RP-013 pp.3, 6 | covered | the device ID names a device or group, 7F all |
-rp-013/p.5#2 | sender |  | RP-013 p.5 Segmentation | covered | Long strings are segmented with a down counter and a 40 first flag |
-rp-013/p.5#3 | sender |  | RP-013 p.6 | covered | the three-segment example has counts 05 05 04 and ids 42 01 00 |
-rp-013/p.5#4 | both |  | RP-013 p.5 Segmentation | covered | The first segment is flagged with 40 |
-rp-013/p.5#5 | receiver |  | RP-013 p.5 Segmentation | covered | First flag and a zero down count on the last segment |
-rp-013/p.5#6 | sender |  | RP-013 p.5 (with p.40 layout) | covered | A 48-byte data field bounds the segment size |
-rp-013/p.5#7 | sender |  | RP-013 p.5 Segmentation | covered | Long strings are split into counted segments that rejoin |
-rp-013/p.5#8 | sender |  | RP-013 p.40 | covered | the segment down counter has six bits |
-rp-013/p.5#9 | receiver |  | RP-013 p.40 | covered | the longest segmented string is rejoined whole |
-rp-013/p.6#1 | receiver |  | RP-013 p.6 Command Message Syntax | covered | Code ranges fix the length: none below 40, counted from 40, 00 for extensions |
-rp-013/p.6#2 | receiver |  | RP-013 p.6 Command Message Syntax | covered | A counted command must carry its count and data |
-rp-013/p.6#3 | receiver |  | RP-013 p.6 Error Handling | covered | By default command errors are passed over and the error-free commands are processed |
+rp-013/p.4#2 | both | required | RP-013 p.3 | covered | a response device ID names its source |
+rp-013/p.4#3 | both | required | RP-013 p.3 | covered | a response carries its source device ID |
+rp-013/p.5#1 | both | required | RP-013 pp.3, 6 | covered | the device ID names a device or group, 7F all |
+rp-013/p.5#2 | sender | required | RP-013 p.5 Segmentation | covered | Long strings are segmented with a down counter and a 40 first flag |
+rp-013/p.5#3 | sender | required | RP-013 p.6 | covered | the three-segment example has counts 05 05 04 and ids 42 01 00 |
+rp-013/p.5#4 | both | required | RP-013 p.5 Segmentation | covered | The first segment is flagged with 40 |
+rp-013/p.5#5 | receiver | required | RP-013 p.6 Segmentation | covered | The first segment carries the first flag and the last has a down count of zero |
+rp-013/p.5#6 | sender | required | RP-013 p.5 (with p.40 layout) | covered | A 48-byte data field bounds the segment size |
+rp-013/p.5#7 | sender | permitted | RP-013 p.5 Segmentation | covered | Long strings are split into counted segments that rejoin |
+rp-013/p.5#8 | sender | required | RP-013 p.40 | covered | the segment down counter has six bits |
+rp-013/p.5#9 | receiver | required | RP-013 p.40 | covered | the longest segmented string is rejoined whole |
+rp-013/p.6#1 | receiver | required | RP-013 p.6 Data Lengths and Command Message Syntax | covered | Code ranges fix the length: none below 40, counted from 40 to 77, 00 for extensions |
+rp-013/p.6#78 | receiver | required | RP-013 p.6 Data Lengths and Command Message Syntax | missing | codes 78 to 7F carry no count byte |
+rp-013/p.6#2 | receiver | required | RP-013 p.6 Command Message Syntax | covered | A counted command must carry its count and data |
+rp-013/p.6#3 | receiver | required | RP-013 p.6 Error Handling | covered | By default command errors are passed over and the error-free commands are processed |
 rp-013/p.6#4 | both | required | RP-013 p.6 Error Handling | covered | Command error handling has all of COMMAND ERROR, COMMAND ERROR LEVEL and COMMAND ERROR RESET |
-rp-013/p.6#5 | receiver |  | RP-013 p.6 Error Handling | missing | An enabled error halts command processing and sends COMMAND ERROR back | device state the application keeps; no type here keeps it
+rp-013/p.6#5 | receiver | required | RP-013 p.6 Error Handling | missing | An enabled error halts command processing and sends COMMAND ERROR back | device state the application keeps; no type here keeps it
 rp-013/p.6#6 | sender | required | RP-013 p.6 Error Handling | missing | The controller sends COMMAND ERROR RESET before normal operation resumes | controller state the application keeps; no type here keeps it
-rp-013/p.6#7 | receiver |  | RP-013 p.6 Error Handling | missing | A READ or UPDATE of an unsupported field is answered with RESPONSE ERROR | which fields a device supports is the application's; the field itself is p.50#1
-rp-013/p.8#1 | both |  | RP-013 p.8 Standard Time Code | covered | Bit layout of hours, minutes, seconds, frames and subframes |
-rp-013/p.8#2 | receiver |  | RP-013 p.8 | covered | Field ranges, blank bit with zero value, and 0-99 subframes |
+rp-013/p.6#7 | receiver | required | RP-013 p.6 Error Handling | missing | A READ or UPDATE of an unsupported field is answered with RESPONSE ERROR | which fields a device supports is the application's; the field itself is p.50#1
+rp-013/p.8#1 | both | required | RP-013 p.8 Standard Time Code | covered | Bit layout of hours, minutes, seconds, frames and subframes |
+rp-013/p.8#2 | receiver | required | RP-013 p.8 | covered | Field ranges, blank bit with zero value, and 0-99 subframes |
 rp-013/p.8#3 | both | required | RP-013 p.9 | covered | the status byte reserved bits are zero |
-rp-013/p.8#4 | both |  | RP-013 p.8-9 | covered | Bit 6 of the frames byte is the sign in full and short forms |
-rp-013/p.8#5 | both |  | RP-013 p.8 (status bits p.9) | covered | Only the subframe form carries fractions; the status form replaces them |
-rp-013/p.8#6 | both |  | RP-013 p.8 | covered | Subframes are hundredths of a frame, 0-99 |
-rp-013/p.8#7 | both |  | RP-013 pp.5, 8, 9, 11, 30, 36, 44-47, 68 | covered | Defined values of the enumerated fields |
-rp-013/p.8#8 | sender |  | RP-013 p.8 | covered | time code fields run 00-23 hours, 00-59 minutes and seconds, 00-29 frames |
-rp-013/p.8#9 | sender |  | RP-013 p.8 | covered | Subframes are the hundredths part within a frame |
-rp-013/p.8#10 | sender |  | RP-013 p.8 | covered | hours run 0 to 23 |
-rp-013/p.9#1 | both |  | RP-013 p.9 Standard Short Time Code | covered | Short form is frames and subframes or status, named 20 above the long name |
-rp-013/p.9#2 | both |  | RP-013 p.9 with p.8 ranges | covered | Short form frames match the long form, 0-29 |
-rp-013/appendix-b#1 | receiver |  | RP-013 Appendix B, SELECTED TIME CODE and REQUESTED OFFSET | covered | The rate bits written to the requested offset, and to the selected time code once code has been read, are ignored |
-rp-013/p.10#1 | both |  | RP-013 p.10 Drop Frame Notes, notes 2 and 3 | covered | Drop frame has no frames 00 or 01 at the start of any minute but each tenth, so no time code has them |
-rp-013/p.10#2 | receiver |  | RP-013 p.10 Drop Frame Notes, note 2 | covered | A non-existent drop-frame number that is loaded stands for the next number that exists |
-rp-013/p.11#1 | both |  | RP-013 p.11 Standard Speed | covered | Three-byte speed with sign, shift and mantissa; 01 00 00 is play speed |
-rp-013/p.11#2 | both |  | RP-013 p.12 | covered | the track bitmap is video, reserved, time code, aux A and B, then the tracks, seven a byte |
-rp-013/p.11#3 | both |  | RP-013 p.11 and p.30 | covered | Bit 6 is the direction in speed and STEP |
-rp-013/p.11#4 | both |  | RP-013 pp.11-12, 40 | covered | field widths of speed, step count, segment count and track numbering |
-rp-013/p.14#1 | both |  | RP-013 p.55 | covered | the Time Standard byte is the type in bits 5-6 |
-rp-013/p.15#1 | both |  | RP-013 p.15 Index List | covered | Commands 01-0D carry no data |
-rp-013/p.26#1 | both |  | RP-013 pp.26-28 | covered | READ and UPDATE list names; UPDATE is begin 00 or end 01, and 7F ends all |
-rp-013/p.28#1 | both |  | RP-013 p.29 | covered | a LOCATE target is 44 06 01 and a time code with subframes |
-rp-013/p.28#2 | both |  | RP-013 p.28 LOCATE [I/F] | covered | LOCATE 00 names a general purpose register 08-0F |
-rp-013/p.34#1 | both |  | RP-013 p.34-38 PROCEDURE and EVENT | covered | Sub-commands, reserved 7F names and the loop example |
+rp-013/p.8#4 | both | required | RP-013 p.8-9 | covered | Bit 6 of the frames byte is the sign in full and short forms |
+rp-013/p.8#5 | both | required | RP-013 p.8 (status bits p.9) | covered | Only the subframe form carries fractions; the status form replaces them |
+rp-013/p.8#6 | both | required | RP-013 p.8 | covered | Subframes are hundredths of a frame, 0-99 |
+rp-013/p.8#7 | both | required | RP-013 pp.5, 8, 9, 11, 30, 36, 44-47, 68 | covered | Defined values of the enumerated fields |
+rp-013/p.8#8 | sender | required | RP-013 p.8 | covered | time code fields run 00-23 hours, 00-59 minutes and seconds, 00-29 frames |
+rp-013/p.8#9 | sender | required | RP-013 p.8 | covered | Subframes are the hundredths part within a frame |
+rp-013/p.8#10 | sender | required | RP-013 p.8 | covered | hours run 0 to 23 |
+rp-013/p.9#1 | both | required | RP-013 p.9 Standard Short Time Code | covered | Short form is frames and subframes or status, named 20 above the long name |
+rp-013/p.9#2 | both | required | RP-013 p.9 with p.8 ranges | covered | Short form frames match the long form, 0-29 |
+rp-013/appendix-b#1 | receiver | required | RP-013 Appendix B, SELECTED TIME CODE and REQUESTED OFFSET | covered | The rate bits written to the requested offset, and to the selected time code once code has been read, are ignored |
+rp-013/p.10#1 | both | required | RP-013 p.10 Drop Frame Notes, notes 2 and 3 | covered | Drop frame has no frames 00 or 01 at the start of any minute but each tenth, so no time code has them |
+rp-013/p.10#2 | receiver | required | RP-013 p.10 Drop Frame Notes, note 2 | covered | A non-existent drop-frame number that is loaded stands for the next number that exists |
+rp-013/p.11#1 | both | required | RP-013 p.11 Standard Speed | covered | Three-byte speed with sign, shift and mantissa; 01 00 00 is play speed |
+rp-013/p.11#2 | both | required | RP-013 p.12 | covered | the track bitmap is video, reserved, time code, aux A and B, then the tracks, seven a byte |
+rp-013/p.11#3 | both | required | RP-013 p.11 and p.30 | covered | Bit 6 is the direction in speed and STEP |
+rp-013/p.11#4 | both | required | RP-013 pp.11-12, 40 | covered | field widths of speed, step count, segment count and track numbering |
+rp-013/p.14#1 | both | required | RP-013 p.55 | covered | the Time Standard byte is the type in bits 5-6 |
+rp-013/p.15#1 | both | required | RP-013 p.15 Index List | covered | Commands 01-0D carry no data |
+rp-013/p.26#1 | both | required | RP-013 pp.26-28 | covered | READ and UPDATE list names; UPDATE is begin 00 or end 01, and 7F ends all |
+rp-013/p.28#1 | both | required | RP-013 p.29 | covered | a LOCATE target is 44 06 01 and a time code with subframes |
+rp-013/p.28#2 | both | required | RP-013 p.28 LOCATE [I/F] | covered | LOCATE 00 names a general purpose register 08-0F |
+rp-013/p.34#1 | both | required | RP-013 p.34-38 PROCEDURE and EVENT | covered | Sub-commands, reserved 7F names and the loop example |
 rp-013/p.34#2 | sender | required | RP-013 p.34 PROCEDURE [ASSEMBLE] | covered | A PROCEDURE holds no PROCEDURE [ASSEMBLE] and no EXECUTE of its own name |
 rp-013/p.36#1 | sender | required | RP-013 pp.36-37 EVENT [DEFINE] | covered | An EVENT holds one command, which is no EVENT [DEFINE] or PROCEDURE [ASSEMBLE] |
-rp-013/p.39#1 | both |  | RP-013 p.39 GROUP | covered | GROUP assigns devices; 7F 7F removes every device from every group |
-rp-013/p.40#1 | receiver |  | RP-013 p.40 | covered | a segment message in error is not delivered as commands |
+rp-013/p.39#1 | both | required | RP-013 p.39 GROUP | covered | GROUP assigns devices; 7F 7F removes every device from every group |
+rp-013/p.40#1 | receiver | required | RP-013 p.40 | covered | a segment message in error is not delivered as commands |
 rp-013/p.40#2 | receiver | required | RP-013 p.40 COMMAND SEGMENT | covered | Segments act as one sysex and may split a command |
 rp-013/p.40#3 | receiver | required | RP-013 p.40 (d) | covered | Out-of-order segments raise a segmentation error and cancel de-segmentation |
 rp-013/p.40#4 | receiver | required | RP-013 p.40 (c), (d) | covered | A later segment with no first is an error and errors cancel de-segmentation |
 rp-013/p.40#5 | receiver | required | RP-013 p.40 (a), (b) | covered | A segment that is not first in its sysex, or whose count is not the bytes left, is a segmentation error |
-rp-013/p.40#6 | receiver |  | RP-013 p.40 | covered | A normal sysex arriving mid-string is processed and cancels de-segmentation |
+rp-013/p.40#6 | receiver | required | RP-013 p.40 | covered | A normal sysex other than WAIT or RESUME arriving mid-string is processed and cancels de-segmentation |
 rp-013/p.40#7 | sender | required | RP-013 p.40 COMMAND SEGMENT | covered | A command segment is the only command of its sysex |
-rp-013/p.50#1 | sender |  | RP-013 p.50 RESPONSE ERROR | covered | RESPONSE ERROR names requested fields the device cannot give |
-rp-013/p.51#1 | both |  | RP-013 p.51-52 COMMAND ERROR (p.54 power-up state) | covered | COMMAND ERROR has flags, level, code and the offending command |
+rp-013/p.50#1 | sender | required | RP-013 p.50 RESPONSE ERROR | covered | RESPONSE ERROR names requested fields the device cannot give |
+rp-013/p.51#1 | both | required | RP-013 p.51-52 COMMAND ERROR (p.54 power-up state) | covered | COMMAND ERROR has flags, level, code and the offending command |
 rp-013/p.51#2 | receiver | required | RP-013 p.51 COMMAND ERROR | missing | COMMAND ERROR is sent when read and unsolicited when an enabled error occurs | device behaviour the application keeps
-rp-013/p.51#3 | receiver |  | RP-013 p.51 COMMAND ERROR | missing | An error is enabled when its code is not above the COMMAND ERROR LEVEL | the level is device state the application keeps
-rp-013/p.51#4 | receiver |  | RP-013 p.51 COMMAND ERROR | covered | Flags b and c mark an error found pre-checking a PROCEDURE or EVENT |
-rp-013/p.51#5 | receiver |  | RP-013 p.51 COMMAND ERROR | missing | Flags a, e and f say halted, unsolicited and sent before | device state the application keeps
-rp-013/p.52#1 | both |  | RP-013 p.52-53 COMMAND ERROR CODE LIST | covered | Error code table; extended codes are classed like their final byte |
-rp-013/p.52#2 | receiver |  | RP-013 p.52 COMMAND ERROR CODE LIST | covered | Receive buffer overflow and Sysex length errors name no offset or command |
-rp-013/p.52#3 | receiver |  | RP-013 p.52 COMMAND ERROR CODE LIST | covered | The offset counts from the start of the command in error to the byte that caused it | data that ends early is in error at the count that ended it; 7F is for a position that does not fit seven bits, which no command the reader takes in reaches
+rp-013/p.51#3 | receiver | required | RP-013 p.51 COMMAND ERROR | missing | An error is enabled when its code is not above the COMMAND ERROR LEVEL | the level is device state the application keeps
+rp-013/p.51#4 | receiver | required | RP-013 p.51 COMMAND ERROR | covered | Flags b and c mark an error found pre-checking a PROCEDURE or EVENT |
+rp-013/p.51#5 | receiver | required | RP-013 p.51 COMMAND ERROR | missing | Flags a, e and f say halted, unsolicited and sent before | device state the application keeps
+rp-013/p.52#1 | both | required | RP-013 p.52-53 COMMAND ERROR CODE LIST | covered | Error code table; extended codes are classed like their final byte |
+rp-013/p.52#2 | receiver | required | RP-013 p.52 COMMAND ERROR CODE LIST | covered | Receive buffer overflow and Sysex length errors name no offset or command |
+rp-013/p.52#3 | receiver | required | RP-013 p.52 COMMAND ERROR CODE LIST | covered | The offset counts from the start of the command in error to the byte that caused it | data that ends early is in error at the count that ended it; 7F is for a position that does not fit seven bits, which no command the reader takes in reaches
 rp-013/p.52#4 | receiver | required | RP-013 p.52 COMMAND ERROR CODE LIST | covered | The command in error is given whole, cut only where too large or of uncertain length |
 rp-013/p.52#6 | receiver | required | RP-013 p.52 COMMAND ERROR CODE LIST | missing | An enabled error sets the Error halt flag, sends COMMAND ERROR and discards every later command until a reset | device state the application keeps; the reader gives commands and errors in order so that it can stop at one
 rp-013/p.52#7 | receiver | required | RP-013 p.52 Major Errors | covered | A disabled major error ends parsing of the sysex and the command with the error is not executed |
 rp-013/p.52#8 | receiver | required | RP-013 p.52 Major Errors | covered | Normal operation continues as soon as possible after a major error |
-rp-013/p.52#9 | receiver |  | RP-013 p.52 Major Errors | covered | A message past the receive buffer is error 01 |
-rp-013/p.52#10 | receiver |  | RP-013 p.52 Major Errors | covered | 02 is a sysex that ends off a message boundary and 03 a count inconsistent with its length |
-rp-013/p.52#11 | receiver |  | RP-013 p.52 Major Errors | covered | 04 is a field count inconsistent with the length during WRITE |
-rp-013/p.52#12 | receiver |  | RP-013 p.52 Major Errors | covered | 05, 06 and 07 are a group, procedure or event named 7F |
-rp-013/p.52#13 | receiver |  | RP-013 p.52 Major Errors | covered | 08 is a name extended past the second level |
+rp-013/p.52#9 | receiver | required | RP-013 p.52 Major Errors | covered | A message past the receive buffer is error 01 |
+rp-013/p.52#10 | receiver | required | RP-013 p.52 Major Errors | covered | 02 is a sysex that ends off a message boundary and 03 a count inconsistent with its length |
+rp-013/p.52#11 | receiver | required | RP-013 p.52 Major Errors | covered | 04 is a field count inconsistent with the length during WRITE |
+rp-013/p.52#12 | receiver | required | RP-013 p.52 Major Errors | covered | 05, 06 and 07 are a group, procedure or event named 7F |
+rp-013/p.52#13 | receiver | required | RP-013 p.52 Major Errors | covered | 08 is a name extended past the second level |
 rp-013/p.53#1 | receiver | required | RP-013 p.53 Immediate Operational Errors | missing | Errors 20 to 26 skip their command and leave the rest of the sysex to be parsed | they depend on lists, buffers, definitions and time codes a device keeps; the reader gives one command at a time
-rp-013/p.53#2 | receiver |  | RP-013 p.53 Immediate Operational Errors | covered | Commands inside a PROCEDURE or EVENT raise operational errors only when executed |
+rp-013/p.53#2 | receiver | required | RP-013 p.53 Immediate Operational Errors | covered | Commands inside a PROCEDURE or EVENT raise operational errors only when executed |
 rp-013/p.53#3 | receiver | required | RP-013 p.53 Implementation Errors | covered | A disabled implementation error skips its command and parsing goes on at the next message boundary |
-rp-013/p.53#4 | receiver |  | RP-013 p.53 Implementation Errors | covered | 41 is an unrecognized sub-command |
-rp-013/p.53#5 | receiver |  | RP-013 p.53 Implementation Errors | covered | 42 is unrecognized command data |
-rp-013/p.53#6 | receiver |  | RP-013 p.53 Implementation Errors | covered | 62 is unrecognized field data during WRITE |
-rp-013/p.53#7 | receiver |  | RP-013 p.53 Implementation Errors | missing | 40, 43 to 45, 60 and 63 name a command, field or trigger source the device does not support | what a device supports is the application's
-rp-013/p.53#8 | receiver |  | RP-013 p.53 Implementation Errors; pp.34 and 37 | covered | 46 to 49 are a nested or recursive PROCEDURE or EVENT definition |
+rp-013/p.53#4 | receiver | required | RP-013 p.53 Implementation Errors | covered | 41 is an unrecognized sub-command |
+rp-013/p.53#5 | receiver | required | RP-013 p.53 Implementation Errors | covered | 42 is unrecognized command data |
+rp-013/p.53#6 | receiver | required | RP-013 p.53 Implementation Errors | covered | 62 is unrecognized field data during WRITE |
+rp-013/p.53#7 | receiver | required | RP-013 p.53 Implementation Errors | missing | 40, 43 to 45, 60 and 63 name a command, field or trigger source the device does not support | what a device supports is the application's
+rp-013/p.53#8 | receiver | required | RP-013 p.53 Implementation Errors; pp.34 and 37 | covered | 46 to 49 are a nested or recursive PROCEDURE or EVENT definition |
 rp-013/p.53#9 | receiver | required | RP-013 p.53 Implementation Errors; pp.34 and 36 | covered | An error found pre-checking a definition discards it and parsing goes on after it |
-rp-013/p.53#10 | receiver |  | RP-013 p.53 Implementation Errors | missing | 61 is a WRITE to a field that is read only by definition or implementation | the reader delivers the WRITE; the access column of pp.16 to 18 is not in the crate
-rp-013/p.54#1 | receiver |  | RP-013 p.54 note 2 (d) | covered | A 7F event name inside a PROCEDURE is Illegal Event name with the PROCEDURE error flag |
-rp-013/p.54#2 | receiver |  | RP-013 p.54 COMMAND ERROR LEVEL | missing | A level enables every error code up to it, extended codes by their final byte, and all are disabled at power up | the level is device state the application keeps
-rp-013/p.56#1 | both |  | RP-013 p.56-57 MOTION CONTROL TALLY, p.79 | covered | Tally gives state, process and success levels |
-rp-013/p.71#1 | sender |  | RP-013 p.71 PROCEDURE and EVENT RESPONSE | covered | Name 7F with count 1 reports that nothing valid is set |
-rp-013/p.73#1 | both |  | RP-013 p.73 RESPONSE SEGMENT | covered | Response segments rejoin and need not split between responses |
-rp-013/p.75#1 | sender |  | RP-013 pp.75, 77 | covered | the LOCATE target examples for zero and 01:02:08:20 |
-rp-013/p.75#2 | sender |  | RP-013 p.75 Example 1 | covered | WRITE carries field name and data; the zero example uses a status byte |
-rp-013/p.78#1 | sender |  | RP-013 p.78 example | covered | Selected time code reply 43 02 15 21 00 at drop frame with status |
-rp-013/p.78#2 | sender |  | RP-013 p.78 example | covered | SIGNATURE reply holds two bitmaps of supported names |
-rp-046/2.2#1 | receiver |  | RP-046 §2.2, §2.4 | covered | device class IDs 0 and 6-126 and command IDs 0 and 8-127 are reserved |
-rp-046/3.1#1 | both |  | RP-046 §3.1 | covered | Class 7F, index 7F, command 02 resets all devices |
-rp-046/3.2#1 | both |  | RP-046 §3.2-3.3 | covered | Vibrator 0 is turned on with 03 and off with 04 |
-rp-046/3.4#1 | both |  | RP-046 §3.4 | covered | Set Color on LED 4 to 7F 00 7F |
-rp-046/3.4#2 | both |  | RP-046 §2.4 | covered | Follow MIDI Channels takes a list of channel, low note, high note triples, or an empty one |
-rp-046/3.5#1 | both |  | RP-046 §3.5 | covered | LED 4 follows all notes of channel 4 and one note of channel 8 |
-rp-050/2.3.2#1 | both |  | RP-050 §2.3.2.1 address map | covered | Assignment is high then low nibble; D0 is aftertouch, else a controller number |
-rp-050/2.3.2#2 | receiver |  | RP-050 §2.3.2 SUM | covered | Checksum makes the low seven bits of address, data and sum zero |
-rp-050/2.3.3#1 | both |  | RP-050 §2.3.3 | covered | Consecutive parameters share one start address |
-rp-050/2.3.4#1 | both |  | RP-050 §2.3.4 | covered | ON message writes 01 to address 10 00 00 with a checksum |
-rp-050/2.3.9#1 | both |  | RP-050 §2.3.3 Example 2 and §2.3.9 | covered | Speed range is a code from a table with reserved values |
-spmidi-1.0b/2.2.1#1 | both |  | SP-MIDI 1.0b §2.2.1 Figure 2 | covered | Channel priority and MIP values from the worked example |
+rp-013/p.53#10 | receiver | required | RP-013 p.53 Implementation Errors | missing | 61 is a WRITE to a field that is read only by definition or implementation | the reader delivers the WRITE; the access column of pp.16 to 18 is not in the crate
+rp-013/p.54#1 | receiver | required | RP-013 p.54 note 2 (d) | covered | A 7F event name inside a PROCEDURE is Illegal Event name with the PROCEDURE error flag |
+rp-013/p.54#2 | receiver | required | RP-013 p.54 COMMAND ERROR LEVEL | missing | A level enables every error code up to it, extended codes by their final byte, and all are disabled at power up | the level is device state the application keeps
+rp-013/p.56#1 | both | required | RP-013 p.56-57 MOTION CONTROL TALLY, p.79 | covered | Tally gives state, process and success levels |
+rp-013/p.71#1 | sender | required | RP-013 p.71 PROCEDURE and EVENT RESPONSE | covered | Name 7F with count 1 reports that nothing valid is set |
+rp-013/p.73#1 | both | required | RP-013 p.73 RESPONSE SEGMENT | covered | Response segments rejoin and need not split between responses |
+rp-013/p.75#1 | sender | required | RP-013 pp.75, 77 | covered | the LOCATE target examples for zero and 01:02:08:20 |
+rp-013/p.75#2 | sender | required | RP-013 p.75 Example 1 | covered | WRITE carries field name and data; the zero example uses a status byte |
+rp-013/p.78#1 | sender | required | RP-013 p.78 example | covered | Selected time code reply 43 02 15 21 00 at drop frame with status |
+rp-013/p.78#2 | sender | required | RP-013 p.78 example | covered | SIGNATURE reply holds two bitmaps of supported names |
+rp-046/2.2#1 | receiver | required | RP-046 §2.2, §2.4 | covered | device class IDs 0 and 6-126 and command IDs 0 and 8-127 are reserved |
+rp-046/3.1#1 | both | required | RP-046 §3.1 | covered | Class 7F, index 7F, command 02 resets all devices |
+rp-046/3.2#1 | both | required | RP-046 §3.2-3.3 | covered | Vibrator 0 is turned on with 03 and off with 04 |
+rp-046/3.4#1 | both | required | RP-046 §3.4 | covered | Set Color on LED 4 to 7F 00 7F |
+rp-046/3.4#2 | both | required | RP-046 §2.4 | covered | Follow MIDI Channels takes a list of channel, low note, high note triples, or an empty one |
+rp-046/3.5#1 | both | required | RP-046 §3.5 | covered | LED 4 follows all notes of channel 4 and one note of channel 8 |
+rp-050/2.3.2#1 | both | required | RP-050 §2.3.2.1 address map | covered | Assignment is high then low nibble: D0 aftertouch, E0 pitch bend, FF none, 01-1F and 40-5F a controller number |
+rp-050/2.3.2#2 | both | required | RP-050 §2.3.2 SUM | covered | Checksum makes the low seven bits of address, data and sum zero |
+rp-050/2.3.3#1 | both | permitted | RP-050 §2.3.3 | covered | Consecutive parameters share one start address |
+rp-050/2.3.4#1 | both | required | RP-050 §2.3.4 | covered | ON message writes 01 to address 10 00 00 with a checksum |
+rp-050/2.3.9#1 | both | required | RP-050 §2.3.3 Example 2 and §2.3.9 | covered | Speed range is a code from a table with reserved values |
+spmidi-1.0b/2.2.1#1 | both | required | SP-MIDI 1.0b §2.2.1 Figure 2 | covered | Channel priority and MIP values from the worked example |
 spmidi-1.0b/3.1.3#1 | receiver | required | SP-MIDI 1.0b §3.1.3 | covered | A table with a repeated channel, falling value or too many pairs is invalid |
 spmidi-1.0b/3.3#1 | both | required | SP-MIDI 1.0b §3.3 | covered | A MIP value of zero is reserved and not to be used |
 
 # Receiver behaviour: what a receiver does, where the clauses above name a message or its form.
 # The citation of a missing row here is unverified: it comes from a coverage map of the receiver rules,
 # and at most its section heading was checked against the text.
-rp-013/rx/master-volume-and-balance | receiver |  | Universal SysEx Device Control | covered | Master Volume and Master Balance act on the whole device |
-ca-025/rx/master-tuning | receiver |  | CA-025 | covered | Master Fine and Coarse Tuning retune the device |
-ca-024/rx/global-parameter-control | receiver |  | CA-024 | missing | Global Parameter Control sets effect parameters |
-ca-026/rx/modulation-depth-range | receiver |  | CA-026 | covered | RPN 00/05 sets the modulation depth range |
-mts/rx/real-time-note-change | receiver |  | MTS single note tuning change | covered | a real-time change retunes sounding notes without retriggering | 
-mts/rx/non-real-time-change | receiver |  | MTS single note tuning change | covered | a non-real-time change leaves sounding notes | 
-mts/rx/program-select | receiver |  | MTS tuning program and bank select | covered | an RPN 00/03 or 00/04 selection retunes sounding notes | 
-mts/rx/program-step | receiver |  | MTS tuning program and bank select | covered | data increment and decrement step the selection |
-mts/rx/program-count | receiver |  | MTS tuning programs | covered | a program the device lacks is ignored, of up to 128 |
-mts/rx/no-change | receiver |  | MTS frequency data | covered | the frequency 7F 7F 7F leaves a key as it is |
-mts/rx/bulk-dump-request | receiver |  | MTS bulk dump request | covered | a Bulk Dump Request is answered with a dump |
-mts/rx/bulk-dump-checksum | receiver |  | MTS bulk tuning dump | covered | a receiver may ignore the checksum of the original bulk dump and drop low bits | it ignores the checksum and keeps every bit
-mts/rx/scale-octave-real-time | receiver |  | CA-021 and RP-020 | covered | a real-time scale or octave tuning moves sounding notes on the channels of its mask | 
-mts/rx/offsets-from-preset | receiver |  | CA-021 and RP-020 | covered | each scale or octave message offsets the preset, not the last offset |
-mts/rx/offsets-over-program | receiver |  | CA-021 and RP-020 | covered | offsets add to the selected tuning program |
-mts/rx/dumps-stored | receiver |  | CA-020 and CA-021 | covered | key-based and scale or octave dumps are stored |
+rp-013/rx/master-volume-and-balance | receiver | required | Universal SysEx Device Control | covered | Master Volume and Master Balance act on the whole device |
+ca-025/rx/master-tuning | receiver | required | CA-025 | covered | Master Fine and Coarse Tuning retune the device |
+ca-024/rx/global-parameter-control | receiver | required | CA-024 p.1 | missing | Global Parameter Control sets device-wide parameters, effects among them |
+ca-026/rx/modulation-depth-range | receiver | required | CA-026 | covered | RPN 00/05 sets the modulation depth range |
+mts/rx/real-time-note-change | receiver | required | MTS single note tuning change | covered | a real-time change retunes sounding notes without retriggering |
+mts/rx/non-real-time-change | receiver | required | MTS single note tuning change | covered | a non-real-time change leaves sounding notes |
+mts/rx/program-select | receiver | required | MTS tuning program and bank select | covered | an RPN 00/03 or 00/04 selection retunes sounding notes |
+mts/rx/program-step | receiver | required | MTS tuning program and bank select | covered | data increment and decrement step the selection |
+mts/rx/program-count | receiver | recommended | MTS tuning programs | covered | a program the device lacks is ignored, of up to 128 |
+mts/rx/no-change | receiver | recommended | MTS frequency data | covered | the frequency 7F 7F 7F leaves a key as it is |
+mts/rx/bulk-dump-request | receiver | required | MTS bulk dump request | covered | a Bulk Dump Request is answered with a dump |
+mts/rx/bulk-dump-checksum | receiver | permitted | MTS bulk tuning dump | covered | a receiver may ignore the checksum of the original bulk dump and drop low bits | it ignores the checksum and keeps every bit
+mts/rx/scale-octave-real-time | receiver | recommended | CA-021 and RP-020 | covered | a real-time scale or octave tuning moves sounding notes on the channels of its mask |
+mts/rx/offsets-from-preset | receiver | required | CA-021 and RP-020 | covered | each scale or octave message offsets the preset, not the last offset |
+mts/rx/offsets-over-program | receiver | required | CA-021 and RP-020 | covered | offsets add to the selected tuning program |
+mts/rx/dumps-stored | receiver | required | CA-020 and CA-021 | covered | key-based and scale or octave dumps are stored |

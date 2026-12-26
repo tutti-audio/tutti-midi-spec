@@ -251,7 +251,7 @@ fn a_pedal_put_down_on_a_melody_channel_is_lifted_after_the_switch() {
 /// Modulation Depth, Portamento On/Off, Pitch Bend Sensitivity, Channel Fine and Coarse Tuning,
 /// Modulation Depth Range, Pitch Bend or Channel Pressure.
 ///
-/// Spec: gm2/rx/rhythm-modulation, gm2/rx/rhythm-bend-sensitivity, gm2/rx/channel-tuning,
+/// Spec: gm2/rx/rhythm-modulation, gm2/rx/rhythm-bend-sensitivity, gm2/rx/rhythm-channel-tuning,
 /// gm2/rx/portamento-switch
 #[test]
 fn a_rhythm_channel_takes_no_bend_pressure_modulation_or_tuning() {

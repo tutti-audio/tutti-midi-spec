@@ -7,10 +7,9 @@ m2-105/1.4.1#3 | both | permitted | M2-105 §1.4.1 | informative | glossary: a P
 m2-105/1.4.1#4 | both | permitted | M2-105 §1.4.1 | missing | glossary: Property Exchange lets one device read another's properties, definition only |
 m2-105/1.4.1#5 | both | permitted | M2-105 §1.4.1 | missing | glossary: a Transaction can have several replies, definition only |
 m2-105/1.4.1#6 | both | permitted | M2-105 §1.4.1 | missing | glossary: a Transaction can be a longer exchange of inquiries and replies, definition only |
-m2-105/2#1 | responder | required | M2-105 §2 | missing | every Property Exchange device implements the DeviceInfo Resource |
+m2-105/2#1 | responder | required | M2-105 §2, §3 | missing | every Property Exchange device implements the DeviceInfo Resource |
 m2-105/2#2 | responder | recommended | M2-105 §2 | missing | every Property Exchange device implements the ChannelList Resource |
-m2-105/2#3 | responder | required | M2-105 §2 | missing | a device with manufacturer Resources whose schema is a midi+jsonschema reference implements the JSONSchema Resource |
-m2-105/3#1 | responder | required | M2-105 §3 | missing | every Property Exchange device implements the DeviceInfo Resource |
+m2-105/2#3 | responder | required | M2-105 §2, §5 | missing | a device with manufacturer Resources whose schema is a midi+jsonschema reference implements the JSONSchema Resource |
 m2-105/3.1#1 | initiator | permitted | M2-105 §3.1 | covered | an Initiator can read DeviceInfo with a Get |
 m2-105/3.2#1 | responder | required | M2-105 §3.2 | covered | a Responder with DeviceInfo answers a Get with an object as the Property Data |
 m2-105/3.2#2 | responder | permitted | M2-105 §3.2 | covered | a device can report a unique serial number |
@@ -30,16 +29,13 @@ m2-105/4.5#1 | responder | recommended | M2-105 §4.5 | missing | an entry's lin
 m2-105/4.5#2 | responder | permitted | M2-105 §4.5 | missing | other linked Resources can be CtrlList or manufacturer Resources |
 m2-105/4.5.1#1 | responder | permitted | M2-105 §4.5.1 | informative | example: a Channel can offer many Resource operations, standard and manufacturer | the text is marked as an example (M2-105 l.679-681 p.17)
 m2-105/4.5.2#1 | initiator | permitted | M2-105 §4.5.2 | informative | an Initiator can offer the Program Collections of a Channel for the user to pick | the sentence comments on the example above (M2-105 l.759-761 p.18)
-m2-105/5#1 | responder | required | M2-105 §5 | missing | a device whose manufacturer Resources reference a midi+jsonschema id implements the JSONSchema Resource |
 m2-105/5.1#1 | initiator | permitted | M2-105 §5.1 | missing | an Initiator can read JSONSchema with a Get |
-m2-106/1.1#1 | responder | recommended | M2-106 §1.1 | missing | a device with Modes supports the ModeList and CurrentMode Resources |
+m2-106/1.1#1 | responder | recommended | M2-106 §1.1, §2.1 | missing | a device with Modes supports the ModeList and CurrentMode Resources |
 m2-106/1.3#1 | both | permitted | M2-106 §1.3 | missing | glossary: Property Exchange lets one device read another's properties, definition only |
-m2-106/2.1#1 | responder | recommended | M2-106 §2.1 | missing | a device with several Modes implements ModeList |
 m2-106/2.1#2 | responder | recommended | M2-106 §2.1 | missing | a device with one Mode does not support ModeList |
-m2-106/2.1#3 | responder | required | M2-106 §2.1 | missing | a device with ModeList implements CurrentMode |
+m2-106/2.1#3 | responder | required | M2-106 §2.1, §3.1 | missing | a device with ModeList implements CurrentMode |
 m2-106/2.2#1 | initiator | permitted | M2-106 §2.2 | missing | an Initiator can read ModeList with a Get |
 m2-106/2.2#2 | responder | required | M2-106 §2.2 | missing | a Responder with ModeList answers a Get with an array of objects |
-m2-106/3.1#1 | responder | required | M2-106 §3.1 | missing | a device with ModeList implements CurrentMode |
 m2-106/3.1#2 | responder | recommended | M2-106 §3.1 | missing | a device with one Mode does not support CurrentMode |
 m2-106/3.2#1 | initiator | permitted | M2-106 §3.2 | missing | an Initiator can read CurrentMode with a Get |
 m2-106/3.3#1 | initiator | permitted | M2-106 §3.3 | missing | an Initiator can change the Mode with a Set of CurrentMode |
@@ -112,7 +108,6 @@ m2-117/2.1.1#2 | responder | recommended | M2-117 §2.1.1 | missing | AllCtrlLis
 m2-117/2.1.1#3 | responder | required | M2-117 §2.1.1 | covered | an Active Controller Message is listed once, unless its transmit and recognize entries differ |
 m2-117/2.1.1#4 | initiator | permitted | M2-117 §2.1.1 | covered | an entry's title can be shown to the user |
 m2-117/2.1.1#5 | initiator | permitted | M2-117 §2.1.1 | covered | an entry's description can be shown to the user |
-m2-117/2.1.1#6 | responder | recommended | M2-117 §2.1.1 | missing | AllCtrlList entries are ordered by priority |
 m2-117/2.1.1#7 | initiator | recommended | M2-117 §2.1.1 | missing | an Initiator uses the list order to refine the priority |
 m2-117/2.1.1#8 | initiator | permitted | M2-117 §2.1.1 | instrument | an Initiator chooses how to show or handle entries by priority | it is the product's user interface (M2-117 l.480-482 p.13)
 m2-117/2.1.1#9 | initiator | recommended | M2-117 §2.1.1 | missing | the typeHint says which control mechanism an Initiator uses |
@@ -142,7 +137,6 @@ m2-117/3.1.1#2 | responder | recommended | M2-117 §3.1.1 | missing | ChCtrlList
 m2-117/3.1.1#3 | responder | required | M2-117 §3.1.1 | missing | an Active Controller Message is listed once, unless its transmit and recognize entries differ |
 m2-117/3.1.1#4 | initiator | permitted | M2-117 §3.1.1 | covered | an entry's title can be shown to the user |
 m2-117/3.1.1#5 | initiator | permitted | M2-117 §3.1.1 | covered | an entry's description can be shown to the user |
-m2-117/3.1.1#6 | responder | recommended | M2-117 §3.1.1 | missing | ChCtrlList entries are ordered by priority |
 m2-117/3.1.1#7 | initiator | recommended | M2-117 §3.1.1 | missing | an Initiator uses the list order to refine the priority |
 m2-117/3.1.1#8 | initiator | permitted | M2-117 §3.1.1 | instrument | an Initiator chooses how to show or handle entries by priority | it is the product's user interface (M2-117 l.798-800 p.19)
 m2-117/3.1.1#9 | initiator | recommended | M2-117 §3.1.1 | missing | the typeHint says which control mechanism an Initiator uses |

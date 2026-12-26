@@ -113,6 +113,7 @@ fn a_state_without_a_resource_list_entry_is_refused_as_a_call() {
     ));
 }
 
+/// Spec: m2-103/7.2#2
 // M2-103 §14: ResourceList has no entry of its own, so it declares no pagination, no
 // Flow Control, no Set and no Subscription, and an Initiator that does not know the
 // peer's ResourceList yet refuses what the Responder refuses with 400, 406 and 405.

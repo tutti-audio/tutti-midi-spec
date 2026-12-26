@@ -1,7 +1,6 @@
 # MIDI-CI: M2-101, M2-102 and M2-103: the clauses of the `tutti-midi-ci` list. Nothing of a specification is quoted here.
 # id | side | kind | section | status | paraphrase | note
 # The columns and statuses are in xtask/src/conformance/mod.rs; `cargo xtask check-conformance` checks them.
-m2-101/1.3#1 | both | required | M2-101 §1.3 | missing | every MIDI-CI implementation follows the version-compatibility rules of the Message Format Version section |
 m2-101/1.3#2 | both | permitted | M2-101 §1.3 | missing | one detail a Profile Details Inquiry can find is how many Channels a multi-Channel Profile can use |
 m2-101/1.3#3 | both | permitted | M2-101 §1.3 | missing | which Profile details exist is set by the specification of the Profile ID asked about |
 m2-101/1.3#4 | both | permitted | M2-101 §1.3 | missing | a device can have one or more Function Blocks |
@@ -24,7 +23,6 @@ m2-101/3.1.1#1 | both | recommended | M2-101 §3.1.1 | missing | each Group Term
 m2-101/3.3#1 | both | required | M2-101 §3.3 | covered | a MUID lies in 0x00000000 to 0x0FFFFFFF |
 m2-101/3.3.1#1 | both | required | M2-101 §3.3.1 | missing | at every power-up a device makes a new random MUID for each Function Block |
 m2-101/3.3.1#2 | both | required | M2-101 §3.3.1 | missing | a device keeps one MUID for all Transactions until restart or an Invalidate MUID for it |
-m2-101/3.3.1#3 | both | required | M2-101 §3.3.1 | missing | a restarted device makes new MUIDs for each Function Block |
 m2-101/3.3.1#4 | both | required | M2-101 §3.3.1 | missing | a device does not reuse the same MUID at each restart |
 m2-101/3.3.1#5 | both | required | M2-101 §3.3.1 | missing | a changed MUID is announced with a Function Block Info Change Alert UMP message |
 m2-101/3.3.2#1 | both | permitted | M2-101 §3.3.2 | missing | a MUID can be invalidated for several reasons |
@@ -36,32 +34,27 @@ m2-101/3.3.3#3 | both | required | M2-101 §3.3.3 | covered | the Broadcast MUID
 m2-101/4.1#1 | initiator | recommended | M2-101 §4.1 | covered | a device finds others by sending Discovery with its own MUID as source |
 m2-101/4.1#2 | responder | required | M2-101 §4.1 | covered | a device that receives Discovery answers with Reply to Discovery, its own MUID as source and the Initiator's as destination |
 m2-101/4.2#1 | both | permitted | M2-101 §4.2 | missing | after Discovery either device can start later Transactions by sending an inquiry to the other's MUID |
-m2-101/5.2.1#1 | both | required | M2-101 §5.2.1 | missing | Device ID values 0x00 to 0x0F and 0x7E are not used for Property Exchange messages |
 m2-101/5.2.1#2 | both | permitted | M2-101 §5.2.1 | missing | a message to Device ID 0x7F can use any Group within the Function Block |
 m2-101/5.2.1#3 | responder | required | M2-101 §5.2.1 | missing | a reply to a Device ID 0x7F message uses the Group the message came on |
 m2-101/5.2.1#4 | both | permitted | M2-101 §5.2.1 | missing | a set reserved bit means that version may have incompatible features |
-m2-101/5.3#1 | both | required | M2-101 §5.3 | missing | a device always sends in its own Message Format Version |
 m2-101/5.3#2 | both | recommended | M2-101 §5.3 | missing | a sender avoids messages newer than the receiver's version |
-m2-101/5.3#3 | both | required | M2-101 §5.3 | missing | changing the sent Message Format Version means invalidating the MUID and running Discovery again |
+m2-101/5.3#3 | both | required | M2-101 §5.3, §5.4 | missing | changing the sent Message Format Version means invalidating the MUID and running Discovery again |
 m2-101/5.3#4 | both | required | M2-101 §5.3 | covered | a receiver reads the version of a message to choose its behaviour |
 m2-101/5.3#5 | both | required | M2-101 §5.3 | covered | a message with a higher version is read only to the receiver's own fields, ignoring extra fields and reserved bits |
 m2-101/5.3#6 | both | required | M2-101 §5.3 | covered | a message with a lower version is read only to that version's fields |
 m2-101/5.3#7 | responder | required | M2-101 §5.3 | covered | a message with reserved bits set in the Message Format Version is answered with NAK code 0x02 |
-m2-101/5.4#1 | both | required | M2-101 §5.4 | missing | every MIDI-CI implementation follows the compatibility rules that follow |
+m2-101/5.4#1 | both | required | M2-101 §5.4, §1.3 | missing | every MIDI-CI implementation follows the compatibility rules that follow |
 m2-101/5.4#2 | both | required | M2-101 §5.4 | covered | devices use Message Format Version 0x01 or higher |
 m2-101/5.4#3 | both | required | M2-101 §5.4 | covered | version 0x00 is deprecated and is not used |
 m2-101/5.4#4 | both | required | M2-101 §5.4 | missing | a device can receive and parse every earlier valid version of the functions it supports |
-m2-101/5.4#5 | both | required | M2-101 §5.4 | missing | example: a version 0x03 device also receives versions 0x02 and 0x01 |
 m2-101/5.4#6 | both | recommended | M2-101 §5.4 | covered | a message of a higher version is used for its known fields and its unknown fields are ignored |
-m2-101/5.4#7 | both | required | M2-101 §5.4 | covered | a message of a lower version has all its relevant fields processed |
+m2-101/5.4#7 | both | required | M2-101 §5.4, §5.4.1 | covered | a message of a lower version has all its relevant fields processed |
 m2-101/5.4#8 | both | required | M2-101 §5.4 | covered | a device does not mix Message Format Versions when sending |
-m2-101/5.4#9 | both | required | M2-101 §5.4 | covered | every message uses the version reported in Discovery and Reply to Discovery |
-m2-101/5.4#10 | both | required | M2-101 §5.4 | missing | changing version means invalidating the MUID and discovering again with the new version |
+m2-101/5.4#9 | both | required | M2-101 §5.4, §5.3 | covered | every message uses the version reported in Discovery and Reply to Discovery |
 m2-101/5.4#11 | both | required | M2-101 §5.4 | covered | minor versions only add fields at the end of a message, never altering a field |
 m2-101/5.4#12 | both | permitted | M2-101 §5.4 | na-other-side | major versions can change message structure and remove messages | the subject is future MIDI-CI revisions (M2-101 l.1073-1074 p.26)
 m2-101/5.4.1#1 | both | required | M2-101 §5.4.1 | covered | example: a receiver processes the header and Properties 1 to 4 of a newer message |
 m2-101/5.4.1#2 | both | required | M2-101 §5.4.1 | covered | example: the receiver ignores Properties 5 and 6 |
-m2-101/5.4.1#3 | both | required | M2-101 §5.4.1 | missing | example: the same reading of Properties 1 to 4 applies in the other direction |
 m2-101/5.5#1 | initiator | required | M2-101 §5.5 | covered | an Initiator connects to Responders by sending Discovery |
 m2-101/5.5#2 | initiator | permitted | M2-101 §5.5 | covered | Discovery can be sent for various events on the Initiator |
 m2-101/5.5#3 | initiator | recommended | M2-101 §5.5 | covered | a device sends Discovery after power-on and boot are complete |
@@ -128,7 +121,7 @@ m2-101/7.6#3 | initiator | permitted | M2-101 §7.6 | missing | details can be f
 m2-101/7.6#4 | initiator | permitted | M2-101 §7.6 | missing | some Profiles need the Channel count known before they are enabled |
 m2-101/7.6#5 | initiator | permitted | M2-101 §7.6 | missing | Profile Details Inquiry can also run while the Profile is enabled |
 m2-101/7.6.1#1 | both | required | M2-101 §7.6.1 | missing | all Profiles use the same data format for the standard Inquiry Targets |
-m2-101/7.7#1 | both |  | M2-101 §7.7 p.44 | covered | Profile Details reply carries the inquiry target, a two-byte length and data |
+m2-101/7.7#1 | both | required | M2-101 §7.7 p.44 | covered | Profile Details reply carries the inquiry target, a two-byte length and data |
 m2-101/7.7.1#1 | responder | required | M2-101 §7.7.1 | covered | the Inquiry Target of the reply equals that of the Profile Details Inquiry received |
 m2-101/7.8#1 | initiator | permitted | M2-101 §7.8 | covered | an Initiator can send Set Profile On to enable a Profile on a Responder |
 m2-101/7.9#1 | initiator | permitted | M2-101 §7.9 | missing | an Initiator can send Set Profile Off to disable a Profile on a Responder |
@@ -149,7 +142,7 @@ m2-101/7.13#2 | responder | permitted | M2-101 §7.13 | missing | such a device 
 m2-101/7.13#3 | responder | required | M2-101 §7.13 | covered | a device that supports Profiles but has none on that Channel, Group or Function Block replies with zero counts |
 m2-101/7.13#4 | responder | recommended | M2-101 §7.13 | missing | a device temporarily in a mode with no Profiles replies with zero counts |
 m2-101/8#1 | both | required | M2-101 §8 | missing | a device implementing a Property Exchange Resource follows the Property Exchange rules, the Common Rules and the Resource's spec |
-m2-101/8.2#1 | both | required | M2-101 §8.2 | covered | the Device ID of every Property Exchange message is 0x0F, the whole Function Block |
+m2-101/8.2#1 | both | required | M2-101 §8.2, §5.2.1 | covered | the Device ID of every Property Exchange message addresses the whole Function Block, value 0x7F | M2-101 §8.2 prints 0x0F for the whole Function Block; §5.2.1 Table 5 gives 0x7F
 m2-101/8.2#2 | both | permitted | M2-101 §8.2 | missing | per-Channel Property Exchange is addressed through channelized properties in the data |
 m2-101/8.3#1 | both | permitted | M2-101 §8.3 | missing | a sender can send a Property Exchange message as one SysEx message or as chunks |
 m2-101/8.3#2 | both | required | M2-101 §8.3 | covered | a message past the peer's Receivable Maximum SysEx Message Size is broken into chunks |
@@ -250,8 +243,8 @@ m2-101/c#1 | both | permitted | M2-101 §C | missing | a device may not support 
 m2-101/c#2 | both | permitted | M2-101 §C | missing | some devices can offer an intelligent Thru or merge that converts messages for mixed topologies |
 m2-101/d#1 | both | permitted | M2-101 §D | covered | the special manufacturer ID 0x7C is usable on a public product that earns no money from it |
 m2-101/d#2 | both | permitted | M2-101 §D | missing | special ID 0x7C is for the listed non-commercial purposes only |
-m2-101/d#3 | both | required | M2-101 §D | missing | special ID 0x7C is not used for the listed mechanisms, such as UMP Endpoint discovery |
-m2-101/f#1 | both | required | M2-101 §F | missing | the minimum for MIDI-CI support is the list of general requirements that follows |
+m2-101/d#3 | both | required | M2-101 §D | missing | special ID 0x7C is not used for manufacturer Profiles, UMP SysEx 8, Mixed Data Set or manufacturer-defined System Exclusive messages |
+m2-101/f#1 | both | required | M2-101 §F | informative | the minimum for MIDI-CI support is the list of general requirements that follows | heading sentence; f#2 carries the requirements (M2-101 §F p.74)
 m2-101/f#2 | both | required | M2-101 §F | missing | every MIDI-CI device meets the general requirements |
 m2-101/f#3 | both | required | M2-101 §F | missing | a device implements several features of the specification to meet those general requirements |
 m2-102/1.1#1 | both | required | M2-102 §1.1 | informative | a Profile fixes how a device answers a chosen set of messages for one purpose | it defines what a Profile is, and each Profile's own rows carry its requirements (M2-102 l.194-203 p.7)
@@ -360,9 +353,8 @@ m2-102/3.6#1 | both | permitted | M2-102 §3.6 | na-other-side | a Profile can g
 m2-102/3.6#2 | both | required | M2-102 §3.6 | na-other-side | for Attribute Type 0x02 the Profile spec defines the Attribute Data format | M2-102 §3.6: rule on Profile specification authors
 m2-102/3.6#3 | responder | recommended | M2-102 §3.6 | missing | a device that does not know the active Profile ignores Attribute Data under type 0x02 |
 m2-102/3.6.1#1 | both | required | M2-102 §3.6.1 | missing | Profiles keep the legacy Control Change assignments |
-m2-102/3.6.1#2 | both | recommended | M2-102 §3.6.1 | missing | Appendix A lists the Control Change messages a Profile uses for matching parameters |
 m2-102/3.6.1#3 | responder | required | M2-102 §3.6.1 | missing | enabling a Profile resets these Control Change destination assignments |
-m2-102/3.6.1#4 | responder | required | M2-102 §3.6.1 | missing | a Profile can require certain parameters to reset to defaults |
+m2-102/3.6.1#4 | responder | permitted | M2-102 §3.6.1 | na-other-side | a Profile specification can also require certain parameters to reset to default values | the subject is a Profile specification (M2-102 §3.6.1 p.26)
 m2-102/3.6.2#1 | both | recommended | M2-102 §3.6.2 | na-other-side | new parameters with no Control Change are put on a Registered Controller | the subject is the authors of a Profile specification (M2-102 l.1221-1222 p.26)
 m2-102/3.6.2#2 | both | permitted | M2-102 §3.6.2 | na-other-side | a Profile can use a Registered Controller for a CC parameter that needs higher resolution or relative control | the subject is the authors of a Profile specification (M2-102 l.1222-1224 p.26)
 m2-102/3.6.3#1 | both | permitted | M2-102 §3.6.3 | na-other-side | manufacturer-specific Profiles can use Assignable Controllers for unique parameters without approval | the subject is the authors of a Profile specification (M2-102 l.1228-1230 p.26)
@@ -372,7 +364,7 @@ m2-102/3.9#1 | both | required | M2-102 §3.9 | na-other-side | a Profile spec s
 m2-102/3.9#2 | both | recommended | M2-102 §3.9 | na-other-side | a Profile spec describes any performance difference between protocols | the subject is a Profile specification (M2-102 l.1289-1290 p.27)
 m2-102/3.9#3 | both | permitted | M2-102 §3.9 | missing | a standard translator may be unable to carry a Profile's unique translation |
 m2-102/3.9#4 | both | required | M2-102 §3.9 | missing | Profiles keep the default Control Change assignments under both MIDI 1.0 and MIDI 2.0 Protocols |
-m2-102/a#1 | both | recommended | M2-102 §A | missing | Appendix A lists the Control Change messages a Profile uses for its matching parameters |
+m2-102/a#1 | both | recommended | M2-102 §A, §3.6.1 | missing | Appendix A lists the Control Change messages a Profile uses for its matching parameters |
 m2-103/1.2.1#1 | both | permitted | M2-103 §1.2.1 | missing | the Initiator and Responder roles can swap between two devices |
 m2-103/1.2.1#2 | both | permitted | M2-103 §1.2.1 | missing | either device can start a Transaction at any time |
 m2-103/1.2.1#3 | both | permitted | M2-103 §1.2.1 | missing | glossary: Process Inquiry lets one device read another's current MIDI message state, definition only |
@@ -426,7 +418,7 @@ m2-103/6.1.6#2 | both | permitted | M2-103 §6.1.6 | missing | Property Data can
 m2-103/6.1.6#3 | initiator | required | M2-103 §6.1.6 | covered | supported compression and encoding types are found with a ResourceList inquiry |
 m2-103/6.1.6#4 | both | required | M2-103 §6.1.6 | covered | a compressed or encoded payload has its type declared in the Header Data |
 m2-103/6.1.7#1 | both | required | M2-103 §6.1.7 | covered | Property Data that is not plain ASCII text is Mcoded7-encoded from 8-bit to 7-bit |
-m2-103/6.2#1 | both |  | M2-103 §6.1.7 p.26 | covered | Mcoded7 packs 7 bytes into 8 seven-bit bytes, their top bits first |
+m2-103/6.2#1 | both | required | M2-103 §6.1.7 p.26 | covered | Mcoded7 packs 7 bytes into 8 seven-bit bytes, their top bits first |
 m2-103/6.2.1#1 | both | required | M2-103 §6.2.1 | covered | steps for formatting uncompressed, unencoded Property Data |
 m2-103/6.2.2#1 | both | required | M2-103 §6.2.2 | covered | steps for formatting zlib-compressed Property Data, which is always Mcoded7-encoded |
 m2-103/6.2.3#1 | both | required | M2-103 §6.2.3 | covered | steps for formatting encoded Property Data |
@@ -443,7 +435,7 @@ m2-103/7.1.1#6 | both | required | M2-103 §7.1.1 | covered | in a subscription 
 m2-103/7.1.1#7 | both | required | M2-103 §7.1.1 | covered | Header Data has no whitespace |
 m2-103/7.1.1#8 | both | required | M2-103 §7.1.1 | covered | Header Data is on one line |
 m2-103/7.2#1 | initiator | required | M2-103 §7.2 | covered | a request Header Property value is one of the standard types |
-m2-103/7.2#2 | initiator | required | M2-103 §7.2 | missing | a fragment of a Header Property condition for when it may be set, no behaviour of its own |
+m2-103/7.2#2 | initiator | required | M2-103 §7.2 | covered | a Get sets flowControl only when the Responder declares Flow Control for the Resource in ResourceList |
 m2-103/7.3#1 | responder | required | M2-103 §7.3 | covered | reply Header Data uses the status list of the status section |
 m2-103/7.3#2 | responder | required | M2-103 §7.3 | covered | a reply Header Property value is one of the standard types |
 m2-103/7.3#3 | responder | required | M2-103 §7.3 | covered | the reply's encoding matches the mutualEncoding asked for in the Get Property Data inquiry |
@@ -458,7 +450,6 @@ m2-103/7.4.1#1 | responder | required | M2-103 §7.4.1 | covered | replies use o
 m2-103/7.4.1#2 | both | recommended | M2-103 §7.4.1 | missing | the status code table groups codes, 300s meaning retry |
 m2-103/7.4.1#3 | both | permitted | M2-103 §7.4.1 | missing | a sentence fragment in the status table example, no behaviour of its own |
 m2-103/7.4.2#1 | responder | permitted | M2-103 §7.4.2 | missing | MIDI-CI NAK can be used when no better error report is possible |
-m2-103/7.4.3#1 | responder | recommended | M2-103 §7.4.3 | missing | cacheTime is the seconds the Initiator keeps the Property Data cached |
 m2-103/7.4.3#2 | initiator | recommended | M2-103 §7.4.3 | covered | during cacheTime the Initiator uses the cached Property Data |
 m2-103/7.4.3#3 | both | recommended | M2-103 §7.4.3 | covered | implementations keep cacheTime per request |
 m2-103/7.4.3#4 | initiator | permitted | M2-103 §7.4.3 | covered | an implementation can keep one cacheTime per Resource instead |
@@ -485,7 +476,6 @@ m2-103/8.5#4 | initiator | required | M2-103 §8.5 | covered | every inquiry for
 m2-103/8.5#5 | responder | required | M2-103 §8.5 | covered | a Resource using resId has requireResId true in the ResourceList |
 m2-103/8.6#1 | responder | required | M2-103 §8.6 | covered | List Resource names end with List |
 m2-103/8.6.1#1 | responder | required | M2-103 §8.6.1 | covered | a reply to a List Resource is an array of objects |
-m2-103/8.6.1#2 | responder | recommended | M2-103 §8.6.1 | missing | list objects are one level deep |
 m2-103/8.6.1#3 | responder | required | M2-103 §8.6.1 | covered | list objects can hold arrays of plain values or strings but not nested objects, except a link |
 m2-103/8.6.1#4 | responder | permitted | M2-103 §8.6.1 | missing | a list object can carry a link Property pointing to a Resource with more detail |
 m2-103/8.6.2#1 | responder | required | M2-103 §8.6.2 | covered | a Resource that paginates says so with canPaginate true in the ResourceList |
@@ -538,7 +528,7 @@ m2-103/11.1.1#4 | responder | recommended | M2-103 §11.1.1 | covered | partial 
 m2-103/11.2#1 | both | required | M2-103 §11.2 | covered | a device that gets a Subscription message replies with a Reply to Subscription message reporting success or failure |
 m2-103/11.2#2 | both | permitted | M2-103 §11.2 | covered | after a failure the sender can retry or end the subscription with command end |
 m2-103/11.2#3 | initiator | required | M2-103 §11.2 | covered | an Initiator that cannot handle a partial or full update takes defined recovery steps |
-m2-103/11.3#1 | responder | required | M2-103 §11.3 | missing | a full update for an array or object uses the partial Set Property Data format |
+m2-103/11.3#1 | responder | required | M2-103 §11.3 | informative | a full update for an array or object uses the partial Set Property Data format | §11.3 conflicts with Table 39 (§11.1), which sends full as the complete data in the format of a Get reply; the code follows the table (11.1#7)
 m2-103/11.4#1 | both | permitted | M2-103 §11.4 | missing | two devices can have several subscriptions at once, each with its own Subscription Id |
 m2-103/11.4#2 | initiator | required | M2-103 §11.4 | covered | an Initiator refreshes its data with the same Header Data it used first |
 m2-103/11.5#1 | initiator | recommended | M2-103 §11.5 | covered | an Initiator ends a subscription it no longer needs |
@@ -564,7 +554,6 @@ m2-103/12.2.1#2 | initiator | required | M2-103 §12.2.1 | covered | on that ACK
 m2-103/12.2.2#1 | both | recommended | M2-103 §12.2.2 | missing | the Notify Timeout Wait is deprecated and the ACK form is used instead |
 m2-103/12.2.2#2 | both | recommended | M2-103 §12.2.2 | covered | a receiver treats a Notify with status 100 as the Timeout Wait ACK |
 m2-103/12.2.2#3 | both | permitted | M2-103 §12.2.2 | informative | earlier revisions let a Responder send Notify status 100 mid-reply, informative | it is a note on a previous version's definition (M2-103 l.2355-2357 p.49)
-m2-103/12.2.2#4 | both | recommended | M2-103 §12.2.2 | missing | that Notify is deprecated in favour of the ACK method |
 m2-103/12.2.3#1 | initiator | permitted | M2-103 §12.2.3 | covered | an Initiator that hears nothing in time can end the Transaction with NAK status 0x42 |
 m2-103/12.2.3#2 | both | required | M2-103 §12.2.3 | covered | both sides treat the Transaction as concluded, with no reply |
 m2-103/12.2.4#1 | both | recommended | M2-103 §12.2.4 | missing | the Notify Timeout Has Occurred is deprecated and the NAK form is used instead |

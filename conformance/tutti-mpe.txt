@@ -4,10 +4,10 @@
 m1-100/2.2.1 | both | required | M1-100 §2.2.1 | covered | MCM is RPN 00 06 on channel 1 or 16; Data Entry MSB gives 0 to 15 Member Channels, newer Zone takes shared channels |
 m1-100/2.2.5 | receiver | required | M1-100 §2.2.5 | covered | on an MCM a receiver sets Pitch Bend Sensitivity to 2 (Manager) and 48 (Member) semitones |
 m1-100/2.2.5#1 | both | required | M1-100 §2.2.5 | covered | default sensitivity is 2 on the Manager Channel and 48 on Members, each set independently by RPN 0 |
-m1-100/b.1 | sender |  | M1-100 App. B.1 | covered | example MCM enabling a Lower Zone with 15 Members on channels 2 to 16 |
-m1-100/b.2 | sender |  | M1-100 App. B.2 | covered | example: Lower Zone with 7 Members and Upper Zone turned off |
-m1-100/b.3 | sender |  | M1-100 App. B.3 | covered | example: two Zones of 7 Members, channels 2 to 8 and 9 to 15 |
-m1-100/b.4 | sender |  | M1-100 App. B.4 | covered | example: Upper Zone alone with 15 Members on channels 1 to 15 |
+m1-100/b.1 | sender | permitted | M1-100 App. B.1 | covered | example MCM enabling a Lower Zone with 15 Members on channels 2 to 16 |
+m1-100/b.2 | sender | permitted | M1-100 App. B.2 | covered | example: Lower Zone with 7 Members and Upper Zone turned off |
+m1-100/b.3 | sender | permitted | M1-100 App. B.3 | covered | example: two Zones of 7 Members, channels 2 to 8 and 9 to 15 |
+m1-100/b.4 | sender | permitted | M1-100 App. B.4 | covered | example: Upper Zone alone with 15 Members on channels 1 to 15 |
 m1-100/b.5 | receiver | required | M1-100 App. B.5 | covered | the most recent MCM takes overlapping channels from the earlier Zone |
 m1-100/b.6 | receiver | required | M1-100 App. B.6 | covered | a Zone left with no Member Channels is deactivated |
 
@@ -16,24 +16,24 @@ m1-100/c.4 | sender | permitted | M1-100 App. C.4 | covered | example: +7 semito
 m1-100/c.6 | receiver | permitted | M1-100 App. C.6 | covered | example: the words 16383 and 9387 read as 2 and 7 semitones, 9 together |
 
 # Receiver behaviour: what a receiver does, where the clauses above name a message or its form.
-m1-100/rx/configuration-message | receiver |  | M1-100 §2.2.1 | covered | a receiver takes the MPE Configuration Message on channels 1 and 16 only, the newest winning and an empty zone deactivated |
-m1-100/rx/zone-change-stops-notes | receiver |  | M1-100 §2.2.3 | covered | a zone change stops sounding notes and resets controls on the channels that enter or leave |
-m1-100/rx/channel-modes | receiver |  | M1-100 §2.2.4 | covered | Mode 3 by default; in the optional Mode 4 a newer note stops the older one |
-m1-100/rx/default-sensitivity | receiver |  | M1-100 §2.2.5 | covered | the configuration message sets sensitivities of 2 and 48, and one for any Member Channel applies to all |
-m1-100/rx/new-note-latest-values | receiver |  | M1-100 §2.2.6 to 2.2.8 | covered | a new note takes the latest bend, pressure and third dimension, tracked with no note |
-m1-100/rx/released-note | receiver |  | M1-100 §2.2.6 to 2.2.8 | covered | a released note ignores Member bend, pressure and third dimension, and takes the Manager |
-m1-100/rx/combine-manager-and-member | receiver |  | M1-100 §2.2.6 to 2.2.8 | covered | Manager and Member values combine for each note |
-m1-100/rx/routed-third-dimension | receiver |  | M1-100 §2.2.8 | covered | CC 74 routed by a Controller Destination Setting is still received and combined for each note, and moves no third dimension | M1-100 leaves what CC 74 controls to the manufacturer; General MIDI 2 section 4.6.2 gives a routed controller its destinations alone
-m1-100/rx/manager-destination-setting | receiver |  | M1-100 §2.3 | covered | a Controller Destination Setting naming the Manager Channel is read on every Channel of its zone | neither M1-100 nor General MIDI 2 says so: read as the Manager Channel's other messages are
-m1-100/rx/joining-channel-manager-state | receiver |  | M1-100 §2.3.1 | covered | a Channel that joins a zone takes what its Manager Channel was told for the whole zone: pedals, controllers, parameters and program | M1-100 has no clause on a Channel that joins: section 2.2.3 resets the controls of a Channel entering MPE control, and sections 1.5.1, 2.1 and 2.3.1 make the Manager Channel's messages the entire zone's, so they are read on it after that reset; M1-100 is silent on whether a System Exclusive message naming the Manager Channel (Key-Based Instrument Control, Scale/Octave Tuning) is the whole zone's
-m1-100/rx/no-poly-pressure-on-members | receiver |  | M1-100 §2.2.7 | covered | Poly Pressure is not used on Member Channels |
-m1-100/rx/zone-messages-on-members | receiver |  | M1-100 §2.3.1 | covered | a zone message on a Member Channel is ignored, and on the Manager acts on the zone |
-m1-100/rx/program-change-on-manager | receiver |  | M1-100 §2.3.3 | covered | in Mode 3 a Program Change is taken on the Manager Channel only |
-m1-100/rx/mode-messages-per-channel | receiver |  | M1-100 Appendix E and F | covered | a mode message on a Member Channel acts on that channel alone; on the Manager, Reset All Controllers and All Notes Off act on the zone |
-m1-100/rx/initial-values | receiver |  | M1-100 §2.4 | covered | values sent before the Note On apply to the note |
-m1-100/rx/mode-switch | receiver |  | M1-100 §2.2.4.3 | covered | a Mode message on the lowest numbered Member Channel of a zone switches it between Mode 3 and Mode 4 |
-m1-100/rx/notes-on-manager | receiver |  | M1-100 Appendix E | covered | a receiver takes Note On and Note Off on the Manager Channel |
-m1-100/rx/unzoned-channels | receiver |  | M1-100 §2.2.1 | covered | a channel assigned to no zone stays for conventional use |
+m1-100/rx/configuration-message | receiver | required | M1-100 §2.2.1 | covered | a receiver takes the MPE Configuration Message on channels 1 and 16 only, the newest winning and an empty zone deactivated |
+m1-100/rx/zone-change-stops-notes | receiver | required | M1-100 §2.2.3 | covered | a zone change stops sounding notes and resets controls on the channels that enter or leave |
+m1-100/rx/channel-modes | receiver | required | M1-100 §2.2.4 | covered | Mode 3 by default; in the optional Mode 4 a newer note stops the older one |
+m1-100/rx/default-sensitivity | receiver | required | M1-100 §2.2.5 | covered | the configuration message sets sensitivities of 2 and 48, and one for any Member Channel applies to all |
+m1-100/rx/new-note-latest-values | receiver | required | M1-100 §2.2.6 to 2.2.8 | covered | a new note takes the latest bend, pressure and third dimension, tracked with no note |
+m1-100/rx/released-note | receiver | required | M1-100 §2.2.6 to 2.2.8, §2.4 | covered | a released note ignores Member bend, pressure and third dimension, and still follows Manager bend |
+m1-100/rx/combine-manager-and-member | receiver | required | M1-100 §2.2.6 to 2.2.8 | covered | Manager and Member values combine for each note |
+m1-100/rx/routed-third-dimension | receiver | required | M1-100 §2.2.8 | covered | CC 74 routed by a Controller Destination Setting is still received and combined for each note, and moves no third dimension | M1-100 leaves what CC 74 controls to the manufacturer; General MIDI 2 section 4.6.2 gives a routed controller its destinations alone
+m1-100/rx/manager-destination-setting | receiver | permitted | M1-100 §2.3 | covered | a Controller Destination Setting naming the Manager Channel is read on every Channel of its zone | neither M1-100 nor General MIDI 2 says so: read as the Manager Channel's other messages are
+m1-100/rx/joining-channel-manager-state | receiver | permitted | M1-100 §2.3.1 | covered | a Channel that joins a zone takes what its Manager Channel was told for the whole zone: pedals, controllers, parameters and program | M1-100 has no clause on a Channel that joins: section 2.2.3 resets the controls of a Channel entering MPE control, and sections 1.5.1, 2.1 and 2.3.1 make the Manager Channel's messages the entire zone's, so they are read on it after that reset; M1-100 is silent on whether a System Exclusive message naming the Manager Channel (Key-Based Instrument Control, Scale/Octave Tuning) is the whole zone's
+m1-100/rx/no-poly-pressure-on-members | receiver | required | M1-100 App. F Table 7 | covered | a receiver ignores Poly Pressure on a Member Channel |
+m1-100/rx/zone-messages-on-members | receiver | recommended | M1-100 §2.3.1 | covered | a zone message on a Member Channel is ignored, and on the Manager acts on the zone |
+m1-100/rx/program-change-on-manager | receiver | required | M1-100 §2.3.3 | covered | in Mode 3 a Program Change is taken on the Manager Channel only |
+m1-100/rx/mode-messages-per-channel | receiver | permitted | M1-100 Appendix E and F | covered | a mode message on a Member Channel acts on that channel alone; on the Manager, Reset All Controllers and All Notes Off act on the zone |
+m1-100/rx/initial-values | receiver | required | M1-100 §2.4 | covered | values sent before the Note On apply to the note |
+m1-100/rx/mode-switch | receiver | permitted | M1-100 §2.2.4.3 | covered | a Mode message on the lowest numbered Member Channel of a zone switches it between Mode 3 and Mode 4 |
+m1-100/rx/notes-on-manager | receiver | required | M1-100 Appendix E | covered | a receiver takes Note On and Note Off on the Manager Channel |
+m1-100/rx/unzoned-channels | receiver | permitted | M1-100 §2.2.1 | covered | a channel assigned to no zone stays for conventional use |
 m1/rx/system-reset | receiver | recommended | M1 System Real Time, System Reset p.33 | covered | System Reset returns a receiver to power-up: voices off, no zone, sensitivity, mode, channel value or unfinished controller sequence | M1-100 has no clause on System Reset; section 2.2.3 has the channels leaving MPE control stop their notes and reset their controls
 
 # Sender behaviour: what a sender does, where the clauses above name a message or its form.
@@ -45,4 +45,5 @@ m1-100/tx/initial-values | sender | recommended | M1-100 §2.4 | covered | a sen
 m1-100/tx/zone-messages-on-manager | sender | recommended | M1-100 §2.3.1 | covered | messages of the whole Zone are sent on the Manager Channel only |
 m1-100/tx/mode-messages | sender | required | M1-100 Appendix E | covered | a Manager Channel is sent no All Sound Off, Omni On, Mono Mode On or Poly Mode On |
 m1-100/tx/least-active-member | sender | recommended | M1-100 Appendix A.3 | covered | a new note takes the Member with the fewest active notes, then the one whose last Note Off is oldest |
-m1-100/tx/forwarded-configuration | sender |  | M1-100 §2.2.1, §2.2.5 | covered | a sender that passes on a source's MPE Configuration Message takes its own zones to what the message makes of them | M1-100 §2.2.1 (page 12) "the most recent message shall take precedence" (lines 461-462) and n=0xF is the Upper Zone Manager Channel, while Appendix E (page 27, line 1056) marks RPN #6 "P" on Member Channels: one on Channel 16 while the Lower Zone has it as a Member is read by §2.2.1, as the Upper Zone's
+m1-100/tx/forwarded-configuration | sender | required | M1-100 §2.2.1, §2.2.5 | covered | a sender that passes on a source's MPE Configuration Message takes its own zones to what the message makes of them | M1-100 §2.2.1 (page 12) "the most recent message shall take precedence" (lines 461-462) and n=0xF is the Upper Zone Manager Channel, while Appendix E (page 27, line 1056) marks RPN #6 "P" on Member Channels: one on Channel 16 while the Lower Zone has it as a Member is read by §2.2.1, as the Upper Zone's
+m1-100/tx/no-poly-pressure-on-members | sender | required | M1-100 §2.2.7 | missing | a sender sends no Poly Pressure on a Member Channel |

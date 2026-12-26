@@ -34,6 +34,7 @@ fn rpn_0_changes_the_range_and_the_pitch_with_it() {
 
 /// M2-104 section 7.4.7.1: semitones in the top 7 bits, cents in the next 7, and the 18 low
 /// bits unused; cents 64 is 0.64, not 0.5.
+/// Spec: m2-115/4#1
 #[test]
 fn rpn0_cents_are_hundredths_of_a_semitone() {
     for (semitones, cents, low, want) in [
