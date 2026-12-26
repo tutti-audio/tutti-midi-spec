@@ -31,16 +31,19 @@ pub(crate) const fn items_fitting(header: usize, item: usize) -> usize {
 
 /// The bytes of one Universal message, between `F0` and `F7`.
 ///
-/// It is stored inline, so writing a message allocates nothing.
+/// It is stored inline, so writing a message allocates nothing. `N` is the most bytes it takes:
+/// [`MAX_PAYLOAD`] unless a narrower kind of message says less, as
+/// [`dumps::MAX_PAYLOAD`](crate::dumps::MAX_PAYLOAD) does.
 ///
 /// Specification: M1 p.34.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct Payload {
-    buffer: [U7; MAX_PAYLOAD],
+pub struct Payload<const N: usize = MAX_PAYLOAD> {
+    // The bytes past `len` are zero, so that equality is that of the messages.
+    buffer: [U7; N],
     len: usize,
 }
 
-impl Payload {
+impl<const N: usize> Payload<N> {
     /// Returns the bytes, each a 7-bit value.
     ///
     /// [`sysex7::Packets::from_part`](tutti_ump::sysex7::Packets::from_part) packs them into UMP
@@ -48,6 +51,18 @@ impl Payload {
     #[must_use]
     pub fn as_slice(&self) -> &[U7] {
         &self.buffer[..self.len]
+    }
+}
+
+impl Payload {
+    /// The same bytes with room for `M`, which the caller knows they fit.
+    pub(crate) fn resized<const M: usize>(&self) -> Payload<M> {
+        let mut buffer = [U7::MIN; M];
+        buffer[..self.len].copy_from_slice(self.as_slice());
+        Payload {
+            buffer,
+            len: self.len,
+        }
     }
 
     pub(crate) fn new() -> Self {

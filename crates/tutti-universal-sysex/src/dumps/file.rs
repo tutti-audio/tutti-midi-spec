@@ -1,4 +1,5 @@
-//! The File Dump handshake (M1 pp.41 to 46): [`Sender`] and [`Receiver`].
+//! The File Dump handshake (M1 pp.41 to 46): [`Sender`], [`Receiver`] and, for a device that
+//! is asked for a file, [`Requested`].
 //!
 //! Every message is addressed to the other end. The first one, a Request or a Header, also says
 //! who sent it, and the replies go there.
@@ -40,11 +41,16 @@
 //!         Action::Send(message) => {
 //!             // Write `message` to the port, and give each reply to the receiver:
 //! #           match &mut sender {
-//! #               None => sender = file::Sender::answer(device, message.as_slice(), |_| file::Answer::Send {
-//! #                   name: Name::new("song.mid").unwrap(),
-//! #                   length: U28::new(4).unwrap(),
-//! #                   source: song.clone().into_iter(),
-//! #               }, now, &mut to_receiver),
+//! #               None => {
+//! #                   let asked = file::Requested::new(device, message.as_slice(), now).unwrap();
+//! #                   sender = asked.send(
+//! #                       Name::new("song.mid").unwrap(),
+//! #                       U28::new(4).unwrap(),
+//! #                       song.clone().into_iter(),
+//! #                       now,
+//! #                       &mut to_receiver,
+//! #                   );
+//! #               }
 //! #               Some(sender) => sender.on_message(message.as_slice(), now, &mut to_receiver),
 //! #           }
 //! #           while let Some(sent) = to_receiver.pop() {
@@ -69,11 +75,11 @@ use tutti_midi1::{U7, data_types::U28};
 use tutti_ump::{Instant, sysex7};
 
 use super::{
-    Action, Arrived, Failure, Sink, Source, Stored, SysEx, Transfer, after, arrived, sysex,
+    Action, Arrived, Failure, MAX_PAYLOAD, Sink, Source, Stored, Transfer, after, arrived, sysex,
 };
 use crate::file_dump::{DataPacket, Header, Message, Name, PACKET_MAX_BYTES, Request, Type};
 use crate::sample_dump::{self, Handshake, HandshakeFlag};
-use crate::universal::NonRealTime;
+use crate::universal::{NonRealTime, Payload};
 use crate::{DeviceId, Recipient};
 
 /// How long after a Request or a Header a reply comes (M1 pp.45 and 46).
@@ -118,25 +124,6 @@ pub fn extension(name: &Name, file_type: Type) -> Option<&str> {
     .find_map(|(known, extension)| (known == file_type).then_some(extension))
 }
 
-/// What a device does with a File Dump Request.
-#[derive(Clone, Debug)]
-pub enum Answer<S> {
-    /// Send this file, under the type asked for. `length` is in bytes, or 0 if not known.
-    Send {
-        /// The file's name; empty for what is loaded.
-        name: Name,
-        /// The length before encoding.
-        length: U28,
-        /// The file's bytes.
-        source: S,
-    },
-    /// Tell the requester to wait, for example while you ask the user. Later, start a
-    /// [`Sender::new`] to it, or do not.
-    Wait,
-    /// Refuse: a type or a name you do not have.
-    Refuse,
-}
-
 fn dumped(message: NonRealTime) -> Option<Dumped> {
     match message {
         NonRealTime::FileDump(message) => Some(Dumped::File(message)),
@@ -153,11 +140,11 @@ enum Dumped {
     Handshake(Handshake),
 }
 
-fn dump(to: Recipient, message: Message) -> SysEx {
+fn dump(to: Recipient, message: Message) -> Payload<MAX_PAYLOAD> {
     sysex(to, NonRealTime::FileDump(message))
 }
 
-fn handshake(to: Recipient, flag: HandshakeFlag, packet: U7) -> SysEx {
+fn handshake(to: Recipient, flag: HandshakeFlag, packet: U7) -> Payload<MAX_PAYLOAD> {
     let message = sample_dump::Message::Handshake(Handshake { flag, packet });
     sysex(to, NonRealTime::SampleDump(message))
 }
@@ -213,7 +200,7 @@ pub struct Sender<S> {
     state: Sending,
     sent: u64,
     number: U7,
-    last: SysEx,
+    last: Payload<MAX_PAYLOAD>,
 }
 
 impl<S: Source<u8>> Sender<S> {
@@ -240,69 +227,6 @@ impl<S: Source<u8>> Sender<S> {
             sent: 0,
             number: U7::MIN,
             last,
-        }
-    }
-
-    /// Answers a File Dump Request, if `message` is one for the device `own`, with what
-    /// `library` says.
-    ///
-    /// # Examples
-    ///
-    /// ```
-    /// use tutti_midi1::U7;
-    /// use tutti_ump::Instant;
-    /// use tutti_universal_sysex::DeviceId;
-    /// use tutti_universal_sysex::dumps::file::{Answer, Sender};
-    ///
-    /// // Device 2 asks device 1 for its MIDI file, with no name.
-    /// let request = [0x7E, 0x01, 0x07, 0x03, 0x02, b'M', b'I', b'D', b'I'];
-    /// let message = request.map(|byte| U7::new(byte).unwrap());
-    /// let mut out = Vec::new();
-    /// let own = DeviceId::new(1).unwrap();
-    /// let nothing = |_: &_| Answer::<core::iter::Empty<u8>>::Refuse;
-    /// let sender = Sender::answer(own, &message[..], nothing, Instant::from_micros(0), &mut out);
-    /// assert!(sender.is_none());
-    /// assert_eq!(out.len(), 1); // the CANCEL
-    /// ```
-    pub fn answer<'a>(
-        own: DeviceId,
-        message: impl Into<sysex7::Payload<'a>>,
-        library: impl FnOnce(&Request) -> Answer<S>,
-        now: Instant,
-        out: &mut impl Extend<Action>,
-    ) -> Option<Self> {
-        let Arrived::Message(Dumped::File(Message::Request(request))) =
-            arrived(message.into(), Recipient::Device(own), PACKET, dumped)
-        else {
-            return None;
-        };
-        let peer = Recipient::Device(request.source);
-        match library(&request) {
-            Answer::Send {
-                name,
-                length,
-                source,
-            } => {
-                let header = Header {
-                    source: own,
-                    file_type: request.file_type,
-                    length,
-                    name,
-                };
-                Some(Self::new(peer, header, source, now, out))
-            }
-            Answer::Wait => {
-                out.extend([Action::Send(handshake(peer, HandshakeFlag::Wait, U7::MIN))]);
-                None
-            }
-            Answer::Refuse => {
-                out.extend([Action::Send(handshake(
-                    peer,
-                    HandshakeFlag::Cancel,
-                    U7::MIN,
-                ))]);
-                None
-            }
         }
     }
 
@@ -448,6 +372,153 @@ impl<S: Source<u8>> Sender<S> {
     }
 }
 
+/// A File Dump Request that arrived, until you answer it.
+///
+/// [`send`](Self::send) makes it the [`Sender`], [`refuse`](Self::refuse) cancels it, and
+/// [`wait`](Self::wait) asks the requester for time, for example while you ask the user. Until
+/// then give it the messages that arrive, so that it hears a CANCEL, and call
+/// [`on_timeout`](Self::on_timeout) once its [`deadline`](Self::deadline) has passed: it sends
+/// the WAIT if you have not answered in half the requester's time.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi1::U7;
+/// use tutti_ump::Instant;
+/// use tutti_universal_sysex::DeviceId;
+/// use tutti_universal_sysex::dumps::file::Requested;
+/// use tutti_universal_sysex::file_dump::Type;
+///
+/// // Device 2 asks device 1 for its MIDI file, with no name.
+/// let request = [0x7E, 0x01, 0x07, 0x03, 0x02, b'M', b'I', b'D', b'I'];
+/// let message = request.map(|byte| U7::new(byte).unwrap());
+/// let own = DeviceId::new(1).unwrap();
+/// let requested = Requested::new(own, &message[..], Instant::from_micros(0)).unwrap();
+/// assert_eq!(requested.request().file_type, Type::MIDI);
+///
+/// let mut out = Vec::new();
+/// requested.refuse(&mut out);
+/// assert_eq!(out.len(), 2); // the CANCEL, and the end
+/// ```
+///
+/// Specification: M1 pp.41 to 45.
+#[derive(Clone, Debug)]
+pub struct Requested {
+    own: DeviceId,
+    request: Request,
+    /// When to send WAIT for you.
+    answer: Option<Instant>,
+    cancelled: bool,
+}
+
+impl Requested {
+    /// The request in `message`, if it is one for the device `own`, taken at `now`.
+    #[must_use]
+    pub fn new<'a>(
+        own: DeviceId,
+        message: impl Into<sysex7::Payload<'a>>,
+        now: Instant,
+    ) -> Option<Self> {
+        let Arrived::Message(Dumped::File(Message::Request(request))) =
+            arrived(message.into(), Recipient::Device(own), PACKET, dumped)
+        else {
+            return None;
+        };
+        Some(Self {
+            own,
+            request,
+            answer: Some(now + ANSWER),
+            cancelled: false,
+        })
+    }
+
+    /// What is asked for, and by whom.
+    #[must_use]
+    pub fn request(&self) -> &Request {
+        &self.request
+    }
+
+    /// Returns when to call [`on_timeout`](Self::on_timeout), if ever.
+    #[must_use]
+    pub fn deadline(&self) -> Option<Instant> {
+        self.answer
+    }
+
+    /// Returns whether the requester, or you, have ended it.
+    #[must_use]
+    pub fn is_cancelled(&self) -> bool {
+        self.cancelled
+    }
+
+    /// Sends the file asked for: adds its Header to `out` and returns the sender of the rest.
+    /// `length` is in bytes, 0 if not known, and `name` may be empty, for what is loaded.
+    /// Returns `None` if the requester has cancelled.
+    pub fn send<S: Source<u8>>(
+        self,
+        name: Name,
+        length: U28,
+        source: S,
+        now: Instant,
+        out: &mut impl Extend<Action>,
+    ) -> Option<Sender<S>> {
+        if self.cancelled {
+            return None;
+        }
+        let header = Header {
+            source: self.own,
+            file_type: self.request.file_type,
+            length,
+            name,
+        };
+        Some(Sender::new(self.peer(), header, source, now, out))
+    }
+
+    /// Tells the requester to wait: adds a WAIT to `out`.
+    pub fn wait(&mut self, out: &mut impl Extend<Action>) {
+        if !self.cancelled {
+            self.answer = None;
+            let wait = handshake(self.peer(), HandshakeFlag::Wait, U7::MIN);
+            out.extend([Action::Send(wait)]);
+        }
+    }
+
+    /// Refuses, for a type or a name you do not have: adds a CANCEL to `out`.
+    pub fn refuse(self, out: &mut impl Extend<Action>) {
+        if !self.cancelled {
+            let cancel = handshake(self.peer(), HandshakeFlag::Cancel, U7::MIN);
+            out.extend([Action::Send(cancel), Action::Done(Err(Failure::Stopped))]);
+        }
+    }
+
+    /// Takes a SysEx message from the requester: a CANCEL ends it.
+    pub fn on_message<'a>(
+        &mut self,
+        message: impl Into<sysex7::Payload<'a>>,
+        out: &mut impl Extend<Action>,
+    ) {
+        let arrived = arrived(message.into(), Recipient::Device(self.own), PACKET, dumped);
+        if let Arrived::Message(Dumped::Handshake(handshake)) = arrived
+            && handshake.flag == HandshakeFlag::Cancel
+            && !self.cancelled
+        {
+            self.cancelled = true;
+            self.answer = None;
+            out.extend([Action::Done(Err(Failure::Cancelled))]);
+        }
+    }
+
+    /// Tells it that the time is `now`. Calling it early does nothing.
+    pub fn on_timeout(&mut self, now: Instant, out: &mut impl Extend<Action>) {
+        if self.answer.is_some_and(|at| now >= at) {
+            self.wait(out);
+        }
+    }
+
+    fn peer(&self) -> Recipient {
+        Recipient::Device(self.request.source)
+    }
+}
+
 /// Where a receiver is in a file.
 #[derive(Clone, Copy, Debug)]
 struct Progress {
@@ -546,9 +617,19 @@ impl<K: Sink<u8>> Receiver<K> {
         self.sink.as_ref()
     }
 
-    /// The sink of the last file accepted, to change or to take.
-    pub fn sink_mut(&mut self) -> &mut Option<K> {
-        &mut self.sink
+    /// The sink of the last file accepted, to change: to write out what a
+    /// [busy](Stored::Busy) one has taken, for example.
+    pub fn sink_mut(&mut self) -> Option<&mut K> {
+        self.sink.as_mut()
+    }
+
+    /// Takes the sink out, once the transfer is over: `None` while one is under way.
+    pub fn take_sink(&mut self) -> Option<K> {
+        if self.is_idle() {
+            self.sink.take()
+        } else {
+            None
+        }
     }
 
     /// Takes the offered file into `sink`: adds an ACK to `out`. Does nothing if no header is

@@ -13,7 +13,8 @@ use std::time::Duration;
 
 use tutti_midi1::U7;
 use tutti_ump::Instant;
-use tutti_universal_sysex::dumps::{Action, Failure, Sink, Stored, SysEx, Transfer};
+use tutti_universal_sysex::dumps::{Action, Failure, MAX_PAYLOAD, Sink, Stored, Transfer};
+use tutti_universal_sysex::universal::Payload;
 use tutti_universal_sysex::{DeviceId, Recipient};
 
 pub(crate) const ACK: u8 = 0x7F;
@@ -45,7 +46,7 @@ pub(crate) fn handshake(to: u8, flag: u8, packet: u8) -> Vec<U7> {
     u7s(&[0x7E, to, flag, packet])
 }
 
-pub(crate) fn raw(message: &SysEx) -> Vec<u8> {
+pub(crate) fn raw(message: &Payload<MAX_PAYLOAD>) -> Vec<u8> {
     message.as_slice().iter().map(|byte| byte.get()).collect()
 }
 

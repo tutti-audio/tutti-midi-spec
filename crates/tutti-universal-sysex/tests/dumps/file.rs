@@ -1,9 +1,9 @@
 //! The File Dump clauses (M1 pp.41 to 46), from each end.
 
 use tutti_midi1::data_types::U28;
-use tutti_universal_sysex::dumps::file::{Answer, Receiver, Sender, extension};
+use tutti_universal_sysex::dumps::file::{Receiver, Requested, Sender, extension};
 use tutti_universal_sysex::dumps::{Action, Failure, Sink, Stored};
-use tutti_universal_sysex::file_dump::{Header, Name, Request, Type};
+use tutti_universal_sysex::file_dump::{Header, Name, Type};
 
 use super::*;
 
@@ -134,46 +134,71 @@ fn request_from_me() -> Vec<u8> {
     sent(&out).remove(0)
 }
 
-fn answered(answer: Answer<Bytes>) -> (Option<Sender<Bytes>>, Vec<Action>) {
+fn requested() -> (Requested, Vec<Action>) {
     let request = u7s(&request_from_me());
-    let mut out = Vec::new();
-    let library = |asked: &Request| {
-        assert_eq!(asked.file_type, Type::TEXT);
-        assert_eq!(asked.name.as_str(), "a");
-        answer
-    };
-    let sender = Sender::answer(device(THEM), &request[..], library, at(0), &mut out);
-    (sender, out)
+    let requested = Requested::new(device(THEM), &request[..], at(0)).unwrap();
+    assert_eq!(requested.request().file_type, Type::TEXT);
+    assert_eq!(requested.request().name.as_str(), "a");
+    (requested, Vec::new())
+}
+
+fn send(requested: Requested, out: &mut Vec<Action>) -> Option<Sender<Bytes>> {
+    let name = Name::new("a").unwrap();
+    requested.send(name, U28::new(2).unwrap(), bytes(2), at(1), out)
 }
 
 /// Spec: m1/file-dump/request-deadline
 #[test]
-fn a_request_is_answered_in_the_call_that_takes_it() {
-    let (sender, out) = answered(Answer::Send {
-        name: Name::new("a").unwrap(),
-        length: U28::new(2).unwrap(),
-        source: bytes(2),
-    });
-    assert!(sender.is_some());
+fn a_request_is_answered_within_200_ms() {
+    let (requested, mut out) = requested();
+    assert_eq!(requested.deadline(), Some(at(100)));
+    assert!(send(requested, &mut out).is_some());
     assert_eq!(
         sent(&out)[0][..9],
         [0x7E, ME, 0x07, 0x01, THEM, b'T', b'E', b'X', b'T']
     );
+
+    // Not answered: the WAIT goes for you.
+    let (mut slow, mut out) = self::requested();
+    slow.on_timeout(at(99), &mut out);
+    assert_eq!(out, []);
+    slow.on_timeout(at(100), &mut out);
+    assert_eq!(sent(&out), [vec![0x7E, ME, WAIT, 0]]);
+    assert_eq!(slow.deadline(), None);
 }
 
 /// Spec: m1/file-dump/request-unsupported-type
 #[test]
 fn a_refused_request_is_cancelled() {
-    let (sender, out) = answered(Answer::Refuse);
-    assert!(sender.is_none());
+    let (requested, mut out) = requested();
+    requested.refuse(&mut out);
     assert_eq!(sent(&out), [vec![0x7E, ME, CANCEL, 0]]);
+    assert_eq!(end(&out), failed(Failure::Stopped));
+}
+
+#[test]
+fn a_requester_that_cancels_while_asked_to_wait_is_sent_nothing() {
+    let (mut requested, mut out) = requested();
+    requested.wait(&mut out);
+    out.clear();
+    // Another device's CANCEL says nothing here.
+    requested.on_message(&handshake(3, CANCEL, 0)[..], &mut out);
+    assert!(!requested.is_cancelled());
+    requested.on_message(&handshake(THEM, CANCEL, 0)[..], &mut out);
+    assert_eq!(end(&out), failed(Failure::Cancelled));
+    assert!(requested.is_cancelled());
+    out.clear();
+    requested.wait(&mut out);
+    requested.clone().refuse(&mut out);
+    assert!(send(requested, &mut out).is_none());
+    assert_eq!(out, []);
 }
 
 /// Spec: m1/file-dump/request-prompt-wait, m1/file-dump/wait-after-request
 #[test]
 fn a_requester_told_to_wait_waits_with_no_limit() {
-    let (sender, out) = answered(Answer::Wait);
-    assert!(sender.is_none());
+    let (mut asked, mut out) = requested();
+    asked.wait(&mut out);
     assert_eq!(sent(&out), [vec![0x7E, ME, WAIT, 0]]);
 
     let mut receiver = Receiver::<Room<u8>>::new(device(ME), IDLE);
@@ -363,6 +388,17 @@ fn good_packets_are_acknowledged_and_eof_ends_the_file() {
         assert_eq!((sent(&out).len(), end(&out)), (0, done(200)));
         assert_eq!(receiver.sink().unwrap().whole(), Some(bytes(200).collect()));
     }
+}
+
+#[test]
+fn the_sink_is_taken_only_once_the_file_is_over() {
+    let mut receiver = receiving(10, Room::new());
+    give(&mut receiver, &messages(10)[0]);
+    assert!(receiver.take_sink().is_none());
+    assert_eq!(receiver.sink_mut().unwrap().calls, 1);
+    give(&mut receiver, &eof());
+    assert_eq!(receiver.take_sink().unwrap().whole().unwrap().len(), 10);
+    assert!(receiver.sink().is_none());
 }
 
 #[test]

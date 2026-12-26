@@ -361,6 +361,7 @@ fn a_sender_that_goes_on_after_a_nak_has_its_bad_packet_stored() {
             damaged: 40
         }))
     );
+    assert!(!end(&out).unwrap().unwrap().is_complete());
     let got = receiver.sink().unwrap().whole().unwrap();
     assert_eq!(got[40], U28::new(word(40).get() ^ 1).unwrap());
     let right: Vec<U28> = words(120).collect();
@@ -379,6 +380,15 @@ fn a_bad_packet_that_is_sent_again_or_cut_short_is_not_stored() {
     let out = give(&mut receiver, &packets[1]);
     assert_eq!(end(&out), done(80));
     assert_eq!(receiver.sink().unwrap().whole(), Some(words(80).collect()));
+
+    // Too long: it is not known which of its bytes are the data.
+    let (mut receiver, _) = receiving(80, Room::new());
+    let mut long = packets[0].clone();
+    long.push(0);
+    give(&mut receiver, &long);
+    let out = give(&mut receiver, &packets[1]);
+    assert_eq!(receiver.sink().unwrap().data[0], None);
+    assert_eq!(end(&out).unwrap().unwrap().missing, 40);
 
     // Cut short: there is nothing whole to keep, and its words are missing.
     let (mut receiver, _) = receiving(80, Room::new());
@@ -461,6 +471,18 @@ fn a_busy_sink_makes_the_sender_wait() {
     receiver.stored(at(9000), &mut out);
     assert_eq!(sent(&out), [vec![0x7E, 0x00, ACK, 0]]);
     assert_eq!(end(&out), done(40));
+}
+
+#[test]
+fn the_sink_is_taken_only_once_the_dump_is_over() {
+    let (mut receiver, _) = receiving(80, Room::new());
+    let packets = packets(80);
+    give(&mut receiver, &packets[0]);
+    assert!(receiver.take_sink().is_none());
+    assert_eq!(receiver.sink_mut().unwrap().calls, 1);
+    give(&mut receiver, &packets[1]);
+    assert_eq!(receiver.take_sink().unwrap().whole().unwrap().len(), 80);
+    assert!(receiver.sink().is_none());
 }
 
 #[test]

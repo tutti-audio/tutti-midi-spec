@@ -27,45 +27,13 @@ use core::convert::Infallible;
 use tutti_midi1::U7;
 use tutti_ump::sysex7;
 
-use crate::universal::{NonRealTime, Read, Universal};
+use crate::universal::{NonRealTime, Payload, Read, Universal};
 use crate::{Addressed, Recipient};
 
-/// The longest dump message: a File Dump header with a name of 128 characters.
-const MAX_BYTES: usize = 13 + crate::file_dump::NAME_MAX_BYTES;
-
-/// One SysEx message to send: the bytes between `F0` and `F7`.
+/// The most bytes of a dump message: a File Dump header with a name of 128 characters.
 ///
-/// [`sysex7::Packets::from_part`] packs them into UMP packets as they are.
-///
-/// # Examples
-///
-/// ```
-/// use tutti_ump::Instant;
-/// use tutti_universal_sysex::dumps::{Action, sample};
-/// use tutti_universal_sysex::{DeviceId, Recipient};
-///
-/// let id = Recipient::Device(DeviceId::DEFAULT);
-/// let mut out = Vec::new();
-/// let mut receiver = sample::Receiver::<fn(u64, &[_]) -> _>::new(id, core::time::Duration::from_secs(1));
-/// receiver.request(tutti_midi1::U14::new(5).unwrap(), Instant::from_micros(0), &mut out);
-/// let [Action::Send(request)] = &out[..] else { panic!("one request") };
-/// let bytes: Vec<u8> = request.as_slice().iter().map(|byte| byte.get()).collect();
-/// assert_eq!(bytes, [0x7E, 0x00, 0x03, 0x05, 0x00]);
-/// ```
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct SysEx {
-    // Unused bytes are zero, so that equality is that of the messages.
-    bytes: [U7; MAX_BYTES],
-    len: usize,
-}
-
-impl SysEx {
-    /// Returns the bytes, each a 7-bit value.
-    #[must_use]
-    pub fn as_slice(&self) -> &[U7] {
-        &self.bytes[..self.len]
-    }
-}
+/// The messages to send are [`Payload`]s of this size.
+pub const MAX_PAYLOAD: usize = 13 + crate::file_dump::NAME_MAX_BYTES;
 
 /// Something you must do after calling an engine of this module. `H` is what a receiver is
 /// offered; a sender is offered nothing.
@@ -73,8 +41,28 @@ impl SysEx {
 /// Specification: M1 pp.35 to 46; the state machine is this crate's.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Action<H = Infallible> {
-    /// Send this SysEx message to the other device. The bytes are those between `F0` and `F7`.
-    Send(SysEx),
+    /// Send this SysEx message to the other device. The bytes are those between `F0` and `F7`,
+    /// which [`sysex7::Packets::from_part`] packs into UMP packets as they are.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_ump::Instant;
+    /// use tutti_universal_sysex::dumps::{Action, sample};
+    /// use tutti_universal_sysex::{DeviceId, Recipient};
+    ///
+    /// let id = Recipient::Device(DeviceId::DEFAULT);
+    /// let mut out = Vec::new();
+    /// let idle = core::time::Duration::from_secs(1);
+    /// let mut receiver = sample::Receiver::<fn(u64, &[_]) -> _>::new(id, idle);
+    /// receiver.request(tutti_midi1::U14::new(5).unwrap(), Instant::from_micros(0), &mut out);
+    /// let [Action::Send(request)] = &out[..] else {
+    ///     panic!("one request")
+    /// };
+    /// let bytes: Vec<u8> = request.as_slice().iter().map(|byte| byte.get()).collect();
+    /// assert_eq!(bytes, [0x7E, 0x00, 0x03, 0x05, 0x00]);
+    /// ```
+    Send(Payload<MAX_PAYLOAD>),
     /// A dump header arrived. Answer it with `accept`, `wait` or `refuse`.
     Offered(H),
     /// The transfer is over.
@@ -275,17 +263,14 @@ fn arrived<'a, M>(
     }
 }
 
-fn sysex(to: Recipient, message: NonRealTime) -> SysEx {
-    let payload = Addressed {
+fn sysex(to: Recipient, message: NonRealTime) -> Payload<MAX_PAYLOAD> {
+    // A dump message is at most `MAX_PAYLOAD` bytes: its parts are bounded by their types.
+    Addressed {
         device_id: to,
         message: Universal::NonRealTime(message),
     }
-    .payload();
-    let mut bytes = [U7::MIN; MAX_BYTES];
-    let len = payload.as_slice().len();
-    // A dump message is at most `MAX_BYTES` long: its parts are bounded by their types.
-    bytes[..len].copy_from_slice(payload.as_slice());
-    SysEx { bytes, len }
+    .payload()
+    .resized()
 }
 
 /// The packet number after `number` (M1 pp.39 and 43: 7F is followed by 00).

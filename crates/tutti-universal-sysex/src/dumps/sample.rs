@@ -69,14 +69,15 @@ use tutti_midi1::{U7, U14, data_types::U28};
 use tutti_ump::{Instant, sysex7};
 
 use super::{
-    Action, Arrived, Failure, Sink, Source, Stored, SysEx, Transfer, after, ahead, arrived, sysex,
+    Action, Arrived, Failure, MAX_PAYLOAD, Sink, Source, Stored, Transfer, after, ahead, arrived,
+    sysex,
 };
 use crate::Recipient;
 use crate::sample_dump::{
     DataPacket, Format, Handshake, HandshakeFlag, Header, LoopNumber, LoopPointTransmission,
     LoopTarget, Message, PACKET_BYTES,
 };
-use crate::universal::NonRealTime;
+use crate::universal::{NonRealTime, Payload};
 
 /// The most words a packet carries (M1 p.39: 30, 40 or 60).
 const MAX_WORDS: usize = 60;
@@ -194,11 +195,11 @@ fn dumped(message: NonRealTime) -> Option<Message> {
     }
 }
 
-fn dump(to: Recipient, message: Message) -> SysEx {
+fn dump(to: Recipient, message: Message) -> Payload<MAX_PAYLOAD> {
     sysex(to, NonRealTime::SampleDump(message))
 }
 
-fn handshake(to: Recipient, flag: HandshakeFlag, packet: U7) -> SysEx {
+fn handshake(to: Recipient, flag: HandshakeFlag, packet: U7) -> Payload<MAX_PAYLOAD> {
     dump(to, Message::Handshake(Handshake { flag, packet }))
 }
 
@@ -228,7 +229,7 @@ pub struct Sender<S> {
     state: Sending,
     sent: u32,
     number: U7,
-    last: SysEx,
+    last: Payload<MAX_PAYLOAD>,
 }
 
 impl<S: Source<U28>> Sender<S> {
@@ -559,9 +560,19 @@ impl<K: Sink<U28>> Receiver<K> {
         self.sink.as_ref()
     }
 
-    /// The sink of the last dump accepted, to change or to take.
-    pub fn sink_mut(&mut self) -> &mut Option<K> {
-        &mut self.sink
+    /// The sink of the last dump accepted, to change: to write out what a
+    /// [busy](Stored::Busy) one has taken, for example.
+    pub fn sink_mut(&mut self) -> Option<&mut K> {
+        self.sink.as_mut()
+    }
+
+    /// Takes the sink out, once the transfer is over: `None` while one is under way.
+    pub fn take_sink(&mut self) -> Option<K> {
+        if self.is_idle() {
+            self.sink.take()
+        } else {
+            None
+        }
     }
 
     /// Takes the offered dump into `sink`: adds an ACK to `out`. Does nothing if no header is
