@@ -224,7 +224,7 @@ fn a_refusal_carries_a_message() {
 
 // M2-103 §14: the ResourceList reply is the list of every Resource the device
 // supports, the standard ones and the manufacturer's, and no other.
-/// Spec: m2-103/14#1, m2-103/14#3, m2-103/8.4#1, m2-103/3.1#2, m2-103/9.1#2
+/// Spec: m2-103/14#1, m2-103/14#3, m2-103/8.4#1, m2-103/3.1#2, m2-103/9.1#2, m2-111/1.5#1
 #[test]
 fn the_resource_list_reply_has_every_declared_resource() {
     let mut raw = Raw::new();

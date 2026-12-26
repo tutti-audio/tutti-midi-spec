@@ -7,7 +7,7 @@ use crate::*;
 
 // M2-107 §2.2: ProgramList entries have a title, the Bank Select and Program Change
 // that recall the Program, its category and its tags.
-/// Spec: m2-103/8.6.1#1
+/// Spec: m2-103/8.6.1#1, m2-107/2.2#4
 #[test]
 fn program_list_reads_its_entries() {
     let text = r#"[{"title":"Acoustic Grand Piano","bankPC":[121,0,1],"category":["Piano","Keys"],

@@ -279,7 +279,8 @@ fn the_state_entry_lists_mcoded7_and_octet_stream() {
 
 // M2-111 §2.2, §3.2, §3.3: list the states, get one, and set it back; the body is
 // 3000 bytes under Flow Control so it takes many chunks each way.
-/// Spec: m2-111/2.1#1, m2-111/2.2#1, m2-111/2.3#1, m2-111/3.1#1, m2-111/3.2#1
+/// Spec: m2-111/2.1#1, m2-111/2.2#1, m2-111/2.3#1, m2-111/3.1#1, m2-111/3.2#1, m2-111/1.1.1#1,
+/// m2-111/1.3#2
 #[test]
 fn a_state_is_listed_fetched_and_restored_over_many_chunks() {
     let original = stored(3000);
@@ -364,7 +365,7 @@ fn chunks(link: &Link, to_responder: bool, kind: MessageKind) -> usize {
 
 // M2-111 §3.2: the reply to a Get of State names the media type and carries the
 // state's revision and time in its header.
-/// Spec: m2-111/3.1.1#1
+/// Spec: m2-111/3.1.1#1, m2-111/3.1.1#2
 #[test]
 fn the_reply_header_carries_the_media_type_state_rev_and_timestamp() {
     let mut link = Link::new(store_with(&[("buffer", stored(10))]), 4096);
@@ -488,6 +489,7 @@ fn a_restore_to_a_device_without_state_is_refused_as_not_listed() {
     ));
 }
 
+/// Spec: m2-111/3.3#1
 // M2-111 §3.1.1, §3.3: a state is for the device it came from, and one of another
 // version is not sent.
 #[test]

@@ -100,7 +100,7 @@ fn a_failed_page_fails_the_walk_with_its_status() {
 
 // M2-103 §8.6.2: the walk asks for offset 0, then for the entries after those it
 // has, and ends with `totalCount` of them, in order.
-/// Spec: m2-103/8.6.2#5, m2-103/8.6.2#6
+/// Spec: m2-103/8.6.2#5, m2-103/8.6.2#6, m2-107/2.2#1, m2-107/2.2#2
 #[test]
 fn the_walk_gathers_the_pages_of_a_list() {
     let mut link = Link::new(store(), 256);

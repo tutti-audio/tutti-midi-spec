@@ -245,6 +245,7 @@ fn ch_ctrl_list_reads_table_12() {
     assert!(decode(Defined::ChCtrlList, bad).is_err());
 }
 
+/// Spec: m2-117/4#1, m2-117/4#2
 // M2-117 §4.1.1 Table 20: CtrlMapList entries are an unsigned 32-bit value and the
 // title of it.
 #[test]

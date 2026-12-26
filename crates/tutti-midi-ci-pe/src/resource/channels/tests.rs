@@ -54,6 +54,7 @@ fn a_channel_number_is_1_to_256() {
     );
 }
 
+/// Spec: m2-117/3.4.1#1
 // M2-105 §4.6.2 Table 15 option A: a Mode 4 Cluster that starts on the Basic
 // Channel.
 #[test]
@@ -180,7 +181,7 @@ fn a_single_channel_entry_is_a_basic_channel() {
 // Channel 3 has its Basic Channel on the first Channel of the Cluster. The entry's
 // `channel` is that Channel (option A), or a Channel outside the Cluster, which may be a
 // Global or Manager Channel, before (option B) or after it (option C, Cluster 1 to 6).
-/// Spec: m2-105/4.4#1, m2-105/4.4#3, m2-105/4.4#4
+/// Spec: m2-105/4.4#1, m2-105/4.4#3, m2-105/4.4#4, m2-105/4.3#3
 #[test]
 fn a_cluster_entry_is_placed_in_or_beside_its_cluster() {
     let table_15 = |channel: u16| {

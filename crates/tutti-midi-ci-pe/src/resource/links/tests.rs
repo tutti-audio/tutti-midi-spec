@@ -13,6 +13,7 @@ use crate::*;
 use tutti_midi_ci::property_exchange::MessageKind;
 use tutti_midi_testing::collected;
 
+/// Spec: m2-105/4.5#2
 // M2-117 §3.4.1 Table 17: a link has a `role`, `cluster` among them, of at most 32
 // characters (M2-103 Table 64).
 #[test]

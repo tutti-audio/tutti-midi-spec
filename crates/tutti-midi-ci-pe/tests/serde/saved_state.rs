@@ -30,6 +30,7 @@ fn round_trip(saved: &SavedState) -> SavedState {
     serde_json::from_str(&serde_json::to_string(saved).unwrap()).unwrap()
 }
 
+/// Spec: m2-111/3.1.1#3
 #[test]
 fn a_binary_state_reads_back_with_its_device_revision_and_time() {
     let state = state::Body::octet_stream(vec![0, 127, 128, 255])
