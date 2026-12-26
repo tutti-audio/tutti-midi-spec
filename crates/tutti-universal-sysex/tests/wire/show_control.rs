@@ -1531,3 +1531,36 @@ fn a_zero_subsection_is_not_no_subsection() {
     assert_eq!(field("1.0").cmp_numbers(&field("1")), Ordering::Equal);
     assert_eq!(field("1.0.0").cmp_numbers(&field("1.")), Ordering::Equal);
 }
+
+/// MSC section 3.2.1: a time is as long as its frames at its rate, drop-frame labels counted,
+/// and subframes are hundredths of a frame.
+#[test]
+fn a_standard_time_lasts_as_long_as_its_frames() {
+    use core::time::Duration;
+    let time = |rate, (hours, minutes, seconds, frames), subframes, sign| {
+        let labels = mtc::Labels {
+            hours,
+            minutes,
+            seconds,
+            frames,
+        };
+        let code = machine_control::StandardTimeCode {
+            label: machine_control::TimeLabel::new(mtc::TimeCode::new(rate, labels).unwrap())
+                .with_sign(sign),
+            tail: machine_control::TimeTail::Subframes(
+                machine_control::Subframes::new(subframes).unwrap(),
+            ),
+        };
+        show_control::StandardTimeSpecification::new(code).unwrap()
+    };
+    let positive = machine_control::Sign::Positive;
+    // 01:02:03:04.50 at 30 frames is 3723 s and 4.5 frames.
+    let even = time(mtc::Rate::Fps30, (1, 2, 3, 4), 50, positive);
+    assert_eq!(even.duration(), Some(Duration::from_millis(3_723_150)));
+    // 00:01:00:02 drop-frame is frame 1800, at 30000/1001 frames a second.
+    let drop = time(mtc::Rate::Fps30DropFrame, (0, 1, 0, 2), 0, positive);
+    assert_eq!(drop.duration(), Some(Duration::from_millis(60_060)));
+    let negative = machine_control::Sign::Negative;
+    let past = time(mtc::Rate::Fps25, (0, 0, 1, 0), 0, negative);
+    assert_eq!(past.duration(), None);
+}

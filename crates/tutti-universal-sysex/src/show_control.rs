@@ -63,9 +63,12 @@ mod write;
 pub use status::{Disposition, Refusal, StatusRange};
 pub use usage::{GoLevel, LightingFunction, Switch, SwitchAction};
 
+use core::time::Duration;
+
 use crate::machine_control;
 use tutti_midi_derive::WireEnum;
 use tutti_midi1::{U7, U14};
+use tutti_music::SmpteFrameRate;
 use tutti_units::Unit;
 
 use crate::inline_list::InlineList;
@@ -602,6 +605,49 @@ impl StandardTimeSpecification {
     #[must_use]
     pub const fn time_code(self) -> machine_control::StandardTimeCode {
         self.0
+    }
+
+    /// Returns how long the time is, where it states how long something takes (the time of
+    /// TIMED_GO and SET, and the maximum time of STANDING_BY), or `None` if it is negative.
+    ///
+    /// The frames are counted as the rate and its drop-frame numbering say, and a subframe is a
+    /// hundredth of a frame (section 3.2.1).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use core::time::Duration;
+    /// use tutti_universal_sysex::machine_control::{
+    ///     StandardTimeCode, Subframes, TimeLabel, TimeTail,
+    /// };
+    /// use tutti_universal_sysex::mtc::{Rate, TimeCode};
+    /// use tutti_universal_sysex::show_control::StandardTimeSpecification;
+    ///
+    /// // 30 frames at 25 a second.
+    /// let code = StandardTimeCode {
+    ///     label: TimeLabel::new(TimeCode::from_frame_count(30, Rate::Fps25)),
+    ///     tail: TimeTail::Subframes(Subframes::new(0).unwrap()),
+    /// };
+    /// let time = StandardTimeSpecification::new(code).unwrap();
+    /// assert_eq!(time.duration(), Some(Duration::from_millis(1200)));
+    /// ```
+    #[must_use]
+    pub fn duration(self) -> Option<Duration> {
+        let machine_control::StandardTimeCode { label, tail } = self.0;
+        if label.sign() == machine_control::Sign::Negative {
+            return None;
+        }
+        let time = label.time_code();
+        let subframes = match tail {
+            machine_control::TimeTail::Subframes(count) => count.get(),
+            machine_control::TimeTail::Status(_) => 0,
+        };
+        let hundredths = time.frame_count() * 100 + u64::from(subframes);
+        let (frames, seconds) = SmpteFrameRate::from(time.rate()).ratio();
+        // A day of hundredths, times 1001 and ten million, is within a u64.
+        Some(Duration::from_nanos(
+            hundredths * seconds * 10_000_000 / frames,
+        ))
     }
 
     pub(crate) fn from_wire(bytes: [U7; 5]) -> Option<Self> {
