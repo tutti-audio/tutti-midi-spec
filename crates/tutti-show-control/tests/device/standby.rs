@@ -256,3 +256,16 @@ fn opening_or_closing_what_is_so_already_or_is_not_there_changes_nothing() {
     close(&mut device, OPEN_LIST, "1");
     assert_eq!(go(&mut device, &["1", "1"]), starts(&[&["1", "1"]]));
 }
+
+/// A list or path closed before a cue brings it onto another is closed there too.
+#[test]
+fn a_closed_list_or_path_stays_closed_for_new_cues() {
+    let mut device = two_paths();
+    close(&mut device, CLOSE_LIST, "1");
+    close(&mut device, CLOSE_PATH, "7");
+    // List 1 on a path it was not on, and another list on path 7.
+    device.add_cue(cue(&["3", "1", "8"])).unwrap();
+    device.add_cue(cue(&["4", "2", "7"])).unwrap();
+    assert_eq!(go(&mut device, &["3", "1", "8"]), []);
+    assert_eq!(go(&mut device, &["4", "2", "7"]), []);
+}
