@@ -146,8 +146,8 @@ pub enum Output {
 #[error("no room for the commands of the message")]
 pub struct QueueFull;
 
-/// The settings a controller chooses and the application acts on. A WRITE of "as selected
-/// locally" takes the value at power up.
+/// The settings a controller chooses and the application acts on. A WRITE of `7F`, which leaves
+/// the choice to the device, takes the value at power up.
 #[derive(Clone, Copy, Debug)]
 struct Modes {
     stop: StopMode,

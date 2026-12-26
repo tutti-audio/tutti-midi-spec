@@ -11,16 +11,16 @@ rp-013/p.51#5 | receiver | required | RP-013 p.51 COMMAND ERROR | covered | Flag
 rp-013/p.52#6 | receiver | required | RP-013 p.52 COMMAND ERROR CODE LIST | covered | An enabled error sets the Error halt flag, sends COMMAND ERROR and discards every later command until a reset |
 rp-013/p.53#1 | receiver | required | RP-013 p.53 Immediate Operational Errors | covered | A disabled error 20 to 26 records itself, skips its command with no Error halt and leaves parsing to go on at the next message boundary |
 rp-013/p.53#7 | receiver | required | RP-013 p.53 Implementation Errors | missing | 40, 43 to 45, 60 and 63 name a command, field or trigger source the device does not support | what a device supports is the application's
-rp-013/p.53#10 | receiver | required | RP-013 p.53 Implementation Errors | covered | 61 is a WRITE to a field that is read only by definition or implementation |
+rp-013/p.53#10 | receiver | required | RP-013 p.53 Implementation Errors | covered | error 61 answers a WRITE to a field that cannot be written, by its definition or by the product |
 rp-013/p.54#2 | receiver | required | RP-013 p.54 COMMAND ERROR LEVEL | covered | A level enables every error code up to it, extended codes by their final byte, and all are disabled at power up |
 rp-013/p.3#1 | receiver | required | RP-013 p.3 Device Identification | covered | a device acts on a command sent to its own ID, to the all-call or to a group it is in, and on no other |
 rp-013/p.4#4 | receiver | required | RP-013 p.4 Responses, note | covered | a READ returns the present status of the device, which can differ from the data last written |
 rp-013/p.8#11 | receiver | required | RP-013 p.8 Standard Time Code | na-app | a device copies the color frame flag from the bit of the time code stream | the application reports positions, and no stream with a color frame bit reaches the device
-rp-013/p.8#12 | receiver | required | RP-013 p.8 Standard Time Code | covered | a device sets the blank bit, with all numbers zero, in a field never loaded since power up or MMC RESET |
+rp-013/p.8#12 | receiver | required | RP-013 p.8 Standard Time Code | covered | a field given no time since power up or MMC RESET reads all zeroes with the blank bit set |
 rp-013/p.10#7 | receiver | required | RP-013 p.10 Drop Frame Notes note 3 | covered | offset calculations convert drop-frame numbers to non-drop first and give a non-drop result |
 rp-013/p.10#8 | receiver | required | RP-013 p.10 Drop Frame Notes note 3 | covered | drop converts to non-drop by taking off the frames dropped since 00:00:00:00, so 00:22:00:02 is 00:21:58:22 |
 rp-013/p.11#8 | receiver | required | RP-013 p.11 Standard Track Bitmap, pp.63-64 and 72 | missing | a WRITE of a track bitmap resets every track that the data does not include |
-rp-013/p.12#1 | receiver | required | RP-013 p.12 Motion Control States | covered | each motion state command starts a new transport state and cancels the previous one |
+rp-013/p.12#1 | receiver | required | RP-013 p.12 Motion Control States | covered | each motion state command replaces the state before it |
 rp-013/p.12#2 | receiver | required | RP-013 pp.12, 20, 28-31 Motion Control States | covered | a motion state command received directly ends an active motion process, except that DEFERRED PLAY and DEFERRED VARIABLE PLAY do not end a LOCATE |
 rp-013/p.12#3 | receiver | required | RP-013 p.12 Motion Control States | covered | the MOTION CONTROL TALLY names the last motion state activated, from a command, a process or the device panel, and its success |
 rp-013/p.13#1 | receiver | required | RP-013 p.13 Motion Control Process | covered | motion processes exclude each other: a new one replaces the one before |
@@ -39,8 +39,8 @@ rp-013/p.21#1 | receiver | recommended | RP-013 p.21 DEFERRED PLAY note 1 | cove
 rp-013/p.21#4 | receiver | required | RP-013 p.21 RECORD STROBE | missing | RECORD STROBE enters or leaves record or rehearse as the RECORD MODE field says |
 rp-013/p.21#5 | receiver | required | RP-013 p.21 RECORD STROBE | missing | while the last motion state is PLAY or VARIABLE PLAY, RECORD STROBE puts record-ready tracks in record and takes recording tracks no longer ready out |
 rp-013/p.22#1 | receiver | required | RP-013 p.22 RECORD STROBE | missing | from a complete stop after STOP or PAUSE with no motion process, RECORD STROBE issues PLAY by itself |
-rp-013/p.22#3 | receiver | required | RP-013 pp.21-22 RECORD STROBE conditions and note 7 | missing | a RECORD STROBE received neither in play mode nor completely stopped is ignored |
-rp-013/p.22#4 | receiver | recommended | RP-013 p.22 note 2 | missing | a new design does not record on a RECORD STROBE unless at least one track is record ready |
+rp-013/p.22#3 | receiver | required | RP-013 pp.21-22 RECORD STROBE conditions and note 7 | missing | RECORD STROBE does nothing unless the transport plays or stands |
+rp-013/p.22#4 | receiver | recommended | RP-013 p.22 note 2 | missing | a new design ignores a RECORD STROBE with no track ready |
 rp-013/p.22#6 | receiver | required | RP-013 p.22 note 4 | missing | the automatic PLAY is issued whether or not a track is ready or a record mode is set |
 rp-013/p.22#7 | receiver | required | RP-013 p.22 note 3 | missing | RECORD STROBE changes play mode or speed only through the automatic PLAY from a stop |
 rp-013/p.22#8 | receiver | required | RP-013 p.22 note 5 | missing | a record-pause condition does not change what RECORD STROBE does |
@@ -158,7 +158,7 @@ rp-013/p.43#5 | receiver | required | RP-013 p.43 WAIT | missing | a device reco
 rp-013/p.43#6 | receiver | required | RP-013 p.43 WAIT | covered | after a WAIT the device stops all sending at the next MMC sysex boundary |
 rp-013/p.43#8 | receiver | required | RP-013 p.43 RESUME | covered | RESUME lets the device send responses again, and ready is the state at power up |
 rp-013/p.44#1 | receiver | required | RP-013 p.44 SELECTED TIME CODE | covered | SELECTED TIME CODE comes from the source that SELECTED TIME CODE SOURCE names |
-rp-013/p.44#2 | receiver | required | RP-013 p.44 note 2 | covered | the status byte tells whether the code was last updated by tachometer or control track pulses |
+rp-013/p.44#2 | receiver | required | RP-013 p.44 note 2 | covered | a status bit marks a time last moved by tachometer or control track pulses |
 rp-013/p.44#3 | receiver | required | RP-013 p.44 note 3 | covered | with no time code at all the field is a tape counter in hours, minutes, seconds and frames |
 rp-013/p.44#4 | receiver | required | RP-013 p.44 note 3 | covered | the counter takes its frame type from TIME STANDARD or a local default, or from the tt of a WRITE |
 rp-013/p.44#5 | receiver | required | RP-013 p.44 note 3 | covered | SELECTED TIME CODE is never negative |
@@ -178,7 +178,7 @@ rp-013/p.50#2 | both | required | RP-013 p.50 UPDATE RATE | covered | UPDATE RAT
 rp-013/p.50#3 | receiver | required | RP-013 p.50 RESPONSE ERROR | covered | a READ or UPDATE of a field undefined in MMC or with no access gets RESPONSE ERROR in place of the field |
 rp-013/p.50#4 | receiver | required | RP-013 p.50 RESPONSE ERROR | covered | each name of a READ or UPDATE list is answered, by its field or a RESPONSE ERROR |
 rp-013/p.52#14 | receiver | required | RP-013 pp.52-53 COMMAND ERROR CODE LIST | covered | an error updates the COMMAND ERROR field whether or not it is enabled |
-rp-013/p.53#11 | receiver | required | RP-013 pp.52-53 COMMAND ERROR CODE LIST | covered | a disabled error does not set the error halt flag |
+rp-013/p.53#11 | receiver | required | RP-013 pp.52-53 COMMAND ERROR CODE LIST | covered | an error below the level halts nothing |
 rp-013/p.54#3 | receiver | required | RP-013 p.54 note 1 | covered | after power up or MMC RESET the field is flags 00, level 00, error 7F and no command |
 rp-013/p.55#1 | receiver | required | RP-013 p.55 TIME STANDARD | covered | TIME STANDARD is the nominal time code type of the device and a field can override it with its own |
 rp-013/p.55#4 | receiver | recommended | RP-013 p.55 SELECTED TIME CODE SOURCE | covered | the default source is the tape counter with no access to time code and otherwise LTC |
@@ -197,7 +197,7 @@ rp-013/p.57#9 | receiver | required | RP-013 p.57 note 1 | covered | the process
 rp-013/p.58#2 | receiver | required | RP-013 p.58 note 5 | covered | parked, valid only in CHASE, means stopped and ready to synchronize |
 rp-013/p.58#3 | receiver | required | RP-013 p.58 note 6 | covered | a motion command with a major or implementation error never appears in the last-activated bytes |
 rp-013/p.58#4 | receiver | required | RP-013 p.58 note 6 | covered | a motion command with an immediate operational error appears with success failure |
-rp-013/p.58#7 | receiver | required | RP-013 p.58 VELOCITY TALLY | covered | the tally gives the actual transport velocity at all times whatever the motion state or process |
+rp-013/p.58#7 | receiver | required | RP-013 p.58 VELOCITY TALLY | covered | VELOCITY TALLY reads the speed the transport really has, in any state or process |
 rp-013/p.58#10 | receiver | required | RP-013 p.58 STOP MODE note 1 | missing | STOP with monitoring acts as PAUSE but with no record-pause, and recording tracks always leave record |
 rp-013/p.60#2 | receiver | required | RP-013 p.60 RECORD MODE | missing | RECORD MODE sets what later record strobes do and a change does not touch tracks already recording |
 rp-013/p.60#3 | receiver | required | RP-013 p.60 RECORD MODE | missing | ATR record writes the tracks named by TRACK RECORD READY |
@@ -250,7 +250,7 @@ rp-013/appendix-b#4 | receiver | required | RP-013 Appendix B p.90 SELECTED TIME
 rp-013/appendix-b#5 | receiver | required | RP-013 Appendix B p.90 SELECTED TIME CODE | covered | k clears once code is read, counted by tach pulses or loaded by WRITE or math |
 rp-013/appendix-b#6 | receiver | required | RP-013 Appendix B p.90 SELECTED TIME CODE | covered | e is set only when the latest change came from tachometer or control track pulses |
 rp-013/appendix-b#7 | receiver | required | RP-013 Appendix B p.90 SELECTED TIME CODE | covered | v is set as required and d set and cleared as required where implemented |
-rp-013/appendix-b#8 | receiver | required | RP-013 Appendix B p.90 SELECTED TIME CODE | covered | n clears once time code has been read from tape |
+rp-013/appendix-b#8 | receiver | required | RP-013 Appendix B p.90 SELECTED TIME CODE | covered | reading time code from the medium clears n |
 rp-013/appendix-b#10 | receiver | required | RP-013 Appendix B p.90 SELECTED TIME CODE | covered | after a WRITE to SELECTED TIME CODE k, e and v are 0 and n is 1 |
 rp-013/appendix-b#11 | receiver | required | RP-013 Appendix B p.91 SELECTED MASTER CODE | covered | SELECTED MASTER CODE flags behave as those of SELECTED TIME CODE with no WRITE |
 rp-013/appendix-b#12 | receiver | required | RP-013 Appendix B p.91 REQUESTED OFFSET | covered | at power up REQUESTED OFFSET has k 1 and c, g, i 0 |

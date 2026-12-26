@@ -190,7 +190,7 @@ fn a_locate_to_a_register_goes_where_it_pointed() {
 fn a_locate_to_a_blank_time_fails() {
     for locate in [
         &[0x44, 0x02, 0x00, 0x08][..],
-        // The blank bit in the target.
+        // A target marked blank.
         &[0x44, 0x06, 0x01, 0x60, 0x00, 0x40, 0x00, 0x00],
     ] {
         let mut device = device();
