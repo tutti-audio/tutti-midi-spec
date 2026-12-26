@@ -74,6 +74,29 @@ pub const SET: [ControllerNumber; 9] = [
     ControllerNumber::HOLD_2,
 ];
 
+/// The controllers of [`SET`] that RP-015 names, which are all but Hold 2: what a sender can
+/// count on a receiver to set.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi1::control_change::ControllerNumber;
+/// use tutti_midi1::reset_all_controllers::NAMED;
+///
+/// assert!(NAMED.contains(&ControllerNumber::DAMPER_PEDAL));
+/// assert!(!NAMED.contains(&ControllerNumber::HOLD_2));
+/// ```
+pub const NAMED: [ControllerNumber; 8] = {
+    let mut named = [SET[0]; 8];
+    let mut next = 0;
+    // Hold 2 is the last of `SET`.
+    while next < named.len() {
+        named[next] = SET[next];
+        next += 1;
+    }
+    named
+};
+
 /// Every controller RP-015 says to keep ("Do NOT reset").
 ///
 /// They are Bank Select (0 and 32), Volume (7), Pan (10), the Sound Controllers (70 to 79), the

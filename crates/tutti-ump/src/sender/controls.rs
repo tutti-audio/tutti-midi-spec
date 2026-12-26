@@ -29,9 +29,9 @@ const SUSTAINING: u32 = bits(&[
 ]);
 
 /// What a sender counts on a receiver to put back on a Reset All Controllers: the wheel, the
-/// pressure and what [`reset::SET`] names but Hold 2. RP-015 names the pedals 64 to 67; Hold 2
-/// is only under its rule for any other controller, which a device may document otherwise.
-const RESET_BY_121: u32 = EVERY_CONTROL & !bits(&[ControllerNumber::HOLD_2]);
+/// pressure and the controllers RP-015 names ([`reset::NAMED`]). Hold 2 is only under its rule
+/// for any other controller, which a device may document otherwise.
+const RESET_BY_121: u32 = bits(&reset::NAMED) | 1 << BEND | 1 << PRESSURE;
 
 /// The bits of `numbers` in [`reset::SET`].
 const fn bits(numbers: &[ControllerNumber]) -> u32 {
