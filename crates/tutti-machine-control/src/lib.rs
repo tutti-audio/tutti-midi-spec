@@ -29,6 +29,13 @@
 //! # Ok::<(), Box<dyn std::error::Error>>(())
 //! ```
 //!
+//! # Record
+//!
+//! A device with [tracks](Config::with_tracks) keeps the record, rehearse and record-pause rules
+//! and says what records with [`Output::Record`]. An application that records by rules of its
+//! own gives the device [record commands](Config::with_record_commands) instead, and is handed
+//! each as an [`Output::RecordCommand`]. A device with neither has no record.
+//!
 //! # Order, and what is never lost
 //!
 //! Commands wait in the order they arrived, and [`poll`](ControlledDevice::poll) carries the next
@@ -45,6 +52,7 @@ mod device;
 mod errors;
 mod groups;
 mod motion;
+mod record;
 mod registers;
 mod support;
 mod updates;
@@ -52,3 +60,4 @@ mod updates;
 pub use config::{Config, TimeCodeReader};
 pub use device::{ControlledDevice, Output, QueueFull};
 pub use motion::Motion;
+pub use record::{RecordCommand, Recording};

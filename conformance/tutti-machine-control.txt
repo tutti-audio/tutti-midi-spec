@@ -19,7 +19,7 @@ rp-013/p.8#11 | receiver | required | RP-013 p.8 Standard Time Code | na-app | a
 rp-013/p.8#12 | receiver | required | RP-013 p.8 Standard Time Code | covered | a field given no time since power up or MMC RESET reads all zeroes with the blank bit set |
 rp-013/p.10#7 | receiver | required | RP-013 p.10 Drop Frame Notes note 3 | covered | offset calculations convert drop-frame numbers to non-drop first and give a non-drop result |
 rp-013/p.10#8 | receiver | required | RP-013 p.10 Drop Frame Notes note 3 | covered | drop converts to non-drop by taking off the frames dropped since 00:00:00:00, so 00:22:00:02 is 00:21:58:22 |
-rp-013/p.11#8 | receiver | required | RP-013 p.11 Standard Track Bitmap, pp.63-64 and 72 | missing | a WRITE of a track bitmap resets every track that the data does not include |
+rp-013/p.11#8 | receiver | required | RP-013 p.11 Standard Track Bitmap, pp.63-64 and 72 | covered | a WRITE of a track bitmap resets every track that the data does not include |
 rp-013/p.12#1 | receiver | required | RP-013 p.12 Motion Control States | covered | each motion state command replaces the state before it |
 rp-013/p.12#2 | receiver | required | RP-013 pp.12, 20, 28-31 Motion Control States | covered | a motion state command received directly ends an active motion process, except that DEFERRED PLAY and DEFERRED VARIABLE PLAY do not end a LOCATE |
 rp-013/p.12#3 | receiver | required | RP-013 p.12 Motion Control States | covered | the MOTION CONTROL TALLY names the last motion state activated, from a command, a process or the device panel, and its success |
@@ -28,38 +28,38 @@ rp-013/p.13#2 | receiver | required | RP-013 p.13 Motion Control Process | cover
 rp-013/p.13#3 | receiver | required | RP-013 p.13 Motion Control Process | covered | a device in a motion process issues by itself the motion state commands that reach the result |
 rp-013/p.13#4 | receiver | required | RP-013 p.13 Motion Control Process | covered | the tally names the last motion process activated, from a command or the device panel, and its success |
 rp-013/p.14#3 | receiver | recommended | RP-013 p.14 Guideline Minimum Sets | covered | a device implements the SIGNATURE field |
-rp-013/p.20#2 | receiver | required | RP-013 pp.20-21, 24, 29-30 command descriptions | missing | STOP, FAST FORWARD, REWIND, EJECT, SEARCH and SHUTTLE take recording or rehearsing tracks out of record | the sentence is damaged in the scan for STOP, REWIND and SEARCH
-rp-013/p.20#3 | receiver | required | RP-013 pp.20-21, 29, 41 notes | missing | PLAY, DEFERRED PLAY, VARIABLE PLAY and DEFERRED VARIABLE PLAY leave recording tracks in record | damaged in the scan; the following advice to send RECORD EXIT first fixes the meaning
+rp-013/p.20#2 | receiver | required | RP-013 pp.20-21, 24, 29-30 command descriptions | covered | STOP, FAST FORWARD, REWIND, EJECT, SEARCH and SHUTTLE take recording or rehearsing tracks out of record | the sentence is damaged in the scan for STOP, REWIND and SEARCH
+rp-013/p.20#3 | receiver | required | RP-013 pp.20-21, 29, 41 notes | covered | PLAY, DEFERRED PLAY, VARIABLE PLAY and DEFERRED VARIABLE PLAY leave recording tracks in record | damaged in the scan; the following advice to send RECORD EXIT first fixes the meaning
 rp-013/p.20#4 | receiver | required | RP-013 p.20 PLAY | covered | PLAY enters playback mode |
 rp-013/p.20#5 | receiver | required | RP-013 p.20 DEFERRED PLAY | covered | DEFERRED PLAY during a LOCATE starts play only when the LOCATE is complete |
 rp-013/p.20#6 | receiver | required | RP-013 p.20 DEFERRED PLAY | covered | while DEFERRED PLAY waits on a LOCATE the tally process success reads locating with deferred play pending |
 rp-013/p.20#7 | receiver | required | RP-013 p.20 DEFERRED PLAY | covered | when the LOCATE ends the device issues PLAY, the tally state reads PLAY and the process reads none active |
 rp-013/p.20#8 | receiver | required | RP-013 p.20 DEFERRED PLAY | covered | DEFERRED PLAY with no LOCATE in progress, or no LOCATE support, plays at once |
 rp-013/p.21#1 | receiver | recommended | RP-013 p.21 DEFERRED PLAY note 1 | covered | a device with a single play command supports DEFERRED PLAY |
-rp-013/p.21#4 | receiver | required | RP-013 p.21 RECORD STROBE | missing | RECORD STROBE enters or leaves record or rehearse as the RECORD MODE field says |
-rp-013/p.21#5 | receiver | required | RP-013 p.21 RECORD STROBE | missing | while the last motion state is PLAY or VARIABLE PLAY, RECORD STROBE puts record-ready tracks in record and takes recording tracks no longer ready out |
-rp-013/p.22#1 | receiver | required | RP-013 p.22 RECORD STROBE | missing | from a complete stop after STOP or PAUSE with no motion process, RECORD STROBE issues PLAY by itself |
-rp-013/p.22#3 | receiver | required | RP-013 pp.21-22 RECORD STROBE conditions and note 7 | missing | RECORD STROBE does nothing unless the transport plays or stands |
-rp-013/p.22#4 | receiver | recommended | RP-013 p.22 note 2 | missing | a new design ignores a RECORD STROBE with no track ready |
-rp-013/p.22#6 | receiver | required | RP-013 p.22 note 4 | missing | the automatic PLAY is issued whether or not a track is ready or a record mode is set |
-rp-013/p.22#7 | receiver | required | RP-013 p.22 note 3 | missing | RECORD STROBE changes play mode or speed only through the automatic PLAY from a stop |
-rp-013/p.22#8 | receiver | required | RP-013 p.22 note 5 | missing | a record-pause condition does not change what RECORD STROBE does |
-rp-013/p.22#11 | receiver | required | RP-013 p.22 note 8 | missing | RECORD STROBE is accepted during play before the play motion is reached, and the start of record can then wait |
-rp-013/p.22#12 | receiver | required | RP-013 p.22 note 9 | missing | during play, motion process activity does not stop recording |
-rp-013/p.23#1 | receiver | required | RP-013 p.23 RECORD EXIT | missing | RECORD EXIT takes every recording track out of record |
-rp-013/p.23#2 | receiver | required | RP-013 p.23 RECORD PAUSE and note 5 | missing | RECORD PAUSE enters record-pause only when the last motion state is PAUSE and is otherwise ignored |
-rp-013/p.23#3 | receiver | required | RP-013 p.23 RECORD PAUSE | missing | RECORD PAUSE starts no recording |
-rp-013/p.23#5 | receiver | required | RP-013 p.23 RECORD PAUSE | missing | a device that supports RECORD PAUSE implements in full the record-pause behaviour of PAUSE | the sentence is largely unreadable in the scan
-rp-013/p.23#6 | receiver | required | RP-013 p.23 RECORD PAUSE | missing | in record-pause, PAUSE and RECORD PAUSE change nothing |
-rp-013/p.23#7 | receiver | required | RP-013 p.23 RECORD PAUSE | missing | in record-pause, RECORD EXIT cancels it and returns to PAUSE |
-rp-013/p.23#8 | receiver | required | RP-013 p.23 RECORD PAUSE | missing | in record-pause, RECORD STROBE resumes play and record smoothly |
-rp-013/p.23#9 | receiver | required | RP-013 p.23 RECORD PAUSE | missing | in record-pause, RECORD STROBE VARIABLE resumes variable speed play and record smoothly |
-rp-013/p.23#10 | receiver | required | RP-013 p.23 and notes 7 | missing | any other motion command leaves record-pause before it acts, so no play command records after RECORD PAUSE |
-rp-013/p.23#11 | receiver | required | RP-013 p.23 RECORD PAUSE | missing | record-pause is reported in RECORD STATUS |
-rp-013/p.24#4 | receiver | required | RP-013 p.24 PAUSE | missing | PAUSE ends record, except that during recording it enters record-pause when RECORD PAUSE is supported |
-rp-013/p.24#5 | receiver | required | RP-013 p.24 PAUSE | missing | PAUSE always ends rehearse |
+rp-013/p.21#4 | receiver | required | RP-013 p.21 RECORD STROBE | covered | RECORD STROBE enters or leaves record or rehearse as the RECORD MODE field says |
+rp-013/p.21#5 | receiver | required | RP-013 p.21 RECORD STROBE | covered | while the last motion state is PLAY or VARIABLE PLAY, RECORD STROBE puts record-ready tracks in record and takes recording tracks no longer ready out |
+rp-013/p.22#1 | receiver | required | RP-013 p.22 RECORD STROBE | covered | from a complete stop after STOP or PAUSE with no motion process, RECORD STROBE issues PLAY by itself |
+rp-013/p.22#3 | receiver | required | RP-013 pp.21-22 RECORD STROBE conditions and note 7 | covered | RECORD STROBE does nothing unless the transport plays or stands |
+rp-013/p.22#4 | receiver | recommended | RP-013 p.22 note 2 | covered | a new design ignores a RECORD STROBE with no track ready |
+rp-013/p.22#6 | receiver | required | RP-013 p.22 note 4 | covered | the automatic PLAY is issued whether or not a track is ready or a record mode is set |
+rp-013/p.22#7 | receiver | required | RP-013 p.22 note 3 | covered | RECORD STROBE changes play mode or speed only through the automatic PLAY from a stop |
+rp-013/p.22#8 | receiver | required | RP-013 p.22 note 5 | covered | a record-pause condition does not change what RECORD STROBE does |
+rp-013/p.22#11 | receiver | required | RP-013 p.22 note 8 | covered | RECORD STROBE is accepted during play before the play motion is reached, and the start of record can then wait |
+rp-013/p.22#12 | receiver | required | RP-013 p.22 note 9 | covered | during play, motion process activity does not stop recording |
+rp-013/p.23#1 | receiver | required | RP-013 p.23 RECORD EXIT | covered | RECORD EXIT takes every recording track out of record |
+rp-013/p.23#2 | receiver | required | RP-013 p.23 RECORD PAUSE and note 5 | covered | RECORD PAUSE enters record-pause only when the last motion state is PAUSE and is otherwise ignored |
+rp-013/p.23#3 | receiver | required | RP-013 p.23 RECORD PAUSE | covered | RECORD PAUSE starts no recording |
+rp-013/p.23#5 | receiver | required | RP-013 p.23 RECORD PAUSE | covered | a device that supports RECORD PAUSE implements in full the record-pause behaviour of PAUSE | the sentence is largely unreadable in the scan
+rp-013/p.23#6 | receiver | required | RP-013 p.23 RECORD PAUSE | covered | in record-pause, PAUSE and RECORD PAUSE change nothing |
+rp-013/p.23#7 | receiver | required | RP-013 p.23 RECORD PAUSE | covered | in record-pause, RECORD EXIT cancels it and returns to PAUSE |
+rp-013/p.23#8 | receiver | required | RP-013 p.23 RECORD PAUSE | covered | in record-pause, RECORD STROBE resumes play and record smoothly |
+rp-013/p.23#9 | receiver | required | RP-013 p.23 RECORD PAUSE | covered | in record-pause, RECORD STROBE VARIABLE resumes variable speed play and record smoothly |
+rp-013/p.23#10 | receiver | required | RP-013 p.23 and notes 7 | covered | any other motion command leaves record-pause before it acts, so no play command records after RECORD PAUSE |
+rp-013/p.23#11 | receiver | required | RP-013 p.23 RECORD PAUSE | covered | record-pause is reported in RECORD STATUS |
+rp-013/p.24#4 | receiver | required | RP-013 p.24 PAUSE | covered | PAUSE ends record, except that during recording it enters record-pause when RECORD PAUSE is supported |
+rp-013/p.24#5 | receiver | required | RP-013 p.24 PAUSE | covered | PAUSE always ends rehearse |
 rp-013/p.24#6 | receiver | required | RP-013 p.24 PAUSE note 1 | covered | a repeated PAUSE does not toggle to play |
-rp-013/p.24#11 | receiver | required | RP-013 p.24 EJECT | missing | an EJECT tally means the media is missing and only an operator can restore it |
+rp-013/p.24#11 | receiver | required | RP-013 p.24 EJECT | informative | an EJECT tally means the media is missing and only an operator can restore it | RP-013 p.24 note: what a tally means to an operator, with nothing for a device to do
 rp-013/p.25#2 | receiver | required | RP-013 p.25 CHASE | covered | CHASE with a blank REQUESTED OFFSET raises Blank time code and reports chase failure |
 rp-013/p.25#3 | receiver | required | RP-013 p.25 CHASE | covered | the same error is raised when the device cannot itself clear a blank SELECTED TIME CODE or MASTER CODE |
 rp-013/p.25#4 | receiver | required | RP-013 p.25 COMMAND ERROR RESET | covered | COMMAND ERROR RESET clears the error halt flag and command processing resumes |
@@ -148,12 +148,12 @@ rp-013/p.40#9 | receiver | required | RP-013 p.40 DEFERRED VARIABLE PLAY | cover
 rp-013/p.40#10 | receiver | required | RP-013 p.40 DEFERRED VARIABLE PLAY | covered | while it waits, the tally process success reads locating with deferred variable play pending |
 rp-013/p.41#1 | receiver | required | RP-013 p.41 DEFERRED VARIABLE PLAY | covered | when the LOCATE ends the device issues VARIABLE PLAY at the given speed, the tally state reads VARIABLE PLAY and the process none |
 rp-013/p.41#2 | receiver | required | RP-013 p.41 DEFERRED VARIABLE PLAY | covered | with no LOCATE in progress or no LOCATE support it starts variable play at once |
-rp-013/p.41#3 | receiver | required | RP-013 pp.41-42 RECORD STROBE VARIABLE and notes | missing | RECORD STROBE VARIABLE records and rehearses exactly as RECORD STROBE does, under the same two conditions |
-rp-013/p.41#4 | receiver | required | RP-013 p.41 RECORD STROBE VARIABLE | missing | from a complete stop it issues VARIABLE PLAY at the given speed in place of PLAY, and only then changes play mode or speed |
+rp-013/p.41#3 | receiver | required | RP-013 pp.41-42 RECORD STROBE VARIABLE and notes | covered | RECORD STROBE VARIABLE records and rehearses exactly as RECORD STROBE does, under the same two conditions |
+rp-013/p.41#4 | receiver | required | RP-013 p.41 RECORD STROBE VARIABLE | covered | from a complete stop it issues VARIABLE PLAY at the given speed in place of PLAY, and only then changes play mode or speed |
 rp-013/p.43#1 | sender | required | RP-013 p.43 WAIT | covered | a WAIT command from the controller makes the device send no more responses until RESUME |
 rp-013/p.43#2 | receiver | required | RP-013 p.43 WAIT | covered | a response already being sent when WAIT arrives goes on to its F7 |
 rp-013/p.43#3 | receiver | required | RP-013 p.43 WAIT | covered | WAIT and RESUME responses are still sent while a WAIT command is in force |
-rp-013/p.43#5 | receiver | required | RP-013 p.43 WAIT | missing | a device recognizes a WAIT within 10 ms of its F7 | the figure is misread by the scan; Appendix E p.103 gives 10 ms
+rp-013/p.43#5 | receiver | required | RP-013 p.43 WAIT | instrument | a device recognizes a WAIT within 10 ms of its F7 | the figure is misread by the scan; Appendix E p.103 gives 10 ms
 rp-013/p.43#6 | receiver | required | RP-013 p.43 WAIT | covered | after a WAIT the device stops all sending at the next MMC sysex boundary |
 rp-013/p.43#8 | receiver | required | RP-013 p.43 RESUME | covered | RESUME lets the device send responses again, and ready is the state at power up |
 rp-013/p.44#1 | receiver | required | RP-013 p.44 SELECTED TIME CODE | covered | SELECTED TIME CODE comes from the source that SELECTED TIME CODE SOURCE names |
@@ -197,22 +197,22 @@ rp-013/p.58#2 | receiver | required | RP-013 p.58 note 5 | covered | parked, val
 rp-013/p.58#3 | receiver | required | RP-013 p.58 note 6 | covered | a motion command with a major or implementation error never appears in the last-activated bytes |
 rp-013/p.58#4 | receiver | required | RP-013 p.58 note 6 | covered | a motion command with an immediate operational error appears with success failure |
 rp-013/p.58#7 | receiver | required | RP-013 p.58 VELOCITY TALLY | covered | VELOCITY TALLY reads the speed the transport really has, in any state or process |
-rp-013/p.58#10 | receiver | required | RP-013 p.58 STOP MODE note 1 | missing | STOP with monitoring acts as PAUSE but with no record-pause, and recording tracks always leave record |
-rp-013/p.60#2 | receiver | required | RP-013 p.60 RECORD MODE | missing | RECORD MODE sets what later record strobes do and a change does not touch tracks already recording |
-rp-013/p.60#3 | receiver | required | RP-013 p.60 RECORD MODE | missing | ATR record writes the tracks named by TRACK RECORD READY |
-rp-013/p.60#5 | receiver | required | RP-013 p.60 RECORD MODE | missing | VTR insert keeps the control track and records the channels named by TRACK RECORD READY |
-rp-013/p.60#7 | receiver | required | RP-013 p.60 RECORD MODE | missing | VTR assemble records the control track and all program channels |
-rp-013/p.60#9 | receiver | required | RP-013 p.60 RECORD MODE | missing | crash record records control track and all channels with no attempt at clean transitions |
-rp-013/p.60#10 | receiver | required | RP-013 pp.60, 62 notes | missing | assemble and crash modes override TRACK RECORD READY without changing it |
-rp-013/p.61#2 | receiver | required | RP-013 p.61 RECORD STATUS | missing | RECORD STATUS reports the record and rehearse operations actually taking place |
-rp-013/p.61#4 | receiver | required | RP-013 p.61 RECORD STATUS d bit and note 3 | missing | No Tracks Active is the negated OR of the TRACK RECORD STATUS bits and is valid only while activity is non-zero |
-rp-013/p.61#5 | receiver | required | RP-013 p.61 note 1 | missing | during assemble or crash record TRACK RECORD STATUS shows all available tracks recording |
-rp-013/p.61#7 | receiver | required | RP-013 p.61 TRACK RECORD STATUS | missing | TRACK RECORD STATUS sets the bit of each track now recording or rehearsing |
-rp-013/p.61#8 | receiver | required | RP-013 pp.61-62 TRACK RECORD READY and note 1 | missing | with record enabled, the next strobe puts ready tracks in record and takes recording tracks not ready out |
-rp-013/p.62#1 | receiver | required | RP-013 p.62 TRACK RECORD READY | missing | changing TRACK RECORD READY alone starts or ends no recording |
-rp-013/p.62#4 | receiver | required | RP-013 p.62 note 1 | missing | synchronous playback is the default under MMC even where repro is the native mode |
-rp-013/p.62#5 | receiver | required | RP-013 p.62 note 2 | missing | repro falls back to synchronous playback where unsupported |
-rp-013/p.64#1 | receiver | required | RP-013 p.64 notes 4 and 2 | missing | a READ or UPDATE of TRACK SYNC MONITOR or INPUT MONITOR returns that setting, not the monitoring that results |
+rp-013/p.58#10 | receiver | required | RP-013 p.58 STOP MODE note 1 | covered | STOP with monitoring acts as PAUSE but with no record-pause, and recording tracks always leave record |
+rp-013/p.60#2 | receiver | required | RP-013 p.60 RECORD MODE | covered | RECORD MODE sets what later record strobes do and a change does not touch tracks already recording |
+rp-013/p.60#3 | receiver | required | RP-013 p.60 RECORD MODE | covered | ATR record writes the tracks named by TRACK RECORD READY |
+rp-013/p.60#5 | receiver | required | RP-013 p.60 RECORD MODE | covered | VTR insert keeps the control track and records the channels named by TRACK RECORD READY | covered for the tracks recorded; keeping the control track is the machine's (instrument)
+rp-013/p.60#7 | receiver | required | RP-013 p.60 RECORD MODE | covered | VTR assemble records the control track and all program channels | covered for the tracks recorded; the control track and clean transitions are the machine's (instrument)
+rp-013/p.60#9 | receiver | required | RP-013 p.60 RECORD MODE | covered | crash record records control track and all channels with no attempt at clean transitions | covered for the tracks recorded; the control track is the machine's (instrument)
+rp-013/p.60#10 | receiver | required | RP-013 pp.60, 62 notes | covered | assemble and crash modes override TRACK RECORD READY without changing it |
+rp-013/p.61#2 | receiver | required | RP-013 p.61 RECORD STATUS | covered | RECORD STATUS reports the record and rehearse operations actually taking place |
+rp-013/p.61#4 | receiver | required | RP-013 p.61 RECORD STATUS d bit and note 3 | covered | No Tracks Active is the negated OR of the TRACK RECORD STATUS bits and is valid only while activity is non-zero |
+rp-013/p.61#5 | receiver | required | RP-013 p.61 note 1 | covered | during assemble or crash record TRACK RECORD STATUS shows all available tracks recording |
+rp-013/p.61#7 | receiver | required | RP-013 p.61 TRACK RECORD STATUS | covered | TRACK RECORD STATUS sets the bit of each track now recording or rehearsing |
+rp-013/p.61#8 | receiver | required | RP-013 pp.61-62 TRACK RECORD READY and note 1 | covered | with record enabled, the next strobe puts ready tracks in record and takes recording tracks not ready out |
+rp-013/p.62#1 | receiver | required | RP-013 p.62 TRACK RECORD READY | covered | changing TRACK RECORD READY alone starts or ends no recording |
+rp-013/p.62#4 | receiver | required | RP-013 p.62 note 1 | covered | synchronous playback is the default under MMC even where repro is the native mode |
+rp-013/p.62#5 | receiver | required | RP-013 p.62 note 2 | covered | repro falls back to synchronous playback where unsupported |
+rp-013/p.64#1 | receiver | required | RP-013 p.64 notes 4 and 2 | covered | a READ or UPDATE of TRACK SYNC MONITOR or INPUT MONITOR returns that setting, not the monitoring that results |
 rp-013/p.65#1 | both | required | RP-013 pp.30, 65 STEP, STEP LENGTH | covered | STEP LENGTH is 54 01 and hundredths of a frame, default 32, half a frame |
 rp-013/p.66#1 | receiver | required | RP-013 p.66 note 1 | covered | a WRITE of a speed out of range takes the nearest one available |
 rp-013/p.66#2 | receiver | required | RP-013 p.66 note 2 | covered | the speed values of a device are contiguous |

@@ -7,7 +7,9 @@
 
 use tutti_machine_control::{Config, ControlledDevice, Output, TimeCodeReader};
 use tutti_midi1::data_types::U4;
-use tutti_universal_sysex::machine_control::{UserBitFlags, UserBits};
+use tutti_universal_sysex::machine_control::{
+    AudioTrack, StandardTrackBitmap, Track, UserBitFlags, UserBits,
+};
 use tutti_universal_sysex::mtc::{Moment, Rate};
 
 use crate::rig::{ask, at, config, device, error_code, outputs, read_field, send, still};
@@ -316,21 +318,32 @@ fn the_user_bits_are_the_last_read() {
     assert_eq!(field, [0x47, 0x09, 1, 2, 3, 4, 5, 6, 7, 8, 0]);
 }
 
-/// A WRITE of every setting the application hears of asks it ten things, the most one command
-/// can. SELECTED TIME CODE twice is one.
+/// A WRITE of every setting the application hears of asks it sixteen things, the most one
+/// command can.
 #[test]
-fn one_command_asks_at_most_ten_things() {
-    let mut device = ControlledDevice::new(Config::new(crate::rig::device_id(crate::rig::ID)));
-    let mut write = vec![0x40, 0x27];
-    write.extend([0x45, 0x01, 0x20, 0x46, 0x01, 0x00]);
+fn one_command_asks_at_most_sixteen_things() {
+    let track = Track::Audio(AudioTrack::new(1).unwrap());
+    let tracks = StandardTrackBitmap::NONE.with(track);
+    let config = Config::new(crate::rig::device_id(crate::rig::ID)).with_tracks(tracks);
+    let mut device = ControlledDevice::new(config);
+    // Empty bitmaps keep the fields to 47 bytes, of the 48 one command holds. With its code and
+    // count that is more than one message carries, so it goes in two segments.
+    let mut write = vec![0x40, 0x2F, 0x45, 0x01, 0x20, 0x46, 0x01, 0x00];
     write.extend([SELECTED, 0x20, 0x00, 0x01, 0x00, 0x00]);
-    write.extend([SELECTED, 0x20, 0x00, 0x02, 0x00, 0x00]);
-    for name in [0x4A, 0x4B, 0x55, 0x56, 0x57, 0x59, 0x5A] {
+    for name in [0x4A, 0x4B, 0x50, 0x51, 0x55, 0x56, 0x57, 0x59, 0x5A] {
         write.extend([name, 0x01, 0x00]);
     }
-    send(&mut device, &write).unwrap();
+    for name in [0x4F, 0x52, 0x53, 0x62] {
+        write.extend([name, 0x00]);
+    }
+    let (first, rest) = write.split_at(24);
+    for (part, information) in [(first, 0x41), (rest, 0x00)] {
+        let mut segment = vec![0x53, u8::try_from(part.len()).unwrap() + 1, information];
+        segment.extend_from_slice(part);
+        send(&mut device, &segment).unwrap();
+    }
     let told = outputs(&mut device);
-    assert_eq!(told.len(), 10);
+    assert_eq!(told.len(), 16);
     assert!(
         told.iter()
             .all(|output| matches!(output, Output::Setting(_)))

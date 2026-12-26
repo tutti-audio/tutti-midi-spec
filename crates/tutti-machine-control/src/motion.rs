@@ -83,6 +83,20 @@ impl Transport {
         transport
     }
 
+    /// The last motion state command.
+    pub(crate) const fn state(&self) -> MotionControlState {
+        self.state
+    }
+
+    /// Whether the transport stands for a STOP or a PAUSE, with no process (RP-013 p.22).
+    pub(crate) fn is_completely_stopped(&self) -> bool {
+        matches!(
+            self.state,
+            MotionControlState::Stop | MotionControlState::Pause
+        ) && self.state_success == McsSuccess::Achieved
+            && self.process == MotionControlProcess::None
+    }
+
     /// A motion state command. It ends a process, but a deferred play leaves a LOCATE be.
     pub(crate) fn enter(&mut self, motion: Motion) {
         self.end_process();

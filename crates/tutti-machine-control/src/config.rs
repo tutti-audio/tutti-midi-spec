@@ -2,6 +2,7 @@
 
 use tutti_midi1::device_inquiry::IdentityReply;
 use tutti_universal_sysex::DeviceId;
+use tutti_universal_sysex::machine_control::StandardTrackBitmap;
 use tutti_universal_sysex::mtc::Rate;
 
 /// The time code a device can read from what it plays.
@@ -11,6 +12,17 @@ pub enum TimeCodeReader {
     Ltc,
     /// LTC, and vertical interval time code (VITC) from the picture.
     LtcAndVitc,
+}
+
+/// What a device does with the record commands.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(crate) enum Record {
+    /// It has no record.
+    None,
+    /// The application has its own rules: each command is handed to it.
+    Commands,
+    /// The device keeps the rules for these tracks.
+    Tracks(StandardTrackBitmap),
 }
 
 /// What a [`ControlledDevice`](crate::ControlledDevice) is made with.
@@ -37,6 +49,8 @@ pub struct Config {
     pub(crate) time_code: Option<TimeCodeReader>,
     pub(crate) slower_speeds: u8,
     pub(crate) faster_speeds: u8,
+    pub(crate) record: Record,
+    pub(crate) repro_playback: bool,
 }
 
 impl Config {
@@ -55,6 +69,8 @@ impl Config {
             time_code: None,
             slower_speeds: 0,
             faster_speeds: 0,
+            record: Record::None,
+            repro_playback: false,
         }
     }
 
@@ -109,6 +125,64 @@ impl Config {
     pub const fn with_fixed_speeds(mut self, slower: u8, faster: u8) -> Self {
         self.slower_speeds = slower;
         self.faster_speeds = faster;
+        self
+    }
+
+    /// Gives the device the tracks of `tracks` to record on. It then keeps the record rules of
+    /// RP-013 and the record and monitor fields, and says what records with
+    /// [`Output::Record`](crate::Output::Record). This takes the place of
+    /// [`with_record_commands`](Self::with_record_commands).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_machine_control::Config;
+    /// use tutti_universal_sysex::DeviceId;
+    /// use tutti_universal_sysex::machine_control::{AudioTrack, StandardTrackBitmap, Track};
+    ///
+    /// let stereo = [1, 2].into_iter().filter_map(AudioTrack::new).map(Track::Audio);
+    /// let tracks = stereo.fold(StandardTrackBitmap::NONE, StandardTrackBitmap::with);
+    /// let config = Config::new(DeviceId::new(1).unwrap()).with_tracks(tracks);
+    /// ```
+    #[must_use]
+    pub const fn with_tracks(mut self, tracks: StandardTrackBitmap) -> Self {
+        self.record = Record::Tracks(tracks);
+        self
+    }
+
+    /// Says that the application records by its own rules: the device has RECORD STROBE, RECORD
+    /// EXIT and RECORD PAUSE, and hands each to it as
+    /// [`Output::RecordCommand`](crate::Output::RecordCommand). It keeps no track or record
+    /// field. This takes the place of [`with_tracks`](Self::with_tracks).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_machine_control::Config;
+    /// use tutti_universal_sysex::DeviceId;
+    ///
+    /// let config = Config::new(DeviceId::new(1).unwrap()).with_record_commands();
+    /// ```
+    #[must_use]
+    pub const fn with_record_commands(mut self) -> Self {
+        self.record = Record::Commands;
+        self
+    }
+
+    /// Says that a device with tracks can play back from a separate repro head. Without this a
+    /// GLOBAL MONITOR of repro is taken as synchronous playback.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_machine_control::Config;
+    /// use tutti_universal_sysex::DeviceId;
+    ///
+    /// let config = Config::new(DeviceId::new(1).unwrap()).with_repro_playback();
+    /// ```
+    #[must_use]
+    pub const fn with_repro_playback(mut self) -> Self {
+        self.repro_playback = true;
         self
     }
 

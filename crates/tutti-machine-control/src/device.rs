@@ -10,9 +10,10 @@ use tutti_ump::Instant;
 use tutti_universal_sysex::general_information;
 use tutti_universal_sysex::machine_control::{
     Arithmetic, ChaseMode, Command, CommandName, CommandString, ControlDisable, Direction,
-    ErrorKind, FastMode, InformationField, InformationFieldName, LifterDefeat, Locate, MessageType,
-    MotionControlProcess, Move, Payload, PlaySpeedReference, Reassembler, ResolvedPlayMode,
-    Sequence, Speed, Step, StopMode, SupportBitmap, SystemMaster, TimeCodeName, TimeCodeSource,
+    ErrorKind, FastMode, GlobalMonitor, InformationField, InformationFieldName, LifterDefeat,
+    Locate, MaskedWrite, MessageType, MotionControlProcess, MotionControlState, Move, Payload,
+    PlaySpeedReference, Reassembler, RecordMode, RecordMonitor, ResolvedPlayMode, Sequence, Speed,
+    StandardTrackBitmap, Step, StopMode, SupportBitmap, SystemMaster, TimeCodeName, TimeCodeSource,
     Update, UserBitFlags, UserBits,
 };
 use tutti_universal_sysex::mtc::Moment;
@@ -20,10 +21,11 @@ use tutti_universal_sysex::tutti_units::Losses;
 use tutti_universal_sysex::universal::{NonRealTime, RealTime};
 use tutti_universal_sysex::{Addressed, DeviceId, Read, Recipient, Universal};
 
-use crate::config::{Config, TimeCodeReader};
+use crate::config::{Config, Record, TimeCodeReader};
 use crate::errors::{Errors, Fault};
 use crate::groups::Groups;
 use crate::motion::{Motion, Transport};
+use crate::record::{RecordCommand, Recorder, Recording};
 use crate::registers::{REGISTERS, Register, Registers};
 use crate::support;
 use crate::updates::Updates;
@@ -101,10 +103,40 @@ const FIELDS: [InformationFieldName; 18] = [
     InformationFieldName::CONTROL_DISABLE,
 ];
 
+/// The commands of a device with record, by its own rules or the application's.
+const RECORD_COMMANDS: [CommandName; 3] = [
+    CommandName::RECORD_STROBE,
+    CommandName::RECORD_EXIT,
+    CommandName::RECORD_PAUSE,
+];
+
+/// The commands of a device with tracks, besides [`RECORD_COMMANDS`].
+const TRACK_COMMANDS: [CommandName; 2] = [
+    CommandName::RECORD_STROBE_VARIABLE,
+    CommandName::MASKED_WRITE,
+];
+
+/// The fields of a device with tracks.
+const TRACK_FIELDS: [InformationFieldName; 9] = [
+    InformationFieldName::RECORD_MODE,
+    InformationFieldName::RECORD_STATUS,
+    InformationFieldName::TRACK_RECORD_STATUS,
+    InformationFieldName::TRACK_RECORD_READY,
+    InformationFieldName::GLOBAL_MONITOR,
+    InformationFieldName::RECORD_MONITOR,
+    InformationFieldName::TRACK_SYNC_MONITOR,
+    InformationFieldName::TRACK_INPUT_MONITOR,
+    InformationFieldName::TRACK_MUTE,
+];
+
 /// The settings one command can change that the application must hear of: SELECTED TIME CODE,
 /// TIME STANDARD, SELECTED TIME CODE SOURCE, STOP MODE, FAST MODE, PLAY SPEED REFERENCE, FIXED
-/// SPEED, LIFTER DEFEAT, RESOLVED PLAY MODE and CHASE MODE.
-const OUTPUTS: usize = 10;
+/// SPEED, LIFTER DEFEAT, RESOLVED PLAY MODE, CHASE MODE, TRACK RECORD READY, GLOBAL MONITOR,
+/// RECORD MONITOR, TRACK SYNC MONITOR, TRACK INPUT MONITOR and TRACK MUTE.
+const OUTPUTS: usize = 16;
+
+/// Room for those, and for a change of what records that arrives while they wait.
+const OUTPUT_PLACES: usize = OUTPUTS + 1;
 
 /// STEP LENGTH at power up: half a frame (p.65).
 const DEFAULT_STEP_LENGTH: U7 = U7::masked(50);
@@ -113,7 +145,7 @@ const DEFAULT_STEP_LENGTH: U7 = U7::masked(50);
 const STANDARD_SPEED: U7 = U7::masked(0x40);
 
 /// The fields that can wait to be sent: every one.
-const ANSWERS: usize = 2 * TIME_CODES.len() + FIELDS.len();
+const ANSWERS: usize = 2 * TIME_CODES.len() + FIELDS.len() + TRACK_FIELDS.len();
 
 /// Something the application must do, from [`ControlledDevice::poll`].
 ///
@@ -128,8 +160,15 @@ pub enum Output {
     /// The controller changed this field, which the application acts on: SELECTED TIME CODE (set
     /// the position counter to it), TIME STANDARD, SELECTED TIME CODE SOURCE, STOP MODE (whether
     /// to monitor after a STOP), FAST MODE, PLAY SPEED REFERENCE, FIXED SPEED, LIFTER DEFEAT,
-    /// RESOLVED PLAY MODE or CHASE MODE.
+    /// RESOLVED PLAY MODE, CHASE MODE, or, with tracks, TRACK RECORD READY, GLOBAL MONITOR,
+    /// RECORD MONITOR, TRACK SYNC MONITOR, TRACK INPUT MONITOR or TRACK MUTE.
     Setting(InformationField),
+    /// With [tracks](Config::with_tracks): what records, rehearses or waits in record-pause has
+    /// changed. Punch in and out to match.
+    Record(Recording),
+    /// With [record commands](Config::with_record_commands): the controller sent one. What it
+    /// does is the application's.
+    RecordCommand(RecordCommand),
     /// Move the transport. Then say where it is with
     /// [`set_position`](ControlledDevice::set_position), or that it cannot with
     /// [`mark_failed`](ControlledDevice::mark_failed).
@@ -238,7 +277,7 @@ pub struct ControlledDevice {
     /// The commands and errors waiting, in the order they arrived. One place past the capacity is
     /// for the error of a message refused or a segment lost.
     queue: VecDeque<Waiting>,
-    outputs: ArrayVec<Output, OUTPUTS>,
+    outputs: ArrayVec<Output, OUTPUT_PLACES>,
     errors: Errors,
     /// An enabled error was recorded and its field is not yet sent.
     error_unsent: bool,
@@ -255,6 +294,8 @@ pub struct ControlledDevice {
     fixed_speed: U7,
     lifter: LifterDefeat,
     modes: Modes,
+    /// The tracks, for a device that keeps the record rules.
+    recorder: Option<Recorder>,
     disabled: bool,
     /// The latest instant given.
     now: Instant,
@@ -276,16 +317,28 @@ impl ControlledDevice {
     /// See the [crate documentation](crate) for an example.
     #[must_use]
     pub fn new(config: Config) -> Self {
+        let (record, track_commands, track_fields): (&[_], &[_], &[_]) = match config.record {
+            Record::None => (&[], &[], &[]),
+            Record::Commands => (&RECORD_COMMANDS, &[], &[]),
+            Record::Tracks(_) => (&RECORD_COMMANDS, &TRACK_COMMANDS, &TRACK_FIELDS),
+        };
+        let commands = record
+            .iter()
+            .chain(track_commands)
+            .fold(support::commands(&COMMANDS), |bitmap, &name| {
+                bitmap.with_command(name)
+            });
         Self {
             groups: Groups::default(),
             segments: Reassembler::new(),
-            commands: support::commands(&COMMANDS),
+            commands,
             fields: support::fields(
                 TIME_CODES
                     .into_iter()
                     .flat_map(|name| [Some(name), name.short_name()])
                     .flatten()
-                    .chain(FIELDS),
+                    .chain(FIELDS)
+                    .chain(track_fields.iter().copied()),
             ),
             queue: VecDeque::with_capacity(config.command_capacity.saturating_add(1)),
             outputs: ArrayVec::new(),
@@ -309,6 +362,7 @@ impl ControlledDevice {
             fixed_speed: STANDARD_SPEED,
             lifter: LifterDefeat::NoDefeat,
             modes: Modes::AT_POWER_UP,
+            recorder: recorder(config),
             disabled: false,
             now: Instant::from_micros(0),
             identity_asked: false,
@@ -397,6 +451,7 @@ impl ControlledDevice {
             self.carry_out(deferred);
         }
         if let Some(motion) = self.transport.update_position(position, velocity) {
+            self.change_record(|recorder| recorder.follow(motion));
             self.issued = Some(motion);
         }
     }
@@ -415,6 +470,7 @@ impl ControlledDevice {
     /// ```
     pub fn set_motion(&mut self, motion: Motion, now: Instant) {
         self.now = now;
+        self.change_record(|recorder| recorder.follow(motion));
         match motion {
             Motion::Locate(_) | Motion::Chase => self.transport.start(motion),
             _ => self.transport.enter(motion),
@@ -856,6 +912,37 @@ impl ControlledDevice {
                     ControlDisable::Enable
                 })
             }
+            _ => return self.track_field(name),
+        })
+    }
+
+    /// The field `name` of the tracks, as it is now.
+    fn track_field(&self, name: InformationFieldName) -> Option<InformationField> {
+        let recorder = self.recorder.as_ref()?;
+        Some(match name {
+            InformationFieldName::RECORD_MODE => InformationField::RecordMode(recorder.mode),
+            InformationFieldName::RECORD_STATUS => {
+                InformationField::RecordStatus(recorder.status())
+            }
+            InformationFieldName::TRACK_RECORD_STATUS => {
+                InformationField::TrackRecordStatus(recorder.recording().tracks)
+            }
+            InformationFieldName::TRACK_RECORD_READY => {
+                InformationField::TrackRecordReady(recorder.ready)
+            }
+            InformationFieldName::GLOBAL_MONITOR => {
+                InformationField::GlobalMonitor(recorder.global_monitor)
+            }
+            InformationFieldName::RECORD_MONITOR => {
+                InformationField::RecordMonitor(recorder.record_monitor)
+            }
+            InformationFieldName::TRACK_SYNC_MONITOR => {
+                InformationField::TrackSyncMonitor(recorder.sync_monitor)
+            }
+            InformationFieldName::TRACK_INPUT_MONITOR => {
+                InformationField::TrackInputMonitor(recorder.input_monitor)
+            }
+            InformationFieldName::TRACK_MUTE => InformationField::TrackMute(recorder.mute),
             _ => return None,
         })
     }
@@ -899,13 +986,31 @@ impl ControlledDevice {
             Command::Search(speed) => self.command_motion(Motion::Search(speed)),
             Command::Shuttle(speed) => self.command_motion(Motion::Shuttle(speed)),
             Command::Step(step) => self.step(step),
+            Command::RecordStrobe => self.record_strobe(Motion::Play),
+            Command::RecordStrobeVariable(speed) => {
+                self.record_strobe(Motion::VariablePlay(speed));
+            }
+            Command::RecordExit => {
+                self.hand_over(RecordCommand::Exit);
+                self.change_record(Recorder::exit);
+            }
+            Command::RecordPause => {
+                self.hand_over(RecordCommand::Pause);
+                // Only from a PAUSE (RP-013 p.23).
+                if self.transport.state() == MotionControlState::Pause {
+                    self.change_record(Recorder::pause_record);
+                }
+            }
+            Command::MaskedWrite(write) => self.masked_write(write),
             Command::DeferredPlay => {
                 if let Some(motion) = self.transport.defer(None) {
+                    self.change_record(|recorder| recorder.follow(motion));
                     self.request_motion(motion);
                 }
             }
             Command::DeferredVariablePlay(speed) => {
                 if let Some(motion) = self.transport.defer(Some(speed)) {
+                    self.change_record(|recorder| recorder.follow(motion));
                     self.request_motion(motion);
                 }
             }
@@ -973,6 +1078,7 @@ impl ControlledDevice {
 
     /// A motion state command.
     fn command_motion(&mut self, motion: Motion) {
+        self.change_record(|recorder| recorder.follow(motion));
         self.transport.enter(motion);
         self.request_motion(motion);
     }
@@ -984,7 +1090,83 @@ impl ControlledDevice {
             Direction::Forward => frames,
             Direction::Reverse => -frames,
         });
+        self.change_record(|recorder| recorder.follow(motion));
         self.request_motion(motion);
+    }
+
+    /// Hands a record command to an application with rules of its own.
+    fn hand_over(&mut self, command: RecordCommand) {
+        if self.config.record == Record::Commands {
+            let pushed = self.outputs.try_push(Output::RecordCommand(command));
+            debug_assert!(pushed.is_ok(), "one command gives at most `OUTPUTS`");
+        }
+    }
+
+    /// Changes what records, and says so if it did. An earlier change not yet taken gives way.
+    fn change_record(&mut self, change: impl FnOnce(&mut Recorder)) {
+        let Some(recorder) = &mut self.recorder else {
+            return;
+        };
+        let before = recorder.recording();
+        change(recorder);
+        let after = recorder.recording();
+        if before == after {
+            return;
+        }
+        let same = |output: &&mut Output| matches!(output, Output::Record(_));
+        if let Some(earlier) = self.outputs.iter_mut().find(same) {
+            *earlier = Output::Record(after);
+        } else {
+            let pushed = self.outputs.try_push(Output::Record(after));
+            debug_assert!(pushed.is_ok(), "one command gives at most `OUTPUTS`");
+        }
+    }
+
+    /// RECORD STROBE, and with a VARIABLE PLAY `motion` RECORD STROBE VARIABLE. It is taken in
+    /// play, and from a complete stop or record-pause, which it leaves with `motion` (p.22).
+    fn record_strobe(&mut self, motion: Motion) {
+        self.hand_over(RecordCommand::Strobe);
+        let Some(recorder) = &self.recorder else {
+            return;
+        };
+        let playing = matches!(
+            self.transport.state(),
+            MotionControlState::Play | MotionControlState::VariablePlay
+        );
+        if !playing {
+            if !recorder.is_record_paused() && !self.transport.is_completely_stopped() {
+                return;
+            }
+            self.transport.enter(motion);
+            self.request_motion(motion);
+        }
+        self.change_record(Recorder::strobe);
+    }
+
+    /// MASKED WRITE: the codec takes it for a track bitmap alone.
+    fn masked_write(&mut self, write: MaskedWrite) {
+        let Some(recorder) = &self.recorder else {
+            return;
+        };
+        if self.disabled && is_control(write.field.message_type()) {
+            return;
+        }
+        let changed =
+            |bitmap: StandardTrackBitmap| bitmap.masked(write.byte, write.mask, write.data);
+        let field = match write.field {
+            InformationFieldName::TRACK_RECORD_READY => {
+                InformationField::TrackRecordReady(changed(recorder.ready))
+            }
+            InformationFieldName::TRACK_SYNC_MONITOR => {
+                InformationField::TrackSyncMonitor(changed(recorder.sync_monitor))
+            }
+            InformationFieldName::TRACK_INPUT_MONITOR => {
+                InformationField::TrackInputMonitor(changed(recorder.input_monitor))
+            }
+            InformationFieldName::TRACK_MUTE => InformationField::TrackMute(changed(recorder.mute)),
+            _ => return,
+        };
+        self.load(field);
     }
 
     /// LOCATE goes to the time of a register or of its own data, copied now (p.28), read at the
@@ -1019,6 +1201,7 @@ impl ControlledDevice {
             return;
         }
         let motion = Motion::Locate(Moment::wrapping(rate, frames));
+        self.change_record(|recorder| recorder.follow(motion));
         self.transport.start(motion);
         self.request_motion(motion);
     }
@@ -1039,6 +1222,7 @@ impl ControlledDevice {
             self.refuse_command(Fault::new(ErrorKind::BlankTimeCode, command, 0));
             return;
         }
+        self.change_record(|recorder| recorder.follow(Motion::Chase));
         self.transport.start(Motion::Chase);
         self.request_motion(Motion::Chase);
     }
@@ -1222,6 +1406,13 @@ impl ControlledDevice {
                 };
                 self.setting(InformationField::ChaseMode(self.modes.chase));
             }
+            InformationField::RecordMode(_)
+            | InformationField::TrackRecordReady(_)
+            | InformationField::GlobalMonitor(_)
+            | InformationField::RecordMonitor(_)
+            | InformationField::TrackSyncMonitor(_)
+            | InformationField::TrackInputMonitor(_)
+            | InformationField::TrackMute(_) => self.load_tracks(field),
             InformationField::ControlDisable(control) => {
                 self.disabled = control == ControlDisable::Disable;
             }
@@ -1253,6 +1444,56 @@ impl ControlledDevice {
         }
     }
 
+    /// WRITE of a field of the tracks. None of them starts or ends a recording (p.62).
+    fn load_tracks(&mut self, field: InformationField) {
+        let repro = self.config.repro_playback;
+        let Some(recorder) = &mut self.recorder else {
+            return;
+        };
+        let setting = match field {
+            InformationField::RecordMode(mode) => {
+                recorder.mode = match mode {
+                    RecordMode::Local => RecordMode::Disabled,
+                    other => other,
+                };
+                return;
+            }
+            InformationField::GlobalMonitor(monitor) => {
+                recorder.global_monitor = match monitor {
+                    GlobalMonitor::Local => GlobalMonitor::PlaybackSynchronous,
+                    GlobalMonitor::PlaybackRepro if !repro => GlobalMonitor::PlaybackSynchronous,
+                    other => other,
+                };
+                InformationField::GlobalMonitor(recorder.global_monitor)
+            }
+            InformationField::RecordMonitor(monitor) => {
+                recorder.record_monitor = match monitor {
+                    RecordMonitor::Local => RecordMonitor::RecordOnly,
+                    other => other,
+                };
+                InformationField::RecordMonitor(recorder.record_monitor)
+            }
+            InformationField::TrackRecordReady(tracks) => {
+                recorder.ready = recorder.has(tracks);
+                InformationField::TrackRecordReady(recorder.ready)
+            }
+            InformationField::TrackSyncMonitor(tracks) => {
+                recorder.sync_monitor = recorder.has(tracks);
+                InformationField::TrackSyncMonitor(recorder.sync_monitor)
+            }
+            InformationField::TrackInputMonitor(tracks) => {
+                recorder.input_monitor = recorder.has(tracks);
+                InformationField::TrackInputMonitor(recorder.input_monitor)
+            }
+            InformationField::TrackMute(tracks) => {
+                recorder.mute = recorder.has(tracks);
+                InformationField::TrackMute(recorder.mute)
+            }
+            _ => return,
+        };
+        self.setting(setting);
+    }
+
     /// MMC RESET: as at power up (RP-013 p.25).
     fn reset(&mut self) {
         self.groups = Groups::default();
@@ -1268,10 +1509,18 @@ impl ControlledDevice {
         self.fixed_speed = STANDARD_SPEED;
         self.lifter = LifterDefeat::NoDefeat;
         self.modes = Modes::AT_POWER_UP;
+        self.recorder = recorder(self.config);
         self.disabled = false;
         self.controller_waiting = false;
         let pushed = self.outputs.try_push(Output::Reset);
         debug_assert!(pushed.is_ok(), "one command gives at most `OUTPUTS`");
+    }
+}
+
+fn recorder(config: Config) -> Option<Recorder> {
+    match config.record {
+        Record::Tracks(tracks) => Some(Recorder::new(tracks)),
+        Record::None | Record::Commands => None,
     }
 }
 

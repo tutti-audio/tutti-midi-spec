@@ -6,6 +6,7 @@ mod groups;
 mod handshake;
 mod identity;
 mod motion;
+mod record;
 mod registers;
 mod rig;
 mod updates;

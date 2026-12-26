@@ -11,7 +11,7 @@ use tutti_universal_sysex::machine_control::{
 use tutti_universal_sysex::mtc::Rate;
 
 /// The fields one list can hold: every field a device supports.
-const LISTED: usize = 48;
+const LISTED: usize = 64;
 
 #[derive(Clone, Copy, Debug)]
 struct Listed {
