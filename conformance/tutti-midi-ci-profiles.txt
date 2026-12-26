@@ -313,6 +313,7 @@ m2-125/6.1#2 | receiver | required | M2-125 §6.1 | missing | a receiver keeps t
 m2-125/6.1#3 | sender | permitted | M2-125 §6.1 | covered | Per Note Management resets them or detaches them from a sounding note |
 m2-125/6.1#4 | receiver | permitted | M2-125 §6.1 | covered | a receiver picks its own default for a controller with none defined |
 m2-125/6.1.1#1 | receiver | recommended | M2-125 §6.1.1 | informative | example: a per-note volume adds to the Channel volume | Example (M2-125 6.1.1).
+m2-125/6.1.1#2 | receiver | recommended | M2-125 §6.1.1 | covered | the amplitude of a per-note volume goes as the square of the value: 40 log10 of the value over full scale, in dB |
 m2-125/6.1.3#1 | receiver | required | M2-125 §6.1.3 | covered | the timbre controller is relative, with its null point at 0x80000000 |
 m2-125/6.1.8#1 | receiver | required | M2-125 §6.1.8 | covered | the value curve for this controller is linear in amplitude |
 m2-125/6.1.8#2 | receiver | recommended | M2-125 §6.1.8 | informative | example: a per-note reverb send overrides the Channel reverb for that note | Example (M2-125 6.1.8).

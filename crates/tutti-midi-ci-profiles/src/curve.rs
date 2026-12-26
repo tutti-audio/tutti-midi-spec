@@ -13,3 +13,14 @@ pub(crate) fn volume_gain(value: ControlValue) -> Db {
 
 #[cfg(test)]
 mod tests;
+
+/// The controller value that sets `gain` on the curve of [`volume_gain`]; `None` for a gain
+/// above 0 dB, which no value sets, and for NaN.
+pub(crate) fn volume_value(gain: Db) -> Option<ControlValue> {
+    if gain.get().is_nan() || gain.get() > 0.0 {
+        return None;
+    }
+    // `10^(dB / 40)` is the amplitude of half the level.
+    let fraction = Db::new(gain.get() / 2.0).to_amplitude().get();
+    Some(ControlValue::round_from(Normalized::clamped(fraction)))
+}

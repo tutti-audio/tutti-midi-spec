@@ -57,6 +57,29 @@ pub fn volume_gain(value: ControlValue) -> Db {
     crate::curve::volume_gain(value)
 }
 
+/// Returns the volume controller value that sets `gain`: the reverse of [`volume_gain`].
+///
+/// Returns `None` for a gain above 0 dB, which the Profile has no value for, and for NaN. Use it
+/// to send a note its volume as Registered Per-Note Controller 7, which the receiver adds, in dB,
+/// to the volume of the Channel (M2-125 §6.1.1).
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi_ci_profiles::drum_note_map::{volume_gain, volume_value};
+/// use tutti_ump::midi2::ControlValue;
+/// use tutti_units::Db;
+///
+/// assert_eq!(volume_value(Db::new(0.0)), Some(ControlValue::MAX));
+/// let half = ControlValue::new(0x8000_0000);
+/// assert_eq!(volume_value(volume_gain(half)), Some(half));
+/// assert_eq!(volume_value(Db::new(1.0)), None);
+/// ```
+#[must_use]
+pub fn volume_value(gain: Db) -> Option<ControlValue> {
+    crate::curve::volume_value(gain)
+}
+
 /// Returns the Reverb Send Level that a value sets, from 0 to 1 (100%) at the maximum value.
 /// It is linear in amplitude (Control Change 91 in M2-125 §5.2, Registered Per-Note
 /// Controller 91 in §6.1.8).
