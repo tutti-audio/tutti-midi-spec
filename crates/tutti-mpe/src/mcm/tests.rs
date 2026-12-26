@@ -145,7 +145,7 @@ fn a_count_of_more_than_fifteen_is_refused_not_clamped() {
 
 /// An MPE Configuration Message declares its member count in the top 7 bits of the data; the 25
 /// bits below are undefined and ignored (M2-104 section 7.4.7.1).
-/// Spec: m2-104/7.4.7.1#5
+/// Spec: m2-104/7.4.7.1#5, m1-100/2.2.1#lsb
 #[test]
 fn an_mcm_ignores_the_low_25_bits_of_its_data() {
     for below in [0, 1, 0x00FF_FFFF, 0x01FF_FFFF] {

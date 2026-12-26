@@ -103,6 +103,7 @@ fn reset_leaves_no_zone_and_forgetting_notes_leaves_it() {
 /// start: the zones the instrument configured are back, with their default sensitivities,
 /// whatever a message or a caller has put in force since. GM System On leaves the zones in
 /// force.
+/// Spec: m1-100/2.2.2
 #[test]
 fn reset_returns_to_the_zones_the_instrument_configured() {
     let mut rig = Rig::new(config());

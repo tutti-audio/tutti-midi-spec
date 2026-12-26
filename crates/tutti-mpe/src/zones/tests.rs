@@ -225,7 +225,7 @@ fn a_zone_left_with_no_members_is_deactivated() {
 /// shall deactivate the MPE Mode", and a message that disables a zone that is not configured
 /// changes nothing.
 ///
-/// Spec: m1-100/2.2.1
+/// Spec: m1-100/2.2.1, m1-100/2.2.1#mode
 #[test]
 fn disabling_the_last_zone_leaves_no_zones() {
     assert_eq!(

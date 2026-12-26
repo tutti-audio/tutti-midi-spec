@@ -264,7 +264,7 @@ fn registered(controller: Rpn, value: ControlValue) -> ChannelVoice {
 /// **The initial values go before the Note On** (M1-100 section 2.4, page 16): bend, third
 /// dimension and pressure, on the note's Member, after the range.
 ///
-/// Spec: m1-100/tx/initial-values
+/// Spec: m1-100/tx/initial-values, rp-053/table-1
 #[test]
 fn initial_values_are_sent_before_the_note_on() {
     let mut s = sender(1);
@@ -312,7 +312,7 @@ fn the_managers_all_sound_off_goes_to_every_member() {
 /// **The Manager Channel is sent Omni Off and no Omni On, Mono Mode On or Poly Mode On**
 /// (M1-100 Appendix E, page 27), and the sender says what it did not send.
 ///
-/// Spec: m1-100/tx/mode-messages
+/// Spec: m1-100/tx/mode-messages, m1-100/e#omni-on-tx
 #[test]
 fn the_manager_is_sent_omni_off_and_no_other_mode_select() {
     let mut s = started(2);
@@ -636,7 +636,7 @@ fn a_zone_that_goes_is_an_mcm_of_no_members() {
 /// **A Member range other than the receiver's default is sent to every Member
 /// Channel of the zone**, not to the Manager (section 2.2.5), before the first
 /// note.
-/// Spec: m1-100/tx/member-sensitivity
+/// Spec: m1-100/tx/member-sensitivity, m1-100/2.2.5#2
 #[test]
 fn a_member_range_goes_to_every_member_and_not_the_manager() {
     let mut s = sender_with_range(3, 60);

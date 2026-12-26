@@ -104,7 +104,7 @@ fn all_sound_off_stops_a_member_channels_notes_in_both() {
 /// The Manager Channel's Volume is every channel's of the zone, and of no other channel, and
 /// a Member Channel's own is that channel's.
 ///
-/// Spec: m1-100/rx/unzoned-channels
+/// Spec: m1-100/rx/unzoned-channels, m1-100/a.4#2
 #[test]
 fn the_managers_controllers_are_the_zones() {
     let mut rig = Rig::lower_zone(3);
@@ -214,7 +214,7 @@ fn bend_pressure_and_cc_74_combine_for_each_note() {
 /// had, and a Member Channel's later Control Change replaces it on that Channel. A Member
 /// Channel's Program Change is ignored.
 ///
-/// Spec: m1-100/rx/zone-messages-on-members, m1-100/rx/program-change-on-manager
+/// Spec: m1-100/rx/zone-messages-on-members, m1-100/rx/program-change-on-manager, m1-100/2.3.3#1
 #[test]
 fn the_managers_controllers_and_program_replace_the_members() {
     let program = |number| tutti_midi1::channel_voice::Message::ProgramChange(u7(number));

@@ -91,7 +91,7 @@ fn a_mode_message_on_the_lowest_member_channel_switches_the_zone() {
 /// Bend, pressure and Control Change 74 are tracked while no note plays, and a new note takes
 /// the latest of them.
 ///
-/// Spec: m1-100/rx/new-note-latest-values
+/// Spec: m1-100/rx/new-note-latest-values, m1-100/c.1#1
 #[test]
 fn a_new_note_takes_the_latest_values_sent_while_no_note_played() {
     let mut receiver = lower_zone(7);
@@ -179,7 +179,7 @@ fn a_released_note_follows_the_manager_and_not_its_member_channel() {
 /// are 16383 and 9387, which section C.5 reads as 2 semitones and 48 * 1195 / 8191: 9387 is the
 /// word section C.4 rounds 7 semitones to (9386.67), and 9386 would read 0.006 lower.
 ///
-/// Spec: m1-100/rx/combine-manager-and-member, m1-100/c.6
+/// Spec: m1-100/rx/combine-manager-and-member, m1-100/c.6, m1-100/c.1, m1-100/c.1#1, m1-100/d
 #[test]
 fn manager_and_member_values_combine_for_each_note() {
     let mut receiver = lower_zone(7);
@@ -210,7 +210,7 @@ fn manager_and_member_values_combine_for_each_note() {
 /// Polyphonic Key Pressure is not used on Member Channels; on the Manager Channel it reaches
 /// the note it names there.
 ///
-/// Spec: m1-100/rx/no-poly-pressure-on-members
+/// Spec: m1-100/rx/no-poly-pressure-on-members, m1-100/2.2.7#2
 #[test]
 fn polyphonic_key_pressure_is_ignored_on_a_member_channel() {
     let poly = channel_voice::Message::PolyphonicKeyPressure {
@@ -278,7 +278,7 @@ fn a_program_change_on_a_member_channel_is_ignored_in_mode_3() {
 /// channel alone. On the Manager Channel, Reset All Controllers and All Notes Off act on the
 /// zone, and All Sound Off is prohibited.
 ///
-/// Spec: m1-100/rx/mode-messages-per-channel
+/// Spec: m1-100/rx/mode-messages-per-channel, m1-100/e#sound-off
 #[test]
 fn a_mode_message_on_a_member_channel_acts_on_that_channel_alone() {
     let mut receiver = lower_zone(7);
@@ -342,7 +342,7 @@ fn a_channel_in_no_zone_is_left_to_the_caller() {
 /// RPN 0 on the Manager Channel sets its own sensitivity, and on any one Member Channel every
 /// Member Channel's; a sounding note moves with it.
 ///
-/// Spec: m1-100/rx/default-sensitivity, m1-100/2.2.5, m1-100/2.2.5#1
+/// Spec: m1-100/rx/default-sensitivity, m1-100/2.2.5, m1-100/2.2.5#1, m1-100/2.2.5#3
 #[test]
 fn a_sensitivity_on_one_member_channel_applies_to_every_member_channel() {
     let mut receiver = lower_zone(7);
