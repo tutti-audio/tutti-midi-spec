@@ -5,7 +5,7 @@ use core::time::Duration;
 use crate::Instant;
 use crate::system::{Message, RealTime};
 
-/// The longest a sender stays quiet: 270 ms, inside the 300 ms a receiver is owed
+/// The longest a sender stays quiet: 270 ms, inside the 300 ms a receiver waits for
 /// (MIDI 1.0 p. 32).
 pub const INTERVAL: Duration = Duration::from_millis(270);
 

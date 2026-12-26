@@ -51,6 +51,23 @@ const CHANNELS: usize = 16;
 const CONTROLS: usize = reset::SET.len() + 2;
 const BEND: usize = reset::SET.len();
 const PRESSURE: usize = BEND + 1;
+const EVERY_CONTROL: u32 = (1 << CONTROLS) - 1;
+/// The bits of the pedals in [`reset::SET`]: what keeps a note sounding or changes how the
+/// next one sounds.
+const PEDALS: u32 = pedals();
+
+const fn pedals() -> u32 {
+    let mut bits = 0;
+    let mut i = 0;
+    while i < reset::SET.len() {
+        let number = reset::SET[i].get();
+        if number >= 64 && number <= 69 {
+            bits |= 1 << i;
+        }
+        i += 1;
+    }
+    bits
+}
 
 /// Where each channel and note goes, for a [`Sender`] that moves notes.
 ///
@@ -430,7 +447,34 @@ impl Sender {
     /// ```
     pub fn release(&mut self, mut emit: impl FnMut(Ump) -> bool) {
         self.end_notes(|_| true, &mut emit);
-        self.restore(|_| true, &mut emit);
+        self.restore(|_| true, EVERY_CONTROL, &mut emit);
+    }
+
+    /// Ends every note and lifts the pedals that are down, and leaves the other controls where
+    /// they are: for a seek or a loop wrap, where what follows sets those anew.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi1::control_change::ControllerNumber;
+    /// use tutti_midi1::{MidiChannel, U7, channel_voice};
+    /// use tutti_ump::{Message, Ump, sender::Sender};
+    ///
+    /// let mut sender = Sender::new(4);
+    /// for controller in [ControllerNumber::DAMPER_PEDAL, ControllerNumber::MODULATION_WHEEL] {
+    ///     let moved = channel_voice::Message::control_change(controller, U7::MAX);
+    ///     sender.send(Ump::from(Message::midi1(tutti_ump::Address::from(MidiChannel::MIN), moved)), |_| true).unwrap();
+    /// }
+    /// let mut sent = 0;
+    /// sender.release_notes(|_| {
+    ///     sent += 1;
+    ///     true
+    /// });
+    /// assert_eq!(sent, 1, "the damper alone");
+    /// ```
+    pub fn release_notes(&mut self, mut emit: impl FnMut(Ump) -> bool) {
+        self.end_notes(|_| true, &mut emit);
+        self.restore(|_| true, PEDALS, &mut emit);
     }
 
     /// Gives `emit` what [`release`](Self::release) would send, and changes nothing.
@@ -493,7 +537,7 @@ impl Sender {
             Message::System(group, system::Message::RealTime(RealTime::Stop)) => {
                 let sent = pass(packet, forward, emit);
                 self.end_notes(|from| from.address.group == group, emit);
-                self.restore(|to| to.group == group, emit);
+                self.restore(|to| to.group == group, EVERY_CONTROL, emit);
                 sent
             }
             Message::System(group, system::Message::RealTime(RealTime::Reset)) => {
@@ -630,7 +674,7 @@ impl Sender {
                 self.end_notes(|from| from.address == address, emit);
             }
             Some(ControllerNumber::RESET_ALL_CONTROLLERS) => {
-                self.restore(|at| at == to, emit);
+                self.restore(|at| at == to, EVERY_CONTROL, emit);
             }
             _ => {}
         }
@@ -747,13 +791,13 @@ impl Sender {
         });
     }
 
-    fn restore(&mut self, of: impl Fn(Address) -> bool, emit: &mut Emit<'_>) {
+    fn restore(&mut self, of: impl Fn(Address) -> bool, controls: u32, emit: &mut Emit<'_>) {
         for (index, bits) in self.moved.iter_mut().enumerate() {
             if *bits == 0 || !of(address_of(index)) {
                 continue;
             }
             for control in 0..CONTROLS {
-                if *bits & (1 << control) != 0 && emit(rest(index, control, *bits)) {
+                if *bits & controls & (1 << control) != 0 && emit(rest(index, control, *bits)) {
                     *bits &= !(1 << control);
                 }
             }

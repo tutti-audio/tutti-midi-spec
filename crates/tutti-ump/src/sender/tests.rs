@@ -327,3 +327,26 @@ fn a_glide_source_follows_the_note_it_names() {
         .unwrap();
     assert_eq!(wire, [0x2090_3E64, 0x20B0_543E]);
 }
+
+#[test]
+fn releasing_the_notes_lifts_the_pedals_and_keeps_the_other_controls() {
+    let mut sender = Sender::new(4);
+    let damper = cc(0, 64, 127);
+    let modulation = cc(0, 1, 100);
+    for packet in [damper, modulation, on(0, 60)] {
+        sent(&mut sender, packet);
+    }
+    let mut out = Vec::new();
+    sender.release_notes(|packet| {
+        out.extend_from_slice(packet.words());
+        true
+    });
+    assert_eq!(out.len(), 2, "the note off and the damper");
+    assert_eq!(out[1], cc(0, 64, 0).words()[0]);
+    let mut rest = Vec::new();
+    sender.release(|packet| {
+        rest.extend_from_slice(packet.words());
+        true
+    });
+    assert_eq!(rest, cc(0, 1, 0).words());
+}

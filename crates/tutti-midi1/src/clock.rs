@@ -100,7 +100,7 @@ pub struct Sequence {
     first: bool,
     earliest: Instant,
     /// A Stop, Start or Continue the output refused, in the order to send.
-    owing: [Option<Message>; 2],
+    unsent: [Option<Message>; 2],
     refused: u64,
     unplaced: u64,
 }
@@ -123,7 +123,7 @@ impl Sequence {
             counted: 0,
             first: false,
             earliest: Instant::from_micros(0),
-            owing: [None; 2],
+            unsent: [None; 2],
             refused: 0,
             unplaced: 0,
         }
@@ -345,11 +345,11 @@ impl Sequence {
     /// assert_eq!(count, 1);
     /// ```
     pub fn flush(&mut self, mut emit: impl FnMut(Message) -> bool) {
-        while let Some(message) = self.owing[0] {
+        while let Some(message) = self.unsent[0] {
             if !emit(message) {
                 return;
             }
-            self.owing = [self.owing[1], None];
+            self.unsent = [self.unsent[1], None];
         }
     }
 
@@ -431,15 +431,15 @@ impl Sequence {
     }
 
     fn say(&mut self, message: Message, emit: &mut dyn FnMut(Message) -> bool) {
-        // What is owed goes first, in order.
-        if self.owing[0].is_none() && emit(message) {
+        // What was refused goes first, in order.
+        if self.unsent[0].is_none() && emit(message) {
             return;
         }
         self.refused = self.refused.saturating_add(1);
-        match self.owing.iter_mut().find(|slot| slot.is_none()) {
+        match self.unsent.iter_mut().find(|slot| slot.is_none()) {
             Some(slot) => *slot = Some(message),
             // The newest word on where the song is replaces the older.
-            None => self.owing[1] = Some(message),
+            None => self.unsent[1] = Some(message),
         }
     }
 
