@@ -65,8 +65,8 @@ pub enum Admission {
 /// // Nothing is on yet, so anything is allowed.
 /// let id = Id::from_bytes([0x7E, 0x31, 0x00, 0x01, 0x01]).unwrap();
 /// let one = NumberOfChannels::new(1).unwrap();
-/// let said = OnePerAddress.admit(&Table::default(), DeviceId::FunctionBlock, id, one);
-/// assert_eq!(said, Admission::Admit);
+/// let admission = OnePerAddress.admit(&Table::default(), DeviceId::FunctionBlock, id, one);
+/// assert_eq!(admission, Admission::Admit);
 /// ```
 pub trait Rule: fmt::Debug + Send + Sync {
     /// Returns whether `profile` may be turned on at `address` with `channels` Channels, and

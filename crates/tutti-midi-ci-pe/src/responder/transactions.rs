@@ -283,7 +283,7 @@ impl Responder {
             return;
         };
         let chunks = split_message(id, &header::Data::Reply(reply), body, max)
-            .or_else(|_| split_message(id, &header::Data::Reply(too_large()), &[], max));
+            .or_else(|_| split_message(id, &header::Data::Reply(too_large_reply()), &[], max));
         let Ok(chunks) = chunks else { return };
         if flow && let Some(first) = chunks.first().cloned() {
             self.streams.retain(|s| !(s.peer == peer && s.id == id));
@@ -317,7 +317,7 @@ impl Responder {
 }
 
 /// The answer in place of a reply that does not fit what the peer can take (M2-103 §7.4).
-fn too_large() -> header::Reply {
+fn too_large_reply() -> header::Reply {
     let mut reply = header::Reply::new(status::Code::PayloadTooLarge);
     reply.message = header::Message::new("the reply does not fit your message size");
     reply

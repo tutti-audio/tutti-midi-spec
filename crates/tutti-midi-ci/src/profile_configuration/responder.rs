@@ -395,10 +395,10 @@ impl SupportedProfiles {
     ///     .unwrap()
     ///     .with_details(at, drums, target, data)
     ///     .unwrap()
-    ///     .announced(at, drums, target);
+    ///     .with_announced_details(at, drums, target);
     /// assert!(offer.is_ok());
     /// ```
-    pub fn announced(
+    pub fn with_announced_details(
         mut self,
         address: DeviceId,
         profile: id::Id,

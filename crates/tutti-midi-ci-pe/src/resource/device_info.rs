@@ -84,7 +84,7 @@ impl Info {
     /// #     software_revision_level: SoftwareRevisionLevel::from([zero; 4]),
     /// # };
     ///
-    /// let text = |t: &str| Text::try_from(t).unwrap();
+    /// let text = |text: &str| Text::try_from(text).unwrap();
     /// let info = Info::new(identity, text("Acme"), text("Organs"), text("One"), text("1.0"));
     /// assert_eq!(info.identity, identity);
     /// assert!(info.serial_number.is_none());

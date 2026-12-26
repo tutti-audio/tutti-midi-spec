@@ -75,21 +75,23 @@ pub struct PropertyStyleError {
     pub name: String,
 }
 
-/// Whether every property name in `json` is camelCase ASCII that is not all digits, or `x-` and
-/// such a name.
-fn check_style(json: &header::Json) -> Result<(), PropertyStyleError> {
-    match json {
-        header::Json::Object(object) => object.iter().try_for_each(|(name, value)| {
-            let bare = name.strip_prefix("x-").unwrap_or(name);
-            let styled = bare.bytes().all(|b| b.is_ascii_alphanumeric())
-                && bare.bytes().any(|b| b.is_ascii_alphabetic());
-            if !styled {
-                return Err(PropertyStyleError { name: name.clone() });
-            }
-            check_style(value)
-        }),
-        header::Json::Array(items) => items.iter().try_for_each(check_style),
-        _ => Ok(()),
+impl header::Json {
+    /// Whether every property name in `json` is camelCase ASCII that is not all digits, or `x-` and
+    /// such a name.
+    fn check_style(&self) -> Result<(), PropertyStyleError> {
+        match self {
+            header::Json::Object(object) => object.iter().try_for_each(|(name, value)| {
+                let bare = name.strip_prefix("x-").unwrap_or(name);
+                let styled = bare.bytes().all(|b| b.is_ascii_alphanumeric())
+                    && bare.bytes().any(|b| b.is_ascii_alphabetic());
+                if !styled {
+                    return Err(PropertyStyleError { name: name.clone() });
+                }
+                value.check_style()
+            }),
+            header::Json::Array(items) => items.iter().try_for_each(header::Json::check_style),
+            _ => Ok(()),
+        }
     }
 }
 
@@ -237,12 +239,12 @@ impl OtherData {
     /// let _ = OtherData::new(Defined::LocalOn, Json::Bool(true));
     /// ```
     pub fn new(resource: impl Into<Other>, json: header::Json) -> Result<Self, PropertyStyleError> {
-        check_style(&json)?;
-        Ok(Self::received(resource.into(), json))
+        json.check_style()?;
+        Ok(Self::from_wire(resource.into(), json))
     }
 
     /// The data as a peer sent it, whatever its names.
-    pub(crate) fn received(resource: Other, json: header::Json) -> Self {
+    pub(crate) fn from_wire(resource: Other, json: header::Json) -> Self {
         Self {
             resource,
             body: OtherBody::Json(json),
@@ -500,7 +502,7 @@ impl Data {
         match resource.into() {
             resource::Resource::Defined(standard) => Self::decode_standard(standard, json),
             resource::Resource::Other(untyped) => {
-                Ok(Self::Other(OtherData::received(untyped, json.clone())))
+                Ok(Self::Other(OtherData::from_wire(untyped, json.clone())))
             }
         }
     }

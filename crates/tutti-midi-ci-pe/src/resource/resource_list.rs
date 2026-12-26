@@ -147,7 +147,7 @@ impl Entry {
     /// ```
     #[must_use]
     pub fn standard(resource: Defined) -> EntryBuilder<Defined> {
-        EntryBuilder::new(Self::bare(resource.into()))
+        EntryBuilder::new(Self::with_defaults(resource.into()))
     }
 
     /// Starts an entry for a manufacturer's Resource, with the schema of its data (M2-103 §14.4).
@@ -170,7 +170,7 @@ impl Entry {
     /// ```
     #[must_use]
     pub fn custom(name: Custom, schema: header::Json) -> EntryBuilder<Other> {
-        let mut entry = Self::bare(resource::Resource::Other(name.into()));
+        let mut entry = Self::with_defaults(resource::Resource::Other(name.into()));
         entry.schema = Some(schema);
         EntryBuilder::new(entry)
     }
@@ -192,9 +192,9 @@ impl Entry {
     /// ```
     #[must_use]
     pub fn untyped(name: Unrecognized) -> EntryBuilder<Other> {
-        EntryBuilder::new(Self::bare(resource::Resource::Other(Other::Unrecognized(
-            name,
-        ))))
+        EntryBuilder::new(Self::with_defaults(resource::Resource::Other(
+            Other::Unrecognized(name),
+        )))
     }
 
     /// Returns the entry of `State` with the defaults of M2-111 §3.4.
@@ -217,7 +217,7 @@ impl Entry {
         Self {
             encodings: Some(vec![Mutual::Mcoded7]),
             media_types: Some(vec![MediaType::OCTET_STREAM]),
-            ..Self::bare(Defined::State.into())
+            ..Self::with_defaults(Defined::State.into())
         }
     }
 
@@ -242,7 +242,7 @@ impl Entry {
     pub(crate) fn resource_list() -> Self {
         Self {
             encodings: Some(vec![Mutual::Ascii, Mutual::Mcoded7, Mutual::ZlibMcoded7]),
-            ..Self::bare(Defined::ResourceList.into())
+            ..Self::with_defaults(Defined::ResourceList.into())
         }
     }
 
@@ -258,10 +258,10 @@ impl Entry {
     /// ```
     #[must_use]
     pub fn state_list() -> Self {
-        Self::bare(Defined::StateList.into())
+        Self::with_defaults(Defined::StateList.into())
     }
 
-    pub(crate) fn bare(resource: resource::Resource) -> Self {
+    pub(crate) fn with_defaults(resource: resource::Resource) -> Self {
         let d = resource.defaults();
         Self {
             can_get: d.can_get,
@@ -441,7 +441,7 @@ impl Entry {
         let resource = ResourceName::try_from(name)
             .map(|n| resource::Resource::from_name(&n))
             .map_err(|e| f.invalid("resource", e))?;
-        let defaults = Self::bare(resource);
+        let defaults = Self::with_defaults(resource);
         let mut entry = Self {
             can_get: flag(&mut f, "canGet", defaults.can_get)?,
             can_set: f

@@ -549,7 +549,7 @@ fn a_resource_that_sets_can_get_false_refuses_a_get() {
 #[derive(Debug)]
 struct Saved;
 
-impl crate::responder::SetMessage for Saved {
+impl crate::responder::ReplyMessage for Saved {
     fn message(
         &mut self,
         target: &inquiry::Target,
@@ -573,30 +573,30 @@ fn a_set_reply_carries_its_text_to_the_initiator() {
     let mut link = Link::new(store(), 256);
     link.responder =
         crate::responder::Responder::new(Muid::new(PEER).unwrap(), responder_settings())
-            .set_message(Box::new(Saved));
+            .reply_message(Box::new(Saved));
     link.responder.add_peer(
         Muid::new(OURS).unwrap(),
         tutti_midi_ci::discovery::ReceivableMaximumSysExMessageSize::new(256).unwrap(),
     );
     let set = inquiry::Set::full(target(Defined::LocalOn), property::Data::LocalOn(false)).unwrap();
-    let made = collected(|out| link.init.set(&set, link.now, out));
-    let call = link.inquiry(made);
-    let message = link.events.iter().find_map(|e| match e {
+    let actions = collected(|out| link.init.set(&set, link.now, out));
+    let call = link.inquiry(actions);
+    let message = link.events.iter().find_map(|event| match event {
         initiator::Event::Set {
             inquiry, message, ..
-        } if *inquiry == call => message.as_ref().map(|m| m.as_str().to_owned()),
+        } if *inquiry == call => message.as_ref().map(|text| text.as_str().to_owned()),
         _ => None,
     });
     assert_eq!(message.as_deref(), Some("Saved"));
     let sent = link.wire.iter().filter(|(to_responder, _)| !to_responder);
     let headers: Vec<_> = sent
-        .filter_map(|(_, m)| chunk_of(m))
+        .filter_map(|(_, message)| chunk_of(message))
         .map(|(_, chunk)| String::from_utf8_lossy(chunk.header_data()).into_owned())
         .collect();
     assert!(
         headers
             .iter()
-            .any(|h| h == r#"{"status":200,"msg":"Saved"}"#),
+            .any(|header| header == r#"{"status":200,"msg":"Saved"}"#),
         "{headers:?}"
     );
 }

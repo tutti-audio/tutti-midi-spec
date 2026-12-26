@@ -658,7 +658,7 @@ fn a_ch_ctrl_list_entry_carries_its_title_and_description() {
 
 fn titled(title: &str, controller: Controller, priority: Option<u8>) -> ActiveControllerMessage {
     let mut message = ActiveControllerMessage::new(text(title), controller);
-    message.priority = priority.map(|p| Priority::new(p).unwrap());
+    message.priority = priority.map(|level| Priority::new(level).unwrap());
     message
 }
 
@@ -687,7 +687,7 @@ fn a_built_controller_list_is_in_the_order_of_priority() {
     let titles: Vec<_> = all
         .as_slice()
         .iter()
-        .map(|e| e.ctrl.title.as_str())
+        .map(|entry| entry.ctrl.title.as_str())
         .collect();
     assert_eq!(titles, wanted);
     let channel = EntryList::try_from(
@@ -699,7 +699,7 @@ fn a_built_controller_list_is_in_the_order_of_priority() {
     let titles: Vec<_> = channel
         .as_slice()
         .iter()
-        .map(|e| e.ctrl().title.as_str())
+        .map(|entry| entry.ctrl().title.as_str())
         .collect();
     assert_eq!(titles, wanted);
 }
@@ -824,7 +824,7 @@ fn a_list_is_read_in_the_order_it_was_sent() {
     let titles: Vec<_> = list
         .as_slice()
         .iter()
-        .map(|e| e.ctrl.title.as_str())
+        .map(|entry| entry.ctrl.title.as_str())
         .collect();
     assert_eq!(titles, ["Second", "Third", "Fourth"]);
     let of_channel = all.replace(r#""channel":1,"#, "");
@@ -834,7 +834,7 @@ fn a_list_is_read_in_the_order_it_was_sent() {
     let titles: Vec<_> = list
         .as_slice()
         .iter()
-        .map(|e| e.ctrl().title.as_str())
+        .map(|entry| entry.ctrl().title.as_str())
         .collect();
     assert_eq!(titles, ["Second", "Third", "Fourth"]);
 }

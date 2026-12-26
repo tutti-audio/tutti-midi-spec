@@ -716,35 +716,40 @@ fn the_stream_and_buffer_limits_are_range_checked_values() {
 fn a_gap_under_flow_control_asks_for_the_last_chunk_again() {
     let now = Instant::from_micros(0);
     let started = || {
-        let mut r = reassembler();
+        let mut reassembly = reassembler();
         let header = flow_request(FlowControl::On);
-        pending(push(&mut r, KIND, with_header(header, 4, 1, b"ab"), now));
-        r
+        pending(push(
+            &mut reassembly,
+            KIND,
+            with_header(header, 4, 1, b"ab"),
+            now,
+        ));
+        reassembly
     };
     let again = Some(Signal::ResendMostRecentChunk {
         request_id: request_id(1),
         last_good: Some(ChunkNumber::FIRST),
     });
     let third = || chunk(1, 4, 3, b"ef");
-    let mut r = started();
+    let mut reassembly = started();
     for _ in 0..3 {
-        assert_eq!(pending(push(&mut r, KIND, third(), now)), again);
+        assert_eq!(pending(push(&mut reassembly, KIND, third(), now)), again);
     }
     // The missing one comes: the message goes on, and may be asked for afresh.
-    pending(push(&mut r, KIND, chunk(1, 4, 2, b"cd"), now));
-    let resent = pending(push(&mut r, KIND, chunk(1, 4, 4, b"gh"), now));
+    pending(push(&mut reassembly, KIND, chunk(1, 4, 2, b"cd"), now));
+    let resent = pending(push(&mut reassembly, KIND, chunk(1, 4, 4, b"gh"), now));
     assert!(matches!(resent, Some(Signal::ResendMostRecentChunk { .. })));
 
     // A fourth gap in a row ends it.
-    let mut r = started();
+    let mut reassembly = started();
     for _ in 0..3 {
-        pending(push(&mut r, KIND, third(), now));
+        pending(push(&mut reassembly, KIND, third(), now));
     }
-    assert!(push(&mut r, KIND, third(), now).is_err());
-    assert_eq!(r.resend_request(key(1)), None);
+    assert!(push(&mut reassembly, KIND, third(), now).is_err());
+    assert_eq!(reassembly.resend_request(key(1)), None);
 
-    let mut r = reassembler();
-    pending(push(&mut r, KIND, chunk(1, 4, 1, b"ab"), now));
-    assert!(push(&mut r, KIND, chunk(1, 4, 3, b"ef"), now).is_err());
-    assert_eq!(r.resend_request(key(1)), None);
+    let mut reassembly = reassembler();
+    pending(push(&mut reassembly, KIND, chunk(1, 4, 1, b"ab"), now));
+    assert!(push(&mut reassembly, KIND, chunk(1, 4, 3, b"ef"), now).is_err());
+    assert_eq!(reassembly.resend_request(key(1)), None);
 }

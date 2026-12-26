@@ -74,7 +74,7 @@ impl TryFrom<Vec<AllCtrlEntry>> for EntryList<AllCtrlEntry> {
     fn try_from(entries: Vec<AllCtrlEntry>) -> Result<Self, ControllerListError> {
         AllCtrlEntry::check_unique(&entries)?;
         let mut entries = entries;
-        entries.sort_by_key(|e| e.ctrl.rank());
+        entries.sort_by_key(|entry| entry.ctrl.rank());
         Ok(Self::new(entries))
     }
 }

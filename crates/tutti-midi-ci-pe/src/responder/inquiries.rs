@@ -145,18 +145,18 @@ impl Responder {
             other => other,
         };
         let message = self
-            .set_message
+            .reply_message
             .as_mut()
             .and_then(|writer| writer.message(&target, &data));
-        store.put(target.res_id().cloned(), data).map_err(|e| {
+        store.put(target.res_id().cloned(), data).map_err(|error| {
             // A value the Resource cannot take is the sender's; the rest are the app's.
-            let status = match e {
+            let status = match error {
                 store::Error::UnknownMode(_) | store::Error::TooFewModes => {
                     status::Code::BadRequest
                 }
                 _ => status::Code::InternalDeviceError,
             };
-            refusal(status, e.to_string())
+            refusal(status, error.to_string())
         })?;
         out.extend([Action::Event(Event::Set {
             peer,

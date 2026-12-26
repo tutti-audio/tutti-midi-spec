@@ -97,7 +97,10 @@ impl Initiator {
             Operation::Walk(walk) => self.walked(walk, reply, now, out),
             Operation::Set { inquiry, target } => {
                 let resource = target.resource().clone();
-                let message = reply.as_ref().ok().and_then(|r| set_message(&r.header));
+                let message = reply
+                    .as_ref()
+                    .ok()
+                    .and_then(|reply| reply.header.user_message());
                 let (result, stamp) = match reply {
                     Ok(r) if resource == Defined::State => {
                         match StateStamp::read(&r.header.extra) {
@@ -421,10 +424,12 @@ impl Initiator {
     }
 }
 
-/// The text of a reply to a Set: `message` (§7.4), else the `msg` of an action (§13.1.1).
-fn set_message(reply: &header::Reply) -> Option<header::Message> {
-    reply.message.clone().or_else(|| {
-        let text = reply.extra.get("msg")?.as_str()?;
-        header::Message::new(text)
-    })
+impl header::Reply {
+    /// The text of a reply to a Set: `message` (§7.4), else the `msg` of an action (§13.1.1).
+    fn user_message(&self) -> Option<header::Message> {
+        self.message.clone().or_else(|| {
+            let text = self.extra.get("msg")?.as_str()?;
+            header::Message::new(text)
+        })
+    }
 }

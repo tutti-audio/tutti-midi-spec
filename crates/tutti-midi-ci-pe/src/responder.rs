@@ -280,8 +280,8 @@ enum Handled {
 
 /// Writes the text a reply to a Set carries for the user to read (M2-103 §13.1.1).
 ///
-/// Give one to [`Responder::set_message`].
-pub trait SetMessage: core::fmt::Debug + Send {
+/// Give one to [`Responder::reply_message`].
+pub trait ReplyMessage: core::fmt::Debug + Send {
     /// Returns the text for the Set of `data` at `target`, or `None` for no text.
     ///
     /// It is called for a Set that will be answered as done.
@@ -425,7 +425,7 @@ pub struct Responder {
     own: Muid,
     settings: Settings,
     device: Option<Box<dyn StateDevice>>,
-    set_message: Option<Box<dyn SetMessage>>,
+    reply_message: Option<Box<dyn ReplyMessage>>,
     peers: Vec<Peer>,
     reassembler: Reassembler,
     /// The messages the reassembler dropped in one `on_timeout`, kept to reuse its room.
@@ -544,7 +544,7 @@ impl Responder {
             own,
             settings,
             device: None,
-            set_message: None,
+            reply_message: None,
             peers: Vec::new(),
             reassembler: Reassembler::new(settings.reassembly),
             expired: Vec::new(),
@@ -675,7 +675,7 @@ impl Responder {
     /// use tutti_midi_ci_pe::header::Message;
     /// use tutti_midi_ci_pe::inquiry::Target;
     /// use tutti_midi_ci_pe::property::Data;
-    /// use tutti_midi_ci_pe::responder::SetMessage;
+    /// use tutti_midi_ci_pe::responder::ReplyMessage;
     /// # use tutti_midi_ci::Muid;
     /// # use tutti_midi_ci::property_exchange::{Capabilities, SimultaneousRequests};
     /// # use tutti_midi_ci_pe::chunk::{BufferLimit, MessageLimit, ReassemblyLimits};
@@ -685,7 +685,7 @@ impl Responder {
     /// #[derive(Debug)]
     /// struct Saved;
     ///
-    /// impl SetMessage for Saved {
+    /// impl ReplyMessage for Saved {
     ///     fn message(&mut self, _: &Target, _: &Data) -> Option<Message> {
     ///         Message::new("Saved")
     ///     }
@@ -700,11 +700,11 @@ impl Responder {
     /// #     max_subscriptions: 4,
     /// # };
     ///
-    /// let responder = Responder::new(Muid::new(1).unwrap(), settings).set_message(Box::new(Saved));
+    /// let responder = Responder::new(Muid::new(1).unwrap(), settings).reply_message(Box::new(Saved));
     /// ```
     #[must_use]
-    pub fn set_message(mut self, message: Box<dyn SetMessage>) -> Self {
-        self.set_message = Some(message);
+    pub fn reply_message(mut self, message: Box<dyn ReplyMessage>) -> Self {
+        self.reply_message = Some(message);
         self
     }
 

@@ -349,10 +349,11 @@ impl Link {
                 Some(LinkRole::SelectorAction(read_selector(&mut f)?))
             }
             Some(other) if other.starts_with("x-") => Some(LinkRole::Custom(
-                CustomRole::try_from(other).map_err(|e| f.invalid("role", e))?,
+                CustomRole::try_from(other).map_err(|error| f.invalid("role", error))?,
             )),
             Some(other) => {
-                crate::property::chars_between(other, 32).map_err(|e| f.invalid("role", e))?;
+                crate::property::chars_between(other, 32)
+                    .map_err(|error| f.invalid("role", error))?;
                 Some(LinkRole::Unrecognized(UnrecognizedRole(other.to_owned())))
             }
         };

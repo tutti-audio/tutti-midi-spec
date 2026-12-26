@@ -303,8 +303,8 @@ fn a_get_of_mode_list_is_an_array_of_objects() {
         .declare_modes(vec![mode("a"), mode("b")], mode_id("b"))
         .unwrap();
     let mut link = Link::new(store, 4096);
-    let made = collected(|out| link.init.get(&get(Defined::ModeList), link.now, out));
-    let call = link.inquiry(made);
+    let actions = collected(|out| link.init.get(&get(Defined::ModeList), link.now, out));
+    let call = link.inquiry(actions);
     let data = link.got(call).unwrap();
     let header::Json::Array(modes) = data.to_json().unwrap() else {
         panic!("not an array");

@@ -972,11 +972,11 @@ fn a_clashing_profile_replaces_the_enabled_one() {
     let ask = set_on(channel(1), 1, strings());
     let actions = collected(|out| peer_may.on_message(own(), &ask, out));
     use profile_configuration::State::{Disabled, Enabled};
-    let told: Vec<_> = reports(&actions)
+    let reported: Vec<_> = reports(&actions)
         .into_iter()
         .map(|(state, _, profile, _)| (profile, state))
         .collect();
-    assert_eq!(told, [(piano(), Disabled), (strings(), Enabled)]);
+    assert_eq!(reported, [(piano(), Disabled), (strings(), Enabled)]);
     assert_eq!(
         set_events(&actions),
         [(piano(), Disabled), (strings(), Enabled)]
@@ -986,11 +986,11 @@ fn a_clashing_profile_replaces_the_enabled_one() {
     let mut fixed = responder(&offer(one_profile().enabled(one).fixed()));
     fixed.set_rule(Arc::new(Instead((channel(1), piano()))));
     let actions = collected(|out| fixed.on_message(own(), &ask, out));
-    let told: Vec<_> = reports(&actions)
+    let reported: Vec<_> = reports(&actions)
         .into_iter()
         .map(|(state, _, profile, _)| (profile, state))
         .collect();
-    assert_eq!(told, [(strings(), Disabled)]);
+    assert_eq!(reported, [(strings(), Disabled)]);
     assert_eq!(set_events(&actions), []);
 
     // An offer of your own must be whole: a rule that would switch refuses it.
@@ -1033,11 +1033,11 @@ fn changed_details_are_sent_to_the_peers() {
             .unwrap()
             .with_details(channel(1), piano(), other, data(second))
             .unwrap()
-            .announced(channel(1), piano(), target)
+            .with_announced_details(channel(1), piano(), target)
             .unwrap()
     };
     assert_eq!(
-        offer(1, 1).announced(channel(1), piano(), InquiryTarget::NUMBER_OF_CHANNELS),
+        offer(1, 1).with_announced_details(channel(1), piano(), InquiryTarget::NUMBER_OF_CHANNELS),
         Err(SupportedProfilesError::NotOffered {
             address: channel(1),
             profile: piano()
@@ -1045,11 +1045,11 @@ fn changed_details_are_sent_to_the_peers() {
     );
     let peers = [Muid::new(PEER).unwrap(), Muid::new(OTHER).unwrap()];
     let mut responder = responder(&offer(1, 1));
-    let told = |responder: &mut ProfileResponder, next: &SupportedProfiles| {
+    let replies = |responder: &mut ProfileResponder, next: &SupportedProfiles| {
         let actions = collected(|out| responder.offer(own(), next, &peers, out));
         sent(&actions)
             .into_iter()
-            .map(|m| match m {
+            .map(|sent| match sent {
                 message::Message::ProfileConfiguration(
                     profile_configuration::Message::DetailsReply(reply),
                 ) => (
@@ -1061,9 +1061,9 @@ fn changed_details_are_sent_to_the_peers() {
             })
             .collect::<Vec<_>>()
     };
-    assert_eq!(told(&mut responder, &offer(1, 9)), []);
+    assert_eq!(replies(&mut responder, &offer(1, 9)), []);
     assert_eq!(
-        told(&mut responder, &offer(5, 9)),
+        replies(&mut responder, &offer(5, 9)),
         peers.map(|peer| (peer, target, vec![5]))
     );
 }
@@ -1086,7 +1086,10 @@ fn a_change_of_the_number_of_channels_sends_no_details_reply() {
     let peers = [Muid::new(PEER).unwrap()];
     let mut responder = responder(&offer(1, 4));
     let actions = collected(|out| responder.offer(own(), &offer(2, 8), &peers, out));
-    let kinds: Vec<_> = sent(&actions).into_iter().map(|m| m.sub_id2()).collect();
+    let kinds: Vec<_> = sent(&actions)
+        .into_iter()
+        .map(|message| message.sub_id2())
+        .collect();
     assert_eq!(kinds, [profile_configuration::EnabledReport::SUB_ID_2]);
 }
 

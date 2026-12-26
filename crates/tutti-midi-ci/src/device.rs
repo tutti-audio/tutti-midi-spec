@@ -198,7 +198,7 @@ pub enum Event {
 /// # };
 /// # let size = ReceivableMaximumSysExMessageSize::new(512).unwrap();
 /// # let builder = Device::builder(identity, size, 8);
-/// # let numbers = |mut n: u32| move || { n += 1; n };
+/// # let numbers = |mut next: u32| move || { next += 1; next };
 /// # let now = Instant::from_micros(0);
 /// # let mut from_keyboard = Vec::new();
 /// # let mut keyboard = builder.clone().start(numbers(100), now, &mut from_keyboard);
@@ -286,10 +286,10 @@ pub enum CategoriesError {
 /// # };
 /// # let size = ReceivableMaximumSysExMessageSize::new(512).unwrap();
 /// # let builder = Device::builder(identity, size, 8);
-/// let mut n = 100;
+/// let mut next_muid = 100;
 /// let mut out = Vec::new();
 /// let now = Instant::from_micros(0);
-/// let mut device = builder.start(move || { n += 1; n }, now, &mut out);
+/// let mut device = builder.start(move || { next_muid += 1; next_muid }, now, &mut out);
 /// // One message to send: the Discovery.
 /// assert_eq!(out.len(), 1);
 /// // And no peers yet.
@@ -436,7 +436,7 @@ impl Builder {
     /// # };
     /// # let size = ReceivableMaximumSysExMessageSize::new(512).unwrap();
     /// # let builder = Device::builder(identity, size, 8);
-    /// # let numbers = |mut n: u32| move || { n += 1; n };
+    /// # let numbers = |mut next: u32| move || { next += 1; next };
     /// # let now = Instant::from_micros(0);
     /// # let carry = |message: &Message| Message::decode(message.encode().payload());
     /// use tutti_ump::function_block;
@@ -567,7 +567,7 @@ impl Builder {
     /// # };
     /// # let size = ReceivableMaximumSysExMessageSize::new(512).unwrap();
     /// # let builder = Device::builder(identity, size, 8);
-    /// # let numbers = |mut n: u32| move || { n += 1; n };
+    /// # let numbers = |mut next: u32| move || { next += 1; next };
     /// # let now = Instant::from_micros(0);
     /// # let carry = |message: &Message| Message::decode(message.encode().payload());
     /// use tutti_ump::stream::ProductInstanceId;
@@ -722,10 +722,10 @@ impl<R: FnMut() -> u32> Device<R> {
     /// # };
     /// # let size = ReceivableMaximumSysExMessageSize::new(512).unwrap();
     /// # let builder = Device::builder(identity, size, 8);
-    /// # let mut n = 100;
+    /// # let mut next_muid = 100;
     /// # let mut out = Vec::new();
     /// # let now = Instant::from_micros(0);
-    /// # let mut device = builder.start(move || { n += 1; n }, now, &mut out);
+    /// # let mut device = builder.start(move || { next_muid += 1; next_muid }, now, &mut out);
     /// use tutti_midi_ci::Muid;
     /// use tutti_midi_ci::header::DeviceId;
     /// use tutti_midi_ci::process_inquiry::ReportScope;
@@ -776,9 +776,9 @@ impl<R: FnMut() -> u32> Device<R> {
     /// # };
     /// # let size = ReceivableMaximumSysExMessageSize::new(512).unwrap();
     /// # let builder = Device::builder(identity, size, 8);
-    /// # let mut n = 100;
+    /// # let mut next_muid = 100;
     /// # let now = Instant::from_micros(0);
-    /// let device = builder.start(move || { n += 1; n }, now, &mut Vec::new());
+    /// let device = builder.start(move || { next_muid += 1; next_muid }, now, &mut Vec::new());
     /// assert_eq!(device.identity(), identity);
     /// ```
     #[must_use]
@@ -815,10 +815,10 @@ impl<R: FnMut() -> u32> Device<R> {
     /// # };
     /// # let size = ReceivableMaximumSysExMessageSize::new(512).unwrap();
     /// # let builder = Device::builder(identity, size, 8);
-    /// # let mut n = 100;
+    /// # let mut next_muid = 100;
     /// # let mut out = Vec::new();
     /// # let now = Instant::from_micros(0);
-    /// # let mut device = builder.start(move || { n += 1; n }, now, &mut out);
+    /// # let mut device = builder.start(move || { next_muid += 1; next_muid }, now, &mut out);
     /// use tutti_midi_ci::header::DeviceId;
     /// use tutti_midi_ci::profile_configuration::{id::Id, NumberOfChannels};
     /// use tutti_midi_ci::profile_configuration::responder::{SupportedProfile, SupportedProfiles};
@@ -884,10 +884,10 @@ impl<R: FnMut() -> u32> Device<R> {
     /// # };
     /// # let size = ReceivableMaximumSysExMessageSize::new(512).unwrap();
     /// # let builder = Device::builder(identity, size, 8);
-    /// # let mut n = 100;
+    /// # let mut next_muid = 100;
     /// # let mut out = Vec::new();
     /// # let now = Instant::from_micros(0);
-    /// # let mut device = builder.start(move || { n += 1; n }, now, &mut out);
+    /// # let mut device = builder.start(move || { next_muid += 1; next_muid }, now, &mut out);
     /// let old = device.muid();
     /// out.clear();
     /// device.invalidate_muid(now, &mut out);
@@ -936,10 +936,10 @@ impl<R: FnMut() -> u32> Device<R> {
     /// # };
     /// # let size = ReceivableMaximumSysExMessageSize::new(512).unwrap();
     /// # let builder = Device::builder(identity, size, 8);
-    /// # let mut n = 100;
+    /// # let mut next_muid = 100;
     /// # let mut out = Vec::new();
     /// # let now = Instant::from_micros(0);
-    /// # let mut device = builder.start(move || { n += 1; n }, now, &mut out);
+    /// # let mut device = builder.start(move || { next_muid += 1; next_muid }, now, &mut out);
     /// assert_eq!(device.deadline(), Some(Instant::from_micros(3_000_000)));
     /// ```
     #[must_use]
@@ -984,10 +984,10 @@ impl<R: FnMut() -> u32> Device<R> {
     /// # };
     /// # let size = ReceivableMaximumSysExMessageSize::new(512).unwrap();
     /// # let builder = Device::builder(identity, size, 8);
-    /// # let mut n = 100;
+    /// # let mut next_muid = 100;
     /// # let mut out = Vec::new();
     /// # let now = Instant::from_micros(0);
-    /// # let mut device = builder.start(move || { n += 1; n }, now, &mut out);
+    /// # let mut device = builder.start(move || { next_muid += 1; next_muid }, now, &mut out);
     /// // The first Discovery is still waiting.
     /// assert!(device.discover(now, &mut out).is_err());
     /// // Three seconds later it is over.
@@ -1030,10 +1030,10 @@ impl<R: FnMut() -> u32> Device<R> {
     /// # };
     /// # let size = ReceivableMaximumSysExMessageSize::new(512).unwrap();
     /// # let builder = Device::builder(identity, size, 8);
-    /// # let mut n = 100;
+    /// # let mut next_muid = 100;
     /// # let mut out = Vec::new();
     /// # let now = Instant::from_micros(0);
-    /// # let mut device = builder.start(move || { n += 1; n }, now, &mut out);
+    /// # let mut device = builder.start(move || { next_muid += 1; next_muid }, now, &mut out);
     /// out.clear();
     /// device.on_timeout(Instant::from_micros(1_000_000), &mut out);
     /// assert!(out.is_empty());
@@ -1482,7 +1482,7 @@ impl<R: FnMut() -> u32> Device<R> {
     /// #     software_revision_level: SoftwareRevisionLevel::from([zero; 4]),
     /// # };
     /// # let size = ReceivableMaximumSysExMessageSize::new(512).unwrap();
-    /// # let mut n = 100;
+    /// # let mut next_muid = 100;
     /// # let now = Instant::from_micros(0);
     /// use tutti_midi_ci::Muid;
     /// use tutti_midi_ci::discovery::Categories;
@@ -1493,7 +1493,7 @@ impl<R: FnMut() -> u32> Device<R> {
     ///
     /// let device = Device::builder(identity, size, 8)
     ///     .categories(Categories::PROPERTY_EXCHANGE).unwrap()
-    ///     .start(move || { n += 1; n }, now, &mut Vec::new());
+    ///     .start(move || { next_muid += 1; next_muid }, now, &mut Vec::new());
     /// let chunk = Chunk::new(
     ///     RequestId::new(1).unwrap(),
     ///     Some(ChunkNumber::FIRST),

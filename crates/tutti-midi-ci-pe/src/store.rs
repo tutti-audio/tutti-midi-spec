@@ -146,7 +146,7 @@ impl Store {
     /// #     family_member_code: U14::MIN,
     /// #     software_revision_level: SoftwareRevisionLevel::from([zero; 4]),
     /// # };
-    /// # let text = |t: &str| Text::try_from(t).unwrap();
+    /// # let text = |text: &str| Text::try_from(text).unwrap();
     ///
     /// let info = Info::new(identity, text("Acme"), text("Organs"), text("One"), text("1.0"));
     /// let store = Store::new(info);
@@ -155,7 +155,7 @@ impl Store {
     #[must_use]
     pub fn new(info: device_info::Info) -> Self {
         let identity = info.identity;
-        let entry = resource_list::Entry::bare(Defined::DeviceInfo.into());
+        let entry = resource_list::Entry::with_defaults(Defined::DeviceInfo.into());
         Self {
             resources: alloc::vec![Stored {
                 entry,
@@ -193,7 +193,7 @@ impl Store {
     /// #     family_member_code: U14::MIN,
     /// #     software_revision_level: SoftwareRevisionLevel::from([zero; 4]),
     /// # };
-    /// # let text = |t: &str| Text::try_from(t).unwrap();
+    /// # let text = |text: &str| Text::try_from(text).unwrap();
     /// # let info = Info::new(identity, text("Acme"), text("Organs"), text("One"), text("1.0"));
     /// # let mut store = Store::new(info);
     ///
@@ -214,7 +214,7 @@ impl Store {
         for defined in [Defined::ModeList, Defined::CurrentMode] {
             if self.entry(&defined).is_none() {
                 self.resources.push(Stored {
-                    entry: resource_list::Entry::bare(defined.into()),
+                    entry: resource_list::Entry::with_defaults(defined.into()),
                     values: Vec::new(),
                 });
             }
@@ -264,7 +264,9 @@ impl Store {
         }
         let custom = matches!(resource, Resource::Other(Other::Custom(_)));
         if custom
-            && entry.schema().is_some_and(points_at_json_schema)
+            && entry
+                .schema()
+                .is_some_and(header::Json::points_at_json_schema)
             && self.entry(&Defined::JsonSchema).is_none()
         {
             return Err(Error::SchemaResourceNotDeclared(resource.clone()));
@@ -357,7 +359,7 @@ impl Store {
             if target.can_set() == CanSet::None {
                 return Err(Error::ActionNotSettable(acted.clone()));
             }
-            if selector && !is_simple(target) {
+            if selector && !target.is_simple() {
                 return Err(Error::ActionNotSimple(acted.clone()));
             }
         }
@@ -371,7 +373,7 @@ impl Store {
             }
             property::Data::CurrentMode(mode) => {
                 if let Some(modes) = self.modes()
-                    && !modes.iter().any(|m| m.mode_id == *mode)
+                    && !modes.iter().any(|entry| entry.mode_id == *mode)
                 {
                     return Err(Error::UnknownMode(mode.clone()));
                 }
@@ -398,23 +400,23 @@ impl Store {
         }
     }
 
-    fn value_of(&self, defined: Defined) -> Option<&property::Data> {
+    fn data_for(&self, defined: Defined) -> Option<&property::Data> {
         let stored = self
             .resources
             .iter()
-            .find(|s| *s.entry.resource() == defined)?;
+            .find(|stored| *stored.entry.resource() == defined)?;
         stored.values.first().map(|(_, data)| data)
     }
 
     fn current_mode(&self) -> Option<&ModeId> {
-        match self.value_of(Defined::CurrentMode)? {
+        match self.data_for(Defined::CurrentMode)? {
             property::Data::CurrentMode(mode) => Some(mode),
             _ => None,
         }
     }
 
     fn modes(&self) -> Option<&[mode_list::Entry]> {
-        match self.value_of(Defined::ModeList)? {
+        match self.data_for(Defined::ModeList)? {
             property::Data::ModeList(modes) => Some(modes.as_slice()),
             _ => None,
         }
@@ -528,50 +530,54 @@ impl Store {
 /// Two or more different Modes, `current` one of them.
 fn check_modes(modes: &[mode_list::Entry], current: Option<&ModeId>) -> Result<(), Error> {
     let first = modes.first().ok_or(Error::TooFewModes)?;
-    if modes.iter().all(|m| m.mode_id == first.mode_id) {
+    if modes.iter().all(|entry| entry.mode_id == first.mode_id) {
         return Err(Error::TooFewModes);
     }
     match current {
-        Some(current) if !modes.iter().any(|m| m.mode_id == *current) => {
+        Some(current) if !modes.iter().any(|entry| entry.mode_id == *current) => {
             Err(Error::UnknownMode(current.clone()))
         }
         _ => Ok(()),
     }
 }
 
-/// Whether the Resource's data is one string, number or boolean (M2-103 §8.7).
-fn is_simple(entry: &resource_list::Entry) -> bool {
-    match entry.resource() {
-        Resource::Defined(defined) => matches!(
-            defined,
-            Defined::CurrentMode
-                | Defined::ChannelMode
-                | Defined::BasicChannelRx
-                | Defined::BasicChannelTx
-                | Defined::LocalOn
-                | Defined::ExternalSync
-        ),
-        Resource::Other(_) => entry
-            .schema()
-            .and_then(header::Json::as_object)
-            .and_then(|o| o.get("type"))
-            .and_then(header::Json::as_str)
-            .is_some_and(|t| matches!(t, "string" | "number" | "integer" | "boolean")),
+impl resource_list::Entry {
+    /// Whether the Resource's data is one string, number or boolean (M2-103 §8.7).
+    fn is_simple(&self) -> bool {
+        match self.resource() {
+            Resource::Defined(defined) => matches!(
+                defined,
+                Defined::CurrentMode
+                    | Defined::ChannelMode
+                    | Defined::BasicChannelRx
+                    | Defined::BasicChannelTx
+                    | Defined::LocalOn
+                    | Defined::ExternalSync
+            ),
+            Resource::Other(_) => self
+                .schema()
+                .and_then(header::Json::as_object)
+                .and_then(|schema| schema.get("type"))
+                .and_then(header::Json::as_str)
+                .is_some_and(|kind| matches!(kind, "string" | "number" | "integer" | "boolean")),
+        }
     }
 }
 
-/// Whether a `$ref` anywhere in `schema` is a `midi+jsonschema://` reference.
-fn points_at_json_schema(schema: &header::Json) -> bool {
-    match schema {
-        header::Json::Object(object) => object.iter().any(|(name, value)| {
-            (name == "$ref"
-                && value
-                    .as_str()
-                    .is_some_and(|r| r.starts_with("midi+jsonschema://")))
-                || points_at_json_schema(value)
-        }),
-        header::Json::Array(items) => items.iter().any(points_at_json_schema),
-        _ => false,
+impl header::Json {
+    /// Whether a `$ref` anywhere in this JSON is a `midi+jsonschema://` reference.
+    fn points_at_json_schema(&self) -> bool {
+        match self {
+            header::Json::Object(object) => object.iter().any(|(name, value)| {
+                (name == "$ref"
+                    && value
+                        .as_str()
+                        .is_some_and(|uri| uri.starts_with("midi+jsonschema://")))
+                    || value.points_at_json_schema()
+            }),
+            header::Json::Array(items) => items.iter().any(header::Json::points_at_json_schema),
+            _ => false,
+        }
     }
 }
 

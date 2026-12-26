@@ -963,11 +963,11 @@ fn the_data_of_a_state_is_encoded_as_its_header_says() {
 #[test]
 fn the_resource_list_of_a_device_with_states_names_both() {
     let mut link = Link::new(store_with(&[("buffer", stored(4))]), 4096);
-    let made = collected(|out| {
+    let actions = collected(|out| {
         link.init
             .get(&crate::testing::get(Defined::ResourceList), link.now, out)
     });
-    let call = link.inquiry(made);
+    let call = link.inquiry(actions);
     let Ok(property::Data::ResourceList(list)) = link.got(call) else {
         panic!("{:?}", link.events);
     };

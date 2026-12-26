@@ -1003,7 +1003,7 @@ impl Initiator {
         out: &mut impl Extend<Action<Event>>,
     ) -> Result<(), RequestError> {
         // Profile Details came in version 2 (M2-101 §5.3).
-        if let Some(version) = self.peer_version.filter(|v| v.get() < 2) {
+        if let Some(version) = self.peer_version.filter(|version| version.get() < 2) {
             return Err(RequestError::PeerTooOld { version });
         }
         self.begin(

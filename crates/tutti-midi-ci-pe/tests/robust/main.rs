@@ -46,7 +46,7 @@ fn reassembly() -> ReassemblyLimits {
 }
 
 fn device_info() -> tutti_midi_ci_pe::resource::device_info::Info {
-    let text = |t: &str| tutti_midi_ci_pe::property::Text::try_from(t).expect("not empty");
+    let text = |text: &str| tutti_midi_ci_pe::property::Text::try_from(text).expect("not empty");
     tutti_midi_ci_pe::resource::device_info::Info::new(
         device_identity_one_byte_manufacturer(),
         text("Acme"),

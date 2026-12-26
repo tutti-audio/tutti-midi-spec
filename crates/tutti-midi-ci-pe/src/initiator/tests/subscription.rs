@@ -356,11 +356,11 @@ fn the_update_that_echoes_a_set_replaces_the_data_and_adds_nothing() {
 #[test]
 fn a_subscriber_changes_data_with_a_set() {
     let mut link = Link::new(store(), 256);
-    let made = collected(|out| {
+    let actions = collected(|out| {
         link.init
             .subscribe(&get(Defined::ChannelList), link.now, out)
     });
-    link.inquiry(made);
+    link.inquiry(actions);
     let subscribe_id = link
         .init
         .subscriptions()
@@ -372,8 +372,8 @@ fn a_subscriber_changes_data_with_a_set() {
         property::Data::LocalOn(false),
     )
     .unwrap();
-    let made = collected(|out| link.init.set(&set, link.now, out));
-    link.inquiry(made);
+    let actions = collected(|out| link.init.set(&set, link.now, out));
+    link.inquiry(actions);
     let mut actions = Vec::new();
     link.init
         .unsubscribe(&subscribe_id, link.now, &mut actions)
