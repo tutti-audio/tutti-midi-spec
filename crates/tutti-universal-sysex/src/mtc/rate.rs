@@ -44,6 +44,25 @@ pub enum Rate {
 }
 
 impl Rate {
+    /// Returns how many frame numbers a second of time code counts: 30 for drop-frame too.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_universal_sysex::mtc::Rate;
+    ///
+    /// assert_eq!(Rate::Fps25.labels_per_second(), 25);
+    /// assert_eq!(Rate::Fps30DropFrame.labels_per_second(), 30);
+    /// ```
+    #[must_use]
+    pub const fn labels_per_second(self) -> u8 {
+        match self {
+            Self::Fps24 => 24,
+            Self::Fps25 => 25,
+            Self::Fps30DropFrame | Self::Fps30 => 30,
+        }
+    }
+
     /// Returns how many frames a day of time code has.
     ///
     /// # Examples

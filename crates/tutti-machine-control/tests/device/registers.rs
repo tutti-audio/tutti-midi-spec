@@ -340,3 +340,26 @@ fn one_command_asks_at_most_ten_things() {
         [vec![0x45, 0x01, 0x20]]
     );
 }
+
+/// The offsets are times. A master at 25 frames a second, one second in, is 30 frames into a
+/// count of 30, and a REQUESTED OFFSET of 5 frames written at 25 is 6 of them.
+///
+/// Spec: rp-013/p.45#2
+#[test]
+fn offsets_of_two_frame_rates_are_compared_as_time() {
+    let mut device = device();
+    device.set_position(Moment::wrapping(Rate::Fps25, 0.0), still(), at(0));
+    send(
+        &mut device,
+        &[0x40, 0x06, 0x03, 0x20, 0x00, 0x00, 0x05, 0x00],
+    )
+    .unwrap();
+    let _ = outputs(&mut device);
+    device.set_position(Moment::wrapping(Rate::Fps30, 60.0), still(), at(1));
+    device.set_master(Moment::wrapping(Rate::Fps25, 25.0), at(1));
+
+    // 2 s less 1 s: 00:00:01:00 at 30, whose hours byte carries rate 3.
+    assert_eq!(read_field(&mut device, 0x04), [0x04, 0x60, 0, 1, 0, 0]);
+    // Less 6 frames: 00:00:00:24.
+    assert_eq!(read_field(&mut device, 0x05), [0x05, 0x60, 0, 0, 24, 0]);
+}

@@ -95,7 +95,7 @@ impl Registers {
         match register {
             Register::ACTUAL_OFFSET => self.offset(self.actual_offset()),
             Register::LOCK_DEVIATION => {
-                let requested = self.get(Register::REQUESTED_OFFSET).to_hundredths();
+                let requested = self.in_selected_frames(Register::REQUESTED_OFFSET);
                 self.offset(self.actual_offset() - requested)
             }
             _ => self.loaded[register.place()].unwrap_or_else(|| self.at_power_up(register)),
@@ -148,10 +148,21 @@ impl Registers {
         StandardTimeCode { label, tail }
     }
 
+    /// The time of the field in hundredths of the frames SELECTED TIME CODE counts. A field of
+    /// another frame rate is the same length of time in them, to the nearest hundredth. Drop
+    /// frame and non-drop share their 30 frames, so their counts compare as they are (p.33).
+    fn in_selected_frames(&self, register: Register) -> i64 {
+        let code = self.get(register);
+        let to = self.get(Register::SELECTED).label.time_code().rate();
+        let from = i64::from(code.label.time_code().rate().labels_per_second());
+        let scaled = code.to_hundredths() * i64::from(to.labels_per_second());
+        (scaled + scaled.signum() * (from / 2)) / from
+    }
+
     /// SELECTED TIME CODE less SELECTED MASTER CODE, within 12 hours either way (p.45).
     fn actual_offset(&self) -> i64 {
         let selected = self.get(Register::SELECTED);
-        let ahead = selected.to_hundredths() - self.get(Register::MASTER).to_hundredths();
+        let ahead = selected.to_hundredths() - self.in_selected_frames(Register::MASTER);
         let day = day(selected.label.time_code().rate());
         let turned = ahead.rem_euclid(day);
         if turned > day / 2 {
