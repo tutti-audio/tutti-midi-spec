@@ -12,8 +12,9 @@ use crate::resource::Defined;
 use crate::resource::list::{EntryList, ListEntry};
 use tutti_ump::Message;
 
-/// An entry of ChCtrlList: a controller of the Channel the list was asked for
-/// (M2-117 Table 11).
+/// One controller of a Channel, an entry of `ChCtrlList` (M2-117 Table 11).
+///
+/// The list is asked for one Channel, so an entry has no Channel of its own.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ChCtrlEntry {
     ctrl: ActiveControllerMessage,
@@ -21,7 +22,20 @@ pub struct ChCtrlEntry {
 }
 
 impl ChCtrlEntry {
-    /// An entry with `defaultCCMap` false.
+    /// Creates an entry for `ctrl`, with `defaultCCMap` off.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci_pe::property::Text;
+    /// use tutti_midi_ci_pe::resource::controllers::{
+    ///     ActiveControllerMessage, ChCtrlEntry, Controller,
+    /// };
+    ///
+    /// let bend = ActiveControllerMessage::new(Text::new("Bend").unwrap(), Controller::PitchBend);
+    /// let entry = ChCtrlEntry::new(bend);
+    /// assert!(!entry.default_cc_map());
+    /// ```
     #[must_use]
     pub fn new(ctrl: ActiveControllerMessage) -> Self {
         Self {
@@ -30,9 +44,26 @@ impl ChCtrlEntry {
         }
     }
 
-    /// An entry whose Control Change follows the Default Control Change Mapping
-    /// Profile, Level 1 (`defaultCCMap`): `ctrl` with its controller set to the
-    /// Control Change `index`.
+    /// Creates an entry for a Control Change that follows the Default Control Change Mapping Profile.
+    ///
+    /// The Profile is an agreed meaning for the standard controller numbers, and `defaultCCMap` says this
+    /// one follows it at Level 1. The controller of `ctrl` is replaced by the Control Change `index`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi1::control_change::ControllerNumber;
+    /// use tutti_midi_ci_pe::property::Text;
+    /// use tutti_midi_ci_pe::resource::controllers::{
+    ///     ActiveControllerMessage, CcIndex, ChCtrlEntry, Controller,
+    /// };
+    ///
+    /// let any = Controller::PitchBend; // replaced
+    /// let volume = ActiveControllerMessage::new(Text::new("Volume").unwrap(), any);
+    /// let index = CcIndex::Single(ControllerNumber::new(7).unwrap());
+    /// let entry = ChCtrlEntry::with_default_cc_map(volume, index);
+    /// assert_eq!(entry.ctrl().controller, Controller::ControlChange(index));
+    /// ```
     #[must_use]
     pub fn with_default_cc_map(mut ctrl: ActiveControllerMessage, index: CcIndex) -> Self {
         ctrl.controller = Controller::ControlChange(index);
@@ -42,14 +73,13 @@ impl ChCtrlEntry {
         }
     }
 
-    /// The controller.
+    /// Returns the controller.
     #[must_use]
     pub fn ctrl(&self) -> &ActiveControllerMessage {
         &self.ctrl
     }
 
-    /// Whether the Control Change follows the Default Control Change Mapping
-    /// Profile.
+    /// Returns whether the Control Change follows the Default Control Change Mapping Profile.
     #[must_use]
     pub fn default_cc_map(&self) -> bool {
         self.default_cc_map
@@ -66,11 +96,27 @@ impl ChCtrlEntry {
 impl TryFrom<Vec<ChCtrlEntry>> for EntryList<ChCtrlEntry> {
     type Error = ControllerListError;
 
-    /// The list of `entries`.
+    /// Creates the list from `entries`.
     ///
     /// # Errors
     ///
-    /// [`ControllerListError`] as for [`EntryList<AllCtrlEntry>`](EntryList)'s `TryFrom`.
+    /// Returns [`ControllerListError`] if a controller is listed twice. It may appear twice only as one
+    /// entry for what the device sends and one for what it recognizes.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci_pe::property::Text;
+    /// use tutti_midi_ci_pe::resource::controllers::{
+    ///     ActiveControllerMessage, ChCtrlEntry, Controller,
+    /// };
+    /// use tutti_midi_ci_pe::resource::list::EntryList;
+    ///
+    /// let bend = ActiveControllerMessage::new(Text::new("Bend").unwrap(), Controller::PitchBend);
+    /// let entry = ChCtrlEntry::new(bend);
+    /// assert!(EntryList::try_from(vec![entry.clone()]).is_ok());
+    /// assert!(EntryList::try_from(vec![entry.clone(), entry]).is_err());
+    /// ```
     fn try_from(entries: Vec<ChCtrlEntry>) -> Result<Self, ControllerListError> {
         ChCtrlEntry::check_unique(&entries)?;
         Ok(Self::new(entries))
@@ -78,9 +124,32 @@ impl TryFrom<Vec<ChCtrlEntry>> for EntryList<ChCtrlEntry> {
 }
 
 impl EntryList<ChCtrlEntry> {
-    /// The entries a message of a MIDI Message Report is a message of, by `ctrlType`
-    /// and `ctrlIndex` (M2-117 §3.3). The list is the controllers of one Channel, so
-    /// the caller has taken only that Channel's messages.
+    /// Returns the entries that a message belongs to, by `ctrlType` and `ctrlIndex` (M2-117 §3.3).
+    ///
+    /// The list is for one Channel, so pass only that Channel's messages.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi1::channel_voice::Message as Voice;
+    /// use tutti_midi1::{MidiChannel, U7};
+    /// use tutti_midi_ci_pe::property::Text;
+    /// use tutti_midi_ci_pe::resource::controllers::{
+    ///     ActiveControllerMessage, ChCtrlEntry, Controller,
+    /// };
+    /// use tutti_midi_ci_pe::resource::list::EntryList;
+    /// use tutti_ump::{Address, Group, Message};
+    ///
+    /// let title = Text::new("Pressure").unwrap();
+    /// let ctrl = ActiveControllerMessage::new(title, Controller::ChannelPressure);
+    /// let list = EntryList::try_from(vec![ChCtrlEntry::new(ctrl)]).unwrap();
+    ///
+    /// let group = Group::new(0).unwrap();
+    /// let address = Address { group, channel: MidiChannel::new(0).unwrap() };
+    /// let pressure = Voice::ChannelPressure(U7::new(90).unwrap());
+    /// let message = Message::Midi1ChannelVoice(address, pressure);
+    /// assert_eq!(list.matching(&message).count(), 1);
+    /// ```
     pub fn matching<'a>(
         &'a self,
         message: &'a Message,

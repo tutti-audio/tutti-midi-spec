@@ -1,5 +1,27 @@
-//! The Resources of Property Exchange (M2-103 §8): their names, and the Property Data of each, one
-//! module for each family, with the JSON each reads and writes.
+//! The named things a device can be asked about, and the data each one carries.
+//!
+//! A *Resource* is one named thing that can be read or set, such as `DeviceInfo` or `LocalOn`.
+//! The *Initiator* is the device that asks, and the *Responder* is the device that answers.
+//! Property Exchange (M2-103 §8) sends each Resource's data, its *Property Data*, as JSON.
+//!
+//! Each family of Resources has a module here with the Rust type of its data. You name a Resource with
+//! [`Defined`] or [`Resource`], and describe one you offer with a
+//! [`resource_list::Entry`].
+//!
+//! # Examples
+//!
+//! A name on the wire is either a standard Resource or some other:
+//!
+//! ```
+//! use tutti_midi_ci_pe::header::ResourceName;
+//! use tutti_midi_ci_pe::resource::{Defined, Resource};
+//!
+//! let name = ResourceName::new("DeviceInfo").unwrap();
+//! assert_eq!(Resource::from_name(&name), Defined::DeviceInfo);
+//!
+//! let name = ResourceName::new("X-Drawbars").unwrap();
+//! assert!(matches!(Resource::from_name(&name), Resource::Other(_)));
+//! ```
 
 use crate::resource::resource_list::CanSet;
 use crate::resource::resource_list::Defaults;
@@ -23,14 +45,34 @@ use tutti_midi_derive::TextEnum;
 
 use crate::header::ResourceName;
 
-/// The name of a manufacturer-specific Resource: `X-` and alphanumeric
-/// characters, 36 in all (M2-103 §8.4, Table 13).
+/// The name of a Resource a manufacturer made up, which starts with `X-`.
+///
+/// After the `X-` come ASCII letters and digits, 36 characters in all (M2-103 §8.4, Table 13).
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi_ci_pe::resource::Custom;
+///
+/// assert_eq!(Custom::new("X-Drawbars").unwrap().as_str(), "X-Drawbars");
+/// ```
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Custom(ResourceName);
 
 impl Custom {
-    /// The Resource `text` names, or `None` unless it is a valid name that
-    /// starts `X-`.
+    /// Returns the Resource `text` names, or `None` if it is not a manufacturer's name.
+    ///
+    /// # Examples
+    ///
+    /// The name needs the `X-` prefix and only letters and digits after it:
+    ///
+    /// ```
+    /// use tutti_midi_ci_pe::resource::Custom;
+    ///
+    /// assert!(Custom::new("X-Drawbars").is_some());
+    /// assert!(Custom::new("Drawbars").is_none());
+    /// assert!(Custom::new("X-draw bars").is_none());
+    /// ```
     #[must_use]
     pub fn new(text: &str) -> Option<Self> {
         text.starts_with("X-")
@@ -45,10 +87,23 @@ impl Custom {
     }
 }
 
-/// A Resource defined by an AMEI/MMA specification that this crate has a type for: the Resources
-/// of M2-103 and its companions. Its ResourceList entry does not state `canGet`, `canSet`,
-/// `requireResId`, `canPaginate` or `schema`: the defaults of the Resource are always used
-/// (M2-103 section 14.3).
+/// A standard Resource: one the MIDI specifications define and this crate has a type for.
+///
+/// These are the Resources of M2-103 and its companion documents. How each may be used is fixed by the
+/// spec, so a ResourceList entry never changes `canGet`, `canSet`, `requireResId`, `canPaginate` or
+/// `schema` for them (M2-103 §14.3).
+///
+/// # Examples
+///
+/// Each name is spelled as in the JSON:
+///
+/// ```
+/// use tutti_midi_ci_pe::resource::Defined;
+///
+/// assert_eq!(Defined::LocalOn.as_str(), "LocalOn");
+/// assert_eq!(Defined::new("JSONSchema"), Some(Defined::JsonSchema));
+/// assert_eq!(Defined::new("Volume"), None);
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, TextEnum)]
 pub enum Defined {
     /// `ResourceList`: the Resources a device has (M2-103 §14).
@@ -167,22 +222,53 @@ impl Defined {
         }
     }
 
-    /// Whether the Resource is a List Resource: a name that ends `List`
-    /// (M2-103 §8.6).
+    /// Returns whether the Resource is a List Resource, one whose name ends in `List` (M2-103 §8.6).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci_pe::resource::Defined;
+    ///
+    /// assert!(Defined::ProgramList.is_list());
+    /// assert!(!Defined::DeviceInfo.is_list());
+    /// ```
     #[must_use]
     pub fn is_list(self) -> bool {
         names_a_list(self.as_str())
     }
 
-    /// How an inquiry for the Resource names an entry. `ProgramList`,
-    /// `ChCtrlList`, `CtrlMapList`, JSONSchema and `State` each have a set of
-    /// entries and so need a `resId`; the others have none.
+    /// Returns whether a request for this Resource must say which entry it means, with a `resId`.
+    ///
+    /// `ProgramList`, `ChCtrlList`, `CtrlMapList`, `JSONSchema` and `State` each have several entries.
+    /// The other standard Resources have none.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci_pe::resource::Defined;
+    ///
+    /// assert!(Defined::State.requires_res_id());
+    /// assert!(!Defined::LocalOn.requires_res_id());
+    /// ```
     #[must_use]
     pub const fn requires_res_id(self) -> bool {
         self.row().requires_res_id
     }
 
-    /// What a ResourceList entry says when it names nothing.
+    /// Returns what the Resource allows when its ResourceList entry says nothing.
+    ///
+    /// # Examples
+    ///
+    /// `LocalOn` can be read and set, and `DeviceInfo` can only be read:
+    ///
+    /// ```
+    /// use tutti_midi_ci_pe::resource::Defined;
+    /// use tutti_midi_ci_pe::resource::resource_list::CanSet;
+    ///
+    /// assert_eq!(Defined::LocalOn.defaults().can_set, CanSet::Full);
+    /// assert_eq!(Defined::DeviceInfo.defaults().can_set, CanSet::None);
+    /// assert!(!Defined::LocalOn.defaults().can_subscribe);
+    /// ```
     #[must_use]
     pub const fn defaults(self) -> Defaults {
         let row = self.row();
@@ -201,15 +287,36 @@ fn names_a_list(name: &str) -> bool {
     name.ends_with("List")
 }
 
-/// A Resource name that is neither one of the standard Resources this crate knows nor a
-/// manufacturer's own (`X-`) name. A specification this crate does not cover may define it, so
-/// its ResourceList entry states its own flags (M2-103 §8.3).
+/// The name of a Resource that is neither standard nor a manufacturer's own.
+///
+/// Another specification may define it, so its ResourceList entry says for itself how it can be used
+/// (M2-103 §8.3).
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi_ci_pe::resource::Unrecognized;
+///
+/// assert_eq!(Unrecognized::new("Tempo").unwrap().as_str(), "Tempo");
+/// ```
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Unrecognized(ResourceName);
 
 impl Unrecognized {
-    /// The Resource `text` names, or `None` for an invalid name, a standard
-    /// Resource's, and a manufacturer-specific one's (`X-`).
+    /// Returns the Resource `text` names, or `None` if it has another kind of name.
+    ///
+    /// # Examples
+    ///
+    /// Standard names, `X-` names and names with bad characters are all refused:
+    ///
+    /// ```
+    /// use tutti_midi_ci_pe::resource::Unrecognized;
+    ///
+    /// assert!(Unrecognized::new("Tempo").is_some());
+    /// assert!(Unrecognized::new("LocalOn").is_none());
+    /// assert!(Unrecognized::new("X-Tempo").is_none());
+    /// assert!(Unrecognized::new("a b").is_none());
+    /// ```
     #[must_use]
     pub fn new(text: &str) -> Option<Self> {
         if Defined::new(text).is_some() || text.starts_with("X-") {
@@ -218,22 +325,31 @@ impl Unrecognized {
         ResourceName::new(text).map(Self)
     }
 
-    /// The name.
+    /// Returns the name.
     #[must_use]
     pub fn as_str(&self) -> &str {
         self.0.as_str()
     }
 }
 
-/// A Resource this crate has no Rust type for: a manufacturer's own (`X-` and a name, M2-103
-/// section 8.4), or one that another specification defines. Its Property Data is kept as JSON or
-/// bytes ([`OtherData`](crate::property::OtherData)) and its entry states its own flags.
+/// A Resource this crate has no Rust type for.
+///
+/// It is a manufacturer's own, or one that another specification defines. Its data is kept as JSON or
+/// bytes ([`OtherData`](crate::property::OtherData)), and its ResourceList entry says how it can be used.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi_ci_pe::resource::{Custom, Other};
+///
+/// let other = Other::from(Custom::new("X-Drawbars").unwrap());
+/// assert_eq!(other.to_string(), "X-Drawbars");
+/// ```
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Other {
-    /// A manufacturer-specific Resource. Its entry gives a schema (M2-103
-    /// §14.4).
+    /// A manufacturer's Resource. Its ResourceList entry carries a schema (M2-103 §14.4).
     Custom(Custom),
-    /// A Resource with a name that is neither a standard Resource's nor a manufacturer's own.
+    /// A name that is neither standard nor a manufacturer's.
     Unrecognized(Unrecognized),
 }
 
@@ -247,8 +363,7 @@ impl Other {
         }
     }
 
-    /// What a ResourceList entry says when it names nothing (M2-103 §14.3):
-    /// the same for every Resource of this kind.
+    /// What such a Resource allows when its ResourceList entry says nothing (M2-103 §14.3).
     pub const DEFAULTS: Defaults = Defaults {
         can_get: true,
         can_set: CanSet::None,
@@ -270,14 +385,23 @@ impl fmt::Display for Other {
     }
 }
 
-/// A Resource of Property Exchange: a standard one, which has a type, or one
-/// this crate has no type for (M2-103 §8).
+/// A Resource of either kind: standard, or one this crate has no type for (M2-103 §8).
 ///
-/// A standard Resource converts with `From`, and an API that takes a Resource
-/// by value takes `impl Into<Resource>`.
+/// A [`Defined`] converts into it with `From`, and methods that take a Resource by value accept
+/// `impl Into<Resource>`.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi_ci_pe::resource::{Defined, Resource};
+///
+/// let resource = Resource::from(Defined::ModeList);
+/// assert_eq!(resource, Defined::ModeList);
+/// assert_eq!(resource.to_string(), "ModeList");
+/// ```
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Resource {
-    /// A Resource a specification defines and this crate types.
+    /// A standard Resource.
     Defined(Defined),
     /// A Resource this crate has no type for.
     Other(Other),
@@ -320,7 +444,17 @@ impl PartialEq<Defined> for Resource {
 }
 
 impl Resource {
-    /// The Resource a name on the wire stands for.
+    /// Returns the Resource that a name on the wire stands for.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci_pe::header::ResourceName;
+    /// use tutti_midi_ci_pe::resource::{Defined, Resource};
+    ///
+    /// let name = ResourceName::new("ChannelList").unwrap();
+    /// assert_eq!(Resource::from_name(&name), Defined::ChannelList);
+    /// ```
     #[must_use]
     pub fn from_name(name: &ResourceName) -> Self {
         if let Some(standard) = Defined::new(name.as_str()) {
@@ -341,8 +475,18 @@ impl Resource {
         }
     }
 
-    /// Whether the Resource is a List Resource: a name that ends `List`
-    /// (M2-103 §8.6).
+    /// Returns whether the Resource is a List Resource, one whose name ends in `List` (M2-103 §8.6).
+    ///
+    /// # Examples
+    ///
+    /// The rule reads the name, so it covers a manufacturer's Resources too:
+    ///
+    /// ```
+    /// use tutti_midi_ci_pe::resource::{Custom, Resource};
+    ///
+    /// assert!(Resource::from(Custom::new("X-PatchList").unwrap()).is_list());
+    /// assert!(!Resource::from(Custom::new("X-Patch").unwrap()).is_list());
+    /// ```
     #[must_use]
     pub fn is_list(&self) -> bool {
         match self {
@@ -351,8 +495,21 @@ impl Resource {
         }
     }
 
-    /// How an inquiry for the Resource names an entry: the standard Resource's
-    /// own rule, and the entry's for any other.
+    /// Returns whether a request for this Resource names one of its entries with a `resId`.
+    ///
+    /// # Examples
+    ///
+    /// A standard Resource has a fixed rule. For any other, the ResourceList entry says:
+    ///
+    /// ```
+    /// use tutti_midi_ci_pe::resource::resource_list::ResIdUse;
+    /// use tutti_midi_ci_pe::resource::{Custom, Defined, Resource};
+    ///
+    /// assert_eq!(Resource::from(Defined::State).res_id_use(), ResIdUse::Required);
+    /// assert_eq!(Resource::from(Defined::LocalOn).res_id_use(), ResIdUse::Unused);
+    /// let own = Resource::from(Custom::new("X-Patch").unwrap());
+    /// assert_eq!(own.res_id_use(), ResIdUse::Declared);
+    /// ```
     #[must_use]
     pub fn res_id_use(&self) -> ResIdUse {
         match self {
@@ -362,7 +519,16 @@ impl Resource {
         }
     }
 
-    /// What a ResourceList entry says when it names nothing.
+    /// Returns what the Resource allows when its ResourceList entry says nothing.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci_pe::resource::{Custom, Other, Resource};
+    ///
+    /// let own = Resource::from(Custom::new("X-Patch").unwrap());
+    /// assert_eq!(own.defaults(), Other::DEFAULTS);
+    /// ```
     #[must_use]
     pub fn defaults(&self) -> Defaults {
         match self {

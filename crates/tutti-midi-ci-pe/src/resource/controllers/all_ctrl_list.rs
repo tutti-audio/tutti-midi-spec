@@ -10,10 +10,25 @@ use crate::resource::channels::channel;
 use crate::resource::list::{EntryList, ListEntry};
 use tutti_ump::{Group, Message};
 
-/// An entry of AllCtrlList: a controller of one Channel (M2-117 Table 5).
+/// One controller of one Channel, an entry of `AllCtrlList` (M2-117 Table 5).
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi_ci_pe::property::Text;
+/// use tutti_midi_ci_pe::resource::channels::Channel;
+/// use tutti_midi_ci_pe::resource::controllers::{
+///     ActiveControllerMessage, AllCtrlEntry, Controller,
+/// };
+/// use tutti_midi_ci_pe::resource::list::EntryList;
+///
+/// let bend = ActiveControllerMessage::new(Text::new("Bend").unwrap(), Controller::PitchBend);
+/// let entry = AllCtrlEntry { channel: Channel::new(1).unwrap(), ctrl: bend };
+/// assert!(EntryList::try_from(vec![entry]).is_ok());
+/// ```
 #[derive(Clone, Debug, PartialEq)]
 pub struct AllCtrlEntry {
-    /// The Channel of the Function Block it is on.
+    /// The Channel of the Function Block it is on (`channel`).
     pub channel: channels::Channel,
     /// The controller.
     pub ctrl: ActiveControllerMessage,
@@ -33,12 +48,27 @@ impl AllCtrlEntry {
 impl TryFrom<Vec<AllCtrlEntry>> for EntryList<AllCtrlEntry> {
     type Error = ControllerListError;
 
-    /// The list of `entries`.
+    /// Creates the list from `entries`.
     ///
     /// # Errors
     ///
-    /// [`ControllerListError`] for a controller listed twice, other than once for what it
-    /// sends and once for what it recognizes.
+    /// Returns [`ControllerListError`] if a controller is listed twice on a Channel. It may appear twice
+    /// only as one entry for what the device sends and one for what it recognizes.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci_pe::property::Text;
+    /// use tutti_midi_ci_pe::resource::channels::Channel;
+    /// use tutti_midi_ci_pe::resource::controllers::{
+    ///     ActiveControllerMessage, AllCtrlEntry, Controller,
+    /// };
+    /// use tutti_midi_ci_pe::resource::list::EntryList;
+    ///
+    /// let bend = ActiveControllerMessage::new(Text::new("Bend").unwrap(), Controller::PitchBend);
+    /// let entry = AllCtrlEntry { channel: Channel::new(1).unwrap(), ctrl: bend };
+    /// assert!(EntryList::try_from(vec![entry.clone(), entry]).is_err());
+    /// ```
     fn try_from(entries: Vec<AllCtrlEntry>) -> Result<Self, ControllerListError> {
         AllCtrlEntry::check_unique(&entries)?;
         Ok(Self::new(entries))
@@ -46,13 +76,37 @@ impl TryFrom<Vec<AllCtrlEntry>> for EntryList<AllCtrlEntry> {
 }
 
 impl EntryList<AllCtrlEntry> {
-    /// The entries a message of a MIDI Message Report is a message of: those of its
-    /// Channel and of its controller by `ctrlType` and `ctrlIndex` (M2-117 §2.3). An
-    /// entry for what the controller sends and one for what it recognizes both match.
+    /// Returns the entries that a message the device sent or received belongs to (M2-117 §2.3).
     ///
-    /// `first_group` is the Group the Function Block starts on, which numbers its
-    /// Channels (M2-105 Table 10). A message of no Channel, or of a Group before the
-    /// block's, matches nothing.
+    /// Entries match by Channel and by controller, so one for what the controller sends and one for what
+    /// it recognizes both match. `first_group` is the first MIDI Group of the Function Block, which numbers
+    /// its Channels (M2-105 Table 10). A message with no Channel, or from an earlier Group, matches nothing.
+    ///
+    /// # Examples
+    ///
+    /// A Pitch Bend on the block's first Channel finds the Bend entry:
+    ///
+    /// ```
+    /// use tutti_midi1::channel_voice::Message as Voice;
+    /// use tutti_midi1::{MidiChannel, U14};
+    /// use tutti_midi_ci_pe::property::Text;
+    /// use tutti_midi_ci_pe::resource::channels::Channel;
+    /// use tutti_midi_ci_pe::resource::controllers::{
+    ///     ActiveControllerMessage, AllCtrlEntry, Controller,
+    /// };
+    /// use tutti_midi_ci_pe::resource::list::EntryList;
+    /// use tutti_ump::{Address, Group, Message};
+    ///
+    /// let bend = ActiveControllerMessage::new(Text::new("Bend").unwrap(), Controller::PitchBend);
+    /// let entry = AllCtrlEntry { channel: Channel::new(1).unwrap(), ctrl: bend };
+    /// let list = EntryList::try_from(vec![entry]).unwrap();
+    ///
+    /// let group = Group::new(0).unwrap();
+    /// let address = Address { group, channel: MidiChannel::new(0).unwrap() };
+    /// let centre = Voice::PitchBend(U14::from_le_bytes([0, 64]).unwrap());
+    /// let message = Message::Midi1ChannelVoice(address, centre);
+    /// assert_eq!(list.matching(group, &message).count(), 1);
+    /// ```
     pub fn matching<'a>(
         &'a self,
         first_group: Group,

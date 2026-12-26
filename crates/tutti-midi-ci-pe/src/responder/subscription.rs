@@ -123,7 +123,93 @@ impl Responder {
         self.drain(store, peer, now, out);
     }
 
-    /// Ends a Subscription, sending the End to its Initiator.
+    /// Ends a Subscription from this side, and tells the subscriber.
+    ///
+    /// An unknown Id does nothing.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use tutti_midi_ci::Muid;
+    /// # use tutti_midi_ci::discovery::ReceivableMaximumSysExMessageSize;
+    /// # use tutti_midi_ci::message::{Decoded, Message};
+    /// # use tutti_midi_ci::property_exchange::{Capabilities, SimultaneousRequests};
+    /// # use tutti_midi_ci_pe::chunk::{BufferLimit, MessageLimit, ReassemblyLimits};
+    /// # use tutti_midi_ci_pe::encoding::BodyLimit;
+    /// # use tutti_midi_ci_pe::property::Data;
+    /// # use tutti_midi_ci_pe::resource::{Defined, resource_list};
+    /// # use tutti_midi_ci_pe::{Responder, Store, responder, transaction};
+    /// # use tutti_ump::Instant;
+    /// # let (keyboard_muid, synth_muid) = (Muid::new(1).unwrap(), Muid::new(2).unwrap());
+    /// # let size = ReceivableMaximumSysExMessageSize::new(512).unwrap();
+    /// # let capabilities = Capabilities::new(SimultaneousRequests::new(4).unwrap());
+    /// # let reassembly = ReassemblyLimits {
+    /// #     streams: MessageLimit::new(8).unwrap(),
+    /// #     bytes: BufferLimit::new(1 << 16).unwrap(),
+    /// # };
+    /// # let body_limit = BodyLimit::new(1 << 16).unwrap();
+    /// # let settings = transaction::Settings {
+    /// #     capabilities,
+    /// #     receivable_maximum_sysex_message_size: size,
+    /// #     reassembly,
+    /// #     body_limit,
+    /// # };
+    /// # let now = Instant::from_micros(0);
+    /// # let mut store = Store::new();
+    /// # let entry = resource_list::Entry::standard(Defined::LocalOn).can_subscribe(true);
+    /// # store.declare(entry.build().unwrap());
+    /// # store.put(None, Data::LocalOn(true)).unwrap();
+    /// # let mut synth = Responder::new(
+    /// #     synth_muid,
+    /// #     responder::Settings { capabilities, reassembly, body_limit, max_subscriptions: 1 },
+    /// # );
+    /// # synth.add_peer(keyboard_muid, size);
+    /// # use tutti_midi_ci_pe::{Initiator, initiator, inquiry};
+    /// # fn talk(
+    /// #     keyboard: &mut Initiator,
+    /// #     synth: &mut Responder,
+    /// #     store: &mut Store,
+    /// #     mut asks: Vec<initiator::Action>,
+    /// #     mut tells: Vec<responder::Action>,
+    /// # ) -> (Vec<initiator::Event>, Vec<responder::Event>) {
+    /// #     let now = Instant::from_micros(0);
+    /// #     let (mut heard, mut done) = (Vec::new(), Vec::new());
+    /// #     while !asks.is_empty() || !tells.is_empty() {
+    /// #         for action in std::mem::take(&mut asks) {
+    /// #             match action {
+    /// #                 initiator::Action::Send(m) => {
+    /// #                     synth.on_message(store, &Decoded::Message(m), now, &mut tells)
+    /// #                 }
+    /// #                 initiator::Action::Event(e) => heard.push(*e),
+    /// #                 _ => {}
+    /// #             }
+    /// #         }
+    /// #         for action in std::mem::take(&mut tells) {
+    /// #             match action {
+    /// #                 responder::Action::Send(m) => {
+    /// #                     keyboard.on_message(&Decoded::Message(m), now, &mut asks)
+    /// #                 }
+    /// #                 responder::Action::Event(e) => done.push(e),
+    /// #                 _ => {}
+    /// #             }
+    /// #         }
+    /// #     }
+    /// #     (heard, done)
+    /// # }
+    /// # let mut out = Vec::new();
+    /// # let mut keyboard = Initiator::new(keyboard_muid, synth_muid, settings, now, &mut out);
+    /// # talk(&mut keyboard, &mut synth, &mut store, out, Vec::new());
+    /// # let local_on = inquiry::Target::try_from(Defined::LocalOn).unwrap();
+    /// let mut out = Vec::new();
+    /// keyboard.subscribe(&inquiry::Get::new(local_on), now, &mut out).unwrap();
+    /// talk(&mut keyboard, &mut synth, &mut store, out, Vec::new());
+    /// let id = synth.subscriptions().next().unwrap().0.clone();
+    ///
+    /// let mut tells = Vec::new();
+    /// synth.end_subscription(&mut store, &id, now, &mut tells);
+    /// let (heard, _) = talk(&mut keyboard, &mut synth, &mut store, Vec::new(), tells);
+    /// assert!(matches!(&heard[..], [initiator::Event::SubscriptionEnded { .. }]));
+    /// ```
     pub fn end_subscription(
         &mut self,
         store: &mut store::Store,
@@ -144,13 +230,95 @@ impl Responder {
         })]);
     }
 
-    /// Replaces the data of a Resource and tells its subscribers, with `full`
-    /// when it fits one chunk and `notify` when it does not (M2-103 §11.1.1).
+    /// Replaces the data of a Resource and tells its subscribers.
+    ///
+    /// They get the new data (`full`) if it fits one message, and a `notify` to read it if not
+    /// (M2-103 §11.1.1).
     ///
     /// # Errors
     ///
-    /// [`PublishError`] when the store refuses the data or it is not the
-    /// target's Resource.
+    /// - [`PublishError::WrongResource`] if `data` belongs to a different Resource than `target`.
+    /// - [`PublishError::Store`] if the store refuses it.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use tutti_midi_ci::Muid;
+    /// # use tutti_midi_ci::discovery::ReceivableMaximumSysExMessageSize;
+    /// # use tutti_midi_ci::message::{Decoded, Message};
+    /// # use tutti_midi_ci::property_exchange::{Capabilities, SimultaneousRequests};
+    /// # use tutti_midi_ci_pe::chunk::{BufferLimit, MessageLimit, ReassemblyLimits};
+    /// # use tutti_midi_ci_pe::encoding::BodyLimit;
+    /// # use tutti_midi_ci_pe::property::Data;
+    /// # use tutti_midi_ci_pe::resource::{Defined, resource_list};
+    /// # use tutti_midi_ci_pe::{Responder, Store, responder, transaction};
+    /// # use tutti_ump::Instant;
+    /// # let (keyboard_muid, synth_muid) = (Muid::new(1).unwrap(), Muid::new(2).unwrap());
+    /// # let size = ReceivableMaximumSysExMessageSize::new(512).unwrap();
+    /// # let capabilities = Capabilities::new(SimultaneousRequests::new(4).unwrap());
+    /// # let reassembly = ReassemblyLimits {
+    /// #     streams: MessageLimit::new(8).unwrap(),
+    /// #     bytes: BufferLimit::new(1 << 16).unwrap(),
+    /// # };
+    /// # let body_limit = BodyLimit::new(1 << 16).unwrap();
+    /// # let settings = transaction::Settings {
+    /// #     capabilities,
+    /// #     receivable_maximum_sysex_message_size: size,
+    /// #     reassembly,
+    /// #     body_limit,
+    /// # };
+    /// # let now = Instant::from_micros(0);
+    /// # let mut store = Store::new();
+    /// # let entry = resource_list::Entry::standard(Defined::LocalOn).can_subscribe(true);
+    /// # store.declare(entry.build().unwrap());
+    /// # store.put(None, Data::LocalOn(true)).unwrap();
+    /// # let mut synth = Responder::new(
+    /// #     synth_muid,
+    /// #     responder::Settings { capabilities, reassembly, body_limit, max_subscriptions: 1 },
+    /// # );
+    /// # synth.add_peer(keyboard_muid, size);
+    /// # use tutti_midi_ci_pe::{Initiator, initiator, inquiry};
+    /// # fn talk(
+    /// #     keyboard: &mut Initiator,
+    /// #     synth: &mut Responder,
+    /// #     store: &mut Store,
+    /// #     mut asks: Vec<initiator::Action>,
+    /// #     mut tells: Vec<responder::Action>,
+    /// # ) -> (Vec<initiator::Event>, Vec<responder::Event>) {
+    /// #     let now = Instant::from_micros(0);
+    /// #     let (mut heard, mut done) = (Vec::new(), Vec::new());
+    /// #     while !asks.is_empty() || !tells.is_empty() {
+    /// #         for action in std::mem::take(&mut asks) {
+    /// #             match action {
+    /// #                 initiator::Action::Send(m) => {
+    /// #                     synth.on_message(store, &Decoded::Message(m), now, &mut tells)
+    /// #                 }
+    /// #                 initiator::Action::Event(e) => heard.push(*e),
+    /// #                 _ => {}
+    /// #             }
+    /// #         }
+    /// #         for action in std::mem::take(&mut tells) {
+    /// #             match action {
+    /// #                 responder::Action::Send(m) => {
+    /// #                     keyboard.on_message(&Decoded::Message(m), now, &mut asks)
+    /// #                 }
+    /// #                 responder::Action::Event(e) => done.push(e),
+    /// #                 _ => {}
+    /// #             }
+    /// #         }
+    /// #     }
+    /// #     (heard, done)
+    /// # }
+    /// # let mut out = Vec::new();
+    /// # let mut keyboard = Initiator::new(keyboard_muid, synth_muid, settings, now, &mut out);
+    /// # talk(&mut keyboard, &mut synth, &mut store, out, Vec::new());
+    /// # let local_on = inquiry::Target::try_from(Defined::LocalOn).unwrap();
+    /// let mut tells = Vec::new();
+    /// synth.full(&mut store, &local_on, Data::LocalOn(false), now, &mut tells).unwrap();
+    /// assert_eq!(store.get(&local_on), Some(&Data::LocalOn(false)));
+    /// // No one has subscribed, so there is nothing to send.
+    /// assert!(tells.is_empty());
+    /// ```
     pub fn full(
         &mut self,
         store: &mut store::Store,
@@ -170,13 +338,101 @@ impl Responder {
         Ok(())
     }
 
-    /// Changes a part of the data of a Resource and tells its subscribers, with
-    /// `partial` when it fits one chunk and `notify` when it does not.
+    /// Changes part of a Resource's data and tells its subscribers.
+    ///
+    /// They get the change (`partial`) if it fits one message, and a `notify` if not. Use
+    /// [`full`](Self::full) to replace all of the data.
     ///
     /// # Errors
     ///
-    /// [`PublishError`] when there is no data, the change cannot be made or the
-    /// changed data is not the Resource's.
+    /// - [`PublishError::NoData`] if the store holds nothing for `target`.
+    /// - [`PublishError::Change`] if the change cannot be made.
+    /// - [`PublishError::Data`] if the data has no JSON form, or the result is not valid for the Resource.
+    /// - [`PublishError::Store`] if the store refuses the result.
+    ///
+    /// # Examples
+    ///
+    /// A change to a Resource with no data is refused:
+    ///
+    /// ```
+    /// # use tutti_midi_ci::Muid;
+    /// # use tutti_midi_ci::discovery::ReceivableMaximumSysExMessageSize;
+    /// # use tutti_midi_ci::message::{Decoded, Message};
+    /// # use tutti_midi_ci::property_exchange::{Capabilities, SimultaneousRequests};
+    /// # use tutti_midi_ci_pe::chunk::{BufferLimit, MessageLimit, ReassemblyLimits};
+    /// # use tutti_midi_ci_pe::encoding::BodyLimit;
+    /// # use tutti_midi_ci_pe::property::Data;
+    /// # use tutti_midi_ci_pe::resource::{Defined, resource_list};
+    /// # use tutti_midi_ci_pe::{Responder, Store, responder, transaction};
+    /// # use tutti_ump::Instant;
+    /// # let (keyboard_muid, synth_muid) = (Muid::new(1).unwrap(), Muid::new(2).unwrap());
+    /// # let size = ReceivableMaximumSysExMessageSize::new(512).unwrap();
+    /// # let capabilities = Capabilities::new(SimultaneousRequests::new(4).unwrap());
+    /// # let reassembly = ReassemblyLimits {
+    /// #     streams: MessageLimit::new(8).unwrap(),
+    /// #     bytes: BufferLimit::new(1 << 16).unwrap(),
+    /// # };
+    /// # let body_limit = BodyLimit::new(1 << 16).unwrap();
+    /// # let settings = transaction::Settings {
+    /// #     capabilities,
+    /// #     receivable_maximum_sysex_message_size: size,
+    /// #     reassembly,
+    /// #     body_limit,
+    /// # };
+    /// # let now = Instant::from_micros(0);
+    /// # let mut store = Store::new();
+    /// # let entry = resource_list::Entry::standard(Defined::LocalOn).can_subscribe(true);
+    /// # store.declare(entry.build().unwrap());
+    /// # store.put(None, Data::LocalOn(true)).unwrap();
+    /// # let mut synth = Responder::new(
+    /// #     synth_muid,
+    /// #     responder::Settings { capabilities, reassembly, body_limit, max_subscriptions: 1 },
+    /// # );
+    /// # synth.add_peer(keyboard_muid, size);
+    /// # use tutti_midi_ci_pe::{Initiator, initiator, inquiry};
+    /// # fn talk(
+    /// #     keyboard: &mut Initiator,
+    /// #     synth: &mut Responder,
+    /// #     store: &mut Store,
+    /// #     mut asks: Vec<initiator::Action>,
+    /// #     mut tells: Vec<responder::Action>,
+    /// # ) -> (Vec<initiator::Event>, Vec<responder::Event>) {
+    /// #     let now = Instant::from_micros(0);
+    /// #     let (mut heard, mut done) = (Vec::new(), Vec::new());
+    /// #     while !asks.is_empty() || !tells.is_empty() {
+    /// #         for action in std::mem::take(&mut asks) {
+    /// #             match action {
+    /// #                 initiator::Action::Send(m) => {
+    /// #                     synth.on_message(store, &Decoded::Message(m), now, &mut tells)
+    /// #                 }
+    /// #                 initiator::Action::Event(e) => heard.push(*e),
+    /// #                 _ => {}
+    /// #             }
+    /// #         }
+    /// #         for action in std::mem::take(&mut tells) {
+    /// #             match action {
+    /// #                 responder::Action::Send(m) => {
+    /// #                     keyboard.on_message(&Decoded::Message(m), now, &mut asks)
+    /// #                 }
+    /// #                 responder::Action::Event(e) => done.push(e),
+    /// #                 _ => {}
+    /// #             }
+    /// #         }
+    /// #     }
+    /// #     (heard, done)
+    /// # }
+    /// # let mut out = Vec::new();
+    /// # let mut keyboard = Initiator::new(keyboard_muid, synth_muid, settings, now, &mut out);
+    /// # talk(&mut keyboard, &mut synth, &mut store, out, Vec::new());
+    /// # let local_on = inquiry::Target::try_from(Defined::LocalOn).unwrap();
+    /// use tutti_midi_ci_pe::header::PartialUpdate;
+    /// use tutti_midi_ci_pe::responder::PublishError;
+    ///
+    /// let info = inquiry::Target::try_from(Defined::DeviceInfo).unwrap();
+    /// let mut tells = Vec::new();
+    /// let refused = synth.partial(&mut store, &info, PartialUpdate::new(), now, &mut tells);
+    /// assert!(matches!(refused, Err(PublishError::NoData(_))));
+    /// ```
     pub fn partial(
         &mut self,
         store: &mut store::Store,

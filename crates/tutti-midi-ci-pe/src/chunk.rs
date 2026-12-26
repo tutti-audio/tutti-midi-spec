@@ -1,9 +1,42 @@
-//! Collects the chunks of Property Exchange messages that are longer than one SysEx message.
+//! Joins and cuts Property Exchange messages that are longer than one MIDI message.
 //!
-//! A [`Reassembler`] collects the chunks of each message, in order, and returns the message
-//! when its last chunk arrives. It does not read a clock: pass the time a chunk arrived to
-//! [`Reassembler::push`], and the current time to [`Reassembler::on_timeout`]. What the spec says
-//! to send in reply comes back as a [`Signal`].
+//! A long message travels as numbered *chunks*. [`split_message`] cuts one up, and a
+//! [`Reassembler`] joins the chunks again.
+//!
+//! # Examples
+//!
+//! Cutting a message, then joining it:
+//!
+//! ```
+//! use tutti_midi_ci::Muid;
+//! use tutti_midi_ci::discovery::ReceivableMaximumSysExMessageSize;
+//! use tutti_midi_ci::property_exchange::{MessageKind, RequestId};
+//! use tutti_midi_ci_pe::chunk::{
+//!     split_message, BufferLimit, FlowControl, Key, MessageLimit, Reassembler, ReassemblyLimits, Step,
+//! };
+//! use tutti_midi_ci_pe::header::{self, ResourceName};
+//! use tutti_ump::Instant;
+//!
+//! let header = header::Data::Request(header::Request::new(ResourceName::new("State").unwrap()));
+//! let id = RequestId::new(1).unwrap();
+//! let size = ReceivableMaximumSysExMessageSize::new(128).unwrap();
+//! let chunks = split_message(id, &header, b"{}", size).unwrap();
+//!
+//! let mut inbox = Reassembler::new(ReassemblyLimits {
+//!     streams: MessageLimit::new(4).unwrap(),
+//!     bytes: BufferLimit::new(1 << 16).unwrap(),
+//! });
+//! let peer = Muid::new(7).unwrap();
+//! for chunk in chunks {
+//!     let now = Instant::from_micros(0);
+//!     let step = inbox.push(peer, MessageKind::SET_INQUIRY, chunk, FlowControl::Off, now);
+//!     assert!(matches!(step, Ok(Step::Complete { .. })));
+//! }
+//! # let _ = Key { peer, kind: MessageKind::SET_INQUIRY, request_id: id };
+//! ```
+//!
+//! This module reads no clock: you pass the time in. What the spec says to send in reply comes
+//! back as a [`Signal`].
 
 use alloc::boxed::Box;
 use alloc::vec::Vec;
@@ -27,8 +60,22 @@ mod split;
 
 pub use split::{SplitError, split_message};
 
-/// The most messages received at once from all peers: 1 to 128, the Request IDs
-/// there are (M2-103 §5.3). A message past it is refused.
+/// The most messages that may be arriving at once, from all devices: 1 to 128.
+///
+/// Each message has a *Request ID* (a number from 0 to 127 that ties its pieces together), so
+/// there are 128 at most (M2-103 §5.3). One message more is refused.
+///
+/// # Examples
+///
+/// 0 and 129 are not limits:
+///
+/// ```
+/// use tutti_midi_ci_pe::chunk::MessageLimit;
+///
+/// assert!(MessageLimit::new(4).is_some());
+/// assert!(MessageLimit::new(0).is_none());
+/// assert!(MessageLimit::new(129).is_none());
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Unit)]
 #[unit(range(
     what = "a message limit (1 to 128)",
@@ -37,124 +84,197 @@ pub use split::{SplitError, split_message};
 pub struct MessageLimit(u8);
 
 impl MessageLimit {
-    /// The most there can be, 128.
+    /// The largest limit, 128.
     pub const MAX: u8 = RequestId::COUNT;
 }
 
-/// The most bytes buffered across all the messages being received, Header Data
-/// and Property Data together (M2-103 §5.2).
+/// The most bytes kept for all the messages still arriving, at least 1 (M2-103 §5.2).
+///
+/// Header and data are counted together.
+///
+/// # Examples
+///
+/// A limit of nothing is refused:
+///
+/// ```
+/// use tutti_midi_ci_pe::chunk::BufferLimit;
+///
+/// assert_eq!(BufferLimit::new(65_536).map(BufferLimit::get), Some(65_536));
+/// assert!(BufferLimit::new(0).is_none());
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Unit)]
 #[unit(range(what = "a buffer limit (at least 1)", valid = |raw| raw >= 1))]
 pub struct BufferLimit(usize);
 
-/// What a [`Reassembler`] holds at most (M2-103 §5.2).
+/// The limits of a [`Reassembler`] (M2-103 §5.2).
+///
+/// # Examples
+///
+/// Room for eight messages and 64 KiB:
+///
+/// ```
+/// use tutti_midi_ci_pe::chunk::{BufferLimit, MessageLimit, ReassemblyLimits};
+///
+/// let limits = ReassemblyLimits {
+///     streams: MessageLimit::new(8).unwrap(),
+///     bytes: BufferLimit::new(1 << 16).unwrap(),
+/// };
+/// assert_eq!(limits.streams.get(), 8);
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct ReassemblyLimits {
-    /// The most messages that may be received at the same time.
+    /// The most messages arriving at once.
     pub streams: MessageLimit,
-    /// The most bytes that may be kept for all incomplete messages.
+    /// The most bytes kept for all of them.
     pub bytes: BufferLimit,
 }
 
-/// What a [`Reassembler`] holds now (M2-103 §5.2).
+/// How much a [`Reassembler`] is keeping now (M2-103 §5.2).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
 pub struct Buffered {
-    /// The number of messages being received.
+    /// The number of messages arriving.
     pub streams: usize,
     /// The number of bytes kept for them.
     pub bytes: usize,
 }
 
-/// Whether a transaction uses Flow Control: the Receiver acknowledges each chunk
-/// before the Sender sends the next (M2-103 §15).
+/// Whether each piece of a message is acknowledged before the next is sent (M2-103 §15).
+///
+/// This is *Flow Control*. It suits a receiver that needs time for each piece.
+///
+/// # Examples
+///
+/// A request asks for none unless you say so:
+///
+/// ```
+/// use tutti_midi_ci_pe::chunk::FlowControl;
+/// use tutti_midi_ci_pe::header::{Request, ResourceName};
+///
+/// let mut request = Request::new(ResourceName::new("State").unwrap());
+/// assert_eq!(request.flow_control, FlowControl::Off);
+/// request.flow_control = FlowControl::On;
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum FlowControl {
     /// No acknowledgements.
     Off,
-    /// An ACK for each chunk.
+    /// An ACK (an "I got it" message) for each piece.
     On,
 }
 
-/// A message received whole (M2-103 §5.2).
+/// A message that has arrived whole (M2-103 §5.2).
 #[derive(Clone, Debug, PartialEq)]
 pub struct DataSet {
     /// The device that sent it.
     pub peer: Muid,
-    /// Which message it is.
+    /// Which kind of message it is.
     pub kind: MessageKind,
     /// Its Request ID.
     pub request_id: RequestId,
-    /// The Header Data, read.
+    /// Its header.
     pub header: header::Data,
-    /// The Property Data of all chunks, in order, still in the header's encoding.
+    /// The data of all the pieces in order, still encoded as the header says.
     pub body: Vec<u8>,
 }
 
-/// What a chunk did to the message it belongs to (M2-103 §5.2).
+/// What one piece did to its message (M2-103 §5.2).
 #[derive(Clone, Debug, PartialEq)]
 pub enum Step {
-    /// The chunk is taken, or is a repeat of the last one and ignored; more is
-    /// expected.
+    /// More pieces are expected. A repeat of the last piece is ignored and also gives this.
     Pending {
-        /// The ACK to send back to the sender when Flow Control is on, or `None`.
+        /// The acknowledgement to send back, if Flow Control is on.
         send: Option<Signal>,
     },
-    /// The chunk was the last and the message is whole.
+    /// That was the last piece.
     Complete {
-        /// The message.
+        /// The whole message.
         message: Box<DataSet>,
-        /// The ACK to send back to the sender when Flow Control is on, or `None`.
+        /// The acknowledgement to send back, if Flow Control is on.
         send: Option<Signal>,
     },
-    /// The sender abandoned the message with a final chunk numbered 0 (M2-101
-    /// §8.3): its data is dropped, and there is nothing to send.
+    /// The sender gave up with a last piece numbered 0 (M2-101 §8.3).
+    ///
+    /// The data is dropped and there is nothing to send.
     Abandoned,
 }
 
-/// Why a chunk is refused (M2-103 §5.2).
+/// Why a piece was refused (M2-103 §5.2).
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error, Hash)]
 #[non_exhaustive]
 pub enum ReassemblyError {
-    /// A first chunk for a Request ID whose message is still being received
-    /// (M2-103 §5.3: an ID is reused only after its transaction is complete).
+    /// A first piece reuses the Request ID of a message still arriving.
+    ///
+    /// An id is free again only when its exchange is complete (M2-103 §5.3).
     #[error("request id {} is in use", .0.get())]
     RequestIdInUse(RequestId),
-    /// A chunk after the first, or an abandoning one, for a message that was
-    /// never started or has ended.
+    /// A later piece, or a give-up, for a message that never started or has ended.
     #[error("no message of request id {} is being received", .0.get())]
     NoMessage(RequestId),
-    /// A chunk that is neither the next nor a repeat of the last.
+    /// The piece is neither the next one nor a repeat of the last.
     #[error("chunk {} arrived where {} was due", .got.get(), .expected.get())]
     OutOfSequence {
-        /// The number due.
+        /// The number that was due.
         expected: ChunkNumber,
         /// The number that came.
         got: ChunkNumber,
     },
-    /// A Number of Chunks in Message that disagrees with the one before it, or is
-    /// smaller than the chunk's own number.
+    /// The total number of pieces disagrees with an earlier one, or is below this piece's number.
     #[error("the chunk count disagrees with the message's")]
     CountMismatch,
-    /// The message would be the one past the [`MessageLimit`].
+    /// Too many messages are arriving already.
     #[error("{} messages are already being received", .0.get())]
     TooManyStreams(MessageLimit),
-    /// The chunk would take the buffer past its [`BufferLimit`].
+    /// Keeping the piece would pass the byte limit.
     #[error("the message would take more than {} buffered bytes", .0.get())]
     Overflow(BufferLimit),
-    /// The Header Data of a complete first chunk is not a header.
+    /// The first piece's header cannot be read.
     #[error("the Header Data is not valid")]
     Header(#[from] header::Error),
 }
 
-/// A refused chunk, and the signal the spec has the receiver send for it, if
-/// any (M2-103 §5.2).
+/// A refused piece, and what the spec says to send back (M2-103 §5.2).
+///
+/// # Examples
+///
+/// The second piece of a message that never started:
+///
+/// ```
+/// # use tutti_midi_ci::Muid;
+/// # use tutti_midi_ci::discovery::ReceivableMaximumSysExMessageSize;
+/// # use tutti_midi_ci::property_exchange::{MessageKind, RequestId};
+/// # use tutti_midi_ci_pe::chunk::{
+/// #     split_message, BufferLimit, FlowControl, Key, MessageLimit, Reassembler, ReassemblyLimits, Step,
+/// # };
+/// # use tutti_midi_ci_pe::header::{self, ResourceName};
+/// # use tutti_ump::Instant;
+/// # let header = header::Data::Request(header::Request::new(ResourceName::new("State").unwrap()));
+/// # let max = ReceivableMaximumSysExMessageSize::new(128).unwrap();
+/// # let id = RequestId::new(1).unwrap();
+/// # let chunks = split_message(id, &header, &[b' '; 400], max).unwrap();
+/// # let mut inbox = Reassembler::new(ReassemblyLimits {
+/// #     streams: MessageLimit::new(4).unwrap(),
+/// #     bytes: BufferLimit::new(1 << 16).unwrap(),
+/// # });
+/// # let peer = Muid::new(7).unwrap();
+/// # let kind = MessageKind::GET_INQUIRY;
+/// # let key = Key { peer, kind, request_id: id };
+/// use tutti_midi_ci_pe::chunk::ReassemblyError;
+/// use tutti_midi_ci_pe::status::Signal;
+///
+/// let now = Instant::from_micros(0);
+/// let refused = inbox
+///     .push(peer, kind, chunks[1].clone(), FlowControl::Off, now)
+///     .unwrap_err();
+/// assert_eq!(refused.error, ReassemblyError::NoMessage(id));
+/// assert_eq!(refused.send, Some(Signal::OutOfSequence { request_id: id }));
+/// ```
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error, Hash)]
 #[error("a chunk was refused")]
 pub struct RefusedError {
-    /// Why.
+    /// Why it was refused.
     #[source]
     pub error: ReassemblyError,
-    /// The reply to send back to the sender, or `None`.
+    /// What to send back to the sender, if anything.
     pub send: Option<Signal>,
 }
 
@@ -179,36 +299,53 @@ impl RefusedError {
     }
 }
 
-/// A message whose next chunk did not come in time (M2-103 §12.2).
+/// A message whose next piece did not come in time (M2-103 §12.2).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Expired {
-    /// The device sending it.
+    /// The device that was sending it.
     pub peer: Muid,
-    /// Which message it is.
+    /// Which kind of message it was.
     pub kind: MessageKind,
-    /// What to send: [`Signal::TimeoutHasOccurred`], NAK `0x42` (§12.2.3). The message
-    /// is dropped, the transaction concluded.
+    /// What to send back: [`Signal::TimeoutHasOccurred`], which is NAK `0x42` (M2-103 §12.2.3).
+    ///
+    /// A NAK is a "no" message. The message is dropped and the exchange is over.
     pub send: Signal,
 }
 
-/// A message partly received: what [`Reassembler::incomplete`] shows of it (M2-103 §5.2).
+/// What has arrived of a message, from [`Reassembler::incomplete`] (M2-103 §5.2).
 #[derive(Clone, Copy, Debug)]
 pub struct Incomplete<'a> {
-    /// The Header Data, read from the first chunk.
+    /// The header, from the first piece.
     pub header: &'a header::Data,
-    /// The Property Data of the chunks so far, as sent: before its encoding is
-    /// undone.
+    /// The data so far, still encoded.
     pub data: &'a [u8],
 }
 
-/// Which message a chunk belongs to: the peer's MUID, the [`MessageKind`] and the Request
-/// ID. The two directions of a transaction use the Request ID independently, so an inquiry
-/// and a reply of the same ID are different messages (M2-103 §5.3).
+/// Which message a piece belongs to (M2-103 §5.3).
+///
+/// A request and its reply share a Request ID but are different messages, so the kind is part
+/// of the key.
+///
+/// # Examples
+///
+/// The same id, two messages:
+///
+/// ```
+/// use tutti_midi_ci::Muid;
+/// use tutti_midi_ci::property_exchange::{MessageKind, RequestId};
+/// use tutti_midi_ci_pe::chunk::Key;
+///
+/// let peer = Muid::new(7).unwrap();
+/// let request_id = RequestId::new(1).unwrap();
+/// let asked = Key { peer, kind: MessageKind::GET_INQUIRY, request_id };
+/// let answered = Key { kind: MessageKind::GET_REPLY, ..asked };
+/// assert_ne!(asked, answered);
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Key {
     /// The device sending the message.
     pub peer: Muid,
-    /// Which message it is.
+    /// Which kind of message it is.
     pub kind: MessageKind,
     /// Its Request ID.
     pub request_id: RequestId,
@@ -236,22 +373,59 @@ impl Stream {
     }
 }
 
-/// The inbound Property Exchange messages from all peers, each collected from
-/// its chunks (M2-101 §8.3, M2-103 §5.2).
+/// Joins the pieces of long messages back together (M2-101 §8.3, M2-103 §5.2).
 ///
-/// A message is keyed by the peer's MUID, its Request ID and its
-/// [`MessageKind`]: the two directions of a transaction use the Request ID
-/// independently, so an inquiry and a reply of the same ID are different
-/// messages (M2-103 §5.3).
+/// A MIDI message has a size limit, so a long header and body arrive as numbered *chunks*. Give
+/// each one to [`push`](Self::push) as it arrives. Messages from several devices may be
+/// interleaved.
 ///
-/// A message ends when its last chunk comes, when a chunk numbered 0 abandons it,
-/// when a chunk is out of sequence, past a limit or malformed, and when no chunk
-/// follows within [`TIMEOUT`]. It does not read a clock: pass the time a chunk arrived to
-/// [`push`](Self::push), and call [`on_timeout`](Self::on_timeout) when
-/// [`deadline`](Self::deadline) is reached to drop the messages whose next chunk is
-/// late. Only the
-/// messages that have a first chunk are kept; the wait for a first chunk is the
-/// transaction's.
+/// # Examples
+///
+/// Five pieces arrive, and the fifth completes the message:
+///
+/// ```
+/// # use tutti_midi_ci::Muid;
+/// # use tutti_midi_ci::discovery::ReceivableMaximumSysExMessageSize;
+/// # use tutti_midi_ci::property_exchange::{MessageKind, RequestId};
+/// # use tutti_midi_ci_pe::chunk::{
+/// #     split_message, BufferLimit, FlowControl, Key, MessageLimit, Reassembler, ReassemblyLimits, Step,
+/// # };
+/// # use tutti_midi_ci_pe::header::{self, ResourceName};
+/// # use tutti_ump::Instant;
+/// # let header = header::Data::Request(header::Request::new(ResourceName::new("State").unwrap()));
+/// # let max = ReceivableMaximumSysExMessageSize::new(128).unwrap();
+/// # let id = RequestId::new(1).unwrap();
+/// # let chunks = split_message(id, &header, &[b' '; 400], max).unwrap();
+/// # let mut inbox = Reassembler::new(ReassemblyLimits {
+/// #     streams: MessageLimit::new(4).unwrap(),
+/// #     bytes: BufferLimit::new(1 << 16).unwrap(),
+/// # });
+/// # let peer = Muid::new(7).unwrap();
+/// # let kind = MessageKind::GET_INQUIRY;
+/// # let key = Key { peer, kind, request_id: id };
+/// assert_eq!(chunks.len(), 5);
+/// let mut message = None;
+/// for chunk in chunks {
+///     let now = Instant::from_micros(0);
+///     match inbox.push(peer, kind, chunk, FlowControl::Off, now).unwrap() {
+///         Step::Complete { message: whole, .. } => message = Some(whole),
+///         _ => assert!(message.is_none()),
+///     }
+/// }
+/// assert_eq!(message.unwrap().body, [b' '; 400]);
+/// assert_eq!(inbox.buffered().streams, 0);
+/// ```
+///
+/// # When a message is dropped
+///
+/// A message ends with its last piece, or with a piece numbered 0 that gives it up. It is also
+/// dropped by a piece out of order, over a limit or unreadable.
+///
+/// It is dropped as well if no piece follows within [`TIMEOUT`]. No clock is read here: pass in
+/// the time, and call [`on_timeout`](Self::on_timeout) at [`deadline`](Self::deadline).
+///
+/// Only messages whose first piece has arrived are tracked. Waiting for a first piece is up to
+/// whoever asked.
 #[derive(Debug)]
 pub struct Reassembler {
     limits: ReassemblyLimits,
@@ -259,7 +433,9 @@ pub struct Reassembler {
 }
 
 impl Reassembler {
-    /// A reassembler that holds at most `limits`.
+    /// Creates an empty reassembler with these limits.
+    ///
+    /// See the [type's example](Reassembler#examples).
     #[must_use]
     pub const fn new(limits: ReassemblyLimits) -> Self {
         Self {
@@ -268,7 +444,39 @@ impl Reassembler {
         }
     }
 
-    /// What is buffered.
+    /// Returns how many messages and bytes are being kept.
+    ///
+    /// # Examples
+    ///
+    /// After the first piece of a long message:
+    ///
+    /// ```
+    /// # use tutti_midi_ci::Muid;
+    /// # use tutti_midi_ci::discovery::ReceivableMaximumSysExMessageSize;
+    /// # use tutti_midi_ci::property_exchange::{MessageKind, RequestId};
+    /// # use tutti_midi_ci_pe::chunk::{
+    /// #     split_message, BufferLimit, FlowControl, Key, MessageLimit, Reassembler, ReassemblyLimits, Step,
+    /// # };
+    /// # use tutti_midi_ci_pe::header::{self, ResourceName};
+    /// # use tutti_ump::Instant;
+    /// # let header = header::Data::Request(header::Request::new(ResourceName::new("State").unwrap()));
+    /// # let max = ReceivableMaximumSysExMessageSize::new(128).unwrap();
+    /// # let id = RequestId::new(1).unwrap();
+    /// # let chunks = split_message(id, &header, &[b' '; 400], max).unwrap();
+    /// # let mut inbox = Reassembler::new(ReassemblyLimits {
+    /// #     streams: MessageLimit::new(4).unwrap(),
+    /// #     bytes: BufferLimit::new(1 << 16).unwrap(),
+    /// # });
+    /// # let peer = Muid::new(7).unwrap();
+    /// # let kind = MessageKind::GET_INQUIRY;
+    /// # let key = Key { peer, kind, request_id: id };
+    /// // The first piece of a long message arrives at time 0.
+    /// let start = Instant::from_micros(0);
+    /// inbox.push(peer, kind, chunks[0].clone(), FlowControl::Off, start).unwrap();
+    ///
+    /// assert_eq!(inbox.buffered().streams, 1);
+    /// assert!(inbox.buffered().bytes > 0);
+    /// ```
     #[must_use]
     pub fn buffered(&self) -> Buffered {
         Buffered {
@@ -277,66 +485,103 @@ impl Reassembler {
         }
     }
 
-    /// The instant the earliest message times out, or `None` when none is kept.
+    /// Returns when the first message will time out, or `None` if none is arriving.
+    ///
+    /// # Examples
+    ///
+    /// Three seconds after the last piece:
+    ///
+    /// ```
+    /// # use tutti_midi_ci::Muid;
+    /// # use tutti_midi_ci::discovery::ReceivableMaximumSysExMessageSize;
+    /// # use tutti_midi_ci::property_exchange::{MessageKind, RequestId};
+    /// # use tutti_midi_ci_pe::chunk::{
+    /// #     split_message, BufferLimit, FlowControl, Key, MessageLimit, Reassembler, ReassemblyLimits, Step,
+    /// # };
+    /// # use tutti_midi_ci_pe::header::{self, ResourceName};
+    /// # use tutti_ump::Instant;
+    /// # let header = header::Data::Request(header::Request::new(ResourceName::new("State").unwrap()));
+    /// # let max = ReceivableMaximumSysExMessageSize::new(128).unwrap();
+    /// # let id = RequestId::new(1).unwrap();
+    /// # let chunks = split_message(id, &header, &[b' '; 400], max).unwrap();
+    /// # let mut inbox = Reassembler::new(ReassemblyLimits {
+    /// #     streams: MessageLimit::new(4).unwrap(),
+    /// #     bytes: BufferLimit::new(1 << 16).unwrap(),
+    /// # });
+    /// # let peer = Muid::new(7).unwrap();
+    /// # let kind = MessageKind::GET_INQUIRY;
+    /// # let key = Key { peer, kind, request_id: id };
+    /// assert_eq!(inbox.deadline(), None);
+    /// // The first piece of a long message arrives at time 0.
+    /// let start = Instant::from_micros(0);
+    /// inbox.push(peer, kind, chunks[0].clone(), FlowControl::Off, start).unwrap();
+    /// assert_eq!(inbox.deadline(), Some(Instant::from_micros(3_000_000)));
+    /// ```
     #[must_use]
     pub fn deadline(&self) -> Option<Instant> {
         self.streams.iter().map(|s| s.wait).fold(None, earlier)
     }
 
-    /// Takes a chunk that arrived at `now`.
+    /// Takes one piece that arrived at `now`.
     ///
-    /// The chunks of a message come in order, from 1, and the first carries the
-    /// header. Chunk `n` of a message that has `n - 1` is taken. A repeat of the
-    /// last chunk is ignored and, under Flow Control, acknowledged again, since
-    /// the sender repeats a chunk whose ACK it did not get (M2-103 §15.5). The
-    /// chunk that ends the message is the one whose Number of Chunks in Message
-    /// equals its number; a message that declared a count may end earlier by
-    /// naming a smaller one, and one that declared 0 (unknown) ends by naming its
-    /// count (M2-101 §8.3). A message ends abandoned at a chunk numbered 0.
+    /// Pieces come in order from number 1, and only the first carries the header. A repeat of the
+    /// last piece is ignored. Under Flow Control it is acknowledged again, because a sender repeats
+    /// a piece whose ACK was lost (M2-103 §15.5).
     ///
-    /// `reply_flow` says whether the transaction uses Flow Control, for the first
-    /// chunk of a reply, whose header does not say; an inquiry's header says,
-    /// with `flowControl`, and either one turns it on (M2-103 §15). Under Flow
-    /// Control each chunk is acknowledged with [`Signal::SendNextChunks`], and the
-    /// last too when it is a Get reply, which no other message acknowledges
-    /// (§15.2, §15.3).
+    /// The last piece is the one whose total equals its own number. A sender may end early by giving
+    /// a smaller total. One that gave 0 (unknown) ends by giving the real total (M2-101 §8.3).
     ///
-    /// A message whose next chunk is due by `now` is dropped first, so its Request
-    /// ID is free again.
+    /// `reply_flow` turns Flow Control on for a reply, whose header cannot say. A request says it
+    /// with `flowControl`, and either one turns it on (M2-103 §15).
+    ///
+    /// With Flow Control, each piece is acknowledged with [`Signal::SendNextChunks`]. The last one
+    /// is too if it is a reply to a Get, since no other message confirms it (§15.2, §15.3).
+    ///
+    /// A message that has already timed out at `now` is dropped first, so its id is free again.
     ///
     /// # Errors
     ///
-    /// A [`RefusedError`]: the message the chunk belongs to is dropped when the
-    /// chunk is out of sequence, has a count that disagrees, passes the buffer
-    /// limit or has a bad header, and is kept when the chunk is a first chunk for
-    /// an ID in use or comes past the [`MessageLimit`].
+    /// Returns a [`RefusedError`] that says what to send back. The message is dropped if the piece is
+    /// out of order, gives a total that disagrees, passes the byte limit or has a bad header.
+    ///
+    /// It is kept if the piece is a first piece for an id in use. A first piece beyond the
+    /// [`MessageLimit`] leaves the others as they are.
     ///
     /// # Examples
     ///
-    /// A message that is one chunk is complete at once:
+    /// A message of one piece, under Flow Control:
     ///
     /// ```
-    /// use tutti_midi_ci::discovery::ReceivableMaximumSysExMessageSize;
-    /// use tutti_midi_ci::Muid;
-    /// use tutti_midi_ci::property_exchange::MessageKind;
-    /// use tutti_midi_ci::property_exchange::RequestId;
-    /// use tutti_midi_ci_pe::chunk::{
-    ///     BufferLimit, FlowControl, Reassembler, ReassemblyLimits, MessageLimit, Step, split_message,
-    /// };
-    /// use tutti_midi_ci_pe::header::{self, ResourceName};
-    /// use tutti_ump::Instant;
+    /// # use tutti_midi_ci::Muid;
+    /// # use tutti_midi_ci::discovery::ReceivableMaximumSysExMessageSize;
+    /// # use tutti_midi_ci::property_exchange::{MessageKind, RequestId};
+    /// # use tutti_midi_ci_pe::chunk::{
+    /// #     split_message, BufferLimit, FlowControl, Key, MessageLimit, Reassembler, ReassemblyLimits, Step,
+    /// # };
+    /// # use tutti_midi_ci_pe::header::{self, ResourceName};
+    /// # use tutti_ump::Instant;
+    /// # let header = header::Data::Request(header::Request::new(ResourceName::new("State").unwrap()));
+    /// # let max = ReceivableMaximumSysExMessageSize::new(128).unwrap();
+    /// # let id = RequestId::new(1).unwrap();
+    /// # let chunks = split_message(id, &header, &[b' '; 400], max).unwrap();
+    /// # let mut inbox = Reassembler::new(ReassemblyLimits {
+    /// #     streams: MessageLimit::new(4).unwrap(),
+    /// #     bytes: BufferLimit::new(1 << 16).unwrap(),
+    /// # });
+    /// # let peer = Muid::new(7).unwrap();
+    /// # let kind = MessageKind::GET_INQUIRY;
+    /// # let key = Key { peer, kind, request_id: id };
+    /// use tutti_midi_ci_pe::status::Signal;
     ///
-    /// let header = header::Data::Request(header::Request::new(ResourceName::new("State").unwrap()));
-    /// let mut chunks =
-    ///     split_message(RequestId::new(1).unwrap(), &header, &[], ReceivableMaximumSysExMessageSize::new(512).unwrap()).unwrap();
-    /// let mut inbox = Reassembler::new(ReassemblyLimits {
-    ///     streams: MessageLimit::new(4).unwrap(),
-    ///     bytes: BufferLimit::new(1 << 16).unwrap(),
-    /// });
+    /// let one = split_message(id, &header, &[], max).unwrap().remove(0);
+    /// let now = Instant::from_micros(0);
     /// let step = inbox
-    ///     .push(Muid::new(7).unwrap(), MessageKind::GET_INQUIRY, chunks.remove(0), FlowControl::Off, Instant::from_micros(0))
+    ///     .push(peer, MessageKind::GET_REPLY, one, FlowControl::On, now)
     ///     .unwrap();
-    /// assert!(matches!(step, Step::Complete { .. }));
+    /// let Step::Complete { send, .. } = step else {
+    ///     panic!("one piece is the whole message");
+    /// };
+    /// assert!(matches!(send, Some(Signal::SendNextChunks { .. })));
     /// ```
     pub fn push(
         &mut self,
@@ -546,12 +791,47 @@ impl Reassembler {
         })
     }
 
-    /// Drops the messages whose next chunk is due by `now` and returns what to
-    /// send for each.
+    /// Drops the messages that have timed out at `now`, and adds one [`Expired`] to `out` for each.
     ///
-    /// A chunk is due [`TIMEOUT`] after the one before it; the time between
-    /// chunks is under that, so a chunk that arrives at the deadline is late
+    /// A piece is due [`TIMEOUT`] after the one before. A piece that arrives exactly then is late
     /// (M2-103 §12.2).
+    ///
+    /// # Examples
+    ///
+    /// One microsecond early, then on time:
+    ///
+    /// ```
+    /// # use tutti_midi_ci::Muid;
+    /// # use tutti_midi_ci::discovery::ReceivableMaximumSysExMessageSize;
+    /// # use tutti_midi_ci::property_exchange::{MessageKind, RequestId};
+    /// # use tutti_midi_ci_pe::chunk::{
+    /// #     split_message, BufferLimit, FlowControl, Key, MessageLimit, Reassembler, ReassemblyLimits, Step,
+    /// # };
+    /// # use tutti_midi_ci_pe::header::{self, ResourceName};
+    /// # use tutti_ump::Instant;
+    /// # let header = header::Data::Request(header::Request::new(ResourceName::new("State").unwrap()));
+    /// # let max = ReceivableMaximumSysExMessageSize::new(128).unwrap();
+    /// # let id = RequestId::new(1).unwrap();
+    /// # let chunks = split_message(id, &header, &[b' '; 400], max).unwrap();
+    /// # let mut inbox = Reassembler::new(ReassemblyLimits {
+    /// #     streams: MessageLimit::new(4).unwrap(),
+    /// #     bytes: BufferLimit::new(1 << 16).unwrap(),
+    /// # });
+    /// # let peer = Muid::new(7).unwrap();
+    /// # let kind = MessageKind::GET_INQUIRY;
+    /// # let key = Key { peer, kind, request_id: id };
+    /// // The first piece of a long message arrives at time 0.
+    /// let start = Instant::from_micros(0);
+    /// inbox.push(peer, kind, chunks[0].clone(), FlowControl::Off, start).unwrap();
+    /// let mut expired = Vec::new();
+    ///
+    /// inbox.on_timeout(Instant::from_micros(2_999_999), &mut expired);
+    /// assert!(expired.is_empty());
+    ///
+    /// inbox.on_timeout(Instant::from_micros(3_000_000), &mut expired);
+    /// assert_eq!(expired.len(), 1);
+    /// assert_eq!(inbox.buffered().streams, 0);
+    /// ```
     pub fn on_timeout(&mut self, now: Instant, out: &mut impl Extend<Expired>) {
         self.streams.retain(|s| {
             let due = has_passed(s.wait, now);
@@ -568,9 +848,44 @@ impl Reassembler {
         });
     }
 
-    /// Extends the timeout of a message by the wait its sender asked for in a
-    /// Timeout Wait ACK, added to the time that is left (M2-103 §12.2.1). Returns
-    /// whether the message is kept.
+    /// Gives a message more time, and returns whether it is still tracked.
+    ///
+    /// A sender asks for this with a Timeout Wait ACK. The wait is added to the time left
+    /// (M2-103 §12.2.1).
+    ///
+    /// # Examples
+    ///
+    /// One more second, on top of the three:
+    ///
+    /// ```
+    /// # use tutti_midi_ci::Muid;
+    /// # use tutti_midi_ci::discovery::ReceivableMaximumSysExMessageSize;
+    /// # use tutti_midi_ci::property_exchange::{MessageKind, RequestId};
+    /// # use tutti_midi_ci_pe::chunk::{
+    /// #     split_message, BufferLimit, FlowControl, Key, MessageLimit, Reassembler, ReassemblyLimits, Step,
+    /// # };
+    /// # use tutti_midi_ci_pe::header::{self, ResourceName};
+    /// # use tutti_ump::Instant;
+    /// # let header = header::Data::Request(header::Request::new(ResourceName::new("State").unwrap()));
+    /// # let max = ReceivableMaximumSysExMessageSize::new(128).unwrap();
+    /// # let id = RequestId::new(1).unwrap();
+    /// # let chunks = split_message(id, &header, &[b' '; 400], max).unwrap();
+    /// # let mut inbox = Reassembler::new(ReassemblyLimits {
+    /// #     streams: MessageLimit::new(4).unwrap(),
+    /// #     bytes: BufferLimit::new(1 << 16).unwrap(),
+    /// # });
+    /// # let peer = Muid::new(7).unwrap();
+    /// # let kind = MessageKind::GET_INQUIRY;
+    /// # let key = Key { peer, kind, request_id: id };
+    /// use tutti_midi_ci::timeout::Wait;
+    ///
+    /// // The first piece of a long message arrives at time 0.
+    /// let start = Instant::from_micros(0);
+    /// inbox.push(peer, kind, chunks[0].clone(), FlowControl::Off, start).unwrap();
+    /// // A wait is counted in tenths of a second.
+    /// assert!(inbox.extend_timeout(key, Wait::new(10).unwrap()));
+    /// assert_eq!(inbox.deadline(), Some(Instant::from_micros(4_000_000)));
+    /// ```
     pub fn extend_timeout(&mut self, key: Key, wait: timeout::Wait) -> bool {
         match self.find(key) {
             Some(stream) => {
@@ -581,8 +896,40 @@ impl Reassembler {
         }
     }
 
-    /// What has come of a message still being received: its Header Data and the
-    /// Property Data so far, as sent. `None` when no such message is kept.
+    /// Returns the header and the data so far of a message still arriving, or `None`.
+    ///
+    /// # Examples
+    ///
+    /// The header can be read before the message is whole:
+    ///
+    /// ```
+    /// # use tutti_midi_ci::Muid;
+    /// # use tutti_midi_ci::discovery::ReceivableMaximumSysExMessageSize;
+    /// # use tutti_midi_ci::property_exchange::{MessageKind, RequestId};
+    /// # use tutti_midi_ci_pe::chunk::{
+    /// #     split_message, BufferLimit, FlowControl, Key, MessageLimit, Reassembler, ReassemblyLimits, Step,
+    /// # };
+    /// # use tutti_midi_ci_pe::header::{self, ResourceName};
+    /// # use tutti_ump::Instant;
+    /// # let header = header::Data::Request(header::Request::new(ResourceName::new("State").unwrap()));
+    /// # let max = ReceivableMaximumSysExMessageSize::new(128).unwrap();
+    /// # let id = RequestId::new(1).unwrap();
+    /// # let chunks = split_message(id, &header, &[b' '; 400], max).unwrap();
+    /// # let mut inbox = Reassembler::new(ReassemblyLimits {
+    /// #     streams: MessageLimit::new(4).unwrap(),
+    /// #     bytes: BufferLimit::new(1 << 16).unwrap(),
+    /// # });
+    /// # let peer = Muid::new(7).unwrap();
+    /// # let kind = MessageKind::GET_INQUIRY;
+    /// # let key = Key { peer, kind, request_id: id };
+    /// // The first piece of a long message arrives at time 0.
+    /// let start = Instant::from_micros(0);
+    /// inbox.push(peer, kind, chunks[0].clone(), FlowControl::Off, start).unwrap();
+    ///
+    /// let partly = inbox.incomplete(key).unwrap();
+    /// assert_eq!(partly.header, &header);
+    /// assert!(partly.data.len() < 400);
+    /// ```
     #[must_use]
     pub fn incomplete(&self, key: Key) -> Option<Incomplete<'_>> {
         self.streams
@@ -594,17 +941,90 @@ impl Reassembler {
             })
     }
 
-    /// Drops a message its sender ended with a Terminate NAK (M2-103 §12.1).
-    /// Returns whether it was kept.
+    /// Drops a message whose sender cancelled it, and returns whether it was tracked.
+    ///
+    /// A sender cancels with a Terminate NAK (M2-103 §12.1).
+    ///
+    /// # Examples
+    ///
+    /// The second call finds nothing:
+    ///
+    /// ```
+    /// # use tutti_midi_ci::Muid;
+    /// # use tutti_midi_ci::discovery::ReceivableMaximumSysExMessageSize;
+    /// # use tutti_midi_ci::property_exchange::{MessageKind, RequestId};
+    /// # use tutti_midi_ci_pe::chunk::{
+    /// #     split_message, BufferLimit, FlowControl, Key, MessageLimit, Reassembler, ReassemblyLimits, Step,
+    /// # };
+    /// # use tutti_midi_ci_pe::header::{self, ResourceName};
+    /// # use tutti_ump::Instant;
+    /// # let header = header::Data::Request(header::Request::new(ResourceName::new("State").unwrap()));
+    /// # let max = ReceivableMaximumSysExMessageSize::new(128).unwrap();
+    /// # let id = RequestId::new(1).unwrap();
+    /// # let chunks = split_message(id, &header, &[b' '; 400], max).unwrap();
+    /// # let mut inbox = Reassembler::new(ReassemblyLimits {
+    /// #     streams: MessageLimit::new(4).unwrap(),
+    /// #     bytes: BufferLimit::new(1 << 16).unwrap(),
+    /// # });
+    /// # let peer = Muid::new(7).unwrap();
+    /// # let kind = MessageKind::GET_INQUIRY;
+    /// # let key = Key { peer, kind, request_id: id };
+    /// // The first piece of a long message arrives at time 0.
+    /// let start = Instant::from_micros(0);
+    /// inbox.push(peer, kind, chunks[0].clone(), FlowControl::Off, start).unwrap();
+    ///
+    /// assert!(inbox.terminate(key));
+    /// assert!(!inbox.terminate(key));
+    /// ```
     pub fn terminate(&mut self, key: Key) -> bool {
         let before = self.streams.len();
         self.streams.retain(|s| s.key != key);
         self.streams.len() != before
     }
 
-    /// The NAK that asks the sender for the most recent chunk again, for a chunk
-    /// the caller could not read; it names the last chunk this message took
-    /// (M2-103 §15.4). `None` when no such message is kept.
+    /// Returns the request to send the latest piece again, or `None` if the message is not tracked.
+    ///
+    /// Use it for a piece you could not read. It names the last piece that did arrive (M2-103 §15.4).
+    ///
+    /// # Examples
+    ///
+    /// After piece 1, the request names piece 1:
+    ///
+    /// ```
+    /// # use tutti_midi_ci::Muid;
+    /// # use tutti_midi_ci::discovery::ReceivableMaximumSysExMessageSize;
+    /// # use tutti_midi_ci::property_exchange::{MessageKind, RequestId};
+    /// # use tutti_midi_ci_pe::chunk::{
+    /// #     split_message, BufferLimit, FlowControl, Key, MessageLimit, Reassembler, ReassemblyLimits, Step,
+    /// # };
+    /// # use tutti_midi_ci_pe::header::{self, ResourceName};
+    /// # use tutti_ump::Instant;
+    /// # let header = header::Data::Request(header::Request::new(ResourceName::new("State").unwrap()));
+    /// # let max = ReceivableMaximumSysExMessageSize::new(128).unwrap();
+    /// # let id = RequestId::new(1).unwrap();
+    /// # let chunks = split_message(id, &header, &[b' '; 400], max).unwrap();
+    /// # let mut inbox = Reassembler::new(ReassemblyLimits {
+    /// #     streams: MessageLimit::new(4).unwrap(),
+    /// #     bytes: BufferLimit::new(1 << 16).unwrap(),
+    /// # });
+    /// # let peer = Muid::new(7).unwrap();
+    /// # let kind = MessageKind::GET_INQUIRY;
+    /// # let key = Key { peer, kind, request_id: id };
+    /// use tutti_midi_ci::property_exchange::ChunkNumber;
+    /// use tutti_midi_ci_pe::status::Signal;
+    ///
+    /// assert_eq!(inbox.resend_request(key), None);
+    /// // The first piece of a long message arrives at time 0.
+    /// let start = Instant::from_micros(0);
+    /// inbox.push(peer, kind, chunks[0].clone(), FlowControl::Off, start).unwrap();
+    /// assert_eq!(
+    ///     inbox.resend_request(key),
+    ///     Some(Signal::ResendMostRecentChunk {
+    ///         request_id: id,
+    ///         last_good: Some(ChunkNumber::FIRST),
+    ///     })
+    /// );
+    /// ```
     #[must_use]
     pub fn resend_request(&self, key: Key) -> Option<Signal> {
         let stream = self.streams.iter().find(|s| s.key == key)?;

@@ -1,5 +1,23 @@
-//! The Property Data of the ChannelList Resource, which lists the Channels in use across a device
-//! or a Function Block (M2-105 section 4).
+//! The `ChannelList` Resource: the Channels a device is using (M2-105 §4).
+//!
+//! A *Function Block* is one part of a device that has MIDI Channels of its own. A list entry names one
+//! Channel, or a *Cluster*: neighbouring Channels that work together.
+//!
+//! # Examples
+//!
+//! Reading a list from its JSON:
+//!
+//! ```
+//! use tutti_midi_ci_pe::header::Json;
+//! use tutti_midi_ci_pe::property::Data;
+//! use tutti_midi_ci_pe::resource::Defined;
+//!
+//! let json = Json::try_from(br#"[{"title":"Bass","channel":2}]"#.as_slice()).unwrap();
+//! let Data::ChannelList(list) = Data::decode(Defined::ChannelList, &json).unwrap() else {
+//!     unreachable!()
+//! };
+//! assert_eq!(list.as_slice()[0].channel.get(), 2);
+//! ```
 
 use crate::header;
 use crate::property;
@@ -25,22 +43,45 @@ mod values;
 
 pub use values::*;
 
-/// A Cluster of Channels, described by the Channel it starts on (M2-105 Table 10).
+/// Neighbouring Channels that work together, named by the first one (M2-105 Table 10).
+///
+/// # Examples
+///
+/// Eight Channels starting at Channel 1:
+///
+/// ```
+/// use tutti_midi_ci_pe::resource::channels::{Channel, Cluster};
+///
+/// let cluster = Cluster::new(Channel::new(1).unwrap(), Channel::new(8).unwrap());
+/// assert!(cluster.contains(Channel::new(8).unwrap()));
+/// assert!(!cluster.contains(Channel::new(9).unwrap()));
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Cluster {
     /// The lowest Channel of the Cluster (`clusterChannelStart`).
     pub cluster_channel_start: channels::Channel,
-    /// How many Channels there are in it, the first included (`clusterLength`).
+    /// How many Channels it has, the first included (`clusterLength`).
     pub cluster_length: channels::Channel,
-    /// Its MIDI mode (`clusterMidiMode`).
+    /// Its MIDI mode, 1 to 4 (`clusterMidiMode`).
     pub cluster_midi_mode: channel_mode::Mode,
-    /// Its kind (`clusterType`).
+    /// What kind of Cluster it is (`clusterType`).
     pub cluster_type: ClusterType,
 }
 
 impl Cluster {
-    /// Creates a Cluster starting at `start` with `length` Channels, in MIDI mode 3 and of kind
-    /// `other` (the defaults of M2-105 Table 10).
+    /// Creates a Cluster of `length` Channels starting at `start`.
+    ///
+    /// It gets MIDI mode 3 (Omni Off, Poly) and kind `other`, the defaults of M2-105 Table 10.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi1::channel_mode::Mode;
+    /// use tutti_midi_ci_pe::resource::channels::{Channel, Cluster};
+    ///
+    /// let cluster = Cluster::new(Channel::new(2).unwrap(), Channel::new(3).unwrap());
+    /// assert_eq!(cluster.cluster_midi_mode, Mode::OmniOffPoly);
+    /// ```
     #[must_use]
     pub fn new(start: channels::Channel, length: channels::Channel) -> Self {
         Self {
@@ -51,14 +92,34 @@ impl Cluster {
         }
     }
 
-    /// The highest Channel of the Cluster, or `None` when its length runs it past
-    /// Channel 256.
+    /// Returns the highest Channel of the Cluster, or `None` if it would pass Channel 256.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci_pe::resource::channels::{Channel, Cluster};
+    ///
+    /// let ch = |n| Channel::new(n).unwrap();
+    /// assert_eq!(Cluster::new(ch(2), ch(3)).last(), Some(ch(4)));
+    /// assert_eq!(Cluster::new(ch(250), ch(16)).last(), None);
+    /// ```
     #[must_use]
     pub fn last(self) -> Option<channels::Channel> {
         channels::Channel::new(self.cluster_channel_start.get() + self.cluster_length.get() - 1)
     }
 
-    /// Whether `channel` is a member of the Cluster.
+    /// Returns whether `channel` is one of the Cluster's Channels.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci_pe::resource::channels::{Channel, Cluster};
+    ///
+    /// let ch = |n| Channel::new(n).unwrap();
+    /// let cluster = Cluster::new(ch(5), ch(2));
+    /// assert!(cluster.contains(ch(6)));
+    /// assert!(!cluster.contains(ch(7)));
+    /// ```
     #[must_use]
     pub fn contains(self, channel: channels::Channel) -> bool {
         self.cluster_channel_start <= channel
@@ -66,32 +127,35 @@ impl Cluster {
     }
 }
 
-/// Where the `channel` of a ChannelList entry stands against the entry's Cluster, and
-/// so what the Channel may be (M2-105 §4.4).
+/// Where an entry's Channel sits relative to its Cluster (M2-105 §4.4).
+///
+/// It decides what the Channel may be. A *Basic Channel* is the one a device listens to for its mode
+/// settings. A *Global* or *Manager Channel* controls a whole Cluster from outside it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum ChannelPlacement {
-    /// The entry has no Cluster: the Channel is a Basic Channel, or both a Basic
-    /// Channel and a Manager Channel.
+    /// The entry has no Cluster. The Channel is a Basic Channel, or both a Basic and a Manager Channel.
     Single,
-    /// The Channel is the first of the Cluster: the Basic Channel of a Mode 3 or 4
-    /// Cluster is this one. A member of the Cluster is neither a Global nor a Manager
+    /// The Channel starts the Cluster.
+    ///
+    /// It is the Basic Channel of a Mode 3 or 4 Cluster. No member of a Cluster is a Global or Manager
     /// Channel.
     FirstOfCluster,
-    /// The Channel is a member of the Cluster after the first: not the Basic Channel
-    /// of a Mode 3 or 4 Cluster and not a Global or Manager Channel. The entry of a
-    /// Mode 1 or 2 Cluster is on its Basic Channel, which may be any of its members.
+    /// The Channel is a member after the first.
+    ///
+    /// It is not a Global or Manager Channel, nor the Basic Channel of a Mode 3 or 4 Cluster. In Mode 1
+    /// or 2 the Basic Channel may be any member, and the entry sits on it.
     LaterInCluster,
-    /// The Channel is no member of the Cluster: it may be a Global Channel or a Manager
-    /// Channel, which are never members of the Cluster they go with, or none of these.
+    /// The Channel is not a member.
+    ///
+    /// It may be the Cluster's Global or Manager Channel, which are never members, or neither.
     OutsideCluster,
 }
 
-/// A ChannelList entry whose Cluster breaks a rule of M2-105 §4.4 or Table 10.
+/// A Cluster that breaks a rule of M2-105 §4.4 or Table 10.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error, Hash)]
 #[non_exhaustive]
 pub enum ClusterRuleError {
-    /// The Cluster runs past Channel 256 (Table 10: `clusterChannelStart` and
-    /// `clusterLength` are Channels of the Function Block, 1 to 256).
+    /// The Cluster runs past Channel 256 (Table 10: its start and length count Channels 1 to 256).
     #[error(
         "the Cluster of {} Channels from Channel {} runs past Channel 256",
         .length.get(),
@@ -103,8 +167,7 @@ pub enum ClusterRuleError {
         /// Its `clusterLength`.
         length: channels::Channel,
     },
-    /// A Mode 1 or Mode 2 device declares a Cluster that is not the 16 Channels of one
-    /// Group (§4.4).
+    /// A Mode 1 or 2 Cluster is not exactly the 16 Channels of one MIDI Group (§4.4).
     #[error(
         "a Mode 1 or 2 Cluster spans the 16 Channels of one Group, not {} from Channel {}",
         .length.get(),
@@ -116,7 +179,7 @@ pub enum ClusterRuleError {
         /// Its `clusterLength`.
         length: channels::Channel,
     },
-    /// A Mode 1 or Mode 2 device declares two entries for one Group (§4.4).
+    /// Two entries for one Mode 1 or 2 Group (§4.4).
     #[error("a second entry for the Mode 1 or 2 Cluster that starts at Channel {}", .start.get())]
     GroupListedTwice {
         /// The `clusterChannelStart` of both.
@@ -125,7 +188,22 @@ pub enum ClusterRuleError {
 }
 
 impl Entry {
-    /// Where the entry's `channel` stands against its Cluster (M2-105 §4.4).
+    /// Returns where the entry's Channel sits relative to its Cluster (M2-105 §4.4).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci_pe::property::Text;
+    /// use tutti_midi_ci_pe::resource::channels::{Channel, ChannelPlacement, Cluster, Entry};
+    ///
+    /// let ch = |n| Channel::new(n).unwrap();
+    /// let mut entry = Entry::new(Text::new("Pads").unwrap(), ch(1));
+    /// assert_eq!(entry.placement(), ChannelPlacement::Single);
+    /// entry.cluster = Some(Cluster::new(ch(2), ch(4)));
+    /// assert_eq!(entry.placement(), ChannelPlacement::OutsideCluster);
+    /// entry.channel = ch(3);
+    /// assert_eq!(entry.placement(), ChannelPlacement::LaterInCluster);
+    /// ```
     #[must_use]
     pub fn placement(&self) -> ChannelPlacement {
         match &self.cluster {
@@ -136,8 +214,23 @@ impl Entry {
         }
     }
 
-    /// Returns the entry's Basic Channel (M2-105 section 4.4): `channel` itself when the entry has no
-    /// Cluster or a Mode 1 or 2 Cluster, and the first Channel of the Cluster for a Mode 3 or 4 Cluster.
+    /// Returns the entry's Basic Channel (M2-105 §4.4).
+    ///
+    /// That is `channel` itself with no Cluster or a Mode 1 or 2 Cluster. For a Mode 3 or 4 Cluster it is
+    /// the Cluster's first Channel.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci_pe::property::Text;
+    /// use tutti_midi_ci_pe::resource::channels::{Channel, Cluster, Entry};
+    ///
+    /// let ch = |n| Channel::new(n).unwrap();
+    /// let mut entry = Entry::new(Text::new("Pads").unwrap(), ch(3));
+    /// assert_eq!(entry.basic_channel(), ch(3));
+    /// entry.cluster = Some(Cluster::new(ch(2), ch(4))); // Mode 3
+    /// assert_eq!(entry.basic_channel(), ch(2));
+    /// ```
     #[must_use]
     pub fn basic_channel(&self) -> channels::Channel {
         match &self.cluster {
@@ -146,16 +239,31 @@ impl Entry {
         }
     }
 
-    /// Checks the Cluster of the entry against the rules that hold for it alone
-    /// (M2-105 §4.4, Table 10). Whether the `channel` is a Basic, Global or Manager
-    /// Channel is not declared, so [`placement`](Self::placement) is what the rules
-    /// leave to say.
+    /// Checks the entry's Cluster against the rules that need only this entry (M2-105 §4.4, Table 10).
+    ///
+    /// It cannot check what the entry's Channel is used for, because the data does not say. Use
+    /// [`placement`](Self::placement) to see what the rules still allow.
     ///
     /// # Errors
     ///
-    /// [`ClusterRuleError::PastLastChannel`] for a Cluster that runs past Channel 256,
-    /// and [`ClusterRuleError::NotOneGroup`] for a Mode 1 or 2 Cluster that is not the 16
-    /// Channels of one Group.
+    /// Returns [`ClusterRuleError::PastLastChannel`] if the Cluster runs past Channel 256, and
+    /// [`ClusterRuleError::NotOneGroup`] if a Mode 1 or 2 Cluster is not the 16 Channels of one Group.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi1::channel_mode::Mode;
+    /// use tutti_midi_ci_pe::property::Text;
+    /// use tutti_midi_ci_pe::resource::channels::{Channel, Cluster, ClusterRuleError, Entry};
+    ///
+    /// let ch = |n| Channel::new(n).unwrap();
+    /// let mut entry = Entry::new(Text::new("Organ").unwrap(), ch(1));
+    /// let mut cluster = Cluster::new(ch(1), ch(8));
+    /// cluster.cluster_midi_mode = Mode::OmniOnPoly; // Mode 1
+    /// entry.cluster = Some(cluster);
+    /// let error = entry.check_cluster().unwrap_err();
+    /// assert_eq!(error, ClusterRuleError::NotOneGroup { start: ch(1), length: ch(8) });
+    /// ```
     pub fn check_cluster(&self) -> Result<(), ClusterRuleError> {
         let Some(c) = &self.cluster else {
             return Ok(());
@@ -174,12 +282,29 @@ impl Entry {
 
 /// The Property Data of ChannelList (M2-105 §4.3).
 impl EntryList<Entry> {
-    /// Checks every entry's Cluster ([`Entry::check_cluster`]) and that a Mode 1
-    /// or 2 Group has a single entry (M2-105 §4.4).
+    /// Checks every entry's Cluster, and that no Mode 1 or 2 Group appears twice (M2-105 §4.4).
     ///
     /// # Errors
     ///
-    /// The first [`ClusterRuleError`] found, in the order of the entries.
+    /// Returns the first [`ClusterRuleError`] found, in the order of the entries.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi1::channel_mode::Mode;
+    /// use tutti_midi_ci_pe::property::Text;
+    /// use tutti_midi_ci_pe::resource::channels::{Channel, Cluster, ClusterRuleError, Entry};
+    /// use tutti_midi_ci_pe::resource::list::EntryList;
+    ///
+    /// let ch = |n| Channel::new(n).unwrap();
+    /// let mut group = Cluster::new(ch(1), ch(16));
+    /// group.cluster_midi_mode = Mode::OmniOnPoly;
+    /// let mut entry = Entry::new(Text::new("Organ").unwrap(), ch(1));
+    /// entry.cluster = Some(group);
+    ///
+    /// let list = EntryList::from(vec![entry.clone(), entry]);
+    /// assert_eq!(list.check_clusters(), Err(ClusterRuleError::GroupListedTwice { start: ch(1) }));
+    /// ```
     pub fn check_clusters(&self) -> Result<(), ClusterRuleError> {
         let mut groups: Vec<channels::Channel> = Vec::new();
         for entry in self {
@@ -198,28 +323,51 @@ impl EntryList<Entry> {
     }
 }
 
-/// One Channel, or the Channel of a Cluster, of the ChannelList (M2-105 §4.3, Table 10).
+/// One Channel, or one Cluster's Channel, in the ChannelList (M2-105 §4.3, Table 10).
+///
+/// # Examples
+///
+/// Building an entry and writing it as JSON:
+///
+/// ```
+/// use tutti_midi_ci_pe::property::{Data, Text};
+/// use tutti_midi_ci_pe::resource::channels::{Channel, Entry};
+/// use tutti_midi_ci_pe::resource::list::EntryList;
+///
+/// let entry = Entry::new(Text::new("Bass").unwrap(), Channel::new(2).unwrap());
+/// let json = Data::ChannelList(EntryList::from(vec![entry])).to_json().unwrap();
+/// assert_eq!(json.encode(), br#"[{"title":"Bass","channel":2}]"#);
+/// ```
 #[derive(Clone, Debug, PartialEq)]
 pub struct Entry {
-    /// The name of the Channel.
+    /// The name of the Channel (`title`).
     pub title: property::Text,
-    /// The Channel described.
+    /// The Channel described (`channel`).
     pub channel: channels::Channel,
-    /// The name of the Program active on it.
+    /// The name of the Program playing on it (`programTitle`).
     pub program_title: Option<String>,
-    /// The Program active on it, as Bank Select and Program Change.
+    /// That Program, as Bank Select and Program Change (`bankPC`).
     pub bank_pc: Option<BankPc>,
-    /// The Cluster it belongs to.
+    /// The Cluster it goes with.
     pub cluster: Option<Cluster>,
-    /// Links to the Resources of the Channel, ProgramList and ChCtrlList
-    /// among them (§4.5).
+    /// Links to the Channel's Resources, such as `ProgramList` and `ChCtrlList` (§4.5).
     pub links: Vec<links::Link>,
-    /// The manufacturer-specific properties.
+    /// The manufacturer's own properties.
     pub manufacturer_specific: ManufacturerSpecific,
 }
 
 impl Entry {
-    /// Creates an entry for `channel` with a title and nothing else.
+    /// Creates an entry with a title and a Channel and nothing else.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci_pe::property::Text;
+    /// use tutti_midi_ci_pe::resource::channels::{Channel, Entry};
+    ///
+    /// let entry = Entry::new(Text::new("Bass").unwrap(), Channel::new(2).unwrap());
+    /// assert!(entry.cluster.is_none() && entry.links.is_empty());
+    /// ```
     #[must_use]
     pub fn new(title: property::Text, channel: channels::Channel) -> Self {
         Self {

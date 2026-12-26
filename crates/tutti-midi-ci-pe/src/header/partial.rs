@@ -1,6 +1,5 @@
-//! A Partial Set and a `partial` Subscription update (M2-103 §10, §11.1): a
-//! change to a subset of a Resource's Property Data, as JSON Pointers (RFC 6901)
-//! each with a new scalar value.
+//! Changes to part of a Resource's data: a Partial Set or a `partial` Subscription update
+//! (M2-103 §10, §11.1), as JSON Pointers (RFC 6901) with new values.
 
 use alloc::string::String;
 use alloc::vec::Vec;
@@ -11,21 +10,33 @@ use tutti_midi_derive::CheckedText;
 use super::pairs::Pairs;
 use super::tree::{Decimal, Json, Object};
 
-/// A JSON Pointer (RFC 6901): the empty text, or `/` and a reference token, any
-/// number of times. In a token `~0` stands for `~` and `~1` for `/`, and a `~`
-/// is followed by one of those two.
+/// The path to one place in JSON data, such as `/pads/0/note` (a JSON Pointer, RFC 6901).
+///
+/// It is empty, or one or more `/name` parts. In a name, `~0` stands for `~` and `~1` for `/`.
+///
+/// # Examples
+///
+/// A path, and a text that is not one:
+///
+/// ```
+/// use tutti_midi_ci_pe::header::{JsonPointer, JsonPointerError};
+///
+/// assert!(JsonPointer::new("/pads/0/note").is_some());
+/// assert_eq!(JsonPointer::try_from("pads"), Err(JsonPointerError::NotRooted));
+/// assert_eq!(JsonPointer::try_from("/a~2"), Err(JsonPointerError::BadEscape));
+/// ```
 #[derive(Clone, Debug, PartialEq, Eq, Hash, CheckedText)]
 #[checked_text(error = JsonPointerError, check = |t| JsonPointer::check(t))]
 pub struct JsonPointer(String);
 
-/// Text that is no [`JsonPointer`] (M2-103 §10).
+/// Why a text is not a [`JsonPointer`] (M2-103 §10).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
 pub enum JsonPointerError {
-    /// A pointer that is not empty starts with `/`.
+    /// A path that is not empty must start with `/`.
     #[error("a JSON Pointer is empty or starts with `/`")]
     NotRooted,
-    /// A `~` is followed by `0` or `1` and nothing else.
+    /// A `~` must be followed by `0` or `1`.
     #[error("a `~` in a JSON Pointer is followed by `0` or `1`")]
     BadEscape,
 }
@@ -51,7 +62,18 @@ impl JsonPointer {
         }
     }
 
-    /// The reference tokens, unescaped, in order.
+    /// Returns the names along the path, with `~0` and `~1` decoded.
+    ///
+    /// # Examples
+    ///
+    /// `~1` is a `/` inside a name:
+    ///
+    /// ```
+    /// use tutti_midi_ci_pe::header::JsonPointer;
+    ///
+    /// let pointer = JsonPointer::new("/in~1out/0").unwrap();
+    /// assert_eq!(pointer.tokens().collect::<Vec<_>>(), ["in/out", "0"]);
+    /// ```
     pub fn tokens(&self) -> impl Iterator<Item = String> + '_ {
         self.0
             .split('/')
@@ -60,27 +82,43 @@ impl JsonPointer {
     }
 }
 
-/// A change that cannot be made to the Property Data (M2-103 §10).
+/// Why a change cannot be read or made (M2-103 §10).
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error, Hash)]
 #[non_exhaustive]
 pub enum PartialError {
-    /// The pointer names a place the Property Data does not have: a container on
-    /// its way that is missing or holds a scalar, or an array index past its
-    /// end.
+    /// The path leads nowhere in the data.
+    ///
+    /// A step on the way is missing or is a plain value, or an array index is past the end.
     #[error("{0} names no place in the Property Data")]
     NoSuchPlace(JsonPointer),
-    /// The Property Data of a Partial Set is not an object of pointers and
-    /// scalar values.
+    /// The data of a partial change is not an object of paths and plain values.
     #[error("the Property Data of a partial change is not an object of pointers and scalars")]
     NotAChange,
 }
 
-/// The changes of a Partial Set or a `partial` update: each pointer once, its
-/// value a string, number or boolean and never an object or an array (§10).
+/// Changes to parts of a Resource's data, for a Partial Set or a `partial` update (M2-103 §10).
+///
+/// Each change is a path and a new string, number or boolean. A path appears once.
+///
+/// # Examples
+///
+/// Changing one number inside a list:
+///
+/// ```
+/// use tutti_midi_ci_pe::header::{Json, JsonPointer, PartialUpdate, PartialValue};
+///
+/// let data = Json::try_from(&br#"{"pads":[{"note":36}]}"#[..]).unwrap();
+/// let change = PartialUpdate::new().with(
+///     JsonPointer::new("/pads/0/note").unwrap(),
+///     PartialValue::Integer(38),
+/// );
+/// let after = change.apply(&data).unwrap();
+/// assert_eq!(after.encode(), br#"{"pads":[{"note":38}]}"#);
+/// ```
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct PartialUpdate(Vec<(JsonPointer, PartialValue)>);
 
-/// The value of one change: a string, a number or a boolean (M2-103 §7.1.1, §10).
+/// The new value of one change (M2-103 §7.1.1, §10).
 #[derive(Clone, Debug, PartialEq)]
 pub enum PartialValue {
     /// `true` or `false`.
@@ -89,7 +127,7 @@ pub enum PartialValue {
     Integer(i64),
     /// A number written with a point or an exponent.
     Decimal(Decimal),
-    /// A string, unescaped.
+    /// A string, without its escapes.
     String(String),
 }
 
@@ -107,12 +145,11 @@ impl From<PartialValue> for Json {
 impl TryFrom<&Json> for PartialValue {
     type Error = PartialError;
 
-    /// The value of a change.
+    /// Reads the value of a change.
     ///
     /// # Errors
     ///
-    /// [`PartialError::NotAChange`] unless the JSON is a string, a number or a
-    /// boolean.
+    /// Returns [`PartialError::NotAChange`] if the JSON is not a string, a number or a boolean.
     fn try_from(json: &Json) -> Result<Self, PartialError> {
         match json {
             Json::Bool(b) => Ok(Self::Bool(*b)),
@@ -127,12 +164,12 @@ impl TryFrom<&Json> for PartialValue {
 impl TryFrom<&Json> for PartialUpdate {
     type Error = PartialError;
 
-    /// Reads the changes of Property Data.
+    /// Reads the changes carried by a message's data.
     ///
     /// # Errors
     ///
-    /// [`PartialError::NotAChange`] unless it is an object whose names are
-    /// pointers and whose values are strings, numbers or booleans.
+    /// Returns [`PartialError::NotAChange`] if the data is not an object of paths, each with a
+    /// string, number or boolean.
     fn try_from(json: &Json) -> Result<Self, PartialError> {
         let Json::Object(object) = json else {
             return Err(PartialError::NotAChange);
@@ -148,12 +185,36 @@ impl TryFrom<&Json> for PartialUpdate {
 
 impl PartialUpdate {
     /// Creates an update with no changes.
+    ///
+    /// # Examples
+    ///
+    /// A new update is empty:
+    ///
+    /// ```
+    /// use tutti_midi_ci_pe::header::PartialUpdate;
+    ///
+    /// assert!(PartialUpdate::new().is_empty());
+    /// ```
     #[must_use]
     pub fn new() -> Self {
         Self::default()
     }
 
-    /// Adds a change, replacing the value of one with the same pointer.
+    /// Adds a change, replacing any earlier one for the same path.
+    ///
+    /// # Examples
+    ///
+    /// The later value wins:
+    ///
+    /// ```
+    /// use tutti_midi_ci_pe::header::{JsonPointer, PartialUpdate, PartialValue};
+    ///
+    /// let level = JsonPointer::new("/level").unwrap();
+    /// let change = PartialUpdate::new()
+    ///     .with(level.clone(), PartialValue::Integer(1))
+    ///     .with(level, PartialValue::Integer(2));
+    /// assert_eq!(change.iter().len(), 1);
+    /// ```
     #[must_use]
     pub fn with(mut self, pointer: JsonPointer, value: PartialValue) -> Self {
         match self.0.iter_mut().find(|(p, _)| *p == pointer) {
@@ -163,19 +224,43 @@ impl PartialUpdate {
         self
     }
 
-    /// The changes, in order.
+    /// Returns the changes, in the order added.
+    ///
+    /// # Examples
+    ///
+    /// Listing the paths:
+    ///
+    /// ```
+    /// use tutti_midi_ci_pe::header::{JsonPointer, PartialUpdate, PartialValue};
+    ///
+    /// let change = PartialUpdate::new()
+    ///     .with(JsonPointer::new("/a").unwrap(), PartialValue::Bool(true));
+    /// let paths: Vec<&str> = change.iter().map(|(path, _)| path.as_str()).collect();
+    /// assert_eq!(paths, ["/a"]);
+    /// ```
     pub fn iter(&self) -> Pairs<'_, JsonPointer, PartialValue> {
         Pairs::new(&self.0)
     }
 
-    /// Whether there are none.
+    /// Returns whether there are no changes.
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.0.is_empty()
     }
 
-    /// The Property Data that carries the changes: an object whose names are
-    /// the pointers.
+    /// Returns the data that carries the changes: an object whose names are the paths.
+    ///
+    /// # Examples
+    ///
+    /// The data of a Partial Set:
+    ///
+    /// ```
+    /// use tutti_midi_ci_pe::header::{JsonPointer, PartialUpdate, PartialValue};
+    ///
+    /// let change = PartialUpdate::new()
+    ///     .with(JsonPointer::new("/level").unwrap(), PartialValue::Integer(90));
+    /// assert_eq!(change.to_json().encode(), br#"{"/level":90}"#);
+    /// ```
     #[must_use]
     pub fn to_json(&self) -> Json {
         Json::Object(self.object())
@@ -189,15 +274,35 @@ impl PartialUpdate {
         object
     }
 
-    /// The Property Data with the changes made, or an error and nothing changed.
+    /// Returns a copy of `data` with the changes made.
     ///
-    /// Each change replaces the value at its pointer: an object's property, which
-    /// is added when the object has none of that name, or an element of an array,
-    /// which must exist. The empty pointer replaces the whole value.
+    /// An object's property is replaced, and added if the object has none of that name. An array
+    /// element must already exist. The empty path replaces everything.
     ///
     /// # Errors
     ///
-    /// [`PartialError::NoSuchPlace`] for the first pointer that cannot be followed.
+    /// Returns [`PartialError::NoSuchPlace`] for the first path that leads nowhere. `data` is not
+    /// changed either way.
+    ///
+    /// # Examples
+    ///
+    /// A new property is added, and an index past the end is refused:
+    ///
+    /// ```
+    /// use tutti_midi_ci_pe::header::{Json, JsonPointer, PartialError, PartialUpdate, PartialValue};
+    ///
+    /// let data = Json::try_from(&br#"{"list":[1]}"#[..]).unwrap();
+    /// let set = |path, value| {
+    ///     let path = JsonPointer::new(path).unwrap();
+    ///     PartialUpdate::new().with(path, PartialValue::Integer(value))
+    /// };
+    ///
+    /// let added = set("/new", 5).apply(&data).unwrap();
+    /// assert_eq!(added.encode(), br#"{"list":[1],"new":5}"#);
+    ///
+    /// let past_end = set("/list/1", 5).apply(&data);
+    /// assert!(matches!(past_end, Err(PartialError::NoSuchPlace(_))));
+    /// ```
     pub fn apply(&self, data: &Json) -> Result<Json, PartialError> {
         let mut out = data.clone();
         for (pointer, value) in &self.0 {

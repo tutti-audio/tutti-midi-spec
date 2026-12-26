@@ -1,4 +1,22 @@
-//! [`Store`]: the Resources a Responder serves, and their data.
+//! Where a Responder (the device that answers) keeps its Resources and their data: [`Store`].
+//!
+//! You declare each Resource (one named thing that can be read or set), then put its data.
+//! A [`Responder`](crate::Responder) answers from the store.
+//!
+//! # Examples
+//!
+//! A store with one switch:
+//!
+//! ```
+//! use tutti_midi_ci_pe::Store;
+//! use tutti_midi_ci_pe::property::Data;
+//! use tutti_midi_ci_pe::resource::{Defined, resource_list::Entry};
+//!
+//! let mut store = Store::new();
+//! store.declare(Entry::standard(Defined::LocalOn).build().unwrap());
+//! store.put(None, Data::LocalOn(true)).unwrap();
+//! assert_eq!(store.resource_list().as_slice().len(), 1);
+//! ```
 
 use crate::header::ResourceId;
 use crate::inquiry;
@@ -9,27 +27,25 @@ use alloc::vec::Vec;
 
 use crate::resource::links::LinkRole;
 
-/// The error returned when the store cannot accept the data or entry (M2-103 §8).
+/// Why the store refused data (M2-103 §8).
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error, Hash)]
 #[non_exhaustive]
 pub enum Error {
-    /// No entry was declared for the Resource.
+    /// The Resource was never declared.
     #[error("{0} has no entry declared")]
     NotDeclared(resource::Resource),
-    /// The entry says whether the Resource has a `resId`, and the value differs.
+    /// A `resId` (the id of one entry) was given where none is taken, or left out where one is required.
     #[error("the entry of {resource} says requireResId is {required}")]
     ResIdDisagrees {
         /// The Resource.
         resource: resource::Resource,
-        /// What the entry says.
+        /// Whether the declared entry requires a `resId`.
         required: bool,
     },
-    /// An action Link of the data names a Resource with no entry declared (M2-103
-    /// §13.1.1: an action Resource is listed in the ResourceList).
+    /// A button or choice in the data would set a Resource that was never declared (M2-103 §13.1.1).
     #[error("an action Link names {0}, which has no entry declared")]
     ActionNotDeclared(resource::Resource),
-    /// A `selectorAction` Link of the data has options that are no List Resource
-    /// (M2-103 §13.1.2).
+    /// A `selectorAction` Link (a choice) takes its options from a Resource that is not a List Resource (M2-103 §13.1.2).
     #[error("the options Resource {0} of a selector is not a List Resource")]
     OptionsNotAList(resource::Resource),
 }
@@ -40,10 +56,29 @@ struct Stored {
     values: Vec<(Option<ResourceId>, property::Data)>,
 }
 
-/// The Resources of a device, each with its ResourceList entry and its data.
+/// The Resources of a device, each with its entry and its data.
 ///
-/// ResourceList itself is not stored: [`resource_list`](Self::resource_list)
-/// is made from the entries (M2-103 §14).
+/// The entry says what the Resource allows, such as whether it can be set.
+/// The `ResourceList` Resource is not stored: it is made from the entries (M2-103 §14).
+///
+/// # Examples
+///
+/// Declare a Resource, put its data, and read it back:
+///
+/// ```
+/// use tutti_midi_ci_pe::Store;
+/// use tutti_midi_ci_pe::inquiry::Target;
+/// use tutti_midi_ci_pe::property::Data;
+/// use tutti_midi_ci_pe::resource::{Defined, resource_list::Entry};
+///
+/// let mut store = Store::new();
+/// store.declare(Entry::standard(Defined::LocalOn).build().unwrap());
+/// let target = Target::try_from(Defined::LocalOn).unwrap();
+/// assert_eq!(store.get(&target), None); // declared, with no data yet
+///
+/// store.put(None, Data::LocalOn(true)).unwrap();
+/// assert_eq!(store.get(&target), Some(&Data::LocalOn(true)));
+/// ```
 #[derive(Clone, Debug, Default)]
 pub struct Store {
     resources: Vec<Stored>,
@@ -52,31 +87,32 @@ pub struct Store {
 impl Store {
     /// Creates an empty store.
     ///
-    /// # Examples
-    ///
-    /// Declare a Resource, put its data, and read it back:
-    ///
-    /// ```
-    /// use tutti_midi_ci_pe::property::Data;
-    /// use tutti_midi_ci_pe::Store;
-    /// use tutti_midi_ci_pe::inquiry;
-    /// use tutti_midi_ci_pe::resource::Defined;
-    /// use tutti_midi_ci_pe::resource::resource_list;
-    ///
-    /// let mut store = Store::new();
-    /// store.declare(resource_list::Entry::standard(Defined::LocalOn).build().unwrap());
-    /// store.put(None, Data::LocalOn(true)).unwrap();
-    ///
-    /// let target = inquiry::Target::try_from(Defined::LocalOn).unwrap();
-    /// assert_eq!(store.get(&target), Some(&Data::LocalOn(true)));
-    /// ```
+    /// See [`Store`] for an example.
     #[must_use]
     pub fn new() -> Self {
         Self::default()
     }
 
-    /// Declares a Resource, replacing the entry of one declared before and
-    /// keeping its data.
+    /// Adds a Resource, or replaces the entry of one already there and keeps its data.
+    ///
+    /// # Examples
+    ///
+    /// Declaring again changes what the Resource allows:
+    ///
+    /// ```
+    /// use tutti_midi_ci_pe::Store;
+    /// use tutti_midi_ci_pe::property::Data;
+    /// use tutti_midi_ci_pe::resource::{Defined, resource_list::Entry};
+    ///
+    /// let mut store = Store::new();
+    /// store.declare(Entry::standard(Defined::LocalOn).build().unwrap());
+    /// store.put(None, Data::LocalOn(true)).unwrap();
+    ///
+    /// let entry = Entry::standard(Defined::LocalOn).can_subscribe(true).build().unwrap();
+    /// store.declare(entry.clone());
+    /// assert_eq!(store.entry(&Defined::LocalOn), Some(&entry));
+    /// assert_eq!(store.resource_list().as_slice().len(), 1);
+    /// ```
     pub fn declare(&mut self, entry: resource_list::Entry) {
         match self
             .resources
@@ -91,18 +127,38 @@ impl Store {
         }
     }
 
-    /// Stores the Property Data of a Resource, replacing what was there. Use `res_id` for a Resource
-    /// that has several entries.
+    /// Sets the data of a Resource, replacing what was there.
+    ///
+    /// Give `res_id` for a Resource that has several entries, and `None` otherwise.
+    /// Declare first any Resource that a button or choice in the data would set.
     ///
     /// # Errors
     ///
-    /// [`Error::NotDeclared`] for a Resource with no entry, and
-    /// [`Error::ResIdDisagrees`] when `res_id` is given and the entry says
-    /// there is none, or the reverse, and [`Error::ActionNotDeclared`] when
-    /// a Link of the data is an action on a Resource with no entry, so the
-    /// Resource of an action Link is declared before data linking to it is put;
-    /// [`Error::OptionsNotAList`] for a selector Link whose options Resource
-    /// is no List Resource.
+    /// - [`Error::NotDeclared`] if the Resource was not declared.
+    /// - [`Error::ResIdDisagrees`] if `res_id` is given and not taken, or required and not given.
+    /// - [`Error::ActionNotDeclared`] if an action Link in the data sets an undeclared Resource.
+    /// - [`Error::OptionsNotAList`] if a selector Link takes options from a Resource that is not a list.
+    ///
+    /// # Examples
+    ///
+    /// Data before its declaration is refused, and so is an id on a single switch:
+    ///
+    /// ```
+    /// use tutti_midi_ci_pe::Store;
+    /// use tutti_midi_ci_pe::header::ResourceId;
+    /// use tutti_midi_ci_pe::property::Data;
+    /// use tutti_midi_ci_pe::resource::{Defined, resource_list::Entry};
+    /// use tutti_midi_ci_pe::store::Error;
+    ///
+    /// let mut store = Store::new();
+    /// let refused = store.put(None, Data::LocalOn(true));
+    /// assert!(matches!(refused, Err(Error::NotDeclared(_))));
+    ///
+    /// store.declare(Entry::standard(Defined::LocalOn).build().unwrap());
+    /// let id = ResourceId::new("one").unwrap();
+    /// let refused = store.put(Some(id), Data::LocalOn(true));
+    /// assert!(matches!(refused, Err(Error::ResIdDisagrees { required: false, .. })));
+    /// ```
     pub fn put(&mut self, res_id: Option<ResourceId>, data: property::Data) -> Result<(), Error> {
         let resource = data.resource();
         let entry = self
@@ -141,9 +197,26 @@ impl Store {
         Ok(())
     }
 
-    /// The store with every entry declared not subscribable, for a device that
-    /// has no way to tell its subscribers of a change: its ResourceList
-    /// advertises no Subscription and a Subscription Start is refused.
+    /// Returns a copy in which no Resource can be subscribed to.
+    ///
+    /// Use it for a device that cannot tell anyone of a change.
+    /// Its `ResourceList` offers no Subscription, and a request to start one is refused.
+    ///
+    /// # Examples
+    ///
+    /// The copy changes and the original does not:
+    ///
+    /// ```
+    /// use tutti_midi_ci_pe::Store;
+    /// use tutti_midi_ci_pe::resource::{Defined, resource_list::Entry};
+    ///
+    /// let mut store = Store::new();
+    /// store.declare(Entry::standard(Defined::LocalOn).can_subscribe(true).build().unwrap());
+    ///
+    /// let quiet = store.without_subscriptions();
+    /// assert!(!quiet.entry(&Defined::LocalOn).unwrap().can_subscribe());
+    /// assert!(store.entry(&Defined::LocalOn).unwrap().can_subscribe());
+    /// ```
     #[must_use]
     pub fn without_subscriptions(&self) -> Self {
         let mut store = self.clone();
@@ -153,7 +226,21 @@ impl Store {
         store
     }
 
-    /// The entry of the ResourceList for `resource`.
+    /// Returns the entry declared for `resource`, or `None`.
+    ///
+    /// # Examples
+    ///
+    /// Only declared Resources have one:
+    ///
+    /// ```
+    /// use tutti_midi_ci_pe::Store;
+    /// use tutti_midi_ci_pe::resource::{Defined, resource_list::Entry};
+    ///
+    /// let mut store = Store::new();
+    /// store.declare(Entry::standard(Defined::LocalOn).build().unwrap());
+    /// assert!(store.entry(&Defined::LocalOn).is_some());
+    /// assert!(store.entry(&Defined::DeviceInfo).is_none());
+    /// ```
     #[must_use]
     pub fn entry<R>(&self, resource: &R) -> Option<&resource_list::Entry>
     where
@@ -165,7 +252,9 @@ impl Store {
             .find(|e| e.resource() == resource)
     }
 
-    /// Returns the Property Data of a Resource or of one of its entries, or `None` if it has none.
+    /// Returns the data of a Resource or of one of its entries, or `None` if it has none.
+    ///
+    /// See [`Store`] for an example.
     #[must_use]
     pub fn get(&self, target: &inquiry::Target) -> Option<&property::Data> {
         self.resources
@@ -177,7 +266,24 @@ impl Store {
             .map(|(_, data)| data)
     }
 
-    /// The Property Data of ResourceList: the entries, in the order declared.
+    /// Returns the data of `ResourceList`: every declared entry, in the order declared.
+    ///
+    /// # Examples
+    ///
+    /// Two Resources, listed in order:
+    ///
+    /// ```
+    /// use tutti_midi_ci_pe::Store;
+    /// use tutti_midi_ci_pe::resource::{Defined, resource_list::Entry};
+    ///
+    /// let mut store = Store::new();
+    /// store.declare(Entry::standard(Defined::DeviceInfo).build().unwrap());
+    /// store.declare(Entry::standard(Defined::LocalOn).build().unwrap());
+    ///
+    /// let list = store.resource_list();
+    /// let names: Vec<_> = list.into_iter().map(|e| e.resource().as_str().to_string()).collect();
+    /// assert_eq!(names, ["DeviceInfo", "LocalOn"]);
+    /// ```
     #[must_use]
     pub fn resource_list(&self) -> resource_list::List {
         self.resources

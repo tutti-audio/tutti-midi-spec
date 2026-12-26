@@ -1,5 +1,23 @@
-//! The Property Data of the ProgramList Resource, which lists a device's programs (M2-107
-//! section 2).
+//! The `ProgramList` Resource: the sounds a device can be switched to (M2-107 §2).
+//!
+//! A *Program* is one stored sound. MIDI recalls it with a Bank Select and a Program Change.
+//!
+//! # Examples
+//!
+//! Reading a list from its JSON:
+//!
+//! ```
+//! use tutti_midi_ci_pe::header::Json;
+//! use tutti_midi_ci_pe::property::Data;
+//! use tutti_midi_ci_pe::resource::Defined;
+//!
+//! let text = br#"[{"title":"Grand","bankPC":[0,0,0],"category":["Piano"]}]"#;
+//! let json = Json::try_from(text.as_slice()).unwrap();
+//! let Data::ProgramList(list) = Data::decode(Defined::ProgramList, &json).unwrap() else {
+//!     unreachable!()
+//! };
+//! assert_eq!(list.as_slice()[0].title.as_str(), "Grand");
+//! ```
 
 use alloc::borrow::ToOwned;
 use alloc::string::String;
@@ -21,27 +39,42 @@ use crate::resource::links;
 use crate::resource::list::EntryList;
 use crate::resource::list::ListEntry;
 
-/// A Program of a Program Collection, an entry of ProgramList (M2-107 §2.2).
+/// One Program of a collection, an entry of `ProgramList` (M2-107 §2.2).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Entry {
-    /// The name of the Program.
+    /// The name of the Program (`title`).
     pub title: property::Text,
-    /// The Bank Select and Program Change that recall it, 0-based.
+    /// The Bank Select and Program Change that recall it, counted from 0 (`bankPC`).
     pub bank_pc: BankPc,
-    /// The category that suit it (`category`): any strings, the names of
-    /// [`ProgramCategory`] among them (M2-107 §2.2).
+    /// The categories it suits (`category`).
+    ///
+    /// Any strings are allowed, [`ProgramCategory`] names among them (M2-107 §2.2).
     pub category: Vec<String>,
-    /// The tags that describe it.
+    /// Words that describe it (`tags`).
     pub tags: Vec<String>,
-    /// Links to Resources about the Program, Actions among them (M2-103 §13.1.1,
-    /// Table 69).
+    /// Links to Resources about the Program, actions among them (M2-103 §13.1.1, Table 69).
     pub links: Vec<links::Link>,
-    /// The manufacturer-specific properties.
+    /// The manufacturer's own properties.
     pub manufacturer_specific: ManufacturerSpecific,
 }
 
 impl Entry {
-    /// Creates a Program with no category and no tag.
+    /// Creates a Program with no category, tag or Link.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi1::U7;
+    /// use tutti_midi_ci_pe::property::Text;
+    /// use tutti_midi_ci_pe::resource::channels::BankPc;
+    /// use tutti_midi_ci_pe::resource::program_list::Entry;
+    /// use tutti_ump::midi2::Bank;
+    ///
+    /// let zero = U7::new(0).unwrap();
+    /// let bank_pc = BankPc { bank: Bank { msb: zero, lsb: zero }, program: zero };
+    /// let program = Entry::new(Text::new("Grand").unwrap(), bank_pc);
+    /// assert!(program.category.is_empty() && program.tags.is_empty());
+    /// ```
     #[must_use]
     pub fn new(title: property::Text, bank_pc: BankPc) -> Self {
         Self {
@@ -56,8 +89,25 @@ impl Entry {
 }
 
 impl Entry {
-    /// The category of the entry that are among the ones M2-107 Appendix A suggests,
-    /// in the entry's order; any other category is the device's own.
+    /// Returns the categories that are among those M2-107 Appendix A suggests, in the entry's order.
+    ///
+    /// Other categories are the device's own and are skipped.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi1::U7;
+    /// use tutti_midi_ci_pe::property::Text;
+    /// use tutti_midi_ci_pe::resource::channels::BankPc;
+    /// use tutti_midi_ci_pe::resource::program_list::{Entry, ProgramCategory};
+    /// use tutti_ump::midi2::Bank;
+    ///
+    /// let zero = U7::new(0).unwrap();
+    /// let bank_pc = BankPc { bank: Bank { msb: zero, lsb: zero }, program: zero };
+    /// let mut program = Entry::new(Text::new("Grand").unwrap(), bank_pc);
+    /// program.category = vec!["Piano".into(), "Mellow".into()];
+    /// assert!(program.suggested_categories().eq([ProgramCategory::Piano]));
+    /// ```
     pub fn suggested_categories(&self) -> impl Iterator<Item = ProgramCategory> + '_ {
         self.category.iter().filter_map(|c| ProgramCategory::new(c))
     }

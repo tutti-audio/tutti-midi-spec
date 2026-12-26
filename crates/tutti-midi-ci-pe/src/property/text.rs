@@ -12,6 +12,20 @@ use crate::header;
     derive(serde::Serialize, serde::Deserialize),
     serde(try_from = "String", into = "String")
 )]
+/// A string that a Resource requires, so it is never empty (M2-103 §8.3).
+///
+/// Titles and names in the data of Resources are of this type.
+///
+/// # Examples
+///
+/// An empty string is refused:
+///
+/// ```
+/// use tutti_midi_ci_pe::property::Text;
+///
+/// assert_eq!(Text::new("Grand Piano").unwrap().as_str(), "Grand Piano");
+/// assert!(Text::new("").is_none());
+/// ```
 #[checked_text(error = header::TextError, check = |t| if t.is_empty() { Err(header::TextError::Empty) } else { Ok(()) })]
 pub struct Text(String);
 

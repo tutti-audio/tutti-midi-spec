@@ -14,16 +14,16 @@ use crate::initiator::InquiryError;
 use crate::initiator::InquiryId;
 use crate::resource::Defined;
 
-/// A fetch of a state that cannot be made (M2-111 §3).
+/// Why [`Initiator::get_state`](crate::Initiator::get_state) sent nothing (M2-111 §3).
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error, Hash)]
 #[non_exhaustive]
 pub enum GetStateError {
-    /// The StateList says the state is bigger than the caller takes.
+    /// The StateList says the state is bigger than the limit you gave.
     #[error("the state is {} bytes, past the limit of {}", .size.get(), .limit.get())]
     TooLarge {
-        /// The size the entry gives.
+        /// The size the list entry gives.
         size: StateSize,
-        /// The caller's limit.
+        /// Your limit.
         limit: BodyLimit,
     },
     /// The Get cannot be made.
@@ -31,7 +31,7 @@ pub enum GetStateError {
     Inquiry(#[from] InquiryError),
 }
 
-/// A restore that cannot be made (M2-111 §3).
+/// Why a saved state cannot be restored (M2-111 §3).
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error, Hash)]
 #[non_exhaustive]
 pub enum RestoreError {
@@ -58,9 +58,11 @@ impl initiator::Initiator {
         }
     }
 
-    /// Gets the list of the device's states. The result is a
-    /// [`initiator::Event::Get`] with a
-    /// [`property::Data::StateList`](crate::property::Data::StateList).
+    /// Asks the device for the list of its states.
+    ///
+    /// The answer is an [`initiator::Event::Get`] with a
+    /// [`property::Data::StateList`](crate::property::Data::StateList). The list is asked for in pages of
+    /// `page_size` if the device pages it. See [`get_state`](Self::get_state) for an example.
     ///
     /// # Errors
     ///
@@ -76,17 +78,141 @@ impl initiator::Initiator {
         self.get_list(&get, page_size, now, out)
     }
 
-    /// Gets the state `entry` lists, under Flow Control when the entry of State
-    /// declares it, as long as it stays within `limit`. The result is a
-    /// [`initiator::Event::Get`] with a
-    /// [`property::Data::State`](crate::property::Data::State), or a [`TransactionError::TooLarge`](crate::transaction::TransactionError::TooLarge)
-    /// failure when the body grew past `limit` and the Responder was told to stop
+    /// Asks the device for the state that `entry` of the StateList names.
+    ///
+    /// The answer is an [`initiator::Event::Get`] with a
+    /// [`property::Data::State`](crate::property::Data::State). If the data grows past `limit` while it
+    /// arrives, the Responder is told to stop. The answer is then a
+    /// [`TransactionError::TooLarge`](crate::transaction::TransactionError::TooLarge) failure
     /// (M2-111 §3.2).
+    ///
+    /// Flow Control is used when the ResourceList entry of `State` asks for it.
     ///
     /// # Errors
     ///
-    /// [`GetStateError::TooLarge`] before anything is sent when `entry` gives a size
-    /// past `limit`, and [`GetStateError::Inquiry`] as for [`get`](Self::get).
+    /// Returns [`GetStateError::TooLarge`] before sending anything if `entry` gives a size past `limit`,
+    /// and [`GetStateError::Inquiry`] as for [`get`](Self::get).
+    ///
+    /// # Examples
+    ///
+    /// A keyboard saves a synth's state and puts it back. The hidden code is the same stand-in cable as in
+    /// the [crate example](crate#quick-start):
+    ///
+    /// ```
+    /// # use core::num::NonZeroU32;
+    /// # use tutti_midi_ci::Muid;
+    /// # use tutti_midi_ci::discovery::ReceivableMaximumSysExMessageSize;
+    /// # use tutti_midi_ci::message::{Decoded, Message};
+    /// # use tutti_midi_ci::property_exchange::{Capabilities, SimultaneousRequests};
+    /// # use tutti_midi_ci_pe::chunk::{BufferLimit, MessageLimit, ReassemblyLimits};
+    /// # use tutti_midi_ci_pe::encoding::BodyLimit;
+    /// # use tutti_midi_ci_pe::property::{Data, Text};
+    /// # use tutti_midi_ci_pe::resource::state::{Body, Entry, SavedState, StateId};
+    /// # use tutti_midi_ci_pe::{Initiator, Responder, Store, initiator, responder, transaction};
+    /// # use tutti_midi1::sysex::ManufacturerId;
+    /// # use tutti_midi1::device_inquiry::{IdentityReply, SoftwareRevisionLevel};
+    /// # use tutti_midi1::{U7, U14};
+    /// # use tutti_ump::Instant;
+    /// #
+    /// # fn talk(
+    /// #     keyboard: &mut Initiator,
+    /// #     synth: &mut Responder,
+    /// #     store: &mut Store,
+    /// #     mut from_keyboard: Vec<initiator::Action>,
+    /// # ) -> Vec<initiator::Event> {
+    /// #     let now = Instant::from_micros(0);
+    /// #     let mut heard = Vec::new();
+    /// #     while !from_keyboard.is_empty() {
+    /// #         let mut from_synth: Vec<responder::Action> = Vec::new();
+    /// #         for action in from_keyboard.drain(..) {
+    /// #             match action {
+    /// #                 initiator::Action::Send(message) => {
+    /// #                     synth.on_message(store, &Decoded::Message(message), now, &mut from_synth)
+    /// #                 }
+    /// #                 initiator::Action::Event(event) => heard.push(*event),
+    /// #                 _ => {}
+    /// #             }
+    /// #         }
+    /// #         for action in from_synth {
+    /// #             if let responder::Action::Send(message) = action {
+    /// #                 keyboard.on_message(&Decoded::Message(message), now, &mut from_keyboard);
+    /// #             }
+    /// #         }
+    /// #     }
+    /// #     heard
+    /// # }
+    /// #
+    /// # let (keyboard_muid, synth_muid) = (Muid::new(1).unwrap(), Muid::new(2).unwrap());
+    /// # let size = ReceivableMaximumSysExMessageSize::new(512).unwrap();
+    /// # let capabilities = Capabilities::new(SimultaneousRequests::new(4).unwrap());
+    /// # let reassembly = ReassemblyLimits {
+    /// #     streams: MessageLimit::new(8).unwrap(),
+    /// #     bytes: BufferLimit::new(1 << 16).unwrap(),
+    /// # };
+    /// # let body_limit = BodyLimit::new(1 << 16).unwrap();
+    /// # let mut synth = Responder::new(
+    /// #     synth_muid,
+    /// #     responder::Settings { capabilities, reassembly, body_limit, max_subscriptions: 16 },
+    /// # );
+    /// # synth.add_peer(keyboard_muid, size);
+    /// # let now = Instant::from_micros(0);
+    /// # let mut out = Vec::new();
+    /// # let mut keyboard = Initiator::new(
+    /// #     keyboard_muid,
+    /// #     synth_muid,
+    /// #     transaction::Settings {
+    /// #         capabilities,
+    /// #         receivable_maximum_sysex_message_size: size,
+    /// #         reassembly,
+    /// #         body_limit,
+    /// #     },
+    /// #     now,
+    /// #     &mut out,
+    /// # );
+    /// # let zero = U7::new(0).unwrap();
+    /// # let identity = IdentityReply {
+    /// #     manufacturer: ManufacturerId::try_from([U7::new(0x7D).unwrap(), zero, zero]).unwrap(),
+    /// #     family_code: U14::from_le_bytes([0, 0]).unwrap(),
+    /// #     family_member_code: U14::from_le_bytes([48, 0]).unwrap(),
+    /// #     software_revision_level: SoftwareRevisionLevel::from([zero; 4]),
+    /// # };
+    /// // The synth offers one state, three bytes long.
+    /// let mut store = Store::new();
+    /// store.declare_states();
+    /// let entry = Entry::new(StateId::FULL_STATE, Text::new("Everything").unwrap());
+    /// store.put_state(entry, Body::octet_stream(vec![1, 2, 3])).unwrap();
+    /// # talk(&mut keyboard, &mut synth, &mut store, out);
+    ///
+    /// // "Which states do you have?"
+    /// let mut out = Vec::new();
+    /// keyboard.list_states(NonZeroU32::new(16).unwrap(), now, &mut out).unwrap();
+    /// let heard = talk(&mut keyboard, &mut synth, &mut store, out);
+    /// let [initiator::Event::Get { result: Ok(Data::StateList(list)), .. }] = &heard[..] else {
+    ///     panic!("no list: {heard:?}");
+    /// };
+    /// let entry = list.entry(&StateId::FULL_STATE).unwrap();
+    ///
+    /// // A limit below its size sends nothing.
+    /// let mut out = Vec::new();
+    /// let small = BodyLimit::new(2).unwrap();
+    /// assert!(keyboard.get_state(entry, small, now, &mut out).is_err());
+    /// assert!(out.is_empty());
+    ///
+    /// // "Send me that one."
+    /// keyboard.get_state(entry, body_limit, now, &mut out).unwrap();
+    /// let heard = talk(&mut keyboard, &mut synth, &mut store, out);
+    /// let [initiator::Event::Get { result: Ok(Data::State(body)), .. }] = &heard[..] else {
+    ///     panic!("no state: {heard:?}");
+    /// };
+    /// assert_eq!(body.to_wire().1, [1, 2, 3]);
+    ///
+    /// // Later: "take it back".
+    /// let saved = SavedState::new(identity, StateId::FULL_STATE, body.clone());
+    /// let mut out = Vec::new();
+    /// keyboard.restore_state(&saved, &identity, now, &mut out).unwrap();
+    /// let heard = talk(&mut keyboard, &mut synth, &mut store, out);
+    /// assert!(matches!(&heard[..], [initiator::Event::Set { result: Ok(_), .. }]));
+    /// ```
     pub fn get_state(
         &mut self,
         entry: &Entry,
@@ -105,14 +231,15 @@ impl initiator::Initiator {
         Ok(self.get(&get, now, out)?)
     }
 
-    /// Restores a saved state to the device `peer`, the identity of which the
-    /// caller has from Discovery or DeviceInfo.
+    /// Sends a saved state back to the device.
+    ///
+    /// `peer` is the identity of the device you are talking to, from Discovery or `DeviceInfo`. See
+    /// [`get_state`](Self::get_state) for an example.
     ///
     /// # Errors
     ///
-    /// [`RestoreError::WrongDevice`] before anything is sent when `peer` is not the
-    /// device the state came from, and [`RestoreError::Inquiry`] as for
-    /// [`set`](Self::set).
+    /// Returns [`RestoreError::WrongDevice`] before sending anything if `peer` is not the device the state
+    /// came from, and [`RestoreError::Inquiry`] as for [`set`](Self::set).
     pub fn restore_state(
         &mut self,
         saved: &SavedState,

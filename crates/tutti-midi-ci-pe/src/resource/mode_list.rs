@@ -1,5 +1,19 @@
-//! The Property Data of the ModeList Resource, which lists a device's modes (M2-106 section 2), and
-//! of the CurrentMode Resource (M2-106 section 3).
+//! The `ModeList` and `CurrentMode` Resources: the ways a device can be set up, and which is on
+//! (M2-106 §2, §3).
+//!
+//! A *Mode* is a whole setup of a device, such as single-sound or multi-part.
+//!
+//! # Examples
+//!
+//! ```
+//! use tutti_midi_ci_pe::property::{Data, Text};
+//! use tutti_midi_ci_pe::resource::list::EntryList;
+//! use tutti_midi_ci_pe::resource::mode_list::{Entry, ModeId};
+//!
+//! let mode = Entry::new(ModeId::new("multi").unwrap(), Text::new("Multi").unwrap());
+//! let json = Data::ModeList(EntryList::from(vec![mode])).to_json().unwrap();
+//! assert_eq!(json.encode(), br#"[{"modeId":"multi","title":"Multi"}]"#);
+//! ```
 
 use crate::header;
 use crate::property;
@@ -15,21 +29,31 @@ use alloc::borrow::ToOwned;
 use alloc::string::String;
 use tutti_midi_derive::CheckedText;
 
-/// A Mode of the device, an entry of ModeList (M2-106 §2.2).
+/// One Mode of the device, an entry of `ModeList` (M2-106 §2.2).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Entry {
-    /// The id `CurrentMode` carries.
+    /// The id that `CurrentMode` carries (`modeId`).
     pub mode_id: ModeId,
-    /// The name of the Mode.
+    /// The name of the Mode (`title`).
     pub title: property::Text,
-    /// A description, in CommonMark (M2-103 §6.1.3).
+    /// A description in CommonMark, a form of Markdown (M2-103 §6.1.3).
     pub description: Option<String>,
-    /// The manufacturer-specific properties.
+    /// The manufacturer's own properties.
     pub manufacturer_specific: ManufacturerSpecific,
 }
 
 impl Entry {
     /// Creates a Mode with no description.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci_pe::property::Text;
+    /// use tutti_midi_ci_pe::resource::mode_list::{Entry, ModeId};
+    ///
+    /// let mode = Entry::new(ModeId::new("multi").unwrap(), Text::new("Multi").unwrap());
+    /// assert_eq!(mode.description, None);
+    /// ```
     #[must_use]
     pub fn new(mode_id: ModeId, title: property::Text) -> Self {
         Self {
@@ -76,7 +100,16 @@ impl ListEntry for Entry {
     }
 }
 
-/// The identifier of a Mode: 1 to 36 characters (M2-106 §2.2).
+/// The id of a Mode, 1 to 36 characters (M2-106 §2.2).
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi_ci_pe::resource::mode_list::ModeId;
+///
+/// assert_eq!(ModeId::new("multi").unwrap().as_str(), "multi");
+/// assert!(ModeId::new("").is_none());
+/// ```
 #[derive(Clone, Debug, PartialEq, Eq, Hash, CheckedText)]
 #[cfg_attr(
     feature = "serde",

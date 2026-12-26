@@ -1,27 +1,44 @@
 use super::*;
 use alloc::vec::Vec;
 
-/// The manufacturer's own properties of an object. The spec names them with a leading `x-`
-/// (M2-103 section 6.1.4); they are kept when the data is read and written out unchanged.
+/// The extra properties a manufacturer adds to an object, whose names start with `x-` (M2-103 §6.1.4).
 ///
-/// On the object of a List Resource a value is a plain value, or an array of plain
-/// values (null, a boolean, a number or a string), never an object or a nested array
-/// (§8.6.1); `Default` is that form. DeviceInfo's has any JSON value.
+/// They are kept when data is read, and written out unchanged.
+///
+/// # Examples
+///
+/// Adding one and reading it back:
+///
+/// ```
+/// use tutti_midi_ci_pe::header::{Json, PropertyName};
+/// use tutti_midi_ci_pe::property::ManufacturerSpecific;
+///
+/// let mut extra = ManufacturerSpecific::default();
+/// let name = PropertyName::new("x-colour").unwrap();
+/// extra.insert(name, Json::from("red")).unwrap();
+/// assert_eq!(extra.get("x-colour"), Some(&Json::from("red")));
+/// ```
+///
+/// # Which values are allowed
+///
+/// An object in a List Resource takes a plain value or an array of plain values (§8.6.1).
+/// Plain means null, a boolean, a number or a string. [`Default`] makes a set with this rule.
+///
+/// The set read from `DeviceInfo` takes any JSON value.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ManufacturerSpecific {
     items: Vec<(PropertyName, header::Json)>,
     nested: bool,
 }
 
-/// A property of a list object that cannot be an extension (M2-103 §6.1.4).
+/// Why a manufacturer's property was refused (M2-103 §6.1.4).
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error, Hash)]
 #[non_exhaustive]
 pub enum ManufacturerSpecificError {
-    /// A name that does not start with `x-`, so is not manufacturer-specific.
+    /// The name does not start with `x-`.
     #[error("{:?} does not start with \"x-\"", .0.as_str())]
     NotVendorName(PropertyName),
-    /// A value of a list object that is an object or holds one, or an array that
-    /// holds an array (M2-103 §8.6.1).
+    /// The value is an object, or an array with an object or array inside (M2-103 §8.6.1).
     #[error("a list object holds plain values and arrays of them, not objects")]
     Nested,
 }
@@ -38,12 +55,32 @@ impl ManufacturerSpecificError {
 }
 
 impl ManufacturerSpecific {
-    /// Adds a property, replacing the value of one with the same name.
+    /// Adds a property, or replaces the value of the one with the same name.
     ///
     /// # Errors
     ///
-    /// [`ManufacturerSpecificError::NotVendorName`] unless the name starts `x-`, and
-    /// [`ManufacturerSpecificError::Nested`] for a value a list object does not hold.
+    /// - [`ManufacturerSpecificError::NotVendorName`] if the name does not start with `x-`.
+    /// - [`ManufacturerSpecificError::Nested`] if a list object cannot carry the value.
+    ///
+    /// # Examples
+    ///
+    /// A name without `x-` and a nested object are both refused:
+    ///
+    /// ```
+    /// use tutti_midi_ci_pe::header::{Json, Object, PropertyName};
+    /// use tutti_midi_ci_pe::property::{ManufacturerSpecific, ManufacturerSpecificError};
+    ///
+    /// let mut extra = ManufacturerSpecific::default();
+    ///
+    /// let plain = PropertyName::new("colour").unwrap();
+    /// let refused = extra.insert(plain.clone(), Json::Null);
+    /// assert_eq!(refused, Err(ManufacturerSpecificError::NotVendorName(plain)));
+    ///
+    /// let name = PropertyName::new("x-colour").unwrap();
+    /// let refused = extra.insert(name, Json::Object(Object::new()));
+    /// assert_eq!(refused, Err(ManufacturerSpecificError::Nested));
+    /// assert!(extra.is_empty());
+    /// ```
     pub fn insert(
         &mut self,
         name: PropertyName,
@@ -62,7 +99,9 @@ impl ManufacturerSpecific {
         Ok(())
     }
 
-    /// The value of the property `name`.
+    /// Returns the value of the property `name`, or `None` if there is none.
+    ///
+    /// See the [type's example](ManufacturerSpecific#examples).
     #[must_use]
     pub fn get(&self, name: &str) -> Option<&header::Json> {
         self.items
@@ -71,14 +110,32 @@ impl ManufacturerSpecific {
             .map(|(_, v)| v)
     }
 
-    /// The properties, in order.
+    /// Returns the names and values, in the order they were added.
+    ///
+    /// # Examples
+    ///
+    /// Replacing a value keeps its position:
+    ///
+    /// ```
+    /// use tutti_midi_ci_pe::header::{Json, PropertyName};
+    /// use tutti_midi_ci_pe::property::ManufacturerSpecific;
+    ///
+    /// let mut extra = ManufacturerSpecific::default();
+    /// for (name, value) in [("x-a", 1), ("x-b", 2), ("x-a", 3)] {
+    ///     let name = PropertyName::new(name).unwrap();
+    ///     extra.insert(name, Json::Integer(value)).unwrap();
+    /// }
+    ///
+    /// let values: Vec<_> = extra.iter().map(|(_, value)| value.clone()).collect();
+    /// assert_eq!(values, [Json::Integer(3), Json::Integer(2)]);
+    /// ```
     pub fn iter(
         &self,
     ) -> impl ExactSizeIterator<Item = (&PropertyName, &header::Json)> + DoubleEndedIterator {
         self.items.iter().map(|(name, value)| (name, value))
     }
 
-    /// Whether there are none.
+    /// Returns `true` if there are no properties.
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.items.is_empty()
@@ -167,8 +224,7 @@ impl<'a> Fields<'a> {
         self.finish_as(ManufacturerSpecific::default())
     }
 
-    /// [`finish`](Self::finish) for an object that is no list object: its
-    /// manufacturer_specific hold any JSON value.
+    /// [`finish`](Self::finish) for an object that is not in a list: its extra properties take any JSON value.
     pub(crate) fn finish_unrestricted(self) -> Result<ManufacturerSpecific, Error> {
         self.finish_as(ManufacturerSpecific {
             items: Vec::new(),

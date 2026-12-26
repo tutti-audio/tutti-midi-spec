@@ -1,4 +1,21 @@
-//! [`Data`]: the Property Data of a Resource, typed (M2-103 §6, §8), and the pieces it is read from.
+//! The data of each Resource as a Rust type: [`Data`] (M2-103 §6, §8).
+//!
+//! A Resource (one named thing that can be read or set) carries its value as Property Data, mostly JSON.
+//! You read that data into a [`Data`], or build a [`Data`] and turn it back into JSON or bytes.
+//!
+//! # Examples
+//!
+//! Reading the answer to "is local control on?", then writing it back:
+//!
+//! ```
+//! use tutti_midi_ci_pe::header::Json;
+//! use tutti_midi_ci_pe::property::Data;
+//! use tutti_midi_ci_pe::resource::Defined;
+//!
+//! let data = Data::decode(Defined::LocalOn, &Json::Bool(true)).unwrap();
+//! assert_eq!(data, Data::LocalOn(true));
+//! assert_eq!(data.to_json(), Ok(Json::Bool(true)));
+//! ```
 
 use crate::resource;
 use alloc::boxed::Box;
@@ -48,18 +65,31 @@ pub(crate) use scalars::*;
 pub use text::Text;
 pub(crate) use text::chars_between;
 
-/// The Property Data of a Resource this crate has no Rust type for, as JSON or as bytes (M2-103 §6.1.5).
+/// The data of a Resource this crate has no Rust type for: JSON, or plain bytes (M2-103 §6.1.5).
 #[derive(Clone, Debug, PartialEq)]
 pub enum OtherBody {
-    /// JSON.
+    /// Data that is JSON.
     Json(header::Json),
-    /// Data that is not JSON.
+    /// Data in another format, such as a binary file.
     NonJson(NonJson),
 }
 
 impl OtherBody {
-    /// The data as it is sent before its encoding: the media type, none for
-    /// JSON, and the bytes.
+    /// Returns the media type and the bytes to send, before they are encoded.
+    ///
+    /// The media type (the name of a data format) is `None` for JSON.
+    ///
+    /// # Examples
+    ///
+    /// JSON is written out as text, with no media type:
+    ///
+    /// ```
+    /// use tutti_midi_ci_pe::header::Json;
+    /// use tutti_midi_ci_pe::property::OtherBody;
+    ///
+    /// let body = OtherBody::Json(Json::Bool(true));
+    /// assert_eq!(body.to_wire(), (None, b"true".to_vec()));
+    /// ```
     #[must_use]
     pub fn to_wire(&self) -> (Option<MediaType>, Vec<u8>) {
         match self {
@@ -69,9 +99,9 @@ impl OtherBody {
     }
 }
 
-/// Property Data that is not JSON, with the media type its header declares
-/// (M2-103 §6.1.5, §7.5); the media type is not `application/json`, the media
-/// type of Property Data that has none declared (M2-103 §6.1).
+/// Data that is not JSON, with the media type that names its format (M2-103 §6.1.5, §7.5).
+///
+/// The media type is never `application/json`. Data that names no media type is JSON (M2-103 §6.1).
 #[derive(Clone, Debug, PartialEq)]
 pub struct NonJson {
     media_type: MediaType,
@@ -79,15 +109,41 @@ pub struct NonJson {
 }
 
 impl NonJson {
-    /// The `bytes` of `media_type`, or `None` for `application/json`, which is
-    /// the JSON form's.
+    /// Creates data of `media_type`, or returns `None` if that type is `application/json`.
+    ///
+    /// Use [`OtherBody::Json`] for JSON.
+    ///
+    /// # Examples
+    ///
+    /// A text file is accepted and JSON is refused:
+    ///
+    /// ```
+    /// use tutti_midi_ci_pe::header::MediaType;
+    /// use tutti_midi_ci_pe::property::NonJson;
+    ///
+    /// let text = MediaType::try_from("text/plain").unwrap();
+    /// assert!(NonJson::new(text, b"hi".to_vec()).is_some());
+    /// assert!(NonJson::new(MediaType::JSON, b"{}".to_vec()).is_none());
+    /// ```
     #[must_use]
     pub fn new(media_type: MediaType, bytes: Vec<u8>) -> Option<Self> {
         (!media_type.is_json()).then_some(Self { media_type, bytes })
     }
 
-    /// The `bytes` that are no format a media type names:
-    /// `application/octet-stream`.
+    /// Creates data of type `application/octet-stream`: bytes with no more exact name.
+    ///
+    /// # Examples
+    ///
+    /// Wrapping three bytes:
+    ///
+    /// ```
+    /// use tutti_midi_ci_pe::header::MediaType;
+    /// use tutti_midi_ci_pe::property::NonJson;
+    ///
+    /// let data = NonJson::octet_stream(vec![1, 2, 3]);
+    /// assert_eq!(data.media_type(), &MediaType::OCTET_STREAM);
+    /// assert_eq!(data.as_bytes(), [1, 2, 3]);
+    /// ```
     #[must_use]
     pub fn octet_stream(bytes: Vec<u8>) -> Self {
         Self {
@@ -96,21 +152,23 @@ impl NonJson {
         }
     }
 
-    /// The media type.
+    /// Returns the media type.
     #[must_use]
     pub fn media_type(&self) -> &MediaType {
         &self.media_type
     }
 
-    /// The data, before its encoding.
+    /// Returns the bytes, before any encoding.
     #[must_use]
     pub fn as_bytes(&self) -> &[u8] {
         &self.bytes
     }
 }
 
-/// The Property Data of a Resource this crate has no Rust type for: a manufacturer's own
-/// Resource, or one that no standard this crate covers defines (M2-103 §8.4).
+/// The data of a Resource this crate has no Rust type for.
+///
+/// Such a Resource is a manufacturer's own, or one that no standard this crate covers defines (M2-103 §8.4).
+/// [`Data::Other`] carries it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct OtherData {
     resource: Other,
@@ -118,11 +176,26 @@ pub struct OtherData {
 }
 
 impl OtherData {
-    /// The Property Data `json` of `resource`. A standard Resource has a type, so
-    /// its data is a [`Data`] variant and not opaque:
+    /// Creates the data of `resource` from JSON.
+    ///
+    /// # Examples
+    ///
+    /// The data of a manufacturer's own Resource, whose name starts with `X-`:
+    ///
+    /// ```
+    /// use tutti_midi_ci_pe::header::Json;
+    /// use tutti_midi_ci_pe::property::{OtherBody, OtherData};
+    /// use tutti_midi_ci_pe::resource::Custom;
+    ///
+    /// let data = OtherData::new(Custom::new("X-Colour").unwrap(), Json::from("red"));
+    /// assert_eq!(data.resource().as_str(), "X-Colour");
+    /// assert_eq!(data.body(), &OtherBody::Json(Json::from("red")));
+    /// ```
+    ///
+    /// A standard Resource has a type, so its data is another [`Data`] variant. This does not compile:
     ///
     /// ```compile_fail,E0277
-    /// use tutti_midi_ci_pe::Defined;
+    /// use tutti_midi_ci_pe::resource::Defined;
     /// use tutti_midi_ci_pe::property::OtherData;
     /// use tutti_midi_ci_pe::header::Json;
     ///
@@ -136,7 +209,20 @@ impl OtherData {
         }
     }
 
-    /// The Property Data `binary` of `resource`.
+    /// Creates the data of `resource` from bytes that are not JSON.
+    ///
+    /// # Examples
+    ///
+    /// A manufacturer's own Resource that is a block of bytes:
+    ///
+    /// ```
+    /// use tutti_midi_ci_pe::property::{NonJson, OtherBody, OtherData};
+    /// use tutti_midi_ci_pe::resource::Custom;
+    ///
+    /// let dump = NonJson::octet_stream(vec![0x10, 0x20]);
+    /// let data = OtherData::binary(Custom::new("X-Dump").unwrap(), dump.clone());
+    /// assert_eq!(data.body(), &OtherBody::NonJson(dump));
+    /// ```
     #[must_use]
     pub fn binary(resource: impl Into<Other>, binary: NonJson) -> Self {
         Self {
@@ -145,58 +231,76 @@ impl OtherData {
         }
     }
 
-    /// The Resource.
+    /// Returns the Resource.
     #[must_use]
     pub fn resource(&self) -> &Other {
         &self.resource
     }
 
-    /// The Property Data.
+    /// Returns the data.
     #[must_use]
     pub fn body(&self) -> &OtherBody {
         &self.body
     }
 }
 
-/// The Property Data of a Resource, as the type of that Resource (M2-103 §8).
+/// The data of one Resource, as a Rust type (M2-103 §8).
 ///
-/// [`decode`](Self::decode) reads the JSON of a Resource by its name and
-/// [`to_json`](Self::to_json) writes it.
+/// A Get answers with a `Data`, and a Set sends one. There is one variant for each Resource this crate knows.
+///
+/// # Examples
+///
+/// [`decode`](Self::decode) reads the JSON of a Resource, and [`to_json`](Self::to_json) writes it.
+/// The Mode list is the list of setups a device can be switched between:
+///
+/// ```
+/// use tutti_midi_ci_pe::header::Json;
+/// use tutti_midi_ci_pe::property::Data;
+/// use tutti_midi_ci_pe::resource::Defined;
+///
+/// let text = br#"[{"modeId":"single","title":"Single"},{"modeId":"multi","title":"Multi"}]"#;
+/// let json = Json::try_from(text.as_slice()).unwrap();
+///
+/// let data = Data::decode(Defined::ModeList, &json).unwrap();
+/// let Data::ModeList(modes) = &data else { panic!("a ModeList") };
+/// assert_eq!(modes.as_slice()[1].title.as_str(), "Multi");
+/// assert_eq!(data.to_json(), Ok(json));
+/// ```
 #[derive(Clone, Debug, PartialEq)]
 pub enum Data {
-    /// The data of the `ResourceList` Resource.
+    /// `ResourceList`: which Resources the device has, and what each allows.
     ResourceList(resource_list::List),
-    /// The data of the `DeviceInfo` Resource.
+    /// `DeviceInfo`: who made the device and what it is.
     DeviceInfo(device_info::Info),
-    /// The data of the `ChannelList` Resource.
+    /// `ChannelList`: the MIDI Channels (the 16 numbered paths of a connection) in use.
     ChannelList(EntryList<channels::Entry>),
-    /// The data of the `JSONSchema` Resource.
+    /// `JSONSchema`: a description of the form some JSON takes.
     JsonSchema(Schema),
-    /// The data of the `ModeList` Resource.
+    /// `ModeList`: the Modes (setups to switch between) of the device.
     ModeList(EntryList<mode_list::Entry>),
-    /// The data of the `CurrentMode` Resource.
+    /// `CurrentMode`: which Mode is in use.
     CurrentMode(ModeId),
-    /// The data of the `channel_mode::Mode` Resource.
+    /// `ChannelMode`: whether the device listens on all Channels, and plays one note or several.
     ChannelMode(channel_mode::Mode),
-    /// The data of the `BasicChannelRx` Resource: the Basic Channel the device receives on.
+    /// `BasicChannelRx`: the Basic Channel (the device's main Channel) that it receives on.
     BasicChannelRx(MidiChannel),
-    /// The data of the `BasicChannelTx` Resource: the Basic Channel the device sends on.
+    /// `BasicChannelTx`: the Basic Channel the device sends on.
     BasicChannelTx(MidiChannel),
-    /// The data of the `ProgramList` Resource.
+    /// `ProgramList`: the Programs (saved sounds) the device offers.
     ProgramList(EntryList<program_list::Entry>),
-    /// The data of the `LocalOn` Resource.
+    /// `LocalOn`: whether the device's own keys play its own sounds.
     LocalOn(bool),
-    /// The data of the `ExternalSync` Resource.
+    /// `ExternalSync`: whether the device follows a tempo clock from outside.
     ExternalSync(bool),
-    /// The data of the `AllCtrlList` Resource.
+    /// `AllCtrlList`: the controllers (knobs, sliders and the like) of every Channel.
     AllCtrlList(EntryList<AllCtrlEntry>),
-    /// The data of the `ChCtrlList` Resource.
+    /// `ChCtrlList`: the controllers of one Channel.
     ChCtrlList(EntryList<ChCtrlEntry>),
-    /// The data of the `CtrlMapList` Resource.
+    /// `CtrlMapList`: the names of the values a controller can take.
     CtrlMapList(EntryList<CtrlMapEntry>),
-    /// The data of the `StateList` Resource.
+    /// `StateList`: the states (saved sets of all settings) the device offers.
     StateList(EntryList<state::Entry>),
-    /// The data of the `State` Resource.
+    /// `State`: one such state, to save and to restore.
     State(state::Body),
     /// The data of a Resource this crate has no Rust type for.
     Other(OtherData),
@@ -248,7 +352,18 @@ impl Data {
         }
     }
 
-    /// The Resource the data belongs to.
+    /// Returns the Resource the data belongs to.
+    ///
+    /// # Examples
+    ///
+    /// The variant names the Resource:
+    ///
+    /// ```
+    /// use tutti_midi_ci_pe::property::Data;
+    /// use tutti_midi_ci_pe::resource::Defined;
+    ///
+    /// assert!(Data::ExternalSync(false).resource() == Defined::ExternalSync);
+    /// ```
     #[must_use]
     pub fn resource(&self) -> resource::Resource {
         self.parts().0
@@ -263,12 +378,27 @@ impl Data {
         }
     }
 
-    /// Returns the Property Data as JSON. If the data is not JSON, returns it as [`NonJson`] in
-    /// the `Err` variant; its media type is [`NonJson::media_type`].
+    /// Returns the data as JSON.
     ///
     /// # Errors
     ///
-    /// Returns the [`NonJson`] the data is, when it is not JSON.
+    /// Returns the [`NonJson`] the data is, if it is not JSON.
+    /// Only [`Data::State`] and [`Data::Other`] can be.
+    ///
+    /// # Examples
+    ///
+    /// A switch is JSON, and a binary state is not:
+    ///
+    /// ```
+    /// use tutti_midi_ci_pe::header::Json;
+    /// use tutti_midi_ci_pe::property::Data;
+    /// use tutti_midi_ci_pe::resource::state::Body;
+    ///
+    /// assert_eq!(Data::LocalOn(false).to_json(), Ok(Json::Bool(false)));
+    ///
+    /// let state = Data::State(Body::octet_stream(vec![7, 8]));
+    /// assert_eq!(state.to_json().unwrap_err().as_bytes(), [7, 8]);
+    /// ```
     pub fn to_json(&self) -> Result<header::Json, &NonJson> {
         match self.parts().1 {
             Content::Typed(value) => Ok(value.to_json()),
@@ -277,8 +407,21 @@ impl Data {
         }
     }
 
-    /// The Property Data as it is sent before its encoding: the media type, which is
-    /// none for JSON, and the bytes.
+    /// Returns the media type and the bytes to send, before they are encoded.
+    ///
+    /// The media type (the name of a data format) is `None` for JSON.
+    ///
+    /// # Examples
+    ///
+    /// MIDI Channels count from 1 in JSON:
+    ///
+    /// ```
+    /// use tutti_midi1::MidiChannel;
+    /// use tutti_midi_ci_pe::property::Data;
+    ///
+    /// let first = Data::BasicChannelRx(MidiChannel::new(0).unwrap());
+    /// assert_eq!(first.to_wire(), (None, b"1".to_vec()));
+    /// ```
     #[must_use]
     pub fn to_wire(&self) -> (Option<MediaType>, Vec<u8>) {
         match self.parts().1 {
@@ -287,11 +430,28 @@ impl Data {
         }
     }
 
-    /// Reads the Property Data `json` of `resource`.
+    /// Reads the data of `resource` from JSON.
+    ///
+    /// A Resource with no Rust type keeps its JSON unchanged, in [`Data::Other`].
+    /// Use [`decode_bytes`](Self::decode_bytes) for data as it arrives.
     ///
     /// # Errors
     ///
-    /// [`Error`] for Property Data that is not the Resource's.
+    /// Returns [`Error`] if the JSON does not have the form the Resource requires.
+    ///
+    /// # Examples
+    ///
+    /// A switch takes `true` or `false`, not a number:
+    ///
+    /// ```
+    /// use tutti_midi_ci_pe::header::Json;
+    /// use tutti_midi_ci_pe::property::Data;
+    /// use tutti_midi_ci_pe::resource::Defined;
+    ///
+    /// let on = Data::decode(Defined::LocalOn, &Json::Bool(true));
+    /// assert_eq!(on, Ok(Data::LocalOn(true)));
+    /// assert!(Data::decode(Defined::LocalOn, &Json::Integer(1)).is_err());
+    /// ```
     pub fn decode(
         resource: impl Into<resource::Resource>,
         json: &header::Json,
@@ -327,14 +487,34 @@ impl Data {
         }
     }
 
-    /// Reads the Property Data `bytes` of `resource` that is of `media_type`: JSON
-    /// when the media type is none or `application/json`, and otherwise the
-    /// bytes of a Resource that has no type.
+    /// Reads the data of `resource` from bytes of `media_type`, after any encoding is undone.
+    ///
+    /// A `media_type` of `None` or `application/json` means JSON.
+    /// Other bytes are accepted for State, and for a Resource with no Rust type.
     ///
     /// # Errors
     ///
-    /// [`Error`] for JSON that is not the Resource's, and for data that is
-    /// not JSON of a Resource that is typed.
+    /// Returns [`Error`] if:
+    ///
+    /// - the bytes should be JSON and are not,
+    /// - the JSON does not have the form the Resource requires, or
+    /// - the bytes are not JSON and the Resource has a Rust type other than State's.
+    ///
+    /// # Examples
+    ///
+    /// The same bytes, read as JSON and then refused as plain text:
+    ///
+    /// ```
+    /// use tutti_midi_ci_pe::header::MediaType;
+    /// use tutti_midi_ci_pe::property::Data;
+    /// use tutti_midi_ci_pe::resource::Defined;
+    ///
+    /// let on = Data::decode_bytes(Defined::LocalOn, None, b"true");
+    /// assert_eq!(on, Ok(Data::LocalOn(true)));
+    ///
+    /// let text = MediaType::try_from("text/plain").unwrap();
+    /// assert!(Data::decode_bytes(Defined::LocalOn, Some(&text), b"true").is_err());
+    /// ```
     pub fn decode_bytes(
         resource: impl Into<resource::Resource>,
         media_type: Option<&MediaType>,

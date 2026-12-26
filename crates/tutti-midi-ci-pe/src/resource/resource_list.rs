@@ -1,5 +1,20 @@
-//! ResourceList (M2-103 §14): the entries that say how each Resource of a device
-//! can be used.
+//! The `ResourceList` Resource: what a device offers and how each thing may be used (M2-103 §14).
+//!
+//! Each [`Entry`] describes one Resource. A device writes one for each Resource it has, and the
+//! [`Initiator`](crate::Initiator) reads them before it asks.
+//!
+//! # Examples
+//!
+//! A standard Resource that can also be subscribed to, in a list:
+//!
+//! ```
+//! use tutti_midi_ci_pe::resource::Defined;
+//! use tutti_midi_ci_pe::resource::resource_list::{Entry, List};
+//!
+//! let entry = Entry::standard(Defined::LocalOn).can_subscribe(true).build().unwrap();
+//! let list = List::new().with(entry);
+//! assert!(list.entry(&Defined::LocalOn).is_some_and(Entry::can_subscribe));
+//! ```
 
 use crate::property;
 use crate::resource;
@@ -34,16 +49,16 @@ pub use defaults::*;
 pub use list::*;
 use peer::encoding_of;
 
-/// A ResourceList entry that the rules of Property Exchange refuse (M2-103 §14).
+/// A ResourceList entry that breaks a rule of Property Exchange (M2-103 §14).
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error, Hash)]
 #[non_exhaustive]
 pub enum EntryError {
-    /// The ResourceList does not list itself (M2-103 §14).
+    /// The entry is for ResourceList, which the list never includes (M2-103 §14).
     #[error("ResourceList has no entry for itself")]
     ListsItself,
-    /// An entry a peer sent declares other than the defaults of a standard
-    /// Resource for `requireResId`, `canPaginate`, `canSet` or `canGet`
-    /// (M2-103 §14.3).
+    /// A received entry changes a fixed property of a standard Resource.
+    ///
+    /// The properties are `requireResId`, `canPaginate`, `canSet` and `canGet` (M2-103 §14.3).
     #[error("{property} of {resource} is not for an entry to override")]
     NotOverridable {
         /// The Resource.
@@ -51,31 +66,44 @@ pub enum EntryError {
         /// The property.
         property: &'static str,
     },
-    /// Only a List Resource paginates and has columns (M2-103 §14.2.1).
+    /// Pages or columns for a Resource that is not a List Resource (M2-103 §14.2.1).
     #[error("{0} is not a List Resource")]
     NotAList(String),
-    /// A manufacturer-specific JSON Resource gives a schema with at least a
-    /// `title` and a `type` (M2-103 §14.4).
+    /// A manufacturer's JSON Resource with a schema that lacks a `title` or a `type` (M2-103 §14.4).
     #[error("the schema of {0} lacks a title or a type")]
     SchemaIncomplete(String),
-    /// The schema of a Resource that is not JSON has a `type` (M2-103 §14.6).
+    /// A `type` in the schema of a Resource whose data is not JSON (M2-103 §14.6).
     #[error("the schema of {0} has a type, and its data is not JSON")]
     SchemaTypedNonJson(String),
-    /// Flow Control on Get needs `canGet`, and on Set needs `canSet`.
+    /// Flow Control on Get without `canGet`, or on Set without `canSet`.
+    ///
+    /// *Flow Control* sends a long message a piece at a time, waiting for the receiver.
     #[error("{0} sets Flow Control for a transaction it does not take")]
     FlowControlWithoutTransaction(String),
-    /// An encoding or a media type listed twice.
+    /// An encoding or media type listed twice.
     #[error("{0} is listed twice")]
     Duplicate(String),
-    /// A list of encodings or of media types with nothing in it.
+    /// A list of encodings or media types with nothing in it.
     #[error("an empty list of {0}")]
     Empty(&'static str),
 }
 
-/// What a device says of one Resource it has: how it is read, set and
-/// subscribed to, and how its Property Data is encoded (M2-103 §14.2). A
-/// property not given has the default of the Resource (§14.3), and only a
-/// property that differs is written.
+/// What a device says about one Resource it has (M2-103 §14.2).
+///
+/// It says whether the Resource can be read, set and subscribed to, and how its data is encoded. A
+/// property you do not set has the Resource's default (§14.3), and only a changed one is written.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi_ci_pe::resource::Defined;
+/// use tutti_midi_ci_pe::resource::resource_list::{CanSet, Entry};
+///
+/// let entry = Entry::standard(Defined::LocalOn).build().unwrap();
+/// assert!(entry.can_get());
+/// assert_eq!(entry.can_set(), CanSet::Full);
+/// assert!(!entry.can_subscribe());
+/// ```
 #[derive(Clone, Debug, PartialEq)]
 pub struct Entry {
     resource: resource::Resource,
@@ -94,23 +122,51 @@ pub struct Entry {
 }
 
 impl Entry {
-    /// A builder of the entry for the standard Resource `resource`, every
-    /// property its default. A standard Resource's entry declares none of
-    /// `canGet`, `canSet`, `requireResId`, `canPaginate` and `schema`
-    /// (M2-103 §14.3), so the builder has no setter for them:
+    /// Starts an entry for a standard Resource, with every property at its default.
+    ///
+    /// The spec fixes `canGet`, `canSet`, `requireResId`, `canPaginate` and `schema` for these
+    /// (M2-103 §14.3), so this builder has no method for them:
     ///
     /// ```compile_fail,E0599
-    /// use tutti_midi_ci_pe::{CanSet, Entry, Defined};
+    /// use tutti_midi_ci_pe::resource::Defined;
+    /// use tutti_midi_ci_pe::resource::resource_list::{CanSet, Entry};
     ///
     /// let _ = Entry::standard(Defined::DeviceInfo).can_set(CanSet::Full);
+    /// ```
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci_pe::resource::Defined;
+    /// use tutti_midi_ci_pe::resource::resource_list::{Entry, EntryError};
+    ///
+    /// assert!(Entry::standard(Defined::DeviceInfo).build().is_ok());
+    /// let own_list = Entry::standard(Defined::ResourceList).build();
+    /// assert_eq!(own_list, Err(EntryError::ListsItself));
     /// ```
     #[must_use]
     pub fn standard(resource: Defined) -> EntryBuilder<Defined> {
         EntryBuilder::new(Self::bare(resource.into()))
     }
 
-    /// A builder of the entry for the manufacturer-specific Resource `name`,
-    /// with its `schema` (M2-103 §14.4).
+    /// Starts an entry for a manufacturer's Resource, with the schema of its data (M2-103 §14.4).
+    ///
+    /// # Examples
+    ///
+    /// The schema needs a `title` and a `type`:
+    ///
+    /// ```
+    /// use tutti_midi_ci_pe::header::Json;
+    /// use tutti_midi_ci_pe::resource::Custom;
+    /// use tutti_midi_ci_pe::resource::resource_list::{Entry, EntryError};
+    ///
+    /// let name = Custom::new("X-Drawbars").unwrap();
+    /// let json = |text: &str| Json::try_from(text.as_bytes()).unwrap();
+    /// let good = json(r#"{"title":"Drawbars","type":"array"}"#);
+    /// assert!(Entry::custom(name.clone(), good).build().is_ok());
+    /// let bad = Entry::custom(name, json(r#"{"title":"Drawbars"}"#)).build();
+    /// assert!(matches!(bad, Err(EntryError::SchemaIncomplete(_))));
+    /// ```
     #[must_use]
     pub fn custom(name: Custom, schema: header::Json) -> EntryBuilder<Other> {
         let mut entry = Self::bare(resource::Resource::Other(name.into()));
@@ -118,10 +174,21 @@ impl Entry {
         EntryBuilder::new(entry)
     }
 
-    /// A builder of the entry for the Resource `name`, which no standard
-    /// Resource and no manufacturer has. A companion specification may define
-    /// it, so the entry says its own `canGet`, `canSet`, `requireResId` and
-    /// `canPaginate`, which this crate cannot check.
+    /// Starts an entry for a Resource that is neither standard nor a manufacturer's own.
+    ///
+    /// Another specification may define it, so you give its `canGet`, `canSet`, `requireResId` and
+    /// `canPaginate` yourself. This crate cannot check them.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci_pe::resource::Unrecognized;
+    /// use tutti_midi_ci_pe::resource::resource_list::{CanSet, Entry};
+    ///
+    /// let name = Unrecognized::new("Tempo").unwrap();
+    /// let entry = Entry::untyped(name).can_set(CanSet::Full).build().unwrap();
+    /// assert_eq!(entry.can_set(), CanSet::Full);
+    /// ```
     #[must_use]
     pub fn untyped(name: Unrecognized) -> EntryBuilder<Other> {
         EntryBuilder::new(Self::bare(resource::Resource::Other(Other::Unrecognized(
@@ -129,8 +196,21 @@ impl Entry {
         ))))
     }
 
-    /// The entry of State with the defaults M2-111 §3.4 gives: Get and a Full Set,
-    /// one state to each `resId`, Mcoded7 and `application/octet-stream`.
+    /// Returns the entry of `State` with the defaults of M2-111 §3.4.
+    ///
+    /// It allows Get and a full Set, one state per `resId`, with Mcoded7 (8-bit data packed into 7-bit)
+    /// and `application/octet-stream`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci_pe::encoding::Mutual;
+    /// use tutti_midi_ci_pe::resource::resource_list::Entry;
+    ///
+    /// let entry = Entry::device_state();
+    /// assert_eq!(entry.encodings(), [Mutual::Mcoded7]);
+    /// assert!(entry.require_res_id());
+    /// ```
     #[must_use]
     pub fn device_state() -> Self {
         Self {
@@ -140,7 +220,16 @@ impl Entry {
         }
     }
 
-    /// The builder of the entry of State, with those defaults.
+    /// Starts the entry of `State` with those defaults, to change some of them.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci_pe::resource::resource_list::Entry;
+    ///
+    /// let entry = Entry::device_state_builder().can_subscribe(true).build().unwrap();
+    /// assert!(entry.can_subscribe());
+    /// ```
     #[must_use]
     pub fn device_state_builder() -> EntryBuilder<Defined> {
         EntryBuilder::new(Self::device_state())
@@ -156,7 +245,16 @@ impl Entry {
         }
     }
 
-    /// The entry of StateList.
+    /// Returns the entry of `StateList`, which can only be read.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci_pe::resource::Defined;
+    /// use tutti_midi_ci_pe::resource::resource_list::Entry;
+    ///
+    /// assert_eq!(*Entry::state_list().resource(), Defined::StateList);
+    /// ```
     #[must_use]
     pub fn state_list() -> Self {
         Self::bare(Defined::StateList.into())
@@ -206,7 +304,7 @@ impl Entry {
         self.fc_on_get
     }
 
-    /// Returns what Set may do to the Resource (see [`CanSet`]).
+    /// Returns what Set may do to the Resource.
     #[must_use]
     pub fn can_set(&self) -> CanSet {
         self.can_set
@@ -224,45 +322,63 @@ impl Entry {
         self.can_subscribe
     }
 
-    /// Returns whether an inquiry must name an entry with `resId`.
+    /// Returns whether a request must name an entry with `resId`.
     #[must_use]
     pub fn require_res_id(&self) -> bool {
         self.require_res_id
     }
 
-    /// Returns whether a Get may page the List Resource.
+    /// Returns whether a Get may ask for the list one page at a time.
     #[must_use]
     pub fn can_paginate(&self) -> bool {
         self.can_paginate
     }
 
-    /// The media types of the Property Data: `application/json` unless the
-    /// entry lists others.
+    /// Returns the media types of the data: `application/json` unless the entry lists others.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci_pe::header::MediaType;
+    /// use tutti_midi_ci_pe::resource::resource_list::Entry;
+    ///
+    /// assert_eq!(Entry::state_list().media_types(), [MediaType::JSON]);
+    /// assert_eq!(Entry::device_state().media_types(), [MediaType::OCTET_STREAM]);
+    /// ```
     #[must_use]
     pub fn media_types(&self) -> &[MediaType] {
         const UNLISTED: &[MediaType] = &[MediaType::JSON];
         self.media_types.as_deref().unwrap_or(UNLISTED)
     }
 
-    /// The encodings of the Property Data: ASCII unless the entry lists others.
+    /// Returns how the data may be encoded: ASCII unless the entry lists others.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci_pe::encoding::Mutual;
+    /// use tutti_midi_ci_pe::resource::resource_list::Entry;
+    ///
+    /// assert_eq!(Entry::state_list().encodings(), [Mutual::Ascii]);
+    /// ```
     #[must_use]
     pub fn encodings(&self) -> &[Mutual] {
         self.encodings.as_deref().unwrap_or(&[Mutual::Ascii])
     }
 
-    /// The JSON Schema, when the entry gives one.
+    /// Returns the JSON Schema, if the entry gives one.
     #[must_use]
     pub fn schema(&self) -> Option<&header::Json> {
         self.schema.as_ref()
     }
 
-    /// The Columns of a List Resource.
+    /// Returns the columns of a List Resource.
     #[must_use]
     pub fn columns(&self) -> &[links::Column] {
         &self.columns
     }
 
-    /// The manufacturer-specific properties.
+    /// Returns the manufacturer's own properties.
     #[must_use]
     pub fn manufacturer_specific(&self) -> &ManufacturerSpecific {
         &self.manufacturer_specific

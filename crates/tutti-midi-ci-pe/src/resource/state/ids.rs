@@ -9,15 +9,33 @@ use tutti_units::Unit;
 use crate::header::{self, ResourceId};
 use crate::property::integer;
 
-/// A time as Unix seconds: seconds since 1 January 1970 UTC, leap seconds not
-/// counted, as the `timestamp` of a state is (M2-111 §2.3). The
-/// largest value is the largest JSON integer the crate reads.
+/// A time in seconds since 1 January 1970 UTC, not counting leap seconds (M2-111 §2.3).
+///
+/// It is the `timestamp` of a state. The largest value is the largest JSON integer the crate reads.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi_ci_pe::resource::state::UnixSeconds;
+///
+/// assert_eq!(UnixSeconds::new(1_700_000_000).unwrap().get(), 1_700_000_000);
+/// assert_eq!(UnixSeconds::new(u64::MAX), None);
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Unit)]
 #[cfg_attr(feature = "serde", unit(Serde))]
 #[unit(range(bits = 63))]
 pub struct UnixSeconds(u64);
 
 /// The size of a state in bytes, the `size` of a StateList entry (M2-111 §2.3).
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi_ci_pe::resource::state::StateSize;
+///
+/// assert_eq!(StateSize::new(512).unwrap().get(), 512);
+/// assert_eq!(StateSize::new(u64::MAX), None);
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Unit)]
 #[unit(range(
     what = "a state size (below 2^63)",
@@ -25,9 +43,19 @@ pub struct UnixSeconds(u64);
 ))]
 pub struct StateSize(u64);
 
-/// The id of a state: 1 to 36 ASCII letters, digits or `_` (M2-111 section 2.3). The spec says
-/// lowercase only, but its own examples such as `fullState` use capitals, so capitals are
-/// accepted: the characters are those of a Resource ID.
+/// The id of a state: 1 to 36 ASCII letters, digits or `_` (M2-111 §2.3).
+///
+/// The spec says lowercase only, but its own examples such as `fullState` have capitals. So capitals
+/// are accepted, and the characters are those of a Resource ID.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi_ci_pe::resource::state::StateId;
+///
+/// assert!(StateId::new("buffer").is_some());
+/// assert!(StateId::new("full state").is_none());
+/// ```
 #[derive(Clone, Debug, PartialEq, Eq, Hash, CheckedText)]
 #[cfg_attr(
     feature = "serde",
@@ -37,15 +65,24 @@ pub struct StateSize(u64);
 #[checked_text(error = header::TextError, check = |t| ResourceId::try_from(t).map(drop))]
 pub struct StateId(BoundedText<1, 36>);
 
-/// A revision the device reports for the content of a state, the `stateRev` of a
-/// StateList entry and of a State reply (M2-111 sections 2.3 and 3.1.1). It can be any text.
+/// A mark the device gives to the content of a state, the `stateRev` (M2-111 §2.3, §3.1.1).
+///
+/// It can be any text. It changes when the content does.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi_ci_pe::resource::state::StateRev;
+///
+/// assert_eq!(StateRev::from("r7").as_str(), "r7");
+/// ```
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(from = "String", into = "String"))]
 pub struct StateRev(String);
 
 impl StateRev {
-    /// The text.
+    /// Returns the text.
     #[must_use]
     pub fn as_str(&self) -> &str {
         &self.0
@@ -77,8 +114,7 @@ impl fmt::Display for StateRev {
 }
 
 impl StateId {
-    /// `fullState`: the state that holds the whole of a device's settings
-    /// (M2-111 Appendix A).
+    /// `fullState`: the state with all of a device's settings (M2-111 Appendix A).
     pub const FULL_STATE: Self = {
         let Ok(text) = BoundedText::new("fullState") else {
             panic!("fullState fits the bounds");
@@ -86,7 +122,15 @@ impl StateId {
         Self(text)
     };
 
-    /// The `resId` an inquiry for the State names.
+    /// Returns the `resId` that a request for this state names.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci_pe::resource::state::StateId;
+    ///
+    /// assert_eq!(StateId::FULL_STATE.resource_id().as_str(), "fullState");
+    /// ```
     #[must_use]
     pub fn resource_id(&self) -> ResourceId {
         // A state id is a subset of a Resource ID, which a test holds.

@@ -1,4 +1,18 @@
-//! The list of entries that the Property Data of a List Resource holds.
+//! The list type that the data of each List Resource is.
+//!
+//! # Examples
+//!
+//! A list of entries, taken back as a `Vec`:
+//!
+//! ```
+//! use tutti_midi_ci_pe::property::Text;
+//! use tutti_midi_ci_pe::resource::list::EntryList;
+//! use tutti_midi_ci_pe::resource::mode_list::{Entry, ModeId};
+//!
+//! let mode = Entry::new(ModeId::new("multi").unwrap(), Text::new("Multi").unwrap());
+//! let list = EntryList::from(vec![mode.clone()]);
+//! assert_eq!(list.into_vec(), vec![mode]);
+//! ```
 
 use crate::property;
 use alloc::vec::Vec;
@@ -8,11 +22,14 @@ use crate::resource::Defined;
 use crate::resource::links;
 use crate::resource::{channels, controllers::CtrlMapEntry, mode_list, program_list, state};
 
-/// The Property Data of a Resource that is a list of entries: ChannelList
-/// (M2-105 §4.3), AllCtrlList (M2-117 §2), ChCtrlList (M2-117 §3), CtrlMapList
-/// (M2-117 §4), ProgramList (M2-107 §2.2), ModeList (M2-106 §2.2) and StateList
-/// (M2-111 §2.3). The entry types of this crate decode and encode their
-/// element JSON for the list.
+/// The entries of a List Resource, in order.
+///
+/// It is the data of ChannelList (M2-105 §4.3), AllCtrlList and ChCtrlList (M2-117 §2, §3),
+/// CtrlMapList (M2-117 §4), ProgramList (M2-107 §2.2), ModeList (M2-106 §2.2) and StateList
+/// (M2-111 §2.3).
+///
+/// Most entry types make a list with `From`. The two controller lists use `TryFrom`, which refuses a
+/// controller listed twice.
 #[derive(Clone, Debug, PartialEq)]
 pub struct EntryList<T>(Vec<T>);
 
@@ -27,13 +44,13 @@ impl<T> EntryList<T> {
         Self(entries)
     }
 
-    /// The entries, in order.
+    /// Returns the entries, in order.
     #[must_use]
     pub fn as_slice(&self) -> &[T] {
         &self.0
     }
 
-    /// Takes the entries.
+    /// Returns the entries as a `Vec`, consuming the list.
     #[must_use]
     pub fn into_vec(self) -> Vec<T> {
         self.0

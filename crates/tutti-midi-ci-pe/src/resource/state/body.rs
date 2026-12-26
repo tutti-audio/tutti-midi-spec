@@ -11,11 +11,19 @@ use crate::property::Path;
 use crate::property::text;
 use crate::property::{NonJson, OtherBody};
 
-/// The Property Data of State: what a device's state is, as the device gives it
-/// (M2-111 §3), with the revision and time its reply carries in its header.
+/// The data of a `State`: a device's snapshot, with the revision and time it gave (M2-111 §3).
 ///
-/// The body is the device's own: bytes with the media type that names them, or
-/// JSON.
+/// The bytes are the device's own, with a media type that names their format, or they are JSON.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi_ci_pe::resource::state::{Body, StateRev};
+///
+/// let body = Body::octet_stream(vec![1, 2, 3]).with_state_rev(StateRev::from("r7"));
+/// assert_eq!(body.to_wire().1, [1, 2, 3]);
+/// assert_eq!(body.state_rev().map(StateRev::as_str), Some("r7"));
+/// ```
 #[derive(Clone, Debug, PartialEq)]
 pub struct Body {
     pub(super) body: OtherBody,
@@ -24,8 +32,17 @@ pub struct Body {
 }
 
 impl Body {
-    /// A state of `bytes` that are no format a media type names:
-    /// `application/octet-stream`.
+    /// Creates a state from bytes in no named format, `application/octet-stream`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci_pe::header::MediaType;
+    /// use tutti_midi_ci_pe::resource::state::Body;
+    ///
+    /// let (media_type, _) = Body::octet_stream(vec![0]).to_wire();
+    /// assert_eq!(media_type, Some(MediaType::OCTET_STREAM));
+    /// ```
     #[must_use]
     pub fn octet_stream(bytes: Vec<u8>) -> Self {
         Self {
@@ -35,8 +52,19 @@ impl Body {
         }
     }
 
-    /// A state of `bytes` of `media_type`, or `None` for `application/json`,
-    /// which [`json`](Self::json) holds.
+    /// Creates a state from bytes of `media_type`, or `None` for `application/json`.
+    ///
+    /// Use [`json`](Self::json) for JSON.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci_pe::header::MediaType;
+    /// use tutti_midi_ci_pe::resource::state::Body;
+    ///
+    /// assert!(Body::binary(MediaType::OCTET_STREAM, vec![0]).is_some());
+    /// assert!(Body::binary(MediaType::JSON, vec![0]).is_none());
+    /// ```
     #[must_use]
     pub fn binary(media_type: MediaType, bytes: Vec<u8>) -> Option<Self> {
         NonJson::new(media_type, bytes).map(|binary| Self {
@@ -46,7 +74,18 @@ impl Body {
         })
     }
 
-    /// A state that is JSON.
+    /// Creates a state that is JSON.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci_pe::header::Json;
+    /// use tutti_midi_ci_pe::resource::state::Body;
+    ///
+    /// let (media_type, bytes) = Body::json(Json::Bool(true)).to_wire();
+    /// assert_eq!(media_type, None);
+    /// assert_eq!(bytes, b"true");
+    /// ```
     #[must_use]
     pub fn json(json: header::Json) -> Self {
         Self {
@@ -57,6 +96,15 @@ impl Body {
     }
 
     /// Sets the revision the device gave.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci_pe::resource::state::{Body, StateRev};
+    ///
+    /// let body = Body::octet_stream(vec![]).with_state_rev(StateRev::from("2"));
+    /// assert_eq!(body.state_rev(), Some(&StateRev::from("2")));
+    /// ```
     #[must_use]
     pub fn with_state_rev(mut self, state_rev: StateRev) -> Self {
         self.state_rev = Some(state_rev);
@@ -64,6 +112,16 @@ impl Body {
     }
 
     /// Sets the time the state was last changed.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci_pe::resource::state::{Body, UnixSeconds};
+    ///
+    /// let time = UnixSeconds::new(1_700_000_000).unwrap();
+    /// let body = Body::octet_stream(vec![]).with_timestamp(time);
+    /// assert_eq!(body.timestamp(), Some(time));
+    /// ```
     #[must_use]
     pub fn with_timestamp(mut self, timestamp: UnixSeconds) -> Self {
         self.timestamp = Some(timestamp);
@@ -76,30 +134,48 @@ impl Body {
         &self.body
     }
 
-    /// The revision the device gave.
+    /// Returns the revision the device gave.
     #[must_use]
     pub fn state_rev(&self) -> Option<&StateRev> {
         self.state_rev.as_ref()
     }
 
-    /// The time the device gave.
+    /// Returns the time the device gave.
     #[must_use]
     pub fn timestamp(&self) -> Option<UnixSeconds> {
         self.timestamp
     }
 
-    /// The body as it is sent before its encoding: the media type, none for JSON,
-    /// and the bytes.
+    /// Returns the media type (none for JSON) and the bytes, before any encoding.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci_pe::resource::state::Body;
+    ///
+    /// assert_eq!(Body::octet_stream(vec![4, 5]).to_wire().1, [4, 5]);
+    /// ```
     #[must_use]
     pub fn to_wire(&self) -> (Option<MediaType>, Vec<u8>) {
         self.body.to_wire()
     }
 
-    /// The state in `bytes` of `media_type`, none for JSON.
+    /// Reads a state from `bytes` of `media_type`, none for JSON.
+    ///
+    /// The revision and time are not set.
     ///
     /// # Errors
     ///
-    /// [`property::Error`] for JSON text that is not JSON.
+    /// Returns [`property::Error`] if the bytes should be JSON and are not.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci_pe::resource::state::Body;
+    ///
+    /// assert!(Body::from_wire(None, b"[1,2]").is_ok());
+    /// assert!(Body::from_wire(None, b"not json").is_err());
+    /// ```
     pub fn from_wire(
         media_type: Option<&MediaType>,
         bytes: &[u8],
@@ -146,13 +222,25 @@ impl Body {
     }
 }
 
-/// The revision and time a device gives a state: the `stateRev` and `timestamp` of
-/// the header of a reply to Get State and to Set State (M2-111 §3.2, §3.3).
+/// The revision and time a device gives a state (M2-111 §3.2, §3.3).
+///
+/// They are the `stateRev` and `timestamp` of a reply to Get State and to Set State. See
+/// [`StateDevice::stamp`](super::StateDevice::stamp).
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi_ci_pe::resource::state::{StateRev, StateStamp};
+///
+/// let rev = Some(StateRev::from("3"));
+/// let stamp = StateStamp { state_rev: rev, ..StateStamp::default() };
+/// assert_eq!(stamp.timestamp, None);
+/// ```
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub struct StateStamp {
-    /// The device's mark of the state's content.
+    /// The device's mark for the content (`stateRev`).
     pub state_rev: Option<StateRev>,
-    /// When the device last changed the state.
+    /// When the device last changed the state (`timestamp`).
     pub timestamp: Option<UnixSeconds>,
 }
 

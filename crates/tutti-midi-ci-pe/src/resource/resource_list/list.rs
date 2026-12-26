@@ -3,8 +3,20 @@ use crate::property;
 use crate::resource;
 use alloc::vec::Vec;
 
-/// The Property Data of ResourceList: an entry for each Resource of the device,
-/// not counting ResourceList (M2-103 §14).
+/// The data of `ResourceList`: one entry for each Resource of the device (M2-103 §14).
+///
+/// ResourceList itself has no entry.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi_ci_pe::resource::Defined;
+/// use tutti_midi_ci_pe::resource::resource_list::{Entry, List};
+///
+/// let list = List::new().with(Entry::state_list()).with(Entry::device_state());
+/// assert_eq!(list.as_slice().len(), 2);
+/// assert!(list.entry(&Defined::LocalOn).is_none());
+/// ```
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct List(Vec<Entry>);
 
@@ -27,13 +39,30 @@ impl IntoIterator for List {
 }
 
 impl List {
-    /// A list with no entry.
+    /// Creates an empty list.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci_pe::resource::resource_list::List;
+    ///
+    /// assert!(List::new().as_slice().is_empty());
+    /// ```
     #[must_use]
     pub fn new() -> Self {
         Self::default()
     }
 
     /// Adds an entry, replacing the one for the same Resource.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci_pe::resource::resource_list::{Entry, List};
+    ///
+    /// let list = List::new().with(Entry::state_list()).with(Entry::state_list());
+    /// assert_eq!(list.as_slice().len(), 1);
+    /// ```
     #[must_use]
     pub fn with(mut self, entry: Entry) -> Self {
         match self.0.iter_mut().find(|e| e.resource == entry.resource) {
@@ -43,13 +72,24 @@ impl List {
         self
     }
 
-    /// The entries, in order.
+    /// Returns the entries, in order.
     #[must_use]
     pub fn as_slice(&self) -> &[Entry] {
         &self.0
     }
 
-    /// The entry for `resource`.
+    /// Returns the entry for `resource`, if the list has one.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci_pe::resource::Defined;
+    /// use tutti_midi_ci_pe::resource::resource_list::{Entry, List};
+    ///
+    /// let list = List::new().with(Entry::state_list());
+    /// assert!(list.entry(&Defined::StateList).is_some());
+    /// assert!(list.entry(&Defined::State).is_none());
+    /// ```
     #[must_use]
     pub fn entry<R>(&self, resource: &R) -> Option<&Entry>
     where

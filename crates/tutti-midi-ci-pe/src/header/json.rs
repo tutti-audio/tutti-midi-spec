@@ -308,13 +308,14 @@ pub(super) fn document(bytes: &[u8]) -> Result<Json, usize> {
 impl TryFrom<&[u8]> for Json {
     type Error = JsonError;
 
-    /// Reads the JSON text `bytes`: any whitespace between tokens, strings
-    /// of 7-bit ASCII with `\u` escapes (§6.1.1), each name once in an object
-    /// and a nesting of at most [`MAX_JSON_DEPTH`].
+    /// Reads JSON text.
+    ///
+    /// Spaces may come between tokens. Strings are 7-bit ASCII with `\u` escapes (M2-103 §6.1.1),
+    /// each name appears once, and nesting is at most [`MAX_JSON_DEPTH`].
     ///
     /// # Errors
     ///
-    /// [`JsonError`] with the offset where the text stopped being the grammar.
+    /// Returns [`JsonError`] with the position where the text stopped making sense.
     fn try_from(bytes: &[u8]) -> Result<Self, JsonError> {
         document(bytes).map_err(|offset| JsonError { offset })
     }

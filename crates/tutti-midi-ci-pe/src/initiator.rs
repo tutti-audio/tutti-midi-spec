@@ -1,5 +1,93 @@
-//! [`Initiator`]: the Initiator of Property Exchange speaking in
-//! Resources (M2-103 §3.2, §8 to §11, §14), over [`transaction::Initiator`].
+//! Read and change another device's Resources, as typed Rust values.
+//!
+//! The [`Initiator`] here is the device that asks. It checks each request against the list of
+//! Resources the other device (the *Responder*) published, before sending it (M2-103 §3.2, §8 to §11, §14).
+//!
+//! Each answer is reported as an [`Event`]. See the [crate page](crate#quick-start) for a whole
+//! conversation.
+//!
+//! It sends nothing and reads no clock: you carry its messages and pass it the time.
+//!
+//! # Examples
+//!
+//! Each inquiry has its own number, which the matching event repeats:
+//!
+//! ```
+//! # use tutti_midi_ci::Muid;
+//! # use tutti_midi_ci::discovery::ReceivableMaximumSysExMessageSize;
+//! # use tutti_midi_ci::message::{Decoded, Message};
+//! # use tutti_midi_ci::property_exchange::{Capabilities, SimultaneousRequests};
+//! # use tutti_midi_ci_pe::chunk::{BufferLimit, MessageLimit, ReassemblyLimits};
+//! # use tutti_midi_ci_pe::encoding::BodyLimit;
+//! # use tutti_midi_ci_pe::property::Data;
+//! # use tutti_midi_ci_pe::resource::{Defined, resource_list};
+//! # use tutti_midi_ci_pe::{Responder, Store, responder, transaction};
+//! # use tutti_ump::Instant;
+//! # let (keyboard_muid, synth_muid) = (Muid::new(1).unwrap(), Muid::new(2).unwrap());
+//! # let size = ReceivableMaximumSysExMessageSize::new(512).unwrap();
+//! # let capabilities = Capabilities::new(SimultaneousRequests::new(4).unwrap());
+//! # let reassembly = ReassemblyLimits {
+//! #     streams: MessageLimit::new(8).unwrap(),
+//! #     bytes: BufferLimit::new(1 << 16).unwrap(),
+//! # };
+//! # let body_limit = BodyLimit::new(1 << 16).unwrap();
+//! # let settings = transaction::Settings {
+//! #     capabilities,
+//! #     receivable_maximum_sysex_message_size: size,
+//! #     reassembly,
+//! #     body_limit,
+//! # };
+//! # let now = Instant::from_micros(0);
+//! # let mut store = Store::new();
+//! # let entry = resource_list::Entry::standard(Defined::LocalOn).can_subscribe(true);
+//! # store.declare(entry.build().unwrap());
+//! # store.put(None, Data::LocalOn(true)).unwrap();
+//! # let mut synth = Responder::new(
+//! #     synth_muid,
+//! #     responder::Settings { capabilities, reassembly, body_limit, max_subscriptions: 1 },
+//! # );
+//! # synth.add_peer(keyboard_muid, size);
+//! # use tutti_midi_ci_pe::{Initiator, initiator, inquiry};
+//! # fn talk(
+//! #     keyboard: &mut Initiator,
+//! #     synth: &mut Responder,
+//! #     store: &mut Store,
+//! #     mut asks: Vec<initiator::Action>,
+//! #     mut tells: Vec<responder::Action>,
+//! # ) -> (Vec<initiator::Event>, Vec<responder::Event>) {
+//! #     let now = Instant::from_micros(0);
+//! #     let (mut heard, mut done) = (Vec::new(), Vec::new());
+//! #     while !asks.is_empty() || !tells.is_empty() {
+//! #         for action in std::mem::take(&mut asks) {
+//! #             match action {
+//! #                 initiator::Action::Send(m) => {
+//! #                     synth.on_message(store, &Decoded::Message(m), now, &mut tells)
+//! #                 }
+//! #                 initiator::Action::Event(e) => heard.push(*e),
+//! #                 _ => {}
+//! #             }
+//! #         }
+//! #         for action in std::mem::take(&mut tells) {
+//! #             match action {
+//! #                 responder::Action::Send(m) => {
+//! #                     keyboard.on_message(&Decoded::Message(m), now, &mut asks)
+//! #                 }
+//! #                 responder::Action::Event(e) => done.push(e),
+//! #                 _ => {}
+//! #             }
+//! #         }
+//! #     }
+//! #     (heard, done)
+//! # }
+//! # let mut out = Vec::new();
+//! # let mut keyboard = Initiator::new(keyboard_muid, synth_muid, settings, now, &mut out);
+//! # talk(&mut keyboard, &mut synth, &mut store, out, Vec::new());
+//! # let local_on = inquiry::Target::try_from(Defined::LocalOn).unwrap();
+//! let mut out = Vec::new();
+//! let first = keyboard.get(&inquiry::Get::new(local_on.clone()), now, &mut out).unwrap();
+//! let second = keyboard.get(&inquiry::Get::new(local_on), now, &mut out).unwrap();
+//! assert!(second.get() > first.get());
+//! ```
 
 use crate::inquiry;
 use crate::resource;
@@ -36,50 +124,51 @@ use tutti_midi_ci::property_exchange::RequestId;
 mod calls;
 mod completion;
 
-/// The most entries of a List Resource a walk gathers, so a peer that never
-/// ends its list cannot make the walk grow without bound.
+/// The most entries [`get_list`](Initiator::get_list) collects, 65 536.
+///
+/// A device that never ends its list therefore cannot make it grow without bound.
 pub const MAX_LIST_ENTRIES: usize = 1 << 16;
 
-/// Identifies one inquiry to a [`Initiator`]; it appears in the events that finish the inquiry.
+/// The number of one inquiry, repeated in the event that ends it.
+///
 /// It is not the Request ID of the spec, which is reused after a request ends (M2-103 §5.3).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct InquiryId(u64);
 
 impl InquiryId {
-    /// The number.
+    /// Returns the number.
     #[must_use]
     pub const fn get(self) -> u64 {
         self.0
     }
 }
 
-/// An inquiry that cannot be made (M2-103 §8).
+/// Why an [`Initiator`] refused to make an inquiry (M2-103 §8).
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error, Hash)]
 #[non_exhaustive]
 pub enum InquiryError {
-    /// The inquiry breaks a rule of the Resource or of its ResourceList entry.
+    /// It breaks a rule of the Resource, or of the device's entry for it.
     #[error(transparent)]
     Refused(#[from] inquiry::RefusedError),
-    /// The transaction cannot be started.
+    /// The request cannot be started.
     #[error(transparent)]
     Exchange(#[from] transaction::Error),
-    /// The Subscription is not kept.
+    /// No such Subscription is active.
     #[error("no subscription {0}")]
     NoSubscription(SubscribeId),
 }
 
-/// A pagination that cannot be completed (M2-103 §8.6.2).
+/// Why a list sent in pages could not be put together (M2-103 §8.6.2).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error, Hash)]
 #[non_exhaustive]
 pub enum PaginationError {
-    /// A reply to a paginated Get has no `totalCount`, which the spec has it
-    /// carry (M2-103 §8.6.2).
+    /// A reply to a paged Get lacks `totalCount`, which the spec requires (M2-103 §8.6.2).
     #[error("the reply has no totalCount")]
     NoTotalCount,
-    /// A page has no entry while fewer than `totalCount` have come.
+    /// A page had no entries, though fewer than `totalCount` had arrived.
     #[error("a page is empty with {have} of {total} entries")]
     EmptyPage {
-        /// How many entries have come.
+        /// How many entries have arrived.
         have: usize,
         /// The `totalCount`.
         total: u32,
@@ -93,133 +182,215 @@ pub enum PaginationError {
 #[derive(Clone, Debug, PartialEq, thiserror::Error)]
 #[non_exhaustive]
 pub enum Error {
-    /// The transaction did not end in a reply of success; the result holds the
-    /// status and message of a reply that failed.
+    /// The request did not end in a successful reply; a failed reply's status and message are inside.
     #[error("the transaction did not end in a reply of success: {0:?}")]
     Peer(Box<TransactionError>),
-    /// The Property Data is not JSON.
+    /// The body is not JSON.
     #[error(transparent)]
     Json(#[from] JsonError),
-    /// The Property Data is not the Resource's.
+    /// The body is not valid data for that Resource.
     #[error(transparent)]
     Data(#[from] property::Error),
-    /// The pages of a list do not make one.
+    /// The pages of a list do not make a list.
     #[error(transparent)]
     Pagination(#[from] PaginationError),
-    /// A request the inquiry needed next could not be started.
+    /// A follow-up request the inquiry needed could not be started.
     #[error(transparent)]
     Exchange(#[from] transaction::Error),
 }
 
-/// What an update of a Subscription did to the data kept (M2-103 §11).
+/// How the data of a Subscription came to change (M2-103 §11).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum UpdateKind {
-    /// The first Get after the Subscription started.
+    /// The first read, after the Subscription started.
     Initial,
     /// A `full` update replaced the data.
     Full,
-    /// A `partial` update was applied to the data.
+    /// A `partial` update changed part of it.
     Partial,
-    /// A Get made after a `notify`, or after an update that could not be used,
-    /// replaced the data (M2-103 §11.2).
+    /// It was read again, after a `notify` or an update that could not be used (M2-103 §11.2).
     Refreshed,
 }
 
-/// What the Initiator tells its caller happened (M2-103 §8).
+/// What the [`Initiator`] tells your program happened (M2-103 §8).
+///
+/// # Examples
+///
+/// Matching the event that ends a read:
+///
+/// ```
+/// # use tutti_midi_ci::Muid;
+/// # use tutti_midi_ci::discovery::ReceivableMaximumSysExMessageSize;
+/// # use tutti_midi_ci::message::{Decoded, Message};
+/// # use tutti_midi_ci::property_exchange::{Capabilities, SimultaneousRequests};
+/// # use tutti_midi_ci_pe::chunk::{BufferLimit, MessageLimit, ReassemblyLimits};
+/// # use tutti_midi_ci_pe::encoding::BodyLimit;
+/// # use tutti_midi_ci_pe::property::Data;
+/// # use tutti_midi_ci_pe::resource::{Defined, resource_list};
+/// # use tutti_midi_ci_pe::{Responder, Store, responder, transaction};
+/// # use tutti_ump::Instant;
+/// # let (keyboard_muid, synth_muid) = (Muid::new(1).unwrap(), Muid::new(2).unwrap());
+/// # let size = ReceivableMaximumSysExMessageSize::new(512).unwrap();
+/// # let capabilities = Capabilities::new(SimultaneousRequests::new(4).unwrap());
+/// # let reassembly = ReassemblyLimits {
+/// #     streams: MessageLimit::new(8).unwrap(),
+/// #     bytes: BufferLimit::new(1 << 16).unwrap(),
+/// # };
+/// # let body_limit = BodyLimit::new(1 << 16).unwrap();
+/// # let settings = transaction::Settings {
+/// #     capabilities,
+/// #     receivable_maximum_sysex_message_size: size,
+/// #     reassembly,
+/// #     body_limit,
+/// # };
+/// # let now = Instant::from_micros(0);
+/// # let mut store = Store::new();
+/// # let entry = resource_list::Entry::standard(Defined::LocalOn).can_subscribe(true);
+/// # store.declare(entry.build().unwrap());
+/// # store.put(None, Data::LocalOn(true)).unwrap();
+/// # let mut synth = Responder::new(
+/// #     synth_muid,
+/// #     responder::Settings { capabilities, reassembly, body_limit, max_subscriptions: 1 },
+/// # );
+/// # synth.add_peer(keyboard_muid, size);
+/// # use tutti_midi_ci_pe::{Initiator, initiator, inquiry};
+/// # fn talk(
+/// #     keyboard: &mut Initiator,
+/// #     synth: &mut Responder,
+/// #     store: &mut Store,
+/// #     mut asks: Vec<initiator::Action>,
+/// #     mut tells: Vec<responder::Action>,
+/// # ) -> (Vec<initiator::Event>, Vec<responder::Event>) {
+/// #     let now = Instant::from_micros(0);
+/// #     let (mut heard, mut done) = (Vec::new(), Vec::new());
+/// #     while !asks.is_empty() || !tells.is_empty() {
+/// #         for action in std::mem::take(&mut asks) {
+/// #             match action {
+/// #                 initiator::Action::Send(m) => {
+/// #                     synth.on_message(store, &Decoded::Message(m), now, &mut tells)
+/// #                 }
+/// #                 initiator::Action::Event(e) => heard.push(*e),
+/// #                 _ => {}
+/// #             }
+/// #         }
+/// #         for action in std::mem::take(&mut tells) {
+/// #             match action {
+/// #                 responder::Action::Send(m) => {
+/// #                     keyboard.on_message(&Decoded::Message(m), now, &mut asks)
+/// #                 }
+/// #                 responder::Action::Event(e) => done.push(e),
+/// #                 _ => {}
+/// #             }
+/// #         }
+/// #     }
+/// #     (heard, done)
+/// # }
+/// # let mut out = Vec::new();
+/// # let mut keyboard = Initiator::new(keyboard_muid, synth_muid, settings, now, &mut out);
+/// # talk(&mut keyboard, &mut synth, &mut store, out, Vec::new());
+/// # let local_on = inquiry::Target::try_from(Defined::LocalOn).unwrap();
+/// let mut out = Vec::new();
+/// let asked = keyboard.get(&inquiry::Get::new(local_on), now, &mut out).unwrap();
+/// let (heard, _) = talk(&mut keyboard, &mut synth, &mut store, out, Vec::new());
+/// for event in heard {
+///     if let initiator::Event::Get { inquiry, result, .. } = event {
+///         assert_eq!(inquiry, asked);
+///         assert_eq!(result.unwrap(), Data::LocalOn(true));
+///     }
+/// }
+/// ```
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 pub enum Event {
-    /// The peer's Capabilities arrived and the ResourceList is being got.
+    /// The device said what it can do, and its list of Resources is being read.
     Capabilities(Capabilities),
-    /// The Capabilities exchange failed.
+    /// The device did not say what it can do.
     CapabilitiesFailed(management::InquiryError),
-    /// The ResourceList arrived. Calls are checked against it from now on.
+    /// The list of Resources arrived; inquiries are checked against it from now on.
     ResourceList(resource_list::List),
-    /// The ResourceList could not be got.
+    /// The list of Resources could not be read.
     ResourceListFailed(Error),
-    /// A Get, or a walk of a List Resource, ended.
+    /// A read, of one Resource or of a whole list, ended.
     Get {
-        /// The inquiry that was made.
+        /// The inquiry's number.
         inquiry: InquiryId,
-        /// What was got.
+        /// What was asked for.
         target: inquiry::Target,
         /// The data, or why not.
         result: Result<property::Data, Error>,
     },
-    /// A Set ended.
+    /// A change ended.
     Set {
-        /// The inquiry that was made.
+        /// The inquiry's number.
         inquiry: InquiryId,
-        /// The Resource that was set.
+        /// The Resource that was changed.
         resource: resource::Resource,
         /// The status of the reply, 200 or 201, or why not.
         result: Result<status::Code, Error>,
-        /// What the device made of a State it accepted: its new revision and time
-        /// (M2-111 §3.3). `None` for a Resource that is not State, and for a Set
-        /// that did not succeed.
+        /// The new revision and time of an accepted State, as the device gave them (M2-111 §3.3).
+        ///
+        /// `None` for other Resources and for a failed change.
         stamp: Option<StateStamp>,
     },
-    /// A Subscription started and the Resource is being got.
+    /// A Subscription started, and the Resource is being read.
     Subscribed {
-        /// The inquiry that was made.
+        /// The inquiry's number.
         inquiry: InquiryId,
-        /// The Subscription this event is about.
+        /// Which Subscription.
         subscribe_id: SubscribeId,
-        /// The Resource the Subscription is to.
+        /// The Resource it is to.
         target: inquiry::Target,
     },
     /// A Subscription did not start.
     SubscribeFailed {
-        /// The inquiry that was made.
+        /// The inquiry's number.
         inquiry: InquiryId,
-        /// The Resource the inquiry asked to subscribe to.
+        /// The Resource asked for.
         target: inquiry::Target,
-        /// Why the inquiry failed.
+        /// Why it failed.
         failure: Error,
     },
-    /// The Initiator ended a Subscription.
+    /// This side ended a Subscription.
     Unsubscribed {
-        /// The inquiry that was made.
+        /// The inquiry's number.
         inquiry: InquiryId,
-        /// The Subscription this event is about.
+        /// Which Subscription.
         subscribe_id: SubscribeId,
-        /// The reply of the Responder, or why it did not come. The Subscription is
-        /// over either way.
+        /// The device's reply, or why none came. The Subscription is over either way.
         result: Result<status::Code, Error>,
     },
     /// The data of a Subscription changed.
     Updated {
-        /// The Subscription this event is about.
+        /// Which Subscription.
         subscribe_id: SubscribeId,
-        /// The Resource the Subscription is to.
+        /// The Resource it is to.
         target: inquiry::Target,
-        /// The data now kept.
+        /// The data as it now is.
         data: property::Data,
         /// What changed it.
         how: UpdateKind,
     },
-    /// The data of a Subscription could not be got after an update that could
-    /// not be used, so what is kept is out of date.
+    /// An update could not be used and the re-read failed, so the data kept is out of date.
     SyncFailed {
-        /// The Subscription this event is about.
+        /// Which Subscription.
         subscribe_id: SubscribeId,
-        /// Why the data could not be got.
+        /// Why the data could not be read.
         failure: Error,
     },
-    /// The Responder ended a Subscription.
+    /// The other device ended a Subscription.
     SubscriptionEnded {
-        /// The Subscription this event is about.
+        /// Which Subscription.
         subscribe_id: SubscribeId,
-        /// The Resource the Subscription is to.
+        /// The Resource it is to.
         target: inquiry::Target,
     },
 }
 
-/// What to do next with the result of an inquiry: a message to send to the peer, or an event for the application (M2-103 §5.1).
+/// What the [`Initiator`] wants done next: send a message, or look at an event (M2-103 §5.1).
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 pub enum Action {
-    /// Send this message to the peer.
+    /// Send this message to the other device.
     Send(ci_message::Message),
     /// Something happened.
     Event(Box<Event>),
@@ -325,22 +496,116 @@ struct Sub {
     data: Option<property::Data>,
 }
 
-/// Reads and writes the Resources of one remote device, and checks every request against the
-/// device's ResourceList first.
+/// Reads and changes the Resources of one other device.
 ///
-/// It runs [`transaction::Initiator`]'s transactions and gives the Property Data typed:
+/// The device that asks is the *Initiator*. A *Resource* is one named thing that can be read or set,
+/// such as whether local control is on.
 ///
-/// - After the Capabilities Reply it gets the ResourceList on its own
-///   (M2-103 §3.2), and checks every inquiry against the entry the peer gave the
-///   Resource: Get, Set, Partial Set, Subscribe, `resId`, pagination, encoding
-///   and Flow Control. Before the list arrives only the rules of the Resource
-///   itself apply.
-/// - [`get_list`](Self::get_list) walks a List Resource that paginates, page after
-///   page, to the whole list.
-/// - [`subscribe`](Self::subscribe) starts a Subscription and then holds the
-///   data: it gets the Resource once, applies each `full` and `partial` update
-///   to it, and gets it again after a `notify` or after an update it cannot
-///   use (M2-103 §11.2). Each change is a [`Event::Updated`].
+/// It reports results as [`Event`]s, typed. Use [`transaction::Initiator`] instead for raw bytes.
+///
+/// # Examples
+///
+/// `talk` carries messages between the two devices, as in the crate's quick start:
+///
+/// ```
+/// # use tutti_midi_ci::Muid;
+/// # use tutti_midi_ci::discovery::ReceivableMaximumSysExMessageSize;
+/// # use tutti_midi_ci::message::{Decoded, Message};
+/// # use tutti_midi_ci::property_exchange::{Capabilities, SimultaneousRequests};
+/// # use tutti_midi_ci_pe::chunk::{BufferLimit, MessageLimit, ReassemblyLimits};
+/// # use tutti_midi_ci_pe::encoding::BodyLimit;
+/// # use tutti_midi_ci_pe::property::Data;
+/// # use tutti_midi_ci_pe::resource::{Defined, resource_list};
+/// # use tutti_midi_ci_pe::{Responder, Store, responder, transaction};
+/// # use tutti_ump::Instant;
+/// # let (keyboard_muid, synth_muid) = (Muid::new(1).unwrap(), Muid::new(2).unwrap());
+/// # let size = ReceivableMaximumSysExMessageSize::new(512).unwrap();
+/// # let capabilities = Capabilities::new(SimultaneousRequests::new(4).unwrap());
+/// # let reassembly = ReassemblyLimits {
+/// #     streams: MessageLimit::new(8).unwrap(),
+/// #     bytes: BufferLimit::new(1 << 16).unwrap(),
+/// # };
+/// # let body_limit = BodyLimit::new(1 << 16).unwrap();
+/// # let settings = transaction::Settings {
+/// #     capabilities,
+/// #     receivable_maximum_sysex_message_size: size,
+/// #     reassembly,
+/// #     body_limit,
+/// # };
+/// # let now = Instant::from_micros(0);
+/// # let mut store = Store::new();
+/// # let entry = resource_list::Entry::standard(Defined::LocalOn).can_subscribe(true);
+/// # store.declare(entry.build().unwrap());
+/// # store.put(None, Data::LocalOn(true)).unwrap();
+/// # let mut synth = Responder::new(
+/// #     synth_muid,
+/// #     responder::Settings { capabilities, reassembly, body_limit, max_subscriptions: 1 },
+/// # );
+/// # synth.add_peer(keyboard_muid, size);
+/// # use tutti_midi_ci_pe::{Initiator, initiator, inquiry};
+/// # fn talk(
+/// #     keyboard: &mut Initiator,
+/// #     synth: &mut Responder,
+/// #     store: &mut Store,
+/// #     mut asks: Vec<initiator::Action>,
+/// #     mut tells: Vec<responder::Action>,
+/// # ) -> (Vec<initiator::Event>, Vec<responder::Event>) {
+/// #     let now = Instant::from_micros(0);
+/// #     let (mut heard, mut done) = (Vec::new(), Vec::new());
+/// #     while !asks.is_empty() || !tells.is_empty() {
+/// #         for action in std::mem::take(&mut asks) {
+/// #             match action {
+/// #                 initiator::Action::Send(m) => {
+/// #                     synth.on_message(store, &Decoded::Message(m), now, &mut tells)
+/// #                 }
+/// #                 initiator::Action::Event(e) => heard.push(*e),
+/// #                 _ => {}
+/// #             }
+/// #         }
+/// #         for action in std::mem::take(&mut tells) {
+/// #             match action {
+/// #                 responder::Action::Send(m) => {
+/// #                     keyboard.on_message(&Decoded::Message(m), now, &mut asks)
+/// #                 }
+/// #                 responder::Action::Event(e) => done.push(e),
+/// #                 _ => {}
+/// #             }
+/// #         }
+/// #     }
+/// #     (heard, done)
+/// # }
+/// # let mut out = Vec::new();
+/// # let mut keyboard = Initiator::new(keyboard_muid, synth_muid, settings, now, &mut out);
+/// # talk(&mut keyboard, &mut synth, &mut store, out, Vec::new());
+/// # let local_on = inquiry::Target::try_from(Defined::LocalOn).unwrap();
+/// let mut out = Vec::new();
+/// keyboard.get(&inquiry::Get::new(local_on), now, &mut out).unwrap();
+/// let (heard, _) = talk(&mut keyboard, &mut synth, &mut store, out, Vec::new());
+/// assert!(matches!(
+///     &heard[..],
+///     [initiator::Event::Get { result: Ok(Data::LocalOn(true)), .. }]
+/// ));
+/// ```
+///
+/// # The list of Resources
+///
+/// After the device says what it can do, its list of Resources is read on its own (M2-103 §3.2). Every
+/// inquiry is then checked against the entry there.
+///
+/// The check covers reading, changing, partial changes, subscribing, `resId`, paging, encoding and Flow
+/// Control. Before the list arrives only the rules of the Resource itself apply.
+///
+/// # Long lists
+///
+/// [`get_list`](Self::get_list) reads a list the device sends in pages, page by page, to the end.
+///
+/// # Subscriptions
+///
+/// [`subscribe`](Self::subscribe) keeps the data current for you. It reads the Resource once, then
+/// applies each update.
+///
+/// It reads again after a `notify`, or after an update it cannot use (M2-103 §11.2). Every change is an
+/// [`Event::Updated`].
 #[derive(Debug)]
 pub struct Initiator {
     transactions: transaction::Initiator,
@@ -356,13 +621,12 @@ pub struct Initiator {
 }
 
 impl Initiator {
-    /// Creates an initiator that talks to the device with MUID `peer`, from this device's MUID `own`.
-    /// The first message to send, the Capabilities Inquiry, is added to `out`. `now` is the
-    /// current time.
+    /// Creates an initiator for the device with MUID `peer`, speaking as MUID `own`.
     ///
-    /// # Examples
+    /// The first message to send, which asks what the device can do, is added to `out`. `now` is the current
+    /// time.
     ///
-    /// See the [crate-level example](crate#examples).
+    /// See the [crate quick start](crate#quick-start) for the loop that follows.
     pub fn new(
         own: Muid,
         peer: Muid,
@@ -385,27 +649,349 @@ impl Initiator {
         this
     }
 
-    /// Keeps the `cacheTime`s of a Resource's requests apart, or as one
-    /// (M2-103 §7.4.3); [`cache::Scope::PerRequest`] without this.
+    /// Chooses whether cached replies of one Resource expire separately or together.
+    ///
+    /// The default is [`cache::Scope::PerRequest`] (M2-103 §7.4.3). Call it just after [`new`](Self::new).
+    ///
+    /// # Examples
+    ///
+    /// Keeping the pages of one Resource together:
+    ///
+    /// ```
+    /// # use tutti_midi_ci::Muid;
+    /// # use tutti_midi_ci::discovery::ReceivableMaximumSysExMessageSize;
+    /// # use tutti_midi_ci::message::{Decoded, Message};
+    /// # use tutti_midi_ci::property_exchange::{Capabilities, SimultaneousRequests};
+    /// # use tutti_midi_ci_pe::chunk::{BufferLimit, MessageLimit, ReassemblyLimits};
+    /// # use tutti_midi_ci_pe::encoding::BodyLimit;
+    /// # use tutti_midi_ci_pe::property::Data;
+    /// # use tutti_midi_ci_pe::resource::{Defined, resource_list};
+    /// # use tutti_midi_ci_pe::{Responder, Store, responder, transaction};
+    /// # use tutti_ump::Instant;
+    /// # let (keyboard_muid, synth_muid) = (Muid::new(1).unwrap(), Muid::new(2).unwrap());
+    /// # let size = ReceivableMaximumSysExMessageSize::new(512).unwrap();
+    /// # let capabilities = Capabilities::new(SimultaneousRequests::new(4).unwrap());
+    /// # let reassembly = ReassemblyLimits {
+    /// #     streams: MessageLimit::new(8).unwrap(),
+    /// #     bytes: BufferLimit::new(1 << 16).unwrap(),
+    /// # };
+    /// # let body_limit = BodyLimit::new(1 << 16).unwrap();
+    /// # let settings = transaction::Settings {
+    /// #     capabilities,
+    /// #     receivable_maximum_sysex_message_size: size,
+    /// #     reassembly,
+    /// #     body_limit,
+    /// # };
+    /// # let now = Instant::from_micros(0);
+    /// # let mut store = Store::new();
+    /// # let entry = resource_list::Entry::standard(Defined::LocalOn).can_subscribe(true);
+    /// # store.declare(entry.build().unwrap());
+    /// # store.put(None, Data::LocalOn(true)).unwrap();
+    /// # let mut synth = Responder::new(
+    /// #     synth_muid,
+    /// #     responder::Settings { capabilities, reassembly, body_limit, max_subscriptions: 1 },
+    /// # );
+    /// # synth.add_peer(keyboard_muid, size);
+    /// # use tutti_midi_ci_pe::{Initiator, initiator, inquiry};
+    /// # fn talk(
+    /// #     keyboard: &mut Initiator,
+    /// #     synth: &mut Responder,
+    /// #     store: &mut Store,
+    /// #     mut asks: Vec<initiator::Action>,
+    /// #     mut tells: Vec<responder::Action>,
+    /// # ) -> (Vec<initiator::Event>, Vec<responder::Event>) {
+    /// #     let now = Instant::from_micros(0);
+    /// #     let (mut heard, mut done) = (Vec::new(), Vec::new());
+    /// #     while !asks.is_empty() || !tells.is_empty() {
+    /// #         for action in std::mem::take(&mut asks) {
+    /// #             match action {
+    /// #                 initiator::Action::Send(m) => {
+    /// #                     synth.on_message(store, &Decoded::Message(m), now, &mut tells)
+    /// #                 }
+    /// #                 initiator::Action::Event(e) => heard.push(*e),
+    /// #                 _ => {}
+    /// #             }
+    /// #         }
+    /// #         for action in std::mem::take(&mut tells) {
+    /// #             match action {
+    /// #                 responder::Action::Send(m) => {
+    /// #                     keyboard.on_message(&Decoded::Message(m), now, &mut asks)
+    /// #                 }
+    /// #                 responder::Action::Event(e) => done.push(e),
+    /// #                 _ => {}
+    /// #             }
+    /// #         }
+    /// #     }
+    /// #     (heard, done)
+    /// # }
+    /// # let mut out = Vec::new();
+    /// # let mut keyboard = Initiator::new(keyboard_muid, synth_muid, settings, now, &mut out);
+    /// # talk(&mut keyboard, &mut synth, &mut store, out, Vec::new());
+    /// # let local_on = inquiry::Target::try_from(Defined::LocalOn).unwrap();
+    /// use tutti_midi_ci_pe::cache::Scope;
+    ///
+    /// let mut out = Vec::new();
+    /// let grouped = Initiator::new(keyboard_muid, synth_muid, settings, now, &mut out)
+    ///     .cache_scope(Scope::PerResource);
+    /// assert!(grouped.resource_list().is_none());
+    /// ```
     #[must_use]
     pub fn cache_scope(mut self, scope: cache::Scope) -> Self {
         self.cache.set_scope(scope);
         self
     }
 
-    /// The ResourceList of the peer, once it has come.
+    /// Returns the device's list of Resources, or `None` before it arrives.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use tutti_midi_ci::Muid;
+    /// # use tutti_midi_ci::discovery::ReceivableMaximumSysExMessageSize;
+    /// # use tutti_midi_ci::message::{Decoded, Message};
+    /// # use tutti_midi_ci::property_exchange::{Capabilities, SimultaneousRequests};
+    /// # use tutti_midi_ci_pe::chunk::{BufferLimit, MessageLimit, ReassemblyLimits};
+    /// # use tutti_midi_ci_pe::encoding::BodyLimit;
+    /// # use tutti_midi_ci_pe::property::Data;
+    /// # use tutti_midi_ci_pe::resource::{Defined, resource_list};
+    /// # use tutti_midi_ci_pe::{Responder, Store, responder, transaction};
+    /// # use tutti_ump::Instant;
+    /// # let (keyboard_muid, synth_muid) = (Muid::new(1).unwrap(), Muid::new(2).unwrap());
+    /// # let size = ReceivableMaximumSysExMessageSize::new(512).unwrap();
+    /// # let capabilities = Capabilities::new(SimultaneousRequests::new(4).unwrap());
+    /// # let reassembly = ReassemblyLimits {
+    /// #     streams: MessageLimit::new(8).unwrap(),
+    /// #     bytes: BufferLimit::new(1 << 16).unwrap(),
+    /// # };
+    /// # let body_limit = BodyLimit::new(1 << 16).unwrap();
+    /// # let settings = transaction::Settings {
+    /// #     capabilities,
+    /// #     receivable_maximum_sysex_message_size: size,
+    /// #     reassembly,
+    /// #     body_limit,
+    /// # };
+    /// # let now = Instant::from_micros(0);
+    /// # let mut store = Store::new();
+    /// # let entry = resource_list::Entry::standard(Defined::LocalOn).can_subscribe(true);
+    /// # store.declare(entry.build().unwrap());
+    /// # store.put(None, Data::LocalOn(true)).unwrap();
+    /// # let mut synth = Responder::new(
+    /// #     synth_muid,
+    /// #     responder::Settings { capabilities, reassembly, body_limit, max_subscriptions: 1 },
+    /// # );
+    /// # synth.add_peer(keyboard_muid, size);
+    /// # use tutti_midi_ci_pe::{Initiator, initiator, inquiry};
+    /// # fn talk(
+    /// #     keyboard: &mut Initiator,
+    /// #     synth: &mut Responder,
+    /// #     store: &mut Store,
+    /// #     mut asks: Vec<initiator::Action>,
+    /// #     mut tells: Vec<responder::Action>,
+    /// # ) -> (Vec<initiator::Event>, Vec<responder::Event>) {
+    /// #     let now = Instant::from_micros(0);
+    /// #     let (mut heard, mut done) = (Vec::new(), Vec::new());
+    /// #     while !asks.is_empty() || !tells.is_empty() {
+    /// #         for action in std::mem::take(&mut asks) {
+    /// #             match action {
+    /// #                 initiator::Action::Send(m) => {
+    /// #                     synth.on_message(store, &Decoded::Message(m), now, &mut tells)
+    /// #                 }
+    /// #                 initiator::Action::Event(e) => heard.push(*e),
+    /// #                 _ => {}
+    /// #             }
+    /// #         }
+    /// #         for action in std::mem::take(&mut tells) {
+    /// #             match action {
+    /// #                 responder::Action::Send(m) => {
+    /// #                     keyboard.on_message(&Decoded::Message(m), now, &mut asks)
+    /// #                 }
+    /// #                 responder::Action::Event(e) => done.push(e),
+    /// #                 _ => {}
+    /// #             }
+    /// #         }
+    /// #     }
+    /// #     (heard, done)
+    /// # }
+    /// # let mut out = Vec::new();
+    /// # let mut keyboard = Initiator::new(keyboard_muid, synth_muid, settings, now, &mut out);
+    /// # talk(&mut keyboard, &mut synth, &mut store, out, Vec::new());
+    /// # let local_on = inquiry::Target::try_from(Defined::LocalOn).unwrap();
+    /// let list = keyboard.resource_list().unwrap();
+    /// assert!(list.entry(&Defined::LocalOn).is_some());
+    /// assert!(list.entry(&Defined::DeviceInfo).is_none());
+    /// ```
     #[must_use]
     pub fn resource_list(&self) -> Option<&resource_list::List> {
         self.list.as_ref()
     }
 
-    /// Returns the underlying [`transaction::Initiator`], for reading the state of requests in progress.
+    /// Returns the lower layer, for looking at the requests in progress.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use tutti_midi_ci::Muid;
+    /// # use tutti_midi_ci::discovery::ReceivableMaximumSysExMessageSize;
+    /// # use tutti_midi_ci::message::{Decoded, Message};
+    /// # use tutti_midi_ci::property_exchange::{Capabilities, SimultaneousRequests};
+    /// # use tutti_midi_ci_pe::chunk::{BufferLimit, MessageLimit, ReassemblyLimits};
+    /// # use tutti_midi_ci_pe::encoding::BodyLimit;
+    /// # use tutti_midi_ci_pe::property::Data;
+    /// # use tutti_midi_ci_pe::resource::{Defined, resource_list};
+    /// # use tutti_midi_ci_pe::{Responder, Store, responder, transaction};
+    /// # use tutti_ump::Instant;
+    /// # let (keyboard_muid, synth_muid) = (Muid::new(1).unwrap(), Muid::new(2).unwrap());
+    /// # let size = ReceivableMaximumSysExMessageSize::new(512).unwrap();
+    /// # let capabilities = Capabilities::new(SimultaneousRequests::new(4).unwrap());
+    /// # let reassembly = ReassemblyLimits {
+    /// #     streams: MessageLimit::new(8).unwrap(),
+    /// #     bytes: BufferLimit::new(1 << 16).unwrap(),
+    /// # };
+    /// # let body_limit = BodyLimit::new(1 << 16).unwrap();
+    /// # let settings = transaction::Settings {
+    /// #     capabilities,
+    /// #     receivable_maximum_sysex_message_size: size,
+    /// #     reassembly,
+    /// #     body_limit,
+    /// # };
+    /// # let now = Instant::from_micros(0);
+    /// # let mut store = Store::new();
+    /// # let entry = resource_list::Entry::standard(Defined::LocalOn).can_subscribe(true);
+    /// # store.declare(entry.build().unwrap());
+    /// # store.put(None, Data::LocalOn(true)).unwrap();
+    /// # let mut synth = Responder::new(
+    /// #     synth_muid,
+    /// #     responder::Settings { capabilities, reassembly, body_limit, max_subscriptions: 1 },
+    /// # );
+    /// # synth.add_peer(keyboard_muid, size);
+    /// # use tutti_midi_ci_pe::{Initiator, initiator, inquiry};
+    /// # fn talk(
+    /// #     keyboard: &mut Initiator,
+    /// #     synth: &mut Responder,
+    /// #     store: &mut Store,
+    /// #     mut asks: Vec<initiator::Action>,
+    /// #     mut tells: Vec<responder::Action>,
+    /// # ) -> (Vec<initiator::Event>, Vec<responder::Event>) {
+    /// #     let now = Instant::from_micros(0);
+    /// #     let (mut heard, mut done) = (Vec::new(), Vec::new());
+    /// #     while !asks.is_empty() || !tells.is_empty() {
+    /// #         for action in std::mem::take(&mut asks) {
+    /// #             match action {
+    /// #                 initiator::Action::Send(m) => {
+    /// #                     synth.on_message(store, &Decoded::Message(m), now, &mut tells)
+    /// #                 }
+    /// #                 initiator::Action::Event(e) => heard.push(*e),
+    /// #                 _ => {}
+    /// #             }
+    /// #         }
+    /// #         for action in std::mem::take(&mut tells) {
+    /// #             match action {
+    /// #                 responder::Action::Send(m) => {
+    /// #                     keyboard.on_message(&Decoded::Message(m), now, &mut asks)
+    /// #                 }
+    /// #                 responder::Action::Event(e) => done.push(e),
+    /// #                 _ => {}
+    /// #             }
+    /// #         }
+    /// #     }
+    /// #     (heard, done)
+    /// # }
+    /// # let mut out = Vec::new();
+    /// # let mut keyboard = Initiator::new(keyboard_muid, synth_muid, settings, now, &mut out);
+    /// # talk(&mut keyboard, &mut synth, &mut store, out, Vec::new());
+    /// # let local_on = inquiry::Target::try_from(Defined::LocalOn).unwrap();
+    /// let mut out = Vec::new();
+    /// keyboard.get(&inquiry::Get::new(local_on), now, &mut out).unwrap();
+    /// assert_eq!(keyboard.transactions().in_flight(), 1);
+    /// ```
     #[must_use]
     pub fn transactions(&self) -> &transaction::Initiator {
         &self.transactions
     }
 
-    /// Returns the Subscriptions that are active and the data each one has received.
+    /// Returns each active Subscription, its Resource and the data kept, if any yet.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use tutti_midi_ci::Muid;
+    /// # use tutti_midi_ci::discovery::ReceivableMaximumSysExMessageSize;
+    /// # use tutti_midi_ci::message::{Decoded, Message};
+    /// # use tutti_midi_ci::property_exchange::{Capabilities, SimultaneousRequests};
+    /// # use tutti_midi_ci_pe::chunk::{BufferLimit, MessageLimit, ReassemblyLimits};
+    /// # use tutti_midi_ci_pe::encoding::BodyLimit;
+    /// # use tutti_midi_ci_pe::property::Data;
+    /// # use tutti_midi_ci_pe::resource::{Defined, resource_list};
+    /// # use tutti_midi_ci_pe::{Responder, Store, responder, transaction};
+    /// # use tutti_ump::Instant;
+    /// # let (keyboard_muid, synth_muid) = (Muid::new(1).unwrap(), Muid::new(2).unwrap());
+    /// # let size = ReceivableMaximumSysExMessageSize::new(512).unwrap();
+    /// # let capabilities = Capabilities::new(SimultaneousRequests::new(4).unwrap());
+    /// # let reassembly = ReassemblyLimits {
+    /// #     streams: MessageLimit::new(8).unwrap(),
+    /// #     bytes: BufferLimit::new(1 << 16).unwrap(),
+    /// # };
+    /// # let body_limit = BodyLimit::new(1 << 16).unwrap();
+    /// # let settings = transaction::Settings {
+    /// #     capabilities,
+    /// #     receivable_maximum_sysex_message_size: size,
+    /// #     reassembly,
+    /// #     body_limit,
+    /// # };
+    /// # let now = Instant::from_micros(0);
+    /// # let mut store = Store::new();
+    /// # let entry = resource_list::Entry::standard(Defined::LocalOn).can_subscribe(true);
+    /// # store.declare(entry.build().unwrap());
+    /// # store.put(None, Data::LocalOn(true)).unwrap();
+    /// # let mut synth = Responder::new(
+    /// #     synth_muid,
+    /// #     responder::Settings { capabilities, reassembly, body_limit, max_subscriptions: 1 },
+    /// # );
+    /// # synth.add_peer(keyboard_muid, size);
+    /// # use tutti_midi_ci_pe::{Initiator, initiator, inquiry};
+    /// # fn talk(
+    /// #     keyboard: &mut Initiator,
+    /// #     synth: &mut Responder,
+    /// #     store: &mut Store,
+    /// #     mut asks: Vec<initiator::Action>,
+    /// #     mut tells: Vec<responder::Action>,
+    /// # ) -> (Vec<initiator::Event>, Vec<responder::Event>) {
+    /// #     let now = Instant::from_micros(0);
+    /// #     let (mut heard, mut done) = (Vec::new(), Vec::new());
+    /// #     while !asks.is_empty() || !tells.is_empty() {
+    /// #         for action in std::mem::take(&mut asks) {
+    /// #             match action {
+    /// #                 initiator::Action::Send(m) => {
+    /// #                     synth.on_message(store, &Decoded::Message(m), now, &mut tells)
+    /// #                 }
+    /// #                 initiator::Action::Event(e) => heard.push(*e),
+    /// #                 _ => {}
+    /// #             }
+    /// #         }
+    /// #         for action in std::mem::take(&mut tells) {
+    /// #             match action {
+    /// #                 responder::Action::Send(m) => {
+    /// #                     keyboard.on_message(&Decoded::Message(m), now, &mut asks)
+    /// #                 }
+    /// #                 responder::Action::Event(e) => done.push(e),
+    /// #                 _ => {}
+    /// #             }
+    /// #         }
+    /// #     }
+    /// #     (heard, done)
+    /// # }
+    /// # let mut out = Vec::new();
+    /// # let mut keyboard = Initiator::new(keyboard_muid, synth_muid, settings, now, &mut out);
+    /// # talk(&mut keyboard, &mut synth, &mut store, out, Vec::new());
+    /// # let local_on = inquiry::Target::try_from(Defined::LocalOn).unwrap();
+    /// let mut out = Vec::new();
+    /// keyboard.subscribe(&inquiry::Get::new(local_on), now, &mut out).unwrap();
+    /// talk(&mut keyboard, &mut synth, &mut store, out, Vec::new());
+    ///
+    /// let (_, target, data) = keyboard.subscriptions().next().unwrap();
+    /// assert_eq!(target.resource(), &Defined::LocalOn);
+    /// assert_eq!(data, Some(&Data::LocalOn(true)));
+    /// ```
     pub fn subscriptions(
         &self,
     ) -> impl Iterator<Item = (&SubscribeId, &inquiry::Target, Option<&property::Data>)> {
@@ -414,8 +1000,86 @@ impl Initiator {
             .map(|s| (&s.id, &s.target, s.data.as_ref()))
     }
 
-    /// Asks for the peer's Capabilities again, which replace what it reported
-    /// before and, once they arrive, the ResourceList.
+    /// Asks again what the device can do; then its list of Resources is read again.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use tutti_midi_ci::Muid;
+    /// # use tutti_midi_ci::discovery::ReceivableMaximumSysExMessageSize;
+    /// # use tutti_midi_ci::message::{Decoded, Message};
+    /// # use tutti_midi_ci::property_exchange::{Capabilities, SimultaneousRequests};
+    /// # use tutti_midi_ci_pe::chunk::{BufferLimit, MessageLimit, ReassemblyLimits};
+    /// # use tutti_midi_ci_pe::encoding::BodyLimit;
+    /// # use tutti_midi_ci_pe::property::Data;
+    /// # use tutti_midi_ci_pe::resource::{Defined, resource_list};
+    /// # use tutti_midi_ci_pe::{Responder, Store, responder, transaction};
+    /// # use tutti_ump::Instant;
+    /// # let (keyboard_muid, synth_muid) = (Muid::new(1).unwrap(), Muid::new(2).unwrap());
+    /// # let size = ReceivableMaximumSysExMessageSize::new(512).unwrap();
+    /// # let capabilities = Capabilities::new(SimultaneousRequests::new(4).unwrap());
+    /// # let reassembly = ReassemblyLimits {
+    /// #     streams: MessageLimit::new(8).unwrap(),
+    /// #     bytes: BufferLimit::new(1 << 16).unwrap(),
+    /// # };
+    /// # let body_limit = BodyLimit::new(1 << 16).unwrap();
+    /// # let settings = transaction::Settings {
+    /// #     capabilities,
+    /// #     receivable_maximum_sysex_message_size: size,
+    /// #     reassembly,
+    /// #     body_limit,
+    /// # };
+    /// # let now = Instant::from_micros(0);
+    /// # let mut store = Store::new();
+    /// # let entry = resource_list::Entry::standard(Defined::LocalOn).can_subscribe(true);
+    /// # store.declare(entry.build().unwrap());
+    /// # store.put(None, Data::LocalOn(true)).unwrap();
+    /// # let mut synth = Responder::new(
+    /// #     synth_muid,
+    /// #     responder::Settings { capabilities, reassembly, body_limit, max_subscriptions: 1 },
+    /// # );
+    /// # synth.add_peer(keyboard_muid, size);
+    /// # use tutti_midi_ci_pe::{Initiator, initiator, inquiry};
+    /// # fn talk(
+    /// #     keyboard: &mut Initiator,
+    /// #     synth: &mut Responder,
+    /// #     store: &mut Store,
+    /// #     mut asks: Vec<initiator::Action>,
+    /// #     mut tells: Vec<responder::Action>,
+    /// # ) -> (Vec<initiator::Event>, Vec<responder::Event>) {
+    /// #     let now = Instant::from_micros(0);
+    /// #     let (mut heard, mut done) = (Vec::new(), Vec::new());
+    /// #     while !asks.is_empty() || !tells.is_empty() {
+    /// #         for action in std::mem::take(&mut asks) {
+    /// #             match action {
+    /// #                 initiator::Action::Send(m) => {
+    /// #                     synth.on_message(store, &Decoded::Message(m), now, &mut tells)
+    /// #                 }
+    /// #                 initiator::Action::Event(e) => heard.push(*e),
+    /// #                 _ => {}
+    /// #             }
+    /// #         }
+    /// #         for action in std::mem::take(&mut tells) {
+    /// #             match action {
+    /// #                 responder::Action::Send(m) => {
+    /// #                     keyboard.on_message(&Decoded::Message(m), now, &mut asks)
+    /// #                 }
+    /// #                 responder::Action::Event(e) => done.push(e),
+    /// #                 _ => {}
+    /// #             }
+    /// #         }
+    /// #     }
+    /// #     (heard, done)
+    /// # }
+    /// # let mut out = Vec::new();
+    /// # let mut keyboard = Initiator::new(keyboard_muid, synth_muid, settings, now, &mut out);
+    /// # talk(&mut keyboard, &mut synth, &mut store, out, Vec::new());
+    /// # let local_on = inquiry::Target::try_from(Defined::LocalOn).unwrap();
+    /// let mut out = Vec::new();
+    /// keyboard.inquire_capabilities(now, &mut out);
+    /// let (heard, _) = talk(&mut keyboard, &mut synth, &mut store, out, Vec::new());
+    /// assert!(heard.iter().any(|e| matches!(e, initiator::Event::ResourceList(_))));
+    /// ```
     pub fn inquire_capabilities(&mut self, now: Instant, out: &mut impl Extend<Action>) {
         self.run_transaction(now, out, transaction::Initiator::inquire_capabilities);
     }
@@ -512,23 +1176,193 @@ fn apply_partial(kept: &property::Data, bytes: &[u8]) -> Option<property::Data> 
 }
 
 impl Initiator {
-    /// Returns the [`Instant`] by which [`on_timeout`](Self::on_timeout) must next be called, or `None`
-    /// if no request is waiting. Measure it from the same origin as the `now` you pass in.
+    /// Returns when [`on_timeout`](Self::on_timeout) must next be called, or `None` if nothing waits.
+    ///
+    /// The time is measured from the same origin as the `now` you pass in.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use tutti_midi_ci::Muid;
+    /// # use tutti_midi_ci::discovery::ReceivableMaximumSysExMessageSize;
+    /// # use tutti_midi_ci::message::{Decoded, Message};
+    /// # use tutti_midi_ci::property_exchange::{Capabilities, SimultaneousRequests};
+    /// # use tutti_midi_ci_pe::chunk::{BufferLimit, MessageLimit, ReassemblyLimits};
+    /// # use tutti_midi_ci_pe::encoding::BodyLimit;
+    /// # use tutti_midi_ci_pe::property::Data;
+    /// # use tutti_midi_ci_pe::resource::{Defined, resource_list};
+    /// # use tutti_midi_ci_pe::{Responder, Store, responder, transaction};
+    /// # use tutti_ump::Instant;
+    /// # let (keyboard_muid, synth_muid) = (Muid::new(1).unwrap(), Muid::new(2).unwrap());
+    /// # let size = ReceivableMaximumSysExMessageSize::new(512).unwrap();
+    /// # let capabilities = Capabilities::new(SimultaneousRequests::new(4).unwrap());
+    /// # let reassembly = ReassemblyLimits {
+    /// #     streams: MessageLimit::new(8).unwrap(),
+    /// #     bytes: BufferLimit::new(1 << 16).unwrap(),
+    /// # };
+    /// # let body_limit = BodyLimit::new(1 << 16).unwrap();
+    /// # let settings = transaction::Settings {
+    /// #     capabilities,
+    /// #     receivable_maximum_sysex_message_size: size,
+    /// #     reassembly,
+    /// #     body_limit,
+    /// # };
+    /// # let now = Instant::from_micros(0);
+    /// # let mut store = Store::new();
+    /// # let entry = resource_list::Entry::standard(Defined::LocalOn).can_subscribe(true);
+    /// # store.declare(entry.build().unwrap());
+    /// # store.put(None, Data::LocalOn(true)).unwrap();
+    /// # let mut synth = Responder::new(
+    /// #     synth_muid,
+    /// #     responder::Settings { capabilities, reassembly, body_limit, max_subscriptions: 1 },
+    /// # );
+    /// # synth.add_peer(keyboard_muid, size);
+    /// # use tutti_midi_ci_pe::{Initiator, initiator, inquiry};
+    /// # fn talk(
+    /// #     keyboard: &mut Initiator,
+    /// #     synth: &mut Responder,
+    /// #     store: &mut Store,
+    /// #     mut asks: Vec<initiator::Action>,
+    /// #     mut tells: Vec<responder::Action>,
+    /// # ) -> (Vec<initiator::Event>, Vec<responder::Event>) {
+    /// #     let now = Instant::from_micros(0);
+    /// #     let (mut heard, mut done) = (Vec::new(), Vec::new());
+    /// #     while !asks.is_empty() || !tells.is_empty() {
+    /// #         for action in std::mem::take(&mut asks) {
+    /// #             match action {
+    /// #                 initiator::Action::Send(m) => {
+    /// #                     synth.on_message(store, &Decoded::Message(m), now, &mut tells)
+    /// #                 }
+    /// #                 initiator::Action::Event(e) => heard.push(*e),
+    /// #                 _ => {}
+    /// #             }
+    /// #         }
+    /// #         for action in std::mem::take(&mut tells) {
+    /// #             match action {
+    /// #                 responder::Action::Send(m) => {
+    /// #                     keyboard.on_message(&Decoded::Message(m), now, &mut asks)
+    /// #                 }
+    /// #                 responder::Action::Event(e) => done.push(e),
+    /// #                 _ => {}
+    /// #             }
+    /// #         }
+    /// #     }
+    /// #     (heard, done)
+    /// # }
+    /// # let mut out = Vec::new();
+    /// # let mut keyboard = Initiator::new(keyboard_muid, synth_muid, settings, now, &mut out);
+    /// # talk(&mut keyboard, &mut synth, &mut store, out, Vec::new());
+    /// # let local_on = inquiry::Target::try_from(Defined::LocalOn).unwrap();
+    /// assert_eq!(keyboard.deadline(), None);
+    /// let mut out = Vec::new();
+    /// keyboard.get(&inquiry::Get::new(local_on), now, &mut out).unwrap();
+    /// assert_eq!(keyboard.deadline(), Some(Instant::from_micros(3_000_000)));
+    /// ```
     #[must_use]
     pub fn deadline(&self) -> Option<Instant> {
         self.transactions.deadline()
     }
 
-    /// Handles a MIDI-CI message received from the device. Messages from other devices are ignored.
-    /// Actions to take are added to `out`.
+    /// Handles one MIDI-CI message received from the device.
+    ///
+    /// Messages from other devices are ignored. What to do next is added to `out`.
+    ///
+    /// See the [type example](Initiator#examples), where `talk` feeds it.
     pub fn on_message(&mut self, decoded: &Decoded, now: Instant, out: &mut impl Extend<Action>) {
         self.run_transaction(now, out, |pe, now, queue| {
             pe.on_message(decoded, now, queue)
         });
     }
 
-    /// Handles the passing of time. Inquiry it when [`deadline`](Self::deadline) is reached, with the
-    /// current time. It ends every request that has waited too long. Calling it early does nothing.
+    /// Ends every request that has waited too long, given the current time.
+    ///
+    /// Call it when [`deadline`](Self::deadline) is reached. Calling it early does nothing.
+    ///
+    /// # Examples
+    ///
+    /// A request that gets no answer fails after three seconds:
+    ///
+    /// ```
+    /// # use tutti_midi_ci::Muid;
+    /// # use tutti_midi_ci::discovery::ReceivableMaximumSysExMessageSize;
+    /// # use tutti_midi_ci::message::{Decoded, Message};
+    /// # use tutti_midi_ci::property_exchange::{Capabilities, SimultaneousRequests};
+    /// # use tutti_midi_ci_pe::chunk::{BufferLimit, MessageLimit, ReassemblyLimits};
+    /// # use tutti_midi_ci_pe::encoding::BodyLimit;
+    /// # use tutti_midi_ci_pe::property::Data;
+    /// # use tutti_midi_ci_pe::resource::{Defined, resource_list};
+    /// # use tutti_midi_ci_pe::{Responder, Store, responder, transaction};
+    /// # use tutti_ump::Instant;
+    /// # let (keyboard_muid, synth_muid) = (Muid::new(1).unwrap(), Muid::new(2).unwrap());
+    /// # let size = ReceivableMaximumSysExMessageSize::new(512).unwrap();
+    /// # let capabilities = Capabilities::new(SimultaneousRequests::new(4).unwrap());
+    /// # let reassembly = ReassemblyLimits {
+    /// #     streams: MessageLimit::new(8).unwrap(),
+    /// #     bytes: BufferLimit::new(1 << 16).unwrap(),
+    /// # };
+    /// # let body_limit = BodyLimit::new(1 << 16).unwrap();
+    /// # let settings = transaction::Settings {
+    /// #     capabilities,
+    /// #     receivable_maximum_sysex_message_size: size,
+    /// #     reassembly,
+    /// #     body_limit,
+    /// # };
+    /// # let now = Instant::from_micros(0);
+    /// # let mut store = Store::new();
+    /// # let entry = resource_list::Entry::standard(Defined::LocalOn).can_subscribe(true);
+    /// # store.declare(entry.build().unwrap());
+    /// # store.put(None, Data::LocalOn(true)).unwrap();
+    /// # let mut synth = Responder::new(
+    /// #     synth_muid,
+    /// #     responder::Settings { capabilities, reassembly, body_limit, max_subscriptions: 1 },
+    /// # );
+    /// # synth.add_peer(keyboard_muid, size);
+    /// # use tutti_midi_ci_pe::{Initiator, initiator, inquiry};
+    /// # fn talk(
+    /// #     keyboard: &mut Initiator,
+    /// #     synth: &mut Responder,
+    /// #     store: &mut Store,
+    /// #     mut asks: Vec<initiator::Action>,
+    /// #     mut tells: Vec<responder::Action>,
+    /// # ) -> (Vec<initiator::Event>, Vec<responder::Event>) {
+    /// #     let now = Instant::from_micros(0);
+    /// #     let (mut heard, mut done) = (Vec::new(), Vec::new());
+    /// #     while !asks.is_empty() || !tells.is_empty() {
+    /// #         for action in std::mem::take(&mut asks) {
+    /// #             match action {
+    /// #                 initiator::Action::Send(m) => {
+    /// #                     synth.on_message(store, &Decoded::Message(m), now, &mut tells)
+    /// #                 }
+    /// #                 initiator::Action::Event(e) => heard.push(*e),
+    /// #                 _ => {}
+    /// #             }
+    /// #         }
+    /// #         for action in std::mem::take(&mut tells) {
+    /// #             match action {
+    /// #                 responder::Action::Send(m) => {
+    /// #                     keyboard.on_message(&Decoded::Message(m), now, &mut asks)
+    /// #                 }
+    /// #                 responder::Action::Event(e) => done.push(e),
+    /// #                 _ => {}
+    /// #             }
+    /// #         }
+    /// #     }
+    /// #     (heard, done)
+    /// # }
+    /// # let mut out = Vec::new();
+    /// # let mut keyboard = Initiator::new(keyboard_muid, synth_muid, settings, now, &mut out);
+    /// # talk(&mut keyboard, &mut synth, &mut store, out, Vec::new());
+    /// # let local_on = inquiry::Target::try_from(Defined::LocalOn).unwrap();
+    /// let mut out = Vec::new();
+    /// keyboard.get(&inquiry::Get::new(local_on), now, &mut out).unwrap();
+    ///
+    /// let mut late = Vec::new();
+    /// keyboard.on_timeout(Instant::from_micros(3_000_000), &mut late);
+    /// assert!(late.iter().any(|a| matches!(
+    ///     a,
+    ///     initiator::Action::Event(e) if matches!(**e, initiator::Event::Get { result: Err(_), .. })
+    /// )));
+    /// ```
     pub fn on_timeout(&mut self, now: Instant, out: &mut impl Extend<Action>) {
         self.run_transaction(now, out, transaction::Initiator::on_timeout);
     }

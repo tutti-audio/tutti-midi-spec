@@ -9,14 +9,33 @@ use crate::resource::Defined;
 #[cfg(feature = "serde")]
 use alloc::string::String;
 
-/// A state saved from a device, to restore to it later: the device's identity, the
-/// state's id, and its Property Data with the revision and time the device gave
-/// (M2-111 §3.1.1).
+/// A state saved from a device, to put back later (M2-111 §3.1.1).
 ///
-/// A state is useful only to the device it came from, or one of the same model
-/// and version, so [`restore`](Self::restore) refuses a device whose identity
-/// differs. With the `serde` feature it is a value an app writes in the format it
-/// chooses.
+/// It keeps the device's identity, the state's id, and the data with its revision and time. Only the
+/// same model and version can use the data, so [`restore`](Self::restore) refuses a different
+/// identity. With the `serde` feature your app can store it in any format.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi_ci_pe::resource::state::{Body, SavedState, StateId};
+/// use tutti_midi1::device_inquiry::{IdentityReply, SoftwareRevisionLevel};
+/// use tutti_midi1::sysex::ManufacturerId;
+/// use tutti_midi1::{U7, U14};
+///
+/// let zero = U7::new(0).unwrap();
+/// let synth = IdentityReply {
+///     manufacturer: ManufacturerId::try_from([U7::new(0x7D).unwrap(), zero, zero]).unwrap(),
+///     family_code: U14::from_le_bytes([0, 0]).unwrap(),
+///     family_member_code: U14::from_le_bytes([48, 0]).unwrap(),
+///     software_revision_level: SoftwareRevisionLevel::from([zero; 4]),
+/// };
+/// let saved = SavedState::new(synth, StateId::FULL_STATE, Body::octet_stream(vec![1]));
+/// assert!(saved.restore(&synth).is_ok());
+///
+/// let other = IdentityReply { family_member_code: U14::from_le_bytes([49, 0]).unwrap(), ..synth };
+/// assert!(saved.restore(&other).is_err());
+/// ```
 #[derive(Clone, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(try_from = "wire::Wire", into = "wire::Wire"))]
@@ -27,7 +46,9 @@ pub struct SavedState {
 }
 
 impl SavedState {
-    /// The state `state_id` as `device` gave it.
+    /// Creates a saved state from what `device` gave for `state_id`.
+    ///
+    /// See the [type's example](Self).
     #[must_use]
     pub fn new(device: IdentityReply, state_id: StateId, state: Body) -> Self {
         Self {
@@ -37,37 +58,63 @@ impl SavedState {
         }
     }
 
-    /// The saved state with `now` as its time when the device gave none, which the
-    /// spec leaves the Initiator to tag (M2-111 §3.1.1).
+    /// Sets the time to `now` if the device gave none.
+    ///
+    /// The spec leaves that to the Initiator (M2-111 §3.1.1).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci_pe::resource::state::{Body, SavedState, StateId, UnixSeconds};
+    /// # use tutti_midi1::device_inquiry::{IdentityReply, SoftwareRevisionLevel};
+    /// # use tutti_midi1::sysex::ManufacturerId;
+    /// # use tutti_midi1::{U7, U14};
+    /// # let zero = U7::new(0).unwrap();
+    /// # let synth = IdentityReply {
+    /// #     manufacturer: ManufacturerId::try_from([U7::new(0x7D).unwrap(), zero, zero]).unwrap(),
+    /// #     family_code: U14::from_le_bytes([0, 0]).unwrap(),
+    /// #     family_member_code: U14::from_le_bytes([48, 0]).unwrap(),
+    /// #     software_revision_level: SoftwareRevisionLevel::from([zero; 4]),
+    /// # };
+    ///
+    /// let time = |t| UnixSeconds::new(t).unwrap();
+    /// let saved = SavedState::new(synth, StateId::FULL_STATE, Body::octet_stream(vec![]))
+    ///     .with_timestamp_if_none(time(100))
+    ///     .with_timestamp_if_none(time(200));
+    /// assert_eq!(saved.state().timestamp(), Some(time(100)));
+    /// ```
     #[must_use]
     pub fn with_timestamp_if_none(mut self, now: UnixSeconds) -> Self {
         self.state.timestamp.get_or_insert(now);
         self
     }
 
-    /// The device it was saved from.
+    /// Returns the identity of the device it came from.
     #[must_use]
     pub fn device(&self) -> &IdentityReply {
         &self.device
     }
 
-    /// The id of the state.
+    /// Returns the id of the state.
     #[must_use]
     pub fn state_id(&self) -> &StateId {
         &self.state_id
     }
 
-    /// The state.
+    /// Returns the state.
     #[must_use]
     pub fn state(&self) -> &Body {
         &self.state
     }
 
-    /// The Set that restores the state to `peer`.
+    /// Returns the Set request that puts the state back on `peer`.
+    ///
+    /// [`Initiator::restore_state`](crate::Initiator::restore_state) does this and sends it. See the
+    /// [type's example](Self).
     ///
     /// # Errors
     ///
-    /// [`StateDeviceError`] unless `peer` is the identity the state was saved with.
+    /// Returns [`RestoreError::WrongDevice`] unless `peer` is the identity the state was saved with.
     pub fn restore(&self, peer: &IdentityReply) -> Result<inquiry::Set, RestoreError> {
         if self.device != *peer {
             return Err(StateDeviceError {
@@ -84,8 +131,7 @@ impl SavedState {
     }
 }
 
-/// A saved state whose document does not read back: a field fails the check of
-/// its type (M2-111 §3.1.1).
+/// A stored saved state that cannot be read back, because a field is invalid (M2-111 §3.1.1).
 #[cfg(feature = "serde")]
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 #[non_exhaustive]
@@ -96,7 +142,7 @@ pub enum SavedStateError {
     /// The media type is not a valid [`MediaType`](crate::header::MediaType).
     #[error("{0:?} is not a media type")]
     MediaType(String),
-    /// The bytes are not the state of the media type.
+    /// The bytes are not valid for the media type.
     #[error("the state's bytes do not read back: {}: {}", .0, .0.fault)]
     State(#[source] property::Error),
 }

@@ -1,26 +1,21 @@
-//! [`Initiator`]: the Initiator's side of Property Exchange with one discovered
-//! peer (M2-101 §8, M2-103 §5, §9 to §12, §15).
+//! Requests and replies with one device, with bodies as raw bytes.
 //!
-//! Sends Property Exchange requests to one device and tracks the replies, like
-//! [`profile_configuration::initiator::Initiator`](tutti_midi_ci::profile_configuration::initiator::Initiator) does for profiles.
-//! It does not send messages or read a clock: you pass in what arrives and the current time as an
-//! [`Instant`], and each method adds the [`Action`]s to carry out to `out`. You make one
-//! per peer whose Discovery Reply declared Property Exchange, with the Receivable
-//! Maximum SysEx Message Size of that Reply, routes to it every decoded message of
-//! the connection's Group, sends each [`Action::Send`], calls
-//! [`on_timeout`](Initiator::on_timeout) at [`deadline`](Initiator::deadline),
-//! and drops it when the peer is lost or the device's MUID changes: an Invalidate
-//! MUID ends every Subscription without a message (M2-103 §11.5).
+//! This is the layer under [`crate::Initiator`], which you should use unless you need raw bytes.
+//! Its [`Initiator`] asks one device (the *Responder*) to read or set a named thing, and follows each answer.
+//!
+//! A request travels as a small JSON header and a body, cut into as many MIDI messages as it needs.
+//! It sends nothing and reads no clock: you carry its messages and pass it the time (M2-101 §8, M2-103 §5, §9 to §12, §15).
 //!
 //! # Examples
 //!
+//! Creating one gives the first message to send, which asks what the other device can do:
+//!
 //! ```
 //! use tutti_midi_ci::Action;
-//! use tutti_midi_ci::discovery::ReceivableMaximumSysExMessageSize;
 //! use tutti_midi_ci::Muid;
-//! use tutti_midi_ci::property_exchange::SimultaneousRequests;
-//! use tutti_midi_ci::property_exchange::Capabilities;
-//! use tutti_midi_ci_pe::chunk::{BufferLimit, ReassemblyLimits, MessageLimit};
+//! use tutti_midi_ci::discovery::ReceivableMaximumSysExMessageSize;
+//! use tutti_midi_ci::property_exchange::{Capabilities, SimultaneousRequests};
+//! use tutti_midi_ci_pe::chunk::{BufferLimit, MessageLimit, ReassemblyLimits};
 //! use tutti_midi_ci_pe::encoding::BodyLimit;
 //! use tutti_midi_ci_pe::transaction::{Event, Initiator, Settings};
 //! use tutti_ump::Instant;
@@ -35,70 +30,18 @@
 //!     body_limit: BodyLimit::new(1 << 16).unwrap(),
 //! };
 //! let mut out: Vec<Action<Event>> = Vec::new();
-//! let initiator = Initiator::new(
-//!     Muid::new(1).unwrap(),
-//!     Muid::new(2).unwrap(),
-//!     settings,
-//!     Instant::from_micros(0),
-//!     &mut out,
-//! );
-//! // The first action is the Capabilities Inquiry, to send to the peer.
+//! let now = Instant::from_micros(0);
+//! let device = Initiator::new(Muid::new(1).unwrap(), Muid::new(2).unwrap(), settings, now, &mut out);
+//!
 //! assert!(matches!(out.as_slice(), [Action::Send(_)]));
-//! assert!(initiator.deadline().is_some());
+//! // The other device has 3 seconds to answer.
+//! assert_eq!(device.deadline(), Some(Instant::from_micros(3_000_000)));
 //! ```
 //!
-//! # Behaviour
+//! # Words
 //!
-//! - Capabilities (M2-101 §8.5, M2-103 §3.2): [`new`](Initiator::new) sends
-//!   Inquiry: Property Exchange Capabilities, and nothing else may be asked before
-//!   the Reply, which gives the number of requests the peer takes at once and the
-//!   Property Exchange version it follows ([`Event::Capabilities`]). A request
-//!   before it is refused ([`Error::CapabilitiesPending`]); a peer that does not
-//!   answer within [`TIMEOUT`], or that refuses with a NAK, is reported by an
-//!   [`Event::Capabilities`] that says the exchange failed; call
-//!   [`inquire_capabilities`](Initiator::inquire_capabilities) to ask again.
-//! - Request IDs (M2-103 §5.3): [`send`](Initiator::send) gives each request one of
-//!   the 128 IDs, none in use for another request of this peer, and never more
-//!   requests at once than the peer's count ([`Error::TooManyRequests`]). The ID comes
-//!   free when the request ends, by a reply, a NAK or a timeout; the next ID is the
-//!   one after the last given, so an ID is reused as late as the pool allows.
-//! - Get (M2-103 §9, §15.2): the Inquiry is one chunk of Header Data. The reply is
-//!   reassembled, with an ACK for each chunk when the request asked for Flow
-//!   Control, and its Property Data decoded in the `mutualEncoding` the reply names
-//!   (ASCII when it names none, §6.1.6).
-//! - Set (§10, §15.3): the Property Data is encoded, split to the peer's receivable
-//!   size and sent. Under Flow Control each chunk waits for the ACK that asks for
-//!   the next, and the last needs none, since the reply acknowledges it. A NAK that
-//!   asks for the most recent chunk again (§15.4), or no ACK within [`TIMEOUT`],
-//!   sends that chunk again; the third repeat that fails ends the transaction with
-//!   a Terminate NAK (§15.5).
-//! - Subscribe (§11): Start is a Get-shaped inquiry; the reply names the Subscription
-//!   Id, and the table ([`subscriptions`](Initiator::subscriptions)) maps it to the
-//!   Resource. The Responder's Subscription messages are reassembled, answered with
-//!   a Reply to Subscription (§11.2) and given out as a [`Subscription`]; End by
-//!   either device removes the entry.
-//! - Time (§12.2): a reply, or the chunk after one, comes within [`TIMEOUT`]
-//!   (3 seconds); an ACK with Timeout Wait adds its wait to the time that is left
-//!   (§12.2.1). A request that is not answered in time ends [`TransactionError::TimedOut`]
-//!   and the Initiator sends the NAK that says so (§12.2.3). A time is over at its
-//!   deadline: a message arriving at the instant is late.
-//! - Notify (M2-101 §8.13, M2-103 §12): the superseded message, sub-ID#2 `0x3F`, still
-//!   read for a peer that sends it. It names a transaction by Request ID alone, so it
-//!   acts on the request with that ID and on a Subscription message of the peer's
-//!   with it, and nothing is sent back. Status 144 ends the request
-//!   ([`TransactionError::Terminated`], by the Responder) and drops the message; 408 ends it
-//!   as the NAK of a timeout ([`TransactionError::Refused`]) and drops it; 100 holds it one more
-//!   [`TIMEOUT`], as a Timeout Wait whose period the message does not name. A
-//!   Notify with another status, or for no request in flight, changes nothing.
-//! - Status (§7.4.1, Table 15): a reply ends the request with its status, as
-//!   `Ok` for 200 and 201, [`TransactionError::Retry`] for 341 to 343, which
-//!   the table says to retry and the Initiator leaves to the caller, and
-//!   [`TransactionError::Failed`] for 4xx and 5xx. A NAK with Terminate ends the request
-//!   [`TransactionError::Terminated`] (§12.1).
-//!
-//! A message from another source, or not addressed to this device, changes nothing.
-//! A chunk that could not be read never reaches the Initiator, and its request times
-//! out.
+//! A *Resource* is one named thing that can be read or set. The *MUID* is the 28-bit random address a device gives itself.
+//! A *Subscription* asks to be told when a Resource changes.
 
 use alloc::boxed::Box;
 use alloc::vec::Vec;
@@ -148,45 +91,55 @@ pub(crate) const MAX_RESENDS: u8 = 3;
 /// a request that was waiting for the first (3 seconds, 30 tenths).
 const NOTIFY_WAIT: timeout::Wait = timeout::Wait::new(30).unwrap();
 
-/// Settings for an [`Initiator`] (M2-103 §5.1).
+/// The limits and sizes an [`Initiator`] works with (M2-103 §5.1).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Settings {
-    /// What this device reports to the peer in the Capabilities Inquiry: how
-    /// many requests of the peer's it takes at once (M2-103 §5.3).
+    /// How many requests of the other device's this one takes at once (M2-103 §5.3).
     pub capabilities: Capabilities,
-    /// The peer's Receivable Maximum SysEx Message Size, from its Discovery
-    /// Reply: every chunk sent fits it (M2-101 §8.3).
+    /// The largest message the other device can receive, from its Discovery Reply (M2-101 §8.3).
     pub receivable_maximum_sysex_message_size: ReceivableMaximumSysExMessageSize,
-    /// What the replies and Subscription messages being received may buffer.
+    /// The most that replies and Subscription messages may buffer while their pieces arrive.
     pub reassembly: ReassemblyLimits,
-    /// The most a decoded body may be: a few bytes of zlib inflate to a great
-    /// many.
+    /// The largest body accepted after decoding. A few compressed bytes can expand to a great many.
     pub body_limit: BodyLimit,
 }
 
-/// A Get inquiry, and the Start of a Subscription, which has the same header
-/// (M2-103 §11.1).
+/// A request to read a Resource, or to subscribe to it (M2-103 §11.1).
+///
+/// # Examples
+///
+/// Reading a Resource with no options:
+///
+/// ```
+/// use tutti_midi_ci_pe::header::ResourceName;
+/// use tutti_midi_ci_pe::transaction::Get;
+///
+/// let get = Get::new(ResourceName::new("DeviceInfo").unwrap());
+/// assert_eq!((get.res_id, get.page, get.body_limit), (None, None, None));
+/// ```
 #[derive(Clone, Debug, PartialEq)]
 pub struct Get {
-    /// The Resource that is asked for.
+    /// The name of the Resource asked for.
     pub resource: ResourceName,
-    /// The entry of the Resource, for one that has several (§8.5).
+    /// Which entry, for a Resource that has several (M2-103 §8.5).
     pub res_id: Option<ResourceId>,
-    /// The pagination of a List Resource (§8.6.2).
+    /// Which part of a list to send (M2-103 §8.6.2).
     pub page: Option<header::Page>,
-    /// The encoding wanted of the reply's Property Data. ASCII, which the header
-    /// leaves out, is the default (§6.1.6).
+    /// How the reply's body should be encoded. ASCII, the default, is left out of the header (§6.1.6).
     pub mutual_encoding: Mutual,
-    /// Whether the reply is sent under Flow Control (§15.2).
+    /// Whether the reply waits for an acknowledgement of each piece (*Flow Control*, M2-103 §15.2).
     pub flow_control: FlowControl,
-    /// The most the reply's Property Data may be: a reply that grows past it ends
-    /// the request with [`TransactionError::TooLarge`], and the Responder is told to stop
-    /// (§10.2). `None` for no limit of this request's own.
+    /// The largest reply body this request takes, or `None` for no limit of its own.
+    ///
+    /// A reply that grows past it ends the request with [`TransactionError::TooLarge`], and the other
+    /// device is told to stop (M2-103 §10.2).
     pub body_limit: Option<BodyLimit>,
 }
 
 impl Get {
-    /// Creates a request for `resource` with no other property: ASCII, one entry, no Flow Control.
+    /// Creates a request for `resource`: ASCII, no entry, no page, no Flow Control.
+    ///
+    /// See [`Get`] for an example.
     #[must_use]
     pub fn new(resource: ResourceName) -> Self {
         Self {
@@ -210,27 +163,42 @@ impl Get {
     }
 }
 
-/// A Set inquiry (M2-103 §10).
+/// A request to change a Resource (M2-103 §10).
+///
+/// # Examples
+///
+/// Turning local control off, as raw JSON bytes:
+///
+/// ```
+/// use tutti_midi_ci_pe::header::{Change, ResourceName};
+/// use tutti_midi_ci_pe::transaction::Set;
+///
+/// let set = Set::new(ResourceName::new("LocalOn").unwrap(), b"false".to_vec());
+/// // A whole replacement, unless you say otherwise.
+/// assert_eq!(set.scope, Change::Full(()));
+/// ```
 #[derive(Clone, Debug, PartialEq)]
 pub struct Set {
-    /// The Resource.
+    /// The name of the Resource to change.
     pub resource: ResourceName,
-    /// The entry of the Resource, for one that has several (§8.5).
+    /// Which entry, for a Resource that has several (M2-103 §8.5).
     pub res_id: Option<ResourceId>,
-    /// Whether it replaces the whole Property Data or is a Partial Set (§10.2).
+    /// Whether the body replaces all the data or changes part of it (a Partial Set, M2-103 §10.2).
     pub scope: Change,
-    /// The encoding the Property Data is sent in.
+    /// How the body is encoded on the wire.
     pub mutual_encoding: Mutual,
-    /// Whether the chunks are sent under Flow Control (§15.3).
+    /// Whether each piece waits for an acknowledgement before the next (M2-103 §15.3).
     pub flow_control: FlowControl,
-    /// The media type of Property Data that is not JSON (§7.5).
+    /// The media type of a body that is not JSON (M2-103 §7.5).
     pub media_type: Option<MediaType>,
-    /// The Property Data, before its encoding.
+    /// The new data, before encoding.
     pub body: Vec<u8>,
 }
 
 impl Set {
-    /// Creates a Full Set of `body` to `resource`, in ASCII, with no Flow Control.
+    /// Creates a request that replaces the data of `resource` with `body`, in ASCII, with no Flow Control.
+    ///
+    /// See [`Set`] for an example.
     #[must_use]
     pub fn new(resource: ResourceName, body: Vec<u8>) -> Self {
         Self {
@@ -256,198 +224,193 @@ impl Set {
     }
 }
 
-/// A request the application makes of the peer (M2-103 §5.1).
+/// One thing to ask of the other device (M2-103 §5.1).
+///
+/// Pass it to [`Initiator::send`].
 #[derive(Clone, Debug, PartialEq)]
 pub enum Inquiry {
-    /// Inquiry: Get Property Data.
+    /// Read a Resource (Inquiry: Get Property Data).
     Get(Get),
-    /// Inquiry: Set Property Data.
+    /// Change a Resource (Inquiry: Set Property Data).
     Set(Set),
-    /// Start a Subscription to a Resource.
+    /// Ask to be told when a Resource changes.
     Subscribe(Get),
-    /// End a Subscription the table holds.
+    /// End a Subscription.
     Unsubscribe(SubscribeId),
 }
 
-/// A request that cannot be made (M2-103 §5.1).
+/// Why [`Initiator::send`] refused to make a request (M2-103 §5.1).
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error, Hash)]
 #[non_exhaustive]
 pub enum Error {
-    /// The Capabilities Reply has not come: nothing may be asked before it
-    /// (M2-103 §3.2).
+    /// The other device has not yet answered the first question, so nothing else may be asked (M2-103 §3.2).
     #[error("the peer's Property Exchange Capabilities are not known yet")]
     CapabilitiesPending,
-    /// The Capabilities Inquiry timed out or was refused.
+    /// The first question timed out or was refused.
     #[error("the peer did not give its Property Exchange Capabilities")]
     CapabilitiesUnavailable,
-    /// The peer is already answering as many requests as it can handle at once (M2-103 §5.3).
+    /// The other device is already answering as many requests as it takes at once (M2-103 §5.3).
     #[error("the peer takes {limit} requests at once and that many are in flight")]
     TooManyRequests {
-        /// The count the peer reported.
+        /// How many it takes at once.
         limit: SimultaneousRequests,
     },
-    /// The message cannot be split into chunks.
+    /// The request cannot be cut into messages that fit.
     #[error(transparent)]
     Split(#[from] SplitError),
-    /// The Property Data cannot be encoded.
+    /// The body cannot be encoded.
     #[error(transparent)]
     Body(#[from] BodyError),
-    /// The Subscription is not in the table.
+    /// No such Subscription is active.
     #[error("no subscription {0}")]
     UnknownSubscription(SubscribeId),
 }
 
-/// The Property Exchange reply to a request: its status, its header and its
-/// Property Data decoded (M2-103 §5.1).
+/// The answer to a request: a status, a header and a decoded body (M2-103 §5.1).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Reply {
-    /// The Reply's Header Data.
+    /// The JSON header of the reply.
     pub header: header::Reply,
-    /// The Property Data, decoded; empty for a reply that has none.
+    /// The body, decoded; empty if the reply has none.
     pub body: Vec<u8>,
 }
 
 impl Reply {
-    /// The status (§7.4.1).
+    /// Returns the numbered status of the reply, such as 200 for success (M2-103 §7.4.1).
     #[must_use]
     pub fn status(&self) -> status::Code {
         self.header.status
     }
 }
 
-/// Why a reply could not be used (M2-103 §7.4).
+/// Why a reply could not be read (M2-103 §7.4).
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error, Hash)]
 #[non_exhaustive]
 pub enum ReplyError {
-    /// Its chunks were refused.
+    /// Its pieces were refused.
     #[error(transparent)]
     Chunks(#[from] ReassemblyError),
-    /// The sender abandoned the message with a final chunk numbered 0 (M2-101
-    /// §8.3).
+    /// The sender gave the message up, with a last piece numbered 0 (M2-101 §8.3).
     #[error("the reply was abandoned by its sender")]
     Abandoned,
-    /// The Header Data of the reply is not a Reply's.
+    /// Its header is not that of a reply.
     #[error("the Header Data is not a reply")]
     NotAReply,
-    /// The status is one a Notify message uses (§7.4.1, §12), not a Reply.
+    /// Its status is one only a Notify message uses (M2-103 §7.4.1, §12).
     #[error("{0:?} is not a Reply status")]
     NotAReplyStatus(status::Code),
-    /// The Property Data does not decode in the encoding the reply names.
+    /// The body does not decode in the encoding the reply names.
     #[error(transparent)]
     Body(#[from] BodyError),
-    /// The reply that starts a Subscription is a success and names no Subscription
-    /// Id (§11.1).
+    /// A successful reply to Start Subscription names no Subscription Id (M2-103 §11.1).
     #[error("the reply to Start Subscription has no subscribeId")]
     NoSubscribeId,
 }
 
-/// Why a request did not end in a usable reply: it ends in `Ok(`[`Reply`]`)` when the reply has a
-/// success status, 200 or 201 (§7.4.1).
+/// Why a request did not end in a successful reply.
+///
+/// Success, a status of 200 or 201, is `Ok` with a [`Reply`] (M2-103 §7.4.1).
 #[derive(Clone, Debug, PartialEq, thiserror::Error)]
 #[non_exhaustive]
 pub enum TransactionError {
-    /// The reply has a status the spec says to retry, 341 to 343: the machine does
-    /// not, and the caller decides.
+    /// The status is 341, 342 or 343, "try again". Retrying is up to you.
     #[error("the Responder asks for a retry")]
     Retry(Box<Reply>),
-    /// The reply has a status of a failure, 400 to 500.
+    /// The status is a failure, 400 to 500.
     #[error("the Responder failed the request")]
     Failed(Box<Reply>),
-    /// The peer ended the request with a NAK that terminates it (§12.1), or this
-    /// Initiator did after a chunk it could not get acknowledged.
+    /// The request was ended by a "stop" message, the Terminate NAK (M2-103 §12.1).
+    ///
+    /// The other device may send it, or this one after a piece was never acknowledged.
     #[error("the transaction was terminated by the {0:?}")]
     Terminated(Role),
-    /// The reply's Property Data grew past the limit the request set, and this
-    /// Initiator told the Responder to stop (§10.2).
+    /// The reply grew past the request's body limit, and the other device was told to stop (M2-103 §10.2).
     #[error("the reply is over the body limit")]
     TooLarge(BodyLimit),
-    /// The peer ended the request with the NAK of a failure other than a
-    /// terminate: out of sequence, malformed or a timeout.
+    /// The other device sent a NAK for another failure: out of sequence, malformed or a timeout.
     #[error("the Responder refused with {0:?}")]
     Refused(Signal),
-    /// No reply came within the time (§12.2).
+    /// No answer came in time (M2-103 §12.2).
     #[error("no reply within the timeout")]
     TimedOut,
-    /// The reply could not be understood; the [`ReplyError`] says why.
+    /// The reply could not be understood.
     #[error("the reply could not be read")]
     Unreadable(#[from] ReplyError),
 }
 
-/// A Subscription the Initiator holds (M2-103 §11).
+/// What an active Subscription is to (M2-103 §11).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Subscribed {
-    /// The Resource.
+    /// The name of the Resource.
     pub resource: ResourceName,
-    /// The entry of the Resource.
+    /// Which entry of the Resource.
     pub res_id: Option<ResourceId>,
 }
 
-/// A Subscription message the Responder sent (M2-103 §11.1, Table 39).
+/// A message about a Subscription, sent by the other device (M2-103 §11.1, Table 39).
 ///
-/// The set is closed by Table 39 and §11.2: a Responder updates a Subscription with `partial` or
-/// `full`, asks for a Get with `notify` or ends it with `end`, and sends nothing else about one.
+/// These four are all a Responder can say about one (§11.2). Each has already been answered.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Subscription {
-    /// `partial`: the Property Data changed in part; the data follows the format of a Partial
-    /// Set.
+    /// `partial`: part of the data changed. The bytes follow the format of a Partial Set.
     Partial {
-        /// The Subscription this message belongs to.
+        /// Which Subscription.
         subscribe_id: SubscribeId,
-        /// The Resource the Subscription is to.
+        /// The Resource it is to.
         resource: ResourceName,
-        /// The Property Data decoded, or why it did not decode. The reply was still a success,
-        /// and the Initiator Gets the Resource to stay in step (§11.2).
+        /// The decoded change, or why it did not decode.
+        ///
+        /// The message is still answered as a success. Get the Resource again to stay in step (§11.2).
         data: Result<Vec<u8>, BodyError>,
-        /// The media type of Property Data that is not JSON (§7.5).
+        /// The media type of a body that is not JSON (§7.5).
         media_type: Option<MediaType>,
     },
-    /// `full`: the whole Property Data follows.
+    /// `full`: the whole data follows.
     Full {
-        /// The Subscription this message belongs to.
+        /// Which Subscription.
         subscribe_id: SubscribeId,
-        /// The Resource the Subscription is to.
+        /// The Resource it is to.
         resource: ResourceName,
-        /// The Property Data decoded, or why it did not decode (§11.2).
+        /// The decoded data, or why it did not decode (§11.2).
         data: Result<Vec<u8>, BodyError>,
-        /// The media type of Property Data that is not JSON (§7.5).
+        /// The media type of a body that is not JSON (§7.5).
         media_type: Option<MediaType>,
     },
-    /// `notify`: the Responder asks for a Get of the Resource (§11.1).
+    /// `notify`: something changed; read the Resource again (M2-103 §11.1).
     Notify {
-        /// The Subscription this message belongs to.
+        /// Which Subscription.
         subscribe_id: SubscribeId,
-        /// The Resource the Subscription is to.
+        /// The Resource it is to.
         resource: ResourceName,
     },
-    /// `end`: the Responder ended the Subscription, which is no longer in the table.
+    /// `end`: the other device ended the Subscription, which is now gone.
     End {
-        /// The Subscription this message belongs to.
+        /// Which Subscription.
         subscribe_id: SubscribeId,
-        /// The Resource the Subscription is to.
+        /// The Resource it is to.
         resource: ResourceName,
     },
 }
 
-/// Something that happened to a request, a Subscription or the Capabilities exchange, for the
-/// application to handle (M2-103 §5.1).
+/// Something that happened, for your program to act on (M2-103 §5.1).
 ///
-/// This is the event type of the [`Action`]s the [`Initiator`] returns; code that wraps the
-/// Initiator passes on the events it does not handle itself.
+/// An [`Initiator`] puts these in the actions it returns. Code that wraps one passes on those it does
+/// not handle.
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 pub enum Event {
-    /// The Capabilities exchange ended: the peer's Capabilities arrived and requests may be
-    /// made, the peer NAKed the Inquiry, or no Reply came within [`TIMEOUT`].
+    /// The first question ended.
+    ///
+    /// `Ok` means requests may be made. `Err` means a NAK, or no reply within [`TIMEOUT`].
     Capabilities(Result<Capabilities, InquiryError>),
-    /// The Reply to a request, or the end of it without one.
+    /// A request ended, with a reply or without one.
     Reply {
-        /// Its Request ID, which [`send`](Initiator::send) returned and which
-        /// may be given to another request now.
+        /// The number [`send`](Initiator::send) returned. It may be given to a new request now.
         request_id: RequestId,
         /// How it ended.
         result: Result<Reply, TransactionError>,
     },
-    /// The Responder sent a Subscription message.
+    /// The other device sent a Subscription message.
     Subscription(Subscription),
 }
 
@@ -505,7 +468,150 @@ struct InFlight {
     wait: Option<Instant>,
 }
 
-/// The Initiator of Property Exchange with one peer (M2-103 §5.1).
+/// The asking side of Property Exchange with one device, the *Initiator* (M2-103 §5.1).
+///
+/// Make one per device whose Discovery Reply says it speaks Property Exchange. Route to it every
+/// decoded message of that connection's Group.
+///
+/// Send each [`Action::Send`], and call [`on_timeout`](Self::on_timeout) at [`deadline`](Self::deadline).
+/// Drop it when the device is lost or its MUID changes. An Invalidate MUID ends every Subscription
+/// without a message (M2-103 §11.5).
+///
+/// # Examples
+///
+/// Asking a synth whether local control is on. `talk` carries messages, as in the crate's quick start:
+///
+/// ```
+/// # use tutti_midi_ci::Muid;
+/// # use tutti_midi_ci::discovery::ReceivableMaximumSysExMessageSize;
+/// # use tutti_midi_ci::message::{Decoded, Message};
+/// # use tutti_midi_ci::property_exchange::{Capabilities, SimultaneousRequests};
+/// # use tutti_midi_ci_pe::chunk::{BufferLimit, MessageLimit, ReassemblyLimits};
+/// # use tutti_midi_ci_pe::encoding::BodyLimit;
+/// # use tutti_midi_ci_pe::property::Data;
+/// # use tutti_midi_ci_pe::resource::{Defined, resource_list};
+/// # use tutti_midi_ci_pe::{Responder, Store, responder, transaction};
+/// # use tutti_ump::Instant;
+/// # let (keyboard_muid, synth_muid) = (Muid::new(1).unwrap(), Muid::new(2).unwrap());
+/// # let size = ReceivableMaximumSysExMessageSize::new(512).unwrap();
+/// # let capabilities = Capabilities::new(SimultaneousRequests::new(4).unwrap());
+/// # let reassembly = ReassemblyLimits {
+/// #     streams: MessageLimit::new(8).unwrap(),
+/// #     bytes: BufferLimit::new(1 << 16).unwrap(),
+/// # };
+/// # let body_limit = BodyLimit::new(1 << 16).unwrap();
+/// # let settings = transaction::Settings {
+/// #     capabilities,
+/// #     receivable_maximum_sysex_message_size: size,
+/// #     reassembly,
+/// #     body_limit,
+/// # };
+/// # let now = Instant::from_micros(0);
+/// # let mut store = Store::new();
+/// # let entry = resource_list::Entry::standard(Defined::LocalOn).can_subscribe(true);
+/// # store.declare(entry.build().unwrap());
+/// # store.put(None, Data::LocalOn(true)).unwrap();
+/// # let mut synth = Responder::new(
+/// #     synth_muid,
+/// #     responder::Settings { capabilities, reassembly, body_limit, max_subscriptions: 1 },
+/// # );
+/// # synth.add_peer(keyboard_muid, size);
+/// # use tutti_midi_ci::Action;
+/// # use tutti_midi_ci_pe::header::ResourceName;
+/// # use tutti_midi_ci_pe::transaction::{Event, Initiator, Inquiry};
+/// # fn talk(
+/// #     keyboard: &mut Initiator,
+/// #     synth: &mut Responder,
+/// #     store: &mut Store,
+/// #     mut asks: Vec<Action<Event>>,
+/// # ) -> Vec<Event> {
+/// #     let now = Instant::from_micros(0);
+/// #     let (mut heard, mut tells) = (Vec::new(), Vec::new());
+/// #     while !asks.is_empty() {
+/// #         for action in std::mem::take(&mut asks) {
+/// #             match action {
+/// #                 Action::Send(m) => synth.on_message(store, &Decoded::Message(m), now, &mut tells),
+/// #                 Action::Event(e) => heard.push(e),
+/// #             }
+/// #         }
+/// #         for action in std::mem::take(&mut tells) {
+/// #             if let responder::Action::Send(m) = action {
+/// #                 keyboard.on_message(&Decoded::Message(m), now, &mut asks);
+/// #             }
+/// #         }
+/// #     }
+/// #     heard
+/// # }
+/// # let mut out = Vec::new();
+/// # let mut keyboard = Initiator::new(keyboard_muid, synth_muid, settings, now, &mut out);
+/// # let local_on = ResourceName::from(Defined::LocalOn);
+/// talk(&mut keyboard, &mut synth, &mut store, out);
+///
+/// let mut out = Vec::new();
+/// let get = transaction::Get::new(local_on);
+/// let id = keyboard.send(Inquiry::Get(get), now, &mut out).unwrap();
+/// let heard = talk(&mut keyboard, &mut synth, &mut store, out);
+/// let [Event::Reply { request_id, result: Ok(reply) }] = heard.as_slice() else {
+///     panic!("no reply: {heard:?}");
+/// };
+/// assert_eq!(*request_id, id);
+/// assert_eq!(reply.body, b"true");
+/// ```
+///
+/// # Asking first
+///
+/// [`new`](Self::new) asks what the device can do (Inquiry: Property Exchange Capabilities). Nothing
+/// else may be asked until it answers (M2-101 §8.5, M2-103 §3.2).
+///
+/// The answer says how many requests it takes at once, and which version it follows.
+///
+/// # Request numbers
+///
+/// Each request gets one of 128 numbers, the *Request ID* (M2-103 §5.3). No two requests in progress
+/// share one.
+///
+/// The number comes free when the request ends. The next given is the one after the last, so numbers are
+/// reused as late as possible.
+///
+/// # Timing
+///
+/// A reply, or the next piece of one, must arrive within [`TIMEOUT`], 3 seconds (M2-103 §12.2). A
+/// message that arrives exactly at the deadline is late.
+///
+/// The other device may ask for more time (*Timeout Wait*), which is added to what is left (§12.2.1).
+/// A request left unanswered ends [`TransactionError::TimedOut`], and a NAK says so (§12.2.3).
+///
+/// # Flow Control
+///
+/// Under *Flow Control* each piece of a Set waits for the device to ask for the next (M2-103 §15.3).
+/// The reply acknowledges the last.
+///
+/// A piece is sent again if the device asks (§15.4), or after [`TIMEOUT`]. When a third resend fails,
+/// a Terminate NAK ends the request (§15.5).
+///
+/// # Subscriptions
+///
+/// Starting one looks like a Get (M2-103 §11). The reply names a Subscription Id.
+///
+/// The device's later messages are answered for you (§11.2) and reported as [`Subscription`]. An end by
+/// either side removes the Subscription.
+///
+/// # The old Notify message
+///
+/// Older devices send a Notify message, sub-ID#2 `0x3F` (M2-101 §8.13, M2-103 §12). It names only a
+/// Request ID, and nothing is sent back.
+///
+/// It acts on the request with that ID, and on a Subscription message from the device with it:
+///
+/// - 144 ends the request ([`TransactionError::Terminated`]) and drops the message.
+/// - 408 ends it as a timeout ([`TransactionError::Refused`]) and drops it.
+/// - 100 gives it one more [`TIMEOUT`].
+/// - Any other status, or an unknown ID, changes nothing.
+///
+/// # Messages that are ignored
+///
+/// A message from another device, or not addressed to this one, changes nothing. A piece that cannot be
+/// read never arrives here, so its request times out.
 #[derive(Debug)]
 pub struct Initiator {
     link: Link,
@@ -524,8 +630,12 @@ pub struct Initiator {
 }
 
 impl Initiator {
-    /// Creates an initiator that talks to the device with MUID `peer`, from this device's MUID `own`.
-    /// The first message to send, the Capabilities Inquiry, is added to `out`. `now` is the current time.
+    /// Creates an initiator for the device with MUID `peer`, speaking as MUID `own`.
+    ///
+    /// The first message to send, which asks what the device can do, is added to `out`. `now` is the current
+    /// time, from any origin you keep to.
+    ///
+    /// See the [module example](self#examples).
     pub fn new(
         own: Muid,
         peer: Muid,
@@ -547,31 +657,331 @@ impl Initiator {
         initiator
     }
 
-    /// The peer's MUID.
+    /// Returns the MUID of the other device.
     #[must_use]
     pub fn peer(&self) -> Muid {
         self.link.peer
     }
 
-    /// What the peer reported, once its Reply has come.
+    /// Returns what the other device said it can do, or `None` before its reply.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use tutti_midi_ci::Muid;
+    /// # use tutti_midi_ci::discovery::ReceivableMaximumSysExMessageSize;
+    /// # use tutti_midi_ci::message::{Decoded, Message};
+    /// # use tutti_midi_ci::property_exchange::{Capabilities, SimultaneousRequests};
+    /// # use tutti_midi_ci_pe::chunk::{BufferLimit, MessageLimit, ReassemblyLimits};
+    /// # use tutti_midi_ci_pe::encoding::BodyLimit;
+    /// # use tutti_midi_ci_pe::property::Data;
+    /// # use tutti_midi_ci_pe::resource::{Defined, resource_list};
+    /// # use tutti_midi_ci_pe::{Responder, Store, responder, transaction};
+    /// # use tutti_ump::Instant;
+    /// # let (keyboard_muid, synth_muid) = (Muid::new(1).unwrap(), Muid::new(2).unwrap());
+    /// # let size = ReceivableMaximumSysExMessageSize::new(512).unwrap();
+    /// # let capabilities = Capabilities::new(SimultaneousRequests::new(4).unwrap());
+    /// # let reassembly = ReassemblyLimits {
+    /// #     streams: MessageLimit::new(8).unwrap(),
+    /// #     bytes: BufferLimit::new(1 << 16).unwrap(),
+    /// # };
+    /// # let body_limit = BodyLimit::new(1 << 16).unwrap();
+    /// # let settings = transaction::Settings {
+    /// #     capabilities,
+    /// #     receivable_maximum_sysex_message_size: size,
+    /// #     reassembly,
+    /// #     body_limit,
+    /// # };
+    /// # let now = Instant::from_micros(0);
+    /// # let mut store = Store::new();
+    /// # let entry = resource_list::Entry::standard(Defined::LocalOn).can_subscribe(true);
+    /// # store.declare(entry.build().unwrap());
+    /// # store.put(None, Data::LocalOn(true)).unwrap();
+    /// # let mut synth = Responder::new(
+    /// #     synth_muid,
+    /// #     responder::Settings { capabilities, reassembly, body_limit, max_subscriptions: 1 },
+    /// # );
+    /// # synth.add_peer(keyboard_muid, size);
+    /// # use tutti_midi_ci::Action;
+    /// # use tutti_midi_ci_pe::header::ResourceName;
+    /// # use tutti_midi_ci_pe::transaction::{Event, Initiator, Inquiry};
+    /// # fn talk(
+    /// #     keyboard: &mut Initiator,
+    /// #     synth: &mut Responder,
+    /// #     store: &mut Store,
+    /// #     mut asks: Vec<Action<Event>>,
+    /// # ) -> Vec<Event> {
+    /// #     let now = Instant::from_micros(0);
+    /// #     let (mut heard, mut tells) = (Vec::new(), Vec::new());
+    /// #     while !asks.is_empty() {
+    /// #         for action in std::mem::take(&mut asks) {
+    /// #             match action {
+    /// #                 Action::Send(m) => synth.on_message(store, &Decoded::Message(m), now, &mut tells),
+    /// #                 Action::Event(e) => heard.push(e),
+    /// #             }
+    /// #         }
+    /// #         for action in std::mem::take(&mut tells) {
+    /// #             if let responder::Action::Send(m) = action {
+    /// #                 keyboard.on_message(&Decoded::Message(m), now, &mut asks);
+    /// #             }
+    /// #         }
+    /// #     }
+    /// #     heard
+    /// # }
+    /// # let mut out = Vec::new();
+    /// # let mut keyboard = Initiator::new(keyboard_muid, synth_muid, settings, now, &mut out);
+    /// # let local_on = ResourceName::from(Defined::LocalOn);
+    /// assert!(keyboard.capabilities().is_none());
+    /// talk(&mut keyboard, &mut synth, &mut store, out);
+    /// assert_eq!(keyboard.capabilities(), Some(&capabilities));
+    /// ```
     #[must_use]
     pub fn capabilities(&self) -> Option<&Capabilities> {
         self.phase.reply()
     }
 
-    /// The Subscriptions that are active, with their Resources.
+    /// Returns the active Subscriptions and what each is to.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use tutti_midi_ci::Muid;
+    /// # use tutti_midi_ci::discovery::ReceivableMaximumSysExMessageSize;
+    /// # use tutti_midi_ci::message::{Decoded, Message};
+    /// # use tutti_midi_ci::property_exchange::{Capabilities, SimultaneousRequests};
+    /// # use tutti_midi_ci_pe::chunk::{BufferLimit, MessageLimit, ReassemblyLimits};
+    /// # use tutti_midi_ci_pe::encoding::BodyLimit;
+    /// # use tutti_midi_ci_pe::property::Data;
+    /// # use tutti_midi_ci_pe::resource::{Defined, resource_list};
+    /// # use tutti_midi_ci_pe::{Responder, Store, responder, transaction};
+    /// # use tutti_ump::Instant;
+    /// # let (keyboard_muid, synth_muid) = (Muid::new(1).unwrap(), Muid::new(2).unwrap());
+    /// # let size = ReceivableMaximumSysExMessageSize::new(512).unwrap();
+    /// # let capabilities = Capabilities::new(SimultaneousRequests::new(4).unwrap());
+    /// # let reassembly = ReassemblyLimits {
+    /// #     streams: MessageLimit::new(8).unwrap(),
+    /// #     bytes: BufferLimit::new(1 << 16).unwrap(),
+    /// # };
+    /// # let body_limit = BodyLimit::new(1 << 16).unwrap();
+    /// # let settings = transaction::Settings {
+    /// #     capabilities,
+    /// #     receivable_maximum_sysex_message_size: size,
+    /// #     reassembly,
+    /// #     body_limit,
+    /// # };
+    /// # let now = Instant::from_micros(0);
+    /// # let mut store = Store::new();
+    /// # let entry = resource_list::Entry::standard(Defined::LocalOn).can_subscribe(true);
+    /// # store.declare(entry.build().unwrap());
+    /// # store.put(None, Data::LocalOn(true)).unwrap();
+    /// # let mut synth = Responder::new(
+    /// #     synth_muid,
+    /// #     responder::Settings { capabilities, reassembly, body_limit, max_subscriptions: 1 },
+    /// # );
+    /// # synth.add_peer(keyboard_muid, size);
+    /// # use tutti_midi_ci::Action;
+    /// # use tutti_midi_ci_pe::header::ResourceName;
+    /// # use tutti_midi_ci_pe::transaction::{Event, Initiator, Inquiry};
+    /// # fn talk(
+    /// #     keyboard: &mut Initiator,
+    /// #     synth: &mut Responder,
+    /// #     store: &mut Store,
+    /// #     mut asks: Vec<Action<Event>>,
+    /// # ) -> Vec<Event> {
+    /// #     let now = Instant::from_micros(0);
+    /// #     let (mut heard, mut tells) = (Vec::new(), Vec::new());
+    /// #     while !asks.is_empty() {
+    /// #         for action in std::mem::take(&mut asks) {
+    /// #             match action {
+    /// #                 Action::Send(m) => synth.on_message(store, &Decoded::Message(m), now, &mut tells),
+    /// #                 Action::Event(e) => heard.push(e),
+    /// #             }
+    /// #         }
+    /// #         for action in std::mem::take(&mut tells) {
+    /// #             if let responder::Action::Send(m) = action {
+    /// #                 keyboard.on_message(&Decoded::Message(m), now, &mut asks);
+    /// #             }
+    /// #         }
+    /// #     }
+    /// #     heard
+    /// # }
+    /// # let mut out = Vec::new();
+    /// # let mut keyboard = Initiator::new(keyboard_muid, synth_muid, settings, now, &mut out);
+    /// # let local_on = ResourceName::from(Defined::LocalOn);
+    /// talk(&mut keyboard, &mut synth, &mut store, out);
+    /// let mut out = Vec::new();
+    /// let get = transaction::Get::new(local_on.clone());
+    /// keyboard.send(Inquiry::Subscribe(get), now, &mut out).unwrap();
+    /// talk(&mut keyboard, &mut synth, &mut store, out);
+    ///
+    /// let active: Vec<_> = keyboard.subscriptions().map(|(_, sub)| &sub.resource).collect();
+    /// assert_eq!(active, [&local_on]);
+    /// ```
     pub fn subscriptions(&self) -> impl Iterator<Item = (&SubscribeId, &Subscribed)> {
         self.subscriptions.iter().map(|(id, sub)| (id, sub))
     }
 
-    /// How many requests are in flight.
+    /// Returns how many requests are waiting for their reply.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use tutti_midi_ci::Muid;
+    /// # use tutti_midi_ci::discovery::ReceivableMaximumSysExMessageSize;
+    /// # use tutti_midi_ci::message::{Decoded, Message};
+    /// # use tutti_midi_ci::property_exchange::{Capabilities, SimultaneousRequests};
+    /// # use tutti_midi_ci_pe::chunk::{BufferLimit, MessageLimit, ReassemblyLimits};
+    /// # use tutti_midi_ci_pe::encoding::BodyLimit;
+    /// # use tutti_midi_ci_pe::property::Data;
+    /// # use tutti_midi_ci_pe::resource::{Defined, resource_list};
+    /// # use tutti_midi_ci_pe::{Responder, Store, responder, transaction};
+    /// # use tutti_ump::Instant;
+    /// # let (keyboard_muid, synth_muid) = (Muid::new(1).unwrap(), Muid::new(2).unwrap());
+    /// # let size = ReceivableMaximumSysExMessageSize::new(512).unwrap();
+    /// # let capabilities = Capabilities::new(SimultaneousRequests::new(4).unwrap());
+    /// # let reassembly = ReassemblyLimits {
+    /// #     streams: MessageLimit::new(8).unwrap(),
+    /// #     bytes: BufferLimit::new(1 << 16).unwrap(),
+    /// # };
+    /// # let body_limit = BodyLimit::new(1 << 16).unwrap();
+    /// # let settings = transaction::Settings {
+    /// #     capabilities,
+    /// #     receivable_maximum_sysex_message_size: size,
+    /// #     reassembly,
+    /// #     body_limit,
+    /// # };
+    /// # let now = Instant::from_micros(0);
+    /// # let mut store = Store::new();
+    /// # let entry = resource_list::Entry::standard(Defined::LocalOn).can_subscribe(true);
+    /// # store.declare(entry.build().unwrap());
+    /// # store.put(None, Data::LocalOn(true)).unwrap();
+    /// # let mut synth = Responder::new(
+    /// #     synth_muid,
+    /// #     responder::Settings { capabilities, reassembly, body_limit, max_subscriptions: 1 },
+    /// # );
+    /// # synth.add_peer(keyboard_muid, size);
+    /// # use tutti_midi_ci::Action;
+    /// # use tutti_midi_ci_pe::header::ResourceName;
+    /// # use tutti_midi_ci_pe::transaction::{Event, Initiator, Inquiry};
+    /// # fn talk(
+    /// #     keyboard: &mut Initiator,
+    /// #     synth: &mut Responder,
+    /// #     store: &mut Store,
+    /// #     mut asks: Vec<Action<Event>>,
+    /// # ) -> Vec<Event> {
+    /// #     let now = Instant::from_micros(0);
+    /// #     let (mut heard, mut tells) = (Vec::new(), Vec::new());
+    /// #     while !asks.is_empty() {
+    /// #         for action in std::mem::take(&mut asks) {
+    /// #             match action {
+    /// #                 Action::Send(m) => synth.on_message(store, &Decoded::Message(m), now, &mut tells),
+    /// #                 Action::Event(e) => heard.push(e),
+    /// #             }
+    /// #         }
+    /// #         for action in std::mem::take(&mut tells) {
+    /// #             if let responder::Action::Send(m) = action {
+    /// #                 keyboard.on_message(&Decoded::Message(m), now, &mut asks);
+    /// #             }
+    /// #         }
+    /// #     }
+    /// #     heard
+    /// # }
+    /// # let mut out = Vec::new();
+    /// # let mut keyboard = Initiator::new(keyboard_muid, synth_muid, settings, now, &mut out);
+    /// # let local_on = ResourceName::from(Defined::LocalOn);
+    /// talk(&mut keyboard, &mut synth, &mut store, out);
+    /// let mut out = Vec::new();
+    /// keyboard.send(Inquiry::Get(transaction::Get::new(local_on)), now, &mut out).unwrap();
+    /// assert_eq!(keyboard.in_flight(), 1);
+    /// talk(&mut keyboard, &mut synth, &mut store, out);
+    /// assert_eq!(keyboard.in_flight(), 0);
+    /// ```
     #[must_use]
     pub fn in_flight(&self) -> usize {
         self.pending.len()
     }
 
-    /// Sends the Capabilities Inquiry again and waits for the Reply, which
-    /// replaces what the peer reported before.
+    /// Asks again what the other device can do; its answer replaces the earlier one.
+    ///
+    /// Use it after the first question failed.
+    ///
+    /// # Examples
+    ///
+    /// The device did not answer in time, so ask again:
+    ///
+    /// ```
+    /// # use tutti_midi_ci::Muid;
+    /// # use tutti_midi_ci::discovery::ReceivableMaximumSysExMessageSize;
+    /// # use tutti_midi_ci::message::{Decoded, Message};
+    /// # use tutti_midi_ci::property_exchange::{Capabilities, SimultaneousRequests};
+    /// # use tutti_midi_ci_pe::chunk::{BufferLimit, MessageLimit, ReassemblyLimits};
+    /// # use tutti_midi_ci_pe::encoding::BodyLimit;
+    /// # use tutti_midi_ci_pe::property::Data;
+    /// # use tutti_midi_ci_pe::resource::{Defined, resource_list};
+    /// # use tutti_midi_ci_pe::{Responder, Store, responder, transaction};
+    /// # use tutti_ump::Instant;
+    /// # let (keyboard_muid, synth_muid) = (Muid::new(1).unwrap(), Muid::new(2).unwrap());
+    /// # let size = ReceivableMaximumSysExMessageSize::new(512).unwrap();
+    /// # let capabilities = Capabilities::new(SimultaneousRequests::new(4).unwrap());
+    /// # let reassembly = ReassemblyLimits {
+    /// #     streams: MessageLimit::new(8).unwrap(),
+    /// #     bytes: BufferLimit::new(1 << 16).unwrap(),
+    /// # };
+    /// # let body_limit = BodyLimit::new(1 << 16).unwrap();
+    /// # let settings = transaction::Settings {
+    /// #     capabilities,
+    /// #     receivable_maximum_sysex_message_size: size,
+    /// #     reassembly,
+    /// #     body_limit,
+    /// # };
+    /// # let now = Instant::from_micros(0);
+    /// # let mut store = Store::new();
+    /// # let entry = resource_list::Entry::standard(Defined::LocalOn).can_subscribe(true);
+    /// # store.declare(entry.build().unwrap());
+    /// # store.put(None, Data::LocalOn(true)).unwrap();
+    /// # let mut synth = Responder::new(
+    /// #     synth_muid,
+    /// #     responder::Settings { capabilities, reassembly, body_limit, max_subscriptions: 1 },
+    /// # );
+    /// # synth.add_peer(keyboard_muid, size);
+    /// # use tutti_midi_ci::Action;
+    /// # use tutti_midi_ci_pe::header::ResourceName;
+    /// # use tutti_midi_ci_pe::transaction::{Event, Initiator, Inquiry};
+    /// # fn talk(
+    /// #     keyboard: &mut Initiator,
+    /// #     synth: &mut Responder,
+    /// #     store: &mut Store,
+    /// #     mut asks: Vec<Action<Event>>,
+    /// # ) -> Vec<Event> {
+    /// #     let now = Instant::from_micros(0);
+    /// #     let (mut heard, mut tells) = (Vec::new(), Vec::new());
+    /// #     while !asks.is_empty() {
+    /// #         for action in std::mem::take(&mut asks) {
+    /// #             match action {
+    /// #                 Action::Send(m) => synth.on_message(store, &Decoded::Message(m), now, &mut tells),
+    /// #                 Action::Event(e) => heard.push(e),
+    /// #             }
+    /// #         }
+    /// #         for action in std::mem::take(&mut tells) {
+    /// #             if let responder::Action::Send(m) = action {
+    /// #                 keyboard.on_message(&Decoded::Message(m), now, &mut asks);
+    /// #             }
+    /// #         }
+    /// #     }
+    /// #     heard
+    /// # }
+    /// # let mut out = Vec::new();
+    /// # let mut keyboard = Initiator::new(keyboard_muid, synth_muid, settings, now, &mut out);
+    /// # let local_on = ResourceName::from(Defined::LocalOn);
+    /// let later = Instant::from_micros(3_000_000);
+    /// let mut events = Vec::new();
+    /// keyboard.on_timeout(later, &mut events);
+    /// assert!(matches!(events.as_slice(), [Action::Event(Event::Capabilities(Err(_)))]));
+    ///
+    /// let mut again = Vec::new();
+    /// keyboard.inquire_capabilities(later, &mut again);
+    /// assert!(matches!(again.as_slice(), [Action::Send(_)]));
+    /// ```
     pub fn inquire_capabilities(&mut self, now: Instant, out: &mut impl Extend<Action<Event>>) {
         self.phase.inquire(now, TIMEOUT, ());
         out.extend([Action::Send(ci_message::Message::PropertyExchange(
@@ -585,17 +995,91 @@ impl Initiator {
         ))]);
     }
 
-    /// Makes a request. Returns its Request ID, which names it in
-    /// [`Event::Reply`]; the actions that send it go to `out`.
+    /// Makes a request, and returns its Request ID.
+    ///
+    /// The ID names the request in [`Event::Reply`]. The messages to send are added to `out`. A refused
+    /// request uses no ID.
     ///
     /// # Errors
     ///
-    /// [`Error::CapabilitiesPending`] or [`Error::CapabilitiesUnavailable`]
-    /// before the peer's Capabilities are known, [`Error::TooManyRequests`] when
-    /// the peer's count of requests at once are in flight,
-    /// [`Error::UnknownSubscription`] for an End of a Subscription not in the
-    /// table, and [`Error::Split`] and [`Error::Body`] for a message that
-    /// cannot be sent to this peer. A refused request uses no Request ID.
+    /// - [`Error::CapabilitiesPending`] before the other device has answered the first question.
+    /// - [`Error::CapabilitiesUnavailable`] if that question failed.
+    /// - [`Error::TooManyRequests`] if the device's limit of requests at once is reached.
+    /// - [`Error::UnknownSubscription`] to end a Subscription that is not active.
+    /// - [`Error::Split`] or [`Error::Body`] for a message that cannot be sent to this device.
+    ///
+    /// # Examples
+    ///
+    /// Asking before the device has answered is refused:
+    ///
+    /// ```
+    /// # use tutti_midi_ci::Muid;
+    /// # use tutti_midi_ci::discovery::ReceivableMaximumSysExMessageSize;
+    /// # use tutti_midi_ci::message::{Decoded, Message};
+    /// # use tutti_midi_ci::property_exchange::{Capabilities, SimultaneousRequests};
+    /// # use tutti_midi_ci_pe::chunk::{BufferLimit, MessageLimit, ReassemblyLimits};
+    /// # use tutti_midi_ci_pe::encoding::BodyLimit;
+    /// # use tutti_midi_ci_pe::property::Data;
+    /// # use tutti_midi_ci_pe::resource::{Defined, resource_list};
+    /// # use tutti_midi_ci_pe::{Responder, Store, responder, transaction};
+    /// # use tutti_ump::Instant;
+    /// # let (keyboard_muid, synth_muid) = (Muid::new(1).unwrap(), Muid::new(2).unwrap());
+    /// # let size = ReceivableMaximumSysExMessageSize::new(512).unwrap();
+    /// # let capabilities = Capabilities::new(SimultaneousRequests::new(4).unwrap());
+    /// # let reassembly = ReassemblyLimits {
+    /// #     streams: MessageLimit::new(8).unwrap(),
+    /// #     bytes: BufferLimit::new(1 << 16).unwrap(),
+    /// # };
+    /// # let body_limit = BodyLimit::new(1 << 16).unwrap();
+    /// # let settings = transaction::Settings {
+    /// #     capabilities,
+    /// #     receivable_maximum_sysex_message_size: size,
+    /// #     reassembly,
+    /// #     body_limit,
+    /// # };
+    /// # let now = Instant::from_micros(0);
+    /// # let mut store = Store::new();
+    /// # let entry = resource_list::Entry::standard(Defined::LocalOn).can_subscribe(true);
+    /// # store.declare(entry.build().unwrap());
+    /// # store.put(None, Data::LocalOn(true)).unwrap();
+    /// # let mut synth = Responder::new(
+    /// #     synth_muid,
+    /// #     responder::Settings { capabilities, reassembly, body_limit, max_subscriptions: 1 },
+    /// # );
+    /// # synth.add_peer(keyboard_muid, size);
+    /// # use tutti_midi_ci::Action;
+    /// # use tutti_midi_ci_pe::header::ResourceName;
+    /// # use tutti_midi_ci_pe::transaction::{Event, Initiator, Inquiry};
+    /// # fn talk(
+    /// #     keyboard: &mut Initiator,
+    /// #     synth: &mut Responder,
+    /// #     store: &mut Store,
+    /// #     mut asks: Vec<Action<Event>>,
+    /// # ) -> Vec<Event> {
+    /// #     let now = Instant::from_micros(0);
+    /// #     let (mut heard, mut tells) = (Vec::new(), Vec::new());
+    /// #     while !asks.is_empty() {
+    /// #         for action in std::mem::take(&mut asks) {
+    /// #             match action {
+    /// #                 Action::Send(m) => synth.on_message(store, &Decoded::Message(m), now, &mut tells),
+    /// #                 Action::Event(e) => heard.push(e),
+    /// #             }
+    /// #         }
+    /// #         for action in std::mem::take(&mut tells) {
+    /// #             if let responder::Action::Send(m) = action {
+    /// #                 keyboard.on_message(&Decoded::Message(m), now, &mut asks);
+    /// #             }
+    /// #         }
+    /// #     }
+    /// #     heard
+    /// # }
+    /// # let mut out = Vec::new();
+    /// # let mut keyboard = Initiator::new(keyboard_muid, synth_muid, settings, now, &mut out);
+    /// # let local_on = ResourceName::from(Defined::LocalOn);
+    /// let get = transaction::Get::new(local_on);
+    /// let refused = keyboard.send(Inquiry::Get(get), now, &mut out);
+    /// assert_eq!(refused, Err(transaction::Error::CapabilitiesPending));
+    /// ```
     pub fn send(
         &mut self,
         call: Inquiry,
@@ -709,8 +1193,81 @@ impl Initiator {
         })
     }
 
-    /// Returns the [`Instant`] by which [`on_timeout`](Self::on_timeout) must next be called, or `None`
-    /// if no request is waiting. Measure it from the same origin as the `now` you pass in.
+    /// Returns when [`on_timeout`](Self::on_timeout) must next be called, or `None` if nothing waits.
+    ///
+    /// The time is measured from the same origin as the `now` you pass in.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use tutti_midi_ci::Muid;
+    /// # use tutti_midi_ci::discovery::ReceivableMaximumSysExMessageSize;
+    /// # use tutti_midi_ci::message::{Decoded, Message};
+    /// # use tutti_midi_ci::property_exchange::{Capabilities, SimultaneousRequests};
+    /// # use tutti_midi_ci_pe::chunk::{BufferLimit, MessageLimit, ReassemblyLimits};
+    /// # use tutti_midi_ci_pe::encoding::BodyLimit;
+    /// # use tutti_midi_ci_pe::property::Data;
+    /// # use tutti_midi_ci_pe::resource::{Defined, resource_list};
+    /// # use tutti_midi_ci_pe::{Responder, Store, responder, transaction};
+    /// # use tutti_ump::Instant;
+    /// # let (keyboard_muid, synth_muid) = (Muid::new(1).unwrap(), Muid::new(2).unwrap());
+    /// # let size = ReceivableMaximumSysExMessageSize::new(512).unwrap();
+    /// # let capabilities = Capabilities::new(SimultaneousRequests::new(4).unwrap());
+    /// # let reassembly = ReassemblyLimits {
+    /// #     streams: MessageLimit::new(8).unwrap(),
+    /// #     bytes: BufferLimit::new(1 << 16).unwrap(),
+    /// # };
+    /// # let body_limit = BodyLimit::new(1 << 16).unwrap();
+    /// # let settings = transaction::Settings {
+    /// #     capabilities,
+    /// #     receivable_maximum_sysex_message_size: size,
+    /// #     reassembly,
+    /// #     body_limit,
+    /// # };
+    /// # let now = Instant::from_micros(0);
+    /// # let mut store = Store::new();
+    /// # let entry = resource_list::Entry::standard(Defined::LocalOn).can_subscribe(true);
+    /// # store.declare(entry.build().unwrap());
+    /// # store.put(None, Data::LocalOn(true)).unwrap();
+    /// # let mut synth = Responder::new(
+    /// #     synth_muid,
+    /// #     responder::Settings { capabilities, reassembly, body_limit, max_subscriptions: 1 },
+    /// # );
+    /// # synth.add_peer(keyboard_muid, size);
+    /// # use tutti_midi_ci::Action;
+    /// # use tutti_midi_ci_pe::header::ResourceName;
+    /// # use tutti_midi_ci_pe::transaction::{Event, Initiator, Inquiry};
+    /// # fn talk(
+    /// #     keyboard: &mut Initiator,
+    /// #     synth: &mut Responder,
+    /// #     store: &mut Store,
+    /// #     mut asks: Vec<Action<Event>>,
+    /// # ) -> Vec<Event> {
+    /// #     let now = Instant::from_micros(0);
+    /// #     let (mut heard, mut tells) = (Vec::new(), Vec::new());
+    /// #     while !asks.is_empty() {
+    /// #         for action in std::mem::take(&mut asks) {
+    /// #             match action {
+    /// #                 Action::Send(m) => synth.on_message(store, &Decoded::Message(m), now, &mut tells),
+    /// #                 Action::Event(e) => heard.push(e),
+    /// #             }
+    /// #         }
+    /// #         for action in std::mem::take(&mut tells) {
+    /// #             if let responder::Action::Send(m) = action {
+    /// #                 keyboard.on_message(&Decoded::Message(m), now, &mut asks);
+    /// #             }
+    /// #         }
+    /// #     }
+    /// #     heard
+    /// # }
+    /// # let mut out = Vec::new();
+    /// # let mut keyboard = Initiator::new(keyboard_muid, synth_muid, settings, now, &mut out);
+    /// # let local_on = ResourceName::from(Defined::LocalOn);
+    /// assert_eq!(keyboard.deadline(), Some(Instant::from_micros(3_000_000)));
+    /// talk(&mut keyboard, &mut synth, &mut store, out);
+    /// // The answer arrived, so nothing is waiting.
+    /// assert_eq!(keyboard.deadline(), None);
+    /// ```
     #[must_use]
     pub fn deadline(&self) -> Option<Instant> {
         let waits = iter::once(self.phase.deadline())
@@ -719,8 +1276,89 @@ impl Initiator {
         waits.into_iter().chain(self.reassembler.deadline()).min()
     }
 
-    /// Handles the passing of time. Inquiry it when [`deadline`](Self::deadline) is reached, with the
-    /// current time. It ends every request that has waited too long. Calling it early does nothing.
+    /// Ends every request that has waited too long, given the current time.
+    ///
+    /// Call it when [`deadline`](Self::deadline) is reached. Calling it early does nothing.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use tutti_midi_ci::Muid;
+    /// # use tutti_midi_ci::discovery::ReceivableMaximumSysExMessageSize;
+    /// # use tutti_midi_ci::message::{Decoded, Message};
+    /// # use tutti_midi_ci::property_exchange::{Capabilities, SimultaneousRequests};
+    /// # use tutti_midi_ci_pe::chunk::{BufferLimit, MessageLimit, ReassemblyLimits};
+    /// # use tutti_midi_ci_pe::encoding::BodyLimit;
+    /// # use tutti_midi_ci_pe::property::Data;
+    /// # use tutti_midi_ci_pe::resource::{Defined, resource_list};
+    /// # use tutti_midi_ci_pe::{Responder, Store, responder, transaction};
+    /// # use tutti_ump::Instant;
+    /// # let (keyboard_muid, synth_muid) = (Muid::new(1).unwrap(), Muid::new(2).unwrap());
+    /// # let size = ReceivableMaximumSysExMessageSize::new(512).unwrap();
+    /// # let capabilities = Capabilities::new(SimultaneousRequests::new(4).unwrap());
+    /// # let reassembly = ReassemblyLimits {
+    /// #     streams: MessageLimit::new(8).unwrap(),
+    /// #     bytes: BufferLimit::new(1 << 16).unwrap(),
+    /// # };
+    /// # let body_limit = BodyLimit::new(1 << 16).unwrap();
+    /// # let settings = transaction::Settings {
+    /// #     capabilities,
+    /// #     receivable_maximum_sysex_message_size: size,
+    /// #     reassembly,
+    /// #     body_limit,
+    /// # };
+    /// # let now = Instant::from_micros(0);
+    /// # let mut store = Store::new();
+    /// # let entry = resource_list::Entry::standard(Defined::LocalOn).can_subscribe(true);
+    /// # store.declare(entry.build().unwrap());
+    /// # store.put(None, Data::LocalOn(true)).unwrap();
+    /// # let mut synth = Responder::new(
+    /// #     synth_muid,
+    /// #     responder::Settings { capabilities, reassembly, body_limit, max_subscriptions: 1 },
+    /// # );
+    /// # synth.add_peer(keyboard_muid, size);
+    /// # use tutti_midi_ci::Action;
+    /// # use tutti_midi_ci_pe::header::ResourceName;
+    /// # use tutti_midi_ci_pe::transaction::{Event, Initiator, Inquiry};
+    /// # fn talk(
+    /// #     keyboard: &mut Initiator,
+    /// #     synth: &mut Responder,
+    /// #     store: &mut Store,
+    /// #     mut asks: Vec<Action<Event>>,
+    /// # ) -> Vec<Event> {
+    /// #     let now = Instant::from_micros(0);
+    /// #     let (mut heard, mut tells) = (Vec::new(), Vec::new());
+    /// #     while !asks.is_empty() {
+    /// #         for action in std::mem::take(&mut asks) {
+    /// #             match action {
+    /// #                 Action::Send(m) => synth.on_message(store, &Decoded::Message(m), now, &mut tells),
+    /// #                 Action::Event(e) => heard.push(e),
+    /// #             }
+    /// #         }
+    /// #         for action in std::mem::take(&mut tells) {
+    /// #             if let responder::Action::Send(m) = action {
+    /// #                 keyboard.on_message(&Decoded::Message(m), now, &mut asks);
+    /// #             }
+    /// #         }
+    /// #     }
+    /// #     heard
+    /// # }
+    /// # let mut out = Vec::new();
+    /// # let mut keyboard = Initiator::new(keyboard_muid, synth_muid, settings, now, &mut out);
+    /// # let local_on = ResourceName::from(Defined::LocalOn);
+    /// talk(&mut keyboard, &mut synth, &mut store, out);
+    /// let mut out = Vec::new();
+    /// keyboard.send(Inquiry::Get(transaction::Get::new(local_on)), now, &mut out).unwrap();
+    ///
+    /// // The request is lost. Three seconds later it has failed.
+    /// let mut expired = Vec::new();
+    /// keyboard.on_timeout(Instant::from_micros(3_000_000), &mut expired);
+    /// assert!(expired.iter().any(|a| matches!(
+    ///     a,
+    ///     Action::Event(Event::Reply { result: Err(transaction::TransactionError::TimedOut), .. })
+    /// )));
+    /// assert_eq!(keyboard.in_flight(), 0);
+    /// ```
     pub fn on_timeout(&mut self, now: Instant, out: &mut impl Extend<Action<Event>>) {
         if self.phase.on_timeout(now) {
             out.extend([Action::Event(Event::Capabilities(Err(
@@ -781,8 +1419,11 @@ impl Initiator {
         self.conclude(at, Err(TransactionError::TimedOut), out);
     }
 
-    /// Handles a MIDI-CI message received from the device. Messages from other devices are ignored.
-    /// Actions to take are added to `out`.
+    /// Handles one MIDI-CI message received from the other device.
+    ///
+    /// Messages from other devices, and undecoded ones, are ignored. What to do next is added to `out`.
+    ///
+    /// See the [type example](Initiator#examples), where `talk` feeds it.
     pub fn on_message(
         &mut self,
         decoded: &Decoded,

@@ -129,8 +129,20 @@ pub(super) fn json(out: &mut String, value: &Json) {
 }
 
 impl Json {
-    /// The compact text of the value: no whitespace, every character beyond
-    /// printable ASCII escaped as UTF-16 (§6.1.1).
+    /// Returns the value as compact JSON bytes.
+    ///
+    /// There is no space, and every character beyond printable ASCII is escaped as UTF-16
+    /// (M2-103 §6.1.1).
+    ///
+    /// # Examples
+    ///
+    /// A musical note sign becomes an escape:
+    ///
+    /// ```
+    /// use tutti_midi_ci_pe::header::Json;
+    ///
+    /// assert_eq!(Json::from("\u{266a}").encode(), br#""\u266a""#);
+    /// ```
     #[must_use]
     pub fn encode(&self) -> Vec<u8> {
         let mut out = String::new();

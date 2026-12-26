@@ -14,29 +14,36 @@ use crate::property::required_text;
 use crate::property::text;
 use crate::resource::Defined;
 
-/// The states M2-111 Appendix A suggests for an instrument. A device is not
-/// limited to them.
+/// The state ids M2-111 Appendix A suggests for an instrument. A device may use others.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi_ci_pe::resource::state::CommonStateId;
+///
+/// assert_eq!(CommonStateId::FullState.as_str(), "fullState");
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, TextEnum)]
 pub enum CommonStateId {
-    /// `fullState`: everything, including every other state.
+    /// `fullState`: everything, all other states included.
     #[text("fullState")]
     FullState,
-    /// `allNonSystem`: everything but the system settings.
+    /// `allNonSystem`: everything except system settings.
     #[text("allNonSystem")]
     AllNonSystem,
-    /// `buffer`: the working settings, the edit buffer.
+    /// `buffer`: the working settings (the edit buffer).
     #[text("buffer")]
     Buffer,
-    /// `system`: the system, global and utility settings.
+    /// `system`: system, global and utility settings.
     #[text("system")]
     System,
     /// `programs`: every Program.
     #[text("programs")]
     Programs,
-    /// `sequences`: the sequences, loops and MIDI files.
+    /// `sequences`: sequences, loops and MIDI files.
     #[text("sequences")]
     Sequences,
-    /// `arpeggios`: the arpeggiator algorithms.
+    /// `arpeggios`: the arpeggiator patterns.
     #[text("arpeggios")]
     Arpeggios,
     /// `samples`: the audio samples.
@@ -47,27 +54,49 @@ pub enum CommonStateId {
     Effects,
 }
 
-/// One state a device lists (M2-111 §2.3).
+/// One state a device lists, an entry of `StateList` (M2-111 §2.3).
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi_ci_pe::property::{Data, Text};
+/// use tutti_midi_ci_pe::resource::list::EntryList;
+/// use tutti_midi_ci_pe::resource::state::{Entry, StateId};
+///
+/// let entry = Entry::new(StateId::FULL_STATE, Text::new("All").unwrap());
+/// let json = Data::StateList(EntryList::from(vec![entry])).to_json().unwrap();
+/// assert_eq!(json.encode(), br#"[{"title":"All","stateId":"fullState"}]"#);
+/// ```
 #[derive(Clone, Debug, PartialEq)]
 pub struct Entry {
-    /// The id the State Resource takes as `resId`.
+    /// The id that `State` takes as `resId` (`stateId`).
     pub state_id: StateId,
-    /// The name of the state.
+    /// The name of the state (`title`).
     pub title: property::Text,
-    /// The device's mark of its content.
+    /// The device's mark for its content (`stateRev`).
     pub state_rev: Option<StateRev>,
-    /// When the device last changed it.
+    /// When the device last changed it (`timestamp`).
     pub timestamp: Option<UnixSeconds>,
-    /// A description, in CommonMark (M2-103 §6.1.3).
+    /// A description in CommonMark, a form of Markdown (M2-103 §6.1.3).
     pub description: Option<String>,
-    /// The size of the state in bytes.
+    /// The size of the state in bytes (`size`).
     pub size: Option<StateSize>,
-    /// The manufacturer-specific properties.
+    /// The manufacturer's own properties.
     pub manufacturer_specific: ManufacturerSpecific,
 }
 
 impl Entry {
-    /// Creates an entry with an id and a title, and nothing else.
+    /// Creates an entry with an id and a title and nothing else.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci_pe::property::Text;
+    /// use tutti_midi_ci_pe::resource::state::{Entry, StateId};
+    ///
+    /// let entry = Entry::new(StateId::FULL_STATE, Text::new("All").unwrap());
+    /// assert_eq!(entry.size, None);
+    /// ```
     #[must_use]
     pub fn new(state_id: StateId, title: property::Text) -> Self {
         Self {
@@ -140,7 +169,20 @@ impl ListEntry for Entry {
 
 /// The Property Data of StateList: the states a device has (M2-111 §2.3).
 impl EntryList<Entry> {
-    /// The entry of the state `id`.
+    /// Returns the entry of the state `id`, if it is listed.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci_pe::property::Text;
+    /// use tutti_midi_ci_pe::resource::list::EntryList;
+    /// use tutti_midi_ci_pe::resource::state::{Entry, StateId};
+    ///
+    /// let entry = Entry::new(StateId::FULL_STATE, Text::new("All").unwrap());
+    /// let list = EntryList::from(vec![entry]);
+    /// assert!(list.entry(&StateId::FULL_STATE).is_some());
+    /// assert!(list.entry(&StateId::new("buffer").unwrap()).is_none());
+    /// ```
     #[must_use]
     pub fn entry(&self, id: &StateId) -> Option<&Entry> {
         self.as_slice().iter().find(|e| e.state_id == *id)

@@ -37,47 +37,66 @@ use crate::resource::controllers::Priority;
 use crate::resource::controllers::StepCount;
 use crate::resource::controllers::TypeHint;
 
-/// Which controller message an entry describes: the kind and the index it needs
-/// (M2-117 Table 5, `ctrlType` and `ctrlIndex`).
+/// Which controller an entry is about: its kind, and the number it needs (M2-117 Table 5).
+///
+/// These are the `ctrlType` and `ctrlIndex` properties.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi_ci_pe::resource::controllers::{Controller, CtrlType};
+///
+/// assert_eq!(Controller::PitchBend.ctrl_type(), CtrlType::PitchBend);
+/// assert_eq!(Controller::PerNoteAssignable(3).ctrl_type(), CtrlType::PerNoteAssignable);
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Controller {
-    /// `cc`: Control Change, one index, or the MSB and LSB of a 14-bit one.
+    /// `cc`: a Control Change, the ordinary numbered knob message.
     ControlChange(CcIndex),
-    /// `chPress`: Channel Pressure.
+    /// `chPress`: Channel Pressure, how hard keys are pressed on the whole Channel.
     ChannelPressure,
-    /// `pPress`: Poly Pressure.
+    /// `pPress`: Poly Pressure, how hard each single key is pressed.
     PolyPressure,
-    /// `rpn`: a Registered Controller, by Bank (MSB) and Index (LSB).
+    /// `rpn`: a Registered Controller, one the MIDI specifications number, by Bank and Index.
     Rpn(Rpn),
-    /// `nrpn`: an Assignable Controller, by Bank (MSB) and Index (LSB).
+    /// `nrpn`: an Assignable Controller, one the manufacturer numbers, by Bank and Index.
     Nrpn(Nrpn),
     /// `pBend`: Pitch Bend.
     PitchBend,
-    /// `pnrc`: a Per-Note Registered Controller (M2-104 Appendix A Table 22). A number the table does
-    /// not define is kept as it was read.
+    /// `pnrc`: a Per-Note Registered Controller, which moves one note (M2-104 Appendix A Table 22).
+    ///
+    /// A number the table does not define is kept as read.
     PerNoteRegistered(MaybeReserved<RegisteredPerNoteController>),
-    /// `pnac`: a Per-Note Assignable Controller, by index.
+    /// `pnac`: a Per-Note Assignable Controller, by its number.
     PerNoteAssignable(u8),
     /// `pnp`: Per-Note Pitch Bend.
     PerNotePitchBend,
 }
 
-/// The controller number of a Control Change entry.
+/// The number of a Control Change controller.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum CcIndex {
-    /// A 7-bit controller.
+    /// A 7-bit controller with one number.
     Single(ControllerNumber),
-    /// A 14-bit controller: the MSB and LSB controller numbers.
+    /// A 14-bit controller made of two numbers, one for each half.
     Pair {
-        /// The MSB controller number.
+        /// The number carrying the high half (MSB).
         msb: ControllerNumber,
-        /// The LSB controller number.
+        /// The number carrying the low half (LSB).
         lsb: ControllerNumber,
     },
 }
 
 impl Controller {
-    /// The `ctrlType` of the message.
+    /// Returns the `ctrlType` of the controller.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci_pe::resource::controllers::{Controller, CtrlType};
+    ///
+    /// assert_eq!(Controller::ChannelPressure.ctrl_type().as_str(), "chPress");
+    /// ```
     #[must_use]
     pub const fn ctrl_type(self) -> CtrlType {
         match self {
@@ -93,17 +112,40 @@ impl Controller {
         }
     }
 
-    /// Returns `true` if `message`, from a MIDI Message Report, is the one this entry describes. It
-    /// compares `ctrlType` and `ctrlIndex` (M2-117 sections 2.3 and 3.3) and not the Channel: the
-    /// AllCtrlList matches it in its `matching`, and a ChCtrlList is one Channel's.
+    /// Returns whether `message` is one this controller describes.
     ///
-    /// A Control Change matches the `cc` entry whose index is its number, or, for a
-    /// 14-bit entry, either of the MSB and LSB numbers. A MIDI 2.0 Registered or
-    /// Assignable Controller, absolute or relative, matches the `rpn` or `nrpn` entry
-    /// of its Bank and Index. A MIDI 1.0 message is a Control Change, a pressure or a
-    /// Pitch Bend only: its Registered and Assignable Controllers are sequences of Control
-    /// Changes, each a `cc` message here. Notes, Program Change and Per-Note
-    /// Management are no controller of either list and match none.
+    /// It compares `ctrlType` and `ctrlIndex` (M2-117 §2.3, §3.3) and ignores the Channel. Use the list's
+    /// `matching` to compare Channels too.
+    ///
+    /// # Examples
+    ///
+    /// A Control Change matches its own number, or either number of a 14-bit pair:
+    ///
+    /// ```
+    /// use tutti_midi1::channel_voice::Message as Voice;
+    /// use tutti_midi1::control_change::ControllerNumber;
+    /// use tutti_midi1::{MidiChannel, U7};
+    /// use tutti_midi_ci_pe::resource::controllers::{CcIndex, Controller};
+    /// use tutti_ump::{Address, Group, Message};
+    ///
+    /// let number = |n| ControllerNumber::new(n).unwrap();
+    /// let address = Address { group: Group::new(0).unwrap(), channel: MidiChannel::new(0).unwrap() };
+    /// let cc = |n| {
+    ///     let voice = Voice::ControlChange { controller: number(n), value: U7::new(64).unwrap() };
+    ///     Message::Midi1ChannelVoice(address, voice)
+    /// };
+    ///
+    /// let volume = Controller::ControlChange(CcIndex::Pair { msb: number(7), lsb: number(39) });
+    /// assert!(volume.covers(&cc(7)));
+    /// assert!(volume.covers(&cc(39)));
+    /// assert!(!volume.covers(&cc(10)));
+    /// ```
+    ///
+    /// # Which messages match
+    ///
+    /// A MIDI 2.0 Registered or Assignable Controller, absolute or relative, matches `rpn` or `nrpn`
+    /// with the same Bank and Index. In MIDI 1.0 those controllers are sequences of Control Changes, so each
+    /// of those messages matches as `cc`. Notes, Program Change and Per-Note Management match nothing.
     #[must_use]
     pub fn covers(self, message: &Message) -> bool {
         let controls_number = |number: ControllerNumber| match self {
@@ -226,37 +268,55 @@ impl Controller {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error, Hash)]
 #[non_exhaustive]
 pub enum ControllerIndexError {
-    /// The type needs an index and the entry has none.
+    /// The type needs a number and the entry has none.
     #[error("a `{}` controller needs a ctrlIndex", .kind.as_str())]
     Missing {
         /// The `ctrlType`.
         kind: CtrlType,
     },
-    /// The index has the wrong number of integers for the type.
+    /// The index has the wrong count of integers for the type.
     #[error("a `{}` controller takes no ctrlIndex of length {integers}", .kind.as_str())]
     Shape {
         /// The `ctrlType`.
         kind: CtrlType,
-        /// How many integers the index had.
+        /// How many integers it had.
         integers: usize,
     },
-    /// An index integer that is no 7-bit value.
+    /// An integer outside the 7-bit range, 0 to 127.
     #[error("the index {0} is not a 7-bit value")]
     NotSevenBit(i64),
-    /// An index integer that is no byte.
+    /// An integer outside the byte range, 0 to 255.
     #[error("the index {0} is not a byte")]
     NotAByte(i64),
 }
 
-/// What a controller recognizes: every value, a number of steps, or a range of
-/// values. `stepCount` and `minMax` shall not both be present (M2-117 §2.1.1.3).
+/// Which values a controller recognizes: all, a number of steps, or a range.
+///
+/// An entry gives at most one of `stepCount` and `minMax` (M2-117 §2.1.1.3).
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi_ci_pe::header::Json;
+/// use tutti_midi_ci_pe::property::Data;
+/// use tutti_midi_ci_pe::resource::Defined;
+/// use tutti_midi_ci_pe::resource::controllers::{CtrlRange, StepCount};
+///
+/// let text = br#"[{"title":"Sync","ctrlType":"cc","ctrlIndex":[80],"stepCount":2}]"#;
+/// let json = Json::try_from(text.as_slice()).unwrap();
+/// let Data::ChCtrlList(list) = Data::decode(Defined::ChCtrlList, &json).unwrap() else {
+///     unreachable!()
+/// };
+/// let range = list.as_slice()[0].ctrl().range;
+/// assert_eq!(range, CtrlRange::Steps(StepCount::new(2).unwrap()));
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum CtrlRange {
-    /// The whole 32-bit range.
+    /// Every 32-bit value.
     Full,
-    /// `stepCount`: a number of discrete steps.
+    /// `stepCount`: this many separate steps.
     Steps(StepCount),
-    /// `minMax`: the values from `min` to `max`, unsigned 32-bit.
+    /// `minMax`: the values from `min` to `max`.
     MinMax {
         /// The lowest value recognized.
         min: ControlValue,
@@ -275,43 +335,74 @@ pub(super) fn control_value_json(value: ControlValue) -> header::Json {
     u32_json(value.get())
 }
 
-/// A controller message of a device, as AllCtrlList and ChCtrlList describe it
-/// (M2-117 Tables 5 and 11).
+/// What a device says about one of its controllers (M2-117 Tables 5 and 11).
+///
+/// # Examples
+///
+/// Start from the name and the kind, then set what you know:
+///
+/// ```
+/// use tutti_midi_ci_pe::property::{Data, Text};
+/// use tutti_midi_ci_pe::resource::controllers::{
+///     ActiveControllerMessage, ChCtrlEntry, Controller, Priority,
+/// };
+/// use tutti_midi_ci_pe::resource::list::EntryList;
+///
+/// let mut bend = ActiveControllerMessage::new(Text::new("Bend").unwrap(), Controller::PitchBend);
+/// bend.priority = Priority::new(1);
+/// let list = EntryList::try_from(vec![ChCtrlEntry::new(bend)]).unwrap();
+/// let json = Data::ChCtrlList(list).to_json().unwrap();
+/// assert_eq!(json.encode(), br#"[{"title":"Bend","ctrlType":"pBend","priority":1}]"#);
+/// ```
 #[derive(Clone, Debug, PartialEq)]
 pub struct ActiveControllerMessage {
-    /// The name of the message.
+    /// The name of the controller (`title`).
     pub title: property::Text,
-    /// What it does, in CommonMark.
+    /// What it does, in CommonMark, a form of Markdown (`description`).
     pub description: Option<String>,
-    /// The controller message.
+    /// The controller listed twice.
     pub controller: Controller,
-    /// How important the controller is, from 1 (most) to 5 (hidden), for a user interface that
-    /// decides what to show.
+    /// How important it is, from 1 (most) to 5 (hidden), to help a screen decide what to show.
     pub priority: Option<Priority>,
-    /// The value the controller has after a reset, an unsigned 32-bit number.
+    /// The value it has after a reset (`default`).
     pub default: Option<ControlValue>,
-    /// The values it sends.
+    /// The kind of values it sends (`transmit`).
     pub transmit: CtrlValueKind,
-    /// The values it recognizes.
+    /// The kind of values it recognizes (`recognize`).
     pub recognize: CtrlValueKind,
-    /// The significant bits of its 32-bit values, when not all 32.
+    /// How many of the 32 bits matter, if fewer (`numSigBits`).
     pub num_sig_bits: Option<NumSigBits>,
-    /// Where it sits in a tree of parameters.
+    /// Where it sits in a tree of parameters (`paramPath`).
     pub param_path: Option<ParamPath>,
-    /// The `typeHint`: the control that suits the controller (M2-117 §2.1.1.2).
+    /// The kind of control that suits it (`typeHint`, M2-117 §2.1.1.2).
     pub type_hint: Option<TypeHint>,
-    /// The `ctrlMapId`: the `resId` of the CtrlMapList that names the controller's values. A
-    /// [`TypeHint::ValueSelect`] entry shall have it (M2-117 §2.1.1.2).
+    /// The `resId` of the `CtrlMapList` that names its values (`ctrlMapId`).
+    ///
+    /// An entry with [`TypeHint::ValueSelect`] shall have it (M2-117 §2.1.1.2).
     pub ctrl_map_id: Option<ResourceId>,
-    /// The values it recognizes.
+    /// Which values it recognizes (`stepCount` or `minMax`).
     pub range: CtrlRange,
-    /// The manufacturer-specific properties.
+    /// The manufacturer's own properties.
     pub manufacturer_specific: ManufacturerSpecific,
 }
 
 impl ActiveControllerMessage {
-    /// Creates a controller with only the properties the spec requires: absolute values
-    /// both ways, any control, the whole range.
+    /// Creates a controller with only what the spec requires.
+    ///
+    /// It sends and recognizes absolute values over the whole range.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci_pe::property::Text;
+    /// use tutti_midi_ci_pe::resource::controllers::{
+    ///     ActiveControllerMessage, Controller, CtrlRange, CtrlValueKind,
+    /// };
+    ///
+    /// let c = ActiveControllerMessage::new(Text::new("Bend").unwrap(), Controller::PitchBend);
+    /// assert_eq!(c.transmit, CtrlValueKind::Absolute);
+    /// assert_eq!(c.range, CtrlRange::Full);
+    /// ```
     #[must_use]
     pub fn new(title: property::Text, controller: Controller) -> Self {
         Self {
@@ -470,18 +561,17 @@ pub(super) fn value_kind(
         .unwrap_or(CtrlValueKind::Absolute))
 }
 
-/// A controller that is listed twice where the spec allows once: a
-/// `ctrlType` and `ctrlIndex` (and Channel) is listed again only to describe
-/// what the device sends where the first describes what it recognizes
-/// (M2-117 §2.1.3, §3.1.3).
+/// A controller listed twice where the spec allows it once (M2-117 §2.1.3, §3.1.3).
+///
+/// The same `ctrlType`, `ctrlIndex` and Channel may appear again only to describe what the device
+/// sends, when the first entry describes what it recognizes.
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error, Hash)]
 #[error("{controller:?}{} is listed twice, and not once for transmit and once for recognize", channel_text(.channel))]
 #[non_exhaustive]
 pub struct ControllerListError {
     /// The controller listed twice.
     pub controller: Controller,
-    /// The Channel of the entries in an AllCtrlList; `None` in a ChCtrlList,
-    /// which is of one Channel.
+    /// Its Channel in an `AllCtrlList`, or `None` in a `ChCtrlList`.
     pub channel: Option<channels::Channel>,
 }
 

@@ -9,12 +9,25 @@ use crate::property::required_text;
 use crate::resource::Defined;
 use crate::resource::list::{EntryList, ListEntry};
 
-/// A named value of a controller, an entry of CtrlMapList (M2-117 §4, Table 19).
+/// A name for one value of a controller, an entry of `CtrlMapList` (M2-117 §4, Table 19).
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi_ci_pe::property::{Data, Text};
+/// use tutti_midi_ci_pe::resource::controllers::CtrlMapEntry;
+/// use tutti_midi_ci_pe::resource::list::EntryList;
+/// use tutti_ump::midi2::ControlValue;
+///
+/// let saw = CtrlMapEntry { value: ControlValue::MIN, title: Text::new("Saw").unwrap() };
+/// let json = Data::CtrlMapList(EntryList::from(vec![saw])).to_json().unwrap();
+/// assert_eq!(json.encode(), br#"[{"value":0,"title":"Saw"}]"#);
+/// ```
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct CtrlMapEntry {
-    /// The unsigned 32-bit value.
+    /// The value, an unsigned 32-bit number (`value`).
     pub value: ControlValue,
-    /// The name of the value.
+    /// Its name (`title`).
     pub title: property::Text,
 }
 

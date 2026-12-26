@@ -1,5 +1,5 @@
-//! The text types of a Header Data property, each holding the limit M2-103 sets
-//! on it (M2-103 sections 6.1, 7.1.1 to 7.5, 8.4, 8.5 and 11.1).
+//! The text types of a header's properties, each with the limit M2-103 sets on it (M2-103
+//! §6.1, §7.1.1 to §7.5, §8.4, §8.5 and §11.1).
 
 use alloc::string::String;
 use core::convert::Infallible;
@@ -11,45 +11,66 @@ use tutti_ump::unicode::BoundedTextError;
 
 use super::write::escaped_len;
 
-/// Why a text is not a Property Exchange text type (M2-103 §7.1.1).
+/// Why a text does not fit one of the header's text types (M2-103 §7.1.1).
+///
+/// # Examples
+///
+/// A Resource name has no spaces:
+///
+/// ```
+/// use tutti_midi_ci_pe::header::{ResourceName, TextError};
+///
+/// let error = ResourceName::try_from("Channel List").unwrap_err();
+/// assert!(matches!(error, TextError::Character { .. }));
+/// assert_eq!(ResourceName::try_from("X-"), Err(TextError::Empty));
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
 pub enum TextError {
-    /// The text is empty where the type needs at least one character.
+    /// The text is empty where at least one character is needed.
     #[error("the text is empty")]
     Empty,
-    /// The text is longer than `max` bytes (for a [`Message`], bytes once escaped).
+    /// The text is longer than `max` bytes. For a [`Message`], bytes are counted after escaping.
     #[error("the text is longer than {max} bytes")]
     TooLong {
-        /// The most bytes the type holds.
+        /// The most bytes allowed.
         max: usize,
     },
-    /// The text has more than `max` characters (a Mode Id or a Role Name of the
-    /// standard Resources, whose limit counts characters).
+    /// The text has more than `max` characters. Some standard Resources limit characters instead of bytes.
     #[error("the text has more than {max} characters")]
     TooManyChars {
-        /// The most characters the type holds.
+        /// The most characters allowed.
         max: usize,
     },
-    /// The text holds a character outside what the type allows.
+    /// The text has a character that is not allowed.
     #[error("the text holds a character outside {allowed}")]
     Character {
-        /// The characters the type allows.
+        /// The characters that are allowed.
         allowed: &'static str,
     },
-    /// The bounded text type the Property Exchange text is kept in refuses it.
+    /// The length or content rule that every bounded text shares was broken.
     #[error(transparent)]
     Bounded(#[from] BoundedTextError),
 }
 
 /// Why a text is not a [`PropertyName`] (M2-103 §7.1.1).
+///
+/// # Examples
+///
+/// A name made only of digits is refused:
+///
+/// ```
+/// use tutti_midi_ci_pe::header::{PropertyName, PropertyNameError};
+///
+/// assert_eq!(PropertyName::try_from("x-12"), Err(PropertyNameError::AllDigits));
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
 pub enum PropertyNameError {
-    /// The text breaks a limit every Property Exchange text has.
+    /// A rule that every header text has was broken.
     #[error(transparent)]
     Text(#[from] TextError),
-    /// The name is all digits (§6.1), after an `x-` prefix if it has one.
+    /// The name is all digits, after an `x-` prefix if it has one (M2-103 §6.1).
     #[error("the name is all digits")]
     AllDigits,
 }
@@ -85,8 +106,22 @@ fn alphanumeric(body: &str) -> Result<(), TextError> {
     Ok(())
 }
 
-/// The name of a Resource: 1 to 36 ASCII letters and digits, or `X-` and 1 to 34 letters and
-/// digits for a manufacturer's own Resource (M2-103 section 8.4, Table 13).
+/// The name of a Resource, such as `DeviceInfo` (M2-103 §8.4, Table 13).
+///
+/// It is 1 to 36 ASCII letters and digits. A manufacturer's own Resource is `X-` and 1 to 34 of
+/// them.
+///
+/// # Examples
+///
+/// A standard name, a manufacturer's own, and one that is refused:
+///
+/// ```
+/// use tutti_midi_ci_pe::header::ResourceName;
+///
+/// assert_eq!(ResourceName::new("DeviceInfo").unwrap().as_str(), "DeviceInfo");
+/// assert!(ResourceName::new("X-MyPads").is_some());
+/// assert!(ResourceName::new("my_pads").is_none());
+/// ```
 #[derive(Clone, Debug, PartialEq, Eq, Hash, CheckedText)]
 #[cfg_attr(
     feature = "serde",
@@ -96,7 +131,20 @@ fn alphanumeric(body: &str) -> Result<(), TextError> {
 #[checked_text(error = TextError, check = |t| alphanumeric(t.strip_prefix("X-").unwrap_or(t)))]
 pub struct ResourceName(BoundedText<1, 36>);
 
-/// A Resource ID: 1 to 36 ASCII letters, digits or `_` characters (M2-103 section 8.5, Table 13).
+/// Which entry of a Resource, for one that has several (M2-103 §8.5, Table 13).
+///
+/// It is 1 to 36 ASCII letters, digits or `_`.
+///
+/// # Examples
+///
+/// A hyphen is not allowed:
+///
+/// ```
+/// use tutti_midi_ci_pe::header::ResourceId;
+///
+/// assert!(ResourceId::new("bank_a").is_some());
+/// assert!(ResourceId::new("bank-a").is_none());
+/// ```
 #[derive(Clone, Debug, PartialEq, Eq, Hash, CheckedText)]
 #[cfg_attr(
     feature = "serde",
@@ -106,7 +154,21 @@ pub struct ResourceName(BoundedText<1, 36>);
 #[checked_text(error = TextError, check = |t| alphabet(t, |b| b.is_ascii_alphanumeric() || b == b'_', "ASCII letters, digits and `_`"))]
 pub struct ResourceId(BoundedText<1, 36>);
 
-/// A Subscription Id: 1 to 8 characters of `a-z`, `0-9` and `_` (M2-103 section 11.1, Table 39).
+/// The id of one Subscription (M2-103 §11.1, Table 39).
+///
+/// It is 1 to 8 characters of `a-z`, `0-9` and `_`.
+///
+/// # Examples
+///
+/// Capital letters and a ninth character are refused:
+///
+/// ```
+/// use tutti_midi_ci_pe::header::SubscribeId;
+///
+/// assert!(SubscribeId::new("sub_328").is_some());
+/// assert!(SubscribeId::new("Sub328").is_none());
+/// assert!(SubscribeId::new("abcdefghi").is_none());
+/// ```
 #[derive(Clone, Debug, PartialEq, Eq, Hash, CheckedText)]
 #[cfg_attr(
     feature = "serde",
@@ -130,9 +192,21 @@ fn alphabet(text: &str, allowed: fn(u8) -> bool, named: &'static str) -> Result<
     }
 }
 
-/// The name of a header property: 1 to 20 ASCII letters and digits that are not all digits, or
-/// `x-` followed by such a name for a manufacturer's own property (M2-103 sections 6.1, 6.1.4
-/// and 7.1.1).
+/// The name of a header property (M2-103 §6.1, §6.1.4 and §7.1.1).
+///
+/// It is 1 to 20 ASCII letters and digits, not all digits. A manufacturer's own property starts
+/// with `x-`, and the prefix counts in the 20.
+///
+/// # Examples
+///
+/// A manufacturer's property:
+///
+/// ```
+/// use tutti_midi_ci_pe::header::PropertyName;
+///
+/// assert!(PropertyName::new("x-pressure").is_some());
+/// assert!(PropertyName::new("120").is_none());
+/// ```
 #[derive(Clone, Debug, PartialEq, Eq, Hash, CheckedText)]
 #[cfg_attr(
     feature = "serde",
@@ -152,8 +226,21 @@ fn alphabet(text: &str, allowed: fn(u8) -> bool, named: &'static str) -> Result<
 )]
 pub struct PropertyName(BoundedText<1, 20>);
 
-/// A Media Type, as `mediaType` carries it: 1 to 75 printable ASCII characters
-/// (M2-103 section 7.5, Table 16).
+/// The type of data that is not JSON, such as `audio/midi` (M2-103 §7.5, Table 16).
+///
+/// It is 1 to 75 printable ASCII characters.
+///
+/// # Examples
+///
+/// Telling JSON apart from other data:
+///
+/// ```
+/// use tutti_midi_ci_pe::header::MediaType;
+///
+/// let kind = MediaType::new("application/json; charset=utf-8").unwrap();
+/// assert!(kind.is_json());
+/// assert!(!MediaType::OCTET_STREAM.is_json());
+/// ```
 #[derive(Clone, Debug, PartialEq, Eq, Hash, CheckedText)]
 #[cfg_attr(
     feature = "serde",
@@ -189,23 +276,47 @@ impl MediaType {
         Self(text)
     }
 
-    /// `application/json`, the media type of Property Data unless a Resource
-    /// lists others (M2-103 §8.3).
+    /// `application/json`, the type of data unless a Resource lists others (M2-103 §8.3).
     pub const JSON: Self = Self::literal("application/json");
 
-    /// `application/octet-stream`, the media type of Property Data no format
-    /// names.
+    /// `application/octet-stream`, for data that no format name fits.
     pub const OCTET_STREAM: Self = Self::literal("application/octet-stream");
 
-    /// Whether this is `application/json`, however its case is spelt and whatever
-    /// parameters (`; charset=utf-8`) follow.
+    /// Returns whether this is `application/json`.
+    ///
+    /// Case and parameters such as `; charset=utf-8` do not matter.
+    ///
+    /// # Examples
+    ///
+    /// A look-alike subtype is not JSON:
+    ///
+    /// ```
+    /// use tutti_midi_ci_pe::header::MediaType;
+    ///
+    /// assert!(MediaType::new("Application/JSON").unwrap().is_json());
+    /// assert!(!MediaType::new("application/jsonx").unwrap().is_json());
+    /// ```
     #[must_use]
     pub fn is_json(&self) -> bool {
         self.essence().eq_ignore_ascii_case("application/json")
     }
 
-    /// Whether `other` has this type and subtype, whatever their case and
-    /// parameters: the one rule by which a media type is matched.
+    /// Returns whether `other` has the same type and subtype.
+    ///
+    /// Case and parameters do not matter.
+    ///
+    /// # Examples
+    ///
+    /// Comparing two spellings of one type:
+    ///
+    /// ```
+    /// use tutti_midi_ci_pe::header::MediaType;
+    ///
+    /// let a = MediaType::new("audio/midi").unwrap();
+    /// let b = MediaType::new("Audio/MIDI; version=1").unwrap();
+    /// assert!(a.same_type(&b));
+    /// assert_ne!(a, b);
+    /// ```
     #[must_use]
     pub fn same_type(&self, other: &Self) -> bool {
         self.essence().eq_ignore_ascii_case(other.essence())
@@ -220,8 +331,21 @@ impl MediaType {
     }
 }
 
-/// A short message that explains a reply's status. The message may be at most 512 bytes after
-/// JSON escaping (M2-103 section 7.3, Table 14).
+/// A short reason that goes with a reply's status (M2-103 §7.3, Table 14).
+///
+/// It may take at most 512 bytes after JSON escaping.
+///
+/// # Examples
+///
+/// A quote takes two bytes once escaped:
+///
+/// ```
+/// use tutti_midi_ci_pe::header::Message;
+///
+/// assert!(Message::new(&"a".repeat(512)).is_some());
+/// assert!(Message::new(&"\"".repeat(256)).is_some());
+/// assert!(Message::new(&"\"".repeat(257)).is_none());
+/// ```
 #[derive(Clone, Debug, PartialEq, Eq, Hash, CheckedText)]
 #[checked_text(error = TextError, check = |t| if escaped_len(t) > Message::MAX_ESCAPED_LEN {
     Err(TextError::TooLong { max: Message::MAX_ESCAPED_LEN })
@@ -231,7 +355,7 @@ impl MediaType {
 pub struct Message(String);
 
 impl Message {
-    /// The most escaped bytes a message may take, 512.
+    /// The most bytes a message may take after escaping, 512.
     pub const MAX_ESCAPED_LEN: usize = 512;
 }
 

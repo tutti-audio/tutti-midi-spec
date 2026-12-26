@@ -1,6 +1,21 @@
-//! The Header Data field of a Property Exchange message (M2-103 §7): its three
-//! shapes, the closed sets of its enumerated properties, and the reader and
-//! writer around them.
+//! The small JSON header at the start of each Property Exchange message (M2-103 §7).
+//!
+//! Read one with `Data::try_from`, and write one with [`Data::encode`]. The other types are the
+//! values the header's properties take.
+//!
+//! # Examples
+//!
+//! Reading the header of a request for a device's information:
+//!
+//! ```
+//! use tutti_midi_ci_pe::header::Data;
+//!
+//! let header = Data::try_from(&br#"{"resource":"DeviceInfo"}"#[..]).unwrap();
+//! let Data::Request(request) = header else {
+//!     panic!("a request");
+//! };
+//! assert_eq!(request.resource.as_str(), "DeviceInfo");
+//! ```
 
 use alloc::borrow::ToOwned;
 use alloc::string::String;
@@ -34,53 +49,104 @@ use tutti_midi_ci::property_exchange::MESSAGE_OVERHEAD;
 use tutti_midi_ci::property_exchange::Role;
 use write::ObjectWriter;
 
-/// The pagination of a List Resource inquiry (M2-103 §8.6.2): the spec has both
-/// properties present or neither.
+/// Which part of a long list a Get asks for (M2-103 §8.6.2).
+///
+/// A *Resource* is one named thing that can be read or set, and some are lists. The spec has both
+/// numbers present or neither, so they are one type.
+///
+/// # Examples
+///
+/// Asking for the first ten programs of a list:
+///
+/// ```
+/// use core::num::NonZeroU32;
+/// use tutti_midi_ci::discovery::ReceivableMaximumSysExMessageSize;
+/// use tutti_midi_ci_pe::header::{Data, Page, Request, ResourceName};
+///
+/// let mut request = Request::new(ResourceName::new("ProgramList").unwrap());
+/// request.page = Some(Page { offset: 0, limit: NonZeroU32::new(10).unwrap() });
+///
+/// let max = ReceivableMaximumSysExMessageSize::new(512).unwrap();
+/// let bytes = Data::Request(request).encode(max).unwrap();
+/// assert_eq!(bytes, br#"{"resource":"ProgramList","offset":0,"limit":10}"#);
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Page {
-    /// The 0-based position of the first object wanted.
+    /// The 0-based position of the first entry wanted.
     pub offset: u32,
-    /// The most objects wanted, at least 1.
+    /// The most entries wanted, at least 1.
     pub limit: NonZeroU32,
 }
 
-/// What a message that changes Property Data replaces: a Set Property Data (§10,
-/// `setPartial`) or a Subscription update (§11.1, the `full` and `partial` commands).
-/// The type parameter `B` holds the update's data: `()` in a header, the decoded Property Data
-/// in a received update.
+/// Whether a change replaces all of a Resource's data or only parts of it.
+///
+/// It applies to a Set Property Data (M2-103 §10, `setPartial`) and to a Subscription update
+/// (§11.1, the `full` and `partial` commands). `B` is the data that comes with it: `()` in a
+/// header, the decoded data in an update you receive.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Change<B = ()> {
-    /// The whole Property Data.
+    /// All of the data is replaced.
     Full(B),
-    /// The properties a Partial Set or a `partial` update names.
+    /// Only the properties the change names are replaced.
     Partial(B),
 }
 
-/// An Inquiry: Get Property Data or Set Property Data header, or the body of a
-/// Start Subscription (§7.2, Table 13).
+/// The header of a Get, a Set or a new Subscription (M2-103 §7.2, Table 13).
+///
+/// The device that asks, the *Initiator*, writes it. Each field is one JSON property.
+///
+/// # Examples
+///
+/// Writing a request, then reading it back:
+///
+/// ```
+/// use tutti_midi_ci::discovery::ReceivableMaximumSysExMessageSize;
+/// use tutti_midi_ci_pe::header::{Data, Request, ResourceId, ResourceName};
+///
+/// // "Give me program list entry `bank_a`."
+/// let mut request = Request::new(ResourceName::new("ProgramList").unwrap());
+/// request.res_id = ResourceId::new("bank_a");
+///
+/// let max = ReceivableMaximumSysExMessageSize::new(512).unwrap();
+/// let bytes = Data::Request(request.clone()).encode(max).unwrap();
+/// assert_eq!(bytes, br#"{"resource":"ProgramList","resId":"bank_a"}"#);
+/// assert_eq!(Data::try_from(bytes.as_slice()), Ok(Data::Request(request)));
+/// ```
 #[derive(Clone, Debug, PartialEq)]
 pub struct Request {
-    /// The Resource the request targets.
+    /// Which Resource (`resource`).
     pub resource: ResourceName,
-    /// The entry of the Resource, for one that has several (§8.5).
+    /// Which entry, for a Resource that has several (`resId`, M2-103 §8.5).
     pub res_id: Option<ResourceId>,
-    /// The encoding wanted of a reply, or that of the Property Data sent.
+    /// The encoding wanted in the reply, or used by the data sent (`mutualEncoding`).
     pub mutual_encoding: Option<Mutual>,
-    /// Whether a Get uses Flow Control (`flowControl`; absent is off).
+    /// Whether a Get acknowledges each piece (`flowControl`; absent means off).
     pub flow_control: FlowControl,
-    /// The pagination of a List Resource.
+    /// Which part of a list (`offset` and `limit`).
     pub page: Option<Page>,
-    /// Whether a Set replaces the whole Property Data or is a Partial Set
-    /// (`setPartial`, §10; absent is whole).
+    /// Whether a Set replaces all the data or some of it (`setPartial`, M2-103 §10; absent means all).
     pub set_scope: Change,
-    /// The media type of Property Data that is not JSON (§7.5).
+    /// The type of data that is not JSON (`mediaType`, M2-103 §7.5).
     pub media_type: Option<MediaType>,
-    /// The properties this type does not name.
+    /// Properties this type has no field for.
     pub extra: Extra,
 }
 
 impl Request {
     /// Creates a request for `resource` with no other property.
+    ///
+    /// # Examples
+    ///
+    /// Every optional property starts absent:
+    ///
+    /// ```
+    /// use tutti_midi_ci_pe::chunk::FlowControl;
+    /// use tutti_midi_ci_pe::header::{Request, ResourceName};
+    ///
+    /// let request = Request::new(ResourceName::new("DeviceInfo").unwrap());
+    /// assert_eq!(request.res_id, None);
+    /// assert_eq!(request.flow_control, FlowControl::Off);
+    /// ```
     #[must_use]
     pub fn new(resource: ResourceName) -> Self {
         Self {
@@ -149,19 +215,44 @@ impl Request {
     }
 }
 
-/// How long the Initiator keeps Property Data: the whole seconds of a `cacheTime`
-/// (§7.4.3, Table 14), so a fraction of a second cannot be written.
+/// How long a reply may be reused without asking again, in whole seconds (M2-103 §7.4.3, Table 14).
+///
+/// A fraction of a second cannot be written. See [`cache`](crate::cache).
+///
+/// # Examples
+///
+/// Turning a `cacheTime` into a [`Duration`]:
+///
+/// ```
+/// use core::time::Duration;
+/// use tutti_midi_ci_pe::header::CacheTime;
+///
+/// let minute = CacheTime::from_secs(60);
+/// assert_eq!(Duration::from(minute), Duration::from_secs(60));
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct CacheTime(u32);
 
 impl CacheTime {
-    /// Creates a cache time of `secs` whole seconds. 0 means the data may not be cached.
+    /// Creates a cache time of `secs` whole seconds.
+    ///
+    /// 0 means the data may not be reused.
+    ///
+    /// # Examples
+    ///
+    /// A reply that must not be reused:
+    ///
+    /// ```
+    /// use tutti_midi_ci_pe::header::CacheTime;
+    ///
+    /// assert_eq!(CacheTime::from_secs(0).as_secs(), 0);
+    /// ```
     #[must_use]
     pub const fn from_secs(secs: u32) -> Self {
         Self(secs)
     }
 
-    /// The whole seconds.
+    /// Returns the number of seconds.
     #[must_use]
     pub const fn as_secs(self) -> u32 {
         self.0
@@ -174,29 +265,61 @@ impl From<CacheTime> for Duration {
     }
 }
 
-/// A reply to an inquiry or to a Subscription message (§7.3, Table 14).
+/// The header of an answer to a Get, a Set or a Subscription (M2-103 §7.3, Table 14).
+///
+/// The device that answers, the *Responder*, writes it.
+///
+/// # Examples
+///
+/// A "not found" answer with a reason:
+///
+/// ```
+/// use tutti_midi_ci::discovery::ReceivableMaximumSysExMessageSize;
+/// use tutti_midi_ci_pe::header::{Data, Message, Reply};
+/// use tutti_midi_ci_pe::status::Code;
+///
+/// let mut reply = Reply::new(Code::ResourceNotFound);
+/// reply.message = Message::new("no such list");
+///
+/// let max = ReceivableMaximumSysExMessageSize::new(512).unwrap();
+/// let bytes = Data::Reply(reply).encode(max).unwrap();
+/// assert_eq!(bytes, br#"{"status":404,"message":"no such list"}"#);
+/// ```
 #[derive(Clone, Debug, PartialEq)]
 pub struct Reply {
-    /// How the inquiry went.
+    /// How the request went (`status`).
     pub status: status::Code,
-    /// Why, in words, when it did not go well.
+    /// Why, in words, when it did not go well (`message`).
     pub message: Option<Message>,
-    /// The encoding of the Property Data.
+    /// The encoding of the data (`mutualEncoding`).
     pub mutual_encoding: Option<Mutual>,
-    /// How long the Property Data may be cached (§7.4.3).
+    /// How long the data may be reused (`cacheTime`, M2-103 §7.4.3).
     pub cache_time: Option<CacheTime>,
-    /// The objects a List Resource holds, whatever the pagination (§8.6.2).
+    /// How many entries the whole list has, whichever part was asked for (`totalCount`, M2-103 §8.6.2).
     pub total_count: Option<u32>,
-    /// The Subscription a reply to Start Subscription assigns (§11.1).
+    /// The id given to a new Subscription (`subscribeId`, M2-103 §11.1).
     pub subscribe_id: Option<SubscribeId>,
-    /// The media type of Property Data that is not JSON (§7.5).
+    /// The type of data that is not JSON (`mediaType`, M2-103 §7.5).
     pub media_type: Option<MediaType>,
-    /// The properties this type does not name.
+    /// Properties this type has no field for.
     pub extra: Extra,
 }
 
 impl Reply {
     /// Creates a reply with `status` and no other property.
+    ///
+    /// # Examples
+    ///
+    /// A plain success:
+    ///
+    /// ```
+    /// use tutti_midi_ci_pe::header::Reply;
+    /// use tutti_midi_ci_pe::status::Code;
+    ///
+    /// let reply = Reply::new(Code::Ok);
+    /// assert_eq!(reply.status.get(), 200);
+    /// assert_eq!(reply.message, None);
+    /// ```
     #[must_use]
     pub fn new(status: status::Code) -> Self {
         Self {
@@ -248,94 +371,155 @@ impl Reply {
     }
 }
 
-/// The properties of a Subscription update, which `partial` and `full` share (M2-103 §11.1,
-/// Table 39).
+/// What a `full` or `partial` Subscription update says about its data (M2-103 §11.1, Table 39).
+///
+/// # Examples
+///
+/// Reading the header of a `full` update:
+///
+/// ```
+/// use tutti_midi_ci_pe::header::{Data, Subscription};
+///
+/// let header = Data::try_from(&br#"{"command":"full","subscribeId":"sub1"}"#[..]).unwrap();
+/// let Data::Subscription(Subscription::Full(update)) = header else {
+///     panic!("a full update");
+/// };
+/// assert_eq!(update.subscribe_id.as_str(), "sub1");
+/// ```
 #[derive(Clone, Debug, PartialEq)]
 pub struct Update {
-    /// The Subscription the update belongs to.
+    /// Which Subscription (`subscribeId`).
     pub subscribe_id: SubscribeId,
-    /// The encoding of the Property Data.
+    /// The encoding of the data (`mutualEncoding`).
     pub mutual_encoding: Option<Mutual>,
-    /// The media type of Property Data that is not JSON (§7.5).
+    /// The type of data that is not JSON (`mediaType`, M2-103 §7.5).
     pub media_type: Option<MediaType>,
-    /// The properties this type does not name.
+    /// Properties this type has no field for.
     pub extra: Extra,
 }
 
-/// A Subscription message header (§11.1, Table 39): the `command` property comes
-/// first, and it decides which others the message has. The five variants are the table's five
-/// commands.
+/// The header of a Subscription message (M2-103 §11.1, Table 39).
+///
+/// A *Subscription* asks the Responder to say when a Resource changes. The `command` property
+/// comes first and picks the variant, one of the table's five commands.
+///
+/// # Examples
+///
+/// Reading the message that ends a Subscription:
+///
+/// ```
+/// use tutti_midi_ci_pe::header::{Data, Subscription};
+///
+/// let bytes = br#"{"command":"end","subscribeId":"sub1"}"#;
+/// let header = Data::try_from(&bytes[..]).unwrap();
+/// assert!(matches!(
+///     header,
+///     Data::Subscription(Subscription::End { ended_by: None, .. })
+/// ));
+/// ```
 #[derive(Clone, Debug, PartialEq)]
 pub enum Subscription {
-    /// `start`, from the Initiator: the header is that of a Get, which the
-    /// [`Request`] holds, and the Responder assigns the Subscription Id.
+    /// `start`, from the Initiator: asks to be told of changes.
+    ///
+    /// The rest of the header is that of a Get. The Responder picks the Subscription Id.
     Start(Request),
-    /// `partial` (Partial Property Data Update), from the Responder: the Property Data that
-    /// follows has the format of a Partial Set Property Data.
+    /// `partial`, from the Responder: the data that follows changes some properties, as a Partial Set does.
     Partial(Update),
-    /// `full` (Full Property Data Update), from the Responder: the Property Data that follows is
-    /// the whole data, in the format of a Reply to Get Property Data.
+    /// `full`, from the Responder: the data that follows is all of it, as in a reply to a Get.
     Full(Update),
-    /// `notify`, from the Responder: a request that the Initiator get the Property
-    /// Data again; no Property Data follows (§11.1, Table 39).
+    /// `notify`, from the Responder: "get the data again".
+    ///
+    /// No data follows (M2-103 §11.1, Table 39).
     Notify {
-        /// The Subscription the notice belongs to.
+        /// Which Subscription (`subscribeId`).
         subscribe_id: SubscribeId,
-        /// The properties this type does not name.
+        /// Properties this type has no field for.
         extra: Extra,
     },
-    /// `end`, from either device; no Property Data follows.
+    /// `end`, from either device: the Subscription is over. No data follows.
     End {
-        /// The Subscription that ends.
+        /// Which Subscription ends (`subscribeId`).
         subscribe_id: SubscribeId,
-        /// Which device ends it.
+        /// Which device ends it (`endedBy`).
         ended_by: Option<Role>,
-        /// The properties this type does not name.
+        /// Properties this type has no field for.
         extra: Extra,
     },
 }
 
-/// The typed Header Data of a Property Exchange message (M2-103 §7).
+/// The small JSON header each Property Exchange message starts with (M2-103 §7).
 ///
-/// The first property of the JSON object tells the shape: `resource` a
-/// request, `status` a reply and `command` a Subscription message (§7.1.1).
+/// Its first property tells the kind (M2-103 §7.1.1). `resource` means a request, `status` a
+/// reply and `command` a Subscription message.
+///
+/// # Examples
+///
+/// Reading bytes that arrived, then writing them again:
+///
+/// ```
+/// use tutti_midi_ci::discovery::ReceivableMaximumSysExMessageSize;
+/// use tutti_midi_ci_pe::header::Data;
+///
+/// let bytes = br#"{"status":200,"totalCount":128}"#;
+/// let header = Data::try_from(&bytes[..]).unwrap();
+/// let Data::Reply(ref reply) = header else {
+///     panic!("a reply");
+/// };
+/// assert_eq!(reply.total_count, Some(128));
+///
+/// let max = ReceivableMaximumSysExMessageSize::new(512).unwrap();
+/// assert_eq!(header.encode(max).unwrap(), bytes);
+/// ```
 #[derive(Clone, Debug, PartialEq)]
 pub enum Data {
-    /// The header of an Inquiry: Get Property Data or Set Property Data.
+    /// A Get or a Set.
     Request(Request),
-    /// The header of a Reply to Get, Set or Subscription.
+    /// An answer to a Get, a Set or a Subscription message.
     Reply(Reply),
-    /// The header of a Subscription message.
+    /// A Subscription message.
     Subscription(Subscription),
 }
 
-/// The error returned when Header Data cannot be read as a header (M2-103 §7).
+/// Why bytes could not be read as a header (M2-103 §7).
+///
+/// # Examples
+///
+/// The first property must be `resource`, `status` or `command`:
+///
+/// ```
+/// use tutti_midi_ci_pe::header::{Data, Error};
+///
+/// let read = Data::try_from(&br#"{"offset":0}"#[..]);
+/// assert_eq!(read, Err(Error::FirstProperty));
+///
+/// // A list position needs both numbers.
+/// let read = Data::try_from(&br#"{"resource":"ProgramList","offset":0}"#[..]);
+/// assert_eq!(read, Err(Error::Missing("limit")));
+/// ```
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error, Hash)]
 #[non_exhaustive]
 pub enum Error {
-    /// The Header Data is longer than its 14-bit length holds.
+    /// The header is longer than a message can carry, 16383 bytes.
     #[error("the header is {len} bytes and a header holds at most {MAX_HEADER_DATA_LEN}")]
     TooLong {
         /// Its length.
         len: usize,
     },
-    /// A byte is not 7-bit ASCII; the Header Data escapes such characters
-    /// (M2-103 §6.1.1).
+    /// A byte is not 7-bit ASCII. Other characters are written as escapes (M2-103 §6.1.1).
     #[error("byte {offset} of the header is not 7-bit ASCII")]
     NotAscii {
-        /// The offset of the byte.
+        /// Where the byte is.
         offset: usize,
     },
-    /// The text is not a one-line JSON object of number, boolean and string
-    /// properties (M2-103 §7.1.1).
+    /// The text is not a one-line JSON object of numbers, booleans and strings (M2-103 §7.1.1).
     #[error(
         "the header is not a one-line JSON object of number, boolean and string properties (at byte {offset})"
     )]
     Malformed {
-        /// The offset where the grammar stopped.
+        /// Where the text stopped making sense.
         offset: usize,
     },
-    /// A property name is not one (M2-103 §6.1, §7.1.1).
+    /// A property name breaks the naming rules (M2-103 §6.1, §7.1.1).
     #[error("{0:?} is not a property name")]
     InvalidName(String),
     /// A property appears twice.
@@ -344,24 +528,41 @@ pub enum Error {
     /// The first property is not `resource`, `status` or `command`, or there is none.
     #[error("the first property is not resource, status or command")]
     FirstProperty,
-    /// A property the shape requires is missing.
+    /// A property this kind of header needs is missing.
     #[error("the property {0:?} is missing")]
     Missing(&'static str),
-    /// A property has a value of the wrong type, or past its limit.
+    /// A property has a value of the wrong type, or beyond its limit.
     #[error("the property {0:?} has an invalid value")]
     InvalidValue(&'static str),
-    /// A property that belongs to another shape of header.
+    /// A property that belongs to another kind of header.
     #[error("the property {0:?} does not belong in this header")]
     Misplaced(String),
 }
 
-/// A header that does not fit the message that carries it (M2-103 §7).
+/// The header is too long for the message that would carry it (M2-103 §7).
+///
+/// # Examples
+///
+/// A device that accepts 128 bytes leaves 104 for the header:
+///
+/// ```
+/// use tutti_midi_ci::discovery::ReceivableMaximumSysExMessageSize;
+/// use tutti_midi_ci_pe::header::{Data, Message, Reply};
+/// use tutti_midi_ci_pe::status::Code;
+///
+/// let mut reply = Reply::new(Code::BadRequest);
+/// reply.message = Message::new(&"x".repeat(200));
+///
+/// let small = ReceivableMaximumSysExMessageSize::new(128).unwrap();
+/// let error = Data::Reply(reply).encode(small).unwrap_err();
+/// assert_eq!(error.limit, 104);
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[error("the header is {len} bytes and at most {limit} fit")]
 pub struct SizeError {
-    /// Its length.
+    /// The header's length.
     pub len: usize,
-    /// The most that fit.
+    /// The most that fits.
     pub limit: usize,
 }
 
@@ -454,16 +655,17 @@ fn write_extra(out: &mut ObjectWriter, extra: &Extra) {
 impl TryFrom<&[u8]> for Data {
     type Error = Error;
 
-    /// Reads the Header Data field `bytes`.
+    /// Reads a header from the bytes of a message.
     ///
-    /// The reader is strict: ASCII only, no whitespace outside a string, no
-    /// duplicate property, and each property within its limit. A property the
-    /// spec does not name is kept in the header's [`Extra`]; one that belongs to
-    /// another shape of header is an error.
+    /// The reading is strict: ASCII only, no space outside a string and no repeated property. Each
+    /// property must be within its limit.
+    ///
+    /// A property the spec does not name is kept in [`Extra`]. One that belongs to another kind of
+    /// header is an error.
     ///
     /// # Errors
     ///
-    /// A [`Error`] naming what broke.
+    /// Returns an [`Error`] that names what broke.
     fn try_from(bytes: &[u8]) -> Result<Self, Error> {
         if bytes.len() > MAX_HEADER_DATA_LEN {
             return Err(Error::TooLong { len: bytes.len() });
@@ -492,22 +694,35 @@ impl TryFrom<&[u8]> for Data {
 }
 
 impl Data {
-    /// Writes the Header Data field: compact JSON with the first property the
-    /// shape requires, and every character outside printable ASCII escaped.
+    /// Writes the header as the bytes a message carries.
     ///
-    /// `max` is the Receivable Maximum SysEx Message Size of the device the
-    /// message goes to. A header has no Property Data to chunk (M2-101 §8.3.2),
-    /// so it fits when the whole message does: the header and the 24 bytes of the
-    /// message around it, `F0` and `F7` counted, are at most `max`. A header
-    /// is also at most [`MAX_HEADER_DATA_LEN`].
+    /// The JSON is compact, begins with the property that tells its kind, and escapes every
+    /// character outside printable ASCII.
+    ///
+    /// `max` is the largest message the receiving device accepts. A header cannot be split
+    /// (M2-101 §8.3.2), so the header and the 24 bytes around it must fit, `F0` and `F7` counted.
+    /// A header is also at most [`MAX_HEADER_DATA_LEN`] bytes.
     ///
     /// # Errors
     ///
-    /// [`SizeError`] when it does not fit.
+    /// Returns [`SizeError`] if the header does not fit.
     ///
     /// # Examples
     ///
-    /// See the [crate-level example](crate#examples).
+    /// Writing a Subscription notice:
+    ///
+    /// ```
+    /// use tutti_midi_ci::discovery::ReceivableMaximumSysExMessageSize;
+    /// use tutti_midi_ci_pe::header::{Data, Extra, SubscribeId, Subscription};
+    ///
+    /// let notice = Data::Subscription(Subscription::Notify {
+    ///     subscribe_id: SubscribeId::new("sub1").unwrap(),
+    ///     extra: Extra::default(),
+    /// });
+    /// let max = ReceivableMaximumSysExMessageSize::new(128).unwrap();
+    /// let bytes = notice.encode(max).unwrap();
+    /// assert_eq!(bytes, br#"{"command":"notify","subscribeId":"sub1"}"#);
+    /// ```
     pub fn encode(&self, max: ReceivableMaximumSysExMessageSize) -> Result<Vec<u8>, SizeError> {
         let mut out = ObjectWriter::new();
         match self {

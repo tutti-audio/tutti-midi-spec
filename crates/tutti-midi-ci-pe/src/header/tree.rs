@@ -1,36 +1,70 @@
-//! The Property Data of a JSON Resource as a value: [`Json`], and the reader
-//! and writer of its text (M2-103 §6.1).
+//! The data of a JSON Resource as a value, [`Json`], and the objects and numbers inside it
+//! (M2-103 §6.1).
 
 use super::pairs::Pairs;
 use alloc::borrow::ToOwned;
 use alloc::string::String;
 use alloc::vec::Vec;
 
-/// The deepest nesting of arrays and objects the reader accepts, an array and an object counting
-/// alike. Property Data arrives from a peer, so the depth the reader recurses to is bounded. The
-/// figure is this crate's own: M2-103 and M2-105 give no limit.
+/// The most arrays and objects that may be nested in data that is read.
+///
+/// Data comes from another device, so the reader limits how deep it goes. The number is this
+/// crate's own: M2-103 and M2-105 give no limit.
 pub const MAX_JSON_DEPTH: usize = 32;
 
-/// A finite non-integer number, as JSON writes one: no NaN, no infinity (M2-103 §6.1).
+/// A number with a fraction or an exponent, never NaN or infinity (M2-103 §6.1).
+///
+/// # Examples
+///
+/// JSON cannot write infinity:
+///
+/// ```
+/// use tutti_midi_ci_pe::header::Decimal;
+///
+/// assert_eq!(Decimal::new(0.5).map(Decimal::get), Some(0.5));
+/// assert!(Decimal::new(f64::INFINITY).is_none());
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Decimal(f64);
 
 impl Decimal {
-    /// The number, or `None` for NaN and infinity, which JSON cannot write.
+    /// Creates a decimal, or returns `None` for NaN and infinity.
+    ///
+    /// See the [type's example](Decimal#examples).
     #[must_use]
     pub fn new(raw: f64) -> Option<Self> {
         raw.is_finite().then_some(Self(raw))
     }
 
-    /// The number.
+    /// Returns the number.
     #[must_use]
     pub fn get(self) -> f64 {
         self.0
     }
 }
 
-/// A JSON object: its properties in the order written, each name once. Two
-/// objects are equal when they have the same properties, in whatever order (M2-103 §6.1).
+/// A JSON object: named values, each name once, kept in the order written.
+///
+/// Two objects are equal if they have the same properties in any order (M2-103 §6.1).
+///
+/// # Examples
+///
+/// Building an object, then changing and removing a property:
+///
+/// ```
+/// use tutti_midi_ci_pe::header::{Json, Object};
+///
+/// let mut object = Object::new();
+/// object.insert("name", "Lead".into());
+/// object.insert("level", Json::Integer(90));
+/// // Setting a name again replaces its value.
+/// object.insert("level", Json::Integer(100));
+/// assert_eq!(object.len(), 2);
+/// assert_eq!(object.get("level"), Some(&Json::Integer(100)));
+///
+/// assert_eq!(object.remove("name"), Some(Json::from("Lead")));
+/// assert_eq!(object.get("name"), None);
+/// ```
 #[derive(Clone, Debug, Default)]
 pub struct Object(Vec<(String, Json)>);
 
@@ -46,12 +80,24 @@ impl PartialEq for Object {
 
 impl Object {
     /// Creates an empty object.
+    ///
+    /// # Examples
+    ///
+    /// It has no properties:
+    ///
+    /// ```
+    /// use tutti_midi_ci_pe::header::Object;
+    ///
+    /// assert!(Object::new().is_empty());
+    /// ```
     #[must_use]
     pub fn new() -> Self {
         Self::default()
     }
 
-    /// Sets a property, replacing the value of one with the same name.
+    /// Sets a property, replacing any value of the same name.
+    ///
+    /// See the [type's example](Object#examples).
     pub fn insert(&mut self, name: impl Into<String>, value: Json) {
         let name = name.into();
         match self.0.iter_mut().find(|(n, _)| *n == name) {
@@ -60,35 +106,68 @@ impl Object {
         }
     }
 
-    /// The value of the property `name`.
+    /// Returns the value of the property `name`.
+    ///
+    /// See the [type's example](Object#examples).
     #[must_use]
     pub fn get(&self, name: &str) -> Option<&Json> {
         self.0.iter().find(|(n, _)| n == name).map(|(_, v)| v)
     }
 
-    /// The value of the property `name`, to change in place.
+    /// Returns the value of the property `name` to change in place.
+    ///
+    /// # Examples
+    ///
+    /// Raising a number:
+    ///
+    /// ```
+    /// use tutti_midi_ci_pe::header::{Json, Object};
+    ///
+    /// let mut object = Object::new();
+    /// object.insert("level", Json::Integer(1));
+    /// if let Some(Json::Integer(level)) = object.get_mut("level") {
+    ///     *level += 1;
+    /// }
+    /// assert_eq!(object.get("level"), Some(&Json::Integer(2)));
+    /// ```
     pub fn get_mut(&mut self, name: &str) -> Option<&mut Json> {
         self.0.iter_mut().find(|(n, _)| n == name).map(|(_, v)| v)
     }
 
-    /// Takes the property `name` out.
+    /// Removes the property `name` and returns its value.
+    ///
+    /// See the [type's example](Object#examples).
     pub fn remove(&mut self, name: &str) -> Option<Json> {
         let at = self.0.iter().position(|(n, _)| n == name)?;
         Some(self.0.remove(at).1)
     }
 
-    /// The properties, in order.
+    /// Returns the properties in order.
+    ///
+    /// # Examples
+    ///
+    /// The order is the one written:
+    ///
+    /// ```
+    /// use tutti_midi_ci_pe::header::{Json, Object};
+    ///
+    /// let mut object = Object::new();
+    /// object.insert("b", Json::Null);
+    /// object.insert("a", Json::Null);
+    /// let names: Vec<&String> = object.iter().map(|(name, _)| name).collect();
+    /// assert_eq!(names, ["b", "a"]);
+    /// ```
     pub fn iter(&self) -> Pairs<'_, String, Json> {
         Pairs::new(&self.0)
     }
 
-    /// How many properties there are.
+    /// Returns the number of properties.
     #[must_use]
     pub fn len(&self) -> usize {
         self.0.len()
     }
 
-    /// Whether there are none.
+    /// Returns whether there are no properties.
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.0.is_empty()
@@ -109,9 +188,24 @@ impl IntoIterator for Object {
     }
 }
 
-/// A JSON value: the Property Data of a Resource or a part of it, and the value
-/// of a Header Data property, which is a scalar: [`is_scalar`](Json::is_scalar)
-/// (M2-103 §7.1.1).
+/// A JSON value: the data of a Resource, or one header property.
+///
+/// A header property is a plain value, never an array, object or `null` (M2-103 §7.1.1).
+///
+/// # Examples
+///
+/// Reading text, looking inside, and writing it again:
+///
+/// ```
+/// use tutti_midi_ci_pe::header::Json;
+///
+/// let text = br#"{"name":"Lead","notes":[60,64]}"#;
+/// let data = Json::try_from(&text[..]).unwrap();
+/// let object = data.as_object().unwrap();
+/// assert_eq!(object.get("name").and_then(Json::as_str), Some("Lead"));
+/// assert_eq!(object.get("notes").and_then(Json::as_array).map(<[_]>::len), Some(2));
+/// assert_eq!(data.encode(), text);
+/// ```
 #[derive(Clone, Debug, PartialEq)]
 pub enum Json {
     /// `null`.
@@ -122,7 +216,7 @@ pub enum Json {
     Integer(i64),
     /// A number written with a point or an exponent.
     Decimal(Decimal),
-    /// A string, unescaped.
+    /// A string, without its escapes.
     String(String),
     /// An array.
     Array(Vec<Json>),
@@ -130,22 +224,46 @@ pub enum Json {
     Object(Object),
 }
 
-/// Text that is not the JSON of Property Data (M2-103 §6.1).
+/// The text is not JSON of the kind Property Exchange uses (M2-103 §6.1).
+///
+/// # Examples
+///
+/// A name written twice stops the reading at the second name:
+///
+/// ```
+/// use tutti_midi_ci_pe::header::Json;
+///
+/// let error = Json::try_from(&br#"{"a":1,"a":2}"#[..]).unwrap_err();
+/// assert_eq!(error.offset, 7);
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error, Hash)]
 #[error(
     "the Property Data is not JSON of the Property Exchange form: it stops being so at byte {offset}"
 )]
 pub struct JsonError {
-    /// The offset of the byte where the text stopped being the grammar, or its length when it
-    /// ends too soon. A nesting deeper than [`MAX_JSON_DEPTH`] stops it at the bracket that
-    /// opens one container too many, a name written twice in an object at the second name, and
-    /// a string with a lone surrogate or a number too large to hold at its first byte.
+    /// Where the text stopped making sense: the byte's position, or the length if it ends too soon.
+    ///
+    /// Too deep a nesting stops at the bracket that goes one past [`MAX_JSON_DEPTH`]. A string with
+    /// half a surrogate pair, or a number too big to store, stops at its first byte.
     pub offset: usize,
 }
 
 impl Json {
-    /// Whether this is a number, a boolean or a string: what a header property
-    /// and a change of a Partial Set may be (M2-103 §7.1.1, §10).
+    /// Returns whether this is a number, a boolean or a string.
+    ///
+    /// Only these can be a header property or a partial change (M2-103 §7.1.1, §10).
+    ///
+    /// # Examples
+    ///
+    /// `null` and arrays are not plain values:
+    ///
+    /// ```
+    /// use tutti_midi_ci_pe::header::Json;
+    ///
+    /// assert!(Json::Integer(3).is_scalar());
+    /// assert!(!Json::Null.is_scalar());
+    /// assert!(!Json::Array(vec![]).is_scalar());
+    /// ```
     #[must_use]
     pub fn is_scalar(&self) -> bool {
         matches!(
@@ -154,7 +272,7 @@ impl Json {
         )
     }
 
-    /// The string, if this is one.
+    /// Returns the string, if this is one.
     #[must_use]
     pub fn as_str(&self) -> Option<&str> {
         match self {
@@ -163,7 +281,7 @@ impl Json {
         }
     }
 
-    /// The object, if this is one.
+    /// Returns the object, if this is one.
     #[must_use]
     pub fn as_object(&self) -> Option<&Object> {
         match self {
@@ -172,7 +290,7 @@ impl Json {
         }
     }
 
-    /// The array, if this is one.
+    /// Returns the items, if this is an array.
     #[must_use]
     pub fn as_array(&self) -> Option<&[Json]> {
         match self {

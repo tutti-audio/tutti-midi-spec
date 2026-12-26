@@ -1,8 +1,17 @@
 use tutti_midi_derive::TextEnum;
 
-/// A category M2-107 Appendix A suggests for the `category` property of a Program.
-/// A device is not limited to them: `category` holds any string, and a device may
-/// define its own (M2-107 §2.2).
+/// A category M2-107 Appendix A suggests for a Program's `category`.
+///
+/// A device is not limited to these: `category` takes any string (M2-107 §2.2).
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi_ci_pe::resource::program_list::ProgramCategory;
+///
+/// assert_eq!(ProgramCategory::SynPad.as_str(), "SynPad");
+/// assert_eq!(ProgramCategory::new("Mellow"), None);
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, TextEnum)]
 pub enum ProgramCategory {
     /// `Piano`: acoustic pianos: grand, upright, etc.
@@ -65,8 +74,16 @@ pub enum ProgramCategory {
 }
 
 impl ProgramCategory {
-    /// The note M2-107 Appendix A gives the category, or `None` for `Other`, which has
-    /// none.
+    /// Returns the note M2-107 Appendix A gives the category, or `None` for `Other`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci_pe::resource::program_list::ProgramCategory;
+    ///
+    /// assert_eq!(ProgramCategory::Bass.note(), Some("bass instruments"));
+    /// assert_eq!(ProgramCategory::Other.note(), None);
+    /// ```
     #[must_use]
     pub const fn note(self) -> Option<&'static str> {
         Some(match self {

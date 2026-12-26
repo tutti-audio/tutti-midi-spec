@@ -1,5 +1,18 @@
-//! Keeps the Property Data a Get returned until the `cacheTime` of its reply runs out
-//! (M2-103 §7.4.3). Methods that depend on time take the current time as an argument.
+//! Keeps the data a Get returned until the `cacheTime` of its reply runs out (M2-103 §7.4.3).
+//!
+//! The [`Initiator`](crate::Initiator) does this for you, using the times you pass it. [`Scope`]
+//! chooses how replies are timed.
+//!
+//! # Examples
+//!
+//! The two choices:
+//!
+//! ```
+//! use tutti_midi_ci_pe::cache::Scope;
+//!
+//! let together = Scope::PerResource;
+//! assert_ne!(together, Scope::default());
+//! ```
 
 use crate::inquiry;
 use alloc::vec::Vec;
@@ -26,19 +39,32 @@ struct Kept {
     life: Option<Instant>,
 }
 
-/// Whether the `cacheTime`s of a Resource's requests are kept apart or as one
-/// (M2-103 §7.4.3).
+/// How the Initiator counts the time it may reuse a reply (M2-103 §7.4.3).
+///
+/// Set it with [`Initiator::cache_scope`](crate::Initiator::cache_scope).
+///
+/// # Examples
+///
+/// Each request is timed on its own unless you choose otherwise:
+///
+/// ```
+/// use tutti_midi_ci_pe::cache::Scope;
+///
+/// assert_eq!(Scope::default(), Scope::PerRequest);
+/// ```
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum Scope {
-    /// Each request, each page of a paginated Get, expires by its own
-    /// `cacheTime`: the spec's recommendation.
+    /// Each request, and each page of a long list, expires by its own `cacheTime`.
+    ///
+    /// This is what the spec recommends.
     #[default]
     PerRequest,
-    /// The data of a Resource entry is kept together. The whole saved entry expires when the
-    /// earliest `cacheTime` among its replies runs out, and a reply that arrives later never
-    /// makes it last longer; a reply with a shorter `cacheTime` shortens it (M2-103 §7.4.3). A
-    /// reply that arrives after the time ended finds all the saved data dropped.
+    /// All replies for one Resource entry are kept and expire together.
+    ///
+    /// They expire at the earliest of their `cacheTime`s. A later reply with a shorter time brings
+    /// that forward, and none pushes it back. A reply arriving after that time finds the earlier ones
+    /// dropped.
     PerResource,
 }
 

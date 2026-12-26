@@ -1,5 +1,24 @@
-//! The Property Data of the DeviceInfo Resource, which says who made the device and what it is
-//! (M2-105 section 3).
+//! The `DeviceInfo` Resource: who made a device and what it is (M2-105 §3).
+//!
+//! # Examples
+//!
+//! Reading what a device says about itself:
+//!
+//! ```
+//! use tutti_midi_ci_pe::header::Json;
+//! use tutti_midi_ci_pe::property::Data;
+//! use tutti_midi_ci_pe::resource::Defined;
+//!
+//! let text = br#"{"manufacturerId":[125,0,0],"familyId":[0,0],"modelId":[48,0],
+//!     "versionId":[0,0,1,0],"manufacturer":"Acme","family":"Synths","model":"One",
+//!     "version":"1.0"}"#;
+//! let json = Json::try_from(text.as_slice()).unwrap();
+//! let Data::DeviceInfo(info) = Data::decode(Defined::DeviceInfo, &json).unwrap() else {
+//!     unreachable!()
+//! };
+//! assert_eq!(info.model.as_str(), "One");
+//! assert_eq!(info.serial_number, None);
+//! ```
 
 use crate::property;
 use alloc::borrow::ToOwned;
@@ -21,27 +40,28 @@ use crate::property::text;
 use crate::property::u7_array;
 use crate::resource::links;
 
-/// The Property Data of DeviceInfo: who the device is (M2-105 Table 5).
+/// Who a device is: the data of `DeviceInfo` (M2-105 Table 5).
 ///
-/// The ids are the ones Discovery carries, and shall match them (§3.2), which
-/// [`identity`](Self::identity) lets a caller check against the Discovery Reply.
+/// The number ids are the ones MIDI-CI Discovery sends, and they shall match them (§3.2). Compare
+/// [`identity`](Self::identity) with the Discovery Reply to check. See the
+/// [module example](self) for reading one.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Info {
-    /// The manufacturer, family, model and version ids.
+    /// The manufacturer, family, model and version numbers.
     pub identity: IdentityReply,
-    /// The name of the manufacturer.
+    /// The name of the manufacturer (`manufacturer`).
     pub manufacturer: property::Text,
-    /// The name of the product family.
+    /// The name of the product family (`family`).
     pub family: property::Text,
-    /// The name of the model.
+    /// The name of the model (`model`).
     pub model: property::Text,
-    /// The version, a string the manufacturer defines.
+    /// The version, a string the manufacturer chooses (`version`).
     pub version: property::Text,
-    /// A unique serial number, when the device has one.
+    /// A unique serial number, if the device has one (`serialNumber`).
     pub serial_number: Option<String>,
-    /// Links to the Resources that affect the whole device (§3.3).
+    /// Links to Resources that affect the whole device (`links`, §3.3).
     pub links: Vec<links::Link>,
-    /// The manufacturer-specific properties.
+    /// The manufacturer's own properties.
     pub manufacturer_specific: ManufacturerSpecific,
 }
 

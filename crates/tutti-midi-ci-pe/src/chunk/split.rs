@@ -13,43 +13,61 @@ use tutti_midi_ci::property_exchange::RequestId;
 
 use crate::header;
 
-/// A message that cannot be split into chunks (M2-103 §5.2).
+/// Why a message cannot be cut into pieces (M2-103 §5.2).
+///
+/// # Examples
+///
+/// Data must be 7-bit:
+///
+/// ```
+/// use tutti_midi_ci::discovery::ReceivableMaximumSysExMessageSize;
+/// use tutti_midi_ci::property_exchange::RequestId;
+/// use tutti_midi_ci_pe::chunk::{split_message, SplitError};
+/// use tutti_midi_ci_pe::header::{self, ResourceName};
+///
+/// let header = header::Data::Request(header::Request::new(ResourceName::new("State").unwrap()));
+/// let id = RequestId::new(1).unwrap();
+/// let size = ReceivableMaximumSysExMessageSize::new(128).unwrap();
+/// let result = split_message(id, &header, &[0x80], size);
+/// assert!(matches!(result, Err(SplitError::Chunk(_))));
+/// ```
 #[derive(Clone, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
 pub enum SplitError {
-    /// The header does not fit the Receivable Maximum SysEx Message Size.
+    /// The header does not fit in one message.
     #[error(transparent)]
     Header(#[from] header::SizeError),
-    /// A chunk cannot be made of the pieces.
+    /// A piece cannot be made from these bytes.
     #[error(transparent)]
     Chunk(#[from] ChunkError),
-    /// The message needs more chunks than the 14-bit count holds.
+    /// The message needs more pieces than can be numbered.
     #[error(
         "the message needs {needed} chunks and a count holds at most {}",
         ChunkNumber::MAX
     )]
     TooManyChunks {
-        /// The chunks it needs.
+        /// How many it needs.
         needed: usize,
     },
 }
 
-/// Splits one Property Exchange message into the chunks that carry it.
+/// Cuts one message into numbered pieces that each fit `max` bytes.
 ///
-/// `header` goes in chunk 1 only (M2-101 §8.3.1) and `body` is the Property
-/// Data, already in its [`Mutual`](crate::encoding::Mutual). Every chunk is a SysEx
-/// message of at most `max` bytes, and holds at most [`MAX_PROPERTY_DATA_LEN`]
-/// bytes of data. A message with no Property Data is one chunk, numbered 1 of 1
-/// (§8.3.2); any other counts its chunks in each, so the Number of Chunks in
-/// Message is never the unknown 0 and the last chunk's number equals it.
+/// The header goes in piece 1 only (M2-101 §8.3.1). `body` is the data, already in its
+/// [`Mutual`](crate::encoding::Mutual) encoding. Each piece also carries at most
+/// [`MAX_PROPERTY_DATA_LEN`] bytes of it.
+///
+/// A message with no data is one piece, numbered 1 of 1 (§8.3.2). Every piece gives the true
+/// total, never the "unknown" 0.
 ///
 /// # Errors
 ///
-/// [`SplitError::Header`] when the header alone does not fit `max`,
-/// [`SplitError::Chunk`] for a body byte with its top bit set and
-/// [`SplitError::TooManyChunks`] for a body past 16383 chunks.
+/// Returns [`SplitError::Header`] if the header alone does not fit, and [`SplitError::Chunk`] for
+/// a data byte with its top bit set. Returns [`SplitError::TooManyChunks`] past 16383 pieces.
 ///
 /// # Examples
+///
+/// 400 bytes through messages of 128:
 ///
 /// ```
 /// use tutti_midi_ci::discovery::ReceivableMaximumSysExMessageSize;
@@ -58,10 +76,17 @@ pub enum SplitError {
 /// use tutti_midi_ci_pe::header::{self, ResourceName};
 ///
 /// let header = header::Data::Request(header::Request::new(ResourceName::new("State").unwrap()));
-/// let body = vec![0x20; 400];
-/// let chunks =
-///     split_message(RequestId::new(1).unwrap(), &header, &body, ReceivableMaximumSysExMessageSize::new(128).unwrap()).unwrap();
-/// assert!(chunks.len() > 1);
+/// let id = RequestId::new(1).unwrap();
+/// let size = ReceivableMaximumSysExMessageSize::new(128).unwrap();
+/// let chunks = split_message(id, &header, &[b' '; 400], size).unwrap();
+///
+/// // 104 bytes of each message are left for header and data.
+/// // The 20-byte header leaves 84 in the first; the other 316 take four more.
+/// assert_eq!(chunks.len(), 5);
+/// assert_eq!(chunks[0].property_data().len(), 84);
+///
+/// // No data: one piece.
+/// assert_eq!(split_message(id, &header, &[], size).unwrap().len(), 1);
 /// ```
 pub fn split_message(
     request_id: RequestId,

@@ -9,51 +9,92 @@ use tutti_midi1::device_inquiry::IdentityReply;
 
 use crate::property;
 
-/// How much of a state's body a [`StateDevice`] is judging (M2-111 §3.1.1).
+/// How much of an incoming state a [`StateDevice`] is looking at (M2-111 §3.1.1).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Arrival<'a> {
-    /// The start of the body, decoded, while chunks are still coming. It is the
-    /// whole of what the device can read yet: an encoding that cannot be read in
-    /// part (zlib) gives no prefix, and the device judges the whole body.
+    /// The start of the decoded data, while more is still coming.
+    ///
+    /// An encoding that cannot be read in part (zlib) gives no prefix, and the device sees only the whole.
     Prefix(&'a [u8]),
-    /// The whole body, decoded.
+    /// The whole data, decoded.
     Whole(&'a Body),
 }
 
-/// What a [`StateDevice`] makes of a state's body (M2-111 §3.1.1).
+/// What a [`StateDevice`] thinks of a state's data (M2-111 §3.1.1).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum StateCheck {
-    /// Not enough to tell yet.
+    /// Not enough data to tell yet.
     Undecided,
-    /// The body is correct.
+    /// The data is correct.
     Valid,
-    /// The body is not correct. Mid-transfer the Responder sends a Terminate Transaction
-    /// NAK (M2-103 §12.1.1) and drops the rest; at the end it answers 400.
+    /// The data is wrong.
+    ///
+    /// While it is still arriving, the Responder ends the transfer (M2-103 §12.1.1) and drops the rest.
+    /// Once it is all in, it answers 400 (bad request).
     Invalid,
 }
 
-/// Implement this to check the states an Initiator sends to your device before they are
-/// accepted, and to give each accepted state a revision and a timestamp (M2-111 section 3.3).
-/// A [`responder::Responder`](crate::responder::Responder) calls it as the state arrives. A device is
-/// [`Send`] so that the responder that holds it can move between threads.
+/// Your device's say over the states an Initiator sends it.
+///
+/// Implement it to check a state before it is accepted, and to give each accepted one a revision and a
+/// time (M2-111 §3.3). Give it to a [`Responder`](crate::responder::Responder) with
+/// [`state_device`](crate::responder::Responder::state_device). It is [`Send`] so the Responder can
+/// move between threads.
+///
+/// # Examples
+///
+/// A device that accepts only data starting with `SYN`:
+///
+/// ```
+/// use tutti_midi_ci_pe::resource::state::{
+///     Arrival, Body, StateCheck, StateDevice, StateId, StateRev, StateStamp,
+/// };
+///
+/// #[derive(Debug)]
+/// struct Synth;
+///
+/// impl StateDevice for Synth {
+///     fn check(&mut self, _: &StateId, arrival: Arrival<'_>) -> StateCheck {
+///         let bytes = match arrival {
+///             Arrival::Prefix(bytes) => bytes.to_vec(),
+///             Arrival::Whole(body) => body.to_wire().1,
+///         };
+///         match bytes.get(..3) {
+///             Some(b"SYN") => StateCheck::Valid,
+///             Some(_) => StateCheck::Invalid,
+///             None => StateCheck::Undecided,
+///         }
+///     }
+///
+///     fn stamp(&mut self, _: &StateId, _: &Body) -> StateStamp {
+///         StateStamp { state_rev: Some(StateRev::from("1")), timestamp: None }
+///     }
+/// }
+///
+/// let id = StateId::FULL_STATE;
+/// assert_eq!(Synth.check(&id, Arrival::Prefix(b"S")), StateCheck::Undecided);
+/// assert_eq!(Synth.check(&id, Arrival::Prefix(b"XYZ")), StateCheck::Invalid);
+/// ```
 pub trait StateDevice: core::fmt::Debug + Send {
-    /// Checks the body of the state `id` that an Initiator is setting. It is called
-    /// after each chunk with the prefix that has come, until it answers
-    /// [`Sound`](StateCheck::Valid) or [`Refuse`](StateCheck::Invalid), and once more
-    /// with the whole body. [`Undecided`](StateCheck::Undecided) at the end accepts.
+    /// Checks the data of the state `id` that an Initiator is setting.
+    ///
+    /// It is called with the growing prefix until you return [`Valid`](StateCheck::Valid) or
+    /// [`Invalid`](StateCheck::Invalid), and once more with the whole data. [`Undecided`](StateCheck::Undecided)
+    /// at the end accepts it.
     fn check(&mut self, id: &StateId, arrival: Arrival<'_>) -> StateCheck;
 
-    /// The revision and time of the state `id` just accepted, which the reply
-    /// carries and the StateList then lists.
+    /// Returns the revision and time of the state `id` just accepted.
+    ///
+    /// The reply carries them, and the StateList then lists them.
     fn stamp(&mut self, id: &StateId, state: &Body) -> StateStamp;
 }
 
-/// Where a state was refused (M2-111 §3.1.1).
+/// When a state was refused (M2-111 §3.1.1).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum RefusedAt {
-    /// Before the body was all in: the Responder ended the transfer.
+    /// Before all the data arrived, so the Responder ended the transfer.
     Midway,
-    /// With the body all in: the Responder answered 400.
+    /// After all the data arrived, so the Responder answered 400.
     End,
 }
 
@@ -90,7 +131,21 @@ impl store::Store {
 }
 
 impl store::Store {
-    /// Declares StateList and State, so that the store serves states.
+    /// Adds `StateList` and `State` to the store, so that it can answer for states.
+    ///
+    /// The list starts empty.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci_pe::Store;
+    /// use tutti_midi_ci_pe::resource::Defined;
+    ///
+    /// let mut store = Store::new();
+    /// store.declare_states();
+    /// assert!(store.entry(&Defined::State).is_some());
+    /// assert!(store.entry(&Defined::StateList).is_some());
+    /// ```
     pub fn declare_states(&mut self) {
         self.declare(resource_list::Entry::state_list());
         self.declare(resource_list::Entry::device_state());
@@ -98,15 +153,29 @@ impl store::Store {
         let _ = self.put(None, property::Data::StateList(EntryList::default()));
     }
 
-    /// Puts a state and lists it: the State under `entry.state_id` and `entry` in
-    /// StateList, in place of an entry of the same id. The entry's `size` is the
-    /// state's when `entry` gives none, and its revision and time are the
-    /// state's.
+    /// Puts a state in the store and in the StateList, replacing one with the same id.
+    ///
+    /// A size, revision or time that `entry` leaves empty is taken from `state`. One that `entry` gives is
+    /// kept.
     ///
     /// # Errors
     ///
-    /// [`store::Error::NotDeclared`] when [`declare_states`](Self::declare_states)
-    /// has not been called.
+    /// Returns [`store::Error::NotDeclared`] unless [`declare_states`](Self::declare_states) was called.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci_pe::Store;
+    /// use tutti_midi_ci_pe::property::Text;
+    /// use tutti_midi_ci_pe::resource::state::{Body, Entry, StateId};
+    ///
+    /// let entry = Entry::new(StateId::FULL_STATE, Text::new("All").unwrap());
+    /// let body = Body::octet_stream(vec![1, 2, 3]);
+    /// let mut store = Store::new();
+    /// assert!(store.put_state(entry.clone(), body.clone()).is_err());
+    /// store.declare_states();
+    /// assert!(store.put_state(entry, body).is_ok());
+    /// ```
     pub fn put_state(&mut self, mut entry: Entry, state: Body) -> Result<(), store::Error> {
         let list_target = inquiry::Target::state_list();
         let mut entries = match self.get(&list_target) {
@@ -129,14 +198,13 @@ impl store::Store {
     }
 }
 
-/// The error returned when a saved state is restored to a different device from the one it was
-/// saved from (M2-111 §3.1.1).
+/// A saved state being restored to a different device from the one it came from (M2-111 §3.1.1).
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error, Hash)]
 #[error("the state was saved from another device than the one it is restored to")]
 #[non_exhaustive]
 pub struct StateDeviceError {
-    /// The identity the state was saved with.
+    /// The identity saved with the state.
     pub saved: IdentityReply,
-    /// The identity of the device it was to be restored to.
+    /// The identity of the device it was to go to.
     pub peer: IdentityReply,
 }

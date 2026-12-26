@@ -1,4 +1,20 @@
-//! The Links and the Columns of a Resource's Property Data (M2-103 §13, §14.5).
+//! Links from one piece of data to another, and the columns of a list on screen (M2-103 §13, §14.5).
+//!
+//! A *Link* names another Resource that says more about an object. A *Column* says what one column of a
+//! table made from a List Resource shows.
+//!
+//! # Examples
+//!
+//! A Link to the Programs of a device:
+//!
+//! ```
+//! use tutti_midi_ci_pe::header::ResourceId;
+//! use tutti_midi_ci_pe::resource::Defined;
+//! use tutti_midi_ci_pe::resource::links::Link;
+//!
+//! let link = Link::entry(Defined::ProgramList, ResourceId::new("drums").unwrap());
+//! assert_eq!(link.res_id.as_ref().map(|id| id.as_str()), Some("drums"));
+//! ```
 
 use crate::header;
 use crate::header::{PropertyName, ResourceId, ResourceName};
@@ -16,8 +32,16 @@ use alloc::string::String;
 
 use tutti_midi_derive::{CheckedText, TextEnum};
 
-/// The name of a Link role this crate has no type for: 1 to 32 characters
-/// (M2-103 Table 64).
+/// The name of a Link role this crate has no variant for, 1 to 32 characters (M2-103 Table 64).
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi_ci_pe::resource::links::RoleName;
+///
+/// assert!(RoleName::new("x-preview").is_some());
+/// assert!(RoleName::new("").is_none());
+/// ```
 #[derive(Clone, Debug, PartialEq, Eq, Hash, CheckedText)]
 #[cfg_attr(
     feature = "serde",
@@ -30,20 +54,18 @@ pub struct RoleName(String);
 /// How a Link is used (`role`, M2-103 §13.1, M2-117 §3.4.1).
 #[derive(Clone, Debug, PartialEq)]
 pub enum LinkRole {
-    /// `cluster`: the linked Resource is for the Channels of a Cluster, not its
-    /// Basic Channel (M2-117 §3.4.1).
+    /// `cluster`: the Resource is for the Channels of a Cluster, not only its Basic Channel
+    /// (M2-117 §3.4.1).
     Cluster,
-    /// `simpleAction`: a button that Sets a Resource with fixed data (§13.1.1).
+    /// `simpleAction`: a button that sends fixed data to a Resource (§13.1.1).
     SimpleAction(SimpleAction),
-    /// `selectorAction`: a choice from a List Resource that Sets a Resource
-    /// (§13.1.2).
+    /// `selectorAction`: a choice from a List Resource that sets another Resource (§13.1.2).
     SelectorAction(SelectorAction),
-    /// Any other role: one a later version defines, or the manufacturer's own
-    /// `x-` role (§13).
+    /// Any other role, from a later version or the manufacturer's own `x-` role (§13).
     Other(RoleName),
 }
 
-/// The kind of confirmation box of an Action (`confirmType`, M2-103 Table 68).
+/// Which buttons a confirmation box has (`confirmType`, M2-103 Table 68).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, TextEnum)]
 pub enum ConfirmType {
     /// `okcancel`: OK and Cancel.
@@ -57,24 +79,24 @@ pub enum ConfirmType {
 /// The icon of a confirmation box (`confirmIcon`, M2-103 Table 68).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, TextEnum)]
 pub enum ConfirmIcon {
-    /// `exclamation`: an exclamation mark icon.
+    /// `exclamation`: an exclamation mark.
     #[text("exclamation")]
     Exclamation,
-    /// `warning`: a warning sign icon.
+    /// `warning`: a warning sign.
     #[text("warning")]
     Warning,
-    /// `information`: an information sign icon.
+    /// `information`: an information sign.
     #[text("information")]
     Information,
-    /// `question`: a question mark icon.
+    /// `question`: a question mark.
     #[text("question")]
     Question,
 }
 
-/// A question put to the user before an Action is done (M2-103 Table 68).
+/// A question to ask the user before an action is done (M2-103 Table 68).
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Confirmation {
-    /// The message of the box (`confirmMsg`).
+    /// The message to show (`confirmMsg`).
     pub confirm_msg: String,
     /// Its buttons (`confirmType`).
     pub confirm_type: Option<ConfirmType>,
@@ -82,58 +104,105 @@ pub struct Confirmation {
     pub confirm_icon: Option<ConfirmIcon>,
 }
 
-/// A `simpleAction` Link: the user triggers it, and the Initiator Sets the
-/// Resource of the Link with `propData` (M2-103 §13.1.1, Table 68).
+/// A button: the user presses it, and the Initiator sets the linked Resource to `propData`
+/// (M2-103 §13.1.1, Table 68).
+///
+/// # Examples
+///
+/// A Program with a button that turns local control off:
+///
+/// ```
+/// use tutti_midi_ci_pe::header::Json;
+/// use tutti_midi_ci_pe::property::Data;
+/// use tutti_midi_ci_pe::resource::Defined;
+/// use tutti_midi_ci_pe::resource::links::LinkRole;
+///
+/// let text = br#"[{"title":"Solo","bankPC":[0,0,0],"links":[
+///     {"resource":"LocalOn","role":"simpleAction","propData":false}]}]"#;
+/// let json = Json::try_from(text.as_slice()).unwrap();
+/// let Data::ProgramList(list) = Data::decode(Defined::ProgramList, &json).unwrap() else {
+///     unreachable!()
+/// };
+/// let Some(LinkRole::SimpleAction(button)) = &list.as_slice()[0].links[0].role else {
+///     unreachable!()
+/// };
+/// assert_eq!(button.prop_data, Json::Bool(false));
+/// ```
 #[derive(Clone, Debug, PartialEq)]
 pub struct SimpleAction {
-    /// The Property Data to Set, which matches the schema of the Resource
-    /// (`propData`, required).
+    /// The data to set, shaped as the Resource's schema says (`propData`, required).
     pub prop_data: header::Json,
     /// The question to ask first, if any.
     pub confirmation: Option<Confirmation>,
 }
 
-/// A `selectorAction` Link: the user picks an entry of the List Resource of the
-/// Link, and the Initiator Sets the action Resource with one of its properties
-/// (M2-103 §13.1.2, Table 72).
+/// A chooser: the user picks an entry of the linked list, and the Initiator sets another Resource
+/// with one of that entry's properties (M2-103 §13.1.2, Table 72).
 #[derive(Clone, Debug, PartialEq)]
 pub struct SelectorAction {
-    /// The Resource to Set (`actionResource`, required).
+    /// The Resource to set (`actionResource`, required).
     pub action_resource: resource::Resource,
-    /// The entry of it (`actionResId`).
+    /// Which entry of it (`actionResId`).
     pub action_res_id: Option<ResourceId>,
-    /// The property of the chosen entry that is the Property Data to Set
-    /// (`selectedProperty`, required).
+    /// The property of the chosen entry whose value is the data to set (`selectedProperty`, required).
     pub selected_property: PropertyName,
 }
 
 impl SelectorAction {
-    /// The Property Data to Set for the entry of the List Resource the user chose,
-    /// or `None` when the entry lacks the property.
+    /// Returns the data to set for the chosen list entry, or `None` if it lacks the property.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci_pe::header::{Json, Object, PropertyName};
+    /// use tutti_midi_ci_pe::resource::Defined;
+    /// use tutti_midi_ci_pe::resource::links::SelectorAction;
+    ///
+    /// let action = SelectorAction {
+    ///     action_resource: Defined::CurrentMode.into(),
+    ///     action_res_id: None,
+    ///     selected_property: PropertyName::new("modeId").unwrap(),
+    /// };
+    /// let mut entry = Object::new();
+    /// entry.insert("modeId", "multi".into());
+    /// assert_eq!(action.selection(&entry), Some(&Json::from("multi")));
+    /// assert_eq!(action.selection(&Object::new()), None);
+    /// ```
     #[must_use]
     pub fn selection<'a>(&self, entry: &'a header::Object) -> Option<&'a header::Json> {
         entry.get(self.selected_property.as_str())
     }
 }
 
-/// A Link: the Resource, and the entry of it, that gives more about the object
-/// the Link is in (M2-103 Table 64).
+/// A pointer to a Resource, and maybe one entry of it, that says more about an object
+/// (M2-103 Table 64).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Link {
-    /// The Resource linked to.
+    /// The Resource linked to (`resource`).
     pub resource: resource::Resource,
     /// The entry of the Resource (`resId`).
     pub res_id: Option<ResourceId>,
-    /// The text to show for the Link.
+    /// The heading of the column.
     pub title: Option<String>,
-    /// How the Link is used.
+    /// How the Link is used (`role`).
     pub role: Option<LinkRole>,
-    /// The manufacturer-specific properties.
+    /// The manufacturer's own properties.
     pub manufacturer_specific: ManufacturerSpecific,
 }
 
 impl Link {
-    /// Creates a Link to `resource` with no other property.
+    /// Creates a Link to `resource` with nothing else set.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci_pe::resource::Defined;
+    /// use tutti_midi_ci_pe::resource::links::Link;
+    ///
+    /// let link = Link::new(Defined::ChCtrlList);
+    /// assert_eq!(link.resource, Defined::ChCtrlList);
+    /// assert!(link.res_id.is_none() && link.role.is_none());
+    /// ```
     #[must_use]
     pub fn new(resource: impl Into<resource::Resource>) -> Self {
         Self {
@@ -145,7 +214,19 @@ impl Link {
         }
     }
 
-    /// The Link to the entry `res_id` of `resource`.
+    /// Creates a Link to the entry `res_id` of `resource`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci_pe::header::ResourceId;
+    /// use tutti_midi_ci_pe::resource::Defined;
+    /// use tutti_midi_ci_pe::resource::links::Link;
+    ///
+    /// let id = ResourceId::new("fullState").unwrap();
+    /// let link = Link::entry(Defined::State, id.clone());
+    /// assert_eq!(link.res_id, Some(id));
+    /// ```
     #[must_use]
     pub fn entry(resource: impl Into<resource::Resource>, res_id: ResourceId) -> Self {
         Self {
@@ -285,19 +366,35 @@ fn read_selector(f: &mut Fields<'_>) -> Result<SelectorAction, property::Error> 
     })
 }
 
-/// What a Column of a table shows (M2-103 §14.5).
+/// What a column shows (M2-103 §14.5).
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum ColumnSource {
-    /// `property`: a property of each object of the List Resource.
+    /// `property`: one property of each object in the list.
     Property(PropertyName),
-    /// `link`: the Link to this Resource of each object.
+    /// `link`: each object's Link to this Resource.
     Link(resource::Resource),
 }
 
-/// A Column of the table a List Resource describes (`columns`, M2-103 Table 80).
+/// One column of the table made from a List Resource (`columns`, M2-103 Table 80).
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi_ci_pe::header::Json;
+/// use tutti_midi_ci_pe::property::Data;
+/// use tutti_midi_ci_pe::resource::Defined;
+///
+/// let text = br#"[{"resource":"ModeList","columns":[{"property":"title","title":"Name"}]}]"#;
+/// let json = Json::try_from(text.as_slice()).unwrap();
+/// let Data::ResourceList(list) = Data::decode(Defined::ResourceList, &json).unwrap() else {
+///     unreachable!()
+/// };
+/// let column = &list.entry(&Defined::ModeList).unwrap().columns()[0];
+/// assert_eq!(column.title.as_deref(), Some("Name"));
+/// ```
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Column {
-    /// What the Column shows.
+    /// What the column shows.
     pub source: ColumnSource,
     /// The heading of the Column.
     pub title: Option<String>,
