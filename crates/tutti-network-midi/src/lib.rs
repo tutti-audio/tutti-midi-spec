@@ -157,7 +157,8 @@
 //! **Finding each other**
 //!
 //! - [`discovery`]: the names that a Host publishes on the network. This crate does not look them
-//!   up; `tutti-network-midi-udp` does, and runs a Client or Host over a UDP socket.
+//!   up; `tutti-network-midi-udp` does. It also runs a Client or Host over a UDP socket and gives a Host
+//!   random CryptoNonces from the operating system.
 //!
 //! **Details of the exchange**
 //!

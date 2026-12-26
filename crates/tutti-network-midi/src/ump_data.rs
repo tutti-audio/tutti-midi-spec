@@ -1,4 +1,5 @@
-//! Sending MIDI messages over the network and recovering lost ones (M2-124 section 7).
+//! Sending MIDI messages over the network (M2-124 section 7) and recovering lost ones (section
+//! 7.2).
 //!
 //! UDP can lose packets. A sender announces silence after its last message (section 7.2.1), can
 //! repeat earlier messages in each new packet (section 7.2.2), and can send again what the other
