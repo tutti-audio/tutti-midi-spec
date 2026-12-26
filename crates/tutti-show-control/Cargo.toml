@@ -1,0 +1,29 @@
+[package]
+name = "tutti-show-control"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+description = "Make your app a device that MIDI Show Control can run: cue lists, GO, STOP and the rest."
+license.workspace = true
+repository.workspace = true
+readme = "README.md"
+keywords = ["midi", "msc", "cue", "lighting", "theatre"]
+categories = ["multimedia::audio", "no-std"]
+exclude = ["tests/"]
+
+[lints]
+workspace = true
+
+[dependencies]
+tutti-midi1 = { workspace = true }
+tutti-universal-sysex = { workspace = true }
+tutti-units = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+assert_no_alloc = { workspace = true }
+tutti-ump = { workspace = true }
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]

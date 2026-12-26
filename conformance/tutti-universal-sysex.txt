@@ -348,17 +348,17 @@ m1/notation/delayed-sent-early | sender | permitted | M1 p.54 | na-app | a delay
 m1/notation/click-and-32nds | both | required | M1 p.55 | covered | a Time Signature gives the MIDI clocks in a metronome click and the notated 32nd notes in a MIDI quarter note |
 rp-002/2.1#2 | sender | required | RP-002 §2.1 note 1 | covered | a SysEx carries one Show Control command |
 rp-002/2.1#3 | sender | required | RP-002 §2.1 note 3 | na-adapter | a sender closes the SysEx with F7 as soon as all prepared data is sent | §2.1 note 3: timing of the bytes on the wire
-rp-002/2.2#2 | device | required | RP-002 §2.2 | missing | a controlled device answers to an individual device ID and to the all-call 7F |
+rp-002/2.2#2 | device | required | RP-002 §2.2 | covered | a controlled device answers to an individual device ID and to the all-call 7F |
 rp-002/2.2#3 | device | permitted | RP-002 §2.2 | informative | a controlled device may have several individual IDs and several group IDs | permitted: RP-002 §2.2 allows several individual and group IDs; no present test is of a device with a set of them
-rp-002/2.2#4 | device | required | RP-002 §2.2 | missing | a device acts on a message only when its device ID and its command format both match |
-rp-002/4.1#2 | device | required | RP-002 §4.1, §2.2 | missing | a device of any command format accepts the All-types format |
+rp-002/2.2#4 | device | required | RP-002 §2.2 | covered | a device acts on a message only when its device ID and its command format both match |
+rp-002/4.1#2 | device | required | RP-002 §4.1, §2.2 | covered | a device of any command format accepts the All-types format |
 rp-002/4.1#3 | device | permitted | RP-002 §4.1 | informative | a device may answer to more than one command format besides All-types | permitted: RP-002 §4.1, a device in control of more than one element; no present test is of such a device
 rp-002/4.1#4 | sender | required | RP-002 §4.1 safety notice | na-app | manual safety controls such as emergency stops are used with dangerous equipment | §4.1: equipment of the installation
 rp-002/4.1#5 | sender | required | RP-002 §4.1 safety notice | na-app | automatic safety devices such as limit switches and sensors are used with dangerous equipment | §4.1: equipment of the installation
 rp-002/2.6#1 | sender | recommended | RP-002 §2.6 | na-app | a maker publishes the data formats its device takes in a SysEx implementation document | §2.6: product documentation
-rp-002/3.1#4 | device | required | RP-002 §3.1, §2.6 | missing | a device without cue list or path support discards everything from that 00 delimiter to F7 |
-rp-002/3.1#5 | device | required | RP-002 §3.1, §2.6 | missing | a cue field with more subsections, digits or characters than the device supports is handled in a predictable way |
-rp-002/3.1#6 | device | recommended | RP-002 §3.1, §2.6 | missing | a device with cue lists or paths uses the current or base one when the field is not sent |
+rp-002/3.1#4 | device | required | RP-002 §3.1, §2.6 | covered | a device without cue list or path support discards everything from that 00 delimiter to F7 |
+rp-002/3.1#5 | device | required | RP-002 §3.1, §2.6 | covered | a cue field with more subsections, digits or characters than the device supports is handled in a predictable way |
+rp-002/3.1#6 | device | recommended | RP-002 §3.1, §2.6 | covered | a device with cue lists or paths uses the current or base one when the field is not sent |
 rp-002/3.1#7 | device | permitted | RP-002 §3.1 | informative | for lighting, Q_list may name the playback or submaster control 0 to 127 the cue belongs to | permitted: RP-002 §3.1 gives Q_list an optional lighting meaning; no present test shows it
 rp-002/3.1#8 | device | recommended | RP-002 §3.1 | na-app | a maker documents how its device handles unsupported cue data | §3.1: product documentation
 rp-002/3.2.1#3 | receiver | required | RP-002 §3.2.1 status bit map | covered | the invalid code bit is ignored when the estimated code bit is set | the same bits as RP-013 p.9; no RP-013 row states this

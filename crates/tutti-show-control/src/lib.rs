@@ -1,0 +1,69 @@
+//! The controlled device of MIDI Show Control: the end that runs cues of light, sound or stage
+//! machinery when it is told to.
+//!
+//! A *controller* sends commands such as GO, STOP and LOAD; a [`CueDevice`] knows the cues the
+//! application gave it, works out which of them a command means, and asks the application to act
+//! with an [`Output`]. The application does what a cue does, and says when it has ended.
+//!
+//! The specification is RP-002. The messages themselves are read and written by
+//! `tutti-universal-sysex`.
+//!
+//! # Safety
+//!
+//! **This is no safety system.** A message says what is wanted if all conditions are right for
+//! it; it does not say that they are.
+//!
+//! Where people or property can be harmed, emergency stops, deadman switches, confirmation
+//! controls, automatic sensors, a properly designed safety system and trained people are
+//! required, whatever this crate reports. Nothing here replaces any of them, and nothing this
+//! crate keeps is proof that anything moved or stopped (RP-002 section 4.1).
+//!
+//! # Using it
+//!
+//! Give the device its cues, then each received message, and take its [`Output`]s until there
+//! are none:
+//!
+//! ```
+//! use tutti_show_control::{Config, CueDevice, Output};
+//! use tutti_ump::sysex7;
+//! use tutti_universal_sysex::show_control::{CommandFormat, Cue};
+//! use tutti_universal_sysex::{DeviceId, read};
+//!
+//! let config = Config::new(DeviceId::new(1).unwrap(), CommandFormat::Lighting);
+//! let mut device = CueDevice::new(config);
+//! let cue = Cue::new("7")?;
+//! device.add_cue(cue)?;
+//! // GO, to device 1, lighting.
+//! let bytes = [0xF0, 0x7F, 0x01, 0x02, 0x01, 0x01, 0xF7];
+//! device.receive(&read(sysex7::Message::try_from(&bytes[..])?))?;
+//! assert_eq!(device.poll(), Some(Output::Start { cue, duration: None }));
+//! assert_eq!(device.poll(), None);
+//! # Ok::<(), Box<dyn std::error::Error>>(())
+//! ```
+//!
+//! # Which messages are for the device
+//!
+//! A message is for the device when both its device ID and its command format are (RP-002
+//! section 2.2). The device ID is the device's own, one of its groups, or the all-call; the
+//! format is one of the device's, or all-types.
+//!
+//! # Lists, paths and cue numbers
+//!
+//! A cue has a number, may be in a cue list, and a cue in a list may be on a cue path. A command
+//! that names no path means the base path: the cues with no path, or the one the [`Config`]
+//! names. A command that names no list means every list that is open.
+//!
+//! What the device does not support it drops from a command (RP-002 section 3.1): the list and
+//! path of a device without cue lists, the path of one without cue paths, and the subsections of a
+//! number past the most it takes.
+
+#![no_std]
+
+extern crate alloc;
+
+mod bounded;
+mod config;
+mod device;
+
+pub use config::{Config, GroupId};
+pub use device::{AddCueError, CueDevice, Output, QueueFull};
