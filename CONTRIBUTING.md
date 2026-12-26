@@ -39,7 +39,7 @@ Every crate builds for `thumbv7em-none-eabihf`, a target with no 64-bit atomics 
 
 ## Conformance
 
-The specifications are the oracle. `conformance/<crate>.txt` lists the clauses each crate answers for, each one `covered` by a tagged test, `missing`, `unverified` (tested, with its citation not yet checked), `informative` (no requirement), `instrument` (only what the sound or the product does) or not applicable, the last three with a citation. A test claims a clause with a `/// Spec: id` line. `cargo xtask check-conformance` holds the lists and the tags to each other, prints the counts, and runs in CI; the `missing` rows are the work list.
+The specifications are the oracle. `conformance/<crate>.txt` lists the clauses each crate answers for, each one `covered` by a tagged test, `missing`, `unverified` (tested, with its citation not yet checked), `informative` (no requirement), `instrument` (only what the sound or the product does) or not applicable, the last three with a citation. Not applicable is `na-deprecated`, `na-forbidden-for-side` or `na-other-side` where the specification rules a clause out, `na-app` where only the application can meet it, and `na-adapter` where only the transport adapter, outside this repository, can. A clause that code here could meet is `missing`, whether or not anything uses it yet. A test claims a clause with a `/// Spec: id` line. `cargo xtask check-conformance` holds the lists and the tags to each other, prints the counts, and runs in CI; the `missing` rows are the work list.
 
 ## Fuzzing
 

@@ -42,6 +42,10 @@ fn every_status_in_its_place_passes_and_is_counted() {
         row("m9/1#4", "unverified", "text not on disk"),
         row("m9/1#5", "informative", "M9 §1: an example"),
         row("m9/1#6", "instrument", "M9 §1: about the sound"),
+        row("m9/1#7", "na-app", "M9 §1: the application chooses"),
+        row("m9/1#8", "na-adapter", "M9 §1: about the socket"),
+        "m9/1#9 | receiver | permitted | M9 §1 | missing | a clause |\n".to_owned(),
+        "m9/1#10 | receiver |  | M9 §1 | missing | a clause |\n".to_owned(),
     ]
     .concat();
     let report = check_lists(&list, &test("m9/1#1, m9/1#4"));
@@ -49,9 +53,10 @@ fn every_status_in_its_place_passes_and_is_counted() {
     assert_eq!(
         report.summary,
         [
-            "a: 1 covered, 1 unverified, 1 missing, 1 informative, 1 instrument, 1 not applicable",
-            "check-conformance: 1 covered, 1 unverified, 1 missing, 1 informative, 1 instrument, \
-             1 not applicable",
+            "a: 1 covered, 1 unverified, 3 missing (2 not permitted), 1 informative, \
+             1 instrument, 3 not applicable",
+            "check-conformance: 1 covered, 1 unverified, 3 missing (2 not permitted), \
+             1 informative, 1 instrument, 3 not applicable",
         ]
     );
 }
@@ -72,7 +77,14 @@ fn a_tested_status_with_no_test_fails() {
 
 #[test]
 fn a_test_of_an_untested_status_fails() {
-    for status in ["missing", "informative", "instrument", "na-deprecated"] {
+    for status in [
+        "missing",
+        "informative",
+        "instrument",
+        "na-deprecated",
+        "na-app",
+        "na-adapter",
+    ] {
         let report = check_lists(&row("m9/1#1", status, "M9 §1"), &test("m9/1#1"));
         one_finding(&report, "lists as");
     }
@@ -80,8 +92,10 @@ fn a_test_of_an_untested_status_fails() {
 
 #[test]
 fn not_applicable_and_unverified_need_a_note() {
-    let report = check_lists(&row("m9/1#1", "na-forbidden-for-side", ""), "");
-    one_finding(&report, "no citation");
+    for status in ["na-forbidden-for-side", "na-app", "na-adapter"] {
+        let report = check_lists(&row("m9/1#1", status, ""), "");
+        one_finding(&report, "no citation");
+    }
     let report = check_lists(&row("m9/1#1", "unverified", ""), "");
     one_finding(&report, "no reason");
 }

@@ -1,7 +1,7 @@
 //! The check: the lists and the tags, checked against each other.
 
 use super::DIR;
-use super::rows::{self, Row, Status};
+use super::rows::{self, Kind, Row, Status};
 use super::tags::tags;
 use crate::tree::Tree;
 use std::collections::{BTreeMap, BTreeSet};
@@ -22,14 +22,19 @@ struct Counts {
     covered: usize,
     unverified: usize,
     missing: usize,
+    /// The missing clauses that are not `permitted`.
+    missing_binding: usize,
     informative: usize,
     instrument: usize,
     not_applicable: usize,
 }
 
 impl Counts {
-    fn add(&mut self, status: Status) {
-        *match status {
+    fn add(&mut self, row: &Row) {
+        if row.status == Status::Missing && row.kind != Kind::Permitted {
+            self.missing_binding += 1;
+        }
+        *match row.status {
             Status::Covered => &mut self.covered,
             Status::Unverified => &mut self.unverified,
             Status::Missing => &mut self.missing,
@@ -41,11 +46,12 @@ impl Counts {
 
     fn line(self, name: &str) -> String {
         format!(
-            "{name}: {} covered, {} unverified, {} missing, {} informative, {} instrument, \
-             {} not applicable",
+            "{name}: {} covered, {} unverified, {} missing ({} not permitted), {} informative, \
+             {} instrument, {} not applicable",
             self.covered,
             self.unverified,
             self.missing,
+            self.missing_binding,
             self.informative,
             self.instrument,
             self.not_applicable
@@ -93,8 +99,8 @@ fn load(tree: &dyn Tree, report: &mut Report) -> BTreeMap<String, (String, Row)>
                             .findings
                             .push(format!("{at}: `{}` is already a row at {first}", row.id));
                     } else {
-                        counts.add(row.status);
-                        total.add(row.status);
+                        counts.add(&row);
+                        total.add(&row);
                         clauses.insert(row.id.clone(), (at, row));
                     }
                 }

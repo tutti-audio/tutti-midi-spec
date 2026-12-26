@@ -24,6 +24,10 @@
 //!   line. No test names it.
 //! - `na-deprecated`, `na-forbidden-for-side`, `na-other-side`: the specification rules it
 //!   out; `note` is the citation. No test names it.
+//! - `na-app`: the duty is the application's (its own choice, its product's wiring or user
+//!   interface), and no code of a library can meet it. `note` cites the clause. No test names it.
+//! - `na-adapter`: the duty is the transport adapter's, which lives outside this repository.
+//!   `note` cites the clause. No test names it.
 //!
 //! A test claims clauses with a last rustdoc line `/// Spec: id, id` on its `#[test]` fn. A
 //! line that ends with a comma goes on in the next one. A tag that names no clause, is empty,
