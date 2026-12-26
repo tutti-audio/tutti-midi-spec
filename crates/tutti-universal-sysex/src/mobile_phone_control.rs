@@ -24,7 +24,6 @@ use tutti_midi_derive::WireEnum;
 use tutti_midi1::channel_voice::NoteNumber;
 use tutti_midi1::sysex::ManufacturerId;
 use tutti_midi1::{MidiChannel, U7};
-use tutti_ump::reserved::MaybeReserved;
 use tutti_units::Unit;
 
 use crate::grammar::Parsed;
@@ -71,13 +70,32 @@ pub enum DeviceClass {
     All,
 }
 
+/// A device class the specification reserves: `0`, or `6` to `126` (section 2.2).
+///
+/// # Examples
+///
+/// ```
+/// use tutti_universal_sysex::mobile_phone_control::ReservedClass;
+///
+/// assert_eq!(ReservedClass::new(0x20).map(ReservedClass::get), Some(0x20));
+/// assert_eq!(ReservedClass::new(1), None); // `1` begins a manufacturer's class.
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Unit)]
+#[unit(range(
+    what = "a reserved Mobile Phone Control device class (0, or 06 to 7E)",
+    valid = |raw| raw == 0 || matches!(raw, 0x06..=0x7E)
+))]
+pub struct ReservedClass(u8);
+
 /// Which kind of device a command is for: a standard class or a manufacturer's.
 ///
 /// Specification: RP-046 section 2.2, "DeviceClassID Definitions" (`<deviceClassID>`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum DeviceClassId {
-    /// A standard class, or a reserved code kept as read.
-    Standard(MaybeReserved<DeviceClass>),
+    /// A standard class.
+    Standard(DeviceClass),
+    /// A class code the specification reserves, kept as read.
+    Reserved(ReservedClass),
     /// Code `1`: a manufacturer's class, by the manufacturer's SysEx id and its own class byte.
     Manufacturer {
         /// The manufacturer.
@@ -258,12 +276,11 @@ pub enum Command {
 /// ```
 /// use tutti_universal_sysex::mobile_phone_control::{Command, DeviceClass, DeviceClassId, Message};
 /// use tutti_midi1::U7;
-/// use tutti_ump::reserved::MaybeReserved;
 /// use tutti_universal_sysex::universal::RealTime;
 /// use tutti_universal_sysex::{Addressed, Recipient, Universal};
 ///
 /// let message = Message {
-///     class: DeviceClassId::Standard(MaybeReserved::Value(DeviceClass::Vibrator)),
+///     class: DeviceClassId::Standard(DeviceClass::Vibrator),
 ///     index: U7::MIN, // the telephone ring vibrator
 ///     command: Command::On,
 /// };
@@ -351,14 +368,18 @@ fn command(input: &mut &[u8]) -> ReadResult<Command> {
 /// `01` and a manufacturer's id and class, or a class the specification numbers.
 fn device_class(input: &mut &[u8]) -> ReadResult<DeviceClassId> {
     let class = u7(input)?.get();
-    Ok(if class == 1 {
-        DeviceClassId::Manufacturer {
+    if class == 1 {
+        return Ok(DeviceClassId::Manufacturer {
             manufacturer: manufacturer(input)?,
             class: u7(input)?,
-        }
-    } else {
-        DeviceClassId::Standard(MaybeReserved::from_raw(class))
-    })
+        });
+    }
+    // A code with no class of its own is one `ReservedClass` takes.
+    DeviceClass::try_from(class)
+        .ok()
+        .map(DeviceClassId::Standard)
+        .or_else(|| ReservedClass::new(class).map(DeviceClassId::Reserved))
+        .ok_or(MalformedError::Field)
 }
 
 /// After `0C`: `00 <deviceClassID> <deviceIndex> <cmdID> <dataBytes>`.
@@ -378,7 +399,8 @@ impl universal::Payload {
     pub(crate) fn put_mobile_phone(&mut self, message: &Message) {
         self.put_all([0x0C, 0x00]);
         match message.class {
-            DeviceClassId::Standard(class) => self.put_u7(U7::masked(class.to_raw())),
+            DeviceClassId::Standard(class) => self.put_u7(U7::masked(u8::from(class))),
+            DeviceClassId::Reserved(class) => self.put_u7(U7::masked(class.get())),
             DeviceClassId::Manufacturer {
                 manufacturer,
                 class,

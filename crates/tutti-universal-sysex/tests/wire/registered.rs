@@ -22,7 +22,7 @@ use tutti_universal_sysex::file_reference::{
 use tutti_universal_sysex::key_based_instrument_control;
 use tutti_universal_sysex::mobile_phone_control;
 use tutti_universal_sysex::mobile_phone_control::{
-    ALL_INSTANCES, DeviceClass, DeviceClassId, FollowRange, FollowRanges, Rgb,
+    ALL_INSTANCES, DeviceClass, DeviceClassId, FollowRange, FollowRanges, ReservedClass, Rgb,
 };
 use tutti_universal_sysex::scalable_polyphony::{ChannelMip, MipError, MipTable, MipValue};
 use tutti_universal_sysex::universal;
@@ -341,7 +341,7 @@ mod mobile_phone_tests {
     use tutti_test_support::range_contract::{RangeContract, check_range_contract};
 
     fn standard(class: DeviceClass) -> DeviceClassId {
-        DeviceClassId::Standard(MaybeReserved::Value(class))
+        DeviceClassId::Standard(class)
     }
 
     /// RP-046 section 3.1: Reset every device.
@@ -456,6 +456,20 @@ mod mobile_phone_tests {
         });
     }
 
+    /// Code `1` begins a manufacturer's class and the standard classes have their own codes
+    /// (section 2.2), so no reserved class holds one.
+    #[test]
+    fn a_defined_code_is_no_reserved_class() {
+        let (valid, invalid): (Vec<u8>, Vec<u8>) =
+            (0..=u8::MAX).partition(|&raw| raw == 0 || (6..=126).contains(&raw));
+        check_range_contract(&RangeContract {
+            new: ReservedClass::new,
+            get: ReservedClass::get,
+            valid: &valid,
+            invalid: &invalid,
+        });
+    }
+
     /// Device class IDs 0 and 6 to 126 (section 2.2) and command IDs 0 and 8 to 127 (section 2.4)
     /// are reserved for future definition; a message carrying one is read as reserved.
     ///
@@ -472,7 +486,7 @@ mod mobile_phone_tests {
         };
         assert_eq!(
             message.class,
-            DeviceClassId::Standard(MaybeReserved::from_raw(0x20))
+            DeviceClassId::Reserved(ReservedClass::new(0x20).unwrap())
         );
         assert_eq!(
             message.command,
@@ -489,7 +503,7 @@ mod mobile_phone_tests {
             };
             assert_eq!(
                 message.class,
-                DeviceClassId::Standard(MaybeReserved::from_raw(0))
+                DeviceClassId::Reserved(ReservedClass::new(0).unwrap())
             );
             assert!(matches!(
                 message.command,
@@ -1019,7 +1033,7 @@ mod longest_payload {
                 all_call(),
                 Universal::RealTime(RealTime::MobilePhoneControl(
                     mobile_phone_control::Message {
-                        class: DeviceClassId::Standard(MaybeReserved::Value(DeviceClass::Led)),
+                        class: DeviceClassId::Standard(DeviceClass::Led),
                         index: u7(4),
                         command: mobile_phone_control::Command::FollowMidiChannels(
                             FollowRanges::new(ranges).unwrap(),
