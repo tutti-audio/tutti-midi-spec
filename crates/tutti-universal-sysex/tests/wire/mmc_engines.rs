@@ -4,18 +4,18 @@
 use tutti_midi1::U7;
 use tutti_ump::{Instant, sysex7};
 use tutti_universal_sysex::machine_control::{
-    Command, CommandError, Controller, ControllerConfig, ControllerError, ControllerEvent, Device,
-    GroupNumber, InformationField, Payload, Segments, Sequence, SystemMaster,
+    Command, CommandError, CommandReceiver, Controller, ControllerConfig, ControllerError,
+    ControllerEvent, GroupNumber, InformationField, Payload, Segments, Sequence, SystemMaster,
 };
 use tutti_universal_sysex::mtc::Rate;
 use tutti_universal_sysex::{DeviceId, Read, Recipient, read};
 
-fn id(n: u8) -> DeviceId {
-    DeviceId::new(n).unwrap()
+fn device_id(number: u8) -> DeviceId {
+    DeviceId::new(number).unwrap()
 }
 
-fn one(n: u8) -> Recipient {
-    Recipient::Device(id(n))
+fn to_device(number: u8) -> Recipient {
+    Recipient::Device(device_id(number))
 }
 
 fn parse(bytes: &[u8]) -> Read {
@@ -31,7 +31,7 @@ fn response(device: u8, data: &[u8]) -> Read {
     framed(device, 0x07, data)
 }
 
-fn at(millis: u64) -> Instant {
+fn instant_at(millis: u64) -> Instant {
     Instant::from_micros(millis * 1_000)
 }
 
@@ -61,14 +61,14 @@ fn read_command() -> Sequence<Command> {
 fn controller(devices: &[u8]) -> Controller {
     let mut controller = Controller::new(ControllerConfig::default());
     for &device in devices {
-        controller.add(id(device)).unwrap();
+        controller.add(device_id(device)).unwrap();
     }
     controller
 }
 
 fn receive(controller: &mut Controller, message: &Read, millis: u64) -> Vec<ControllerEvent> {
     let mut events = Vec::new();
-    controller.receive(message, at(millis), &mut events);
+    controller.receive(message, instant_at(millis), &mut events);
     events
 }
 
@@ -80,25 +80,27 @@ fn receive(controller: &mut Controller, message: &Read, millis: u64) -> Vec<Cont
 #[test]
 fn the_loop_opens_after_two_seconds_and_closes_on_a_response() {
     let mut controller = controller(&[5]);
-    assert_eq!(controller.is_open(id(5)), Some(false));
-    controller.send(&read_command(), one(5), at(0)).unwrap();
-    assert_eq!(controller.deadline(), Some(at(2_000)));
+    assert_eq!(controller.is_loop_open(device_id(5)), Some(false));
+    controller
+        .send(&read_command(), to_device(5), instant_at(0))
+        .unwrap();
+    assert_eq!(controller.deadline(), Some(instant_at(2_000)));
     let mut events = Vec::new();
-    controller.on_timeout(at(1_999), &mut events);
+    controller.on_timeout(instant_at(1_999), &mut events);
     assert!(events.is_empty());
-    controller.on_timeout(at(2_000), &mut events);
-    assert_eq!(events, [ControllerEvent::LoopOpen(id(5))]);
+    controller.on_timeout(instant_at(2_000), &mut events);
+    assert_eq!(events, [ControllerEvent::LoopOpen(device_id(5))]);
     for round in 1..4 {
         events.clear();
-        controller.on_timeout(at(2_000 + 2_000 * round), &mut events);
+        controller.on_timeout(instant_at(2_000 + 2_000 * round), &mut events);
         let [ControllerEvent::Send(ask)] = &events[..] else {
             panic!("{events:?}");
         };
         assert_eq!(sent(ask)[..4], [0x7F, 5, 0x06, 0x42]);
     }
     let events = receive(&mut controller, &response(5, &[0x01, 0, 0, 0, 0, 0]), 9_000);
-    assert_eq!(events, [ControllerEvent::LoopClosed(id(5))]);
-    assert_eq!(controller.is_open(id(5)), Some(false));
+    assert_eq!(events, [ControllerEvent::LoopClosed(device_id(5))]);
+    assert_eq!(controller.is_loop_open(device_id(5)), Some(false));
     assert_eq!(controller.deadline(), None);
 }
 
@@ -110,19 +112,26 @@ fn the_loop_opens_after_two_seconds_and_closes_on_a_response() {
 fn a_wait_stops_all_but_handshakes() {
     let mut controller = controller(&[5, 6]);
     let play = Sequence::play();
-    assert!(controller.send(&play, one(5), at(0)).is_ok());
+    assert!(controller.send(&play, to_device(5), instant_at(0)).is_ok());
     let events = receive(&mut controller, &response(5, &[0x7C]), 1);
-    assert_eq!(events, [ControllerEvent::Waiting(id(5))]);
-    let waiting = Err(ControllerError::Waiting(id(5)));
-    assert_eq!(controller.send(&play, one(5), at(2)), waiting);
-    assert_eq!(controller.send(&play, Recipient::AllCall, at(2)), waiting);
-    assert!(controller.send(&play, one(6), at(2)).is_ok());
+    assert_eq!(events, [ControllerEvent::Waiting(device_id(5))]);
+    let waiting = Err(ControllerError::Waiting(device_id(5)));
+    assert_eq!(controller.send(&play, to_device(5), instant_at(2)), waiting);
+    assert_eq!(
+        controller.send(&play, Recipient::AllCall, instant_at(2)),
+        waiting
+    );
+    assert!(controller.send(&play, to_device(6), instant_at(2)).is_ok());
     let mut resume = Sequence::new();
     resume.push(&Command::Resume).unwrap();
-    assert!(controller.send(&resume, one(5), at(2)).is_ok());
+    assert!(
+        controller
+            .send(&resume, to_device(5), instant_at(2))
+            .is_ok()
+    );
     let events = receive(&mut controller, &response(5, &[0x7F]), 3);
-    assert_eq!(events, [ControllerEvent::Resumed(id(5))]);
-    assert!(controller.send(&play, one(5), at(4)).is_ok());
+    assert_eq!(events, [ControllerEvent::Resumed(device_id(5))]);
+    assert!(controller.send(&play, to_device(5), instant_at(4)).is_ok());
 }
 
 /// RP-013 p.73: one de-segmentation for each device; WAIT and RESUME leave a string in progress,
@@ -145,7 +154,7 @@ fn each_device_has_its_own_segmented_response() {
             fields
                 .push(&InformationField::ResponseSegment(segment))
                 .unwrap();
-            let payload = fields.payload(id(5)).unwrap();
+            let payload = fields.payload(device_id(5)).unwrap();
             payload.as_bytes()[3..].to_vec()
         })
         .collect();
@@ -154,7 +163,7 @@ fn each_device_has_its_own_segmented_response() {
     let mut events = Vec::new();
     let count = |controller: &mut Controller, message: &Read, events: &mut Vec<_>| {
         controller
-            .receive(message, at(0), events)
+            .receive(message, instant_at(0), events)
             .map(|response| response.fields.count())
     };
     let first = |device| response(device, &segments[0]);
@@ -184,8 +193,10 @@ fn a_response_nobody_here_asked_for_is_taken() {
     let mut controller = controller(&[]);
     let message = response(9, &[0x4C, 0x01, 0x01]);
     let mut events = Vec::new();
-    let got = controller.receive(&message, at(0), &mut events).unwrap();
-    assert_eq!(got.from, id(9));
+    let got = controller
+        .receive(&message, instant_at(0), &mut events)
+        .unwrap();
+    assert_eq!(got.from, device_id(9));
     assert_eq!(got.fields.count(), 1);
 }
 
@@ -203,23 +214,24 @@ fn errors_are_reset_and_enabled_in_a_closed_loop_only() {
         panic!("{events:?} for {error:?}");
     };
     assert_eq!(sent(reset), [0x7F, 5, 0x06, 0x0C]);
-    assert!(on.set_error_level(id(5), U7::MAX).is_ok());
-    on.send(&read_command(), one(5), at(0)).unwrap();
-    on.on_timeout(at(2_000), &mut Vec::new());
+    assert!(on.set_error_level(device_id(5), U7::MAX).is_ok());
+    on.send(&read_command(), to_device(5), instant_at(0))
+        .unwrap();
+    on.on_timeout(instant_at(2_000), &mut Vec::new());
     assert_eq!(
-        on.set_error_level(id(5), U7::MAX),
-        Err(ControllerError::OpenLoop(id(5)))
+        on.set_error_level(device_id(5), U7::MAX),
+        Err(ControllerError::OpenLoop(device_id(5)))
     );
-    assert!(on.set_error_level(id(5), U7::MIN).is_ok());
+    assert!(on.set_error_level(device_id(5), U7::MIN).is_ok());
 
     let mut off = Controller::new(ControllerConfig {
         error_detection: false,
         ..ControllerConfig::default()
     });
-    off.add(id(5)).unwrap();
+    off.add(device_id(5)).unwrap();
     assert!(receive(&mut off, &error, 0).is_empty());
     assert_eq!(
-        off.set_error_level(id(5), U7::MAX),
+        off.set_error_level(device_id(5), U7::MAX),
         Err(ControllerError::ErrorDetectionOff)
     );
 }
@@ -233,25 +245,25 @@ fn a_group_is_no_device() {
     let mut controller = controller(&[5]);
     let group = GroupNumber::new(100).unwrap();
     assert_eq!(
-        controller.assign_group(GroupNumber::new(5).unwrap(), &[id(5)]),
-        Err(ControllerError::GroupNumber(id(5)))
+        controller.assign_group(GroupNumber::new(5).unwrap(), &[device_id(5)]),
+        Err(ControllerError::GroupNumber(device_id(5)))
     );
-    let message = controller.assign_group(group, &[id(5)]).unwrap();
+    let message = controller.assign_group(group, &[device_id(5)]).unwrap();
     // To all devices: `52 04 00 64 05`.
     assert_eq!(sent(&message), [0x7F, 0x7F, 0x06, 0x52, 0x03, 0x00, 100, 5]);
     assert_eq!(
-        controller.add(id(100)),
-        Err(ControllerError::GroupNumber(id(100)))
+        controller.add(device_id(100)),
+        Err(ControllerError::GroupNumber(device_id(100)))
     );
     assert_eq!(
-        controller.assign_system_master(SystemMaster::Device(id(100))),
-        Err(ControllerError::GroupNumber(id(100)))
+        controller.assign_system_master(SystemMaster::Device(device_id(100))),
+        Err(ControllerError::GroupNumber(device_id(100)))
     );
     // A WAIT from a device of the group stops a command to the group.
     receive(&mut controller, &response(5, &[0x7C]), 0);
     assert_eq!(
-        controller.send(&Sequence::play(), one(100), at(1)),
-        Err(ControllerError::Waiting(id(5)))
+        controller.send(&Sequence::play(), to_device(100), instant_at(1)),
+        Err(ControllerError::Waiting(device_id(5)))
     );
 }
 
@@ -261,7 +273,7 @@ fn a_group_is_no_device() {
 #[test]
 fn a_time_standard_changes_after_a_reset() {
     let message = controller(&[])
-        .set_time_standard(Rate::Fps25, Recipient::AllCall, at(0))
+        .set_time_standard(Rate::Fps25, Recipient::AllCall, instant_at(0))
         .unwrap();
     assert_eq!(
         sent(&message),
@@ -274,9 +286,9 @@ fn a_time_standard_changes_after_a_reset() {
 /// Spec: rp-013/p.3#1
 #[test]
 fn a_device_takes_what_is_addressed_to_it() {
-    let mut device = Device::new(id(5));
+    let mut device = CommandReceiver::new(device_id(5));
     let play = |to: u8| framed(to, 0x06, &[0x02]);
-    let got = |device: &mut Device, to| device.receive(&play(to)).collect::<Vec<_>>();
+    let got = |device: &mut CommandReceiver, to| device.receive(&play(to)).collect::<Vec<_>>();
     assert_eq!(got(&mut device, 5), [Ok(Command::Play)]);
     assert_eq!(got(&mut device, 0x7F), [Ok(Command::Play)]);
     assert_eq!(got(&mut device, 100), []);
@@ -291,12 +303,19 @@ fn a_device_takes_what_is_addressed_to_it() {
 
 #[test]
 fn a_device_joins_segments_and_leaves_out_a_locate_to_nowhere() {
-    let mut device = Device::new(id(5));
+    let mut device = CommandReceiver::new(device_id(5));
     let string: Vec<U7> = [0x02; 60].map(|b: u8| U7::new(b).unwrap()).to_vec();
     let mut segments = Segments::new(&string).unwrap().map(|segment| {
         let mut commands = Sequence::<Command>::new();
         commands.push(&Command::CommandSegment(segment)).unwrap();
-        parse(&[&[0xF0][..], commands.payload(one(5)).as_bytes(), &[0xF7]].concat())
+        parse(
+            &[
+                &[0xF0][..],
+                commands.payload(to_device(5)).as_bytes(),
+                &[0xF7],
+            ]
+            .concat(),
+        )
     });
     assert_eq!(device.receive(&segments.next().unwrap()).count(), 0);
     assert_eq!(device.receive(&segments.next().unwrap()).count(), 60);
@@ -316,7 +335,7 @@ fn a_controller_keeps_no_more_than_it_was_built_for() {
         devices: 1,
         ..ControllerConfig::default()
     });
-    controller.add(id(1)).unwrap();
-    controller.add(id(1)).unwrap();
-    assert_eq!(controller.add(id(2)), Err(ControllerError::Full));
+    controller.add(device_id(1)).unwrap();
+    controller.add(device_id(1)).unwrap();
+    assert_eq!(controller.add(device_id(2)), Err(ControllerError::Full));
 }

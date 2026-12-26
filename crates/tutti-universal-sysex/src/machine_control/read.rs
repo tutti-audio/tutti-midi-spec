@@ -790,9 +790,9 @@ fn recipient_item(data: &mut Data<'_>) -> Parsed<Recipient> {
 }
 
 fn group(data: &mut Data<'_>) -> Parsed<Group> {
-    let dis_assign = data.value(|sub| (sub <= 1).then_some(sub == 1))?;
-    Ok(if dis_assign {
-        Group::DisAssign {
+    let disassign = data.value(|sub| (sub <= 1).then_some(sub == 1))?;
+    Ok(if disassign {
+        Group::Disassign {
             group: recipient_item(data)?,
             devices: data.items(recipient_item)?,
         }

@@ -327,7 +327,7 @@ pub(crate) fn command(command: &Command, out: Out<'_>) -> Done {
                 b.extend(&[0, group.get()])?;
                 b.extend_seven(devices.as_slice())
             }
-            Group::DisAssign { group, devices } => {
+            Group::Disassign { group, devices } => {
                 b.push(1)?;
                 recipient(group, b)?;
                 b.extend_seven(devices.as_slice())

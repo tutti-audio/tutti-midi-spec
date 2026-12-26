@@ -127,7 +127,7 @@ pub enum Group {
         devices: Sequence<Recipient>,
     },
     /// `01`: the listed devices leave the group, or every group.
-    DisAssign {
+    Disassign {
         /// The group, or `7F` for all of them.
         group: Recipient,
         /// The devices. A `7F` in the list is every device.

@@ -164,7 +164,7 @@ fn every_universal_message_is_written_and_read_back() {
             },
         ))),
         Universal::RealTime(RealTime::MidiTimeCode(mtc::Message::UserBits(
-            user_bits::UserBits::from_characters(*b"TAKE"),
+            user_bits::UserBits::from_bytes(*b"TAKE"),
         ))),
         Universal::NonRealTime(NonRealTime::Dls(crate::dls::Message::On)),
         Universal::NonRealTime(NonRealTime::FileReference(

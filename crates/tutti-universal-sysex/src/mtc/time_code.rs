@@ -351,10 +351,10 @@ impl TimeCode {
 
     /// Returns the position a full cycle of Quarter Frames states.
     ///
-    /// It is the reverse of [`quarter_frames`](Self::quarter_frames). The bits the specification
-    /// reserves are ignored: the top bits of each number, and the top bit of the last piece above
-    /// its rate code. Returns `None` for a position no clock shows (hour 24, frame 31, or one
-    /// drop-frame counting skips).
+    /// It is the reverse of [`quarter_frames`](Self::quarter_frames). The bits the
+    /// specification reserves are ignored: the top bits of each number, and the top bit of the last
+    /// piece above its rate code. Returns `None` for a position no clock shows (hour 24, frame 31,
+    /// or one drop-frame counting skips).
     ///
     /// See [the type's example](Self#examples).
     #[must_use]

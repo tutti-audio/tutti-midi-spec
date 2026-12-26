@@ -895,10 +895,10 @@ impl UserBits {
     ///     group_flag_1: false,
     ///     group_flag_0: false,
     /// };
-    /// assert_eq!(&UserBits { groups, flags }.characters(), b"REEL");
+    /// assert_eq!(&UserBits { groups, flags }.to_bytes(), b"REEL");
     /// ```
     #[must_use]
-    pub fn characters(&self) -> [u8; 4] {
+    pub fn to_bytes(&self) -> [u8; 4] {
         core::array::from_fn(|place| {
             let (high, low) = (7 - 2 * place, 6 - 2 * place);
             U4::join_byte(self.groups[low], self.groups[high])

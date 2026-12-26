@@ -106,11 +106,11 @@ impl BarNumber {
     /// ```
     /// use tutti_universal_sysex::notation_information::{BarNumber, SongBar};
     ///
-    /// assert_eq!(BarNumber::of_bar(8190), BarNumber::Song(SongBar::new(8190).unwrap()));
-    /// assert_eq!(BarNumber::of_bar(8191), BarNumber::Unknown);
+    /// assert_eq!(BarNumber::from_bar(8190), BarNumber::Song(SongBar::new(8190).unwrap()));
+    /// assert_eq!(BarNumber::from_bar(8191), BarNumber::Unknown);
     /// ```
     #[must_use]
-    pub fn of_bar(bar: u32) -> Self {
+    pub fn from_bar(bar: u32) -> Self {
         u16::try_from(bar)
             .ok()
             .and_then(SongBar::new)
@@ -350,19 +350,19 @@ pub enum Change {
 ///
 /// let mut tracker = Tracker::new();
 /// let mut changes = Vec::new();
-/// tracker.message(Message::BarNumber(BarNumber::of_bar(5)), &mut changes);
+/// tracker.receive(Message::BarNumber(BarNumber::from_bar(5)), &mut changes);
 /// assert!(changes.is_empty());
-/// tracker.clock(&mut changes);
-/// assert_eq!(changes, [Change::Bar(BarNumber::of_bar(5))]);
+/// tracker.receive_clock(&mut changes);
+/// assert_eq!(changes, [Change::Bar(BarNumber::from_bar(5))]);
 /// ```
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Tracker {
     clocked: bool,
-    bar: Option<BarNumber>,
+    next_bar: Option<BarNumber>,
     /// An immediate signature waiting for a clock.
-    next: Option<TimeSignature>,
+    next_signature: Option<TimeSignature>,
     /// A delayed signature waiting for a Bar Marker.
-    delayed: Option<TimeSignature>,
+    delayed_signature: Option<TimeSignature>,
 }
 
 impl Tracker {
@@ -377,25 +377,25 @@ impl Tracker {
     /// Takes a message, and adds to `out` what takes effect on receipt.
     ///
     /// See [`Tracker`] for an example.
-    pub fn message(&mut self, message: Message, out: &mut impl Extend<Change>) {
+    pub fn receive(&mut self, message: Message, out: &mut impl Extend<Change>) {
         match message {
-            Message::BarNumber(bar) => self.bar = Some(bar),
+            Message::BarNumber(bar) => self.next_bar = Some(bar),
             Message::TimeSignatureImmediate(signature) if self.clocked => {
-                self.next = Some(signature);
+                self.next_signature = Some(signature);
             }
             Message::TimeSignatureImmediate(signature) => {
                 out.extend([Change::TimeSignature(signature)]);
             }
-            Message::TimeSignatureDelayed(signature) => self.delayed = Some(signature),
+            Message::TimeSignatureDelayed(signature) => self.delayed_signature = Some(signature),
         }
     }
 
     /// Takes a MIDI clock, and adds to `out` what takes effect at it.
     ///
     /// See [`Tracker`] for an example.
-    pub fn clock(&mut self, out: &mut impl Extend<Change>) {
+    pub fn receive_clock(&mut self, out: &mut impl Extend<Change>) {
         self.clocked = true;
-        self.tick(out);
+        self.take_effect(out);
     }
 
     /// Takes an MTC Quarter Frame, which counts only where there are no MIDI clocks.
@@ -407,13 +407,13 @@ impl Tracker {
     ///
     /// let mut tracker = Tracker::new();
     /// let mut changes = Vec::new();
-    /// tracker.message(Message::BarNumber(BarNumber::of_bar(2)), &mut changes);
-    /// tracker.quarter_frame(&mut changes);
+    /// tracker.receive(Message::BarNumber(BarNumber::from_bar(2)), &mut changes);
+    /// tracker.receive_quarter_frame(&mut changes);
     /// assert_eq!(changes.len(), 1);
     /// ```
-    pub fn quarter_frame(&mut self, out: &mut impl Extend<Change>) {
+    pub fn receive_quarter_frame(&mut self, out: &mut impl Extend<Change>) {
         if !self.clocked {
-            self.tick(out);
+            self.take_effect(out);
         }
     }
 
@@ -425,19 +425,19 @@ impl Tracker {
     /// use tutti_universal_sysex::notation_information::Tracker;
     ///
     /// let mut tracker = Tracker::new();
-    /// tracker.clocks_ended();
+    /// tracker.end_clocks();
     /// assert_eq!(tracker, Tracker::new());
     /// ```
-    pub fn clocks_ended(&mut self) {
+    pub fn end_clocks(&mut self) {
         self.clocked = false;
     }
 
-    fn tick(&mut self, out: &mut impl Extend<Change>) {
-        if let Some(signature) = self.next.take() {
+    fn take_effect(&mut self, out: &mut impl Extend<Change>) {
+        if let Some(signature) = self.next_signature.take() {
             out.extend([Change::TimeSignature(signature)]);
         }
-        if let Some(bar) = self.bar.take() {
-            if let Some(signature) = self.delayed.take() {
+        if let Some(bar) = self.next_bar.take() {
+            if let Some(signature) = self.delayed_signature.take() {
                 out.extend([Change::TimeSignature(signature)]);
             }
             out.extend([Change::Bar(bar)]);

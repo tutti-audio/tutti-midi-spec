@@ -452,7 +452,7 @@ fn user_bits_give_a_time_code_and_characters() {
         None
     );
     assert_eq!(
-        bits([1, 2, 3, 4, 5, 6, 7, 8], false).characters(),
+        bits([1, 2, 3, 4, 5, 6, 7, 8], false).to_bytes(),
         [0x87, 0x65, 0x43, 0x21]
     );
 }

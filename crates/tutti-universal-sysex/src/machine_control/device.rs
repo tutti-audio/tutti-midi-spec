@@ -1,4 +1,4 @@
-//! What a device listening for Machine Control commands keeps: [`Device`].
+//! What a device listening for Machine Control commands keeps: [`CommandReceiver`].
 
 use tutti_units::Losses;
 
@@ -19,17 +19,17 @@ use crate::universal::{Addressed, Read, RealTime, Universal};
 ///
 /// ```
 /// use tutti_ump::sysex7;
-/// use tutti_universal_sysex::machine_control::{Command, Device};
+/// use tutti_universal_sysex::machine_control::{Command, CommandReceiver};
 /// use tutti_universal_sysex::{DeviceId, read};
 ///
-/// let mut device = Device::new(DeviceId::new(5).unwrap());
+/// let mut receiver = CommandReceiver::new(DeviceId::new(5).unwrap());
 /// let play = read(sysex7::Message::try_from(&[0xF0, 0x7F, 0x05, 0x06, 0x02, 0xF7][..])?);
-/// let commands: Vec<_> = device.receive(&play).collect();
+/// let commands: Vec<_> = receiver.receive(&play).collect();
 /// assert_eq!(commands, [Ok(Command::Play)]);
 /// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
 #[derive(Debug)]
-pub struct Device {
+pub struct CommandReceiver {
     id: DeviceId,
     /// The group numbers the device is in, a bit each.
     groups: Groups,
@@ -38,10 +38,10 @@ pub struct Device {
     blank_locates: u64,
 }
 
-impl Device {
+impl CommandReceiver {
     /// Creates a device with the ID `id`, in no group.
     ///
-    /// See [`Device`] for an example.
+    /// See [`CommandReceiver`] for an example.
     #[must_use]
     pub fn new(id: DeviceId) -> Self {
         Self {
@@ -65,12 +65,12 @@ impl Device {
     /// # Examples
     ///
     /// ```
-    /// use tutti_universal_sysex::machine_control::Device;
+    /// use tutti_universal_sysex::machine_control::CommandReceiver;
     /// use tutti_universal_sysex::{DeviceId, Recipient};
     ///
-    /// let device = Device::new(DeviceId::new(5).unwrap());
-    /// assert!(device.is_addressed(Recipient::AllCall));
-    /// assert!(!device.is_addressed(Recipient::Device(DeviceId::new(6).unwrap())));
+    /// let receiver = CommandReceiver::new(DeviceId::new(5).unwrap());
+    /// assert!(receiver.is_addressed(Recipient::AllCall));
+    /// assert!(!receiver.is_addressed(Recipient::Device(DeviceId::new(6).unwrap())));
     /// ```
     #[must_use]
     pub fn is_addressed(&self, recipient: Recipient) -> bool {
@@ -87,8 +87,8 @@ impl Device {
     /// returned; MMC RESET leaves every group and is returned. A LOCATE to a blank time code names
     /// no place and is left out. A command in error is returned as its error.
     ///
-    /// See [`Device`] for an example.
-    pub fn receive<'a>(&'a mut self, message: &'a Read) -> DeviceCommands<'a> {
+    /// See [`CommandReceiver`] for an example.
+    pub fn receive<'a>(&'a mut self, message: &'a Read) -> ReceivedCommands<'a> {
         let commands = match message {
             Read::Universal(Addressed {
                 device_id,
@@ -116,7 +116,7 @@ impl Device {
         });
         for command in whole.clone().into_iter().flatten() {
             match command {
-                Ok(Command::Group(group)) => take_group(*id, groups, group),
+                Ok(Command::Group(group)) => apply_group(*id, groups, group),
                 Ok(Command::MmcReset) => *groups = Groups::default(),
                 Ok(Command::Locate(Locate::Target(target))) if target.label.is_blank() => {
                     *blank_locates = blank_locates.saturating_add(1);
@@ -124,7 +124,7 @@ impl Device {
                 _ => {}
             }
         }
-        DeviceCommands(whole)
+        ReceivedCommands(whole)
     }
 
     /// Returns how many LOCATEs named a blank time, one never written, and so were not given.
@@ -134,9 +134,9 @@ impl Device {
     ///
     /// ```
     /// use tutti_universal_sysex::DeviceId;
-    /// use tutti_universal_sysex::machine_control::Device;
+    /// use tutti_universal_sysex::machine_control::CommandReceiver;
     ///
-    /// assert_eq!(Device::new(DeviceId::new(1).unwrap()).blank_locates(), 0);
+    /// assert_eq!(CommandReceiver::new(DeviceId::new(1).unwrap()).blank_locates(), 0);
     /// ```
     #[must_use]
     pub const fn blank_locates(&self) -> u64 {
@@ -149,9 +149,9 @@ impl Device {
     ///
     /// ```
     /// use tutti_universal_sysex::DeviceId;
-    /// use tutti_universal_sysex::machine_control::Device;
+    /// use tutti_universal_sysex::machine_control::CommandReceiver;
     ///
-    /// assert_eq!(Device::new(DeviceId::new(1).unwrap()).discarded_segments().total(), 0);
+    /// assert_eq!(CommandReceiver::new(DeviceId::new(1).unwrap()).discarded_segments().total(), 0);
     /// ```
     #[must_use]
     pub const fn discarded_segments(&self) -> Losses {
@@ -159,11 +159,11 @@ impl Device {
     }
 }
 
-/// The commands of one message for a [`Device`], from [`Device::receive`].
+/// The commands of one message for a [`CommandReceiver`], from [`CommandReceiver::receive`].
 #[derive(Clone, Debug)]
-pub struct DeviceCommands<'a>(Option<Commands<'a>>);
+pub struct ReceivedCommands<'a>(Option<Commands<'a>>);
 
-impl Iterator for DeviceCommands<'_> {
+impl Iterator for ReceivedCommands<'_> {
     type Item = Result<Command, CommandError>;
 
     fn next(&mut self) -> Option<Self::Item> {
@@ -175,7 +175,7 @@ impl Iterator for DeviceCommands<'_> {
     }
 }
 
-fn take_group(id: DeviceId, groups: &mut Groups, group: Group) {
+fn apply_group(id: DeviceId, groups: &mut Groups, group: Group) {
     let listed = |devices: &Sequence<Recipient>| {
         devices
             .iter()
@@ -183,7 +183,7 @@ fn take_group(id: DeviceId, groups: &mut Groups, group: Group) {
     };
     match group {
         Group::Assign { group, devices } if listed(&devices) => groups.insert(group),
-        Group::DisAssign { group, devices } if listed(&devices) => match group {
+        Group::Disassign { group, devices } if listed(&devices) => match group {
             Recipient::AllCall => *groups = Groups::default(),
             Recipient::Device(group) => groups.remove(group),
         },

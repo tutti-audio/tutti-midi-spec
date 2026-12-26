@@ -88,10 +88,10 @@ fn the_groups_reassemble_as_four_characters() {
         binary_group_flag_j: false,
         binary_group_flag_i: false,
     };
-    assert_eq!(bits.characters(), [0x87, 0x65, 0x43, 0x21]);
-    let take = user_bits::UserBits::from_characters(*b"TAKE");
+    assert_eq!(bits.to_bytes(), [0x87, 0x65, 0x43, 0x21]);
+    let take = user_bits::UserBits::from_bytes(*b"TAKE");
     assert_eq!(take.groups, nibbles([5, 4, 0xB, 4, 1, 4, 4, 5]));
-    assert_eq!(take.characters(), *b"TAKE");
+    assert_eq!(take.to_bytes(), *b"TAKE");
     assert!(!take.binary_group_flag_j && !take.binary_group_flag_i);
 }
 
@@ -215,7 +215,7 @@ mod properties {
                 device_id,
                 message: Universal::RealTime(RealTime::MidiTimeCode(mtc::Message::UserBits(bits))),
             }));
-            prop_assert_eq!(user_bits::UserBits::from_characters(bits.characters()).groups, bits.groups);
+            prop_assert_eq!(user_bits::UserBits::from_bytes(bits.to_bytes()).groups, bits.groups);
         }
     }
 }

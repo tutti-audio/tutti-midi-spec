@@ -13,7 +13,7 @@ use tutti_universal_sysex::mtc::{
 };
 use tutti_universal_sysex::sample_dump::{Handshake, HandshakeFlag};
 
-fn code(rate: Rate, hours: u8, minutes: u8, seconds: u8, frames: u8) -> TimeCode {
+fn time_code(rate: Rate, hours: u8, minutes: u8, seconds: u8, frames: u8) -> TimeCode {
     let labels = Labels {
         hours,
         minutes,
@@ -62,7 +62,7 @@ fn packets(sent: &[Ump]) -> Vec<Vec<u8>> {
 /// Spec: rp-004/qf#2, rp-004/qf#3, rp-004/qf#7, rp-004/qf#9, rp-004/full#2
 #[test]
 fn sets_go_out_on_quarter_frames() {
-    let origin = code(Rate::Fps25, 1, 2, 3, 5);
+    let origin = time_code(Rate::Fps25, 1, 2, 3, 5);
     let mut generator = Generator::new(Group::MIN, origin);
     // To just short of the fifth frame, which would begin a third set.
     generator.play(Seconds::new(0.0), Seconds::new(0.159));
@@ -95,7 +95,7 @@ fn a_set_states_an_even_frame() {
         (Rate::Fps30DropFrame, 1001.0 / 30_000.0),
         (Rate::Fps30, 1.0 / 30.0),
     ] {
-        let mut generator = Generator::new(Group::MIN, code(rate, 0, 0, 10, 0));
+        let mut generator = Generator::new(Group::MIN, time_code(rate, 0, 0, 10, 0));
         generator.play(Seconds::new(seconds_per_frame), Seconds::new(1.0));
         let sent = quarters(&drain(&mut generator));
         for set in sent.as_chunks::<8>().0 {
@@ -110,7 +110,7 @@ fn a_set_states_an_even_frame() {
 /// Spec: rp-004/qf#4, rp-004/qf#5, rp-004/cue-mode#1
 #[test]
 fn reverse_sends_the_pieces_backwards() {
-    let mut generator = Generator::new(Group::MIN, code(Rate::Fps25, 0, 0, 1, 0));
+    let mut generator = Generator::new(Group::MIN, time_code(Rate::Fps25, 0, 0, 1, 0));
     generator.play(Seconds::new(0.0), Seconds::new(0.16));
     drain(&mut generator);
     generator.play(Seconds::new(0.16), Seconds::new(0.0));
@@ -131,7 +131,7 @@ fn reverse_sends_the_pieces_backwards() {
 /// Spec: rp-004/qf#1, rp-004/sync#1
 #[test]
 fn a_stop_ends_the_quarter_frames_and_says_so() {
-    let mut generator = Generator::new(Group::MIN, code(Rate::Fps25, 0, 0, 0, 0));
+    let mut generator = Generator::new(Group::MIN, time_code(Rate::Fps25, 0, 0, 0, 0));
     generator.play(Seconds::new(0.0), Seconds::new(0.05));
     drain(&mut generator);
     generator.stop(Seconds::new(0.05));
@@ -149,7 +149,7 @@ fn a_stop_ends_the_quarter_frames_and_says_so() {
 /// Spec: m1/mtc/full-message-to-locate
 #[test]
 fn a_locate_is_a_full_message() {
-    let mut generator = Generator::new(Group::MIN, code(Rate::Fps30, 0, 0, 0, 0));
+    let mut generator = Generator::new(Group::MIN, time_code(Rate::Fps30, 0, 0, 0, 0));
     generator.locate(Seconds::new(3661.0));
     let sent = drain(&mut generator);
     assert!(quarters(&sent).is_empty());
@@ -167,8 +167,8 @@ fn a_locate_is_a_full_message() {
 /// Spec: rp-004/ub#3
 #[test]
 fn user_bits_are_addressed_to_all() {
-    let mut generator = Generator::new(Group::MIN, code(Rate::Fps30, 0, 0, 0, 0));
-    generator.user_bits(UserBits::from_characters([0x12, 0x34, 0x56, 0x78]));
+    let mut generator = Generator::new(Group::MIN, time_code(Rate::Fps30, 0, 0, 0, 0));
+    generator.set_user_bits(UserBits::from_bytes([0x12, 0x34, 0x56, 0x78]));
     let sent = messages(&drain(&mut generator));
     assert_eq!(sent[0][..4], [0x7F, 0x7F, 0x01, 0x02]);
     assert_eq!(sent[0].len(), 13);
@@ -176,11 +176,11 @@ fn user_bits_are_addressed_to_all() {
 
 #[test]
 fn a_refused_message_goes_again_and_a_quarter_frame_does_not() {
-    let mut generator = Generator::new(Group::MIN, code(Rate::Fps25, 0, 0, 0, 0));
+    let mut generator = Generator::new(Group::MIN, time_code(Rate::Fps25, 0, 0, 0, 0));
     generator.play(Seconds::new(0.0), Seconds::new(0.08));
     let first = generator.poll().unwrap();
     let second = generator.poll().unwrap();
-    generator.refused(second);
+    generator.put_back(second);
     assert_eq!(generator.poll(), None);
     assert_eq!(
         generator.final_packets().collect::<Vec<_>>(),
@@ -192,7 +192,7 @@ fn a_refused_message_goes_again_and_a_quarter_frame_does_not() {
     assert_eq!(messages(&[vec![first], sent.clone()].concat()).len(), 1);
     // The sets begin again on a boundary, and a refused piece is gone.
     let quarter = *sent.iter().find(|due| due.at.get() >= 0.08).unwrap();
-    generator.refused(quarter);
+    generator.put_back(quarter);
     assert_eq!(generator.losses().refused, 2);
     assert!(
         generator
@@ -207,16 +207,16 @@ fn set(time: TimeCode) -> [QuarterFrame; 8] {
 }
 
 /// An instant `quarters` quarter frames of 30 frame code after the first.
-fn at(quarters: u64) -> Instant {
+fn instant_of_quarter(quarters: u64) -> Instant {
     Instant::from_micros(1_000_000 + quarters * 1_000_000 / 120)
 }
 
-struct Fed {
+struct FedFollower {
     follower: Follower,
     events: Vec<Event>,
 }
 
-impl Fed {
+impl FedFollower {
     fn new() -> Self {
         Self {
             follower: Follower::new(),
@@ -225,12 +225,15 @@ impl Fed {
     }
 
     /// The set `number` of a source that began at frame `from`.
-    fn set(&mut self, from: u64, number: u64) {
+    fn feed_set(&mut self, from: u64, number: u64) {
         let time = TimeCode::from_frame_count(from + 2 * number, Rate::Fps30);
         for (piece, frame) in set(time).into_iter().enumerate() {
             let quarter = 8 * number + piece as u64;
-            self.follower
-                .quarter_frame(frame, at(quarter), &mut self.events);
+            self.follower.receive_quarter_frame(
+                frame,
+                instant_of_quarter(quarter),
+                &mut self.events,
+            );
         }
     }
 
@@ -241,7 +244,7 @@ impl Fed {
 
 /// The frames of 01:37:52:16 at 30 non-drop, the example of RP-004 p.4.
 fn example() -> u64 {
-    code(Rate::Fps30, 1, 37, 52, 16).frame_count()
+    time_code(Rate::Fps30, 1, 37, 52, 16).frame_count()
 }
 
 /// RP-004 pp.3-4: no time without a whole set of eight, and the set that starts it is read two
@@ -250,11 +253,11 @@ fn example() -> u64 {
 /// Spec: rp-004/qf#8, rp-004/qf#11, rp-004/qf#12, rp-004/qf#15
 #[test]
 fn a_time_is_read_to_a_quarter_frame() {
-    let mut fed = Fed::new();
-    fed.set(example(), 0);
+    let mut fed = FedFollower::new();
+    fed.feed_set(example(), 0);
     assert_eq!(fed.take(), []);
     assert_eq!(fed.follower.time(), None);
-    fed.set(example(), 1);
+    fed.feed_set(example(), 1);
     let [
         Event::Started { time, .. },
         Event::Reading {
@@ -268,7 +271,7 @@ fn a_time_is_read_to_a_quarter_frame() {
     // The second set states frame 18; its last piece is seven quarter frames later.
     assert!((time.frames - (example() as f64 + 2.0 + 1.75)).abs() < 1e-3);
     assert!((speed - 1.0).abs() < 0.01);
-    fed.set(example(), 2);
+    fed.feed_set(example(), 2);
     let Some(&Event::Reading { time, locked, .. }) = fed.events.last() else {
         panic!("it reads on");
     };
@@ -282,13 +285,13 @@ fn a_time_is_read_to_a_quarter_frame() {
 /// Spec: rp-004/qf#14
 #[test]
 fn a_move_takes_two_sets() {
-    let mut fed = Fed::new();
-    fed.set(example(), 0);
-    fed.set(example(), 1);
-    fed.set(example() + 900, 2);
+    let mut fed = FedFollower::new();
+    fed.feed_set(example(), 0);
+    fed.feed_set(example(), 1);
+    fed.feed_set(example() + 900, 2);
     let time = fed.follower.time().unwrap();
     assert!(time.frame_count() < example() + 10);
-    fed.set(example() + 900, 3);
+    fed.feed_set(example() + 900, 3);
     assert!(fed.follower.time().unwrap().frame_count() > example() + 900);
     assert!(
         fed.take()
@@ -302,9 +305,10 @@ fn a_move_takes_two_sets() {
 /// Spec: rp-004/full#1
 #[test]
 fn a_full_message_waits_for_a_quarter_frame() {
-    let mut fed = Fed::new();
+    let mut fed = FedFollower::new();
     let time = TimeCode::from_frame_count(example(), Rate::Fps30);
-    fed.follower.full_message(time, at(0), &mut fed.events);
+    fed.follower
+        .receive_full_message(time, instant_of_quarter(0), &mut fed.events);
     let cued = Moment {
         rate: Rate::Fps30,
         frames: example() as f64,
@@ -312,11 +316,12 @@ fn a_full_message_waits_for_a_quarter_frame() {
     assert_eq!(fed.take(), [Event::Cued { time: cued }]);
     assert_eq!(fed.follower.deadline(), None);
     let first = set(time)[0];
-    fed.follower.quarter_frame(first, at(1), &mut fed.events);
+    fed.follower
+        .receive_quarter_frame(first, instant_of_quarter(1), &mut fed.events);
     assert_eq!(
         fed.take(),
         [Event::Started {
-            at: at(1),
+            at: instant_of_quarter(1),
             time: cued
         }]
     );
@@ -327,16 +332,16 @@ fn a_full_message_waits_for_a_quarter_frame() {
 /// Spec: rp-004/qf#13
 #[test]
 fn descending_pieces_are_reverse() {
-    let mut fed = Fed::new();
-    fed.set(example(), 0);
-    fed.set(example(), 1);
+    let mut fed = FedFollower::new();
+    fed.feed_set(example(), 0);
+    fed.feed_set(example(), 1);
     fed.take();
     let mut quarter = 16;
     for number in (0..2u64).rev() {
         let time = TimeCode::from_frame_count(example() + 2 * number, Rate::Fps30);
         for frame in set(time).into_iter().rev() {
             fed.follower
-                .quarter_frame(frame, at(quarter), &mut fed.events);
+                .receive_quarter_frame(frame, instant_of_quarter(quarter), &mut fed.events);
             quarter += 1;
         }
     }
@@ -355,26 +360,27 @@ fn descending_pieces_are_reverse() {
 /// Spec: rp-004/sync#2
 #[test]
 fn a_nak_stops_a_running_source() {
-    let mut fed = Fed::new();
-    fed.set(example(), 0);
-    fed.set(example(), 1);
+    let mut fed = FedFollower::new();
+    fed.feed_set(example(), 0);
+    fed.feed_set(example(), 1);
     fed.take();
     let nak = Handshake {
         flag: HandshakeFlag::Nak,
         packet: U7::MIN,
     };
-    fed.follower.handshake(nak, at(16), &mut fed.events);
+    fed.follower
+        .receive_handshake(nak, instant_of_quarter(16), &mut fed.events);
     assert!(matches!(fed.take()[..], [Event::Stopped { .. }]));
     assert_eq!(fed.follower.deadline(), None);
 }
 
 #[test]
 fn two_sets_that_stay_stop_it() {
-    let mut fed = Fed::new();
-    fed.set(example(), 0);
-    fed.set(example(), 1);
-    fed.set(example() - 2, 2);
-    fed.set(example() - 4, 3);
+    let mut fed = FedFollower::new();
+    fed.feed_set(example(), 0);
+    fed.feed_set(example(), 1);
+    fed.feed_set(example() - 2, 2);
+    fed.feed_set(example() - 4, 3);
     let stopped = fed
         .take()
         .into_iter()
@@ -388,15 +394,18 @@ fn two_sets_that_stay_stop_it() {
 
 #[test]
 fn silence_loses_a_running_source() {
-    let mut fed = Fed::new();
-    fed.set(example(), 0);
-    fed.set(example(), 1);
+    let mut fed = FedFollower::new();
+    fed.feed_set(example(), 0);
+    fed.feed_set(example(), 1);
     fed.take();
     // Four periods of 8.3 ms are under the 50 ms floor.
     let deadline = fed.follower.deadline().unwrap();
-    assert_eq!(deadline, at(15) + std::time::Duration::from_millis(50));
+    assert_eq!(
+        deadline,
+        instant_of_quarter(15) + std::time::Duration::from_millis(50)
+    );
     fed.follower.on_timeout(
-        at(15) + std::time::Duration::from_millis(49),
+        instant_of_quarter(15) + std::time::Duration::from_millis(49),
         &mut fed.events,
     );
     assert_eq!(fed.take(), []);
@@ -406,7 +415,7 @@ fn silence_loses_a_running_source() {
 
 #[test]
 fn a_late_arrival_does_not_move_the_speed() {
-    let mut fed = Fed::new();
+    let mut fed = FedFollower::new();
     let from = example();
     for number in 0..6 {
         let time = TimeCode::from_frame_count(from + 2 * number, Rate::Fps30);
@@ -414,8 +423,11 @@ fn a_late_arrival_does_not_move_the_speed() {
             let quarter = 8 * number + piece as u64;
             // One piece, near the end, comes three quarter frames late.
             let late = if quarter == 44 { 3 } else { 0 };
-            fed.follower
-                .quarter_frame(frame, at(quarter + late), &mut fed.events);
+            fed.follower.receive_quarter_frame(
+                frame,
+                instant_of_quarter(quarter + late),
+                &mut fed.events,
+            );
         }
     }
     let Some(&Event::Reading { speed, .. }) = fed.events.last() else {
@@ -447,15 +459,15 @@ fn a_position_is_rounded_and_wraps_at_midnight() {
         seconds: 59,
         frames: 0,
     };
-    let after = Moment::at(
+    let after = Moment::from_seconds(
+        Seconds::new(1.0 + 0.5 / 25.0 + 0.000_1),
         origin,
         Rate::Fps25,
-        Seconds::new(1.0 + 0.5 / 25.0 + 0.000_1),
     );
     let position = after.position();
     assert_eq!(
         position.label.time_code().labels(),
-        code(Rate::Fps25, 0, 0, 0, 0).labels()
+        time_code(Rate::Fps25, 0, 0, 0, 0).labels()
     );
     assert_eq!(position.subframes.get(), 50);
     assert!((Moment::from(position).frames - 0.5).abs() < 1e-9);
@@ -480,7 +492,7 @@ impl Cable {
     fn piece(&mut self, frame: QuarterFrame) -> Vec<Event> {
         let mut events = Vec::new();
         self.follower
-            .quarter_frame(frame, instant(self.time), &mut events);
+            .receive_quarter_frame(frame, instant(self.time), &mut events);
         self.time += self.period;
         events
     }
@@ -617,12 +629,12 @@ fn jittered_stamps_give_the_speed_and_place_of_a_fitted_line() {
         let mut follower = Follower::new();
         let mut events = Vec::new();
         let cue = TimeCode::from_frame_count(0, rate);
-        follower.full_message(cue, instant(0.5), &mut events);
+        follower.receive_full_message(cue, instant(0.5), &mut events);
         let frames = (0..2).flat_map(|n| set(TimeCode::from_frame_count(2 * n, rate)));
         for (i, frame) in frames.enumerate() {
             let time = start + i as f64 * period;
             events.clear();
-            follower.quarter_frame(frame, instant(stamp(time)), &mut events);
+            follower.receive_quarter_frame(frame, instant(stamp(time)), &mut events);
             if i == 0 {
                 continue;
             }
@@ -660,13 +672,14 @@ fn jittered_stamps_give_the_speed_and_place_of_a_fitted_line() {
 /// A Full Message names an odd frame, so the sets begin on the next: piece 0 states which.
 #[test]
 fn a_set_may_begin_on_a_frame_after_the_one_cued() {
-    let mut fed = Fed::new();
+    let mut fed = FedFollower::new();
     let cued = TimeCode::from_frame_count(example() + 1, Rate::Fps30);
-    fed.follower.full_message(cued, at(0), &mut fed.events);
+    fed.follower
+        .receive_full_message(cued, instant_of_quarter(0), &mut fed.events);
     fed.take();
     let first = TimeCode::from_frame_count(example() + 2, Rate::Fps30);
     fed.follower
-        .quarter_frame(set(first)[0], at(5), &mut fed.events);
+        .receive_quarter_frame(set(first)[0], instant_of_quarter(5), &mut fed.events);
     let [Event::Started { time, .. }] = fed.take()[..] else {
         panic!("time runs");
     };

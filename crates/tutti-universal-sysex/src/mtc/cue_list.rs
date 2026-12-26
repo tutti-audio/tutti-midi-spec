@@ -100,8 +100,6 @@ pub struct CueListFull;
 /// What a message asks of the app.
 #[derive(Debug)]
 pub enum Received<'a> {
-    /// Nothing: the list took the message in, or it was not for this unit.
-    Nothing,
     /// A Real Time cue, or System Stop: act at once.
     Now(cueing::Message),
     /// An Event List Request: send these messages.
@@ -171,7 +169,7 @@ impl CueList {
     /// Takes a received message.
     ///
     /// A Set-Up message (`7E`) changes the list; a Real Time cue (`7F`) is handed back. Any other
-    /// message, and one for another unit, is [`Received::Nothing`].
+    /// message, and one for another unit, gives `None`.
     ///
     /// # Errors
     ///
@@ -190,20 +188,20 @@ impl CueList {
     /// let mut list = CueList::new(DeviceId::new(1).unwrap(), 4);
     /// let bytes = [0xF0, 0x7F, 0x01, 0x05, 0x0B, 0x07, 0x00, 0xF7];
     /// let message = read(sysex7::Message::try_from(&bytes[..]).unwrap());
-    /// assert!(matches!(list.receive(&message)?, Received::Now(Message::Event(_))));
+    /// assert!(matches!(list.receive(&message)?, Some(Received::Now(Message::Event(_)))));
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
-    pub fn receive(&mut self, message: &Read) -> Result<Received<'_>, CueListFull> {
+    pub fn receive(&mut self, message: &Read) -> Result<Option<Received<'_>>, CueListFull> {
         let Read::Universal(Addressed { device_id, message }) = message else {
-            return Ok(Received::Nothing);
+            return Ok(None);
         };
         if !matches!(*device_id, Recipient::AllCall) && *device_id != Recipient::Device(self.id) {
-            return Ok(Received::Nothing);
+            return Ok(None);
         }
         match message {
             Universal::NonRealTime(NonRealTime::MidiTimeCode(set_up)) => self.apply(set_up),
-            Universal::RealTime(RealTime::MidiCueing(now)) => Ok(Received::Now(*now)),
-            _ => Ok(Received::Nothing),
+            Universal::RealTime(RealTime::MidiCueing(now)) => Ok(Some(Received::Now(*now))),
+            _ => Ok(None),
         }
     }
 
@@ -215,7 +213,7 @@ impl CueList {
     /// [`CueListFull`] for an event the list has no room for.
     ///
     /// See [`CueList`] for an example.
-    pub fn apply(&mut self, set_up: &SetUp) -> Result<Received<'_>, CueListFull> {
+    pub fn apply(&mut self, set_up: &SetUp) -> Result<Option<Received<'_>>, CueListFull> {
         let time = set_up.time;
         match set_up.action {
             SetUpType::Event(event) => self.add(time, event)?,
@@ -229,22 +227,22 @@ impl CueList {
             SetUpType::Special(Special::DisableEventList) => self.enabled = false,
             SetUpType::Special(Special::ClearEventList) => self.entries.clear(),
             SetUpType::Special(Special::SystemStop) => {
-                return Ok(Received::Now(cueing::Message::SystemStop));
+                return Ok(Some(Received::Now(cueing::Message::SystemStop)));
             }
             SetUpType::Special(Special::EventListRequest) => {
-                self.sort_at(time.time_code.rate());
+                self.sort_by_rate(time.time_code.rate());
                 let rate = self.rate;
                 let from = hundredths(time, rate);
                 let first = self
                     .entries
                     .partition_point(|entry| entry.hundredths(rate) < from);
-                return Ok(Received::List(Listing {
+                return Ok(Some(Received::List(Listing {
                     entries: self.entries.get(first..).unwrap_or_default().iter(),
                     id: self.id,
-                }));
+                })));
             }
         }
-        Ok(Received::Nothing)
+        Ok(None)
     }
 
     /// Takes an event of the follower that reads the time code, and returns the events of the
@@ -281,7 +279,7 @@ impl CueList {
                 return Fired::none(&self.entries);
             }
         };
-        self.sort_at(time.rate);
+        self.sort_by_rate(time.rate);
         let rate = self.rate;
         let day = day(rate);
         // At most a day of hundredths: the cast is in range, and rounds to the nearest.
@@ -345,7 +343,7 @@ impl CueList {
 
     /// Orders the list by the times its labels name at `rate`. It sorts in place, and the order
     /// of adding decides between events at one time.
-    fn sort_at(&mut self, rate: Rate) {
+    fn sort_by_rate(&mut self, rate: Rate) {
         if self.rate != rate {
             self.rate = rate;
             self.entries
@@ -461,7 +459,7 @@ impl Iterator for Fired<'_> {
 ///     fractional_frames: Subframes::new(0).unwrap(),
 /// };
 /// let request = SetUp { time, action: SetUpType::Special(Special::EventListRequest) };
-/// let Received::List(messages) = list.apply(&request)? else {
+/// let Some(Received::List(messages)) = list.apply(&request)? else {
 ///     panic!("a list");
 /// };
 /// assert_eq!(messages.count(), 0); // the list is empty

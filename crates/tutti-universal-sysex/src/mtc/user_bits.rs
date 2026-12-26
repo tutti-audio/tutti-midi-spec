@@ -24,8 +24,8 @@ use crate::read::{ReadResult, array, field, u7};
 /// ```
 /// use tutti_universal_sysex::mtc::user_bits::UserBits;
 ///
-/// let bits = UserBits::from_characters(*b"TAKE");
-/// assert_eq!(bits.characters(), *b"TAKE");
+/// let bits = UserBits::from_bytes(*b"TAKE");
+/// assert_eq!(bits.to_bytes(), *b"TAKE");
 /// ```
 ///
 /// Specification: RP-004, section "User Bits Message".
@@ -48,7 +48,7 @@ impl UserBits {
     ///
     /// See [the type's example](Self#examples).
     #[must_use]
-    pub fn from_characters(characters: [u8; 4]) -> Self {
+    pub fn from_bytes(characters: [u8; 4]) -> Self {
         let nibble = |group: usize| U4::split_byte(characters[3 - group / 2])[group % 2];
         Self {
             groups: core::array::from_fn(nibble),
@@ -58,9 +58,9 @@ impl UserBits {
     }
 
     /// Returns the four characters the groups carry, the reverse of
-    /// [`from_characters`](Self::from_characters).
+    /// [`from_bytes`](Self::from_bytes).
     #[must_use]
-    pub fn characters(&self) -> [u8; 4] {
+    pub fn to_bytes(&self) -> [u8; 4] {
         core::array::from_fn(|place| {
             let (high, low) = (7 - 2 * place, 6 - 2 * place);
             U4::join_byte(self.groups[low], self.groups[high])

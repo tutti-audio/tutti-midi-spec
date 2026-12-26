@@ -13,7 +13,7 @@ use tutti_universal_sysex::{DeviceId, Read, read};
 
 const RATE: Rate = Rate::Fps25;
 
-fn number(number: u16) -> U14 {
+fn point_number(number: u16) -> U14 {
     U14::new(number).unwrap()
 }
 
@@ -36,22 +36,19 @@ fn list() -> CueList {
 }
 
 fn give(list: &mut CueList, time: SetUpTime, action: SetUpType) {
-    assert!(matches!(
-        list.apply(&SetUp { time, action }),
-        Ok(Received::Nothing)
-    ));
+    assert!(matches!(list.apply(&SetUp { time, action }), Ok(None)));
 }
 
 fn add(list: &mut CueList, at: SetUpTime, cue: Cue) {
     give(list, at, SetUpType::Event(cue));
 }
 
-fn special(list: &mut CueList, special: Special) {
+fn apply_special(list: &mut CueList, special: Special) {
     give(list, time(0, 0, 0), SetUpType::Special(special));
 }
 
 fn point(n: u16) -> Cue {
-    Cue::CuePoint(number(n))
+    Cue::CuePoint(point_number(n))
 }
 
 fn started(list: &mut CueList, frames: f64) -> Vec<Cue> {
@@ -103,10 +100,10 @@ fn an_event_is_carried_out_when_time_reaches_it() {
 fn a_disabled_list_carries_out_nothing_and_is_kept() {
     let mut list = list();
     add(&mut list, time(1, 0, 0), point(1));
-    special(&mut list, Special::DisableEventList);
+    apply_special(&mut list, Special::DisableEventList);
     assert_eq!(played(&mut list), []);
     assert_eq!(list.len(), 1);
-    special(&mut list, Special::EnableEventList);
+    apply_special(&mut list, Special::EnableEventList);
     assert_eq!(played(&mut list), [point(1)]);
 }
 
@@ -131,7 +128,7 @@ fn clear_erases_the_list_whatever_time_it_states() {
 fn a_delete_removes_the_point_of_its_type_number_and_time() {
     let information =
         tutti_universal_sysex::mtc::cueing::AdditionalInformation::from_data(&[0x91]).unwrap();
-    let n = number(3);
+    let n = point_number(3);
     for (added, delete) in [
         (Cue::PunchIn(n), SetUpType::DeletePunchIn(n)),
         (Cue::PunchOut(n), SetUpType::DeletePunchOut(n)),
@@ -164,15 +161,15 @@ fn a_delete_removes_the_point_of_its_type_number_and_time() {
 #[test]
 fn each_type_has_its_own_numbers() {
     let mut list = list();
-    add(&mut list, time(1, 0, 0), Cue::EventStart(number(1)));
-    add(&mut list, time(1, 0, 0), Cue::EventStop(number(1)));
+    add(&mut list, time(1, 0, 0), Cue::EventStart(point_number(1)));
+    add(&mut list, time(1, 0, 0), Cue::EventStop(point_number(1)));
     add(&mut list, time(1, 0, 0), point(1));
     add(&mut list, time(2, 0, 0), point(1));
     assert_eq!(list.len(), 4);
     give(
         &mut list,
         time(1, 0, 0),
-        SetUpType::DeleteCuePoint(number(1)),
+        SetUpType::DeleteCuePoint(point_number(1)),
     );
     assert_eq!(list.len(), 3);
     // Set up again, the same point is the same entry.
@@ -233,14 +230,14 @@ fn a_jump_carries_out_nothing_it_passes() {
 fn a_real_time_cue_is_handed_back_at_once() {
     let mut list = list();
     let message = read_sysex(&[0xF0, 0x7F, 0x05, 0x05, 0x0B, 0x07, 0x00, 0xF7]);
-    let Ok(Received::Now(Message::Event(cue))) = list.receive(&message) else {
+    let Ok(Some(Received::Now(Message::Event(cue)))) = list.receive(&message) else {
         panic!("a cue now");
     };
     assert_eq!(cue, point(7));
     assert!(list.is_empty());
     // For another unit.
     let other = read_sysex(&[0xF0, 0x7F, 0x06, 0x05, 0x0B, 0x07, 0x00, 0xF7]);
-    assert!(matches!(list.receive(&other), Ok(Received::Nothing)));
+    assert!(matches!(list.receive(&other), Ok(None)));
 }
 
 /// RP-004 Special `05 00`: the unit sends its list as set-ups from the time asked for.
@@ -251,12 +248,12 @@ fn a_request_lists_the_events_from_its_time() {
     let mut list = list();
     add(&mut list, time(2, 0, 0), point(2));
     add(&mut list, time(1, 0, 0), point(1));
-    add(&mut list, time(3, 0, 0), Cue::PunchIn(number(3)));
+    add(&mut list, time(3, 0, 0), Cue::PunchIn(point_number(3)));
     let request = SetUp {
         time: time(2, 0, 0),
         action: SetUpType::Special(Special::EventListRequest),
     };
-    let Ok(Received::List(listing)) = list.apply(&request) else {
+    let Ok(Some(Received::List(listing))) = list.apply(&request) else {
         panic!("a list");
     };
     let sent: Vec<Vec<u8>> = listing
@@ -289,7 +286,7 @@ fn machine_control_leaves_the_list_alone() {
     add(&mut list, time(1, 0, 0), point(1));
     // EVENT [CLEAR] and COMMAND ERROR RESET.
     let commands = read_sysex(&[0xF0, 0x7F, 0x05, 0x06, 0x4A, 0x01, 0x00, 0x0C, 0xF7]);
-    assert!(matches!(list.receive(&commands), Ok(Received::Nothing)));
+    assert!(matches!(list.receive(&commands), Ok(None)));
     assert_eq!(list.len(), 1);
 }
 
@@ -305,7 +302,7 @@ fn system_stop_is_handed_to_the_app() {
     };
     assert!(matches!(
         list.apply(&stop),
-        Ok(Received::Now(Message::SystemStop))
+        Ok(Some(Received::Now(Message::SystemStop)))
     ));
 }
 
@@ -314,7 +311,7 @@ fn system_stop_is_handed_to_the_app() {
 #[test]
 fn a_full_list_refuses_an_event() {
     let mut list = CueList::new(DeviceId::new(5).unwrap(), 1);
-    let name = Cue::EventName(number(1), Default::default());
+    let name = Cue::EventName(point_number(1), Default::default());
     add(&mut list, time(1, 0, 0), name);
     let more = SetUp {
         time: time(2, 0, 0),
@@ -347,7 +344,7 @@ fn following_and_listing_allocate_nothing() {
             time: time(0, 0, 0),
             action: SetUpType::Special(Special::EventListRequest),
         };
-        let Ok(Received::List(listing)) = list.apply(&request) else {
+        let Ok(Some(Received::List(listing))) = list.apply(&request) else {
             panic!("a list");
         };
         assert_eq!(listing.count(), 3);
@@ -394,15 +391,15 @@ fn events_at_one_time_keep_the_order_they_were_added_in() {
 }
 
 /// A follower and the list behind it, fed a Quarter Frame every 10 ms.
-struct Followed {
+struct FollowedList {
     follower: Follower,
     list: CueList,
     micros: u64,
 }
 
-impl Followed {
+impl FollowedList {
     /// The pieces of the set of frame `count`, in reverse order if `back`.
-    fn set(&mut self, count: u64, back: bool) -> Vec<Cue> {
+    fn feed_set(&mut self, count: u64, back: bool) -> Vec<Cue> {
         let mut pieces = TimeCode::from_frame_count(count, RATE)
             .quarter_frames()
             .frames();
@@ -412,8 +409,11 @@ impl Followed {
         let mut reached = Vec::new();
         for piece in pieces {
             let mut events = Vec::new();
-            self.follower
-                .quarter_frame(piece, Instant::from_micros(self.micros), &mut events);
+            self.follower.receive_quarter_frame(
+                piece,
+                Instant::from_micros(self.micros),
+                &mut events,
+            );
             self.micros += 10_000;
             for event in &events {
                 reached.extend(self.list.follow(event));
@@ -427,7 +427,7 @@ impl Followed {
 /// turn, so the events met the second time are carried out again.
 #[test]
 fn events_are_carried_out_again_after_a_source_ran_back() {
-    let mut followed = Followed {
+    let mut followed = FollowedList {
         follower: Follower::new(),
         list: list(),
         micros: 1_000_000,
@@ -437,15 +437,15 @@ fn events_are_carried_out_again_after_a_source_ran_back() {
     add(&mut followed.list, time(59, 0, 0), point(2));
     let mut reached = Vec::new();
     for count in (1460..1620).step_by(2) {
-        reached.extend(followed.set(count, false));
+        reached.extend(followed.feed_set(count, false));
     }
     assert_eq!(reached, [point(2)]);
     for count in (100..1620).rev().step_by(2) {
-        assert_eq!(followed.set(count, true), []);
+        assert_eq!(followed.feed_set(count, true), []);
     }
     let mut reached = Vec::new();
     for count in (100..160).step_by(2) {
-        reached.extend(followed.set(count, false));
+        reached.extend(followed.feed_set(count, false));
     }
     assert_eq!(reached, [point(1)]);
 }

@@ -122,13 +122,22 @@ struct Peer {
     id: DeviceId,
     /// The groups this controller put the device in.
     groups: Groups,
-    open: bool,
+    loop_open: bool,
     waiting: bool,
     /// When a response is due.
-    due: Option<Instant>,
+    response_deadline: Option<Instant>,
     /// When an open loop is next asked.
-    poll: Option<Instant>,
+    next_poll: Option<Instant>,
     segments: Reassembler<InformationField>,
+}
+
+impl Peer {
+    fn is_reached_by(&self, to: Recipient) -> bool {
+        match to {
+            Recipient::AllCall => true,
+            Recipient::Device(to) => to == self.id || self.groups.contains(to),
+        }
+    }
 }
 
 /// Sends Machine Control commands and keeps what the responses say of each device.
@@ -200,10 +209,10 @@ impl Controller {
         self.peers.push(Peer {
             id,
             groups: Groups::default(),
-            open: false,
+            loop_open: false,
             waiting: false,
-            due: None,
-            poll: None,
+            response_deadline: None,
+            next_poll: None,
             segments: Reassembler::new(),
         });
         Ok(())
@@ -219,17 +228,17 @@ impl Controller {
     ///
     /// let deck = DeviceId::new(5).unwrap();
     /// let mut controller = Controller::new(Default::default());
-    /// assert_eq!(controller.is_open(deck), None);
+    /// assert_eq!(controller.is_loop_open(deck), None);
     /// controller.add(deck)?;
-    /// assert_eq!(controller.is_open(deck), Some(false));
+    /// assert_eq!(controller.is_loop_open(deck), Some(false));
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
     #[must_use]
-    pub fn is_open(&self, id: DeviceId) -> Option<bool> {
+    pub fn is_loop_open(&self, id: DeviceId) -> Option<bool> {
         self.peers
             .iter()
             .find(|peer| peer.id == id)
-            .map(|peer| peer.open)
+            .map(|peer| peer.loop_open)
     }
 
     /// Returns the message that carries `commands` to `to`, which the caller sends whole.
@@ -251,7 +260,7 @@ impl Controller {
         let handshake = commands
             .iter()
             .all(|command| matches!(command, Command::Wait | Command::Resume));
-        let asks = commands.iter().any(|command| {
+        let expects_response = commands.iter().any(|command| {
             matches!(
                 command,
                 Command::Read(_) | Command::Update(Update::Begin(_))
@@ -261,17 +270,17 @@ impl Controller {
             && let Some(peer) = self
                 .peers
                 .iter()
-                .find(|peer| peer.waiting && reaches(to, peer))
+                .find(|peer| peer.waiting && peer.is_reached_by(to))
         {
             return Err(ControllerError::Waiting(peer.id));
         }
-        for peer in self.peers.iter_mut().filter(|peer| reaches(to, peer)) {
-            if asks && !peer.open && peer.due.is_none() {
-                peer.due = now.checked_add(RESPONSE_TIMEOUT);
+        for peer in self.peers.iter_mut().filter(|peer| peer.is_reached_by(to)) {
+            if expects_response && !peer.loop_open && peer.response_deadline.is_none() {
+                peer.response_deadline = now.checked_add(RESPONSE_TIMEOUT);
             }
         }
         if commands.iter().any(|command| command == Command::MmcReset) {
-            for peer in self.peers.iter_mut().filter(|peer| reaches(to, peer)) {
+            for peer in self.peers.iter_mut().filter(|peer| peer.is_reached_by(to)) {
                 peer.groups = Groups::default();
             }
         }
@@ -315,9 +324,9 @@ impl Controller {
             let fields = fields.iter();
             return Some(Response { from, fields });
         };
-        peer.due = None;
-        peer.poll = None;
-        if core::mem::take(&mut peer.open) {
+        peer.response_deadline = None;
+        peer.next_poll = None;
+        if core::mem::take(&mut peer.loop_open) {
             out.extend([ControllerEvent::LoopClosed(from)]);
         }
         let first = fields.iter().next();
@@ -369,17 +378,20 @@ impl Controller {
     /// ```
     pub fn on_timeout(&mut self, now: Instant, out: &mut impl Extend<ControllerEvent>) {
         for peer in &mut self.peers {
-            if peer.due.is_some_and(|due| now >= due) {
-                peer.due = None;
-                peer.open = true;
-                peer.poll = now.checked_add(POLL_INTERVAL);
+            if peer
+                .response_deadline
+                .is_some_and(|deadline| now >= deadline)
+            {
+                peer.response_deadline = None;
+                peer.loop_open = true;
+                peer.next_poll = now.checked_add(POLL_INTERVAL);
                 out.extend([ControllerEvent::LoopOpen(peer.id)]);
-            } else if peer.poll.is_some_and(|poll| now >= poll) {
-                peer.poll = now.checked_add(POLL_INTERVAL);
+            } else if peer.next_poll.is_some_and(|next| now >= next) {
+                peer.next_poll = now.checked_add(POLL_INTERVAL);
                 if !peer.waiting
-                    && let Some(ask) = poll_message(peer.id)
+                    && let Some(request) = poll_request(peer.id)
                 {
-                    out.extend([ControllerEvent::Send(ask)]);
+                    out.extend([ControllerEvent::Send(request)]);
                 }
             }
         }
@@ -398,7 +410,7 @@ impl Controller {
     pub fn deadline(&self) -> Option<Instant> {
         self.peers
             .iter()
-            .filter_map(|peer| peer.due.or(peer.poll))
+            .filter_map(|peer| peer.response_deadline.or(peer.next_poll))
             .min()
     }
 
@@ -433,7 +445,7 @@ impl Controller {
         }
         let message = group_message(Group::Assign {
             group: id,
-            devices: list(devices)?,
+            devices: recipients(devices)?,
         })?;
         for peer in &mut self.peers {
             if devices.contains(&peer.id) {
@@ -458,19 +470,19 @@ impl Controller {
     ///
     /// let mut controller = Controller::new(Default::default());
     /// let group = GroupNumber::new(100).unwrap();
-    /// let message = controller.dis_assign_group(group, &[DeviceId::new(5).unwrap()])?;
+    /// let message = controller.disassign_group(group, &[DeviceId::new(5).unwrap()])?;
     /// assert_eq!(message.as_bytes()[1], 0x7F);
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
-    pub fn dis_assign_group(
+    pub fn disassign_group(
         &mut self,
         group: GroupNumber,
         devices: &[DeviceId],
     ) -> Result<Payload, ControllerError> {
         let id = group.id();
-        let message = group_message(Group::DisAssign {
+        let message = group_message(Group::Disassign {
             group: Recipient::Device(id),
-            devices: list(devices)?,
+            devices: recipients(devices)?,
         })?;
         for peer in &mut self.peers {
             if devices.contains(&peer.id) {
@@ -531,16 +543,18 @@ impl Controller {
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
     pub fn set_error_level(&self, id: DeviceId, level: U7) -> Result<Payload, ControllerError> {
-        let open = self.is_open(id).ok_or(ControllerError::UnknownDevice(id))?;
+        let loop_open = self
+            .is_loop_open(id)
+            .ok_or(ControllerError::UnknownDevice(id))?;
         if level != U7::MIN {
             if !self.config.error_detection {
                 return Err(ControllerError::ErrorDetectionOff);
             }
-            if open {
+            if loop_open {
                 return Err(ControllerError::OpenLoop(id));
             }
         }
-        let commands = write_of(&[InformationField::CommandErrorLevel(level)], None)?;
+        let commands = write_commands(&[InformationField::CommandErrorLevel(level)], None)?;
         Ok(commands.payload(Recipient::Device(id)))
     }
 
@@ -573,7 +587,7 @@ impl Controller {
         to: Recipient,
         now: Instant,
     ) -> Result<Payload, ControllerError> {
-        let commands = write_of(
+        let commands = write_commands(
             &[InformationField::TimeStandard(rate)],
             Some(Command::MmcReset),
         )?;
@@ -585,14 +599,7 @@ impl Controller {
     }
 }
 
-fn reaches(to: Recipient, peer: &Peer) -> bool {
-    match to {
-        Recipient::AllCall => true,
-        Recipient::Device(to) => to == peer.id || peer.groups.contains(to),
-    }
-}
-
-fn list(devices: &[DeviceId]) -> Result<Sequence<Recipient>, ControllerError> {
+fn recipients(devices: &[DeviceId]) -> Result<Sequence<Recipient>, ControllerError> {
     let mut list = Sequence::new();
     for &device in devices {
         list.push(&Recipient::Device(device))
@@ -609,7 +616,7 @@ fn group_message(group: Group) -> Result<Payload, ControllerError> {
     Ok(commands.payload(Recipient::AllCall))
 }
 
-fn write_of(
+fn write_commands(
     fields: &[InformationField],
     before: Option<Command>,
 ) -> Result<Sequence<Command>, ControllerError> {
@@ -627,7 +634,7 @@ fn write_of(
 }
 
 /// The READ of SELECTED TIME CODE an open loop is asked with.
-fn poll_message(id: DeviceId) -> Option<Payload> {
+fn poll_request(id: DeviceId) -> Option<Payload> {
     let mut names = Sequence::new();
     let name = InformationFieldName::from(TimeCodeName::SelectedTimeCode);
     names.push(&name).ok()?;

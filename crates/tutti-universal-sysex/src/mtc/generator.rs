@@ -12,30 +12,30 @@ use crate::universal::{NonRealTime, RealTime};
 use crate::{Addressed, Recipient, Universal};
 
 /// The Quarter Frames of a time code frame (RP-004 p.2).
-const QUARTERS: f64 = 4.0;
+const QUARTERS_PER_FRAME: f64 = 4.0;
 /// The Quarter Frames of a set, which states one time and takes two frames.
-const SET: i64 = 8;
+const QUARTERS_PER_SET: i64 = 8;
 /// The part of a frame by which a time is read as on a boundary, so that the rounding of a sum
 /// of seconds does not move it past.
-const ON: f64 = 1e-6;
+const FRAME_TOLERANCE: f64 = 1e-6;
 /// The most SysEx7 packets of a message a generator sends: a User Bits message.
-const PACKETS: usize = 3;
+const MAX_PACKETS: usize = 3;
 /// The kinds of message that wait, in the order they go.
-const NAK: usize = 0;
-const FULL: usize = 1;
-const USER: usize = 2;
+const NAK_SLOT: usize = 0;
+const FULL_MESSAGE_SLOT: usize = 1;
+const USER_BITS_SLOT: usize = 2;
 
 /// A message not yet all sent.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Pending {
-    packets: [Ump; PACKETS],
+    packets: [Ump; MAX_PACKETS],
     len: u8,
     next: u8,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Sent {
-    Quarter { first: bool },
+    QuarterFrame { first: bool },
     Message { pending: Pending, kind: usize },
 }
 
@@ -103,18 +103,18 @@ pub struct Generator {
     playing: bool,
     reverse: bool,
     /// The time, in frames, that the last `play` ran to.
-    until: f64,
+    play_end: f64,
     /// The next Quarter Frame, counted from `00:00:00:00`.
     next: Option<i64>,
     /// The second of the last call, when waiting messages are due.
-    now: Seconds,
+    last_time: Seconds,
     /// The frame the receivers were last told of, or left at.
-    told: Option<i64>,
+    announced_frame: Option<i64>,
     /// A message part way sent: nothing may come between its packets.
-    part: Option<(Pending, usize)>,
-    waiting: [Option<Pending>; 3],
+    partly_sent: Option<(Pending, usize)>,
+    queued: [Option<Pending>; 3],
     /// A Quarter Frame went since the last NAK.
-    running: bool,
+    sending_quarters: bool,
     /// A message was refused: nothing more goes until the next call that moves time.
     blocked: bool,
     losses: Losses,
@@ -133,13 +133,13 @@ impl Generator {
             origin: origin.frame_count() as f64,
             playing: false,
             reverse: false,
-            until: 0.0,
+            play_end: 0.0,
             next: None,
-            now: Seconds::new(0.0),
-            told: None,
-            part: None,
-            waiting: [None; 3],
-            running: false,
+            last_time: Seconds::new(0.0),
+            announced_frame: None,
+            partly_sent: None,
+            queued: [None; 3],
+            sending_quarters: false,
             blocked: false,
             losses: Losses::default(),
         }
@@ -154,31 +154,31 @@ impl Generator {
     ///
     /// See [`Generator`] for an example.
     pub fn play(&mut self, from: Seconds, to: Seconds) {
-        let (start, end) = (self.frames(from), self.frames(to));
+        let (start, end) = (self.frames_at(from), self.frames_at(to));
         let reverse = end < start;
-        if !self.playing && self.waiting[NAK].take().is_some() {
+        if !self.playing && self.queued[NAK_SLOT].take().is_some() {
             // The receivers were not told of the stop: to them time still runs.
-            self.running = true;
+            self.sending_quarters = true;
         }
-        let jumped = self.playing && (start - self.until).abs() > 1.0 + ON;
-        if jumped || (!self.playing && frame_of(start) != self.told) {
-            self.tell(start);
+        let jumped = self.playing && (start - self.play_end).abs() > 1.0 + FRAME_TOLERANCE;
+        if jumped || (!self.playing && whole_frame_at(start) != self.announced_frame) {
+            self.queue_full_message(start);
             self.next = None;
         } else if !self.playing || reverse != self.reverse || self.blocked {
             self.next = None;
         }
         if self.next.is_none() {
             self.next = Some(if reverse {
-                last_start(start)
+                last_set_start(start)
             } else {
-                first_start(start)
+                first_set_start(start)
             });
         }
         self.playing = true;
         self.blocked = false;
         self.reverse = reverse;
-        self.until = end;
-        self.now = from;
+        self.play_end = end;
+        self.last_time = from;
     }
 
     /// Says that a running position jumped to `to`: a seek or a loop made while time runs.
@@ -204,12 +204,12 @@ impl Generator {
         if !self.playing {
             return;
         }
-        let time = self.frames(to);
-        self.now = to;
+        let time = self.frames_at(to);
+        self.last_time = to;
         self.blocked = false;
-        self.tell(time);
+        self.queue_full_message(time);
         self.next = None;
-        self.until = time;
+        self.play_end = time;
     }
 
     /// Says that time stopped at `at`.
@@ -231,12 +231,12 @@ impl Generator {
     /// assert!(generator.poll().is_none());
     /// ```
     pub fn stop(&mut self, at: Seconds) {
-        self.now = at;
+        self.last_time = at;
         self.blocked = false;
         if self.playing {
-            self.told = frame_of(self.frames(at));
+            self.announced_frame = whole_frame_at(self.frames_at(at));
         }
-        self.end();
+        self.stop_quarter_frames();
     }
 
     /// Says that the position is now `at` and time is not running there: a seek, or the end of a
@@ -259,10 +259,10 @@ impl Generator {
     /// assert_eq!(std::iter::from_fn(|| generator.poll()).count(), 2);
     /// ```
     pub fn locate(&mut self, at: Seconds) {
-        self.now = at;
+        self.last_time = at;
         self.blocked = false;
-        self.end();
-        self.tell(self.frames(at));
+        self.stop_quarter_frames();
+        self.queue_full_message(self.frames_at(at));
     }
 
     /// Sends `bits` in a User Bits message. A later one replaces one not yet sent.
@@ -277,12 +277,12 @@ impl Generator {
     /// use tutti_universal_sysex::mtc::{Generator, Rate, TimeCode};
     ///
     /// let mut generator = Generator::new(Group::MIN, TimeCode::from_frame_count(0, Rate::Fps30));
-    /// generator.user_bits(UserBits::from_characters(*b"REEL"));
+    /// generator.set_user_bits(UserBits::from_bytes(*b"REEL"));
     /// assert_eq!(std::iter::from_fn(|| generator.poll()).count(), 3);
     /// ```
-    pub fn user_bits(&mut self, bits: UserBits) {
+    pub fn set_user_bits(&mut self, bits: UserBits) {
         let message = Universal::RealTime(RealTime::MidiTimeCode(Message::UserBits(bits)));
-        self.waiting[USER] = self.pending(message);
+        self.queued[USER_BITS_SLOT] = self.to_pending(message);
     }
 
     /// Stops, for a sender that has no position for now.
@@ -302,10 +302,10 @@ impl Generator {
     /// ```
     pub fn halt(&mut self) {
         self.blocked = false;
-        self.end();
-        self.told = None;
-        self.waiting[FULL] = None;
-        self.waiting[USER] = None;
+        self.stop_quarter_frames();
+        self.announced_frame = None;
+        self.queued[FULL_MESSAGE_SLOT] = None;
+        self.queued[USER_BITS_SLOT] = None;
     }
 
     /// Returns the next packet due in what was last said, or `None`.
@@ -316,46 +316,46 @@ impl Generator {
         if self.blocked {
             return None;
         }
-        let waiting = self.part.take().or_else(|| {
-            [NAK, FULL, USER]
+        let queued = self.partly_sent.take().or_else(|| {
+            [NAK_SLOT, FULL_MESSAGE_SLOT, USER_BITS_SLOT]
                 .into_iter()
-                .find_map(|kind| Some((self.waiting[kind].take()?, kind)))
+                .find_map(|kind| Some((self.queued[kind].take()?, kind)))
         });
-        if let Some((pending, kind)) = waiting {
+        if let Some((pending, kind)) = queued {
             let packet = pending.packets[usize::from(pending.next)];
             let rest = Pending {
                 next: pending.next + 1,
                 ..pending
             };
-            self.part = (rest.next < rest.len).then_some((rest, kind));
+            self.partly_sent = (rest.next < rest.len).then_some((rest, kind));
             return Some(Due {
-                at: self.now,
+                at: self.last_time,
                 packet,
                 sent: Sent::Message { pending, kind },
             });
         }
         let quarter = self.next.filter(|_| self.playing)?;
-        let time = quarter as f64 / QUARTERS;
+        let time = quarter as f64 / QUARTERS_PER_FRAME;
         let due = if self.reverse {
-            quarter >= 0 && time >= self.until - ON
+            quarter >= 0 && time >= self.play_end - FRAME_TOLERANCE
         } else {
-            time <= self.until + ON
+            time <= self.play_end + FRAME_TOLERANCE
         };
         if !due {
             return None;
         }
-        let piece = quarter.rem_euclid(SET);
+        let piece = quarter.rem_euclid(QUARTERS_PER_SET);
         // `quarter` is 0 or more, and its set's first frame is too.
         let stated = ((quarter - piece) / 4).unsigned_abs();
         let cycle = TimeCode::from_frame_count(stated, self.rate).quarter_frames();
         let frame = cycle.frame(MessageType::masked(u8::try_from(piece).unwrap_or_default()));
         let message = System::Common(Common::QuarterFrame(frame));
         self.next = Some(quarter + if self.reverse { -1 } else { 1 });
-        let first = !core::mem::replace(&mut self.running, true);
+        let first = !core::mem::replace(&mut self.sending_quarters, true);
         Some(Due {
-            at: self.seconds(time),
+            at: self.seconds_at(time),
             packet: Ump::from(UmpMessage::System(self.group, message)),
-            sent: Sent::Quarter { first },
+            sent: Sent::QuarterFrame { first },
         })
     }
 
@@ -380,11 +380,11 @@ impl Generator {
         if self.blocked {
             return None;
         }
-        if self.part.is_some() || self.waiting.iter().any(Option::is_some) {
-            return Some(self.now);
+        if self.partly_sent.is_some() || self.queued.iter().any(Option::is_some) {
+            return Some(self.last_time);
         }
         let quarter = self.next.filter(|&quarter| self.playing && quarter >= 0)?;
-        Some(self.seconds(quarter as f64 / QUARTERS))
+        Some(self.seconds_at(quarter as f64 / QUARTERS_PER_FRAME))
     }
 
     /// Takes back a packet that could not be sent.
@@ -402,34 +402,34 @@ impl Generator {
     /// let mut generator = Generator::new(Group::MIN, TimeCode::from_frame_count(0, Rate::Fps30));
     /// generator.locate(Seconds::new(1.0));
     /// let due = generator.poll().unwrap();
-    /// generator.refused(due);
+    /// generator.put_back(due);
     /// assert!(generator.poll().is_none());
     /// assert_eq!(generator.losses().refused, 1);
     /// generator.stop(Seconds::new(1.0));
     /// assert_eq!(generator.poll().map(|again| again.packet), Some(due.packet));
     /// ```
-    pub fn refused(&mut self, due: Due) {
+    pub fn put_back(&mut self, due: Due) {
         self.losses += Losses::refused(1);
         match due.sent {
-            Sent::Quarter { first } => {
+            Sent::QuarterFrame { first } => {
                 if first {
-                    self.running = false;
+                    self.sending_quarters = false;
                 }
             }
             Sent::Message { pending, kind } => {
                 if pending.next > 0 {
-                    self.part = Some((pending, kind));
+                    self.partly_sent = Some((pending, kind));
                 } else {
-                    self.part = None;
+                    self.partly_sent = None;
                     // A newer message of the kind takes its place.
-                    self.waiting[kind].get_or_insert(pending);
+                    self.queued[kind].get_or_insert(pending);
                 }
                 self.blocked = true;
             }
         }
     }
 
-    /// Returns what ends what the receivers were told, and changes nothing.
+    /// Returns what ends what the receivers were announced_frame, and changes nothing.
     ///
     /// That is the rest of a message part way sent, and the NAK while they were told that time
     /// runs. It is for a receiver that goes away, or a sender that does.
@@ -447,16 +447,16 @@ impl Generator {
     /// assert_eq!(generator.final_packets().count(), 1);
     /// ```
     pub fn final_packets(&self) -> impl Iterator<Item = Ump> + use<> {
-        let mut out = [None; PACKETS + 1];
-        let mut at = 0;
-        if let Some((pending, _)) = self.part {
+        let mut out = [None; MAX_PACKETS + 1];
+        let mut len = 0;
+        if let Some((pending, _)) = self.partly_sent {
             for &packet in &pending.packets[usize::from(pending.next)..usize::from(pending.len)] {
-                out[at] = Some(packet);
-                at += 1;
+                out[len] = Some(packet);
+                len += 1;
             }
         }
-        if self.running || self.waiting[NAK].is_some() {
-            out[at] = self.nak().map(|nak| nak.packets[0]);
+        if self.sending_quarters || self.queued[NAK_SLOT].is_some() {
+            out[len] = self.nak_message().map(|nak| nak.packets[0]);
         }
         out.into_iter().flatten()
     }
@@ -475,56 +475,56 @@ impl Generator {
     #[must_use]
     pub fn is_idle(&self) -> bool {
         !self.playing
-            && !self.running
-            && self.part.is_none()
-            && self.waiting.iter().all(Option::is_none)
+            && !self.sending_quarters
+            && self.partly_sent.is_none()
+            && self.queued.iter().all(Option::is_none)
     }
 
-    /// Returns the packets [`refused`](Self::refused) was given, as refused events.
+    /// Returns the packets [`put_back`](Self::put_back) was given, as refused events.
     ///
-    /// See [`refused`](Self::refused) for an example.
+    /// See [`put_back`](Self::put_back) for an example.
     #[must_use]
     pub fn losses(&self) -> Losses {
         self.losses
     }
 
-    fn frames(&self, seconds: Seconds) -> f64 {
+    fn frames_at(&self, seconds: Seconds) -> f64 {
         self.origin + seconds.get() * frames_per_second(self.rate)
     }
 
-    fn seconds(&self, frames: f64) -> Seconds {
+    fn seconds_at(&self, frames: f64) -> Seconds {
         Seconds::new((frames - self.origin) / frames_per_second(self.rate))
     }
 
-    fn end(&mut self) {
+    fn stop_quarter_frames(&mut self) {
         self.playing = false;
         self.next = None;
-        if core::mem::take(&mut self.running) {
-            self.waiting[NAK] = self.nak();
+        if core::mem::take(&mut self.sending_quarters) {
+            self.queued[NAK_SLOT] = self.nak_message();
         }
     }
 
     /// Makes the Full Message of `time` the one to send; none before `00:00:00:00`.
-    fn tell(&mut self, time: f64) {
-        self.told = frame_of(time);
-        self.waiting[FULL] = self.told.and_then(|frame| {
+    fn queue_full_message(&mut self, time: f64) {
+        self.announced_frame = whole_frame_at(time);
+        self.queued[FULL_MESSAGE_SLOT] = self.announced_frame.and_then(|frame| {
             let time = TimeCode::from_frame_count(frame.unsigned_abs(), self.rate);
             let message = Message::FullMessage(time);
-            self.pending(Universal::RealTime(RealTime::MidiTimeCode(message)))
+            self.to_pending(Universal::RealTime(RealTime::MidiTimeCode(message)))
         });
     }
 
-    fn nak(&self) -> Option<Pending> {
+    fn nak_message(&self) -> Option<Pending> {
         let handshake = Handshake {
             flag: HandshakeFlag::Nak,
             packet: U7::MIN,
         };
         let message = sample_dump::Message::Handshake(handshake);
-        self.pending(Universal::NonRealTime(NonRealTime::SampleDump(message)))
+        self.to_pending(Universal::NonRealTime(NonRealTime::SampleDump(message)))
     }
 
     /// The packets of `message` to all devices.
-    fn pending(&self, message: Universal) -> Option<Pending> {
+    fn to_pending(&self, message: Universal) -> Option<Pending> {
         let message = Addressed {
             device_id: Recipient::AllCall,
             message,
@@ -534,7 +534,7 @@ impl Generator {
         let mut packets = sysex7::Packets::from_payload(self.group, read);
         let first = packets.next()?;
         let mut pending = Pending {
-            packets: [first; PACKETS],
+            packets: [first; MAX_PACKETS],
             len: 1,
             next: 0,
         };
@@ -553,26 +553,28 @@ fn frames_per_second(rate: Rate) -> f64 {
 }
 
 /// The frame `time` is in, or `None` before `00:00:00:00`.
-fn frame_of(time: f64) -> Option<i64> {
-    let time = time + ON;
+fn whole_frame_at(time: f64) -> Option<i64> {
+    let time = time + FRAME_TOLERANCE;
     // The cast truncates, which is the floor of a number of 0 or more.
     (time >= 0.0).then_some(time as i64)
 }
 
 /// The first Quarter Frame at or after `time` that begins a set going forward.
-fn first_start(time: f64) -> i64 {
-    let quarters = (time - ON).max(0.0) * QUARTERS;
+fn first_set_start(time: f64) -> i64 {
+    let quarters = (time - FRAME_TOLERANCE).max(0.0) * QUARTERS_PER_FRAME;
     let whole = quarters as i64;
     let first = whole + i64::from((whole as f64) < quarters);
-    (first + SET - 1) / SET * SET
+    (first + QUARTERS_PER_SET - 1) / QUARTERS_PER_SET * QUARTERS_PER_SET
 }
 
 /// The last Quarter Frame at or before `time` that begins a set in reverse, piece 7; below zero
 /// when there is none.
-fn last_start(time: f64) -> i64 {
-    let quarters = (time + ON) * QUARTERS;
-    if quarters < (SET - 1) as f64 {
+fn last_set_start(time: f64) -> i64 {
+    let quarters = (time + FRAME_TOLERANCE) * QUARTERS_PER_FRAME;
+    if quarters < (QUARTERS_PER_SET - 1) as f64 {
         return -1;
     }
-    (quarters as i64 - (SET - 1)) / SET * SET + SET - 1
+    (quarters as i64 - (QUARTERS_PER_SET - 1)) / QUARTERS_PER_SET * QUARTERS_PER_SET
+        + QUARTERS_PER_SET
+        - 1
 }

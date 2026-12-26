@@ -1380,7 +1380,7 @@ mod mmc {
     ///
     /// Spec: rp-013/p.39#1
     #[test]
-    fn group_assigns_and_dis_assigns() {
+    fn group_assigns_and_disassigns() {
         let machine_control::Command::Group(machine_control::Group::Assign { group, devices }) =
             one_command(&[0x52, 0x04, 0x00, 0x21, 0x01, 0x02])
         else {
@@ -1394,7 +1394,7 @@ mod mmc {
                 Recipient::Device(DeviceId::new(2).unwrap())
             ]
         );
-        let machine_control::Command::Group(machine_control::Group::DisAssign { group, devices }) =
+        let machine_control::Command::Group(machine_control::Group::Disassign { group, devices }) =
             one_command(&[0x52, 0x03, 0x01, 0x7F, 0x7F])
         else {
             panic!()
