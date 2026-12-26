@@ -247,12 +247,10 @@ fn a_host_that_stopped_inviting_answers_a_stranger_s_bye_and_ping_alone() {
         bye::Reason::UserTerminatedSession,
     ))));
     host.on_udp_packet(stranger, &mixed.finish(), now);
-    let reply = host
-        .next_transmit()
-        .expect("the Ping and the Bye are answered");
     assert_eq!(
-        commands(&reply.udp_packet),
-        [Command::PingReply(PingId::new(7)), Command::ByeReply]
+        sent(&mut host),
+        [Command::PingReply(PingId::new(7)), Command::ByeReply],
+        "the Ping and the Bye are answered"
     );
     assert!(host.sessions().eq([peers[0].addr]));
     assert_eq!(

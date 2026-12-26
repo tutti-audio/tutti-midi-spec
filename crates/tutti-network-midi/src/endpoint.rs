@@ -88,6 +88,8 @@ const fn rank_of(event: &Event) -> u8 {
 #[derive(Debug)]
 struct Outbox {
     transmits: VecDeque<Transmit>,
+    /// How many packets at the front of `transmits` are Ping Replies.
+    ping_replies: usize,
     events: EventQueue,
     losses: Losses,
 }
@@ -96,6 +98,7 @@ impl Outbox {
     fn new(events: EventCapacity) -> Self {
         Self {
             transmits: VecDeque::new(),
+            ping_replies: 0,
             events: EventQueue::new(events.get()),
             losses: Losses::ZERO,
         }
@@ -103,17 +106,32 @@ impl Outbox {
 
     /// Moves a session's output here: its commands packed into UDP packets for
     /// `peer`, its events in order, each queued with `now`, the time of the call.
+    ///
+    /// Ping Replies go in packets of their own ahead of every other queued packet, in the order
+    /// they were made, so that the round trip they measure waits for nothing else (M2-124
+    /// section 6.14).
+    fn pop_transmit(&mut self) -> Option<Transmit> {
+        self.ping_replies = self.ping_replies.saturating_sub(1);
+        self.transmits.pop_front()
+    }
+
     fn drain(&mut self, now: Instant, peer: SocketAddr, session: &mut Session<impl Role>) {
         let output = session.take_output();
         self.losses += output.losses;
-        self.transmits.extend(
-            pack(&output.commands)
-                .into_iter()
-                .map(|udp_packet| Transmit {
-                    destination: peer,
-                    udp_packet,
-                }),
-        );
+        let (replies, others): (Vec<Command>, Vec<Command>) = output
+            .commands
+            .into_iter()
+            .partition(|command| matches!(command, Command::PingReply(_)));
+        let to_peer = |udp_packet| Transmit {
+            destination: peer,
+            udp_packet,
+        };
+        for transmit in pack(&replies).into_iter().map(to_peer) {
+            self.transmits.insert(self.ping_replies, transmit);
+            self.ping_replies += 1;
+        }
+        self.transmits
+            .extend(pack(&others).into_iter().map(to_peer));
         for event in output.events {
             self.losses += self.events.push(Arrival {
                 event,
@@ -616,7 +634,7 @@ impl Client {
     /// assert!(client.next_transmit().is_none());
     /// ```
     pub fn next_transmit(&mut self) -> Option<Transmit> {
-        self.outbox.transmits.pop_front()
+        self.outbox.pop_transmit()
     }
 
     /// Takes the next [`Event`], with the time it was queued, or `None` if there is none.
@@ -1456,7 +1474,7 @@ impl Host {
     /// assert!(host.next_transmit().is_none());
     /// ```
     pub fn next_transmit(&mut self) -> Option<Transmit> {
-        self.outbox.transmits.pop_front()
+        self.outbox.pop_transmit()
     }
 
     /// Takes the next [`Event`], with the time it was queued, or `None` if there is none.

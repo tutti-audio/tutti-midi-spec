@@ -181,7 +181,7 @@ m2-124/6.13#3 | both | recommended | M2-124 §6.13 | covered | a Bye with reason
 m2-124/6.13#4 | both | permitted | M2-124 §6.13 | covered | the Ping Id is any value the Sender picks |
 m2-124/6.13#5 | both | required | M2-124 §6.13 | missing | the Ping Id has no other use |
 m2-124/6.14#1 | both | required | M2-124 §6.14 | covered | a Ping gets a Ping Reply as soon as possible |
-m2-124/6.14#2 | both | recommended | M2-124 §6.14 | missing | a Ping Reply bypasses other pending Commands so round-trip timing stays true |
+m2-124/6.14#2 | both | recommended | M2-124 §6.14 | covered | a Ping Reply bypasses other pending Commands so round-trip timing stays true |
 m2-124/6.14#3 | both | permitted | M2-124 §6.14 | covered | a Ping Reply that was not asked for, or has a wrong id, can get NAK 0x20 |
 m2-124/6.14#4 | both | required | M2-124 §6.14 | covered | a Ping Reply carries the Ping Id of the Ping it answers |
 m2-124/6.15#1 | both | recommended | M2-124 §6.15 | covered | NAK text complements the reason and does not repeat it |

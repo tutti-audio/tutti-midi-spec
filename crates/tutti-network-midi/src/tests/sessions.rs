@@ -1877,6 +1877,36 @@ fn a_ping_gets_a_reply_with_the_same_id_in_any_state() {
     );
 }
 
+/// A Ping Reply leaves before the data already waiting, and before what a command ahead of its Ping
+/// draws in the same UDP packet; replies keep the order of their Pings.
+/// Spec: m2-124/6.14#2
+#[test]
+fn a_ping_reply_goes_ahead_of_every_command_waiting_to_be_sent() {
+    let mut sim = established();
+    sim.client.send(sim.now, &[note_on(60)]).unwrap();
+    let alone = udp_packet(&Command::Ping(PingId::new(7)));
+    sim.client.on_udp_packet(host_addr(), &alone, sim.now);
+    // An unasked Session Reset Reply draws a Session Reset.
+    let mut after_another = UdpPayloadBuilder::new();
+    after_another.push(&Command::SessionResetReply);
+    after_another.push(&Command::Ping(PingId::new(8)));
+    sim.client
+        .on_udp_packet(host_addr(), &after_another.finish(), sim.now);
+    let mut sent = Vec::new();
+    while let Some(t) = sim.client.next_transmit() {
+        sent.push(
+            Commands::new(&t.udp_packet)
+                .unwrap()
+                .map(Result::unwrap)
+                .collect::<Vec<_>>(),
+        );
+    }
+    assert_eq!(sent[0], [Command::PingReply(PingId::new(7))]);
+    assert_eq!(sent[1], [Command::PingReply(PingId::new(8))]);
+    assert!(matches!(sent[2][..], [Command::UmpData(_)]));
+    assert!(sent.len() > 3, "what the other commands drew follows");
+}
+
 /// Spec: m2-124/6.14#3
 #[test]
 fn a_ping_reply_nobody_asked_for_gets_a_bad_ping_reply_nak() {
