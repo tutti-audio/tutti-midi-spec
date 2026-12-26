@@ -201,6 +201,10 @@ impl Touched {
     /// Records what `message` on `channel` sets.
     ///
     /// A MIDI 1.0 message is recorded as what [`Receiver::translate`] turns it into.
+    ///
+    /// # Examples
+    ///
+    /// See the example on [`Touched`].
     pub fn record(&mut self, channel: MidiChannel, message: &ChannelVoice) {
         let told = &mut self.channels[channel.index()];
         match *message {
@@ -232,6 +236,22 @@ impl Touched {
     ///
     /// `device` is the [`Config::device`] of the receiver it is for. A message to another device sets
     /// nothing there.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_general_midi::receiver::Touched;
+    /// use tutti_universal_sysex::universal::NonRealTime;
+    /// use tutti_universal_sysex::{Addressed, DeviceId, Recipient, Universal, gm};
+    ///
+    /// let system_on = Addressed {
+    ///     device_id: Recipient::AllCall,
+    ///     message: Universal::NonRealTime(NonRealTime::GeneralMidi(gm::Mode::Level2SystemOn)),
+    /// };
+    /// let mut touched = Touched::default();
+    /// touched.record_universal(DeviceId::DEFAULT, &system_on);
+    /// assert_ne!(touched, Touched::default());
+    /// ```
     pub fn record_universal(&mut self, device: DeviceId, heard: &Addressed) {
         let id = match heard.device_id {
             Recipient::AllCall => 0,
@@ -401,6 +421,35 @@ impl<Id: Copy + Eq + core::fmt::Debug> Receiver<Id> {
     ///
     /// [`chase_return_piece`](Self::chase_return_piece) of each, in order, writes the same packets.
     /// There is a [`Piece::Tuning`] for each touched program.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_general_midi::receiver::Touched;
+    /// use tutti_midi1::U7;
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_general_midi::receiver::{Config, Receiver};
+    /// # use tutti_midi1::MidiChannel;
+    /// # use tutti_midi1::channel_voice::NoteNumber;
+    /// # use tutti_ump::Group;
+    /// # use tutti_ump::midi2::{Attribute, BendValue, ChannelVoice, Velocity};
+    /// # use tutti_units::Semitones;
+    /// # use tutti_universal_sysex::tuning::Capacity;
+    /// # let config = Config::new(NonZeroUsize::new(64).unwrap(), Semitones::new(48.0), Capacity::DEFAULT);
+    /// let mut receiver = Receiver::<u32>::new(Group::MIN, config);
+    /// let piano = MidiChannel::new(0).unwrap();
+    /// # let note = |key: u8| ChannelVoice::NoteOn { note: NoteNumber::new(key).unwrap(), velocity: Velocity::new(0x8000), attribute: Attribute::NoAttributeData };
+    ///
+    /// let mut touched = Touched::default();
+    /// touched.record(piano, &ChannelVoice::ProgramChange { program: U7::MIN, bank: None });
+    /// let mut whole = Vec::new();
+    /// receiver.chase_returns(&touched, |packet| whole.push(packet));
+    /// let mut parts = Vec::new();
+    /// for piece in receiver.chase_return_pieces(&touched) {
+    ///     receiver.chase_return_piece(&touched, piece, |packet| parts.push(packet));
+    /// }
+    /// assert_eq!(parts, whole);
+    /// ```
     #[must_use]
     pub fn chase_return_pieces(&self, touched: &Touched) -> Pieces {
         let tunings = &touched.tunings;
@@ -411,6 +460,10 @@ impl<Id: Copy + Eq + core::fmt::Debug> Receiver<Id> {
     ///
     /// A [`Piece::Tuning`] returns that program, at most 68 packets, and writes nothing if `touched`
     /// does not name it.
+    ///
+    /// # Examples
+    ///
+    /// See the example on [`chase_return_pieces`](Self::chase_return_pieces).
     pub fn chase_return_piece(&self, touched: &Touched, piece: Piece, mut emit: impl FnMut(Ump)) {
         match piece {
             Piece::System => self.return_system(touched, &mut emit),

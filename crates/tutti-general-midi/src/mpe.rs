@@ -422,6 +422,20 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
     /// Creates a receiver of `group`'s channels, with no zone.
     ///
     /// Its General MIDI 2 receiver is built with `config`. This is the only method that allocates.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_general_midi::mpe::Receiver;
+    /// # use tutti_general_midi::receiver::Config;
+    /// # use tutti_ump::Group;
+    /// # use tutti_units::Semitones;
+    /// # use tutti_universal_sysex::tuning::Capacity;
+    /// # let config = Config::new(NonZeroUsize::new(64).unwrap(), Semitones::new(48.0), Capacity::DEFAULT);
+    /// let receiver = Receiver::<u32>::new(Group::MIN, config);
+    /// assert!(receiver.zones().layout().is_none());
+    /// ```
     #[must_use]
     pub fn new(group: Group, config: Config) -> Self {
         let kept = config.kept_notes();
@@ -618,6 +632,11 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
     /// [`general_midi::Receiver::receive_universal`](crate::receiver::Receiver::receive_universal) does.
     ///
     /// A tuning message moves the notes of a zone as any others.
+    ///
+    /// # Examples
+    ///
+    /// See the example on
+    /// [`general_midi::Receiver::receive_universal`](crate::receiver::Receiver::receive_universal).
     pub fn receive_universal(&mut self, heard: Addressed) -> Response<'_, Id> {
         self.begin();
         if let Universal::RealTime(universal::RealTime::ControllerDestinationSetting(message)) =
@@ -708,6 +727,31 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
     /// Returns the values of note `id` of a zone, or `None` for a note of no zone.
     ///
     /// Its pitch is as [`pitch`](Self::pitch) says it.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_general_midi::mpe::Receiver;
+    /// # use tutti_general_midi::receiver::Config;
+    /// # use tutti_midi1::MidiChannel;
+    /// # use tutti_midi1::channel_voice::NoteNumber;
+    /// # use tutti_mpe::Zones;
+    /// # use tutti_mpe::zone::{Configuration, Kind, MemberCount};
+    /// # use tutti_ump::Group;
+    /// # use tutti_ump::midi2::{ChannelVoice, Velocity};
+    /// # use tutti_units::Semitones;
+    /// # use tutti_universal_sysex::tuning::Capacity;
+    /// # let config = Config::new(NonZeroUsize::new(64).unwrap(), Semitones::new(48.0), Capacity::DEFAULT);
+    /// # let lower = Configuration::new(Kind::Lower, MemberCount::new(7).unwrap());
+    /// let mut receiver = Receiver::<u32>::new(Group::MIN, config);
+    /// receiver.set_layout(Some(Zones::from_zone(lower.into())));
+    /// let key = NoteNumber::new(60).unwrap();
+    /// let on = ChannelVoice::note_on(key, Velocity::new(0x8000));
+    /// receiver.receive(MidiChannel::new(1).unwrap(), on, 1, |_| None);
+    /// assert!(receiver.expression(1).is_some());
+    /// assert!(receiver.expression(2).is_none());
+    /// ```
     #[must_use]
     pub fn expression(&self, id: Id) -> Option<NoteExpression> {
         let mut expression = self.zones.expression(id)?;
@@ -723,6 +767,30 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
     /// [`pitch`](Self::pitch) already, and the other effects are your instrument's.
     /// [`controller_destinations`](general_midi::Receiver::controller_destinations) gives the ranges,
     /// but on a zone's channel not where CC 74 is, which is by note.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_general_midi::mpe::Receiver;
+    /// # use tutti_general_midi::receiver::Config;
+    /// # use tutti_midi1::MidiChannel;
+    /// # use tutti_midi1::channel_voice::NoteNumber;
+    /// # use tutti_mpe::Zones;
+    /// # use tutti_mpe::zone::{Configuration, Kind, MemberCount};
+    /// # use tutti_ump::Group;
+    /// # use tutti_ump::midi2::{ChannelVoice, Velocity};
+    /// # use tutti_units::Semitones;
+    /// # use tutti_universal_sysex::tuning::Capacity;
+    /// # let config = Config::new(NonZeroUsize::new(64).unwrap(), Semitones::new(48.0), Capacity::DEFAULT);
+    /// # let lower = Configuration::new(Kind::Lower, MemberCount::new(7).unwrap());
+    /// let mut receiver = Receiver::<u32>::new(Group::MIN, config);
+    /// receiver.set_layout(Some(Zones::from_zone(lower.into())));
+    /// let key = NoteNumber::new(60).unwrap();
+    /// let on = ChannelVoice::note_on(key, Velocity::new(0x8000));
+    /// receiver.receive(MidiChannel::new(1).unwrap(), on, 1, |_| None);
+    /// assert_eq!(receiver.routed_control(1), None);
+    /// ```
     #[must_use]
     pub fn routed_control(&self, id: Id) -> Option<ControlChange> {
         let (channel, _) = sounding(&self.general_midi, id)?;
@@ -753,6 +821,10 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
     ///
     /// In a zone it keeps its Member Channel's values from here. See
     /// [`general_midi::Receiver::release`](crate::receiver::Receiver::release).
+    ///
+    /// # Examples
+    ///
+    /// See the example on [`general_midi::Receiver::end`](crate::receiver::Receiver::end).
     pub fn release(&mut self, id: Id) {
         self.general_midi.release(id);
         self.zones.release(id);
@@ -761,6 +833,10 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
     /// Says that note `id` is fading out by a rule of your own.
     ///
     /// See [`general_midi::Receiver::fade`](crate::receiver::Receiver::fade).
+    ///
+    /// # Examples
+    ///
+    /// See the example on [`general_midi::Receiver::end`](crate::receiver::Receiver::end).
     pub fn fade(&mut self, id: Id) {
         self.general_midi.fade(id);
     }
@@ -768,6 +844,10 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
     /// Says that note `id` has gone silent.
     ///
     /// See [`general_midi::Receiver::end`](crate::receiver::Receiver::end).
+    ///
+    /// # Examples
+    ///
+    /// See the example on [`general_midi::Receiver::end`](crate::receiver::Receiver::end).
     pub fn end(&mut self, id: Id) {
         self.general_midi.end(id);
         self.zones.end(id);
@@ -888,6 +968,11 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
     /// # Errors
     ///
     /// [`NoSuchTuning`] if there is no room for that bank or program.
+    ///
+    /// # Examples
+    ///
+    /// See the example on
+    /// [`general_midi::Receiver::set_name`](crate::receiver::Receiver::set_name).
     pub fn set_name(&mut self, bank: U7, program: U7, name: Name) -> Result<(), NoSuchTuning> {
         self.general_midi.set_name(bank, program, name)
     }

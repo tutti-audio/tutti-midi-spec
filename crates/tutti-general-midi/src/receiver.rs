@@ -1500,6 +1500,10 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// Releases note `id` by a rule of your own.
     ///
     /// See [`universal_receiver::Receiver::release`].
+    ///
+    /// # Examples
+    ///
+    /// See the example on [`end`](Self::end).
     pub fn release(&mut self, id: Id) {
         self.universal.release(id);
     }
@@ -1507,6 +1511,10 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// Says that note `id` is fading out by a rule of your own.
     ///
     /// See [`universal_receiver::Receiver::fade`].
+    ///
+    /// # Examples
+    ///
+    /// See the example on [`end`](Self::end).
     pub fn fade(&mut self, id: Id) {
         self.universal.fade(id);
     }
@@ -1582,6 +1590,30 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// Makes `channel` play one note at a time (Mono) or many (Poly), without stopping notes.
     ///
     /// A drum channel stays polyphonic. See [`universal_receiver::Receiver::set_mono`].
+    ///
+    /// # Examples
+    ///
+    /// In Mono a second note takes over from the first, so only one sounds:
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_general_midi::receiver::{Config, Receiver};
+    /// # use tutti_midi1::MidiChannel;
+    /// # use tutti_midi1::channel_voice::NoteNumber;
+    /// # use tutti_ump::Group;
+    /// # use tutti_ump::midi2::{Attribute, BendValue, ChannelVoice, Velocity};
+    /// # use tutti_units::Semitones;
+    /// # use tutti_universal_sysex::tuning::Capacity;
+    /// # let config = Config::new(NonZeroUsize::new(64).unwrap(), Semitones::new(48.0), Capacity::DEFAULT);
+    /// let mut receiver = Receiver::<u32>::new(Group::MIN, config);
+    /// let piano = MidiChannel::new(0).unwrap();
+    /// # let note = |key: u8| ChannelVoice::NoteOn { note: NoteNumber::new(key).unwrap(), velocity: Velocity::new(0x8000), attribute: Attribute::NoAttributeData };
+    ///
+    /// receiver.set_mono(piano, true);
+    /// receiver.receive(piano, note(60), 1, |_| None);
+    /// receiver.receive(piano, note(64), 2, |_| None);
+    /// assert_eq!(receiver.turn_voices_off().len(), 1);
+    /// ```
     pub fn set_mono(&mut self, channel: MidiChannel, mono: bool) {
         let mono = mono && !self.rhythm.contains(channel);
         self.universal.set_mono(channel, mono);
@@ -1591,6 +1623,29 @@ impl<Id: Copy + Eq> Receiver<Id> {
     ///
     /// It leaves the pedals. An MPE zone does this to a Member Channel, whose pedals are the Manager
     /// Channel's. See [`universal_receiver::Receiver::reset_controllers`].
+    ///
+    /// # Examples
+    ///
+    /// A pitch wheel that was moved returns to the middle:
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_general_midi::receiver::{Config, Receiver};
+    /// # use tutti_midi1::MidiChannel;
+    /// # use tutti_midi1::channel_voice::NoteNumber;
+    /// # use tutti_ump::Group;
+    /// # use tutti_ump::midi2::{Attribute, BendValue, ChannelVoice, Velocity};
+    /// # use tutti_units::Semitones;
+    /// # use tutti_universal_sysex::tuning::Capacity;
+    /// # let config = Config::new(NonZeroUsize::new(64).unwrap(), Semitones::new(48.0), Capacity::DEFAULT);
+    /// let mut receiver = Receiver::<u32>::new(Group::MIN, config);
+    /// let piano = MidiChannel::new(0).unwrap();
+    /// # let note = |key: u8| ChannelVoice::NoteOn { note: NoteNumber::new(key).unwrap(), velocity: Velocity::new(0x8000), attribute: Attribute::NoAttributeData };
+    ///
+    /// receiver.receive(piano, note(60), 1, |_| None);
+    /// receiver.receive(piano, ChannelVoice::PitchBend(BendValue::MAX), 2, |_| None);
+    /// assert!(!receiver.reset_controllers(piano).is_empty());
+    /// ```
     pub fn reset_controllers(&mut self, channel: MidiChannel) -> &[Event<Id>] {
         self.out.clear();
         let all = ControllerNumber::RESET_ALL_CONTROLLERS;
@@ -1681,6 +1736,25 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// Returns the numbered setting (RPN) that the MIDI 1.0 input of `channel` has selected.
     ///
     /// See [`universal_receiver::Receiver::selected_registered`].
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_general_midi::receiver::{Config, Receiver};
+    /// # use tutti_midi1::MidiChannel;
+    /// # use tutti_midi1::channel_voice::NoteNumber;
+    /// # use tutti_ump::Group;
+    /// # use tutti_ump::midi2::{Attribute, BendValue, ChannelVoice, Velocity};
+    /// # use tutti_units::Semitones;
+    /// # use tutti_universal_sysex::tuning::Capacity;
+    /// # let config = Config::new(NonZeroUsize::new(64).unwrap(), Semitones::new(48.0), Capacity::DEFAULT);
+    /// let mut receiver = Receiver::<u32>::new(Group::MIN, config);
+    /// let piano = MidiChannel::new(0).unwrap();
+    /// # let note = |key: u8| ChannelVoice::NoteOn { note: NoteNumber::new(key).unwrap(), velocity: Velocity::new(0x8000), attribute: Attribute::NoAttributeData };
+    ///
+    /// assert_eq!(receiver.selected_registered(piano), None);
+    /// ```
     #[must_use]
     pub fn selected_registered(&self, channel: MidiChannel) -> Option<Rpn> {
         self.universal.selected_registered(channel)
@@ -1929,6 +2003,26 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// Puts the MIDI 1.0 input back where `state` was read.
     ///
     /// See [`universal_receiver::Receiver::restore_parser_state`].
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_general_midi::receiver::{Config, Receiver};
+    /// # use tutti_midi1::MidiChannel;
+    /// # use tutti_midi1::channel_voice::NoteNumber;
+    /// # use tutti_ump::Group;
+    /// # use tutti_ump::midi2::{Attribute, BendValue, ChannelVoice, Velocity};
+    /// # use tutti_units::Semitones;
+    /// # use tutti_universal_sysex::tuning::Capacity;
+    /// # let config = Config::new(NonZeroUsize::new(64).unwrap(), Semitones::new(48.0), Capacity::DEFAULT);
+    /// let mut receiver = Receiver::<u32>::new(Group::MIN, config);
+    /// let piano = MidiChannel::new(0).unwrap();
+    /// # let note = |key: u8| ChannelVoice::NoteOn { note: NoteNumber::new(key).unwrap(), velocity: Velocity::new(0x8000), attribute: Attribute::NoAttributeData };
+    ///
+    /// let state = receiver.parser_state();
+    /// receiver.restore_parser_state(&state);
+    /// ```
     pub fn restore_parser_state(&mut self, state: &ParserState) {
         self.universal.restore_parser_state(state);
     }
@@ -1963,6 +2057,28 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// # Errors
     ///
     /// [`NoSuchTuning`] if there is no room for that bank or program.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi1::U7;
+    /// use tutti_universal_sysex::tuning::Name;
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_general_midi::receiver::{Config, Receiver};
+    /// # use tutti_midi1::MidiChannel;
+    /// # use tutti_midi1::channel_voice::NoteNumber;
+    /// # use tutti_ump::Group;
+    /// # use tutti_ump::midi2::{Attribute, BendValue, ChannelVoice, Velocity};
+    /// # use tutti_units::Semitones;
+    /// # use tutti_universal_sysex::tuning::Capacity;
+    /// # let config = Config::new(NonZeroUsize::new(64).unwrap(), Semitones::new(48.0), Capacity::DEFAULT);
+    /// let mut receiver = Receiver::<u32>::new(Group::MIN, config);
+    /// let piano = MidiChannel::new(0).unwrap();
+    /// # let note = |key: u8| ChannelVoice::NoteOn { note: NoteNumber::new(key).unwrap(), velocity: Velocity::new(0x8000), attribute: Attribute::NoAttributeData };
+    ///
+    /// let name = Name::new([U7::new(b'A').unwrap(); 16]);
+    /// receiver.set_name(U7::MIN, U7::MIN, name).unwrap();
+    /// ```
     pub fn set_name(&mut self, bank: U7, program: U7, name: Name) -> Result<(), NoSuchTuning> {
         self.universal.set_name(bank, program, name)
     }
@@ -2057,6 +2173,10 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// A [`Piece::Tuning`] writes that program's tuning, at most 68 packets, and nothing if a fresh
     /// receiver already has it so. A player that sends some programs late, those no channel has chosen,
     /// asks for each on its own. The other pieces are written whole.
+    ///
+    /// # Examples
+    ///
+    /// See the example on [`chase_pieces`](Self::chase_pieces).
     pub fn chase_piece(&self, piece: Piece, mut emit: impl FnMut(Ump)) {
         self.chase_piece_routed(piece, true, &mut emit);
     }
