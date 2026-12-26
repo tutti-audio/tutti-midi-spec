@@ -110,7 +110,8 @@ pub struct RepeatDelay(Duration);
 /// How long an unanswered command is repeated before giving up.
 ///
 /// The endpoint then ends the connection with a Bye. A Bye that goes unanswered just stops being
-/// repeated. M2-124 section 6.2 calls this the device's "preferred timeout" and gives no figure. It
+/// repeated. An Invitation the Host has answered "pending" is repeated for the [`PendingTimeout`]
+/// instead. M2-124 section 6.2 calls this the device's "preferred timeout" and gives no figure. It
 /// is from 1 millisecond to 1 hour.
 ///
 /// # Examples

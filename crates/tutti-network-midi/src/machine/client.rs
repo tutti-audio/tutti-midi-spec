@@ -18,8 +18,10 @@ use crate::{
 pub(crate) enum ClientOpening {
     /// The Invitation, or the answer to a challenge, is repeated.
     Inviting(Repeat),
-    /// A Host said Pending: the Client waits, repeating nothing.
-    AwaitingAcceptance { until: Instant },
+    /// A Host said Pending: the Client waits until `until` for the reply, and goes on repeating
+    /// its Invitation, since the Host sends a lost reply again only when asked again (M2-124
+    /// section 6.6).
+    AwaitingAcceptance { until: Instant, repeat: Repeat },
 }
 
 /// What a Client holds that a Host does not: the secrets it answers with.
@@ -76,7 +78,7 @@ impl Role for ClientRole {
     fn opening_deadline(opening: &ClientOpening, config: &SessionConfig) -> Instant {
         match opening {
             ClientOpening::Inviting(r) => r.deadline(config),
-            ClientOpening::AwaitingAcceptance { until } => *until,
+            ClientOpening::AwaitingAcceptance { until, repeat } => repeat.next.min(*until),
         }
     }
 
@@ -89,8 +91,11 @@ impl Role for ClientRole {
                 }
                 r.repeat_due(now, &config, &mut core.out);
             }
-            Phase::Opening(ClientOpening::AwaitingAcceptance { until }) if now >= *until => {
-                core.close(now, bye::Reason::InvitationCanceled);
+            Phase::Opening(ClientOpening::AwaitingAcceptance { until, repeat }) => {
+                if now >= *until {
+                    return core.close(now, bye::Reason::InvitationCanceled);
+                }
+                repeat.repeat_due(now, &config, &mut core.out);
             }
             _ => {}
         }
@@ -122,12 +127,18 @@ impl Role for ClientRole {
         _header: Header,
         identity: EndpointIdentity,
     ) {
-        match core.phase {
-            Phase::Opening(_) => {
+        match &core.phase {
+            Phase::Opening(opening) => {
+                // The wait counts from the first Pending: the repeats draw more of them.
+                if let ClientOpening::Inviting(repeat) = opening {
+                    let mut repeat = repeat.clone();
+                    repeat.next = now + core.config.repeat_delay.get();
+                    core.phase = Phase::Opening(ClientOpening::AwaitingAcceptance {
+                        until: now + core.config.pending_timeout.get(),
+                        repeat,
+                    });
+                }
                 core.remote = Some(identity);
-                core.phase = Phase::Opening(ClientOpening::AwaitingAcceptance {
-                    until: now + core.config.pending_timeout.get(),
-                });
             }
             Phase::Established | Phase::Resetting(_) => {}
             Phase::Idle | Phase::Closing { .. } => {

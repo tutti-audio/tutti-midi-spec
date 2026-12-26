@@ -77,7 +77,7 @@ m2-124/5.5#1 | both | required | M2-124 §5.5 | covered | an unknown Command Cod
 m2-124/5.5#2 | both | recommended | M2-124 §5.5 | covered | a sender does not repeat a Command that was NAKed as not supported |
 m2-124/6.1#1 | both | permitted | M2-124 §6.1 | missing | state: Idle means peers may know each other but no Invitation was sent |
 m2-124/6.2 | sender | recommended | M2-124 §6.2 | covered | wait 300 ms to 2 s before repeating a command |
-m2-124/6.2#1 | both | recommended | M2-124 §6.2 | missing | some Commands are repeated until their reply or a timeout |
+m2-124/6.2#1 | both | recommended | M2-124 §6.2 | covered | some Commands are repeated until their reply or a timeout |
 m2-124/6.2#2 | both | recommended | M2-124 §6.2 | missing | a reasonable delay is left before each repeat |
 m2-124/6.2#3 | both | required | M2-124 §6.2 | covered | at its timeout a device stops repeating and sends a Bye, unless it was repeating a Bye |
 m2-124/6.2#4 | both | recommended | M2-124 §6.2 | missing | the list of Commands that are repeated |

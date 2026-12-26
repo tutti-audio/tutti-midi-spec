@@ -102,22 +102,67 @@ fn a_pending_reply_waits_for_the_application_then_accepts() {
     sim.connect();
     assert_eq!(sim.client.state(), session::State::PendingInvitation);
     assert!(matches!(sim.host_events[..], [Event::Invitation { .. }]));
-    // The client stops repeating while the host is pending.
-    let invitations_before = sim.commands(Direction::ClientToHost).len();
-    sim.advance(millis(2000));
-    let invitations: usize = sim
-        .commands(Direction::ClientToHost)
-        .iter()
-        .filter(|c| matches!(c, Command::Invitation(_)))
-        .count();
-    assert_eq!(invitations, 1, "no repeat after a Pending reply");
-    assert!(sim.commands(Direction::ClientToHost).len() >= invitations_before);
     sim.host.accept(sim.now, client_addr());
     sim.flush();
     assert_eq!(sim.client.state(), session::State::EstablishedSession);
     assert_eq!(
         sim.host.state(client_addr()),
         session::State::EstablishedSession
+    );
+}
+
+/// The Host sends Accepted once. If it is lost, the Client's next repeat of its Invitation,
+/// which goes on through the Pending replies, draws it again.
+/// Spec: m2-124/6.2#1
+#[test]
+fn a_client_told_pending_repeats_its_invitation_until_accepted() {
+    let mut sim = Sim::new(
+        host_with(Admission::Invitation),
+        Credentials::default(),
+        session_config(),
+    );
+    sim.connect();
+    // Past the 5 s an unanswered Invitation is repeated for: one repeat every 500 ms.
+    sim.advance(millis(6_000));
+    assert_eq!(count_sent(&sim, CommandCode::Invitation), 13);
+    assert_eq!(sim.client.state(), session::State::PendingInvitation);
+
+    sim.set_delivery(|dir, _| match dir {
+        Direction::HostToClient => Delivery::Drop,
+        Direction::ClientToHost => Delivery::Deliver,
+    });
+    sim.host.accept(sim.now, client_addr());
+    sim.flush();
+    assert_eq!(sim.client.state(), session::State::PendingInvitation);
+    sim.set_delivery(|_, _| Delivery::Deliver);
+    sim.advance(millis(500));
+    assert_eq!(sim.client.state(), session::State::EstablishedSession);
+}
+
+/// The Pending replies the repeats draw do not restart the Client's wait: it gives up after the
+/// pending timeout from the first.
+/// Spec: m2-124/6.2#1
+#[test]
+fn repeated_pending_replies_do_not_extend_the_wait() {
+    let mut sim = Sim::new(
+        host_with(Admission::Invitation),
+        Credentials::default(),
+        session_config(),
+    );
+    sim.connect();
+    // The Host's own wait is as long, so its reply is lost and only the Client's Bye tells.
+    sim.advance(millis(59_900));
+    assert_eq!(sim.client.state(), session::State::PendingInvitation);
+    sim.set_delivery(|dir, _| match dir {
+        Direction::HostToClient => Delivery::Drop,
+        Direction::ClientToHost => Delivery::Deliver,
+    });
+    sim.advance(millis(100));
+    assert!(
+        sim.commands(Direction::ClientToHost)
+            .contains(&Command::Bye(Box::new(Bye::new(
+                bye::Reason::InvitationCanceled
+            ))))
     );
 }
 
