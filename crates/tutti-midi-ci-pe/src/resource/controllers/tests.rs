@@ -93,7 +93,7 @@ fn value_select_needs_a_map() {
     assert!(decode(Defined::AllCtrlList, &entry(r#""typeHint":"slider""#)).is_err());
 }
 
-// M2-117 §2.1.1.3: `minMax` and `stepCount` shall not be on the same entry.
+// M2-117 §2.1.1.3: one entry has `minMax` or `stepCount`, never both.
 /// Spec: m2-117/2.1.1#11, m2-117/2.1.1.3#2
 #[test]
 fn step_count_and_min_max_exclude_each_other() {

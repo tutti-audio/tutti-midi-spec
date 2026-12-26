@@ -76,8 +76,8 @@ fn a_standard_profile_id_is_7e_bank_number_version_level() {
 /// Spec: m2-101/7.3.1#1, m2-102/2.2#2
 #[test]
 fn a_manufacturer_profile_id_is_its_sysex_id_then_two_info_bytes() {
-    // §7.3.1: a three-byte id fills bytes 1 to 3; a one-byte id is in the first byte
-    // and the remaining two bytes are zeroes.
+    // §7.3.1: a three-byte id fills bytes 1 to 3; a one-byte id takes byte 1 and
+    // leaves bytes 2 and 3 zero.
     let id::Id::Manufacturer(p) = vendor() else {
         panic!("a manufacturer's")
     };

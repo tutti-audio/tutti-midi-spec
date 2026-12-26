@@ -29,9 +29,8 @@ fn requests_use_distinct_ids_up_to_the_peers_count_and_ids_come_free() {
     assert!(collected(|out| i.send(get("D"), now, out)).is_err());
 }
 
-// §5.3: the reply that answers a request ends it for that ID only; a timeout frees
-// the ID too ("Requests that don't receive a response will time out and the Request ID
-// can be reused").
+// §5.3: the reply that answers a request ends it for that ID only; a request that
+// gets none times out, which frees its ID too.
 /// Spec: m2-103/5.3#9
 #[test]
 fn a_timeout_frees_the_id_of_a_full_pool() {

@@ -133,8 +133,8 @@ impl Cluster {
 /// mode settings. A *Global* or *Manager Channel* controls a whole Cluster from outside it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum ChannelPlacement {
-    /// The entry has no Cluster. The Channel is a Basic Channel, or both a Basic and a Manager
-    /// Channel.
+    /// The entry has no Cluster: its Channel is a Basic Channel, which may be a Manager Channel
+    /// as well.
     Single,
     /// The Channel starts the Cluster.
     ///

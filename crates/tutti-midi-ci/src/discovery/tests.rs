@@ -329,8 +329,8 @@ fn a_receivable_size_under_128_is_malformed() {
     assert!(is_malformed(&body, false));
 }
 
-// §5.6.2: the Function Block is the number of the Function Block, 0 to 31, or
-// 0x7F for none; the numbers between are not a Function Block.
+// §5.6.2: the field takes a block number, 0 to 31, or 0x7F for none; the values
+// between name nothing.
 #[test]
 fn the_function_block_of_a_reply_is_0_to_31_or_none() {
     let mut body = Vec::new();

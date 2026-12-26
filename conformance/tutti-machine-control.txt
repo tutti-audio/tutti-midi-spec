@@ -29,13 +29,13 @@ rp-013/p.13#3 | receiver | required | RP-013 p.13 Motion Control Process | cover
 rp-013/p.13#4 | receiver | required | RP-013 p.13 Motion Control Process | covered | the tally names the last motion process activated, from a command or the device panel, and its success |
 rp-013/p.14#3 | receiver | recommended | RP-013 p.14 Guideline Minimum Sets | covered | a device implements the SIGNATURE field |
 rp-013/p.20#2 | receiver | required | RP-013 pp.20-21, 24, 29-30 command descriptions | covered | STOP, FAST FORWARD, REWIND, EJECT, SEARCH and SHUTTLE take recording or rehearsing tracks out of record | the sentence is damaged in the scan for STOP, REWIND and SEARCH
-rp-013/p.20#3 | receiver | required | RP-013 pp.20-21, 29, 41 notes | covered | PLAY, DEFERRED PLAY, VARIABLE PLAY and DEFERRED VARIABLE PLAY leave recording tracks in record | damaged in the scan; the following advice to send RECORD EXIT first fixes the meaning
+rp-013/p.20#3 | receiver | required | RP-013 pp.20-21, 29, 41 notes | covered | a track in record stays in record through any of the four play commands: PLAY, VARIABLE PLAY and their DEFERRED forms | damaged in the scan; the following advice to send RECORD EXIT first fixes the meaning
 rp-013/p.20#4 | receiver | required | RP-013 p.20 PLAY | covered | PLAY enters playback mode |
 rp-013/p.20#5 | receiver | required | RP-013 p.20 DEFERRED PLAY | covered | DEFERRED PLAY during a LOCATE starts play only when the LOCATE is complete |
 rp-013/p.20#6 | receiver | required | RP-013 p.20 DEFERRED PLAY | covered | while DEFERRED PLAY waits on a LOCATE the tally process success reads locating with deferred play pending |
 rp-013/p.20#7 | receiver | required | RP-013 p.20 DEFERRED PLAY | covered | when the LOCATE ends the device issues PLAY, the tally state reads PLAY and the process reads none active |
 rp-013/p.20#8 | receiver | required | RP-013 p.20 DEFERRED PLAY | covered | DEFERRED PLAY with no LOCATE in progress, or no LOCATE support, plays at once |
-rp-013/p.21#1 | receiver | recommended | RP-013 p.21 DEFERRED PLAY note 1 | covered | a device with a single play command supports DEFERRED PLAY |
+rp-013/p.21#1 | receiver | recommended | RP-013 p.21 DEFERRED PLAY note 1 | covered | where there is just one play command, DEFERRED PLAY is the one advised |
 rp-013/p.21#4 | receiver | required | RP-013 p.21 RECORD STROBE | covered | RECORD STROBE enters or leaves record or rehearse as the RECORD MODE field says |
 rp-013/p.21#5 | receiver | required | RP-013 p.21 RECORD STROBE | covered | while the last motion state is PLAY or VARIABLE PLAY, RECORD STROBE puts record-ready tracks in record and takes recording tracks no longer ready out |
 rp-013/p.22#1 | receiver | required | RP-013 p.22 RECORD STROBE | covered | from a complete stop after STOP or PAUSE with no motion process, RECORD STROBE issues PLAY by itself |
@@ -201,7 +201,7 @@ rp-013/p.58#10 | receiver | required | RP-013 p.58 STOP MODE note 1 | covered | 
 rp-013/p.60#2 | receiver | required | RP-013 p.60 RECORD MODE | covered | RECORD MODE sets what later record strobes do and a change does not touch tracks already recording |
 rp-013/p.60#3 | receiver | required | RP-013 p.60 RECORD MODE | covered | ATR record writes the tracks named by TRACK RECORD READY |
 rp-013/p.60#5 | receiver | required | RP-013 p.60 RECORD MODE | covered | VTR insert keeps the control track and records the channels named by TRACK RECORD READY | covered for the tracks recorded; keeping the control track is the machine's (instrument)
-rp-013/p.60#7 | receiver | required | RP-013 p.60 RECORD MODE | covered | VTR assemble records the control track and all program channels | covered for the tracks recorded; the control track and clean transitions are the machine's (instrument)
+rp-013/p.60#7 | receiver | required | RP-013 p.60 RECORD MODE | covered | in VTR assemble mode the control track and every program channel are recorded | covered for the tracks recorded; the control track and clean transitions are the machine's (instrument)
 rp-013/p.60#9 | receiver | required | RP-013 p.60 RECORD MODE | covered | crash record records control track and all channels with no attempt at clean transitions | covered for the tracks recorded; the control track is the machine's (instrument)
 rp-013/p.60#10 | receiver | required | RP-013 pp.60, 62 notes | covered | assemble and crash modes override TRACK RECORD READY without changing it |
 rp-013/p.61#2 | receiver | required | RP-013 p.61 RECORD STATUS | covered | RECORD STATUS reports the record and rehearse operations actually taking place |

@@ -110,13 +110,10 @@ impl Event {
     ///
     /// It is `true` for [`SessionReset`](Self::SessionReset) and for every
     /// [`UmpDataLost`](Self::UmpDataLost), since it loses MIDI data, and `false` otherwise. M2-124
-    /// says so in two places. Section 6.11: "Both Devices might perform other actions to reset
-    /// their own state such as notifying the application layer, so it can reset state such as stop
-    /// hanging notes, for example by issuing an All Notes Off." Section 7.2.4: "If a Device
-    /// receives the Retransmit Error Command, the requested UMP data is probably lost and cannot be
-    /// retrieved. The Device may determine a recovery process appropriate to its own implementation
-    /// and the unique circumstances, such as triggering an all-notes off." Both are optional
-    /// ("might", "may").
+    /// suggests as much in two places, both as options: after a Session Reset the application may be
+    /// told, so that it silences hanging notes, with All Notes Off for instance (section 6.11), and
+    /// after a Retransmit Error, where the data is likely gone for good, a device picks its own way
+    /// to recover, All Notes Off among them (section 7.2.4).
     ///
     /// # Examples
     ///

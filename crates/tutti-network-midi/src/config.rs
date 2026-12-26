@@ -74,8 +74,8 @@ pub struct PingInterval(Duration);
 /// How long the other side may leave Pings unanswered before the connection ends.
 ///
 /// The connection then ends with a goodbye message, a *Bye*, whose reason is Timeout (0x04).
-/// M2-124 section 6.13 says to consider the connection ended after "an extended amount of time"
-/// and gives no figure. It is from 1 millisecond to 1 hour.
+/// M2-124 section 6.13 has a connection count as over after a long silence, and gives no figure. It
+/// is from 1 millisecond to 1 hour.
 ///
 /// # Examples
 ///
@@ -429,14 +429,13 @@ impl Default for AuthThrottle {
 }
 
 impl RetransmitRequestDelay {
-    /// 10 ms, the example of section 7.2.3: "The Device should delay sending the Retransmit Request
-    /// Command for a short duration, for example 10 milliseconds."
+    /// 10 ms, the figure section 7.2.3 gives as an example of the short wait it advises before a
+    /// Retransmit Request is sent.
     pub const EXAMPLE: Self = Self(Duration::from_millis(10));
 }
 
 impl RepeatDelay {
-    /// 300 ms, the low end of section 6.2's range: "A delay between 300ms and 2 seconds is
-    /// recommended."
+    /// 300 ms, the low end of the range section 6.2 advises, 300 ms to 2 seconds.
     pub const MIN_RECOMMENDED: Self = Self(Duration::from_millis(300));
 }
 
@@ -494,21 +493,20 @@ mod tests {
 
     #[test]
     fn the_retransmit_request_delay_example_is_the_ten_milliseconds_of_section_7_2_3() {
-        // 7.2.3: "The Device should delay sending the Retransmit Request Command for a short
-        // duration, for example 10 milliseconds."
+        // 7.2.3 advises a short wait before a Retransmit Request, giving 10 ms as an example.
         assert_eq!(RetransmitRequestDelay::EXAMPLE.get(), MILLIS(10));
     }
 
     #[test]
     fn the_repeat_delay_minimum_is_the_three_hundred_milliseconds_of_section_6_2() {
-        // 6.2: "A delay between 300ms and 2 seconds is recommended."
+        // 6.2 advises a delay of 300 ms to 2 seconds.
         assert_eq!(RepeatDelay::MIN_RECOMMENDED.get(), MILLIS(300));
     }
 
     #[test]
     fn the_idle_interval_maximum_is_the_three_hundred_milliseconds_of_section_7_2_1() {
-        // 7.2.1: "That first Zero Length UMP Data Command shall be sent within 300ms after the
-        // most recent UMP Data Command which had a non-zero length."
+        // 7.2.1: the first empty UMP Data Command is due at most 300 ms after the last one that
+        // carried data.
         assert_eq!(crate::ump_data::IdleInterval::MAX.get(), MILLIS(300));
     }
 

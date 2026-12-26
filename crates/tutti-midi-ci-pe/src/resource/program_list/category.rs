@@ -17,55 +17,55 @@ pub enum ProgramCategory {
     /// `Piano`: acoustic pianos: grand, upright, etc.
     #[text("Piano")]
     Piano,
-    /// `Keys`: clavinet, harpsichord, electric pianos.
+    /// `Keys`: Keyboards other than the piano, electric ones among them.
     #[text("Keys")]
     Keys,
-    /// `Organ`: including reed organs, accordion, and harmonica.
+    /// `Organ`: Organs of every kind, and the free reeds, accordion and harmonica.
     #[text("Organ")]
     Organ,
-    /// `Guitar`: plucked: guitar, mandolin, banjo, shamisen, oud, etc.
+    /// `Guitar`: Plucked strings, from guitar and banjo to shamisen and oud.
     #[text("Guitar")]
     Guitar,
     /// `Bass`: bass instruments.
     #[text("Bass")]
     Bass,
-    /// `Drums`: drums and percussive instruments, generally with no distinct pitch.
+    /// `Drums`: Drum kits and other percussion without a clear pitch.
     #[text("Drums")]
     Drums,
-    /// `Percussion`: pitched such as xylophone and tympani.
+    /// `Percussion`: Percussion that plays pitches, as a xylophone or timpani do.
     #[text("Percussion")]
     Percussion,
-    /// `Vocal`: includes single, choir, vocoder.
+    /// `Vocal`: Voices, alone or in a choir, and vocoders.
     #[text("Vocal")]
     Vocal,
-    /// `Strings`: orchestral strings and bowed instruments, solo and ensemble.
+    /// `Strings`: The bowed and orchestral strings, one or a section.
     #[text("Strings")]
     Strings,
-    /// `Brass`: brass instruments including trumpets, trombones, french horn, etc.
+    /// `Brass`: Trumpet, trombone, French horn and their family.
     #[text("Brass")]
     Brass,
-    /// `Winds`: woodwinds including sax, clarinet, oboe, flute, duduk, shakuhachi, etc.
+    /// `Winds`: The woodwinds: flutes and reeds, saxophone, duduk and shakuhachi among them.
     #[text("Winds")]
     Winds,
-    /// `Ensemble`: full orchestra or combination of multiple instrument types.
+    /// `Ensemble`: An orchestra, or several kinds of instrument at once.
     #[text("Ensemble")]
     Ensemble,
     /// `SynBass`: synthesizer bass.
     #[text("SynBass")]
     SynBass,
-    /// `SynLead`: melodic synthesizer.
+    /// `SynLead`: A synthesizer voice for melodies.
     #[text("SynLead")]
     SynLead,
-    /// `SynComp`: typically has a fast attack.
+    /// `SynComp`: A synthesizer sound that usually starts quickly.
     #[text("SynComp")]
     SynComp,
-    /// `SynPad`: typically has a slow attack.
+    /// `SynPad`: A synthesizer sound that usually swells in slowly.
     #[text("SynPad")]
     SynPad,
-    /// `MFX`: musical effects, pitched/harmonic.
+    /// `MFX`: Effects for music, with a pitch or harmonics.
     #[text("MFX")]
     Mfx,
-    /// `SFX`: sound effects, non-pitched/anharmonic.
+    /// `SFX`: Sound effects, with no pitch or harmonic structure.
     #[text("SFX")]
     Sfx,
     /// `Other`: the table gives it no note.

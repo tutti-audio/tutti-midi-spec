@@ -23,7 +23,7 @@ fn the_pool_gives_distinct_ids_up_to_the_largest_count_and_refuses_the_next() {
     assert_eq!(ids.allocate(most), None);
 }
 
-// M2-103 §5.3: an Initiator "shall not use more than the reported number": the
+// M2-103 §5.3: an Initiator keeps to the number of requests the peer reported: the
 // limit binds before the IDs run out, and an ID is not reused at once.
 /// Spec: m2-103/5.3#4
 #[test]

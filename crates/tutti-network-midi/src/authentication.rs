@@ -211,7 +211,7 @@ pub enum UserState {
 /// Why a Host asks again, from either table.
 ///
 /// Table 15 is for the shared secret (section 6.7), Table 17 for username and password (section
-/// 6.8). Only Table 17 has "username is not found".
+/// 6.8). Only Table 17 has a state for an unknown username.
 /// [`Event::AuthenticationFailed`](crate::Event::AuthenticationFailed) carries the state of the
 /// reply that refused a Client.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]

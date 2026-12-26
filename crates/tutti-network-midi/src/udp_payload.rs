@@ -20,14 +20,13 @@ const MAX_PAYLOAD_WORDS: usize = 255;
 
 /// The largest UDP packet this crate builds: 1400 bytes (M2-124 section 5.1.1).
 ///
-/// "In order to avoid packet fragmentation on the underlying transports, UDP packets should not
-/// exceed 1400 bytes."
+/// The specification advises no more, so that the network below does not split a packet.
 pub const MAX_PACKET_SIZE: usize = 1400;
 
 /// The largest UDP packet a [`Client`](crate::Client) or a [`Host`](crate::Host) takes: 2800
 /// bytes. A longer one is refused whole and counted in its losses.
 ///
-/// Section 5.1.1 says what a sender "should not exceed", which is a recommendation, so a receiver
+/// The limit of section 5.1.1 is advice to a sender and not a requirement, so a receiver
 /// takes more than [`MAX_PACKET_SIZE`]. Twice as much is this crate's choice: it takes a sender
 /// that goes somewhat over, and bounds the work one received packet can ask for.
 ///

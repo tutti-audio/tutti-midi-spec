@@ -277,8 +277,8 @@ fn a_format_2_file_in_smpte_time_has_sequences() {
     );
 }
 
-/// SMF 1.0 section 2.1: "A program encountering an unknown format ID may still
-/// read other MTrk chunks it finds". A format 3 file is read as its tracks,
+/// SMF 1.0 section 2.1 lets a program that does not know a file's format still
+/// read its track chunks. A format 3 file is read as its tracks,
 /// keeps its format word and is written back byte for byte.
 /// Spec: smf/formats#17
 #[test]

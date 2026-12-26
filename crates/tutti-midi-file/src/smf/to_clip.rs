@@ -61,7 +61,7 @@ pub enum Error {
 
 /// Why an event of the file is not in the clip.
 ///
-/// M2-116 section 3.3, Messages Replace the Former Meta Events.
+/// M2-116 section 3.3 gives the message that stands for each meta-event.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum Reason {
@@ -212,7 +212,7 @@ pub struct Moved {
 /// `dropped` is in the order the clip would have had the events: by tick, track, then the track's
 /// order.
 ///
-/// M2-116 section 3.3, Messages Replace the Former Meta Events.
+/// M2-116 section 3.3 gives the message that stands for each meta-event.
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[must_use = "`dropped` lists the events the clip lacks"]
 #[non_exhaustive]

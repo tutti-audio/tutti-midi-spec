@@ -15,9 +15,8 @@ use crate::discovery::{
 use crate::header::Muid;
 use crate::management::MessageText;
 
-/// The wire value of no Function Block, `0x7F` (M2-101 §5.6.2: used when the
-/// device is not associated with a Function Block, for example on a MIDI 1.0
-/// byte stream). [`ReplyVersion2::function_block`] is `None` for it.
+/// The wire value of no Function Block, `0x7F` (M2-101 §5.6.2: a device outside
+/// any Function Block, as on a MIDI 1.0 byte stream, sends it). [`ReplyVersion2::function_block`] is `None` for it.
 pub(crate) const NO_FUNCTION_BLOCK_WIRE: u8 = 0x7F;
 
 fn identity(input: &mut &[u8]) -> Option<IdentityReply> {

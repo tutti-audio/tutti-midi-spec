@@ -326,7 +326,7 @@ impl SessionConfig {
 
     /// Sets the gap between repeats of an Invitation, Session Reset or Bye.
     ///
-    /// M2-124 section 6.2 says "A delay between 300ms and 2 seconds is recommended".
+    /// M2-124 section 6.2 advises a delay of 300 ms to 2 seconds.
     ///
     /// # Examples
     ///

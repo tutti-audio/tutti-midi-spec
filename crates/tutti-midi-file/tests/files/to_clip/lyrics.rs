@@ -86,8 +86,8 @@ fn altered(done: &Output) -> Vec<(u64, LyricChange)> {
         .collect()
 }
 
-/// RP-017 section 6's example, "Each syllable in sixty-four is an individual
-/// Lyric Meta Event", event by event at its bar and beat: a space ends a word,
+/// RP-017 section 6's example, which gives every syllable of "sixty-four" a Lyric
+/// event of its own, event by event at its bar and beat: a space ends a word,
 /// none leaves it going on, the full stop is before the last space, the
 /// hyphen of "sixty-four" is text, and the lone carriage return and line feed
 /// end the line and the paragraph of the last syllable.

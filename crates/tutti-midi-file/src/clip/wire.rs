@@ -362,10 +362,9 @@ fn delta_clockstamp(ticks: u64) -> Ump {
 /// Writes `ticks` as Delta Clockstamps, restarting the count with a NOOP message each
 /// time a gap exceeds the 20-bit DCS field.
 ///
-/// M2-116 section 3.2.2 (identically M2-104-UM section 7.2.3.2): when no
-/// message has occurred during the previous 1,048,575 ticks, the writer inserts
-/// a Delta Clockstamp followed by a NOOP message to restart the count, and the
-/// next Delta Clockstamp counts the ticks since that NOOP message.
+/// M2-116 section 3.2.2 (identically M2-104-UM section 7.2.3.2): a silence
+/// longer than 1,048,575 ticks is bridged by a Delta Clockstamp and a NOOP, from
+/// which the next Delta Clockstamp counts.
 ///
 /// So consecutive DCSs do **not** accumulate: each one is the count since the
 /// last event, and a NOOP message is what makes a long gap expressible as a sequence of

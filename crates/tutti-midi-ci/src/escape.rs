@@ -106,7 +106,7 @@ mod tests {
         assert_eq!(escaped('\u{6b8b}'), "\\u6b8b");
     }
 
-    // Both specs say "converted to UTF-16, then escaped as JSON": a character
+    // Both specs escape as JSON does, over the UTF-16 form of the text: a character
     // past the Basic Multilingual Plane is a surrogate pair.
     /// Spec: m2-101/5.10.4#4, m2-103/6.1.1#2
     #[test]

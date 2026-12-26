@@ -91,7 +91,8 @@ pub enum MessageDataControl {
     /// Report no data: only the reply and the end, which show what the device can report.
     #[wire(0x00)]
     NoData,
-    /// Only controllers with non-default values, playing notes and changed per-note controllers.
+    /// What differs from rest: controllers off their defaults, notes that sound and per-note
+    /// controllers that have moved.
     #[wire(0x01)]
     NonDefault,
     /// Everything asked for that is supported.

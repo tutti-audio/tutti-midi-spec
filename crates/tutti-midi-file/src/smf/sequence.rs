@@ -368,7 +368,7 @@ impl Smpte {
     /// Returns the seconds from the start to `tick`.
     ///
     /// A second holds `frames per second * ticks per frame` ticks. The rate 29.97 is exactly
-    /// 30000/1001 (SMF 1.0 section 2.1: "-29 corresponds to 30 drop frame").
+    /// 30000/1001 (SMF 1.0 section 2.1, where -29 stands for it).
     ///
     /// # Examples
     ///

@@ -18,7 +18,7 @@ use tutti_units::Unit;
 
 use crate::read::NO_FUNCTION_BLOCK_WIRE;
 
-/// How long a Discovery waits for replies: 3 seconds (M2-101 §5.5.5, "Timeout for Discovery").
+/// How long a Discovery waits for replies: 3 seconds (M2-101 §5.5.5).
 pub const TIMEOUT: Duration = Duration::from_secs(3);
 
 bitflags! {

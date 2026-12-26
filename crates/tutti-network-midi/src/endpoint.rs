@@ -401,8 +401,8 @@ impl Client {
     /// Ends the connection with a goodbye message, a Bye (M2-124 section 6.16).
     ///
     /// While the invitation is still pending, the Bye says
-    /// [`InvitationCanceled`](bye::Reason::InvitationCanceled) instead of `reason`: "the Client
-    /// shall terminate the Invitation with a Bye Command with reason 0x80" (section 6.4).
+    /// [`InvitationCanceled`](bye::Reason::InvitationCanceled) instead of `reason`, as section 6.4
+    /// requires of a Client that gives an Invitation up (Bye Reason 0x80).
     ///
     /// # Panics
     ///
@@ -1031,8 +1031,8 @@ impl Host {
 
     /// Turns down an invitation that was reported as an [`Event::Invitation`].
     ///
-    /// It ends the pending connection with a Bye (M2-124 section 6.4: the Host may "reject the
-    /// invitation"; Bye Reason 0x42, "Invitation Rejected: user did not accept session").
+    /// It ends the pending connection with a Bye (M2-124 section 6.4 lets the Host refuse an
+    /// Invitation; Bye Reason 0x42 says its user did not accept the session).
     ///
     /// # Panics
     ///
@@ -1102,9 +1102,8 @@ impl Host {
     ///
     /// Each pending invitation, whether unanswered or waiting for a password, ends with a Bye whose
     /// reason is [`PowerDown`](bye::Reason::PowerDown) (0x02). M2-124 section 6.4 lets the Host
-    /// "reject the invitation and end the session with Bye Command with a suitable reason", and
-    /// section 6.16 has a Host send one "to end a Session or to terminate a pending Invitation".
-    /// The Bye is repeated until answered.
+    /// refuse an Invitation with a Bye that gives a fitting reason, and section 6.16 has a Bye end a
+    /// Session or a pending Invitation alike. The Bye is repeated until answered.
     ///
     /// For a device it has no connection with, the Host then answers only a Bye and a Ping, which
     /// M2-124 has a device answer either way (sections 6.16 and 8). It ignores every other command,

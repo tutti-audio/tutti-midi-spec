@@ -162,8 +162,8 @@ fn an_unknown_count_ends_at_the_chunk_that_names_it() {
     assert_eq!(got.body, b"abcdef");
 }
 
-// M2-101 §8.3, Table 29, "Unexpected End Before Chunk 6, Property Data Remains
-// Good": a message that declared 6 ends at chunk 3 by naming 3.
+// M2-101 §8.3, Table 29, the case of an early end with the data still good: a
+// message that declared 6 ends at chunk 3 by naming 3.
 /// Spec: m2-101/8.3#11, m2-101/8.3#10
 #[test]
 fn a_known_count_may_end_early_by_naming_a_smaller_one() {
@@ -175,7 +175,7 @@ fn a_known_count_may_end_early_by_naming_a_smaller_one() {
     assert_eq!(got.body, b"abcdef");
 }
 
-// M2-101 §8.3, Table 29, "Property Data is Bad": a final chunk numbered 0, for a
+// M2-101 §8.3, Table 29, the case of bad data: a final chunk numbered 0, for a
 // declared count and for an unknown one, abandons the message and its data.
 /// Spec: m2-101/8.3#12, m2-101/8.3#10
 #[test]
@@ -318,7 +318,7 @@ fn a_first_chunk_for_an_id_in_use_is_refused() {
     assert_eq!(got.body, b"abcdef");
 }
 
-// M2-103 §5.3: Request IDs may be reused after a Transaction is complete.
+// M2-103 §5.3: a Request ID is free again once its Transaction is over.
 /// Spec: m2-103/5.3#9
 #[test]
 fn an_id_is_free_again_when_its_message_is_complete() {

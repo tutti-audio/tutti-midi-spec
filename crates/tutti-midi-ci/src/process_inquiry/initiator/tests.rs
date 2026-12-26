@@ -417,7 +417,7 @@ fn a_report_waits_for_the_reply_and_the_reply_starts_the_wait_for_the_end() {
 
 #[test]
 fn a_timeout_wait_ack_adds_its_time_to_the_named_transaction() {
-    // §5.10, Table 14: Status Data is the time to wait in 100 ms, added to the
+    // §5.10, Table 14: Status Data counts the wait in units of 100 ms, added to the
     // time left (M2-103 §12.2.1); a wait of 0 adds nothing.
     let (mut initiator, _, now) = start();
     collected(|out| {

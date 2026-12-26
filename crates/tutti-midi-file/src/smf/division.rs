@@ -32,7 +32,7 @@ impl From<TicksPerQuarterNote> for tutti_ump::utility::TicksPerQuarterNote {
 /// The header stores it as a negative number, -24, -25, -29 or -30, which [`get`](Self::get) and
 /// [`new`](Self::new) convert as the byte `0xE8`, `0xE7`, `0xE3` or `0xE2`.
 ///
-/// SMF 1.0 section 2.1: "-29 corresponds to 30 drop frame", the 30000/1001 rate. These are the
+/// SMF 1.0 section 2.1: -29 stands for 30 drop frame, the 30000/1001 rate. These are the
 /// header's four values only; [`tutti_music::SmpteFrameRate`], to which this converts, is the
 /// general type.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]

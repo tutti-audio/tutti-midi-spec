@@ -138,8 +138,8 @@ fn the_walk_gathers_the_pages_of_a_list() {
     assert_eq!(pages, [(0, 3), (3, 3), (6, 3)]);
 }
 
-// M2-103 §8.6.2: "If offset and limit are not used, the Property Data shall contain
-// the whole list": a list whose entry does not paginate is got in one Get.
+// M2-103 §8.6.2: a Get without offset and limit is answered with the complete list,
+// so a list whose entry does not paginate is got in one Get.
 /// Spec: m2-103/8.6.2#7, m2-105/4.2#1, m2-105/4.3#1
 #[test]
 fn a_list_that_does_not_paginate_is_got_whole() {

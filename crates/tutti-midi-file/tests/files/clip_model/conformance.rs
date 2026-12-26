@@ -115,7 +115,7 @@ fn the_header_time_signature_is_at_delta_zero() {
     }
 }
 
-/// Section 6.4: Property Data for PE Resources is not included in a Clip File.
+/// Section 6.4: A Clip File carries no data of Property Exchange Resources.
 /// Section 7.2: the sequence data holds any UMP message but Property
 /// Exchange. Property Exchange is MIDI-CI
 /// sub-ID#2 `0x30` to `0x3F` (M2-101 Table 5), so its neighbours are fine.
