@@ -90,6 +90,7 @@ use crate::timeout::has_passed;
 use crate::{Action, discovery, nak, property_exchange};
 use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::sync::Arc;
+use alloc::vec::Vec;
 use tutti_midi1::U7;
 use tutti_midi1::device_inquiry::IdentityReply;
 use tutti_ump::Instant;
@@ -839,7 +840,16 @@ impl<R: FnMut() -> u32> Device<R> {
         offer: &profile_configuration::responder::SupportedProfiles,
         out: &mut impl Extend<Action<Event>>,
     ) {
-        self.profiles.offer(self.muid, offer, out);
+        let peers: Vec<Muid> = self
+            .peers
+            .iter()
+            .filter(|(_, peer)| {
+                let categories = peer.data.categories;
+                categories.contains(Categories::PROFILE_CONFIGURATION)
+            })
+            .map(|(muid, _)| *muid)
+            .collect();
+        self.profiles.offer(self.muid, offer, &peers, out);
     }
 
     /// Returns the Profiles this device offers, each on or off.

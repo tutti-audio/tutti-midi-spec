@@ -239,12 +239,12 @@ impl ci_profile_rule::Rule for OverlappingChannels {
         address: DeviceId,
         profile: id::Id,
         channels: ci_profile::NumberOfChannels,
-    ) -> bool {
+    ) -> ci_profile_rule::Admission {
         let (mpe::Zone::PROFILE_ID, DeviceId::Channel(manager)) = (profile, address) else {
-            return true;
+            return ci_profile_rule::Admission::Admit;
         };
         let Some(candidate) = zone(manager, channels) else {
-            return false;
+            return ci_profile_rule::Admission::Refuse;
         };
         let mut zones: Vec<_> = zones_by_manager(enabled)
             .filter(|(other, _)| *other != manager)
@@ -252,12 +252,17 @@ impl ci_profile_rule::Rule for OverlappingChannels {
         zones.push((manager, candidate));
         zones.sort_by_key(|(at, _)| at.get());
         // Only a refusal of this manager's zone blocks it.
-        !kept_together(zones.into_iter().map(|(_, zone)| zone))
+        let blocked = kept_together(zones.into_iter().map(|(_, zone)| zone))
             .refused
             .iter()
             .any(|o| {
                 o.existing.manager_channel() == manager || o.added.manager_channel() == manager
-            })
+            });
+        if blocked {
+            ci_profile_rule::Admission::Refuse
+        } else {
+            ci_profile_rule::Admission::Admit
+        }
     }
 }
 

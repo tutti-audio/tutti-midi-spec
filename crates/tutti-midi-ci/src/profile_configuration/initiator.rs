@@ -60,6 +60,7 @@ use core::time::Duration;
 use tutti_midi1::data_types::U28;
 use tutti_midi1::{U7, U14};
 use tutti_ump::Instant;
+use tutti_ump::function_block::MidiCiVersion;
 
 /// A request that is waiting for its answer. [`Event::Resolved`] names it.
 ///
@@ -212,6 +213,12 @@ pub enum RequestError {
     /// Profile count as the same request.
     #[error("a request for that Profile at that address is already pending")]
     AlreadyPending,
+    /// The peer speaks a Message Format Version without this message (M2-101 §5.3).
+    #[error("the device speaks MIDI-CI version {}, which has no such message", .version.get())]
+    PeerTooOld {
+        /// The version of its Reply to Profile Inquiry.
+        version: MidiCiVersion,
+    },
     /// You asked for more Channels than the peer said the Profile can use (M2-102 §2.5.1; M2-120
     /// §3.1, §A.3).
     #[error("{} Channels requested, past the declared maximum {}", .requested.get(), .max.get())]
@@ -595,6 +602,8 @@ pub struct Initiator {
     /// by the final Reply.
     inquiry: Handshake<(), BTreeSet<DeviceId>>,
     pending: Vec<InFlight>,
+    /// The version of the peer's Reply to Profile Inquiry.
+    peer_version: Option<MidiCiVersion>,
 }
 
 impl Initiator {
@@ -618,6 +627,7 @@ impl Initiator {
             table: Table::default(),
             inquiry: Handshake::Idle,
             pending: Vec::new(),
+            peer_version: None,
         };
         initiator.inquire_profiles(now, out);
         initiator
@@ -992,6 +1002,10 @@ impl Initiator {
         now: Instant,
         out: &mut impl Extend<Action<Event>>,
     ) -> Result<(), RequestError> {
+        // Profile Details came in version 2 (M2-101 §5.3).
+        if let Some(version) = self.peer_version.filter(|v| v.get() < 2) {
+            return Err(RequestError::PeerTooOld { version });
+        }
         self.begin(
             Request::ProfileDetailsInquiry {
                 device_id: address,
@@ -1269,6 +1283,7 @@ impl Initiator {
             message::Message::ProfileConfiguration(profile_configuration::Message::Reply(
                 profile_configuration::Reply { profiles, .. },
             )) if from_peer && to_us => {
+                self.peer_version = Some(message.header().message_format_version);
                 self.on_reply(address, profiles, out);
             }
             message::Message::ProfileConfiguration(

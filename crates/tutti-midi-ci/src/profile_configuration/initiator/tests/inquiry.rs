@@ -7,10 +7,12 @@ use crate::management::StatusMessage;
 use crate::message;
 use crate::message::Decoded;
 use crate::nak;
-use crate::profile_configuration::initiator::Event;
+use crate::profile_configuration::details::InquiryTarget;
+use crate::profile_configuration::initiator::{Event, RequestError};
 use crate::{management, profile_configuration};
 use std::time::Duration;
 use tutti_ump::Instant;
+use tutti_ump::function_block::MidiCiVersion;
 
 /// Spec: m2-101/7.2#1, m2-101/2.2#2, m2-101/2.2#4, m2-101/4.2#1
 #[test]
@@ -217,4 +219,35 @@ fn a_nak_of_the_inquiry_ends_it() {
     );
     assert_eq!(i.deadline(), None);
     assert!(!i.has_reply_to_profile_inquiry());
+}
+
+/// M2-101 §5.3: a message of version 2 is not sent to a version 1 device.
+///
+/// Spec: m2-101/5.3#2
+#[test]
+fn profile_details_are_not_asked_of_a_version_1_peer() {
+    let (mut i, _, now) = start();
+    let version_1 = MidiCiVersion::new(1).unwrap();
+    let mut replied = reply(DeviceId::FunctionBlock, &[profile(1)], &[]);
+    if let Decoded::Message(message::Message::ProfileConfiguration(
+        profile_configuration::Message::Reply(reply),
+    )) = &mut replied
+    {
+        reply.header.message_format_version = version_1;
+    }
+    collected(|out| i.on_message(&replied, now, out));
+    let mut out = Vec::new();
+    let refused = i.inquire_profile_details(
+        channel(0),
+        profile(1),
+        InquiryTarget::NUMBER_OF_CHANNELS,
+        now,
+        &mut out,
+    );
+    assert_eq!(
+        refused,
+        Err(RequestError::PeerTooOld { version: version_1 })
+    );
+    i.inquire_number_of_channels(now, &mut out);
+    assert!(out.is_empty());
 }

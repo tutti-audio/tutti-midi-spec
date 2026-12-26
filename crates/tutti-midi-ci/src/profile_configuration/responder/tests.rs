@@ -10,12 +10,15 @@ use crate::profile_configuration::details::InquiryTarget;
 use crate::profile_configuration::id;
 use crate::profile_configuration::responder::SupportedProfile;
 use crate::profile_configuration::responder::SupportedProfiles;
+use crate::profile_configuration::rule::{Admission, Rule};
 use crate::seven_bit::SevenBitData;
 use crate::testing::details_inquiry_to;
 use crate::testing::{OTHER, OURS, PEER, channel, header_from, sent, target_at};
 use crate::{management, profile_configuration};
+use alloc::sync::Arc;
 use tutti_midi_testing::collected;
 use tutti_midi1::MidiChannel;
+use tutti_midi1::U7;
 use tutti_midi1::U14;
 
 fn own() -> Muid {
@@ -66,7 +69,7 @@ fn set_off(address: DeviceId, profile: id::Id) -> message::Message {
 
 fn responder(offer: &SupportedProfiles) -> ProfileResponder {
     let mut responder = ProfileResponder::default();
-    let _ = collected(|out| responder.offer(own(), offer, out));
+    let _ = collected(|out| responder.offer(own(), offer, &[], out));
     responder
 }
 
@@ -509,7 +512,7 @@ fn an_added_profile_that_is_enabled_is_followed_at_once_by_its_enabled_report() 
         (channel(2), strings(), one_profile()),
     ])
     .unwrap();
-    let actions = collected(|out| responder.offer(own(), &offer, out));
+    let actions = collected(|out| responder.offer(own(), &offer, &[], out));
     let kinds: Vec<_> = sent(&actions)
         .into_iter()
         .map(|m| (m.sub_id2(), m.header().device_id))
@@ -542,7 +545,7 @@ fn removing_an_enabled_profile_sends_disabled_before_removed() {
     ])
     .unwrap();
     let mut responder = responder(&offer);
-    let actions = collected(|out| responder.offer(own(), &SupportedProfiles::default(), out));
+    let actions = collected(|out| responder.offer(own(), &SupportedProfiles::default(), &[], out));
     let kinds: Vec<_> = sent(&actions)
         .into_iter()
         .map(|m| (m.sub_id2(), m.header().device_id))
@@ -573,6 +576,7 @@ fn the_app_switching_a_profile_is_reported_like_a_peer_switch() {
                 one_profile().enabled(profile_configuration::NumberOfChannels::new(1).unwrap()),
             )])
             .unwrap(),
+            &[],
             out,
         )
     });
@@ -585,7 +589,7 @@ fn the_app_switching_a_profile_is_reported_like_a_peer_switch() {
             profile_configuration::NumberOfChannels::new(1).unwrap()
         )]
     );
-    let off = collected(|out| responder.offer(own(), &offer, out));
+    let off = collected(|out| responder.offer(own(), &offer, &[], out));
     assert_eq!(
         reports(&off),
         [(
@@ -606,7 +610,7 @@ fn an_equal_offer_sends_nothing() {
     )])
     .unwrap();
     let mut responder = responder(&offer);
-    assert!(collected(|out| responder.offer(own(), &offer.clone(), out)).is_empty());
+    assert!(collected(|out| responder.offer(own(), &offer.clone(), &[], out)).is_empty());
 }
 
 #[test]
@@ -630,7 +634,7 @@ fn an_entry_left_equal_keeps_the_peers_switch_and_a_changed_one_drops_it() {
         ),
     ])
     .unwrap();
-    let actions = collected(|out| responder.offer(own(), &changed, out));
+    let actions = collected(|out| responder.offer(own(), &changed, &[], out));
     assert_eq!(
         reports(&actions),
         [(
@@ -720,7 +724,7 @@ fn a_group_or_function_block_entry_has_no_count_so_counts_never_tell_entries_apa
         .unwrap();
         assert_eq!(a, b, "{address:?}");
         let mut responder = responder(&a);
-        assert!(collected(|out| responder.offer(own(), &b, out)).is_empty());
+        assert!(collected(|out| responder.offer(own(), &b, &[], out)).is_empty());
     }
 }
 
@@ -736,6 +740,7 @@ fn a_disabled_entry_keeps_the_channels_it_last_used() {
             &offer(SupportedProfile::new(
                 profile_configuration::NumberOfChannels::new(8).unwrap(),
             )),
+            &[],
             out,
         )
     });
@@ -917,5 +922,148 @@ fn details_are_refused_for_a_profile_not_offered_and_for_the_number_of_channels(
     assert_eq!(
         offer.with_details(at, piano(), InquiryTarget::NUMBER_OF_CHANNELS, data),
         Err(SupportedProfilesError::NumberOfChannelsDetails)
+    );
+}
+
+fn set_events(actions: &[Action<device::Event>]) -> Vec<(id::Id, profile_configuration::State)> {
+    actions
+        .iter()
+        .filter_map(|action| match action {
+            Action::Event(device::Event::SetProfile { profile, state, .. }) => {
+                Some((*profile, *state))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+/// Turns `.0` off for the Profile asked for.
+#[derive(Debug)]
+struct Instead((DeviceId, id::Id));
+
+impl Rule for Instead {
+    fn admit(
+        &self,
+        _: &profile_configuration::initiator::Table,
+        _: DeviceId,
+        _: id::Id,
+        _: profile_configuration::NumberOfChannels,
+    ) -> Admission {
+        Admission::Replace(vec![self.0])
+    }
+}
+
+/// M2-102 §2.8: a clash is settled by switching over, with a Disabled Report for the old Profile
+/// and then an Enabled Report for the new one.
+///
+/// Spec: m2-102/2.8#4
+#[test]
+fn a_clashing_profile_replaces_the_enabled_one() {
+    let one = profile_configuration::NumberOfChannels::new(1).unwrap();
+    let offer = |old: SupportedProfile| {
+        SupportedProfiles::try_from(vec![
+            (channel(1), piano(), old),
+            (channel(1), strings(), one_profile()),
+        ])
+        .unwrap()
+    };
+    let mut peer_may = responder(&offer(one_profile().enabled(one)));
+    peer_may.set_rule(Arc::new(Instead((channel(1), piano()))));
+    let ask = set_on(channel(1), 1, strings());
+    let actions = collected(|out| peer_may.on_message(own(), &ask, out));
+    use profile_configuration::State::{Disabled, Enabled};
+    let told: Vec<_> = reports(&actions)
+        .into_iter()
+        .map(|(state, _, profile, _)| (profile, state))
+        .collect();
+    assert_eq!(told, [(piano(), Disabled), (strings(), Enabled)]);
+    assert_eq!(
+        set_events(&actions),
+        [(piano(), Disabled), (strings(), Enabled)]
+    );
+
+    // One the peer may not switch keeps its place, and so does the one asked for.
+    let mut fixed = responder(&offer(one_profile().enabled(one).fixed()));
+    fixed.set_rule(Arc::new(Instead((channel(1), piano()))));
+    let actions = collected(|out| fixed.on_message(own(), &ask, out));
+    let told: Vec<_> = reports(&actions)
+        .into_iter()
+        .map(|(state, _, profile, _)| (profile, state))
+        .collect();
+    assert_eq!(told, [(strings(), Disabled)]);
+    assert_eq!(set_events(&actions), []);
+
+    // An offer of your own must be whole: a rule that would switch refuses it.
+    assert!(matches!(
+        offer(one_profile().enabled(one)).admitted(&Instead((channel(1), strings()))),
+        Err(SupportedProfilesError::NotAdmitted { .. })
+    ));
+}
+
+/// M2-101 Appendix D: the id kept for non-commercial use names no manufacturer's Profile.
+///
+/// Spec: m2-101/d#3
+#[test]
+fn a_manufacturer_profile_under_0x7c_cannot_be_offered() {
+    let bytes = [0x7C, 0x00, 0x00, 0x01, 0x01];
+    let profile = id::Id::from_bytes(bytes).expect("a peer's is still read");
+    let refused = SupportedProfiles::try_from(vec![(channel(1), profile, one_profile())]);
+    assert_eq!(
+        refused,
+        Err(SupportedProfilesError::NonCommercialId {
+            address: channel(1),
+            profile
+        })
+    );
+}
+
+/// M2-102 §2.5, M2-125 §7.1.2: a change of details a Profile allows to be told is sent to each
+/// peer, unasked; the Number of Channels never is.
+///
+/// Spec: m2-125/7.1.2#2
+#[test]
+fn changed_details_are_sent_to_the_peers() {
+    let target = InquiryTarget::new(U7::new(1).unwrap());
+    let other = InquiryTarget::new(U7::new(2).unwrap());
+    let data = |byte| SevenBitData::<U14>::try_from(vec![byte]).unwrap();
+    let offer = |first, second| {
+        SupportedProfiles::try_from(vec![(channel(1), piano(), one_profile())])
+            .unwrap()
+            .with_details(channel(1), piano(), target, data(first))
+            .unwrap()
+            .with_details(channel(1), piano(), other, data(second))
+            .unwrap()
+            .announced(channel(1), piano(), target)
+            .unwrap()
+    };
+    assert_eq!(
+        offer(1, 1).announced(channel(1), piano(), InquiryTarget::NUMBER_OF_CHANNELS),
+        Err(SupportedProfilesError::NotOffered {
+            address: channel(1),
+            profile: piano()
+        })
+    );
+    let peers = [Muid::new(PEER).unwrap(), Muid::new(OTHER).unwrap()];
+    let mut responder = responder(&offer(1, 1));
+    let told = |responder: &mut ProfileResponder, next: &SupportedProfiles| {
+        let actions = collected(|out| responder.offer(own(), next, &peers, out));
+        sent(&actions)
+            .into_iter()
+            .map(|m| match m {
+                message::Message::ProfileConfiguration(
+                    profile_configuration::Message::DetailsReply(reply),
+                ) => (
+                    reply.destination,
+                    reply.target,
+                    reply.data.as_bytes().to_vec(),
+                ),
+                other => panic!("a Details Reply, got {other:?}"),
+            })
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(told(&mut responder, &offer(1, 9)), []);
+    assert_eq!(
+        told(&mut responder, &offer(5, 9)),
+        peers.map(|peer| (peer, target, vec![5]))
     );
 }

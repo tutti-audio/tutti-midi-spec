@@ -27,16 +27,17 @@
 //! keeps the Channel count it last used.
 
 use super::details::{self, InquiryTarget};
-use super::rule::AdmitAll;
+use super::rule::{Admission, AdmitAll};
 use super::{Lists, id};
 use crate::device::Event;
 use crate::header::{DeviceId, Header, Muid};
 use crate::message::{self, MESSAGE_FORMAT_VERSION, nak_message};
 use crate::seven_bit::SevenBitData;
 use crate::{Action, nak, profile_configuration};
-use alloc::collections::BTreeMap;
+use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::sync::Arc;
 use alloc::vec::Vec;
+use tutti_midi1::sysex::ManufacturerId;
 use tutti_midi1::{U7, U14};
 
 /// Whether a peer's Set Profile On or Off may switch an offered Profile.
@@ -204,6 +205,14 @@ pub enum SupportedProfilesError {
         /// The Profile.
         profile: id::Id,
     },
+    /// A manufacturer's Profile under the id kept for non-commercial use (M2-101 Appendix D).
+    #[error("special id 0x7C is not for a manufacturer's Profile")]
+    NonCommercialId {
+        /// Where it was to be offered.
+        address: DeviceId,
+        /// The Profile.
+        profile: id::Id,
+    },
     /// You gave details for [`InquiryTarget::NUMBER_OF_CHANNELS`], which is answered from the
     /// entry.
     #[error("the Number of MIDI Channels is answered from the entry")]
@@ -241,6 +250,7 @@ pub struct SupportedProfiles {
     entries: BTreeMap<(DeviceId, id::Id), SupportedProfile>,
     /// The Inquiry Target Data of each Profile Details Inquiry the offer answers.
     details: BTreeMap<(DeviceId, id::Id, InquiryTarget), SevenBitData<U14>>,
+    announced: BTreeSet<(DeviceId, id::Id, InquiryTarget)>,
 }
 
 impl SupportedProfiles {
@@ -250,6 +260,11 @@ impl SupportedProfiles {
         profile: id::Id,
         entry: SupportedProfile,
     ) -> Result<(), SupportedProfilesError> {
+        if let id::Id::Manufacturer(own) = profile
+            && own.manufacturer() == ManufacturerId::MIDI2_NON_COMMERCIAL
+        {
+            return Err(SupportedProfilesError::NonCommercialId { address, profile });
+        }
         let entry = entry.normalised(address);
         if matches!(address, DeviceId::Channel(_))
             && (entry.max.is_by_address()
@@ -349,6 +364,54 @@ impl SupportedProfiles {
         Ok(self)
     }
 
+    /// Marks the details of `target` as ones a change is told of, without being asked (M2-102
+    /// §2.5, M2-125 §7.1.2).
+    ///
+    /// When a later [offer](crate::device::Device::set_supported_profiles) holds other data for
+    /// them, every peer that supports Profiles gets the Details Reply. Only a target whose Profile
+    /// allows this may be marked.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`SupportedProfilesError::NotOffered`] if no details were set for `target`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci::header::DeviceId;
+    /// use tutti_midi_ci::profile_configuration::NumberOfChannels;
+    /// use tutti_midi_ci::profile_configuration::details::InquiryTarget;
+    /// use tutti_midi_ci::profile_configuration::id::Id;
+    /// use tutti_midi_ci::profile_configuration::responder::{SupportedProfile, SupportedProfiles};
+    /// use tutti_midi_ci::seven_bit::SevenBitData;
+    /// use tutti_midi1::{U7, U14};
+    ///
+    /// let drums = Id::from_bytes([0x7E, 0x20, 0x03, 0x01, 0x01]).unwrap();
+    /// let at = DeviceId::Group;
+    /// let one = NumberOfChannels::new(1).unwrap();
+    /// let target = InquiryTarget::new(U7::new(1).unwrap());
+    /// let data = SevenBitData::<U14>::try_from(vec![0x01]).unwrap();
+    /// let offer = SupportedProfiles::try_from(vec![(at, drums, SupportedProfile::new(one))])
+    ///     .unwrap()
+    ///     .with_details(at, drums, target, data)
+    ///     .unwrap()
+    ///     .announced(at, drums, target);
+    /// assert!(offer.is_ok());
+    /// ```
+    pub fn announced(
+        mut self,
+        address: DeviceId,
+        profile: id::Id,
+        target: InquiryTarget,
+    ) -> Result<Self, SupportedProfilesError> {
+        let key = (address, profile, target);
+        if !self.details.contains_key(&key) {
+            return Err(SupportedProfilesError::NotOffered { address, profile });
+        }
+        self.announced.insert(key);
+        Ok(self)
+    }
+
     /// Returns `true` if nothing is offered.
     #[must_use]
     pub fn is_empty(&self) -> bool {
@@ -389,7 +452,7 @@ impl SupportedProfiles {
             let Some(count) = entry.enabled else {
                 continue;
             };
-            if !rule.admit(&enabled, address, profile, count) {
+            if rule.admit(&enabled, address, profile, count) != Admission::Admit {
                 return Err(SupportedProfilesError::NotAdmitted { address, profile });
             }
             enabled.set(
@@ -505,6 +568,7 @@ impl ProfileResponder {
         &mut self,
         own: Muid,
         offer: &SupportedProfiles,
+        peers: &[Muid],
         out: &mut impl Extend<Action<Event>>,
     ) {
         if *offer == self.offer {
@@ -564,6 +628,27 @@ impl ProfileResponder {
             {
                 out.extend([report(own, address, profile, &applied)]);
             }
+        }
+        for key @ &(address, profile, target) in &offer.announced {
+            let (Some(data), Some(old)) = (offer.details.get(key), before.details.get(key)) else {
+                continue;
+            };
+            if data == old {
+                continue;
+            }
+            out.extend(peers.iter().map(|&destination| {
+                Action::Send(message::Message::ProfileConfiguration(
+                    profile_configuration::Message::DetailsReply(
+                        profile_configuration::DetailsReply {
+                            header: header(own, address),
+                            destination,
+                            profile,
+                            target,
+                            data: data.clone(),
+                        },
+                    ),
+                ))
+            }));
         }
     }
 
@@ -721,12 +806,26 @@ impl ProfileResponder {
                 .or(kept.channels())
                 .unwrap_or(offered.max),
         );
-        if offered.switching == PeerSwitching::Fixed
-            || !kept.allows(count)
-            || !self.rule.admit(&self.table, address, profile, count)
-        {
+        let replaced = if offered.switching == PeerSwitching::Fixed || !kept.allows(count) {
+            None
+        } else {
+            match self.rule.admit(&self.table, address, profile, count) {
+                Admission::Admit => Some(Vec::new()),
+                Admission::Replace(others) => self.replaceable(&others),
+                Admission::Refuse => None,
+            }
+        };
+        let Some(replaced) = replaced else {
             out.extend([report(own, address, profile, &kept)]);
             return;
+        };
+        for (at, other, entry) in replaced {
+            let off = profile_configuration::initiator::Entry::new(
+                profile_configuration::State::Disabled,
+                entry.channels(),
+                entry.max(),
+            );
+            self.switched(own, peer, at, other, entry, off, out);
         }
         let now = profile_configuration::initiator::Entry::new(
             profile_configuration::State::Enabled,
@@ -734,6 +833,31 @@ impl ProfileResponder {
             kept.max(),
         );
         self.switched(own, peer, address, profile, kept, now, out);
+    }
+
+    /// The enabled entries among `others`, or `None` if a peer may not turn one of them off.
+    fn replaceable(
+        &self,
+        others: &[(DeviceId, id::Id)],
+    ) -> Option<Vec<(DeviceId, id::Id, profile_configuration::initiator::Entry)>> {
+        let mut found = Vec::new();
+        for &(address, profile) in others {
+            let Some(entry) = self.table.get(address, profile).copied() else {
+                continue;
+            };
+            if entry.state() != profile_configuration::State::Enabled {
+                continue;
+            }
+            let fixed = self
+                .offer
+                .get(address, profile)
+                .is_some_and(|offered| offered.switching == PeerSwitching::Fixed);
+            if fixed {
+                return None;
+            }
+            found.push((address, profile, entry));
+        }
+        Some(found)
     }
 
     fn set_off(

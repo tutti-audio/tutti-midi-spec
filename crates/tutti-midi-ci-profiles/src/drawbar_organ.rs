@@ -140,6 +140,31 @@ impl Level {
         }
     }
 
+    /// Whether the organ responds to Poly Pressure when the user has set nothing (M2-121 §6.1.3).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci_profiles::drawbar_organ::Level;
+    ///
+    /// let user_setting: Option<bool> = None;
+    /// assert!(!user_setting.unwrap_or(Level::POLY_PRESSURE_BY_DEFAULT));
+    /// ```
+    pub const POLY_PRESSURE_BY_DEFAULT: bool = false;
+
+    /// Whether the organ responds to Channel Pressure when the user has set nothing (M2-121
+    /// §6.1.4).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci_profiles::drawbar_organ::Level;
+    ///
+    /// let user_setting = Some(true);
+    /// assert!(user_setting.unwrap_or(Level::CHANNEL_PRESSURE_BY_DEFAULT));
+    /// ```
+    pub const CHANNEL_PRESSURE_BY_DEFAULT: bool = false;
+
     /// Hold 1 (Damper/Sustain), Control Change 64: an optional Control Change whose
     /// value is a [`TwoState`] (M2-121 §6.1.1.1).
     pub const HOLD_1: ControllerNumber = ControllerNumber::DAMPER_PEDAL;

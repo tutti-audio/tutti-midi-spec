@@ -534,3 +534,17 @@ fn a_device_answers_the_optional_features_inquiry_with_the_organ_bitmap() {
     );
     assert_eq!(replied, [0b1_0101]);
 }
+
+/// M2-121 §6.1.3, §6.1.4: by default the organ ignores Poly Pressure and Channel Pressure.
+///
+/// Spec: m2-121/6.1.3#1, m2-121/6.1.4#1
+#[test]
+fn pressure_is_ignored_by_default() {
+    assert_eq!(
+        [
+            Level::POLY_PRESSURE_BY_DEFAULT,
+            Level::CHANNEL_PRESSURE_BY_DEFAULT
+        ],
+        [false, false]
+    );
+}

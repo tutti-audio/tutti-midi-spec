@@ -37,7 +37,7 @@ m2-101/4.2#1 | both | permitted | M2-101 §4.2 | covered | after Discovery eithe
 m2-101/5.2.1#2 | both | permitted | M2-101 §5.2.1 | informative | a message to Device ID 0x7F can use any Group within the Function Block | the UMP Group a sender picks within its Function Block is free; CI messages carry no Group, the app sets it (M2-101 §5.2.1)
 m2-101/5.2.1#3 | responder | required | M2-101 §5.2.1 | na-app | a reply to a Device ID 0x7F message uses the Group the message came on | CI messages carry no Group; the app chooses it when packetising (M2-101 §5.2.1)
 m2-101/5.2.1#4 | both | permitted | M2-101 §5.2.1 | covered | a set reserved bit means that version may have incompatible features |
-m2-101/5.3#2 | both | recommended | M2-101 §5.3 | missing | a sender avoids messages newer than the receiver's version |
+m2-101/5.3#2 | both | recommended | M2-101 §5.3 | covered | a sender avoids messages newer than the receiver's version | Profile Details are not asked of a version 1 device, Endpoint Information only of one whose Reply carries a Function Block, and a version 1 device cannot declare Process Inquiry
 m2-101/5.3#3 | both | required | M2-101 §5.3, §5.4 | covered | changing the sent Message Format Version means invalidating the MUID and running Discovery again | the version this crate sends is a constant, so it changes only with the program; invalidate_muid is the mechanism (M2-101 §5.3)
 m2-101/5.3#4 | both | required | M2-101 §5.3 | covered | a receiver reads the version of a message to choose its behaviour |
 m2-101/5.3#5 | both | required | M2-101 §5.3 | covered | a message with a higher version is read only to the receiver's own fields, ignoring extra fields and reserved bits |
@@ -243,7 +243,7 @@ m2-101/c#1 | both | permitted | M2-101 §C | informative | a device may not supp
 m2-101/c#2 | both | permitted | M2-101 §C | informative | some devices can offer an intelligent Thru or merge that converts messages for mixed topologies | a feature a product can offer on its Thru or merge (M2-101 Appendix C)
 m2-101/d#1 | both | permitted | M2-101 §D | covered | the special manufacturer ID 0x7C is usable on a public product that earns no money from it |
 m2-101/d#2 | both | permitted | M2-101 §D | informative | special ID 0x7C is for the listed non-commercial purposes only | states what the ID is for; the restriction on it is row m2-101/d#3 (M2-101 Appendix D)
-m2-101/d#3 | both | required | M2-101 §D | missing | special ID 0x7C is not used for manufacturer Profiles, UMP SysEx 8, Mixed Data Set or manufacturer-defined System Exclusive messages |
+m2-101/d#3 | both | required | M2-101 §D | covered | special ID 0x7C names no manufacturer Profile, and is not used for UMP SysEx 8, Mixed Data Set or manufacturer-defined System Exclusive | a manufacturer Profile under 0x7C is not offered; SysEx 8 and Mixed Data Set payloads are the app's own bytes
 m2-101/f#1 | both | required | M2-101 §F | informative | the minimum for MIDI-CI support is the list of general requirements that follows | heading sentence; f#2 carries the requirements (M2-101 §F p.74)
 m2-101/f#2 | both | required | M2-101 §F | covered | every MIDI-CI device meets the general requirements |
 m2-101/f#3 | both | required | M2-101 §F | informative | a device implements several features of the specification to meet those general requirements | explains with an example how the general requirements are met and adds none (M2-101 Appendix F)
@@ -322,7 +322,7 @@ m2-102/2.7#7 | responder | recommended | M2-102 §2.7 | covered | Set Profile Of
 m2-102/2.8#1 | responder | permitted | M2-102 §2.8 | informative | a device can report that it cannot run two requested Profiles together | a refusal through Builder::profile_rule is possible; no unit test asserts a clash between two Profiles (M2-102 §2.8)
 m2-102/2.8#2 | responder | permitted | M2-102 §2.8 | informative | many devices cannot run two Profiles at once | the text is marked "Example 2" (M2-102 l.1026-1029 p.22)
 m2-102/2.8#3 | responder | permitted | M2-102 §2.8 | informative | some devices can layer two Profiles, such as a combined sound | the text is marked "Example 2" (M2-102 l.1028-1029 p.22)
-m2-102/2.8#4 | responder | recommended | M2-102 §2.8 | missing | enabling a Profile that clashes with an enabled one switches over and sends two replies, one disabling the old and one enabling the new |
+m2-102/2.8#4 | responder | recommended | M2-102 §2.8 | covered | enabling a Profile that clashes with an enabled one switches over and sends two replies, one disabling the old and one enabling the new | a Rule answers Replace with the Profiles to turn off
 m2-102/2.9#1 | both | recommended | M2-102 §2.9 | na-app | a device that changes Profiles with Programs avoids sending Profile messages for each Program scrolled past | the app decides which Program the user means and when to change the offer (M2-102 §2.9)
 m2-102/2.9#2 | both | recommended | M2-102 §2.9 | na-app | such a device sends Profile messages only for the user's intended choice | the app decides which Program the user means and when to change the offer (M2-102 §2.9)
 m2-102/3.1#1 | both | permitted | M2-102 §3.1 | na-other-side | a Profile spec can set further receiver requirements beyond messages | the subject is a Profile specification (M2-102 l.1069-1075 p.23)
