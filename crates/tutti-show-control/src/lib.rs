@@ -1,5 +1,5 @@
 //! The controlled device of MIDI Show Control: the end that runs cues of light, sound or stage
-//! machinery when it is told to.
+//! machinery when it is told to, by the plain commands or by two-phase commit.
 //!
 //! A *controller* sends commands such as GO, STOP and LOAD; a [`CueDevice`] knows the cues the
 //! application gave it, works out which of them a command means, and asks the application to act
@@ -7,6 +7,9 @@
 //!
 //! The specification is RP-002. The messages themselves are read and written by
 //! `tutti-universal-sysex`.
+//!
+//! A [`CommitDevice`] is the controlled device of the other command set, [two-phase
+//! commit](#two-phase-commit).
 //!
 //! # Safety
 //!
@@ -17,6 +20,9 @@
 //! controls, automatic sensors, a properly designed safety system and trained people are
 //! required, whatever this crate reports. Nothing here replaces any of them, and nothing this
 //! crate keeps is proof that anything moved or stopped (RP-002 section 4.1).
+//!
+//! Two-phase commit adds checks and finds errors, and replaces none of the above. A COMPLETE or
+//! a CANCELLED is the word of a program.
 //!
 //! # Using it
 //!
@@ -98,14 +104,49 @@
 //! - GO/JAM_CLOCK naming a Manual cue starts it and leaves the clock as it is.
 //! - Times are compared as lengths of real time from `00:00:00:00`.
 //!
-//! # Commands the device does not act on
+//! # Commands a `CueDevice` does not act on
 //!
-//! The two-phase commit commands change nothing. RESET leaves a closed list or path closed, which
+//! The two-phase commit commands change nothing: one device takes one of the two sets (RP-002
+//! section 6.3). RESET leaves a closed list or path closed, which
 //! RP-002 leaves to the maker.
 //!
 //! What the device does not support it drops from a command (RP-002 section 3.1): the list and
 //! path of a device without cue lists, the path of one without cue paths, and the subsections of a
 //! number past the most it takes.
+//!
+//! # Two-phase commit
+//!
+//! A controller asks a device to make a cue ready with STANDBY, and tells it to run it with
+//! GO_2PC; CANCEL calls either off. A [`CommitDevice`] keeps those exchanges, asks the
+//! application about each cue with a [`CommitOutput`], and answers with STANDING_BY, COMPLETE,
+//! CANCELLED or ABORT. It knows no cues: the application refuses one it does not have, and checks
+//! the cue data values it uses.
+//!
+//! It keeps [`exchange_capacity`](Config::with_exchange_capacity) exchanges, 64 unless said, and
+//! answers in the format of the request, to [`controller`](Config::with_controller).
+//!
+//! These are readings of RP-002 where it is silent or says two things:
+//!
+//! - A STANDBY the application does not answer in two seconds, less
+//!   [a margin](Config::with_answer_margin), is answered ABORT "unknown".
+//! - A cue past the maximum time of its STANDING_BY is reported to the application and nothing
+//!   is sent: the controller's own timeout covers it. A maximum time of zero states none, and
+//!   counts as two seconds.
+//! - A STANDBY takes the place of an earlier one of the cue. One for a running cue is answered
+//!   ABORT "cue out of sequence".
+//! - A CANCEL the application does not decide in time is not answered: no disposition is made
+//!   up.
+//! - A CANCEL is answered ABORT for a bad checksum only (section 5), though the table of
+//!   section 6.7 also allows "unknown".
+//! - While the operator overrides, messages are not acted on and are all answered: STANDBY and
+//!   GO_2PC with "manual override in progress" (section 6.4.5; the table of section 6.7 gives it
+//!   to GO_2PC alone), CANCEL with CANCELLED. The override forgets every exchange, so that a
+//!   later [`completed`](CommitDevice::completed) of one is refused.
+//! - A cue that ends before its CANCEL is decided gets CANCELLED "completing" and then COMPLETE.
+//! - A checksum is sent low byte first, as section 5 lays the messages out. What RP-002 leaves
+//!   open is the order inside each two-byte value the sum is made of (section 6.5): the low byte
+//!   is taken first there too. No other implementation has confirmed it, and a device that pairs
+//!   the bytes the other way computes another sum, so that each refuses the other's messages.
 
 #![no_std]
 
@@ -113,8 +154,10 @@ extern crate alloc;
 
 mod bounded;
 mod clock;
+mod commit;
 mod config;
 mod device;
 
+pub use commit::{CommitDevice, CommitError, CommitOutput, ExchangeId};
 pub use config::{Config, GroupId};
 pub use device::{AddCueError, CueDevice, CueKind, NoSuchCue, NotActive, Output, QueueFull};

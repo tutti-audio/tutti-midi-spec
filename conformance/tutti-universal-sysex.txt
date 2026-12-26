@@ -419,37 +419,37 @@ rp-002/5.close-list#1 | device | required | RP-002 §5 CLOSE_CUE_LIST | covered 
 rp-002/5.open-path#1 | device | required | RP-002 §5 OPEN_CUE_PATH | covered | an opened cue path is available to commands and to normal cue path access |
 rp-002/5.close-path#1 | device | required | RP-002 §5 CLOSE_CUE_PATH | covered | cues in a closed cue path cannot be accessed by the device |
 rp-002/5.open-close#1 | device | required | RP-002 §5 commands 1B-1E | covered | opening or closing a list or path that is already so, or does not exist, changes nothing |
-rp-002/5.standby-2pc#1 | device | required | RP-002 §5 STANDBY, §6.4.1 | missing | a device answers STANDBY with STANDING_BY, or with ABORT when it cannot ready the cue |
+rp-002/5.standby-2pc#1 | device | required | RP-002 §5 STANDBY, §6.4.1 | covered | a device answers STANDBY with STANDING_BY, or with ABORT when it cannot ready the cue |
 rp-002/5.standby-2pc#2 | device | permitted | RP-002 §5 STANDBY, GO_2PC, §6.8 | covered | a device may use d1 to d4 as extra information on how to execute the cue |
 rp-002/5.standby-2pc#3 | controller | required | RP-002 §5 STANDBY, GO_2PC, §6.8 | missing | a controller sends zeros for d values it does not know |
 rp-002/5.standby-2pc#4 | controller | required | RP-002 §5 STANDBY, GO_2PC | missing | the d1 to d4 of GO_2PC equal those of its STANDBY |
 rp-002/5.standby-2pc#5 | device | permitted | RP-002 §5 STANDBY, GO_2PC | informative | a device may answer a GO_2PC whose d values differ from the STANDBY with an invalid d value ABORT | permitted: RP-002 §5 STANDBY, a device may abort on differing d values; no present test sends that ABORT
-rp-002/5.standby-2pc#6 | device | required | RP-002 §5 STANDBY, §6.4.2 | missing | a device returns STANDING_BY within two seconds of a STANDBY |
-rp-002/5.standing-by#1 | device | required | RP-002 §5 STANDING_BY | missing | a device sends STANDING_BY only when it knows the cue and is fully able to execute it at once |
+rp-002/5.standby-2pc#6 | device | required | RP-002 §5 STANDBY, §6.4.2 | covered | a device returns STANDING_BY within two seconds of a STANDBY |
+rp-002/5.standing-by#1 | device | required | RP-002 §5 STANDING_BY | covered | a device sends STANDING_BY only when it knows the cue and is fully able to execute it at once |
 rp-002/5.standing-by#2 | device | required | RP-002 §5 STANDING_BY | na-app | the maximum time is never less than the real execution time and includes waiting for an operator | §5 STANDING_BY: only the app knows how long its cue takes, an operator's time included
 rp-002/5.standing-by#3 | controller | required | RP-002 §5 STANDING_BY, COMPLETE, §6.6 | missing | cue fields in STANDING_BY or COMPLETE that differ from those sent make the controller treat it as ABORT |
-rp-002/5.go-2pc#1 | device | required | RP-002 §5 GO_2PC | missing | GO_2PC for a cue without a completed STANDBY exchange is answered with ABORT not standing by |
-rp-002/5.go-2pc#2 | device | required | RP-002 §5 STANDING_BY, GO_2PC, §6.8 | missing | a cue is identified by number, list and path, never by d1 to d4 |
-rp-002/5.go-2pc#3 | device | required | RP-002 §5 GO_2PC, §6.4.1 | missing | a device sends COMPLETE when execution of the cue ends |
-rp-002/5.go-2pc#4 | device | required | RP-002 §5 GO_2PC | missing | a condition that ends execution, before or during the cue, sends ABORT at once |
-rp-002/5.go-2pc#5 | device | required | RP-002 §5 GO_2PC | missing | COMPLETE or ABORT is sent within the maximum time given in STANDING_BY |
-rp-002/5.go-2pc#6 | device | recommended | RP-002 §5 GO_2PC | missing | a device keeps enough STANDBY exchanges that a not standing by from a forgotten one is extremely rare |
+rp-002/5.go-2pc#1 | device | required | RP-002 §5 GO_2PC | covered | GO_2PC for a cue without a completed STANDBY exchange is answered with ABORT not standing by |
+rp-002/5.go-2pc#2 | device | required | RP-002 §5 STANDING_BY, GO_2PC, §6.8 | covered | a cue is identified by number, list and path, never by d1 to d4 |
+rp-002/5.go-2pc#3 | device | required | RP-002 §5 GO_2PC, §6.4.1 | covered | a device sends COMPLETE when execution of the cue ends |
+rp-002/5.go-2pc#4 | device | required | RP-002 §5 GO_2PC | covered | a condition that ends execution, before or during the cue, sends ABORT at once |
+rp-002/5.go-2pc#5 | device | required | RP-002 §5 GO_2PC | covered | COMPLETE or ABORT is sent within the maximum time given in STANDING_BY |
+rp-002/5.go-2pc#6 | device | recommended | RP-002 §5 GO_2PC | covered | a device keeps enough STANDBY exchanges that a not standing by from a forgotten one is extremely rare |
 rp-002/5.go-2pc#7 | device | recommended | RP-002 §5 GO_2PC, CANCEL | na-app | a maker documents how many exchanges its device keeps and what CANCEL does | §5: product documentation
-rp-002/5.go-2pc#8 | device | required | RP-002 §5 GO_2PC | missing | GO_2PC clears the kept exchange, so executing the cue again needs a new STANDBY |
-rp-002/5.cancel#1 | device | required | RP-002 §5 CANCEL, CANCELLED | missing | CANCEL for a cue neither standing by nor executing is answered CANCELLED not standing by |
-rp-002/5.cancel#2 | device | required | RP-002 §5 CANCEL, §6.4.3 | missing | CANCEL of a cue only standing by drops the exchange |
+rp-002/5.go-2pc#8 | device | required | RP-002 §5 GO_2PC | covered | GO_2PC clears the kept exchange, so executing the cue again needs a new STANDBY |
+rp-002/5.cancel#1 | device | required | RP-002 §5 CANCEL, CANCELLED | covered | CANCEL for a cue neither standing by nor executing is answered CANCELLED not standing by |
+rp-002/5.cancel#2 | device | required | RP-002 §5 CANCEL, §6.4.3 | covered | CANCEL of a cue only standing by drops the exchange |
 rp-002/5.cancel#3 | device | permitted | RP-002 §5 CANCEL | informative | a CANCEL of an executing cue completes, pauses, terminates or reverses it | permitted: RP-002 §5 CANCEL gives four choices for an executing cue; no present test is of a device making one
-rp-002/5.cancel#4 | device | required | RP-002 §5 CANCEL | missing | a cue completed despite CANCEL gets CANCELLED completing at once and COMPLETE when it ends |
-rp-002/5.cancel#5 | device | required | RP-002 §5 CANCEL | missing | a new STANDBY and GO_2PC resumes a paused cue, and otherwise executes it again from the start |
-rp-002/5.cancel#6 | device | required | RP-002 §5 CANCEL | missing | CANCEL is answered with CANCELLED, or with ABORT only for a checksum error |
-rp-002/5.cancel#7 | device | required | RP-002 §5 CANCEL, §6.4.2 | missing | CANCEL is answered within two seconds |
-rp-002/5.cancelled#1 | device | required | RP-002 §5 CANCELLED | missing | CANCELLED carries only completing, paused, terminated, reversed, not standing by or manual override |
-rp-002/5.cancelled#2 | device | required | RP-002 §5 CANCELLED | missing | the status for a CANCEL that came before any GO_2PC is terminated |
+rp-002/5.cancel#4 | device | required | RP-002 §5 CANCEL | covered | a cue completed despite CANCEL gets CANCELLED completing at once and COMPLETE when it ends |
+rp-002/5.cancel#5 | device | required | RP-002 §5 CANCEL | covered | a new STANDBY and GO_2PC resumes a paused cue, and otherwise executes it again from the start |
+rp-002/5.cancel#6 | device | required | RP-002 §5 CANCEL | covered | CANCEL is answered with CANCELLED, or with ABORT only for a checksum error |
+rp-002/5.cancel#7 | device | required | RP-002 §5 CANCEL, §6.4.2 | covered | CANCEL is answered within two seconds |
+rp-002/5.cancelled#1 | device | required | RP-002 §5 CANCELLED | covered | CANCELLED carries only completing, paused, terminated, reversed, not standing by or manual override |
+rp-002/5.cancelled#2 | device | required | RP-002 §5 CANCELLED | covered | the status for a CANCEL that came before any GO_2PC is terminated |
 rp-002/5.cancelled#3 | both | required | RP-002 §5 CANCELLED | covered | CANCELLED has no optional fields |
 rp-002/5.abort#1 | device | required | RP-002 §5 ABORT | na-app | the ABORT status names the most severe reason for the failure | §5 ABORT: which of an equipment's faults is the most severe is the app's judgement
-rp-002/5.abort#2 | device | required | RP-002 §5 ABORT, §6.4.3 | missing | ABORT is sent only in answer to STANDBY, GO_2PC or CANCEL |
-rp-002/6.1#1 | both | required | RP-002 §6.1 | missing | a controller sends only STANDBY, GO_2PC and CANCEL, a device only STANDING_BY, COMPLETE, CANCELLED and ABORT |
-rp-002/6.3#1 | device | recommended | RP-002 §6.3 | missing | one device does not support both the plain command set and two-phase commit |
+rp-002/5.abort#2 | device | required | RP-002 §5 ABORT, §6.4.3 | covered | ABORT is sent only in answer to STANDBY, GO_2PC or CANCEL |
+rp-002/6.1#1 | both | required | RP-002 §6.1 | covered | a controller sends only STANDBY, GO_2PC and CANCEL, a device only STANDING_BY, COMPLETE, CANCELLED and ABORT |
+rp-002/6.3#1 | device | recommended | RP-002 §6.3 | covered | one device does not support both the plain command set and two-phase commit |
 rp-002/6.4.1#1 | controller | required | RP-002 §6.4.1, §6.4.6 | missing | a controller assumes no order for STANDING_BY, COMPLETE and CANCELLED and tracks each pending one |
 rp-002/6.4.1#2 | device | permitted | RP-002 §6.4.1 | informative | a device may require an order of cues and answer a STANDBY out of it with cue out of sequence | permitted: RP-002 §6.4.1, a device may require a cue order; no present test is of such a device
 rp-002/6.4.1#3 | controller | recommended | RP-002 §6.4.1 | na-app | STANDBY is sent at least two seconds before the expected GO_2PC | RP-002 §6.4.1: when STANDBY is sent ahead of an expected GO_2PC is the choice of the show script or operator; a controller cannot know the expected time
@@ -461,22 +461,22 @@ rp-002/6.4.3#1 | controller | recommended | RP-002 §6.4.3 | missing | on an ABO
 rp-002/6.4.3#2 | device | permitted | RP-002 §6.4.3 | informative | after a CANCEL a device may allow cues out of sequence | permitted: RP-002 §6.4.3; no present test is of a device that relaxes a cue order
 rp-002/6.4.3#3 | controller | recommended | RP-002 §6.4.3 | na-app | a controller shows its operator a message based on the ABORT status | §6.4.3: user interface
 rp-002/6.4.4#1 | controller | permitted | RP-002 §6.4.4 | informative | a controller may retry a message answered by ABORT, a timeout or a bad checksum, as often as useful | permitted: RP-002 §6.4.4, retry is the choice of the controller; no present test retries
-rp-002/6.4.4#2 | device | required | RP-002 §6.4.4 | missing | a device never retransmits a message to recover from an error |
+rp-002/6.4.4#2 | device | required | RP-002 §6.4.4 | covered | a device never retransmits a message to recover from an error |
 rp-002/6.4.4#3 | controller | required | RP-002 §6.4.4 | missing | a retry for an ABORT retransmits the message of the sequence number the ABORT names |
 rp-002/6.4.4#4 | controller | permitted | RP-002 §6.4.4 | informative | a retried message may be altered, such as dropping an unknown Q_list | permitted: RP-002 §6.4.4; no present test alters a retried message
 rp-002/6.4.4#5 | controller | required | RP-002 §6.4.4 | missing | to retry after a timeout or a bad response a controller cancels each acknowledged cue with no GO_2PC and sends its STANDBY again |
 rp-002/6.4.4#6 | controller | required | RP-002 §6.4.4 | missing | an error during that resending ends the retry as failed and asks for the operator |
 rp-002/6.4.4#7 | controller | required | RP-002 §6.4.4 | missing | that retry never cancels a cue whose GO_2PC is sent |
 rp-002/6.4.5#1 | device | permitted | RP-002 §6.4.5, §6.7 | informative | a device may stop obeying two-phase commit messages while its operator overrides it | permitted: RP-002 §6.4.5; no present test is of a device in manual override
-rp-002/6.4.5#2 | device | required | RP-002 §6.4.5, §6.7 | missing | a device in manual override treats every two-phase commit message alike, never only some | §6.4.5 says ignore all, then says answer each
-rp-002/6.4.5#3 | device | required | RP-002 §6.4.5 | missing | in manual override every STANDBY and GO_2PC is answered ABORT manual override in progress until release | the §6.7 table lists 80 30 for GO_2PC only
-rp-002/6.4.5#4 | device | required | RP-002 §6.4.5 | missing | in manual override every CANCEL is answered CANCELLED manual override in progress until release |
-rp-002/6.4.5#5 | device | recommended | RP-002 §6.4.5 | missing | an override begun during a cue sends ABORT manual override initiated when the operator acts |
-rp-002/6.5#4 | device | required | RP-002 §6.5 | missing | a device answers a two-phase message with a bad checksum with ABORT checksum error |
+rp-002/6.4.5#2 | device | required | RP-002 §6.4.5, §6.7 | covered | a device in manual override treats every two-phase commit message alike, never only some | §6.4.5 says ignore all, then says answer each
+rp-002/6.4.5#3 | device | required | RP-002 §6.4.5 | covered | in manual override every STANDBY and GO_2PC is answered ABORT manual override in progress until release | the §6.7 table lists 80 30 for GO_2PC only
+rp-002/6.4.5#4 | device | required | RP-002 §6.4.5 | covered | in manual override every CANCEL is answered CANCELLED manual override in progress until release |
+rp-002/6.4.5#5 | device | recommended | RP-002 §6.4.5 | covered | an override begun during a cue sends ABORT manual override initiated when the operator acts |
+rp-002/6.5#4 | device | required | RP-002 §6.5 | covered | a device answers a two-phase message with a bad checksum with ABORT checksum error |
 rp-002/6.5#5 | controller | required | RP-002 §6.5 | missing | a controller treats a response with a bad checksum as an ABORT |
 rp-002/6.6#1 | controller | required | RP-002 §6.6 | missing | each STANDBY, GO_2PC and CANCEL sent gets a unique sequence number |
 rp-002/6.6#2 | controller | required | RP-002 §6.6 | covered | sequence number 0 is reserved and not sent |
-rp-002/6.6#3 | device | required | RP-002 §6.6, §5 commands 21-26 | missing | every response carries the sequence number of the message it answers |
+rp-002/6.6#3 | device | required | RP-002 §6.6, §5 commands 21-26 | covered | every response carries the sequence number of the message it answers |
 rp-002/6.6#4 | device | permitted | RP-002 §6.6 | covered | a device with no notion of cues may ignore the cue fields and only return the sequence number |
 rp-002/6.7#2 | both | required | RP-002 §6.7 range table | covered | status 0004-0FFC depends on format and maker, 1000-7FFC on format, 8000-FFFC on neither, and 0000 is unknown |
 rp-002/6.7#3 | controller | recommended | RP-002 §6.7 | covered | a controller turns the format independent status codes into readable text |
@@ -484,13 +484,13 @@ rp-002/6.7#4 | controller | required | RP-002 §6.7 command_format dependent tab
 rp-002/6.7#5 | device | required | RP-002 §6.7 | na-app | a maker publishes every manufacturer dependent status code its device sends | §6.7: product documentation
 rp-002/6.8#1 | controller | required | RP-002 §6.8 | missing | two cues with different d values executing at once have different cue numbers |
 rp-002/6.8#2 | device | required | RP-002 §6.8 | na-app | a device's use of d1 to d4 follows a common form or is documented | §6.8: product design and documentation
-rp-002/6.8#3 | device | required | RP-002 §6.8 | missing | a device answers an incorrect d value with the ABORT invalid code of that value |
-rp-002/6.8#4 | device | required | RP-002 §6.8 | missing | a device never checks a d value it does not use |
-rp-002/6.8#5 | device | required | RP-002 §6.8 | missing | an error in a value made of several d bytes reports the lowest numbered one |
+rp-002/6.8#3 | device | required | RP-002 §6.8 | covered | a device answers an incorrect d value with the ABORT invalid code of that value |
+rp-002/6.8#4 | device | required | RP-002 §6.8 | covered | a device never checks a d value it does not use |
+rp-002/6.8#5 | device | required | RP-002 §6.8 | covered | an error in a value made of several d bytes reports the lowest numbered one |
 rp-002/6.8.1#1 | both | permitted | RP-002 §6.8.1 | informative | a lighting console takes d1 + 128 d2 as a go level: 255 Go On, 0 Go Off, between them that level | permitted: RP-002 §6.8.1, one common use of d1 and d2; no present test reads a go level
 rp-002/6.8.1#2 | device | required | RP-002 §6.8.1 | covered | a go level over 255 is answered ABORT invalid d1 |
 rp-002/6.8.2#1 | both | permitted | RP-002 §6.8.2 | informative | a switch box takes d1 + 128 d2 as switch number and d3 as type 1 close, 2 open, 3 test closed, 4 test open, 10 reset latch, 11 test latch, 20 cue light | permitted: RP-002 §6.8.2, one common use of d1 to d3; no present test reads a switch number or type
-rp-002/6.8.2#2 | device | required | RP-002 §6.8.2 | missing | a failed switch or latch test is answered ABORT deadman interlock not established |
+rp-002/6.8.2#2 | device | required | RP-002 §6.8.2 | covered | a failed switch or latch test is answered ABORT deadman interlock not established |
 rp-002/6.9#1 | both | permitted | RP-002 §6.9 | informative | the two-phase commit examples are guidance only | §6.9: "not strictly a part of the protocol definition"
 rp-004/qf#1 | sender | required | RP-004 Quarter Frame Messages | covered | Quarter Frames are sent only while time code is moving |
 rp-004/qf#2 | sender | required | RP-004 Quarter Frame Messages, Implementation | covered | Quarter Frames go out at quarter frame intervals, four a frame, following the source's speed |
@@ -813,12 +813,12 @@ dls-2.2/1.9.1#3 | receiver | permitted | DLS 2.2 §1.9.1 | informative | Data 12
 dls-2.2/1.9.1#4 | receiver | required | DLS 2.2 §1.9.1, §1.9.4 | na-app | The device documents its NRPN reset and its answer to Omni and Mono or Poly messages | product documentation (§1.9.1, §1.9.4)
 dls-2.2/1.11#1 | receiver | required | DLS 2.2 §1.11 p.25 | missing | Power-on values: volume 100, expression 127, pan 64, modulation, bend, sustain and pressure 0, RPN null, reverb 40, chorus 0, bend range 2, tunings 0 |
 dls-2.2/1.11#2 | receiver | required | DLS 2.2 §1.11 p.25 | missing | DLS System On returns the controllers to their power-on values |
-rp-002/2.2#5 | both | required | RP-002 §2.2 | missing | the device ID of a Show Control message names its destination, also in a response, and never its source |
+rp-002/2.2#5 | both | required | RP-002 §2.2 | covered | the device ID of a Show Control message names its destination, also in a response, and never its source |
 rp-002/3.1#9 | receiver | recommended | RP-002 §3.1 | covered | a device accepts two or more decimal points together in a cue field |
 rp-002/3.1#10 | sender | recommended | RP-002 §3.1 | covered | a sender puts at least one digit between two decimal points of a cue field |
 rp-002/4.3#1 | device | recommended | RP-002 §4.3 | covered | a controlled device takes all the general commands, though none of them is required |
 rp-002/5.reset#4 | device | recommended | RP-002 §5 RESET | na-app | a maker states in the MIDI implementation document whether RESET opens closed cue lists and paths | §5 RESET: product documentation
-rp-002/6.7#6 | device | required | RP-002 §6.7 status tables | missing | a status code goes only in a response to a message its table row names, such as unknown cue number only for STANDBY |
+rp-002/6.7#6 | device | required | RP-002 §6.7 status tables | covered | a status code goes only in a response to a message its table row names, such as unknown cue number only for STANDBY |
 rp-035/1.2#1 | sender | recommended | RP-035 §1.2 | na-app | an author checks that content plays correctly with and without each recommended or optional feature | §1.2: the author's own testing
 rp-035/2.2.2#4 | receiver | recommended | RP-035 §2.2.2 | instrument | a device gives more than the minimum set of timbres | §2.2.2: the sounds themselves
 rp-035/2.2.3#3 | receiver | permitted | RP-035 §2.2.3 | instrument | a device gives the whole GM2 sound set or part of it | §2.2.3: the sounds themselves

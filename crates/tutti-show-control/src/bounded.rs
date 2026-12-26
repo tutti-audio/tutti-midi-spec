@@ -34,6 +34,15 @@ impl<T> Queue<T> {
     pub(crate) fn is_empty(&self) -> bool {
         self.items.is_empty()
     }
+
+    pub(crate) fn is_full(&self) -> bool {
+        self.room() == 0
+    }
+
+    /// How many more items there is room for.
+    pub(crate) fn room(&self) -> usize {
+        self.capacity - self.items.len()
+    }
 }
 
 /// A list of at most `capacity` items, in an order its owner keeps.

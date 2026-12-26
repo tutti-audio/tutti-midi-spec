@@ -1,8 +1,10 @@
 //! What a device is made with: [`Config`].
 
+use core::time::Duration;
 use tutti_units::Unit;
-use tutti_universal_sysex::DeviceId;
+
 use tutti_universal_sysex::show_control::{CommandFormat, CueField};
+use tutti_universal_sysex::{DeviceId, Recipient};
 
 /// The number of a group of devices, `0x70` to `0x7E`, which a message can be sent to as it is
 /// to one device (RP-002 section 2.2).
@@ -39,7 +41,7 @@ pub(crate) enum Paths {
 ///
 /// ```
 /// use tutti_show_control::{Config, GroupId};
-/// use tutti_universal_sysex::DeviceId;
+/// use tutti_universal_sysex::{DeviceId, Recipient};
 /// use tutti_universal_sysex::show_control::CommandFormat;
 ///
 /// let config = Config::new(DeviceId::new(3).unwrap(), CommandFormat::Sound)
@@ -63,6 +65,9 @@ pub struct Config {
     pub(crate) paths: Paths,
     pub(crate) max_subsections: usize,
     pub(crate) timed_commands: bool,
+    pub(crate) exchange_capacity: usize,
+    pub(crate) controller: Recipient,
+    pub(crate) answer_margin: Duration,
 }
 
 impl Config {
@@ -90,6 +95,9 @@ impl Config {
             paths: Paths::Base(None),
             max_subsections: usize::MAX,
             timed_commands: true,
+            exchange_capacity: 64,
+            controller: Recipient::AllCall,
+            answer_margin: Duration::from_millis(100),
         }
     }
 
@@ -99,6 +107,20 @@ impl Config {
     #[must_use]
     pub const fn id(&self) -> DeviceId {
         self.id
+    }
+
+    /// Whether a message of `format` sent to `to` is for this device (sections 4.1 and 4.3).
+    pub(crate) fn accepts(&self, to: Recipient, format: CommandFormat) -> bool {
+        const ALL_TYPES: u8 = 0x7F;
+        let addressed = match to {
+            Recipient::AllCall => true,
+            Recipient::Device(to) => {
+                let group = to.get().checked_sub(0x70);
+                to == self.id || group.is_some_and(|group| self.groups[usize::from(group)])
+            }
+        };
+        let format = format.get();
+        addressed && (format == ALL_TYPES || self.formats[usize::from(format)])
     }
 
     /// Puts the device in `group` as well.
@@ -119,6 +141,33 @@ impl Config {
         self
     }
 
+    /// Keeps at most `capacity` two-phase commit exchanges, 64 unless said. A STANDBY with no
+    /// room is answered ABORT "too many cues active"; none that was answered STANDING_BY is
+    /// forgotten for it. This is the number section 5 (GO_2PC) asks a maker to publish.
+    #[must_use]
+    pub const fn with_exchange_capacity(mut self, capacity: usize) -> Self {
+        self.exchange_capacity = capacity;
+        self
+    }
+
+    /// Sends a [`CommitDevice`](crate::CommitDevice)'s responses to `controller`, all-call
+    /// unless said: a response names its destination (section 2.2), and no request says who
+    /// sent it.
+    #[must_use]
+    pub const fn with_controller(mut self, controller: Recipient) -> Self {
+        self.controller = controller;
+        self
+    }
+
+    /// Makes a [`CommitDevice`](crate::CommitDevice) give up on an answer of the application
+    /// `margin` before the two seconds of section 6.4.2 are over, so that its ABORT arrives
+    /// in time. 100 ms unless said.
+    #[must_use]
+    pub const fn with_answer_margin(mut self, margin: Duration) -> Self {
+        self.answer_margin = margin;
+        self
+    }
+
     /// Keeps room for `capacity` cues.
     ///
     /// See [`Config`] for an example.
@@ -134,7 +183,7 @@ impl Config {
     ///
     /// ```
     /// use tutti_show_control::{AddCueError, Config, CueDevice, CueKind};
-    /// use tutti_universal_sysex::DeviceId;
+    /// use tutti_universal_sysex::{DeviceId, Recipient};
     /// use tutti_universal_sysex::show_control::{CommandFormat, Cue};
     ///
     /// let config = Config::new(DeviceId::DEFAULT, CommandFormat::Sound).with_list_capacity(1);
@@ -155,7 +204,7 @@ impl Config {
     ///
     /// ```
     /// use tutti_show_control::Config;
-    /// use tutti_universal_sysex::DeviceId;
+    /// use tutti_universal_sysex::{DeviceId, Recipient};
     /// use tutti_universal_sysex::show_control::CommandFormat;
     ///
     /// let config = Config::new(DeviceId::DEFAULT, CommandFormat::Pyro).with_active_capacity(8);
@@ -199,7 +248,7 @@ impl Config {
     ///
     /// ```
     /// use tutti_show_control::Config;
-    /// use tutti_universal_sysex::DeviceId;
+    /// use tutti_universal_sysex::{DeviceId, Recipient};
     /// use tutti_universal_sysex::show_control::{CommandFormat, CueField};
     ///
     /// let config = Config::new(DeviceId::DEFAULT, CommandFormat::Sound)
@@ -219,7 +268,7 @@ impl Config {
     ///
     /// ```
     /// use tutti_show_control::{AddCueError, Config, CueDevice, CueKind};
-    /// use tutti_universal_sysex::DeviceId;
+    /// use tutti_universal_sysex::{DeviceId, Recipient};
     /// use tutti_universal_sysex::show_control::{CommandFormat, Cue};
     ///
     /// let config = Config::new(DeviceId::DEFAULT, CommandFormat::Sound).without_cue_lists();
@@ -239,7 +288,7 @@ impl Config {
     ///
     /// ```
     /// use tutti_show_control::{AddCueError, Config, CueDevice, CueKind};
-    /// use tutti_universal_sysex::DeviceId;
+    /// use tutti_universal_sysex::{DeviceId, Recipient};
     /// use tutti_universal_sysex::show_control::{CommandFormat, Cue};
     ///
     /// let config = Config::new(DeviceId::DEFAULT, CommandFormat::Sound).without_cue_paths();
@@ -261,7 +310,7 @@ impl Config {
     ///
     /// ```
     /// use tutti_show_control::Config;
-    /// use tutti_universal_sysex::DeviceId;
+    /// use tutti_universal_sysex::{DeviceId, Recipient};
     /// use tutti_universal_sysex::show_control::CommandFormat;
     ///
     /// let config = Config::new(DeviceId::DEFAULT, CommandFormat::Sound).without_timed_commands();
@@ -280,7 +329,7 @@ impl Config {
     ///
     /// ```
     /// use tutti_show_control::{AddCueError, Config, CueDevice, CueKind};
-    /// use tutti_universal_sysex::DeviceId;
+    /// use tutti_universal_sysex::{DeviceId, Recipient};
     /// use tutti_universal_sysex::show_control::{CommandFormat, Cue};
     ///
     /// let config = Config::new(DeviceId::DEFAULT, CommandFormat::Sound).with_max_subsections(0);

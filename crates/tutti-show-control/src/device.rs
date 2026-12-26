@@ -11,7 +11,7 @@ use tutti_universal_sysex::show_control::{
 };
 use tutti_universal_sysex::tutti_ump::Instant;
 use tutti_universal_sysex::universal::RealTime;
-use tutti_universal_sysex::{Addressed, Read, Recipient, Universal};
+use tutti_universal_sysex::{Addressed, Read, Universal};
 
 use crate::bounded::{Queue, Table};
 use crate::clock::{Arm, Chase, Clock, Follow};
@@ -570,11 +570,7 @@ impl CueDevice {
         else {
             return Ok(());
         };
-        let format = message.format().get();
-        let all_types = 0x7F;
-        if !self.is_addressed(*device_id)
-            || (format != all_types && !self.config.formats[usize::from(format)])
-        {
+        if !self.config.accepts(*device_id, message.format()) {
             return Ok(());
         }
         let command = message.command();
@@ -613,17 +609,6 @@ impl CueDevice {
             self.losses += Losses::refused(1);
             QueueFull
         })
-    }
-
-    fn is_addressed(&self, to: Recipient) -> bool {
-        match to {
-            Recipient::AllCall => true,
-            Recipient::Device(to) => {
-                let group = to.get().checked_sub(0x70);
-                to == self.config.id
-                    || group.is_some_and(|group| self.config.groups[usize::from(group)])
-            }
-        }
     }
 
     /// Returns the next thing the application must do, or `None` when nothing waits.
