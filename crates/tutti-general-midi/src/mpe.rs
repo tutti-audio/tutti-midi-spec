@@ -1626,7 +1626,7 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
                 }
                 // A zone's notes take their values from the zone.
                 universal_receiver::Event::ChannelVoice(channel_voice::Event::PerNote(
-                    NoteEvent::Control { id, .. } | NoteEvent::Reset { id },
+                    NoteEvent::Control { id, .. } | NoteEvent::Cleared { id, .. },
                 )) if self.is_zone_note(id) => {}
                 universal_receiver::Event::ChannelVoice(channel_voice::Event::Note(note)) => {
                     self.out.push(Event::GeneralMidi(event));

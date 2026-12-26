@@ -1,6 +1,6 @@
 //! The per-note messages of the notes a receiver keeps.
 
-use tutti_midi_receiver::{LIVE_NOTES, NOTE_CONTROLS};
+use tutti_midi_receiver::{LIVE_NOTES, PerNoteCapacity};
 use tutti_midi1::parameter_number::Rpn;
 use tutti_ump::midi2::{PerNoteManagement, Pitch, RegisteredPerNoteController};
 use tutti_ump::reserved::MaybeReserved;
@@ -195,9 +195,20 @@ fn a_reset_returns_the_playing_note_and_the_next_one_to_defaults() {
     );
     rig.send(0, per_note_bend(5, 0xC000_0000));
     rig.send(0, note_on(5));
+    let told = |control| {
+        Event::PerNote(NoteEvent::Cleared {
+            id: 1,
+            note: key(5),
+            control,
+        })
+    };
+    let volume = RegisteredPerNoteController::Volume;
     assert_eq!(
         rig.send(0, management(5, PerNoteManagement::Reset)),
-        [Event::PerNote(NoteEvent::Reset { id: 1 })]
+        [
+            told(NoteControl::Pitch(Pitch::from(key(5)))),
+            told(NoteControl::Registered(volume, ControlValue::MAX)),
+        ]
     );
     assert_eq!(rig.pitch(1), Some(5.0));
     assert!(controlled(&rig.send(0, note_on(5))).is_empty());
@@ -224,14 +235,14 @@ fn reset_all_controllers_zeroes_poly_pressure_and_leaves_the_other_per_note_valu
     );
     rig.send(0, note_on(60));
     let events = rig.send(0, control_change(121, 0));
-    let retuned: Vec<_> = events
+    let cleared: Vec<_> = events
         .iter()
         .filter_map(|event| match event {
-            Event::PerNote(NoteEvent::Control { control, .. }) => Some(*control),
+            Event::PerNote(NoteEvent::Cleared { control, .. }) => Some(*control),
             _ => None,
         })
         .collect();
-    assert_eq!(retuned, [NoteControl::Pressure(ControlValue::MIN)]);
+    assert_eq!(cleared, [NoteControl::Pressure(ControlValue::MIN)]);
 }
 
 /// M2-104 sections 7.4.8 and 7.4.13: a relative change of RPN 00/07 moves a bent note.
@@ -255,20 +266,40 @@ fn a_relative_per_note_sensitivity_moves_the_bent_note() {
     assert!((pitches[0].1 - 66.0).abs() < 1e-6, "{pitches:?}");
 }
 
-/// A value a full per-note table pushes out is a loss the receiver reports.
+/// A value the receiver has no room for is a loss it reports, and no note is told it.
 #[test]
-fn a_per_note_value_pushed_out_is_counted() {
+fn a_per_note_value_with_no_room_is_counted() {
+    let mut rig = Rig::new(Config {
+        per_note_values: PerNoteCapacity::new(1).unwrap(),
+        ..POLY
+    });
+    rig.send(0, note_on(60));
+    rig.send(0, pressure(60, 1));
+    assert_eq!(rig.receiver.losses(), Losses::ZERO);
+    assert_eq!(rig.send(0, pitch_7_25(60)), []);
+    assert_eq!(rig.receiver.losses(), Losses::refused(1));
+}
+
+/// A note put out to make room for a new one of its number is named before the new note's
+/// start.
+#[test]
+fn a_dropped_note_is_named_before_the_start_that_needed_its_place() {
     let mut rig = Rig::new(POLY);
-    for index in 0..=NOTE_CONTROLS as u8 {
-        assert_eq!(rig.receiver.losses(), Losses::ZERO);
-        let assignable = ChannelVoice::AssignablePerNoteController {
-            note: key(60),
-            controller: index,
-            value: ControlValue::MAX,
-        };
-        rig.send(0, assignable);
+    for _ in 0..LIVE_NOTES {
+        rig.send(0, note_on(5));
     }
-    assert_eq!(rig.receiver.losses(), Losses::evicted(1));
+    let next = LIVE_NOTES as u32 + 1;
+    assert_eq!(
+        rig.send(0, note_on(5)),
+        [
+            Event::PerNote(NoteEvent::Dropped {
+                id: 1,
+                note: key(5),
+                released: false,
+            }),
+            start(next, 0, 5),
+        ]
+    );
 }
 
 /// M2-104 section 7.4.15: a Per-Note Pitch Bend is an offset from the pitch the key is tuned

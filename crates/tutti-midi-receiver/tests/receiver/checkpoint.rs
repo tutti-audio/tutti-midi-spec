@@ -10,6 +10,7 @@ use tutti_midi_set::Set;
 use tutti_midi1::parameter_number::Nrpn;
 
 use super::*;
+use tutti_midi_receiver::{CapacityMismatch, Checkpoint, PerNote, PerNoteCapacity};
 
 /// What a stream does to a receiver.
 #[derive(Clone, Copy, Debug)]
@@ -245,4 +246,46 @@ fn a_restored_receiver_goes_on_as_the_one_that_read_everything() {
             );
         }
     }
+}
+
+/// A restore returns each Note Number to the per-note values it had at the checkpoint, and
+/// refuses a checkpoint with other room, changing nothing.
+#[test]
+fn a_checkpoint_keeps_the_per_note_values() {
+    let note = key(60);
+    let pressure = |value| ChannelVoice::PolyPressure {
+        note,
+        value: ControlValue::new(value),
+    };
+    let read = |rig: &Rig| {
+        rig.receiver
+            .per_note(channel(1), note, PerNote::Pressure)
+            .map(ControlValue::get)
+    };
+    let mut rig = Rig::new(POLY);
+    rig.send(1, pressure(7));
+    let saved = rig.receiver.checkpoint();
+    let mut into = Checkpoint::new(POLY);
+    rig.receiver.checkpoint_into(&mut into).unwrap();
+    assert_eq!(into, saved);
+    rig.send(1, pressure(9));
+    assert_ne!(rig.receiver.checkpoint(), saved);
+    rig.receiver.restore(&saved).unwrap();
+    assert_eq!(read(&rig), Some(7));
+
+    let smaller = Config {
+        per_note_values: PerNoteCapacity::new(1).unwrap(),
+        ..POLY
+    };
+    let mut other = Rig::new(smaller);
+    other.send(1, pressure(3));
+    let mismatch = CapacityMismatch::PerNoteValues {
+        checkpoint: POLY.per_note_values,
+        receiver: smaller.per_note_values,
+    };
+    assert_eq!(other.receiver.restore(&saved), Err(mismatch));
+    assert_eq!(read(&other), Some(3));
+    let mut into = Checkpoint::new(smaller);
+    assert!(rig.receiver.checkpoint_into(&mut into).is_err());
+    assert_eq!(into, Checkpoint::new(smaller));
 }

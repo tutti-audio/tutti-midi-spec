@@ -105,9 +105,17 @@ pub enum RegisteredPerNoteController {
 }
 
 impl RegisteredPerNoteController {
-    /// Every controller Appendix A defines: the variants a number is matched
-    /// against.
-    const NAMED: [Self; 22] = [
+    /// Every controller Appendix A defines, in the order of their numbers.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_ump::midi2::RegisteredPerNoteController;
+    ///
+    /// let defined = (0..=u8::MAX).filter(|&number| RegisteredPerNoteController::try_from(number).is_ok());
+    /// assert!(RegisteredPerNoteController::ALL.map(u8::from).into_iter().eq(defined));
+    /// ```
+    pub const ALL: [Self; 22] = [
         Self::Modulation,
         Self::Breath,
         Self::Pitch7_25,
@@ -146,7 +154,7 @@ impl TryFrom<u8> for RegisteredPerNoteController {
 
     /// Returns the controller Appendix A defines at `number`, or the reserved number itself.
     fn try_from(number: u8) -> Result<Self, Reserved> {
-        Self::NAMED
+        Self::ALL
             .into_iter()
             .find(|controller| controller.number() == number)
             .ok_or(Reserved::from_wire(number))

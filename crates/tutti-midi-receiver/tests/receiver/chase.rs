@@ -3,6 +3,8 @@
 use tutti_midi_set::Set;
 use tutti_midi1::channel_mode::Mode;
 use tutti_ump::Message;
+use tutti_ump::midi2::RegisteredPerNoteController;
+use tutti_ump::reserved::MaybeReserved;
 
 use super::*;
 
@@ -226,4 +228,81 @@ fn a_pedal_is_chased_in_the_position_the_notes_have_it() {
             .channel_notes()
             .is_damper_down(channel(0))
     );
+}
+
+/// A receiver fed the chase starts a note with every per-note value the source's note would
+/// start with: all 256 assignable controllers of one number, a registered one, the pitch, the
+/// bend and the pressure. A pressure of 0 and a centred bend that were told are values too.
+///
+/// Spec: m2-104/rx/per-note-controllers
+#[test]
+fn a_chase_carries_the_per_note_values() {
+    let mut source = Rig::new(POLY);
+    let note = key(60);
+    for controller in 0..=u8::MAX {
+        let value = ControlValue::new(1 + u32::from(controller));
+        source.send(
+            2,
+            ChannelVoice::AssignablePerNoteController {
+                note,
+                controller,
+                value,
+            },
+        );
+    }
+    let told = [
+        ChannelVoice::RegisteredPerNoteController {
+            note,
+            controller: MaybeReserved::Value(RegisteredPerNoteController::Pitch7_25),
+            value: ControlValue::new(62 << 25),
+        },
+        ChannelVoice::PerNotePitchBend {
+            note,
+            value: BendValue::new(0xC000_0000),
+        },
+        ChannelVoice::PolyPressure {
+            note,
+            value: ControlValue::MAX,
+        },
+    ];
+    for message in told {
+        source.send(2, message);
+    }
+    let messages = chase(&source);
+    assert_eq!(messages.len(), 256 + 3);
+    assert!(messages.len() <= source.receiver.config().chase_messages());
+    let mut successor = Rig::new(POLY);
+    for (on, voice) in messages {
+        successor.send(on, voice);
+    }
+    assert!(
+        successor
+            .receiver
+            .per_note_values(channel(2), note)
+            .eq(source.receiver.per_note_values(channel(2), note))
+    );
+    assert_eq!(successor.send(2, note_on(60)), source.send(2, note_on(60)));
+
+    let mut quiet = Rig::new(POLY);
+    quiet.send(
+        0,
+        ChannelVoice::PolyPressure {
+            note,
+            value: ControlValue::MIN,
+        },
+    );
+    quiet.send(
+        0,
+        ChannelVoice::PerNotePitchBend {
+            note,
+            value: BendValue::CENTER,
+        },
+    );
+    let mut successor = Rig::new(POLY);
+    for (on, voice) in chase(&quiet) {
+        successor.send(on, voice);
+    }
+    let values = |rig: &Rig| -> Vec<_> { rig.receiver.per_note_values(channel(0), note).collect() };
+    assert_eq!(values(&quiet).len(), 2);
+    assert_eq!(values(&successor), values(&quiet));
 }

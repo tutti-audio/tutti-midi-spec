@@ -134,7 +134,7 @@ fn a_full_receiver_refuses_and_counts_a_new_number() {
     assert_eq!(rig.receiver.losses(), Losses::lost(1));
 
     let mut roomier = Receiver::<u32>::new(Group::MIN, POLY);
-    let mismatch = CapacityMismatch {
+    let mismatch = CapacityMismatch::Parameters {
         checkpoint: config.parameters,
         receiver: POLY.parameters,
     };

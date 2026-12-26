@@ -2,7 +2,7 @@ use alloc::vec;
 use alloc::vec::Vec;
 use tutti_midi1::channel_voice::NoteNumber;
 use tutti_midi1::parameter_number::Rpn;
-use tutti_units::{Bipolar, Losses, RoundFrom, Semitones};
+use tutti_units::{Bipolar, Losses, RoundFrom, Semitones, Unit};
 
 use tutti_ump::Address;
 use tutti_ump::function_block::GroupsSpanned;
@@ -11,6 +11,8 @@ use tutti_ump::midi2::{
     RegisteredPerNoteController,
 };
 use tutti_ump::reserved::MaybeReserved;
+
+use crate::pool::Pool;
 
 const CHANNELS: usize = 16;
 const KEYS: usize = 128;
@@ -42,13 +44,31 @@ pub(crate) fn sensitivity_range(word: ControlValue) -> Semitones {
     Semitones::new(f64::from(word.get()) / Q7_25_ONE)
 }
 
-/// The number of per-note controllers a note number remembers.
+/// How many per-note values a [`PerNoteState`] has room for, between all its Note Numbers.
 ///
-/// M2-104 names 22 registered controllers and 256 assignable ones. A sender that moves more than
-/// this many on one note loses the one set longest ago, which [`losses`](PerNoteState::losses)
-/// counts. The pitch, the Per-Note Pitch Bend and the Poly Pressure are not among them: a number
-/// always keeps those.
-pub const NOTE_CONTROLS: usize = 8;
+/// A value is one controller of one Note Number: its Poly Pressure, its Per-Note Pitch Bend, or a
+/// Registered or Assignable Per-Note Controller. Any number may have all of them; together they
+/// are at most this many. It is not a count of values per note: every per-note value a sender
+/// sends takes room, also one the caller has no use for, and the Groups a state spans share the
+/// one room.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi_receiver::PerNoteCapacity;
+///
+/// assert_eq!(PerNoteCapacity::DEFAULT.get(), 16_384);
+/// assert_eq!(PerNoteCapacity::new(0), None);
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Unit)]
+#[cfg_attr(feature = "serde", unit(Serde))]
+#[unit(range(what = "at least 1", valid = |raw| raw >= 1))]
+pub struct PerNoteCapacity(u16);
+
+impl PerNoteCapacity {
+    /// 16 384 values: eight for each of the 2 048 Note Numbers of a Group.
+    pub const DEFAULT: Self = Self::new(16_384).unwrap();
+}
 
 /// The number of notes of one note number that can still react to per-note messages.
 ///
@@ -57,13 +77,32 @@ pub const NOTE_CONTROLS: usize = 8;
 /// so a released or detached note goes before any other.
 pub const LIVE_NOTES: usize = 4;
 
-/// The most events one call can return: one pitch for each note of a channel, or a new note with
-/// all its stored values.
-pub const MAX_EVENTS: usize = KEYS * LIVE_NOTES + NOTE_CONTROLS + 3;
+/// The registered per-note controllers Appendix A defines besides #3, the pitch.
+const OTHER_REGISTERED: usize = RegisteredPerNoteController::ALL.len() - 1;
+
+/// The values a note can be told: its pitch, its Poly Pressure, the other registered controllers
+/// and the 256 assignable ones.
+const NOTE_VALUES: usize = 2 + OTHER_REGISTERED + 256;
+
+/// The most events one call can return.
+///
+/// It is the larger of a Per-Note Management Reset of [`LIVE_NOTES`] notes that had every value,
+/// and one event for each note of a channel.
+pub const MAX_EVENTS: usize = {
+    let reset = LIVE_NOTES * NOTE_VALUES;
+    let channel = KEYS * LIVE_NOTES;
+    if reset > channel { reset } else { channel }
+};
 
 /// A per-note knob and its value, as a note reads it (M2-104 section 7.4).
 ///
 /// A knob that was never sent has no value, and the note's own default stands.
+///
+/// # Order
+///
+/// Where one note is told of several of its values at once, at its start and at a Reset, they
+/// come in one order: the pitch, the pressure, the registered controllers by number, then the
+/// assignable ones by number.
 ///
 /// # Examples
 ///
@@ -73,10 +112,10 @@ pub const MAX_EVENTS: usize = KEYS * LIVE_NOTES + NOTE_CONTROLS + 3;
 /// # use tutti_ump::function_block::GroupsSpanned;
 /// # use tutti_midi_receiver::midi1::{MidiChannel, channel_voice::NoteNumber};
 /// # use tutti_ump::midi2::{Attribute, BendValue, ChannelVoice, ControlValue, Pitch};
-/// # use tutti_midi_receiver::{NoteControl, NoteEvent, PerNoteState};
+/// # use tutti_midi_receiver::{NoteControl, NoteEvent, PerNoteCapacity, PerNoteState};
 /// # use tutti_ump::tutti_units::Semitones;
 /// # use tutti_ump::Address;
-/// # let mut notes = PerNoteState::<u32>::new(GroupsSpanned::new(1).unwrap(), Semitones::new(48.0));
+/// # let mut notes = PerNoteState::<u32>::new(GroupsSpanned::new(1).unwrap(), Semitones::new(48.0), PerNoteCapacity::DEFAULT);
 /// # let address = Address::from(MidiChannel::MIN);
 /// # let note = NoteNumber::new(60).unwrap();
 /// notes.start(address, note, Attribute::NoAttributeData, 1);
@@ -89,7 +128,7 @@ pub enum NoteControl {
     /// The absolute pitch the note sounds at. It does not include the channel's Pitch Bend.
     ///
     /// See [`PerNoteState`] for how it is worked out. A note that is sent no `Pitch` sounds at its
-    /// key, and after a [`Reset`](NoteEvent::Reset) it is its key's again.
+    /// key, and once it is [`Cleared`](NoteEvent::Cleared) it is its key's again.
     Pitch(Pitch),
     /// How hard this key is pressed.
     Pressure(ControlValue),
@@ -111,10 +150,10 @@ pub enum NoteControl {
 /// # use tutti_ump::function_block::GroupsSpanned;
 /// # use tutti_midi_receiver::midi1::{MidiChannel, channel_voice::NoteNumber};
 /// # use tutti_ump::midi2::{Attribute, BendValue, ChannelVoice, ControlValue, Pitch};
-/// # use tutti_midi_receiver::{NoteControl, NoteEvent, PerNoteState};
+/// # use tutti_midi_receiver::{NoteControl, NoteEvent, PerNoteCapacity, PerNoteState};
 /// # use tutti_ump::tutti_units::Semitones;
 /// # use tutti_ump::Address;
-/// # let mut notes = PerNoteState::<u32>::new(GroupsSpanned::new(1).unwrap(), Semitones::new(48.0));
+/// # let mut notes = PerNoteState::<u32>::new(GroupsSpanned::new(1).unwrap(), Semitones::new(48.0), PerNoteCapacity::DEFAULT);
 /// # let address = Address::from(MidiChannel::MIN);
 /// # let note = NoteNumber::new(60).unwrap();
 /// let bend = ChannelVoice::PerNotePitchBend { note, value: BendValue::MAX };
@@ -129,8 +168,8 @@ pub enum NoteControl {
 pub enum NoteEvent<Id> {
     /// A note started.
     ///
-    /// The note number's stored values follow as [`Control`](Self::Control)s, in the order they
-    /// were sent. Then comes its pitch, if it is not the key's.
+    /// The note's pitch, if it is not the key's, and the number's stored values follow as
+    /// [`Control`](Self::Control)s, in [the order of a note's values](NoteControl#order).
     Started {
         /// Your name for the note.
         id: Id,
@@ -148,114 +187,144 @@ pub enum NoteEvent<Id> {
         /// The knob and its value.
         control: NoteControl,
     },
-    /// A note's knobs go back to their defaults, and the note keeps sounding.
+    /// A note has no value of its own for a control any more, and keeps sounding.
     ///
-    /// Its pitch is its key's again, and no [`NoteControl::Pitch`] follows. This comes from a
-    /// Per-Note Management Reset.
-    Reset {
+    /// This comes from a Per-Note Management Reset, one for each value the note had, at its
+    /// start or since, in [the order of a note's values](NoteControl#order); a note that had
+    /// none is sent nothing. [`reset_pressure`](PerNoteState::reset_pressure) sends it for the
+    /// pressure.
+    ///
+    /// A listener with a value to fall back on, the channel's say, drops the note's and uses
+    /// that. The `control` carries what stands in its place for one with nothing else: take it
+    /// as a [`Control`](Self::Control). The pitch is the note's key's, tuned. The pressure is 0.
+    /// M2-104 gives the per-note controllers no default, so these are this crate's:
+    ///
+    /// | Registered Per-Note Controller | value |
+    /// |---|---|
+    /// | Volume (7), Expression (11) | the most |
+    /// | Balance (8), Pan (10), Sound Controller 5 (74) | the middle, `0x8000_0000` |
+    /// | every other one, and every assignable one | 0 |
+    Cleared {
         /// Your name for the note.
         id: Id,
+        /// The number the note was started on.
+        note: NoteNumber,
+        /// The control, with the value that stands where the note's own was.
+        control: NoteControl,
+    },
+    /// A note has had the Note Off of a [`release_channel`](PerNoteState::release_channel).
+    ///
+    /// It stays, and goes on following its number's controllers until [`end`](PerNoteState::end).
+    Released {
+        /// Your name for the note.
+        id: Id,
+        /// Its note number.
+        note: NoteNumber,
+    },
+    /// A note was put out to make room for a new note of its number, whose
+    /// [`Started`](Self::Started) follows.
+    ///
+    /// Nothing the state is told reaches it any more.
+    Dropped {
+        /// Your name for the note.
+        id: Id,
+        /// Its note number.
+        note: NoteNumber,
+        /// Whether it had had its Note Off. If not, no Note Off and no
+        /// [`release_channel`](PerNoteState::release_channel) finds it: end its sound now.
+        released: bool,
     },
 }
 
-/// A controller of a note and the value it was last told.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum NoteValue {
-    /// Registered Per-Note Controller #3.
-    Pitch(Pitch),
-    /// Per-Note Pitch Bend.
-    Bend(BendValue),
-    Pressure(ControlValue),
-    /// A Registered Per-Note Controller other than #3 (which is [`NoteValue::Pitch`]).
-    Registered(RegisteredPerNoteController, ControlValue),
-    Assignable(u8, ControlValue),
-}
-
-impl NoteValue {
-    /// A Registered Per-Note Controller's value: #3 is the pitch, its word Q7.25.
-    fn registered(controller: RegisteredPerNoteController, value: ControlValue) -> Self {
-        match controller {
-            RegisteredPerNoteController::Pitch7_25 => Self::Pitch(Pitch::from_q7_25(value.get())),
-            controller => Self::Registered(controller, value),
-        }
-    }
-
-    /// What a note reads of it; the pitch and its bend are read through the
-    /// sounding pitch, so they are none.
-    fn note_control(self) -> Option<NoteControl> {
-        match self {
-            Self::Pitch(_) | Self::Bend(_) => None,
-            Self::Pressure(value) => Some(NoteControl::Pressure(value)),
-            Self::Registered(controller, value) => Some(NoteControl::Registered(controller, value)),
-            Self::Assignable(index, value) => Some(NoteControl::Assignable(index, value)),
-        }
-    }
-}
-
-/// What a Note Number was last told.
+/// One per-note value a Note Number can be told, by name.
 ///
-/// The pitch, the Per-Note Pitch Bend and the Poly Pressure are messages of their own and keep
-/// places of their own. The other controllers share a table, the most recent last.
-#[derive(Debug, Clone, Copy)]
-struct Values {
-    pitch: Option<Pitch>,
-    bend: Option<BendValue>,
-    pressure: Option<ControlValue>,
-    len: usize,
-    set: [NoteValue; NOTE_CONTROLS],
+/// # Examples
+///
+/// Where several are listed, they come in the order of the variants here, and of the controller
+/// numbers within one. See the example on
+/// [`Receiver::per_note`](crate::Receiver::per_note).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum PerNote {
+    /// Per-Note Pitch Bend.
+    Bend,
+    /// Poly Pressure.
+    Pressure,
+    /// A Registered Per-Note Controller. #3 is the pitch, its value Q7.25 semitones.
+    Registered(RegisteredPerNoteController),
+    /// An Assignable Per-Note Controller, by number.
+    Assignable(u8),
 }
 
-impl Values {
-    const NONE: Values = Values {
-        pitch: None,
-        bend: None,
-        pressure: None,
-        len: 0,
-        set: [NoteValue::Pressure(ControlValue::MIN); NOTE_CONTROLS],
-    };
+const BEND_ID: u16 = 0;
+const PRESSURE_ID: u16 = 1;
+/// The id of the registered controller 0; the others follow by number.
+const REGISTERED_ID: u16 = 2;
+const ASSIGNABLE_ID: u16 = REGISTERED_ID + 256;
 
-    /// Records `value`. A controller new to a full table takes the place of the one set longest
-    /// ago: whether one did.
-    fn set_value(&mut self, value: NoteValue) -> bool {
-        match value {
-            NoteValue::Pitch(pitch) => self.pitch = Some(pitch),
-            NoteValue::Bend(bend) => self.bend = Some(bend),
-            NoteValue::Pressure(pressure) => self.pressure = Some(pressure),
-            NoteValue::Registered(..) | NoteValue::Assignable(..) => {
-                return self.set_control(value);
-            }
+impl PerNote {
+    /// Its place in a Note Number's list of values: the order of the variants, then of numbers.
+    fn id(self) -> u16 {
+        match self {
+            Self::Bend => BEND_ID,
+            Self::Pressure => PRESSURE_ID,
+            Self::Registered(controller) => REGISTERED_ID + u16::from(u8::from(controller)),
+            Self::Assignable(index) => ASSIGNABLE_ID + u16::from(index),
         }
-        false
     }
 
-    fn set_control(&mut self, value: NoteValue) -> bool {
-        let same = |stored: &NoteValue| match (*stored, value) {
-            (NoteValue::Registered(left, _), NoteValue::Registered(right, _)) => left == right,
-            (NoteValue::Assignable(left, _), NoteValue::Assignable(right, _)) => left == right,
-            _ => false,
-        };
-        if let Some(stored) = self.set[..self.len].iter_mut().find(|stored| same(stored)) {
-            *stored = value;
-            return false;
+    fn from_id(id: u16) -> Option<Self> {
+        match id {
+            BEND_ID => Some(Self::Bend),
+            PRESSURE_ID => Some(Self::Pressure),
+            _ if id < ASSIGNABLE_ID => u8::try_from(id - REGISTERED_ID)
+                .ok()
+                .and_then(|number| RegisteredPerNoteController::try_from(number).ok())
+                .map(Self::Registered),
+            _ => u8::try_from(id - ASSIGNABLE_ID).ok().map(Self::Assignable),
         }
-        let full = self.len == NOTE_CONTROLS;
-        if full {
-            self.set.copy_within(1.., 0);
-            self.len -= 1;
-        }
-        self.set[self.len] = value;
-        self.len += 1;
-        full
     }
 
-    /// What a note reads at its start beside its pitch.
-    fn note_controls(&self) -> impl Iterator<Item = NoteControl> {
-        let pressure = self.pressure.map(NoteControl::Pressure);
-        let controls = self.set[..self.len]
-            .iter()
-            .filter_map(|value| value.note_control());
-        pressure.into_iter().chain(controls)
+    /// What a note reads of this value; the pitch and its bend are read through the sounding
+    /// pitch, so they are none.
+    fn note_control(self, value: ControlValue) -> Option<NoteControl> {
+        match self {
+            Self::Bend | Self::Registered(RegisteredPerNoteController::Pitch7_25) => None,
+            Self::Pressure => Some(NoteControl::Pressure(value)),
+            Self::Registered(controller) => Some(NoteControl::Registered(controller, value)),
+            Self::Assignable(index) => Some(NoteControl::Assignable(index, value)),
+        }
     }
+}
+
+/// The value that puts a controller back (the table of [`NoteEvent::Cleared`]).
+fn neutral(controller: RegisteredPerNoteController) -> ControlValue {
+    use RegisteredPerNoteController as C;
+    match controller {
+        C::Volume | C::Expression => ControlValue::MAX,
+        C::Balance | C::Pan | C::SoundController5 => ControlValue::CENTER,
+        _ => ControlValue::MIN,
+    }
+}
+
+impl NoteControl {
+    /// The same control at the value that puts it back. A pitch is its note's key's, which this
+    /// does not know.
+    fn neutral(self) -> Self {
+        match self {
+            Self::Pitch(pitch) => Self::Pitch(pitch),
+            Self::Pressure(_) => Self::Pressure(ControlValue::MIN),
+            Self::Registered(controller, _) => Self::Registered(controller, neutral(controller)),
+            Self::Assignable(index, _) => Self::Assignable(index, ControlValue::MIN),
+        }
+    }
+}
+
+/// What the Note Number of list `at` was told, beside its pitch, in the order of
+/// [`NoteControl`], which is the order of the ids.
+fn stored_controls(values: &Pool, at: usize) -> impl Iterator<Item = NoteControl> + '_ {
+    values
+        .iter(at)
+        .filter_map(|(id, value)| PerNote::from_id(id)?.note_control(value))
 }
 
 /// A note of a number, with the pitch it was told (`None`: its key's).
@@ -313,20 +382,19 @@ impl<Id: Copy + Eq> Live<Id> {
         self.notes[LIVE_NOTES - 1] = None;
     }
 
-    /// `id` is the newest. If the list is full the oldest goes: Note Offs and
-    /// Detaches take notes oldest first, so it is the first released and the
-    /// first detached. True when it had no Note Off yet, so a later Note Off
-    /// cannot find it.
-    fn push(&mut self, entry: Entry<Id>) -> bool {
-        let mut lost = false;
+    /// `entry` is the newest. If the list is full the oldest goes: Note Offs and Detaches take
+    /// notes oldest first, so it is the first released and the first detached. Returns it, and
+    /// whether it had had its Note Off.
+    fn push(&mut self, entry: Entry<Id>) -> Option<(Id, bool)> {
+        let mut dropped = None;
         if self.notes.iter().all(Option::is_some) {
-            lost = self.notes[0].is_some_and(|stored| !stored.released);
+            dropped = self.notes[0].map(|stored| (stored.id, stored.released));
             self.remove_at(0);
         }
         if let Some(free) = self.notes.iter_mut().find(|stored| stored.is_none()) {
             *free = Some(entry);
         }
-        lost
+        dropped
     }
 
     fn remove(&mut self, id: Id) {
@@ -413,10 +481,10 @@ fn sounding(
 /// # use tutti_ump::function_block::GroupsSpanned;
 /// # use tutti_midi_receiver::midi1::{MidiChannel, channel_voice::NoteNumber};
 /// # use tutti_ump::midi2::{Attribute, BendValue, ChannelVoice, ControlValue, Pitch};
-/// # use tutti_midi_receiver::{NoteControl, NoteEvent, PerNoteState};
+/// # use tutti_midi_receiver::{NoteControl, NoteEvent, PerNoteCapacity, PerNoteState};
 /// # use tutti_ump::tutti_units::Semitones;
 /// # use tutti_ump::Address;
-/// # let mut notes = PerNoteState::<u32>::new(GroupsSpanned::new(1).unwrap(), Semitones::new(48.0));
+/// # let mut notes = PerNoteState::<u32>::new(GroupsSpanned::new(1).unwrap(), Semitones::new(48.0), PerNoteCapacity::DEFAULT);
 /// # let address = Address::from(MidiChannel::MIN);
 /// # let note = NoteNumber::new(60).unwrap();
 /// // A key is pressed.
@@ -435,6 +503,9 @@ fn sounding(
 /// State is kept for each Group, channel and note number (section 2.1.2 keeps a Group's channels
 /// apart). A per-note controller, key pressure or per-note bend is stored even while no note
 /// sounds, and the next Note On starts with it (section 7.4.15.2, Appendix C.3).
+///
+/// A value the state has no room for ([`PerNoteCapacity`]) is refused: it is counted, it is not
+/// stored, and no note is told it. A value already stored always takes a new one.
 ///
 /// A message reaches every note of its number that has not been detached or ended. A Note Off
 /// does not end a note, so its tail still reacts (section 7.4.5: after a Detach, all playing and
@@ -475,8 +546,8 @@ fn sounding(
 ///
 /// # Memory
 ///
-/// [`new`](Self::new) allocates a few hundred KiB for each Group (128 notes on 16 channels).
-/// Nothing allocates after it.
+/// [`new`](Self::new) allocates a few hundred KiB for each Group (128 notes on 16 channels) and
+/// eight bytes for each value it has room for. Nothing allocates after it.
 ///
 /// It makes no sound and owns no voice (one sounding copy of a note). So an instrument and a
 /// plugin host share one copy of the rules.
@@ -484,14 +555,14 @@ fn sounding(
 pub struct PerNoteState<Id> {
     groups: usize,
     default_range: Semitones,
+    /// What each (Group, channel, Note Number) was told: one list each, numbered
     /// `(group * 16 + channel) * 128 + note`.
-    /// What each (Group, channel, Note Number) was told.
-    values: Vec<Values>,
-    /// The notes of each that respond. Parallel to `values`.
+    values: Pool,
+    /// The notes of each that respond, numbered as the lists of `values`.
     live: Vec<Live<Id>>,
     /// Each channel's Per-Note Pitch Bend sensitivity, `group * 16 + channel`.
     ranges: Vec<Semitones>,
-    /// What the full tables pushed out.
+    /// What found no room.
     losses: Losses,
     out: Vec<NoteEvent<Id>>,
 }
@@ -513,7 +584,7 @@ impl<Id: Copy + Eq> Clone for PerNoteState<Id> {
 }
 
 impl<Id: Copy + Eq> PerNoteState<Id> {
-    /// Creates the state for `groups` Groups.
+    /// Creates the state for `groups` Groups, with room for `capacity` values between them.
     ///
     /// Every channel's Per-Note Pitch Bend Sensitivity starts at `default_range` (section 7.4.13
     /// gives no default). This is the only call that allocates.
@@ -531,12 +602,12 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
     /// use tutti_midi_receiver::midi1::channel_voice::NoteNumber;
     /// use tutti_midi_receiver::midi1::MidiChannel;
     /// use tutti_ump::midi2::Attribute;
-    /// use tutti_midi_receiver::PerNoteState;
+    /// use tutti_midi_receiver::{PerNoteCapacity, PerNoteState};
     /// use tutti_ump::Address;
     /// use tutti_ump::tutti_units::Semitones;
     ///
     /// let one = GroupsSpanned::new(1).unwrap();
-    /// let mut notes = PerNoteState::<u32>::new(one, Semitones::new(48.0));
+    /// let mut notes = PerNoteState::<u32>::new(one, Semitones::new(48.0), PerNoteCapacity::DEFAULT);
     /// let note = NoteNumber::new(60).unwrap();
     /// let address = Address { group: Group::MIN, channel: MidiChannel::MIN };
     /// assert!(!notes.start(address, note, Attribute::NoAttributeData, 1).is_empty());
@@ -545,12 +616,12 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
     /// assert!(notes.start(second, note, Attribute::NoAttributeData, 2).is_empty());
     /// ```
     #[must_use]
-    pub fn new(groups: GroupsSpanned, default_range: Semitones) -> Self {
+    pub fn new(groups: GroupsSpanned, default_range: Semitones, capacity: PerNoteCapacity) -> Self {
         let groups = usize::from(groups.get());
         Self {
             groups,
             default_range,
-            values: vec![Values::NONE; groups * CHANNELS * KEYS],
+            values: Pool::new(groups * CHANNELS * KEYS, capacity.get()),
             live: vec![Live::NONE; groups * CHANNELS * KEYS],
             ranges: vec![default_range; groups * CHANNELS],
             losses: Losses::ZERO,
@@ -558,33 +629,37 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
         }
     }
 
-    /// Returns how much was pushed out by the bounds [`NOTE_CONTROLS`] and [`LIVE_NOTES`].
+    /// Returns how much was lost to the bounds [`PerNoteCapacity`] and [`LIVE_NOTES`].
     ///
-    /// A controller value pushed out of a full note number is [counted](Losses::evicted). So is a
-    /// note pushed out before its Note Off, which can then never find it. A released note pushed
-    /// out is not: its Note Off has been matched.
+    /// A value with no room is [refused](Losses::refused). A note put out before its Note Off,
+    /// which can then never find it, is [evicted](Losses::evicted); one put out after it is not
+    /// counted.
     ///
     /// The count only grows, and [`clear`](Self::clear) keeps it.
     ///
     /// # Examples
     ///
-    /// A fifth note on one key pushes out the first:
+    /// A fifth note on one key puts out the first:
     ///
     /// ```
     /// # use tutti_ump::function_block::GroupsSpanned;
     /// # use tutti_midi_receiver::midi1::{MidiChannel, channel_voice::NoteNumber};
-    /// # use tutti_ump::midi2::{Attribute, BendValue, ChannelVoice, ControlValue, Pitch};
-    /// # use tutti_midi_receiver::{NoteControl, NoteEvent, PerNoteState};
+    /// # use tutti_ump::midi2::Attribute;
+    /// # use tutti_midi_receiver::{NoteEvent, PerNoteCapacity, PerNoteState};
     /// # use tutti_ump::tutti_units::Semitones;
     /// # use tutti_ump::Address;
-    /// # let mut notes = PerNoteState::<u32>::new(GroupsSpanned::new(1).unwrap(), Semitones::new(48.0));
+    /// # let mut notes = PerNoteState::<u32>::new(GroupsSpanned::new(1).unwrap(), Semitones::new(48.0), PerNoteCapacity::DEFAULT);
     /// # let address = Address::from(MidiChannel::MIN);
     /// # let note = NoteNumber::new(60).unwrap();
     /// use tutti_ump::tutti_units::Losses;
     ///
-    /// for id in 0..5 {
+    /// for id in 0..4 {
     ///     notes.start(address, note, Attribute::NoAttributeData, id);
     /// }
+    /// assert_eq!(notes.start(address, note, Attribute::NoAttributeData, 4), [
+    ///     NoteEvent::Dropped { id: 0, note, released: false },
+    ///     NoteEvent::Started { id: 4, address, note },
+    /// ]);
     /// assert_eq!(notes.losses(), Losses::evicted(1));
     /// ```
     #[must_use]
@@ -600,10 +675,10 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
     /// # use tutti_ump::function_block::GroupsSpanned;
     /// # use tutti_midi_receiver::midi1::{MidiChannel, channel_voice::NoteNumber};
     /// # use tutti_ump::midi2::{Attribute, BendValue, ChannelVoice, ControlValue, Pitch};
-    /// # use tutti_midi_receiver::{NoteControl, NoteEvent, PerNoteState};
+    /// # use tutti_midi_receiver::{NoteControl, NoteEvent, PerNoteCapacity, PerNoteState};
     /// # use tutti_ump::tutti_units::Semitones;
     /// # use tutti_ump::Address;
-    /// # let mut notes = PerNoteState::<u32>::new(GroupsSpanned::new(1).unwrap(), Semitones::new(48.0));
+    /// # let mut notes = PerNoteState::<u32>::new(GroupsSpanned::new(1).unwrap(), Semitones::new(48.0), PerNoteCapacity::DEFAULT);
     /// # let address = Address::from(MidiChannel::MIN);
     /// # let note = NoteNumber::new(60).unwrap();
     /// let bend = ChannelVoice::PerNotePitchBend { note, value: BendValue::MAX };
@@ -613,7 +688,7 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
     /// assert_eq!(notes.start(address, note, Attribute::NoAttributeData, 1).len(), 1);
     /// ```
     pub fn clear(&mut self) {
-        self.values.fill(Values::NONE);
+        self.values.clear_all();
         self.live.fill(Live::NONE);
         self.ranges.fill(self.default_range);
     }
@@ -639,23 +714,25 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
     ///
     /// # Examples
     ///
-    /// A Per-Note Management Reset:
+    /// A Per-Note Management Reset of a note that was pressed:
     ///
     /// ```
     /// # use tutti_ump::function_block::GroupsSpanned;
     /// # use tutti_midi_receiver::midi1::{MidiChannel, channel_voice::NoteNumber};
     /// # use tutti_ump::midi2::{Attribute, BendValue, ChannelVoice, ControlValue, Pitch};
-    /// # use tutti_midi_receiver::{NoteControl, NoteEvent, PerNoteState};
+    /// # use tutti_midi_receiver::{NoteControl, NoteEvent, PerNoteCapacity, PerNoteState};
     /// # use tutti_ump::tutti_units::Semitones;
     /// # use tutti_ump::Address;
-    /// # let mut notes = PerNoteState::<u32>::new(GroupsSpanned::new(1).unwrap(), Semitones::new(48.0));
+    /// # let mut notes = PerNoteState::<u32>::new(GroupsSpanned::new(1).unwrap(), Semitones::new(48.0), PerNoteCapacity::DEFAULT);
     /// # let address = Address::from(MidiChannel::MIN);
     /// # let note = NoteNumber::new(60).unwrap();
     /// use tutti_ump::midi2::PerNoteManagement;
     ///
     /// notes.start(address, note, Attribute::NoAttributeData, 1);
+    /// notes.receive(address, ChannelVoice::PolyPressure { note, value: ControlValue::MAX });
     /// let reset = PerNoteManagement::Reset.voice(note);
-    /// assert_eq!(notes.receive(address, reset), [NoteEvent::Reset { id: 1 }]);
+    /// let control = NoteControl::Pressure(ControlValue::MIN);
+    /// assert_eq!(notes.receive(address, reset), [NoteEvent::Cleared { id: 1, note, control }]);
     /// ```
     pub fn receive(&mut self, address: Address, message: ChannelVoice) -> &[NoteEvent<Id>] {
         self.out.clear();
@@ -670,17 +747,18 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
                 note,
                 controller: MaybeReserved::Value(controller),
                 value,
-            } => self.set_note_value(address, note, NoteValue::registered(controller, value)),
+            } => self.set_note_value(address, note, PerNote::Registered(controller), value),
             ChannelVoice::AssignablePerNoteController {
                 note,
                 controller,
                 value,
-            } => self.set_note_value(address, note, NoteValue::Assignable(controller, value)),
+            } => self.set_note_value(address, note, PerNote::Assignable(controller), value),
             ChannelVoice::PerNotePitchBend { note, value } => {
-                self.set_note_value(address, note, NoteValue::Bend(value));
+                let value = ControlValue::new(u32::from(value));
+                self.set_note_value(address, note, PerNote::Bend, value);
             }
             ChannelVoice::PolyPressure { note, value } => {
-                self.set_note_value(address, note, NoteValue::Pressure(value));
+                self.set_note_value(address, note, PerNote::Pressure, value);
             }
             ChannelVoice::PerNoteManagement { note, management } => {
                 self.receive_management(address, note, management);
@@ -710,8 +788,9 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
     /// Starts a note under your `id`, and returns what it begins with.
     ///
     /// Call it for a Note On. An instrument that moves a sounding voice to a new key (*legato*)
-    /// calls it for the new key too. The answer is [`NoteEvent::Started`], then the number's stored
-    /// values, then the pitch if the `attribute` or a bend gives one.
+    /// calls it for the new key too. The answer is [`NoteEvent::Dropped`] if a note had to make
+    /// room, then [`NoteEvent::Started`], then the pitch if the `attribute`, a stored pitch or a
+    /// bend gives one, and the number's stored values.
     ///
     /// The key is tuned in equal temperament. [`start_tuned`](Self::start_tuned) says otherwise.
     ///
@@ -742,10 +821,10 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
     /// # use tutti_ump::function_block::GroupsSpanned;
     /// # use tutti_midi_receiver::midi1::{MidiChannel, channel_voice::NoteNumber};
     /// # use tutti_ump::midi2::{Attribute, BendValue, ChannelVoice, ControlValue, Pitch};
-    /// # use tutti_midi_receiver::{NoteControl, NoteEvent, PerNoteState};
+    /// # use tutti_midi_receiver::{NoteControl, NoteEvent, PerNoteCapacity, PerNoteState};
     /// # use tutti_ump::tutti_units::Semitones;
     /// # use tutti_ump::Address;
-    /// # let mut notes = PerNoteState::<u32>::new(GroupsSpanned::new(1).unwrap(), Semitones::new(48.0));
+    /// # let mut notes = PerNoteState::<u32>::new(GroupsSpanned::new(1).unwrap(), Semitones::new(48.0), PerNoteCapacity::DEFAULT);
     /// # let address = Address::from(MidiChannel::MIN);
     /// # let note = NoteNumber::new(60).unwrap();
     /// let flat = Semitones::new(-0.5);
@@ -767,11 +846,16 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
         let Some(at) = self.slot(address, note) else {
             return &self.out;
         };
-        let values = self.values[at];
+        let stored = self.values.get(
+            at,
+            PerNote::Registered(RegisteredPerNoteController::Pitch7_25).id(),
+        );
         // The attribute overrides what the number has, for this note alone.
-        let own_pitch = attribute.pitch().or(values.pitch);
+        let own_pitch = attribute
+            .pitch()
+            .or(stored.map(|value| Pitch::from_q7_25(value.get())));
         let bend = self.slot_bend(at, address);
-        let evicted = self.live[at].push(Entry {
+        let dropped = self.live[at].push(Entry {
             id,
             own_pitch,
             tuning,
@@ -779,16 +863,19 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
             released: false,
             detached: false,
         });
-        self.losses += Losses::evicted(u64::from(evicted));
-        self.out.push(NoteEvent::Started { id, address, note });
-        for control in values.note_controls() {
-            self.out.push(NoteEvent::Control { id, note, control });
+        if let Some((id, released)) = dropped {
+            self.losses += Losses::evicted(u64::from(!released));
+            self.out.push(NoteEvent::Dropped { id, note, released });
         }
+        self.out.push(NoteEvent::Started { id, address, note });
         // A note told nothing sounds at its tuned key, which is the
         // instrument's own default: no event.
         let now = sounding(note, own_pitch, tuning, bend);
         if now != sounding(note, None, tuning, None) {
             let control = NoteControl::Pitch(now);
+            self.out.push(NoteEvent::Control { id, note, control });
+        }
+        for control in stored_controls(&self.values, at) {
             self.out.push(NoteEvent::Control { id, note, control });
         }
         &self.out
@@ -805,10 +892,10 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
     /// # use tutti_ump::function_block::GroupsSpanned;
     /// # use tutti_midi_receiver::midi1::{MidiChannel, channel_voice::NoteNumber};
     /// # use tutti_ump::midi2::{Attribute, BendValue, ChannelVoice, ControlValue, Pitch};
-    /// # use tutti_midi_receiver::{NoteControl, NoteEvent, PerNoteState};
+    /// # use tutti_midi_receiver::{NoteControl, NoteEvent, PerNoteCapacity, PerNoteState};
     /// # use tutti_ump::tutti_units::Semitones;
     /// # use tutti_ump::Address;
-    /// # let mut notes = PerNoteState::<u32>::new(GroupsSpanned::new(1).unwrap(), Semitones::new(48.0));
+    /// # let mut notes = PerNoteState::<u32>::new(GroupsSpanned::new(1).unwrap(), Semitones::new(48.0), PerNoteCapacity::DEFAULT);
     /// # let address = Address::from(MidiChannel::MIN);
     /// # let note = NoteNumber::new(60).unwrap();
     /// notes.start(address, note, Attribute::NoAttributeData, 1);
@@ -855,10 +942,10 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
     /// # use tutti_ump::function_block::GroupsSpanned;
     /// # use tutti_midi_receiver::midi1::{MidiChannel, channel_voice::NoteNumber};
     /// # use tutti_ump::midi2::{Attribute, BendValue, ChannelVoice, ControlValue, Pitch};
-    /// # use tutti_midi_receiver::{NoteControl, NoteEvent, PerNoteState};
+    /// # use tutti_midi_receiver::{NoteControl, NoteEvent, PerNoteCapacity, PerNoteState};
     /// # use tutti_ump::tutti_units::Semitones;
     /// # use tutti_ump::Address;
-    /// # let mut notes = PerNoteState::<u32>::new(GroupsSpanned::new(1).unwrap(), Semitones::new(48.0));
+    /// # let mut notes = PerNoteState::<u32>::new(GroupsSpanned::new(1).unwrap(), Semitones::new(48.0), PerNoteCapacity::DEFAULT);
     /// # let address = Address::from(MidiChannel::MIN);
     /// # let note = NoteNumber::new(60).unwrap();
     /// notes.start(address, note, Attribute::NoAttributeData, 1);
@@ -877,9 +964,8 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
         let range = self
             .channel_index(address)
             .map_or(self.default_range, |channel| self.ranges[channel]);
-        self.values[at]
-            .bend
-            .map(|value| range * Bipolar::round_from(value).get())
+        let value = self.values.get(at, BEND_ID)?;
+        Some(range * Bipolar::round_from(BendValue::new(value.get())).get())
     }
 
     /// The Note Number of slot `at`.
@@ -890,28 +976,35 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
             .unwrap_or(NoteNumber::MAX)
     }
 
-    /// A controller arrives: it becomes the number's stored value and moves
-    /// every live note of the number.
-    fn set_note_value(&mut self, address: Address, note: NoteNumber, value: NoteValue) {
+    /// A value arrives: it becomes the number's stored one and moves every live note of the
+    /// number. With no room for it, it does neither.
+    fn set_note_value(
+        &mut self,
+        address: Address,
+        note: NoteNumber,
+        which: PerNote,
+        value: ControlValue,
+    ) {
         let Some(at) = self.slot(address, note) else {
             return;
         };
-        let evicted = self.values[at].set_value(value);
-        self.losses += Losses::evicted(u64::from(evicted));
-        match value {
-            NoteValue::Pitch(pitch) => self.live[at].set_pitch_of_all(pitch),
-            NoteValue::Bend(_) => {}
-            _ => {
-                let Some(control) = value.note_control() else {
-                    return;
-                };
+        if !self.values.insert(at, which.id(), value) {
+            self.losses += Losses::refused(1);
+            return;
+        }
+        match which.note_control(value) {
+            Some(control) => {
                 for id in self.live[at].responding() {
                     self.out.push(NoteEvent::Control { id, note, control });
                 }
-                return;
+            }
+            None => {
+                if which != PerNote::Bend {
+                    self.live[at].set_pitch_of_all(Pitch::from_q7_25(value.get()));
+                }
+                self.send_pitches(at, address);
             }
         }
-        self.send_pitches(at, address);
     }
 
     /// Each live note of slot `at` is told its sounding pitch.
@@ -939,11 +1032,20 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
             self.live[at].detach();
         }
         if management.resets() {
-            self.values[at] = Values::NONE;
-            self.live[at].reset();
-            for id in self.live[at].responding() {
-                self.out.push(NoteEvent::Reset { id });
+            let note = Self::key(at);
+            for entry in self.live[at].responding_mut() {
+                let id = entry.id;
+                if entry.own_pitch.is_some() || entry.bend.is_some() {
+                    let control = NoteControl::Pitch(sounding(note, None, entry.tuning, None));
+                    self.out.push(NoteEvent::Cleared { id, note, control });
+                }
+                for control in stored_controls(&self.values, at) {
+                    let control = control.neutral();
+                    self.out.push(NoteEvent::Cleared { id, note, control });
+                }
             }
+            self.values.clear(at);
+            self.live[at].reset();
         }
     }
 
@@ -958,50 +1060,102 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
         };
         self.ranges[channel] = change(self.ranges[channel]);
         for at in channel * KEYS..(channel + 1) * KEYS {
-            if self.values[at].bend.is_some() {
+            if self.values.get(at, BEND_ID).is_some() {
                 self.send_pitches(at, address);
             }
         }
     }
 
-    /// Sets the key pressure of every note of `address`'s channel to zero, and reports it.
+    /// Removes the key pressure of every Note Number of `address`'s channel, as Reset All
+    /// Controllers does (RP-015).
     ///
-    /// This is what Reset All Controllers does to key pressure (RP-015). The other per-note
-    /// controllers stay (M2-104 Appendix B.2). Only numbers whose stored pressure is not zero are
-    /// changed. The events are valid until the next call.
+    /// Each note that had one is sent [`NoteEvent::Cleared`]. The other per-note controllers
+    /// stay (M2-104 Appendix B.2). The events are valid until the next call.
     ///
     /// # Examples
     ///
     /// ```
     /// # use tutti_ump::function_block::GroupsSpanned;
     /// # use tutti_midi_receiver::midi1::{MidiChannel, channel_voice::NoteNumber};
-    /// # use tutti_ump::midi2::{Attribute, BendValue, ChannelVoice, ControlValue, Pitch};
-    /// # use tutti_midi_receiver::{NoteControl, NoteEvent, PerNoteState};
+    /// # use tutti_ump::midi2::{Attribute, ChannelVoice, ControlValue};
+    /// # use tutti_midi_receiver::{NoteControl, NoteEvent, PerNoteCapacity, PerNoteState};
     /// # use tutti_ump::tutti_units::Semitones;
     /// # use tutti_ump::Address;
-    /// # let mut notes = PerNoteState::<u32>::new(GroupsSpanned::new(1).unwrap(), Semitones::new(48.0));
+    /// # let mut notes = PerNoteState::<u32>::new(GroupsSpanned::new(1).unwrap(), Semitones::new(48.0), PerNoteCapacity::DEFAULT);
     /// # let address = Address::from(MidiChannel::MIN);
     /// # let note = NoteNumber::new(60).unwrap();
     /// notes.start(address, note, Attribute::NoAttributeData, 1);
     /// notes.receive(address, ChannelVoice::PolyPressure { note, value: ControlValue::MAX });
     /// let control = NoteControl::Pressure(ControlValue::MIN);
-    /// assert_eq!(notes.reset_pressure(address), [NoteEvent::Control { id: 1, note, control }]);
+    /// assert_eq!(notes.reset_pressure(address), [NoteEvent::Cleared { id: 1, note, control }]);
+    /// assert!(notes.reset_pressure(address).is_empty());
     /// ```
     pub fn reset_pressure(&mut self, address: Address) -> &[NoteEvent<Id>] {
         self.out.clear();
         let Some(channel) = self.channel_index(address) else {
             return &self.out;
         };
-        for (key, number) in (0..).map_while(NoteNumber::new).enumerate() {
+        for (key, note) in (0..).map_while(NoteNumber::new).enumerate() {
             let at = channel * KEYS + key;
-            if self.values[at]
-                .pressure
-                .is_some_and(|value| value != ControlValue::MIN)
-            {
-                self.set_note_value(address, number, NoteValue::Pressure(ControlValue::MIN));
+            if self.values.remove(at, PRESSURE_ID) {
+                let control = NoteControl::Pressure(ControlValue::MIN);
+                for id in self.live[at].responding() {
+                    self.out.push(NoteEvent::Cleared { id, note, control });
+                }
             }
         }
         &self.out
+    }
+
+    /// Releases every note of `address`'s channel that has had no Note Off, as All Sound Off and
+    /// All Notes Off do.
+    ///
+    /// Each is reported as [`NoteEvent::Released`], by note number, the oldest first. It stays,
+    /// and follows its number's controllers as after a Note Off, until [`end`](Self::end).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use tutti_ump::function_block::GroupsSpanned;
+    /// # use tutti_midi_receiver::midi1::{MidiChannel, channel_voice::NoteNumber};
+    /// # use tutti_ump::midi2::Attribute;
+    /// # use tutti_midi_receiver::{NoteEvent, PerNoteCapacity, PerNoteState};
+    /// # use tutti_ump::tutti_units::Semitones;
+    /// # use tutti_ump::Address;
+    /// # let mut notes = PerNoteState::<u32>::new(GroupsSpanned::new(1).unwrap(), Semitones::new(48.0), PerNoteCapacity::DEFAULT);
+    /// # let address = Address::from(MidiChannel::MIN);
+    /// # let note = NoteNumber::new(60).unwrap();
+    /// notes.start(address, note, Attribute::NoAttributeData, 1);
+    /// assert!(notes.has_notes_down());
+    /// assert_eq!(notes.release_channel(address), [NoteEvent::Released { id: 1, note }]);
+    /// assert!(!notes.has_notes_down());
+    /// assert_eq!(notes.receive_note_off(address, note), None);
+    /// ```
+    pub fn release_channel(&mut self, address: Address) -> &[NoteEvent<Id>] {
+        self.out.clear();
+        let Some(channel) = self.channel_index(address) else {
+            return &self.out;
+        };
+        for at in channel * KEYS..(channel + 1) * KEYS {
+            for entry in self.live[at].notes.iter_mut().flatten() {
+                if !entry.released {
+                    entry.released = true;
+                    let (id, note) = (entry.id, Self::key(at));
+                    self.out.push(NoteEvent::Released { id, note });
+                }
+            }
+        }
+        &self.out
+    }
+
+    /// Returns whether some note, on any channel, has had no Note Off.
+    ///
+    /// See the example on [`release_channel`](Self::release_channel).
+    #[must_use]
+    pub fn has_notes_down(&self) -> bool {
+        self.live
+            .iter()
+            .any(|live| live.notes.iter().flatten().any(|entry| !entry.released))
     }
 
     /// Says note `id` has fully ended, so that nothing reaches it any more.
@@ -1015,10 +1169,10 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
     /// # use tutti_ump::function_block::GroupsSpanned;
     /// # use tutti_midi_receiver::midi1::{MidiChannel, channel_voice::NoteNumber};
     /// # use tutti_ump::midi2::{Attribute, BendValue, ChannelVoice, ControlValue, Pitch};
-    /// # use tutti_midi_receiver::{NoteControl, NoteEvent, PerNoteState};
+    /// # use tutti_midi_receiver::{NoteControl, NoteEvent, PerNoteCapacity, PerNoteState};
     /// # use tutti_ump::tutti_units::Semitones;
     /// # use tutti_ump::Address;
-    /// # let mut notes = PerNoteState::<u32>::new(GroupsSpanned::new(1).unwrap(), Semitones::new(48.0));
+    /// # let mut notes = PerNoteState::<u32>::new(GroupsSpanned::new(1).unwrap(), Semitones::new(48.0), PerNoteCapacity::DEFAULT);
     /// # let address = Address::from(MidiChannel::MIN);
     /// # let note = NoteNumber::new(60).unwrap();
     /// notes.start(address, note, Attribute::NoAttributeData, 1);
@@ -1043,10 +1197,43 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
         core::array::from_fn(|channel| self.ranges[channel])
     }
 
-    /// [`clear`](Self::clear), then the first Group's channels take `sensitivities`.
-    pub(crate) fn restore(&mut self, sensitivities: [Semitones; CHANNELS]) {
-        self.clear();
+    /// The stored values, for a checkpoint.
+    pub(crate) fn stored(&self) -> &Pool {
+        &self.values
+    }
+
+    /// Takes the values of `values`, which has the same room, and ends every note; the first
+    /// Group's channels take `sensitivities`.
+    pub(crate) fn restore(&mut self, values: &Pool, sensitivities: [Semitones; CHANNELS]) -> bool {
+        if !self.values.copy_from(values) {
+            return false;
+        }
+        self.live.fill(Live::NONE);
         self.ranges[..CHANNELS].copy_from_slice(&sensitivities);
+        true
+    }
+
+    /// What Note Number `note` of `address` was told of `which`.
+    pub(crate) fn value(
+        &self,
+        address: Address,
+        note: NoteNumber,
+        which: PerNote,
+    ) -> Option<ControlValue> {
+        self.values.get(self.slot(address, note)?, which.id())
+    }
+
+    /// Everything Note Number `note` of `address` was told, in the order of [`PerNote`].
+    pub(crate) fn values(
+        &self,
+        address: Address,
+        note: NoteNumber,
+    ) -> impl Iterator<Item = (PerNote, ControlValue)> + '_ {
+        self.slot(address, note).into_iter().flat_map(|at| {
+            self.values
+                .iter(at)
+                .filter_map(|(id, value)| Some((PerNote::from_id(id)?, value)))
+        })
     }
 
     /// Drops what is stored of one channel: its values, its notes and its sensitivity back to
@@ -1056,7 +1243,9 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
             return;
         };
         self.channel_slots_mut(address).fill(Live::NONE);
-        self.values[channel * KEYS..(channel + 1) * KEYS].fill(Values::NONE);
+        for at in channel * KEYS..(channel + 1) * KEYS {
+            self.values.clear(at);
+        }
         self.ranges[channel] = self.default_range;
     }
 

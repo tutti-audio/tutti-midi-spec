@@ -311,9 +311,9 @@ pub enum CapacityMismatch {
         /// The capacity of this receiver.
         receiver: Capacity,
     },
-    /// The channels' parameters have another room.
+    /// The channels' parameters or per-note values have another room.
     #[error(transparent)]
-    Parameters(#[from] channel_voice::CapacityMismatch),
+    ChannelVoice(#[from] channel_voice::CapacityMismatch),
 }
 
 /// Keeps the right pitch for every note of one Group as tuning messages arrive.
@@ -1042,18 +1042,8 @@ impl<Id: Copy + Eq> Receiver<Id> {
             tuned,
             equal_tempered,
         } = checkpoint;
-        // Both rooms are checked before anything changes.
-        let (checkpoint, receiver) = (
-            channel_voice.parameter_capacity(),
-            self.channel_voice.config().parameters,
-        );
-        if checkpoint != receiver {
-            return Err(channel_voice::CapacityMismatch {
-                checkpoint,
-                receiver,
-            }
-            .into());
-        }
+        // Every room is checked before anything changes.
+        self.channel_voice.check_capacity(channel_voice)?;
         if !self.store.restore(store) {
             return Err(CapacityMismatch::Tuning {
                 checkpoint: store.capacity(),

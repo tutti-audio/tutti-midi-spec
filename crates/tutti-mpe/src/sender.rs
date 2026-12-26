@@ -23,7 +23,7 @@
 use alloc::boxed::Box;
 use alloc::vec::Vec;
 
-use tutti_midi_receiver::{NoteControl, NoteEvent, PerNoteState};
+use tutti_midi_receiver::{NoteControl, NoteEvent, PerNoteCapacity, PerNoteState};
 use tutti_midi_set::Set;
 use tutti_midi1::channel_voice::Message as Midi1;
 use tutti_midi1::channel_voice::NoteNumber;
@@ -855,6 +855,21 @@ impl Note {
         }
     }
 
+    /// The note has no value of its own for `control` any more, so its source channel's
+    /// counts again.
+    fn clear_control(&mut self, control: NoteControl) {
+        match control {
+            // A pitch has nothing to fall back on but its key's, which `control` has.
+            NoteControl::Pitch(_) => self.apply_control(control),
+            NoteControl::Pressure(_) => self.told.pressure = ControlValue::MIN,
+            NoteControl::Assignable(THIRD_DIMENSION, _)
+            | NoteControl::Registered(RegisteredPerNoteController::SoundController5, _) => {
+                self.told.brightness = None;
+            }
+            NoteControl::Assignable(..) | NoteControl::Registered(..) => {}
+        }
+    }
+
     /// What the Member that plays this note of `source` is told, in a zone of `range`.
     fn expression(&self, source: &Source, range: BendRange) -> Expression {
         let Told {
@@ -984,6 +999,7 @@ impl<L: Layout> Playing<L> {
             per_note: PerNoteState::new(
                 GroupsSpanned::MIN,
                 crate::Zone::MEMBER_CHANNEL_DEFAULT.range(),
+                PerNoteCapacity::DEFAULT,
             ),
             next: 0,
             tick: 0,
@@ -1481,15 +1497,19 @@ fn manager_bend(zone: &PlayedZone, source: &Source, range: BendRange) -> BendVal
 }
 
 fn apply_note_event(notes: &mut [Note], event: NoteEvent<u32>) {
-    let (NoteEvent::Started { id, .. } | NoteEvent::Control { id, .. } | NoteEvent::Reset { id }) =
-        event;
+    let (NoteEvent::Started { id, .. }
+    | NoteEvent::Control { id, .. }
+    | NoteEvent::Cleared { id, .. }
+    | NoteEvent::Released { id, .. }
+    | NoteEvent::Dropped { id, .. }) = event;
     let Some(note) = notes.iter_mut().find(|n| n.id == id) else {
         return;
     };
     match event {
-        NoteEvent::Started { .. } => {}
+        // The sender keeps its own notes and their Note Offs.
+        NoteEvent::Started { .. } | NoteEvent::Released { .. } | NoteEvent::Dropped { .. } => {}
         NoteEvent::Control { control, .. } => note.apply_control(control),
-        NoteEvent::Reset { .. } => note.told = Told::DEFAULT,
+        NoteEvent::Cleared { control, .. } => note.clear_control(control),
     }
 }
 

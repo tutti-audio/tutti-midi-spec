@@ -1156,3 +1156,21 @@ fn a_released_note_is_bent_no_more() {
     assert_eq!(feed(&mut zoned, 1, note_bend(60, 0)), []);
     assert_eq!(feed(&mut zoned, 1, bend(0)), []);
 }
+
+/// M2-104 section 7.4.5: after a Reset the note has no value of its own, so its Member is told
+/// its source channel's third dimension again.
+#[test]
+fn a_reset_note_follows_its_source_channel_again() {
+    let mut zoned = started(1);
+    feed(&mut zoned, 1, slide(1 << 30));
+    feed(&mut zoned, 1, note_on(60));
+    assert_eq!(
+        feed(&mut zoned, 1, note_slide(60, 1 << 31)),
+        [(1, slide(1 << 31))]
+    );
+    let reset = ChannelVoice::PerNoteManagement {
+        note: NoteNumber::new(60).unwrap(),
+        management: PerNoteManagement::Reset,
+    };
+    assert_eq!(feed(&mut zoned, 1, reset), [(1, slide(1 << 30))]);
+}

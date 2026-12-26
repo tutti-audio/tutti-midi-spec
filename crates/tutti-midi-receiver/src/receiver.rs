@@ -12,12 +12,15 @@ use tutti_units::{Bipolar, Losses, Normalized, RoundFrom, Semitones};
 
 use crate::items::{ChannelItem, ChannelValue, DataController, Generator, ItemSet, LAST_RANK};
 use crate::parameter::{Item, Parameter, ParameterCapacity};
-use crate::per_note::{MAX_EVENTS, NoteEvent, PerNoteState, sensitivity_data};
+use crate::per_note::{
+    MAX_EVENTS, NoteEvent, PerNote, PerNoteCapacity, PerNoteState, sensitivity_data,
+};
 use crate::pool::Pool;
 use crate::settings::{Changed, Channel, ChannelSettings, translator_slot};
 use crate::soundfont_selector::Selector;
 use tutti_ump::function_block::GroupsSpanned;
-use tutti_ump::midi2::{Attribute, ChannelVoice, ControlValue, Velocity};
+use tutti_ump::midi2::{Attribute, BendValue, ChannelVoice, ControlValue, Velocity};
+use tutti_ump::reserved::MaybeReserved;
 use tutti_ump::soundfont_nrpn;
 use tutti_ump::translation::{Translator, TranslatorChannel};
 use tutti_ump::{Address, Group, Message, Ump};
@@ -51,6 +54,8 @@ pub struct Config {
     pub start: ChannelSettings,
     /// How many [`Parameter`]s the channels keep between them.
     pub parameters: ParameterCapacity,
+    /// How many per-note values the Note Numbers keep between them ([`PerNote`]).
+    pub per_note_values: PerNoteCapacity,
     /// Whether MIDI 1.0 input changes non-registered parameters (NRPNs), SoundFont's among them.
     ///
     /// Off at first: two makers may use one number for different things, so MIDI 1.0 asks for
@@ -69,6 +74,7 @@ impl Config {
             channel_notes,
             start,
             parameters: ParameterCapacity::DEFAULT,
+            per_note_values: PerNoteCapacity::DEFAULT,
             reads_nrpn: false,
         }
     }
@@ -77,12 +83,14 @@ impl Config {
     ///
     /// For each channel that is the [`ChannelSettings`]'s, which count the pedals and switches,
     /// plus two Mode messages, a Portamento Control and the Per-Note Pitch Bend Sensitivity, and
-    /// then one for each [`Parameter`] there is room for.
+    /// then one for each [`Parameter`] and each per-note value there is room for.
     ///
     /// See the example on [`Receiver::chase`].
     #[must_use]
     pub const fn chase_messages(&self) -> usize {
-        16 * (ChannelSettings::CHASE_MESSAGES + 3) + self.parameters.get() as usize
+        16 * (ChannelSettings::CHASE_MESSAGES + 3)
+            + self.parameters.get() as usize
+            + self.per_note_values.get() as usize
     }
 
     /// Returns the most events one call of a [`Receiver`] can report, to size a buffer you copy
@@ -102,7 +110,8 @@ impl Config {
 pub enum Event<Id> {
     /// Start, move, release or stop a note.
     Note(midi1::Event<Id, NoteData>),
-    /// A value of one note changed: a [`NoteEvent::Control`] or a [`NoteEvent::Reset`].
+    /// A value of one note changed: a [`NoteEvent`] such as [`NoteEvent::Control`] or
+    /// [`NoteEvent::Cleared`].
     ///
     /// A [`NoteControl::Pitch`](crate::NoteControl::Pitch) is the note's own pitch,
     /// without its channel's. The values a note starts with follow its start.
@@ -162,12 +171,8 @@ impl<Id: Copy + Eq> Output<Id> {
 
     fn push_per_note(&mut self, events: impl Fn(&mut PerNoteState<Id>) -> &[NoteEvent<Id>]) {
         let events = events(&mut self.per_note);
-        self.out.extend(
-            events
-                .iter()
-                .filter(|event| !matches!(event, NoteEvent::Started { .. }))
-                .map(|&event| Event::PerNote(event)),
-        );
+        self.out
+            .extend(events.iter().map(|&event| Event::PerNote(event)));
     }
 
     /// Reports the channel note receiver's `events` of a message read on `channel`, and keeps
@@ -182,7 +187,6 @@ impl<Id: Copy + Eq> Output<Id> {
         // Several notes may move to one, which starts once.
         let mut started = None;
         for &event in events {
-            self.out.push(Event::Note(event));
             let note = match event {
                 midi1::Event::Start(note) => note,
                 // What `from` sounded may still be fading: it follows its number until the
@@ -192,28 +196,70 @@ impl<Id: Copy + Eq> Output<Id> {
                     to
                 }
                 midi1::Event::Release { id, .. } => {
+                    self.out.push(Event::Note(event));
                     self.per_note.release(address, id);
                     continue;
                 }
                 midi1::Event::Stop(id) => {
+                    self.out.push(Event::Note(event));
                     // A full receiver may stop a note of another channel.
                     if !self.end(channel, id) {
                         MidiChannel::all().any(|channel| self.end(channel, id));
                     }
                     continue;
                 }
-                midi1::Event::Recapture(_) => continue,
+                midi1::Event::Recapture(_) => {
+                    self.out.push(Event::Note(event));
+                    continue;
+                }
             };
-            if started != Some(note.id) {
-                started = Some(note.id);
-                // A key that returns is the same strike: it is kept once.
-                self.per_note.end(address, note.key, note.id);
-                let offset = tuning(note.channel, note.key);
-                self.push_per_note(|state| {
-                    state.start_tuned(address, note.key, note.velocity.attribute, offset, note.id)
-                });
+            if started == Some(note.id) {
+                self.out.push(Event::Note(event));
+                continue;
             }
+            started = Some(note.id);
+            // A key that returns is the same strike: it is kept once.
+            self.per_note.end(address, note.key, note.id);
+            let offset = tuning(note.channel, note.key);
+            let per_note = self.per_note.start_tuned(
+                address,
+                note.key,
+                note.velocity.attribute,
+                offset,
+                note.id,
+            );
+            // A note put out to make room is told before the start that needs it.
+            let dropped = per_note
+                .iter()
+                .take_while(|event| matches!(event, NoteEvent::Dropped { .. }));
+            self.out.extend(dropped.map(|&event| Event::PerNote(event)));
+            self.out.push(Event::Note(event));
+            let told = per_note.iter().filter(|event| {
+                !matches!(event, NoteEvent::Started { .. } | NoteEvent::Dropped { .. })
+            });
+            self.out.extend(told.map(|&event| Event::PerNote(event)));
         }
+    }
+}
+
+/// The message that gives Note Number `note` the value `value` of `which`.
+fn per_note_message(note: NoteNumber, which: PerNote, value: ControlValue) -> ChannelVoice {
+    match which {
+        PerNote::Bend => ChannelVoice::PerNotePitchBend {
+            note,
+            value: BendValue::new(value.get()),
+        },
+        PerNote::Pressure => ChannelVoice::PolyPressure { note, value },
+        PerNote::Registered(controller) => ChannelVoice::RegisteredPerNoteController {
+            note,
+            controller: MaybeReserved::Value(controller),
+            value,
+        },
+        PerNote::Assignable(controller) => ChannelVoice::AssignablePerNoteController {
+            note,
+            controller,
+            value,
+        },
     }
 }
 
@@ -221,9 +267,9 @@ impl<Id: Copy + Eq> Output<Id> {
 /// [`Receiver::checkpoint`].
 ///
 /// It has each channel's [`ChannelSettings`], pedals, switches, mode and Per-Note Pitch Bend
-/// Sensitivity, the Master Tuning, the Pitch Control, and where the MIDI 1.0 input stands
-/// ([`ParserState`]). No note's own value is in it. Its size depends on the receiver's
-/// [`Config::parameters`].
+/// Sensitivity, the parameters, the per-note values of each Note Number, the Master Tuning, the
+/// Pitch Control, and where the MIDI 1.0 input stands ([`ParserState`]). Its size depends on the
+/// receiver's [`Config::parameters`] and [`Config::per_note_values`].
 ///
 /// Where it must be taken without allocating, make one first with [`new`](Self::new) and write
 /// into it with [`Receiver::checkpoint_into`].
@@ -237,7 +283,9 @@ pub struct Checkpoint {
     pitch_control: [Semitones; 16],
     parser: ParserState,
     parameters: Pool,
-    capacity: ParameterCapacity,
+    per_note: Pool,
+    parameter_capacity: ParameterCapacity,
+    per_note_capacity: PerNoteCapacity,
 }
 
 impl Checkpoint {
@@ -265,24 +313,27 @@ impl Checkpoint {
     pub fn new(config: Config) -> Self {
         Receiver::<u8>::new(Group::MIN, config).checkpoint()
     }
-
-    /// Returns the room for parameters of the receiver it is of.
-    ///
-    /// See the example on [`Receiver::restore`].
-    #[must_use]
-    pub const fn parameter_capacity(&self) -> ParameterCapacity {
-        self.capacity
-    }
 }
 
-/// A [`Checkpoint`] of a receiver with another [`Config::parameters`]; nothing was changed.
+/// A [`Checkpoint`] of a receiver with other room; nothing was changed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
-#[error("the checkpoint holds parameters of another capacity than the receiver's")]
-pub struct CapacityMismatch {
-    /// The capacity the checkpoint has.
-    pub checkpoint: ParameterCapacity,
-    /// The capacity of this receiver.
-    pub receiver: ParameterCapacity,
+pub enum CapacityMismatch {
+    /// [`Config::parameters`] differs.
+    #[error("the checkpoint holds parameters of another capacity than the receiver's")]
+    Parameters {
+        /// The capacity the checkpoint has.
+        checkpoint: ParameterCapacity,
+        /// The capacity of this receiver.
+        receiver: ParameterCapacity,
+    },
+    /// [`Config::per_note_values`] differs.
+    #[error("the checkpoint holds per-note values of another capacity than the receiver's")]
+    PerNoteValues {
+        /// The capacity the checkpoint has.
+        checkpoint: PerNoteCapacity,
+        /// The capacity of this receiver.
+        receiver: PerNoteCapacity,
+    },
 }
 
 /// Where the MIDI 1.0 input of a Group's 16 channels stands.
@@ -414,6 +465,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
                 per_note: PerNoteState::new(
                     GroupsSpanned::MIN,
                     config.start.per_note_pitch_bend_sensitivity(),
+                    config.per_note_values,
                 ),
                 out: Vec::with_capacity(config.max_events()),
                 channels: Set::EMPTY,
@@ -636,6 +688,54 @@ impl<Id: Copy + Eq> Receiver<Id> {
     pub fn parameter(&self, channel: MidiChannel, parameter: Parameter) -> Option<ControlValue> {
         let (owner, id) = parameter.place(channel.index());
         self.parameters.get(owner, id)
+    }
+
+    /// Returns what Note Number `note` of `channel` was told of `which`, or `None`.
+    ///
+    /// It is the value the next note of the number starts with, and what a sounding one has of
+    /// its [Poly Pressure](PerNote::Pressure) or of a controller.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_ump::Group;
+    /// # use tutti_midi_receiver::ChannelSettings;
+    /// # use tutti_midi_receiver::midi1::channel_voice::NoteNumber;
+    /// # use tutti_midi_receiver::midi1::{MidiChannel, receiver as midi1};
+    /// # use tutti_ump::midi2::{ChannelVoice, ControlValue};
+    /// # use tutti_midi_receiver::{Config, PerNote, Receiver};
+    /// # let notes = midi1::Config::new(NonZeroUsize::new(16).unwrap());
+    /// # let config = Config::new(notes, ChannelSettings::DEFAULT);
+    /// # let mut receiver = Receiver::<u32>::new(Group::MIN, config);
+    /// # let channel = MidiChannel::MIN;
+    /// # let note = NoteNumber::new(60).unwrap();
+    /// let value = ControlValue::CENTER;
+    /// receiver.receive(channel, ChannelVoice::PolyPressure { note, value }, 1, |_| None);
+    /// assert_eq!(receiver.per_note(channel, note, PerNote::Pressure), Some(value));
+    /// assert_eq!(receiver.per_note_values(channel, note).count(), 1);
+    /// ```
+    #[must_use]
+    pub fn per_note(
+        &self,
+        channel: MidiChannel,
+        note: NoteNumber,
+        which: PerNote,
+    ) -> Option<ControlValue> {
+        self.output
+            .per_note
+            .value(Address::from(channel), note, which)
+    }
+
+    /// Returns everything Note Number `note` of `channel` was told, in the order of [`PerNote`].
+    ///
+    /// See the example on [`per_note`](Self::per_note).
+    pub fn per_note_values(
+        &self,
+        channel: MidiChannel,
+        note: NoteNumber,
+    ) -> impl Iterator<Item = (PerNote, ControlValue)> + '_ {
+        self.output.per_note.values(Address::from(channel), note)
     }
 
     /// Returns every parameter `channel` has been told, the registered ones first, each kind in
@@ -1800,8 +1900,39 @@ impl<Id: Copy + Eq> Receiver<Id> {
                 soundfont: *soundfont,
             },
             parameters: parameters.clone(),
-            capacity: self.config.parameters,
+            per_note: self.output.per_note.stored().clone(),
+            parameter_capacity: self.config.parameters,
+            per_note_capacity: self.config.per_note_values,
         }
+    }
+
+    /// Returns whether `checkpoint` has the room of this receiver, without which neither
+    /// [`restore`](Self::restore) nor [`checkpoint_into`](Self::checkpoint_into) takes it.
+    ///
+    /// It is for a layer that restores more than this receiver, and is to change nothing when
+    /// any part cannot be taken.
+    ///
+    /// # Examples
+    ///
+    /// See the example on [`restore`](Self::restore).
+    ///
+    /// # Errors
+    ///
+    /// [`CapacityMismatch`], naming the room that differs.
+    pub fn check_capacity(&self, checkpoint: &Checkpoint) -> Result<(), CapacityMismatch> {
+        if checkpoint.parameter_capacity != self.config.parameters {
+            return Err(CapacityMismatch::Parameters {
+                checkpoint: checkpoint.parameter_capacity,
+                receiver: self.config.parameters,
+            });
+        }
+        if checkpoint.per_note_capacity != self.config.per_note_values {
+            return Err(CapacityMismatch::PerNoteValues {
+                checkpoint: checkpoint.per_note_capacity,
+                receiver: self.config.per_note_values,
+            });
+        }
+        Ok(())
     }
 
     /// Writes what [`checkpoint`](Self::checkpoint) returns into `checkpoint`, allocating
@@ -1811,15 +1942,12 @@ impl<Id: Copy + Eq> Receiver<Id> {
     ///
     /// # Errors
     ///
-    /// [`CapacityMismatch`] if `checkpoint` has room for another number of parameters. It is
-    /// then as it was.
+    /// [`CapacityMismatch`] if `checkpoint` has other room. It is then as it was.
     pub fn checkpoint_into(&self, checkpoint: &mut Checkpoint) -> Result<(), CapacityMismatch> {
-        if !checkpoint.parameters.copy_from(&self.parameters) {
-            return Err(CapacityMismatch {
-                checkpoint: checkpoint.capacity,
-                receiver: self.config.parameters,
-            });
-        }
+        self.check_capacity(checkpoint)?;
+        // The capacities are equal, so both copies are taken.
+        checkpoint.parameters.copy_from(&self.parameters);
+        checkpoint.per_note.copy_from(self.output.per_note.stored());
         checkpoint.notes = self.notes.checkpoint();
         checkpoint.channels = self.channels;
         checkpoint.moved = self.moved;
@@ -1836,8 +1964,9 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// with the same [`Config`].
     ///
     /// Each sounding note, and each sound still fading, is a
-    /// [`Stop`](tutti_midi1::receiver::Event::Stop) event, and every per-note value goes with its
-    /// note. No other event says what moved, so read each channel's pitch and settings again.
+    /// [`Stop`](tutti_midi1::receiver::Event::Stop) event, and each Note Number has the per-note
+    /// values it had. No other event says what moved, so read each channel's pitch and settings
+    /// again.
     /// [`losses`](Self::losses) stay. It does not allocate.
     ///
     /// # Examples
@@ -1868,15 +1997,15 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// receiver.restore(&before)?;
     /// assert_eq!(receiver.pitch(1), None);
     /// assert_eq!(receiver.channel_pitch(channel), Semitones::new(0.0));
-    /// assert_eq!(before.parameter_capacity(), receiver.config().parameters);
+    /// assert_eq!(receiver.check_capacity(&before), Ok(()));
     /// # Ok::<(), tutti_midi_receiver::CapacityMismatch>(())
     /// ```
     ///
     /// # Errors
     ///
-    /// [`CapacityMismatch`] if `checkpoint` has room for another number of parameters. Nothing is
-    /// then changed.
+    /// [`CapacityMismatch`] if `checkpoint` has other room. Nothing is then changed.
     pub fn restore(&mut self, checkpoint: &Checkpoint) -> Result<&[Event<Id>], CapacityMismatch> {
+        self.check_capacity(checkpoint)?;
         let Checkpoint {
             notes,
             channels,
@@ -1886,14 +2015,11 @@ impl<Id: Copy + Eq> Receiver<Id> {
             parser,
             moved,
             parameters,
-            capacity,
+            per_note,
+            parameter_capacity: _,
+            per_note_capacity: _,
         } = checkpoint;
-        if !self.parameters.copy_from(parameters) {
-            return Err(CapacityMismatch {
-                checkpoint: *capacity,
-                receiver: self.config.parameters,
-            });
-        }
+        self.parameters.copy_from(parameters);
         self.output.out.clear();
         let stops = self.notes.restore(notes);
         self.output
@@ -1906,6 +2032,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
         self.pitch_control = *pitch_control;
         self.restore_parser_state(parser);
         self.output.per_note.restore(
+            per_note,
             self.channels
                 .map(|settings| settings.per_note_pitch_bend_sensitivity()),
         );
@@ -2075,15 +2202,16 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// - a Mode message for a mode that changed;
     /// - each [`ChannelSettings`]'s messages ([`ChannelSettings::chase`]);
     /// - a Per-Note Pitch Bend Sensitivity (RPN 00/07) that differs from the configured one;
-    /// - a waiting Portamento Control.
+    /// - a waiting Portamento Control;
+    /// - each [`Parameter`] and each per-note value ([`PerNote`]).
     ///
     /// A pedal or switch (CC 64 to 69) is written as the position the note rules have it in, with
     /// the value the channel was told where that says the same. There are at most
     /// [`Config::chase_messages`].
     ///
     /// Not carried: the notes, the keys Sostenuto caught, the controllers that are events, the
-    /// per-note values, the key a portamento glides from, and the Master Tuning and Pitch Control,
-    /// which are no channel messages.
+    /// key a portamento glides from, and the Master Tuning and Pitch Control, which are no
+    /// channel messages.
     ///
     /// # Examples
     ///
@@ -2135,9 +2263,9 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// [`new`](Self::new) leaves them.
     ///
     /// There each channel starts with `start`, what differs from it is written, and the Basic
-    /// Channels in `mono` are in Mono, the others in Poly. Omni is as configured. It is for a layer that puts a device in a
-    /// status of its own with [`reset_channel`](Self::reset_channel) and
-    /// [`set_mono`](Self::set_mono).
+    /// Channels in `mono` are in Mono, the others in Poly. Omni is as configured. It is for a
+    /// layer that puts a device in a status of its own with
+    /// [`reset_channel`](Self::reset_channel) and [`set_mono`](Self::set_mono).
     pub fn chase_from(
         &self,
         start: &ChannelSettings,
@@ -2215,11 +2343,17 @@ impl<Id: Copy + Eq> Receiver<Id> {
                     send(ChannelVoice::AssignableController { controller, value });
                 }
             }
+            for note in (0..).map_while(NoteNumber::new) {
+                for (which, value) in self.per_note_values(channel, note) {
+                    send(per_note_message(note, which, value));
+                }
+            }
         }
     }
 
-    /// Returns how much was lost: what was [evicted](Losses::evicted) from a full set of notes or
-    /// per-note table, and the Data Entry messages of MIDI 1.0 input that were dropped.
+    /// Returns how much was lost: the notes [evicted](Losses::evicted) from a full set, the
+    /// parameters and per-note values [refused](Losses::refused) for want of room, and the Data
+    /// Entry messages of MIDI 1.0 input that were dropped.
     #[must_use]
     pub fn losses(&self) -> Losses {
         let mut losses = self.notes.losses();

@@ -17,7 +17,56 @@ fn address(group: u8, channel: u8) -> Address {
 }
 
 fn state() -> PerNoteState<u32> {
-    PerNoteState::new(GroupsSpanned::new(2).unwrap(), Semitones::new(48.0))
+    PerNoteState::new(
+        GroupsSpanned::new(2).unwrap(),
+        Semitones::new(48.0),
+        PerNoteCapacity::DEFAULT,
+    )
+}
+
+fn assignable(number: u8, index: u8, value: u32) -> ChannelVoice {
+    ChannelVoice::AssignablePerNoteController {
+        note: key(number),
+        controller: index,
+        value: ControlValue::new(value),
+    }
+}
+
+fn registered(number: u8, controller: RegisteredPerNoteController, value: u32) -> ChannelVoice {
+    ChannelVoice::RegisteredPerNoteController {
+        note: key(number),
+        controller: MaybeReserved::Value(controller),
+        value: ControlValue::new(value),
+    }
+}
+
+fn pressure(number: u8, value: u32) -> ChannelVoice {
+    ChannelVoice::PolyPressure {
+        note: key(number),
+        value: ControlValue::new(value),
+    }
+}
+
+/// The controls `events` cleared, in order; every event must be a `Cleared`.
+fn cleared(events: &[NoteEvent<u32>]) -> Vec<NoteControl> {
+    events
+        .iter()
+        .map(|event| match event {
+            NoteEvent::Cleared { control, .. } => *control,
+            other => panic!("{other:?}"),
+        })
+        .collect()
+}
+
+/// The controls of `events`, in order.
+fn controls(events: &[NoteEvent<u32>]) -> Vec<NoteControl> {
+    events
+        .iter()
+        .filter_map(|event| match event {
+            NoteEvent::Control { control, .. } => Some(*control),
+            _ => None,
+        })
+        .collect()
 }
 
 fn send_note_pitch(
@@ -114,10 +163,13 @@ fn key(number: u8) -> NoteNumber {
 }
 
 fn started(events: &[NoteEvent<u32>]) -> u32 {
-    match events.first() {
-        Some(NoteEvent::Started { id, .. }) => *id,
-        other => panic!("not a start: {other:?}"),
-    }
+    events
+        .iter()
+        .find_map(|event| match event {
+            NoteEvent::Started { id, .. } => Some(*id),
+            _ => None,
+        })
+        .unwrap_or_else(|| panic!("not a start: {events:?}"))
 }
 
 fn pitch_event(id: u32, note: u8, hcu: u32) -> NoteEvent<u32> {
@@ -125,6 +177,15 @@ fn pitch_event(id: u32, note: u8, hcu: u32) -> NoteEvent<u32> {
         id,
         note: NoteNumber::new(note).unwrap(),
         control: NoteControl::Pitch(Pitch::from_q7_25(hcu << 25)),
+    }
+}
+
+/// The `Cleared` of a note's pitch, back at `semitones`.
+fn cleared_pitch(id: u32, note: u8, semitones: u32) -> NoteEvent<u32> {
+    NoteEvent::Cleared {
+        id,
+        note: NoteNumber::new(note).unwrap(),
+        control: NoteControl::Pitch(Pitch::from_q7_25(semitones << 25)),
     }
 }
 
@@ -207,10 +268,7 @@ fn a_number_moves_every_live_note_until_a_detach() {
     // A Reset reaches both, too, and the Detach after it none.
     assert_eq!(
         management(&mut notes, target, 5, PerNoteManagement::Reset),
-        vec![
-            NoteEvent::Reset { id: first },
-            NoteEvent::Reset { id: second }
-        ]
+        vec![cleared_pitch(first, 5, 5), cleared_pitch(second, 5, 5)]
     );
     management(&mut notes, target, 5, PerNoteManagement::Detach);
     assert_eq!(bend(&mut notes, target, 5, 0xC000_0000), vec![]);
@@ -291,7 +349,7 @@ fn a_reset_resets_the_note_and_defaults_the_next() {
     bend(&mut notes, target, 5, 0xC000_0000);
     assert_eq!(
         management(&mut notes, target, 5, PerNoteManagement::Reset),
-        vec![NoteEvent::Reset { id }]
+        vec![cleared_pitch(id, 5, 5)]
     );
     assert_eq!(start(&mut notes, target, 5).len(), 1);
 }
@@ -649,7 +707,7 @@ fn a_new_sensitivity_resends_the_rescaled_sum() {
 
 /// M2-104 section 7.4.5, Reset: the note's controllers return to their
 /// defaults, so its pitch is its key's: the next note and the one reset
-/// (by the consumer, on the `Reset` event) are at the key; a bend told after
+/// (which the events after the `Reset` say) are at the key; a bend told after
 /// the Reset is an offset from the key.
 /// Spec: m2-104/7.4.5#3
 #[test]
@@ -661,7 +719,7 @@ fn a_reset_returns_the_sounding_pitch_to_the_key() {
     bend(&mut notes, target, 5, 0xC000_0000);
     assert_eq!(
         management(&mut notes, target, 5, PerNoteManagement::Reset),
-        vec![NoteEvent::Reset { id }]
+        vec![cleared_pitch(id, 5, 5)]
     );
     let events = bend(&mut notes, target, 5, 0xC000_0000);
     assert!(
@@ -798,30 +856,6 @@ fn a_detached_note_follows_its_tuning_with_the_bend_it_had() {
     assert!((sounding(&events[0]) - 84.5).abs() < 1e-6, "{events:?}");
 }
 
-/// A controller value or a note that a full table pushes out is counted, and `clear` keeps
-/// the count.
-#[test]
-fn what_a_full_table_pushes_out_is_counted() {
-    let mut notes = state();
-    let target = address(0, 0);
-    for controller in 0..=NOTE_CONTROLS as u8 {
-        assert_eq!(notes.losses(), Losses::ZERO);
-        let message = ChannelVoice::AssignablePerNoteController {
-            note: key(5),
-            controller,
-            value: ControlValue::MAX,
-        };
-        notes.receive(target, message);
-    }
-    assert_eq!(notes.losses(), Losses::evicted(1));
-    for _ in 0..=LIVE_NOTES {
-        start(&mut notes, target, 6);
-    }
-    assert_eq!(notes.losses(), Losses::evicted(2));
-    notes.clear();
-    assert_eq!(notes.losses(), Losses::evicted(2));
-}
-
 /// A Note Off takes the oldest note still down, so a full number's oldest note
 /// is a released one whenever any is: it goes, uncounted, and the note still down
 /// keeps its values and takes its own Note Off.
@@ -864,41 +898,239 @@ fn a_full_number_of_notes_still_down_counts_the_one_it_pushes_out() {
     assert_eq!(notes.receive_note_off(target, key(5)), Some(ids[1]));
 }
 
-/// M2-104 sections 7.4.4 and 7.4.12: the Per-Note Pitch Bend of a Note Number is its own
-/// message, and its pitch and Poly Pressure too, so no number of per-note controllers takes their
-/// place.
+/// The room is shared by every Note Number. Past it a new value is refused and counted: it is
+/// not stored and no note is told it. A value already stored takes a new one, and `clear` keeps
+/// the count.
 #[test]
-fn eight_controllers_of_a_number_do_not_push_out_its_pitch_bend_or_pressure() {
+fn a_value_with_no_room_is_refused_and_told_to_no_note() {
+    let mut notes = PerNoteState::<u32>::new(
+        GroupsSpanned::MIN,
+        Semitones::new(48.0),
+        PerNoteCapacity::new(2).unwrap(),
+    );
+    let target = address(0, 0);
+    let note = started(&start(&mut notes, target, 5));
+    notes.receive(target, assignable(5, 1, 10));
+    notes.receive(target, assignable(6, 1, 20));
+    assert_eq!(notes.losses(), Losses::ZERO);
+    assert_eq!(notes.receive(target, assignable(5, 2, 30)), []);
+    assert_eq!(notes.receive(target, pressure(5, 40)), []);
+    assert_eq!(bend(&mut notes, target, 5, 0xC000_0000), []);
+    assert_eq!(send_note_pitch(&mut notes, target, 5, PITCH_60), []);
+    assert_eq!(notes.losses(), Losses::refused(4));
+    assert_eq!(
+        notes.pitch(target, key(5), note).map(Pitch::q7_25),
+        Some(5 << 25)
+    );
+    assert_eq!(notes.receive(target, assignable(5, 1, 50)).len(), 1);
+    assert_eq!(
+        controls(&start(&mut notes, target, 5)),
+        [NoteControl::Assignable(1, ControlValue::new(50))]
+    );
+    notes.clear();
+    assert_eq!(notes.losses(), Losses::refused(4));
+    notes.receive(target, assignable(5, 2, 30));
+    assert_eq!(notes.losses(), Losses::refused(4));
+}
+
+/// M2-104 sections 7.4.4, 7.4.5 and 7.4.12: every controller of a Note Number is its own, so
+/// all of them are kept: the pitch, the 21 other registered ones Appendix A defines, the 256
+/// assignable ones, the bend and the pressure.
+#[test]
+fn a_note_number_keeps_every_per_note_value() {
     let mut notes = state();
     let target = address(0, 0);
-    send_note_pitch(&mut notes, target, 60, PITCH_60);
-    bend(&mut notes, target, 60, 0xC000_0000);
-    let pressure = ChannelVoice::PolyPressure {
-        note: key(60),
-        value: ControlValue::MAX,
-    };
-    let _ = notes.receive(target, pressure);
-    for index in 0..NOTE_CONTROLS as u8 {
-        let message = ChannelVoice::AssignablePerNoteController {
-            note: key(60),
-            controller: index,
-            value: ControlValue::MAX,
-        };
-        let _ = notes.receive(target, message);
+    let defined: Vec<_> = (0..=u8::MAX)
+        .filter_map(|number| RegisteredPerNoteController::try_from(number).ok())
+        .collect();
+    assert_eq!(defined, RegisteredPerNoteController::ALL);
+    for (value, &controller) in (1..).zip(&defined) {
+        notes.receive(target, registered(60, controller, value << 20));
     }
-    assert_eq!(notes.losses(), Losses::default());
-    let events = start(&mut notes, target, 60);
-    assert!(
-        events.iter().any(|event| matches!(
-            event,
-            NoteEvent::Control {
-                control: NoteControl::Pressure(ControlValue::MAX),
-                ..
-            }
-        )),
-        "{events:?}"
+    for index in 0..=u8::MAX {
+        notes.receive(target, assignable(60, index, 1000 + u32::from(index)));
+    }
+    bend(&mut notes, target, 60, 0xC000_0000);
+    notes.receive(target, pressure(60, 7));
+    assert_eq!(notes.losses(), Losses::ZERO);
+    assert_eq!(
+        notes.values(target, key(60)).count(),
+        defined.len() + 256 + 2
     );
-    // Half a bend up over 48 semitones, from the pitch of 60.
-    let sounds = sounding(events.last().unwrap());
-    assert!((sounds - 84.0).abs() < 1e-4, "{events:?}");
+    // Its pitch and pressure with the 21 and the 256.
+    assert_eq!(controls(&start(&mut notes, target, 60)).len(), NOTE_VALUES);
+    let listed: Vec<_> = notes
+        .values(target, key(60))
+        .map(|(which, _)| which)
+        .collect();
+    assert_eq!(
+        listed[..3],
+        [
+            PerNote::Bend,
+            PerNote::Pressure,
+            PerNote::Registered(defined[0])
+        ]
+    );
+    assert_eq!(listed.last(), Some(&PerNote::Assignable(255)));
+    assert_eq!(
+        notes.value(target, key(60), PerNote::Assignable(255)),
+        Some(ControlValue::new(1255))
+    );
+}
+
+/// The order a start and a Reset name a note's values in: the pitch, the pressure, the
+/// registered controllers by number, then the assignable ones by number, whatever order they
+/// arrived in. A Reset clears each, with the value that stands in its place.
+#[test]
+fn a_start_and_a_reset_name_the_values_in_one_order() {
+    use RegisteredPerNoteController as C;
+    let mut notes = state();
+    let target = address(0, 0);
+    for message in [
+        assignable(60, 9, 90),
+        registered(60, C::Expression, 11),
+        pressure(60, 5),
+        assignable(60, 2, 20),
+        registered(60, C::Volume, 7),
+    ] {
+        notes.receive(target, message);
+    }
+    send_note_pitch(&mut notes, target, 60, 62 << 25);
+    let id = started(&start(&mut notes, target, 61));
+    notes.end(target, key(61), id);
+    let pitch = |semitones: u32| NoteControl::Pitch(Pitch::from_q7_25(semitones << 25));
+    let at = |value| ControlValue::new(value);
+    assert_eq!(
+        controls(&start(&mut notes, target, 60)),
+        [
+            pitch(62),
+            NoteControl::Pressure(at(5)),
+            NoteControl::Registered(C::Volume, at(7)),
+            NoteControl::Registered(C::Expression, at(11)),
+            NoteControl::Assignable(2, at(20)),
+            NoteControl::Assignable(9, at(90)),
+        ]
+    );
+    let events = management(&mut notes, target, 60, PerNoteManagement::Reset);
+    assert_eq!(
+        cleared(&events),
+        [
+            pitch(60),
+            NoteControl::Pressure(ControlValue::MIN),
+            NoteControl::Registered(C::Volume, ControlValue::MAX),
+            NoteControl::Registered(C::Expression, ControlValue::MAX),
+            NoteControl::Assignable(2, ControlValue::MIN),
+            NoteControl::Assignable(9, ControlValue::MIN),
+        ]
+    );
+    assert_eq!(notes.values(target, key(60)).count(), 0);
+    let again = management(&mut notes, target, 60, PerNoteManagement::Reset);
+    assert_eq!(again, [], "a note with no value of its own is told nothing");
+}
+
+/// The value each cleared control carries: the pitch is the key's, the pressure 0, and for the
+/// controllers, which M2-104 Appendix A gives no default, the table of `NoteEvent::Cleared`.
+#[test]
+fn a_cleared_control_carries_its_neutral_value() {
+    use RegisteredPerNoteController as C;
+    let mut notes = state();
+    let target = address(0, 0);
+    start(&mut notes, target, 60);
+    for controller in C::ALL {
+        notes.receive(target, registered(60, controller, 61 << 25));
+    }
+    notes.receive(target, assignable(60, 74, 1));
+    notes.receive(target, pressure(60, 1));
+    let events = management(&mut notes, target, 60, PerNoteManagement::Reset);
+    let told = cleared(&events);
+    assert_eq!(told.len(), C::ALL.len() + 2);
+    for control in told {
+        let (value, expected) = match control {
+            NoteControl::Pitch(pitch) => (pitch.q7_25(), 60 << 25),
+            NoteControl::Pressure(value) => (value.get(), 0),
+            NoteControl::Assignable(_, value) => (value.get(), 0),
+            NoteControl::Registered(controller, value) => {
+                let expected = match u8::from(controller) {
+                    7 | 11 => u32::MAX,
+                    8 | 10 | 74 => 0x8000_0000,
+                    _ => 0,
+                };
+                (value.get(), expected)
+            }
+        };
+        assert_eq!(value, expected, "{control:?}");
+    }
+}
+
+/// Reset All Controllers leaves a note with no key pressure (RP-015): the value is gone, not a
+/// told 0, and the other values stay.
+#[test]
+fn a_reset_of_pressure_removes_it() {
+    let mut notes = state();
+    let target = address(0, 0);
+    let note = key(60);
+    let id = started(&start(&mut notes, target, 60));
+    notes.receive(target, assignable(60, 1, 5));
+    notes.receive(target, pressure(60, 0));
+    let control = NoteControl::Pressure(ControlValue::MIN);
+    assert_eq!(
+        notes.reset_pressure(target),
+        [NoteEvent::Cleared { id, note, control }]
+    );
+    assert_eq!(notes.value(target, note, PerNote::Pressure), None);
+    assert_eq!(notes.values(target, note).count(), 1);
+    assert_eq!(notes.reset_pressure(target), []);
+    assert_eq!(
+        controls(&start(&mut notes, target, 60)),
+        [NoteControl::Assignable(1, ControlValue::new(5))]
+    );
+}
+
+/// A full Note Number puts its oldest note out before the new one starts, and says whether it
+/// had had its Note Off.
+#[test]
+fn a_note_put_out_is_named_before_the_start_that_needed_its_place() {
+    let mut notes = state();
+    let target = address(0, 0);
+    let note = key(5);
+    let ids: Vec<u32> = (0..LIVE_NOTES)
+        .map(|_| started(&start(&mut notes, target, 5)))
+        .collect();
+    notes.receive_note_off(target, note);
+    let events = start(&mut notes, target, 5);
+    let dropped = |id, released| NoteEvent::Dropped { id, note, released };
+    assert_eq!(events[0], dropped(ids[0], true));
+    assert!(matches!(events[1], NoteEvent::Started { .. }), "{events:?}");
+    let events = start(&mut notes, target, 5);
+    assert_eq!(events[0], dropped(ids[1], false));
+}
+
+/// A release of a channel gives a Note Off to each of its notes that had none, by note number
+/// and then the oldest first. They stay and follow their numbers, and no other channel's note
+/// is touched.
+#[test]
+fn a_release_of_a_channel_releases_its_notes_that_are_down() {
+    let mut notes = state();
+    let target = address(0, 0);
+    let other = address(1, 0);
+    assert!(!notes.has_notes_down());
+    let high = started(&start(&mut notes, target, 70));
+    let first = started(&start(&mut notes, target, 5));
+    let second = started(&start(&mut notes, target, 5));
+    let third = started(&start(&mut notes, target, 5));
+    let elsewhere = started(&start(&mut notes, other, 5));
+    assert_eq!(notes.receive_note_off(target, key(5)), Some(first));
+    let released = |id, number| NoteEvent::Released {
+        id,
+        note: key(number),
+    };
+    assert_eq!(
+        notes.release_channel(target),
+        [released(second, 5), released(third, 5), released(high, 70)]
+    );
+    assert_eq!(notes.release_channel(target), []);
+    assert!(notes.has_notes_down());
+    assert_eq!(bend(&mut notes, target, 5, 0xC000_0000).len(), 3);
+    assert_eq!(notes.receive_note_off(other, key(5)), Some(elsewhere));
+    assert!(!notes.has_notes_down());
 }

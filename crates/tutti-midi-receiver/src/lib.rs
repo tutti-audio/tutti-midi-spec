@@ -103,6 +103,8 @@
 //! - **Per-note messages** reach the notes with their number ([`PerNoteState`]):
 //!   Poly Pressure (section 7.4.3), the per-note controllers and Per-Note Management (section
 //!   7.4.5). A per-note controller number the specification reserves moves no note (section 7.4.4).
+//!   The values of all Note Numbers share the room [`Config::per_note_values`] sets
+//!   ([`per_note`](Receiver::per_note) reads one); a new one past it is refused and counted.
 //! - **Reset All Controllers** (RP-015; Appendix B.2) lifts the pedals, returns the channel's
 //!   settings and sets each stored Poly Pressure to 0. It leaves the other per-note values.
 //!
@@ -151,14 +153,14 @@
 //! # Memory
 //!
 //! [`Receiver::new`] sizes it, and nothing allocates after that. It keeps
-//! [`Config::channel_notes`]'s count of notes. The per-note state, a few hundred KiB, keeps
-//! [`LIVE_NOTES`] of each note number: an older one stops following
-//! its number's controllers, and [`pitch`](Receiver::pitch) is `None` for it.
+//! [`Config::channel_notes`]'s count of notes. The per-note state, a few hundred KiB and eight
+//! bytes for each per-note value there is room for, keeps [`LIVE_NOTES`] of each note number: an
+//! older one stops following its number's controllers, and [`pitch`](Receiver::pitch) is `None` for it.
 //!
 //! # Feature flags
 //!
-//! - `serde`: `Serialize` and `Deserialize` on [`Generator`] and [`ParameterCapacity`], which
-//!   refuse a number outside its range.
+//! - `serde`: `Serialize` and `Deserialize` on [`Generator`], [`ParameterCapacity`] and
+//!   [`PerNoteCapacity`], which refuse a number outside its range.
 //!
 //! # Re-exported crates
 //!
@@ -190,8 +192,8 @@ mod soundfont_selector;
 pub use items::{ChannelItem, ChannelValue, DataController, Generator, ItemSet};
 pub use parameter::{Item, Parameter, ParameterCapacity, ParameterError};
 pub use per_note::{
-    LIVE_NOTES, MAX_EVENTS as MAX_PER_NOTE_EVENTS, NOTE_CONTROLS, NoteControl, NoteEvent,
-    PerNoteState, sensitivity_data,
+    LIVE_NOTES, MAX_EVENTS as MAX_PER_NOTE_EVENTS, NoteControl, NoteEvent, PerNote,
+    PerNoteCapacity, PerNoteState, sensitivity_data,
 };
 pub use receiver::{
     CapacityMismatch, Checkpoint, Config, Event, NoteData, ParserState, Received, Receiver,

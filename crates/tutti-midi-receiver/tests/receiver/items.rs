@@ -13,6 +13,7 @@ use tutti_ump::Message;
 use tutti_ump::midi2::Bank;
 
 use super::*;
+use tutti_midi_receiver::PerNoteCapacity;
 
 /// The values each item is told: none of them is the channel's starting value.
 const WORD: ControlValue = ControlValue::new(0x1234_5678);
@@ -168,7 +169,7 @@ fn an_lsb_changes_the_item_of_its_msb_too() {
 }
 
 /// A generator number is below 100, the generators SoundFont 2.04 addresses by NRPN (section
-/// 9.6.2), and a parameter capacity is 1 to 1024.
+/// 9.6.2), a parameter capacity is 1 to 1024, and a per-note capacity is at least 1.
 #[test]
 fn the_range_checked_types_keep_their_ranges() {
     let generator = RangeContract {
@@ -183,11 +184,19 @@ fn the_range_checked_types_keep_their_ranges() {
         valid: &[1, 1024],
         invalid: &[0, 1025],
     };
+    let per_note = RangeContract {
+        new: PerNoteCapacity::new,
+        get: PerNoteCapacity::get,
+        valid: &[1, u16::MAX],
+        invalid: &[0],
+    };
     check_range_contract(&generator);
     check_range_contract(&capacity);
+    check_range_contract(&per_note);
     #[cfg(feature = "serde")]
     {
         check_range_serde(&generator);
         check_range_serde(&capacity);
+        check_range_serde(&per_note);
     }
 }
