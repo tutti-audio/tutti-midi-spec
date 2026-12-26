@@ -393,9 +393,9 @@ rp-002/5.go-off#1 | device | required | RP-002 §5 GO_OFF | covered | GO_OFF tak
 rp-002/5.go-off#2 | device | required | RP-002 §5 GO_OFF | covered | with several lists, GO_OFF with no number takes all active cues in open lists to off |
 rp-002/5.go-off#3 | device | required | RP-002 §5 GO_OFF | covered | a GO_OFF number without a list takes every cue of that number in open lists to off |
 rp-002/5.go-off#4 | controller | permitted | RP-002 §5 GO_OFF | na-app | a controller may prompt the programmer to create a GO_OFF along with a new cue | §5 GO_OFF: user interface
-rp-002/5.go-jam#1 | device | required | RP-002 §5 GO/JAM_CLOCK | missing | GO/JAM_CLOCK starts an Auto Follow cue and sets its cue list's clock to the cue's Go Time |
-rp-002/5.go-jam#2 | device | required | RP-002 §5 GO/JAM_CLOCK | missing | GO/JAM_CLOCK with no number is ignored when the next cue is Manual |
-rp-002/5.go-jam#3 | device | required | RP-002 §5 GO/JAM_CLOCK | missing | GO/JAM_CLOCK naming a Manual cue leaves the clock unchanged | the text says "no change occurs"; whether the named cue still goes is not clear
+rp-002/5.go-jam#1 | device | required | RP-002 §5 GO/JAM_CLOCK | covered | GO/JAM_CLOCK starts an Auto Follow cue and sets its cue list's clock to the cue's Go Time |
+rp-002/5.go-jam#2 | device | required | RP-002 §5 GO/JAM_CLOCK | covered | GO/JAM_CLOCK with no number is ignored when the next cue is Manual |
+rp-002/5.go-jam#3 | device | required | RP-002 §5 GO/JAM_CLOCK | covered | GO/JAM_CLOCK naming a Manual cue leaves the clock unchanged | the text says "no change occurs"; whether the named cue still goes is not clear
 rp-002/5.standby-plus#1 | device | required | RP-002 §5 STANDBY_+ | covered | STANDBY_+ puts into standby the next cue in numerical order after the one in standby |
 rp-002/5.standby-minus#1 | device | required | RP-002 §5 STANDBY_- | covered | STANDBY_- puts into standby the previous cue in numerical order |
 rp-002/5.standby#1 | device | required | RP-002 §5 STANDBY_+, STANDBY_- | covered | without a list, the open list with the neighbouring cue is used, and identically numbered cues in several lists all move |
@@ -404,16 +404,16 @@ rp-002/5.sequence-plus#1 | device | required | RP-002 §5 SEQUENCE_+ | covered |
 rp-002/5.sequence-plus#2 | device | required | RP-002 §5 SEQUENCE_+, SEQUENCE_- examples | covered | cues order by parent number then subsection by subsection as in 29.325, 29.4, 29.7, 29.9.876, 36.7, 36.7.832, 36.8, 37., 37.1 | order taken from the example; the text only says numerical order
 rp-002/5.sequence-minus#1 | device | required | RP-002 §5 SEQUENCE_- | covered | SEQUENCE_- puts into standby the lowest numbered cue of the previous parent number |
 rp-002/5.sequence#1 | device | required | RP-002 §5 SEQUENCE_+, SEQUENCE_- | covered | without a list, the open list with the neighbouring parent is used, and identically numbered cues in several lists all move |
-rp-002/5.clock#1 | device | required | RP-002 §5 START_CLOCK to MTC_CHASE_OFF | missing | a clock command with no list acts on the clocks of all open cue lists, and with a list on that clock only |
-rp-002/5.start-clock#1 | device | required | RP-002 §5 START_CLOCK | missing | START_CLOCK counts on from the value kept while stopped, and changes nothing when already counting |
-rp-002/5.stop-clock#1 | device | required | RP-002 §5 STOP_CLOCK | missing | STOP_CLOCK keeps the time of the instant it was received, and changes nothing when already stopped |
-rp-002/5.zero-clock#1 | device | required | RP-002 §5 ZERO_CLOCK | missing | ZERO_CLOCK sets 00:00:00:00.00 whether or not the clock is counting, and leaves that status unchanged |
-rp-002/5.set-clock#1 | device | required | RP-002 §5 SET_CLOCK | missing | SET_CLOCK sets the clock to the time sent and leaves its running or stopped status unchanged |
-rp-002/5.mtc-chase-on#1 | device | required | RP-002 §5 MTC_CHASE_ON | missing | after MTC_CHASE_ON the clock shows the same time as incoming MTC |
-rp-002/5.mtc-chase-on#2 | device | required | RP-002 §5 MTC_CHASE_ON | missing | with no MTC yet, the clock stays counting or stopped as it was until MTC arrives |
-rp-002/5.mtc-chase-on#3 | device | required | RP-002 §5 MTC_CHASE_ON | missing | when MTC becomes discontinuous the clock shows the last valid MTC time |
-rp-002/5.mtc-chase-off#1 | device | required | RP-002 §5 MTC_CHASE_OFF | missing | MTC_CHASE_OFF returns the clock to the counting or stopped status it had when chase began |
-rp-002/5.mtc-chase-off#2 | device | required | RP-002 §5 MTC_CHASE_OFF | missing | MTC_CHASE_OFF keeps the time value: a stopped clock keeps it, a counting one counts on from it |
+rp-002/5.clock#1 | device | required | RP-002 §5 START_CLOCK to MTC_CHASE_OFF | covered | a clock command with no list acts on the clocks of all open cue lists, and with a list on that clock only |
+rp-002/5.start-clock#1 | device | required | RP-002 §5 START_CLOCK | covered | START_CLOCK counts on from the value kept while stopped, and changes nothing when already counting |
+rp-002/5.stop-clock#1 | device | required | RP-002 §5 STOP_CLOCK | covered | STOP_CLOCK keeps the time of the instant it was received, and changes nothing when already stopped |
+rp-002/5.zero-clock#1 | device | required | RP-002 §5 ZERO_CLOCK | covered | ZERO_CLOCK sets 00:00:00:00.00 whether or not the clock is counting, and leaves that status unchanged |
+rp-002/5.set-clock#1 | device | required | RP-002 §5 SET_CLOCK | covered | SET_CLOCK sets the clock to the time sent and leaves its running or stopped status unchanged |
+rp-002/5.mtc-chase-on#1 | device | required | RP-002 §5 MTC_CHASE_ON | covered | after MTC_CHASE_ON the clock shows the same time as incoming MTC |
+rp-002/5.mtc-chase-on#2 | device | required | RP-002 §5 MTC_CHASE_ON | covered | with no MTC yet, the clock stays counting or stopped as it was until MTC arrives |
+rp-002/5.mtc-chase-on#3 | device | required | RP-002 §5 MTC_CHASE_ON | covered | when MTC becomes discontinuous the clock shows the last valid MTC time |
+rp-002/5.mtc-chase-off#1 | device | required | RP-002 §5 MTC_CHASE_OFF | covered | MTC_CHASE_OFF returns the clock to the counting or stopped status it had when chase began |
+rp-002/5.mtc-chase-off#2 | device | required | RP-002 §5 MTC_CHASE_OFF | covered | MTC_CHASE_OFF keeps the time value: a stopped clock keeps it, a counting one counts on from it |
 rp-002/5.open-list#1 | device | required | RP-002 §5 OPEN_CUE_LIST | covered | an opened cue list is available to all commands and its cues are part of the show |
 rp-002/5.close-list#1 | device | required | RP-002 §5 CLOSE_CUE_LIST | covered | a closed cue list is unavailable to all commands and its cues keep their status |
 rp-002/5.open-path#1 | device | required | RP-002 §5 OPEN_CUE_PATH | covered | an opened cue path is available to commands and to normal cue path access |

@@ -1,6 +1,6 @@
 //! Moving the standby, and opening and closing lists and paths.
 
-use tutti_show_control::{CueDevice, Output};
+use tutti_show_control::{CueDevice, CueKind, Output};
 use tutti_universal_sysex::show_control::CueField;
 
 use crate::rig::*;
@@ -209,7 +209,7 @@ fn an_opened_list_is_part_of_the_show_again() {
     close(&mut device, CLOSE_LIST, "2");
     assert_eq!(next(&mut device), starts(&[&["1", "1"]]));
     // A cue added to a closed list is closed with it.
-    device.add_cue(cue(&["9", "2"])).unwrap();
+    device.add_cue(cue(&["9", "2"]), CueKind::Manual).unwrap();
     assert_eq!(go(&mut device, &["9"]), []);
     close(&mut device, OPEN_LIST, "2");
     assert_eq!(next(&mut device), starts(&[&["1", "2"]]));
@@ -265,8 +265,12 @@ fn a_closed_list_or_path_stays_closed_for_new_cues() {
     close(&mut device, CLOSE_LIST, "1");
     close(&mut device, CLOSE_PATH, "7");
     // List 1 on a path it was not on, and another list on path 7.
-    device.add_cue(cue(&["3", "1", "8"])).unwrap();
-    device.add_cue(cue(&["4", "2", "7"])).unwrap();
+    device
+        .add_cue(cue(&["3", "1", "8"]), CueKind::Manual)
+        .unwrap();
+    device
+        .add_cue(cue(&["4", "2", "7"]), CueKind::Manual)
+        .unwrap();
     assert_eq!(go(&mut device, &["3", "1", "8"]), []);
     assert_eq!(go(&mut device, &["4", "2", "7"]), []);
 }

@@ -1,7 +1,7 @@
 //! A lighting device with the ID 1, and messages to it.
 
-use tutti_show_control::{Config, CueDevice, Output};
-use tutti_ump::sysex7;
+use tutti_show_control::{Config, CueDevice, CueKind, Output};
+use tutti_ump::{Instant, sysex7};
 use tutti_universal_sysex::show_control::{CommandFormat, Cue};
 use tutti_universal_sysex::{DeviceId, Read, read};
 
@@ -46,11 +46,20 @@ pub(crate) fn cue(fields: &[&str]) -> Cue {
     cue
 }
 
+pub(crate) fn add(device: &mut CueDevice, fields: &[&str]) {
+    device.add_cue(cue(fields), CueKind::Manual).unwrap();
+}
+
+/// `seconds` after the start of a test.
+pub(crate) fn at(seconds: u64) -> Instant {
+    Instant::from_micros(seconds * 1_000_000)
+}
+
 /// A device made with `config` that has `cues`.
 pub(crate) fn device_with(config: Config, cues: &[&[&str]]) -> CueDevice {
     let mut device = CueDevice::new(config);
     for fields in cues {
-        device.add_cue(cue(fields)).unwrap();
+        add(&mut device, fields);
     }
     device
 }
@@ -61,7 +70,16 @@ pub(crate) fn device(cues: &[&[&str]]) -> CueDevice {
 
 /// Gives the device a command and returns what it asks.
 pub(crate) fn send(device: &mut CueDevice, message: &Read) -> Vec<Output> {
-    device.receive(message).unwrap();
+    send_at(device, message, at(0))
+}
+
+/// Gives the device a command at `now` and returns what it asks.
+pub(crate) fn send_at(device: &mut CueDevice, message: &Read, now: Instant) -> Vec<Output> {
+    device.receive(message, now).unwrap();
+    drain(device)
+}
+
+pub(crate) fn drain(device: &mut CueDevice) -> Vec<Output> {
     core::iter::from_fn(|| device.poll()).collect()
 }
 

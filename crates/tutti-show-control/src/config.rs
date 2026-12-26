@@ -133,14 +133,14 @@ impl Config {
     /// # Examples
     ///
     /// ```
-    /// use tutti_show_control::{AddCueError, Config, CueDevice};
+    /// use tutti_show_control::{AddCueError, Config, CueDevice, CueKind};
     /// use tutti_universal_sysex::DeviceId;
     /// use tutti_universal_sysex::show_control::{CommandFormat, Cue};
     ///
     /// let config = Config::new(DeviceId::DEFAULT, CommandFormat::Sound).with_list_capacity(1);
     /// let mut device = CueDevice::new(config);
-    /// device.add_cue(Cue::new("1")?)?;
-    /// assert_eq!(device.add_cue(Cue::new("1")?.with_list("2")?), Err(AddCueError::ListsFull));
+    /// device.add_cue(Cue::new("1")?, CueKind::Manual)?;
+    /// assert_eq!(device.add_cue(Cue::new("1")?.with_list("2")?, CueKind::Manual), Err(AddCueError::ListsFull));
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
     #[must_use]
@@ -174,15 +174,16 @@ impl Config {
     ///
     /// ```
     /// use tutti_show_control::{Config, CueDevice, QueueFull};
-    /// use tutti_ump::sysex7;
+    /// use tutti_ump::{Instant, sysex7};
     /// use tutti_universal_sysex::show_control::CommandFormat;
     /// use tutti_universal_sysex::{DeviceId, read};
     ///
     /// let config = Config::new(DeviceId::DEFAULT, CommandFormat::Sound).with_command_capacity(1);
     /// let mut device = CueDevice::new(config);
     /// let go = read(sysex7::Message::try_from(&[0xF0, 0x7F, 0, 2, 0x10, 1, 0xF7][..])?);
-    /// device.receive(&go)?;
-    /// assert_eq!(device.receive(&go), Err(QueueFull));
+    /// let now = Instant::from_micros(0);
+    /// device.receive(&go, now)?;
+    /// assert_eq!(device.receive(&go, now), Err(QueueFull));
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
     #[must_use]
@@ -217,13 +218,13 @@ impl Config {
     /// # Examples
     ///
     /// ```
-    /// use tutti_show_control::{AddCueError, Config, CueDevice};
+    /// use tutti_show_control::{AddCueError, Config, CueDevice, CueKind};
     /// use tutti_universal_sysex::DeviceId;
     /// use tutti_universal_sysex::show_control::{CommandFormat, Cue};
     ///
     /// let config = Config::new(DeviceId::DEFAULT, CommandFormat::Sound).without_cue_lists();
     /// let mut device = CueDevice::new(config);
-    /// assert_eq!(device.add_cue(Cue::new("1")?.with_list("2")?), Err(AddCueError::NoCueLists));
+    /// assert_eq!(device.add_cue(Cue::new("1")?.with_list("2")?, CueKind::Manual), Err(AddCueError::NoCueLists));
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
     #[must_use]
@@ -237,14 +238,14 @@ impl Config {
     /// # Examples
     ///
     /// ```
-    /// use tutti_show_control::{AddCueError, Config, CueDevice};
+    /// use tutti_show_control::{AddCueError, Config, CueDevice, CueKind};
     /// use tutti_universal_sysex::DeviceId;
     /// use tutti_universal_sysex::show_control::{CommandFormat, Cue};
     ///
     /// let config = Config::new(DeviceId::DEFAULT, CommandFormat::Sound).without_cue_paths();
     /// let mut device = CueDevice::new(config);
     /// let cue = Cue::new("1")?.with_list("2")?.with_path("3")?;
-    /// assert_eq!(device.add_cue(cue), Err(AddCueError::NoCuePaths));
+    /// assert_eq!(device.add_cue(cue, CueKind::Manual), Err(AddCueError::NoCuePaths));
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
     #[must_use]
@@ -278,13 +279,13 @@ impl Config {
     /// # Examples
     ///
     /// ```
-    /// use tutti_show_control::{AddCueError, Config, CueDevice};
+    /// use tutti_show_control::{AddCueError, Config, CueDevice, CueKind};
     /// use tutti_universal_sysex::DeviceId;
     /// use tutti_universal_sysex::show_control::{CommandFormat, Cue};
     ///
     /// let config = Config::new(DeviceId::DEFAULT, CommandFormat::Sound).with_max_subsections(0);
     /// let mut device = CueDevice::new(config);
-    /// assert_eq!(device.add_cue(Cue::new("1.5")?), Err(AddCueError::TooManySubsections));
+    /// assert_eq!(device.add_cue(Cue::new("1.5")?, CueKind::Manual), Err(AddCueError::TooManySubsections));
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
     #[must_use]

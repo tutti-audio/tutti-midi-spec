@@ -3,7 +3,7 @@
 use core::time::Duration;
 
 use tutti_midi1::{U7, U14};
-use tutti_show_control::{AddCueError, NotActive, Output, QueueFull};
+use tutti_show_control::{AddCueError, CueKind, NotActive, Output, QueueFull};
 use tutti_units::Losses;
 
 use crate::rig::*;
@@ -393,9 +393,12 @@ fn a_go_of_a_stopped_cue_starts_it_again() {
 fn a_full_table_of_cues_refuses_a_new_one_and_takes_one_it_has() {
     let one = config().with_cue_capacity(1);
     let mut device = device_with(one, &[&["1"]]);
-    assert_eq!(device.add_cue(cue(&["2"])), Err(AddCueError::CuesFull));
+    assert_eq!(
+        device.add_cue(cue(&["2"]), CueKind::Manual),
+        Err(AddCueError::CuesFull)
+    );
     // "1.0" is cue 1.
-    assert_eq!(device.add_cue(cue(&["1.0"])), Ok(()));
+    assert_eq!(device.add_cue(cue(&["1.0"]), CueKind::Manual), Ok(()));
     assert_eq!(next(&mut device), starts(&[&["1"]]));
 }
 
@@ -404,7 +407,7 @@ fn a_command_with_no_room_to_wait_is_refused_and_counted() {
     let one = config().with_command_capacity(1);
     let mut device = device_with(one, &[&["1"], &["2"]]);
     let go = message(GO, &[]);
-    assert_eq!(device.receive(&go), Ok(()));
-    assert_eq!(device.receive(&go), Err(QueueFull));
+    assert_eq!(device.receive(&go, at(0)), Ok(()));
+    assert_eq!(device.receive(&go, at(0)), Err(QueueFull));
     assert_eq!(device.losses(), Losses::refused(1));
 }

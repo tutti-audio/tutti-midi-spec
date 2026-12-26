@@ -1,6 +1,6 @@
 //! An app that changes its cues while the device has them.
 
-use tutti_show_control::{NoSuchCue, Output};
+use tutti_show_control::{CueKind, NoSuchCue, Output};
 use tutti_universal_sysex::show_control::CueField;
 
 use crate::rig::*;
@@ -18,7 +18,7 @@ fn a_removed_cue_is_gone_and_the_standby_on_it_moves_to_the_next() {
     assert_eq!(device.remove_cue(&cue(&["2"])), Err(NoSuchCue));
     assert_eq!(device.standby_cue(None), Some(cue(&["3"])));
     // Added again, it is not in standby again.
-    device.add_cue(cue(&["2"])).unwrap();
+    device.add_cue(cue(&["2"]), CueKind::Manual).unwrap();
     assert_eq!(device.standby_cue(None), Some(cue(&["3"])));
 }
 
@@ -27,7 +27,7 @@ fn a_standby_on_the_removed_last_cue_is_past_the_end() {
     let mut device = device(&[&["1"], &["2"]]);
     send(&mut device, &message(GO, &[]));
     device.remove_cue(&cue(&["2"])).unwrap();
-    device.add_cue(cue(&["1.5"])).unwrap();
+    device.add_cue(cue(&["1.5"]), CueKind::Manual).unwrap();
     assert_eq!(device.standby_cue(None), None);
 }
 
@@ -62,7 +62,7 @@ fn a_removed_cue_is_no_longer_current() {
     send(&mut device, &message(GO, &[]));
     device.completed(&cue(&["1"])).unwrap();
     device.remove_cue(&cue(&["1"])).unwrap();
-    device.add_cue(cue(&["1"])).unwrap();
+    device.add_cue(cue(&["1"]), CueKind::Manual).unwrap();
     assert_eq!(send(&mut device, &message(GO_OFF, &[])), []);
 }
 
@@ -72,13 +72,13 @@ fn a_list_with_no_cue_left_makes_room_and_stays_closed() {
     let mut device = device_with(one, &[&["1", "1"]]);
     send(&mut device, &message(CLOSE_LIST, b"1"));
     device.remove_cue(&cue(&["1", "1"])).unwrap();
-    device.add_cue(cue(&["2", "1"])).unwrap();
+    device.add_cue(cue(&["2", "1"]), CueKind::Manual).unwrap();
     assert_eq!(send(&mut device, &message(GO, &[])), []);
     send(&mut device, &message(OPEN_LIST, b"1"));
     assert_eq!(send(&mut device, &message(GO, &[])), starts(&[&["2", "1"]]));
     // The list gone, its room is another's.
     device.remove_cue(&cue(&["2", "1"])).unwrap();
-    assert_eq!(device.add_cue(cue(&["1", "2"])), Ok(()));
+    assert_eq!(device.add_cue(cue(&["1", "2"]), CueKind::Manual), Ok(()));
 }
 
 #[test]
@@ -90,15 +90,15 @@ fn a_closed_name_with_no_cue_can_be_opened_and_gives_room_to_another() {
     // Opening it while it has no cue counts as done.
     send(&mut device, &message(OPEN_LIST, b"1"));
     assert_eq!(device.ignored_commands(), 0);
-    device.add_cue(cue(&["1", "1"])).unwrap();
+    device.add_cue(cue(&["1", "1"]), CueKind::Manual).unwrap();
     send(&mut device, &message(CLOSE_LIST, b"1"));
     device.remove_cue(&cue(&["1", "1"])).unwrap();
     // List 2 takes the room of the name of list 1.
-    device.add_cue(cue(&["1", "2"])).unwrap();
+    device.add_cue(cue(&["1", "2"]), CueKind::Manual).unwrap();
     send(&mut device, &message(CLOSE_LIST, b"2"));
     assert_eq!(send(&mut device, &message(GO, &[])), []);
     device.remove_cue(&cue(&["1", "2"])).unwrap();
-    device.add_cue(cue(&["1", "1"])).unwrap();
+    device.add_cue(cue(&["1", "1"]), CueKind::Manual).unwrap();
     assert_eq!(send(&mut device, &message(GO, &[])), starts(&[&["1", "1"]]));
     let two = CueField::new("2").unwrap();
     assert_eq!(device.standby_cue(Some(&two)), None);

@@ -24,18 +24,19 @@
 //! are none:
 //!
 //! ```
-//! use tutti_show_control::{Config, CueDevice, Output};
-//! use tutti_ump::sysex7;
+//! use tutti_show_control::{Config, CueDevice, CueKind, Output};
+//! use tutti_ump::{Instant, sysex7};
 //! use tutti_universal_sysex::show_control::{CommandFormat, Cue};
 //! use tutti_universal_sysex::{DeviceId, read};
 //!
 //! let config = Config::new(DeviceId::new(1).unwrap(), CommandFormat::Lighting);
 //! let mut device = CueDevice::new(config);
 //! let cue = Cue::new("7")?;
-//! device.add_cue(cue)?;
+//! device.add_cue(cue, CueKind::Manual)?;
 //! // GO, to device 1, lighting.
 //! let bytes = [0xF0, 0x7F, 0x01, 0x02, 0x01, 0x01, 0xF7];
-//! device.receive(&read(sysex7::Message::try_from(&bytes[..])?))?;
+//! let message = read(sysex7::Message::try_from(&bytes[..])?);
+//! device.receive(&message, Instant::from_micros(0))?;
 //! assert_eq!(device.poll(), Some(Output::Start { cue, duration: None }));
 //! assert_eq!(device.poll(), None);
 //! # Ok::<(), Box<dyn std::error::Error>>(())
@@ -74,10 +75,33 @@
 //! Cues are in the order of
 //! [`CueField::cmp_numbers`](tutti_universal_sysex::show_control::CueField::cmp_numbers).
 //!
+//! # Auto Follow cues and clocks
+//!
+//! An [`AutoFollow`](CueKind::AutoFollow) cue has a Go Time, and each cue list a clock, at zero
+//! and not counting at first. START_CLOCK and its kin act on the clocks; the app wakes the
+//! device at [`deadline`](CueDevice::deadline) and gives it what its MIDI Time Code follower
+//! reports, with [`follow_time_code`](CueDevice::follow_time_code).
+//!
+//! These are readings of RP-002, which names the clock and the Go Time and does not say how they
+//! meet:
+//!
+//! - A clock that reaches the Go Time of a cue in an open list, counting or chasing, starts the
+//!   cue, once.
+//! - A clock that is moved past a Go Time starts nothing: SET_CLOCK, ZERO_CLOCK, GO/JAM_CLOCK,
+//!   the start of a chase and a jump of the time code move it. A jump is every place the
+//!   follower reports but a [`Reading`](tutti_universal_sysex::mtc::Event::Reading) of a running
+//!   source, the start of one anywhere but where a Full Message cued it among them.
+//! - A clock that is moved back arms the cues ahead of it again. A reading that wavers back does
+//!   not.
+//! - A time passed while the list or path is closed, or between ALL_OFF and RESTORE, starts
+//!   nothing later.
+//! - GO/JAM_CLOCK naming a Manual cue starts it and leaves the clock as it is.
+//! - Times are compared as lengths of real time from `00:00:00:00`.
+//!
 //! # Commands the device does not act on
 //!
-//! The clock commands, GO/JAM_CLOCK among them, and the two-phase commit commands change
-//! nothing. RESET leaves a closed list or path closed, which RP-002 leaves to the maker.
+//! The two-phase commit commands change nothing. RESET leaves a closed list or path closed, which
+//! RP-002 leaves to the maker.
 //!
 //! What the device does not support it drops from a command (RP-002 section 3.1): the list and
 //! path of a device without cue lists, the path of one without cue paths, and the subsections of a
@@ -88,8 +112,9 @@
 extern crate alloc;
 
 mod bounded;
+mod clock;
 mod config;
 mod device;
 
 pub use config::{Config, GroupId};
-pub use device::{AddCueError, CueDevice, NoSuchCue, NotActive, Output, QueueFull};
+pub use device::{AddCueError, CueDevice, CueKind, NoSuchCue, NotActive, Output, QueueFull};

@@ -5,14 +5,35 @@ use core::time::Duration;
 
 use tutti_midi1::{U7, U14};
 use tutti_units::Losses;
+use tutti_universal_sysex::mtc;
 use tutti_universal_sysex::show_control::{
     Command, Cue, CueField, MAX_CUE_BYTES, StandardTimeSpecification,
 };
+use tutti_universal_sysex::tutti_ump::Instant;
 use tutti_universal_sysex::universal::RealTime;
 use tutti_universal_sysex::{Addressed, Read, Recipient, Universal};
 
 use crate::bounded::{Queue, Table};
+use crate::clock::{Arm, Chase, Clock, Follow};
 use crate::config::{Config, Paths};
+
+/// How a cue is started.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum CueKind {
+    /// By a command.
+    Manual,
+    /// By a command, or by the clock of its list when that reaches the Go Time (RP-002
+    /// section 5, GO/JAM_CLOCK).
+    AutoFollow(StandardTimeSpecification),
+}
+
+/// A cue of the table.
+#[derive(Clone, Copy, Debug)]
+struct Entry {
+    cue: Cue,
+    /// The Go Time of an Auto Follow cue.
+    follow: Option<Follow>,
+}
 
 /// What [`CueDevice::poll`] asks of the application.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -99,6 +120,9 @@ pub enum AddCueError {
     /// The cue is on a path, and the device has none.
     #[error("the device has no cue paths")]
     NoCuePaths,
+    /// The Go Time is negative.
+    #[error("a negative Go Time")]
+    NegativeGoTime,
     /// A number of the cue has more subsections than the device takes.
     #[error("more subsections than the device takes")]
     TooManySubsections,
@@ -143,7 +167,7 @@ enum Step {
 
 impl Step {
     /// The cue of `cues` to move to from the one at `from`, `cues.len()` for past the last.
-    fn target(self, cues: &[Cue], from: usize) -> Option<Cue> {
+    fn target(self, cues: &[Entry], from: usize) -> Option<Cue> {
         let parent = |cue: &Cue| cue.number().parent().len();
         let parents = |one: &Cue, other: &Cue| {
             parent(one)
@@ -151,22 +175,25 @@ impl Step {
                 .then_with(|| one.number().parent().cmp(other.number().parent()))
         };
         match self {
-            Self::NextCue => cues.get(from + 1),
-            Self::PreviousCue => cues.get(from.checked_sub(1)?),
+            Self::NextCue => cues.get(from + 1).map(|entry| &entry.cue),
+            Self::PreviousCue => cues.get(from.checked_sub(1)?).map(|entry| &entry.cue),
             Self::NextParent => {
-                let at = cues.get(from)?;
+                let at = &cues.get(from)?.cue;
                 cues[from..]
                     .iter()
+                    .map(|entry| &entry.cue)
                     .find(|cue| parents(cue, at) == Ordering::Greater)
             }
             Self::PreviousParent => {
                 let before = match cues.get(from) {
                     Some(at) => cues[..from]
                         .iter()
-                        .rfind(|cue| parents(cue, at) == Ordering::Less)?,
-                    None => cues.last()?,
+                        .map(|entry| &entry.cue)
+                        .rfind(|cue| parents(cue, &at.cue) == Ordering::Less)?,
+                    None => &cues.last()?.cue,
                 };
                 cues.iter()
+                    .map(|entry| &entry.cue)
                     .find(|cue| parents(cue, before) == Ordering::Equal)
             }
         }
@@ -243,6 +270,20 @@ fn set_closed(
     true
 }
 
+/// How long past the time a Full Message cued the start of its source may be: two frames of
+/// the slowest rate, and a little more.
+const CUED_START: Duration = Duration::from_millis(100);
+
+/// What a clock command does.
+#[derive(Clone, Copy, Debug)]
+enum ClockCommand {
+    Start,
+    Stop,
+    Set(Duration),
+    ChaseOn,
+    ChaseOff,
+}
+
 /// The order of two optional fields: none before any, then as cue numbers order.
 fn compare(one: Option<&CueField>, other: Option<&CueField>) -> Ordering {
     match (one, other) {
@@ -306,7 +347,13 @@ fn cut(field: &CueField, most: usize) -> Option<CueField> {
 #[derive(Debug)]
 pub struct CueDevice {
     config: Config,
-    cues: Table<Cue>,
+    cues: Table<Entry>,
+    /// The clock of each cue list that has a cue.
+    clocks: Table<Clock>,
+    /// The latest instant given.
+    now: Instant,
+    /// Where a Full Message cued the time code, until its source starts.
+    cued: Option<Duration>,
     lists: Table<List>,
     /// The cue lists and cue paths that are closed, kept when their last cue is removed.
     closed_lists: Table<CueField>,
@@ -334,6 +381,9 @@ impl CueDevice {
             .saturating_add(1);
         Self {
             cues: Table::new(config.cue_capacity),
+            clocks: Table::new(config.list_capacity),
+            now: Instant::from_micros(0),
+            cued: None,
             lists: Table::new(config.list_capacity),
             closed_lists: Table::new(config.list_capacity),
             closed_paths: Table::new(config.list_capacity),
@@ -348,11 +398,11 @@ impl CueDevice {
         }
     }
 
-    /// Adds a cue the application has. A cue already there, with the same number, list and path,
-    /// is left as it is.
+    /// Adds a cue the application has, one number on one list and path.
     ///
     /// The first cue of a list is the one in standby at first, the one a GO with no number
-    /// starts.
+    /// starts. A cue already there takes the new `kind`. An Auto Follow cue whose Go Time the
+    /// clock of its list is past waits for the clock to be moved back.
     ///
     /// # Errors
     ///
@@ -361,15 +411,15 @@ impl CueDevice {
     /// # Examples
     ///
     /// ```
-    /// use tutti_show_control::{Config, CueDevice};
+    /// use tutti_show_control::{Config, CueDevice, CueKind};
     /// use tutti_universal_sysex::DeviceId;
     /// use tutti_universal_sysex::show_control::{CommandFormat, Cue};
     ///
     /// let mut device = CueDevice::new(Config::new(DeviceId::DEFAULT, CommandFormat::Sound));
-    /// device.add_cue(Cue::new("12.5")?.with_list("2")?)?;
+    /// device.add_cue(Cue::new("12.5")?.with_list("2")?, CueKind::Manual)?;
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
-    pub fn add_cue(&mut self, cue: Cue) -> Result<(), AddCueError> {
+    pub fn add_cue(&mut self, cue: Cue, kind: CueKind) -> Result<(), AddCueError> {
         if cue.list().is_some() && !self.config.cue_lists {
             return Err(AddCueError::NoCueLists);
         }
@@ -383,8 +433,24 @@ impl CueDevice {
         if too_deep {
             return Err(AddCueError::TooManySubsections);
         }
-        let Err(at) = self.cues.binary_search_by(|entry| order(entry, &cue)) else {
-            return Ok(());
+        let go = match kind {
+            CueKind::Manual => None,
+            CueKind::AutoFollow(time) => Some(time.duration().ok_or(AddCueError::NegativeGoTime)?),
+        };
+        // Ahead of a clock that has not passed its Go Time.
+        let follow = go.map(|go| {
+            let time = self
+                .clock_of(cue.list())
+                .map_or(Duration::ZERO, |at| self.clocks[at].time_at(self.now));
+            let arm = if go >= time { Arm::Ahead } else { Arm::Passed };
+            Follow { go, arm }
+        });
+        let at = match self.cues.binary_search_by(|entry| order(&entry.cue, &cue)) {
+            Ok(at) => {
+                self.cues[at].follow = follow;
+                return Ok(());
+            }
+            Err(at) => at,
         };
         if self.cues.is_full() {
             return Err(AddCueError::CuesFull);
@@ -398,7 +464,15 @@ impl CueDevice {
             };
             self.lists.push(list).map_err(|_| AddCueError::ListsFull)?;
         }
-        self.cues.insert(at, cue).map_err(|_| AddCueError::CuesFull)
+        if self.clock_of(cue.list()).is_none() {
+            // There are no more clocks than lists.
+            self.clocks
+                .push(Clock::new(cue.list().copied(), self.now))
+                .map_err(|_| AddCueError::ListsFull)?;
+        }
+        self.cues
+            .insert(at, Entry { cue, follow })
+            .map_err(|_| AddCueError::CuesFull)
     }
 
     /// Removes a cue the application no longer has.
@@ -419,13 +493,13 @@ impl CueDevice {
     /// # Examples
     ///
     /// ```
-    /// use tutti_show_control::{Config, CueDevice, NoSuchCue};
+    /// use tutti_show_control::{Config, CueDevice, CueKind, NoSuchCue};
     /// use tutti_universal_sysex::DeviceId;
     /// use tutti_universal_sysex::show_control::{CommandFormat, Cue};
     ///
     /// let mut device = CueDevice::new(Config::new(DeviceId::DEFAULT, CommandFormat::Sound));
     /// let cue = Cue::new("1")?;
-    /// device.add_cue(cue)?;
+    /// device.add_cue(cue, CueKind::Manual)?;
     /// device.remove_cue(&cue)?;
     /// assert_eq!(device.remove_cue(&cue), Err(NoSuchCue));
     /// # Ok::<(), Box<dyn std::error::Error>>(())
@@ -433,17 +507,25 @@ impl CueDevice {
     pub fn remove_cue(&mut self, cue: &Cue) -> Result<(), NoSuchCue> {
         let at = self
             .cues
-            .binary_search_by(|entry| order(entry, cue))
+            .binary_search_by(|entry| order(&entry.cue, cue))
             .map_err(|_| NoSuchCue)?;
         // `list_of` answers for every cue in the table.
         let list = self.list_of(cue).ok_or(NoSuchCue)?;
-        let number = *self.cues[at].number();
+        let number = *self.cues[at].cue.number();
         let standby = self.standby_of(list);
         let was_standby = standby.is_some_and(|cue| cue.number().cmp_numbers(&number).is_eq());
         self.cues.remove(at);
         let range = self.cues_of(list);
         if range.is_empty() {
             self.lists.remove(list);
+            if !self
+                .lists
+                .iter()
+                .any(|entry| same(entry.list.as_ref(), cue.list()))
+                && let Some(clock) = self.clock_of(cue.list())
+            {
+                self.clocks.remove(clock);
+            }
             return Ok(());
         }
         if was_standby && !matches!(self.lists[list].standby, Standby::Top) {
@@ -458,17 +540,16 @@ impl CueDevice {
     /// The standby of the list at `list` once it is past the cue numbered `number`.
     fn standby_after(&self, list: usize, number: &CueField) -> Standby {
         let cues = &self.cues[self.cues_of(list)];
-        let next =
-            cues.partition_point(|cue| cue.number().cmp_numbers(number) != Ordering::Greater);
+        let next = cues
+            .partition_point(|entry| entry.cue.number().cmp_numbers(number) != Ordering::Greater);
         match cues.get(next) {
-            Some(next) => Standby::At(*next.number()),
+            Some(next) => Standby::At(*next.cue.number()),
             None => Standby::Past,
         }
     }
 
-    /// Takes a received message. A message that is not for this device changes nothing, and nor
-    /// does a command the device does not act on: those of the clocks and of the two-phase
-    /// commit.
+    /// Takes a message received at `now`. A message that is not for this device changes nothing,
+    /// and nor does a command the device does not act on: those of the two-phase commit.
     ///
     /// # Errors
     ///
@@ -480,7 +561,8 @@ impl CueDevice {
     /// # Examples
     ///
     /// See the [crate documentation](crate#using-it).
-    pub fn receive(&mut self, message: &Read) -> Result<(), QueueFull> {
+    pub fn receive(&mut self, message: &Read, now: Instant) -> Result<(), QueueFull> {
+        self.tick(now);
         let Read::Universal(Addressed {
             device_id,
             message: Universal::RealTime(RealTime::ShowControl(message)),
@@ -517,6 +599,13 @@ impl CueDevice {
                 | Command::CloseCueList(_)
                 | Command::OpenCuePath(_)
                 | Command::CloseCuePath(_)
+                | Command::GoJamClock(_)
+                | Command::StartClock(_)
+                | Command::StopClock(_)
+                | Command::ZeroClock(_)
+                | Command::SetClock { .. }
+                | Command::MtcChaseOn(_)
+                | Command::MtcChaseOff(_)
         ) {
             return Ok(());
         }
@@ -546,8 +635,14 @@ impl CueDevice {
     /// See the [crate documentation](crate#using-it).
     pub fn poll(&mut self) -> Option<Output> {
         while self.outputs.is_empty() {
-            let command = self.commands.pop()?;
-            self.carry_out(command);
+            if let Some(due) = self.next_due() {
+                self.start_due(due);
+            } else {
+                let command = self.commands.pop()?;
+                self.carry_out(command);
+                // A clock that now runs may have a cue at the time it shows.
+                self.tick(self.now);
+            }
         }
         self.outputs.pop()
     }
@@ -558,12 +653,12 @@ impl CueDevice {
     /// # Examples
     ///
     /// ```
-    /// use tutti_show_control::{Config, CueDevice};
+    /// use tutti_show_control::{Config, CueDevice, CueKind};
     /// use tutti_universal_sysex::DeviceId;
     /// use tutti_universal_sysex::show_control::{CommandFormat, Cue};
     ///
     /// let mut device = CueDevice::new(Config::new(DeviceId::DEFAULT, CommandFormat::Sound));
-    /// device.add_cue(Cue::new("1")?)?;
+    /// device.add_cue(Cue::new("1")?, CueKind::Manual)?;
     /// assert_eq!(device.standby_cue(None), Some(Cue::new("1")?));
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
@@ -599,6 +694,142 @@ impl CueDevice {
         let done = self.active[at].cue;
         self.active.retain(|entry| !is_same_cue(&entry.cue, &done));
         Ok(())
+    }
+
+    /// Says that the time is `now`: the clocks count on to it. Then [`poll`](Self::poll).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_show_control::CueDevice;
+    /// use tutti_ump::Instant;
+    ///
+    /// # fn wake(device: &mut CueDevice, now: Instant) {
+    /// device.on_timeout(now);
+    /// while let Some(output) = device.poll() {
+    ///     // Start what a clock has reached.
+    /// }
+    /// # }
+    /// ```
+    pub fn on_timeout(&mut self, now: Instant) {
+        self.tick(now);
+    }
+
+    /// Returns when to call [`on_timeout`](Self::on_timeout): the instant a counting clock
+    /// next reaches a Go Time, or `None` while none will.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_show_control::{Config, CueDevice};
+    /// use tutti_universal_sysex::DeviceId;
+    /// use tutti_universal_sysex::show_control::CommandFormat;
+    ///
+    /// let device = CueDevice::new(Config::new(DeviceId::DEFAULT, CommandFormat::Sound));
+    /// assert_eq!(device.deadline(), None);
+    /// ```
+    #[must_use]
+    pub fn deadline(&self) -> Option<Instant> {
+        if self.next_due().is_some() {
+            return Some(self.now);
+        }
+        if self.all_off {
+            return None;
+        }
+        self.cues
+            .iter()
+            .filter_map(|entry| {
+                let follow = entry.follow.filter(|follow| follow.arm == Arm::Ahead)?;
+                let clock = &self.clocks[self.clock_of(entry.cue.list())?];
+                (clock.is_running() && self.is_name_open(entry.cue.list(), entry.cue.path()))
+                    .then(|| clock.instant_of(follow.go))?
+            })
+            .min()
+    }
+
+    /// Takes what a [`mtc::Follower`] reports at `now`, for the clocks that chase MIDI Time
+    /// Code. Give it every event, in order. Then [`poll`](Self::poll).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_show_control::CueDevice;
+    /// use tutti_ump::Instant;
+    /// use tutti_universal_sysex::mtc::Follower;
+    /// use tutti_midi1::system::QuarterFrame;
+    ///
+    /// # fn hear(device: &mut CueDevice, follower: &mut Follower, piece: QuarterFrame) {
+    /// # let now = Instant::from_micros(0);
+    /// let mut events = Vec::new();
+    /// follower.receive_quarter_frame(piece, now, &mut events);
+    /// for event in &events {
+    ///     device.follow_time_code(event, now);
+    /// }
+    /// # }
+    /// ```
+    pub fn follow_time_code(&mut self, event: &mtc::Event, now: Instant) {
+        self.tick(now);
+        // Whether the clocks go on from where they are to the time, or are moved there.
+        let (time, goes_on) = match *event {
+            mtc::Event::Reading { time, .. } => (time, true),
+            mtc::Event::Stopped {
+                time: Some(time), ..
+            } => (time, true),
+            mtc::Event::Cued { time } => {
+                self.cued = Some(time.to_duration());
+                (time, false)
+            }
+            mtc::Event::Located { time } => (time, false),
+            mtc::Event::Started { time, .. } => {
+                // A source that starts where a Full Message cued it runs from there.
+                let from_cue = self.cued.take().is_some_and(|cued| {
+                    time.to_duration()
+                        .checked_sub(cued)
+                        .is_some_and(|past| past <= CUED_START)
+                });
+                (time, from_cue)
+            }
+            mtc::Event::Stopped { time: None, .. } | mtc::Event::Lost { .. } => return,
+        };
+        let time = time.to_duration();
+        for at in 0..self.clocks.len() {
+            let Some(chase) = self.clocks[at].chase else {
+                continue;
+            };
+            if goes_on && chase.following {
+                self.clocks[at].set(time);
+                self.reach(at);
+            } else {
+                self.move_clock(at, time);
+                self.clocks[at].chase = Some(Chase {
+                    following: true,
+                    ..chase
+                });
+            }
+        }
+    }
+
+    /// The time the clock of `list` shows at `now`, from `00:00:00:00`, or `None` if there is
+    /// no such list.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_show_control::{Config, CueDevice, CueKind};
+    /// use tutti_ump::Instant;
+    /// use tutti_universal_sysex::DeviceId;
+    /// use tutti_universal_sysex::show_control::{CommandFormat, Cue};
+    ///
+    /// let mut device = CueDevice::new(Config::new(DeviceId::DEFAULT, CommandFormat::Sound));
+    /// device.add_cue(Cue::new("1")?, CueKind::Manual)?;
+    /// let now = Instant::from_micros(0);
+    /// assert_eq!(device.clock_time(None, now), Some(core::time::Duration::ZERO));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    #[must_use]
+    pub fn clock_time(&self, list: Option<&CueField>, now: Instant) -> Option<Duration> {
+        let at = self.clock_of(list)?;
+        Some(self.clocks[at].time_at(now))
     }
 
     /// The commands refused because no more could wait, and the cues not started because no
@@ -657,10 +888,10 @@ impl CueDevice {
 
     fn carry_out(&mut self, command: Command) {
         let done = match command {
-            Command::Go(cue) => self.go(cue, None),
+            Command::Go(cue) => self.go(cue, None, false),
             Command::TimedGo { time, cue } => {
                 let duration = self.duration(Some(time));
-                self.go(cue, duration)
+                self.go(cue, duration, false)
             }
             Command::Load(cue) => self.load(cue),
             Command::Stop(cue) => self.stop_or_resume(cue, true),
@@ -674,6 +905,17 @@ impl CueDevice {
             Command::CloseCueList(list) => self.close_list(list, true),
             Command::OpenCuePath(path) => self.close_path(path, false),
             Command::CloseCuePath(path) => self.close_path(path, true),
+            Command::GoJamClock(cue) => self.go(cue, None, true),
+            Command::StartClock(list) => self.clock_command(list, ClockCommand::Start),
+            Command::StopClock(list) => self.clock_command(list, ClockCommand::Stop),
+            Command::ZeroClock(list) => self.clock_command(list, ClockCommand::Set(Duration::ZERO)),
+            Command::SetClock { time, list } => match time.duration() {
+                Some(time) => self.clock_command(list, ClockCommand::Set(time)),
+                // A clock shows no negative time.
+                None => false,
+            },
+            Command::MtcChaseOn(list) => self.clock_command(list, ClockCommand::ChaseOn),
+            Command::MtcChaseOff(list) => self.clock_command(list, ClockCommand::ChaseOff),
             Command::Set {
                 control,
                 value,
@@ -765,24 +1007,24 @@ impl CueDevice {
         };
         let start = self
             .cues
-            .partition_point(|cue| place(cue) == Ordering::Less);
+            .partition_point(|entry| place(&entry.cue) == Ordering::Less);
         let end = self
             .cues
-            .partition_point(|cue| place(cue) != Ordering::Greater);
+            .partition_point(|entry| place(&entry.cue) != Ordering::Greater);
         start..end
     }
 
     /// The cue numbered `number` in the list at `list`.
     fn find(&self, list: usize, number: &CueField) -> Option<Cue> {
         let cues = &self.cues[self.cues_of(list)];
-        let at = cues.binary_search_by(|cue| cue.number().cmp_numbers(number));
-        at.ok().map(|at| cues[at])
+        let at = cues.binary_search_by(|entry| entry.cue.number().cmp_numbers(number));
+        at.ok().map(|at| cues[at].cue)
     }
 
     /// The cue in standby in the list at `list`.
     fn standby_of(&self, list: usize) -> Option<Cue> {
         let cues = &self.cues[self.cues_of(list)];
-        cues.get(self.standby_at(list)).copied()
+        cues.get(self.standby_at(list)).map(|entry| entry.cue)
     }
 
     /// Where the standby of the list at `list` is among its cues, their number for past them.
@@ -790,9 +1032,8 @@ impl CueDevice {
         let cues = &self.cues[self.cues_of(list)];
         match self.lists[list].standby {
             Standby::Top => 0,
-            Standby::At(number) => {
-                cues.partition_point(|cue| cue.number().cmp_numbers(&number) == Ordering::Less)
-            }
+            Standby::At(number) => cues
+                .partition_point(|entry| entry.cue.number().cmp_numbers(&number) == Ordering::Less),
             Standby::Past => cues.len(),
         }
     }
@@ -819,7 +1060,10 @@ impl CueDevice {
     }
 
     /// GO: the cue named, in every list that has it, or else the next cue.
-    fn go(&mut self, cue: Option<Cue>, duration: Option<Duration>) -> bool {
+    ///
+    /// With `jam`, GO/JAM_CLOCK: the clock of each list is put at the Go Time of the cue it
+    /// starts. With no number, a next cue that is Manual is left.
+    fn go(&mut self, cue: Option<Cue>, duration: Option<Duration>, jam: bool) -> bool {
         let mut done = false;
         match cue {
             Some(cue) => {
@@ -830,7 +1074,7 @@ impl CueDevice {
                     if self.reaches(at, path.as_ref(), list.as_ref())
                         && let Some(cue) = self.find(at, &number)
                     {
-                        self.start(at, cue, duration);
+                        self.start_and_jam(at, cue, duration, jam);
                         done = true;
                     }
                 }
@@ -851,7 +1095,9 @@ impl CueDevice {
                         && let Some(cue) = self.standby_of(at)
                         && cue.number().cmp_numbers(&lowest) == Ordering::Equal
                     {
-                        self.start(at, cue, duration);
+                        if !jam || self.go_time(&cue).is_some() {
+                            self.start_and_jam(at, cue, duration, jam);
+                        }
                         done = true;
                     }
                 }
@@ -885,14 +1131,162 @@ impl CueDevice {
 
     /// Starts `cue` of the list at `list`, and moves the standby past it. With no room for
     /// another active cue it is not started, and counted.
-    fn start(&mut self, list: usize, cue: Cue, duration: Option<Duration>) {
+    fn start(&mut self, list: usize, cue: Cue, duration: Option<Duration>) -> bool {
         if !self.activate(cue) {
             self.losses += Losses::refused(1);
-            return;
+            return false;
         }
         self.lists[list].current = Some(*cue.number());
         self.lists[list].standby = self.standby_after(list, cue.number());
         self.ask(Output::Start { cue, duration });
+        true
+    }
+
+    /// Starts `cue`, and with `jam` puts the clock of its list at its Go Time if it has one.
+    fn start_and_jam(&mut self, list: usize, cue: Cue, duration: Option<Duration>, jam: bool) {
+        if !self.start(list, cue, duration) || !jam {
+            return;
+        }
+        let Some(go) = self.go_time(&cue) else {
+            return;
+        };
+        if let Some(clock) = self.clock_of(cue.list()) {
+            self.move_clock(clock, go);
+            // A clock that chases is moved again by the next time code.
+            if let Some(chase) = &mut self.clocks[clock].chase {
+                chase.following = false;
+            }
+        }
+        // Started by this, it is not started by the clock as well.
+        if let Ok(at) = self.cues.binary_search_by(|entry| order(&entry.cue, &cue))
+            && let Some(follow) = &mut self.cues[at].follow
+        {
+            follow.arm = Arm::Passed;
+        }
+    }
+
+    fn go_time(&self, cue: &Cue) -> Option<Duration> {
+        let at = self.cues.binary_search_by(|entry| order(&entry.cue, cue));
+        Some(self.cues[at.ok()?].follow?.go)
+    }
+
+    fn clock_of(&self, list: Option<&CueField>) -> Option<usize> {
+        self.clocks
+            .iter()
+            .position(|clock| same(clock.list.as_ref(), list))
+    }
+
+    /// Counts the running clocks on to `now`, and finds the cues they reach.
+    fn tick(&mut self, now: Instant) {
+        self.now = self.now.max(now);
+        for at in 0..self.clocks.len() {
+            self.clocks[at].tick(self.now);
+            if self.clocks[at].is_running() {
+                self.reach(at);
+            }
+        }
+    }
+
+    /// The clock at `clock` has counted or chased to the time it shows: the cues whose Go Time
+    /// that reaches are due. One in a closed list or path, or reached between ALL_OFF and
+    /// RESTORE, is passed instead.
+    fn reach(&mut self, clock: usize) {
+        let Clock { list, .. } = self.clocks[clock];
+        let time = self.clocks[clock].time_at(self.now);
+        for at in 0..self.cues.len() {
+            let Entry { cue, follow } = self.cues[at];
+            let Some(follow) = follow else { continue };
+            if follow.arm == Arm::Ahead && follow.go <= time && same(cue.list(), list.as_ref()) {
+                let arm = if self.all_off || !self.is_name_open(cue.list(), cue.path()) {
+                    Arm::Passed
+                } else {
+                    Arm::Due
+                };
+                self.cues[at].follow = Some(Follow { arm, ..follow });
+            }
+        }
+    }
+
+    /// Puts the clock at `clock` at `time`, which starts no cue it skips.
+    fn move_clock(&mut self, clock: usize, time: Duration) {
+        let from = self.clocks[clock].set(time);
+        let list = self.clocks[clock].list;
+        for entry in self.cues.iter_mut() {
+            if same(entry.cue.list(), list.as_ref())
+                && let Some(follow) = &mut entry.follow
+            {
+                follow.moved(from, time);
+            }
+        }
+    }
+
+    /// The due cue with the lowest Go Time.
+    fn next_due(&self) -> Option<usize> {
+        (0..self.cues.len())
+            .filter(|&at| {
+                self.cues[at]
+                    .follow
+                    .is_some_and(|follow| follow.arm == Arm::Due)
+            })
+            .min_by_key(|&at| self.cues[at].follow.map(|follow| follow.go))
+    }
+
+    fn start_due(&mut self, at: usize) {
+        let Entry { cue, follow } = self.cues[at];
+        self.cues[at].follow = follow.map(|follow| Follow {
+            arm: Arm::Passed,
+            ..follow
+        });
+        if let Some(list) = self.list_of(&cue) {
+            self.start(list, cue, None);
+        }
+    }
+
+    /// START_CLOCK and its kin: the clock of the list named, or of every open list.
+    fn clock_command(&mut self, list: Option<CueField>, command: ClockCommand) -> bool {
+        let list = match list.filter(|_| self.config.cue_lists) {
+            Some(list) => match self.field(&list) {
+                Some(list) => Some(list),
+                None => return false,
+            },
+            None => None,
+        };
+        let mut done = false;
+        for at in 0..self.clocks.len() {
+            let clock = self.clocks[at];
+            let meant = list
+                .as_ref()
+                .is_none_or(|list| same(clock.list.as_ref(), Some(list)));
+            if !meant || !self.is_name_open(clock.list.as_ref(), None) {
+                continue;
+            }
+            done = true;
+            match command {
+                ClockCommand::Start => self.clocks[at].counting = true,
+                ClockCommand::Stop => self.clocks[at].counting = false,
+                ClockCommand::Set(time) => {
+                    self.move_clock(at, time);
+                    if let Some(chase) = &mut self.clocks[at].chase {
+                        chase.following = false;
+                    }
+                }
+                ClockCommand::ChaseOn => {
+                    if clock.chase.is_none() {
+                        self.clocks[at].chase = Some(Chase {
+                            was_counting: clock.counting,
+                            following: false,
+                        });
+                    }
+                }
+                ClockCommand::ChaseOff => {
+                    if let Some(chase) = clock.chase {
+                        self.clocks[at].counting = chase.was_counting;
+                        self.clocks[at].chase = None;
+                    }
+                }
+            }
+        }
+        done
     }
 
     /// LOAD: the cue named becomes the one in standby, in every list that has it.
@@ -1005,6 +1399,15 @@ impl CueDevice {
         self.active.clear();
         self.all_off = false;
         self.ask(Output::Reset);
+        // Each clock is as at power up: at zero and not counting, every cue ahead of it.
+        for clock in self.clocks.iter_mut() {
+            *clock = Clock::new(clock.list, self.now);
+        }
+        for entry in self.cues.iter_mut() {
+            if let Some(follow) = &mut entry.follow {
+                follow.arm = Arm::Ahead;
+            }
+        }
         let path = self.base_path();
         for at in 0..self.lists.len() {
             // A closed list keeps its place.

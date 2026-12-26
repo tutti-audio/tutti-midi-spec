@@ -2,6 +2,7 @@
 
 mod addressing;
 mod alloc;
+mod clocks;
 mod edit;
 mod go;
 mod rig;
