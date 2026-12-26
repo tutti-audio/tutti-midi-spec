@@ -1,6 +1,7 @@
 #![no_main]
-//! Any stream of packets pushed through a `tutti_ump::sysex8::Assembler` over a small buffer must not panic,
-//! what it completes is no longer than `max_payload`, and `losses` never decreases and grows by at most two a packet.
+//! Any stream of packets pushed through a `tutti_ump::sysex8::Assembler` over a small buffer must
+//! not panic, what it completes is no longer than `max_payload`, and `losses` never decreases and
+//! grows by at most two a packet.
 
 use tutti_ump::sysex8;
 use libfuzzer_sys::fuzz_target;

@@ -1,7 +1,7 @@
-//! Builders for MIDI tests: one library call puts a `tutti_midi1::channel_voice::Message` or `tutti_ump::midi2::ChannelVoice` constructor at an
-//! address with `Message::midi1` or `Message::midi2` and returns the [`Ump`]. A builder takes
-//! a note as a bare `u8` where a test writes a literal, and panics on a number the field type
-//! refuses.
+//! Builders for MIDI tests: one library call puts a `tutti_midi1::channel_voice::Message` or
+//! `tutti_ump::midi2::ChannelVoice` constructor at an address with `Message::midi1` or
+//! `Message::midi2` and returns the [`Ump`]. A builder takes a note as a bare `u8` where a test
+//! writes a literal, and panics on a number the field type refuses.
 
 use std::time::Duration;
 use tutti_midi1::{device_inquiry::IdentityReply, device_inquiry::SoftwareRevisionLevel};

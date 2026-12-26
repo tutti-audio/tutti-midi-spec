@@ -1,6 +1,6 @@
 #![no_main]
-//! Any stream of Stream messages pushed through a `tutti_ump::stream::TextAssembler` must not panic, and
-//! `losses` never decreases and grows by at most two a packet.
+//! Any stream of Stream messages pushed through a `tutti_ump::stream::TextAssembler` must not
+//! panic, and `losses` never decreases and grows by at most two a packet.
 
 use tutti_ump::stream;
 use libfuzzer_sys::fuzz_target;

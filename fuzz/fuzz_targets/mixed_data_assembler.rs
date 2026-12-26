@@ -1,6 +1,7 @@
 #![no_main]
-//! Any stream of packets pushed through a `Assembler` over a small buffer must not
-//! panic, a set it completes is no longer than `max_payload`, and `losses` never decreases and grows by at most two a packet.
+//! Any stream of packets pushed through a `Assembler` over a small buffer must not panic, a set it
+//! completes is no longer than `max_payload`, and `losses` never decreases and grows by at most two
+//! a packet.
 
 use libfuzzer_sys::fuzz_target;
 use tutti_ump::mixed_data_set::Assembler;

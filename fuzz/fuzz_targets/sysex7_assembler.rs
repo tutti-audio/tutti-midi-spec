@@ -1,6 +1,6 @@
 #![no_main]
-//! Any stream of packets pushed through a `tutti_ump::sysex7::Assembler` over a small buffer must not panic,
-//! what it completes is a payload no longer than `max_payload`, and `losses` never
+//! Any stream of packets pushed through a `tutti_ump::sysex7::Assembler` over a small buffer must
+//! not panic, what it completes is a payload no longer than `max_payload`, and `losses` never
 //! decreases and grows by at most two a packet.
 
 use tutti_ump::sysex7;
