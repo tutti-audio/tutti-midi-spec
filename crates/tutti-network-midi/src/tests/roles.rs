@@ -13,7 +13,7 @@ use crate::tests::sim::{
     client_addr, host_addr, host_config, host_config_admitting, host_with_fixed_nonce, identity,
     max_queued_events, session_config,
 };
-use crate::udp_payload::{Commands, UdpPayloadBuilder};
+use crate::udp_payload::{Commands, MAX_RECEIVED_PACKET_SIZE, UdpPayloadBuilder};
 use crate::{Bye, Client, Command, Endpoint, Event, Host, Invitation, PingId, bye, session};
 use tutti_ump::reserved::MaybeReserved;
 use tutti_units::Losses;
@@ -661,4 +661,35 @@ fn a_driver_of_the_endpoint_trait_runs_and_powers_down_either_role() {
         ));
         assert!(Endpoint::is_idle(&client) && Endpoint::is_idle(&host));
     }
+}
+
+/// M2-124 section 5.1.1 recommends that a sender stay within 1400 bytes, and an endpoint takes
+/// twice that. At 2800 bytes a packet is read, so its Ping is answered; one byte longer it is
+/// refused whole and counted, by a Client and a Host alike.
+/// Spec: m2-124/5.1.1#1
+#[test]
+fn a_udp_packet_past_the_size_an_endpoint_takes_is_refused_and_counted() {
+    fn answers_and_refuses(endpoint: &mut impl Endpoint, from: SocketAddr) {
+        let now = Instant::from_micros(0);
+        let ping = |len: usize| {
+            let mut payload = UdpPayloadBuilder::new();
+            payload.push(&Command::Ping(PingId::new(7)));
+            let mut udp_packet = payload.finish();
+            udp_packet.resize(len, 0);
+            udp_packet
+        };
+        endpoint.on_udp_packet(from, &ping(MAX_RECEIVED_PACKET_SIZE), now);
+        assert!(endpoint.next_transmit().is_some());
+        while endpoint.next_transmit().is_some() {}
+        assert_eq!(endpoint.losses(), Losses::ZERO);
+        endpoint.on_udp_packet(from, &ping(MAX_RECEIVED_PACKET_SIZE + 1), now);
+        assert!(endpoint.next_transmit().is_none());
+        assert_eq!(endpoint.losses(), Losses::refused(1));
+    }
+    assert_eq!(MAX_RECEIVED_PACKET_SIZE, 2800);
+    answers_and_refuses(&mut host_taking(1), client_addr());
+    answers_and_refuses(
+        &mut peer(50000, "Laptop", "CLIENT-1", Instant::from_micros(0)).client,
+        host_addr(),
+    );
 }

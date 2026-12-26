@@ -18,7 +18,7 @@ use crate::config::{AuthThrottle, EventCapacity};
 use crate::login_guard::LoginGuard;
 use crate::machine::{Capacity, ClientRole, HostRole, Role, Session};
 use crate::session::SendError;
-use crate::udp_payload::{Commands, pack};
+use crate::udp_payload::{Commands, MAX_RECEIVED_PACKET_SIZE, pack};
 use crate::{Arrival, Command, EndpointIdentity, Event, SessionConfig, Transmit, bye, session};
 
 /// The events an endpoint holds for the application, each with the time it was queued, at most
@@ -557,6 +557,10 @@ impl Client {
         if from != self.host {
             return;
         }
+        if udp_packet.len() > MAX_RECEIVED_PACKET_SIZE {
+            self.outbox.losses += Losses::refused(1);
+            return;
+        }
         feed(&mut self.session, &mut (), now, udp_packet);
         self.outbox.drain(now, self.host, &mut self.session);
     }
@@ -673,6 +677,9 @@ impl Client {
     ///   acts);
     /// - a UMP Data Command was given up as lost on the network (an [`Event::UmpDataLost`] reports
     ///   the gap).
+    ///
+    /// A count goes to `refused` for a received UDP packet longer than
+    /// [`MAX_RECEIVED_PACKET_SIZE`], which is not read.
     ///
     /// A count goes to `evicted` when an event was removed from a full queue to make room for a
     /// later one that changes or ends the connection.
@@ -1360,6 +1367,10 @@ impl Host {
     /// assert_eq!(host.session_count(), 1);
     /// ```
     pub fn on_udp_packet(&mut self, from: SocketAddr, udp_packet: &[u8], now: Instant) {
+        if udp_packet.len() > MAX_RECEIVED_PACKET_SIZE {
+            self.outbox.losses += Losses::refused(1);
+            return;
+        }
         let take = if self.inviting {
             feed::<HostRole>
         } else {
@@ -1500,7 +1511,8 @@ impl Host {
 
     /// Returns what this Host has lost since it was created.
     ///
-    /// The counting is that of [`Client::losses`], with one addition. A login that arrives while
+    /// The counting is that of [`Client::losses`], where a packet that is too long counts whoever
+    /// sent it, with one addition. A login that arrives while
     /// its address is made to wait ([`AuthThrottle`]) is not checked, and is counted as
     /// [`refused`](Losses::refused). A count that keeps rising is a sign that someone is guessing.
     /// A Client that repeats its own login during a long wait adds to it too.

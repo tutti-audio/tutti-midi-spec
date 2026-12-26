@@ -3,7 +3,8 @@
 //! A packet starts with a signature and then has *Command Packets*, each a short message such as an
 //! invitation or a packet of MIDI. This module has the names a program needs: the [`CommandCode`]
 //! of a command (section 5.5), the [`SequenceNumber`] that counts MIDI packets (section 5.6) and
-//! the largest packet size, [`MAX_PACKET_SIZE`] (section 5.1.1).
+//! the largest packet sizes, [`MAX_PACKET_SIZE`] sent and [`MAX_RECEIVED_PACKET_SIZE`] taken
+//! (section 5.1.1).
 
 use alloc::vec;
 use alloc::vec::Vec;
@@ -22,6 +23,18 @@ const MAX_PAYLOAD_WORDS: usize = 255;
 /// "In order to avoid packet fragmentation on the underlying transports, UDP packets should not
 /// exceed 1400 bytes."
 pub const MAX_PACKET_SIZE: usize = 1400;
+
+/// The largest UDP packet a [`Client`](crate::Client) or a [`Host`](crate::Host) takes: 2800
+/// bytes. A longer one is refused whole and counted in its losses.
+///
+/// Section 5.1.1 says what a sender "should not exceed", which is a recommendation, so a receiver
+/// takes more than [`MAX_PACKET_SIZE`]. Twice as much is this crate's choice: it takes a sender
+/// that goes somewhat over, and bounds the work one received packet can ask for.
+///
+/// A program that reads packets needs no larger a buffer than one byte more than this, which lets
+/// an endpoint see that a packet is too long. Some systems, Windows among them, fail the read of a
+/// packet that does not fit the buffer instead of cutting it.
+pub const MAX_RECEIVED_PACKET_SIZE: usize = 2 * MAX_PACKET_SIZE;
 
 /// Which kind of command a Command Packet is (M2-124 Table 8).
 ///
