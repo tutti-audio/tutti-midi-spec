@@ -44,11 +44,17 @@ use super::{FrequencyData, KeyChanges, KeyTable, Name, NonRealTime, RealTime};
 /// A count of tuning banks, or of programs in a bank: 1 to 128, since a bank and a program
 /// are 7-bit.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Unit)]
+#[cfg_attr(feature = "serde", unit(Serde))]
 #[unit(range(what = "within 1..=128", valid = |raw| raw >= 1 && raw <= 128))]
 pub struct Count(u8);
 
 /// How many tuning banks, and programs a bank, a [`Store`] has room for.
+///
+/// With `serde` it saves as its two counts, each read back through [`Count`]'s check, and a count
+/// left out is that of [`DEFAULT`](Capacity::DEFAULT).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(default))]
 pub struct Capacity {
     banks: Count,
     programs: Count,

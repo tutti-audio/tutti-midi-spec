@@ -106,3 +106,32 @@ fn the_tuning_values_read_back_and_a_frequency_above_21_bits_is_refused() {
     let two = Offsets([U14::new(0x2000).unwrap(); 12]);
     assert_eq!(round_trip(&two), two);
 }
+
+/// A tuning store's capacity saves by name as its two counts: a count outside 1 to 128 names no
+/// capacity, and a count left out is the default's.
+#[test]
+fn a_tuning_capacity_reads_back_through_its_counts() {
+    let count = |n| tuning::Count::new(n).unwrap();
+    let capacity = tuning::Capacity::new(count(3), count(64));
+    let json = r#"{"banks":3,"programs":64}"#;
+    assert_eq!(serde_json::to_string(&capacity).unwrap(), json);
+    assert_eq!(round_trip(&capacity), capacity);
+    for (json, expected) in [
+        ("{}", tuning::Capacity::DEFAULT),
+        (
+            r#"{"banks":2}"#,
+            tuning::Capacity::new(count(2), count(128)),
+        ),
+        (
+            r#"{"programs":1}"#,
+            tuning::Capacity::new(count(1), count(1)),
+        ),
+    ] {
+        let read: tuning::Capacity = serde_json::from_str(json).unwrap();
+        assert_eq!(read, expected, "{json}");
+    }
+    for bad in [r#"{"banks":0}"#, r#"{"banks":129}"#, r#"{"programs":0}"#] {
+        let refused = serde_json::from_str::<tuning::Capacity>(bad).unwrap_err();
+        assert!(refused.to_string().contains("1..=128"), "{bad}: {refused}");
+    }
+}
