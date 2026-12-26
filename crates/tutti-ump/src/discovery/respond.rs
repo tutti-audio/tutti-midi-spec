@@ -21,9 +21,9 @@ use crate::{Message, Ump};
 /// # After sending the reply
 ///
 /// Switch your connection to the new settings, for example start or stop sending JR Timestamps.
-/// Section 7.1.6.2 has an Endpoint that was asked to send JR Timestamps "prefix all messages with
-/// JR Timestamps". The Endpoint that asked to receive them is to send none "until after a Stream
-/// Configuration Notification" arrives.
+/// Section 7.1.6.2 has an Endpoint that was asked to send JR Timestamps put one ahead of every
+/// message. The Endpoint that asked to receive them is to send none before a Stream Configuration
+/// Notification arrives.
 ///
 /// # Examples
 ///
@@ -83,8 +83,8 @@ pub enum Response<'a> {
     Discovery(Replies<'a>),
     /// The answer to a request to change the Protocol or JR Timestamps.
     ///
-    /// Section 7.1.6.3: an Endpoint "shall send a Stream Configuration Notification ... as a reply
-    /// to a Stream Configuration Request message".
+    /// Section 7.1.6.3: an Endpoint answers every Stream Configuration Request with a Stream
+    /// Configuration Notification.
     Configuration {
         /// What the request changed.
         notification: Notification,
@@ -195,8 +195,8 @@ impl Endpoint {
     /// `endpoint` picks the Endpoint's own messages, as an Endpoint Discovery's Filter does.
     /// `blocks` picks Function Block descriptions and names: which block, and which of the two.
     ///
-    /// An Endpoint may send its identity and names "at any time" (M2-104 sections 7.1.3 to 7.1.5),
-    /// and its Function Block descriptions and names likewise (sections 7.1.8 and 7.1.9).
+    /// An Endpoint may send its identity and names unasked (M2-104 sections 7.1.3 to 7.1.5), and
+    /// its Function Block descriptions and names likewise (sections 7.1.8 and 7.1.9).
     ///
     /// # Examples
     ///

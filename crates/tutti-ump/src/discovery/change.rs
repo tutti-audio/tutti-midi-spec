@@ -43,9 +43,9 @@ pub enum Change {
     /// The Endpoint now uses this Protocol and these JR Timestamp directions (a Stream
     /// Configuration, section 7.1.6.3). A reserved Protocol is refused.
     ///
-    /// Use it when something other than a peer's Request chose them. Section 7.1.6 says that "Some
-    /// devices, interfaces, APIs, or transports might have additional means for discovering or
-    /// selecting Protocols and JR Timestamps".
+    /// Use it when something other than a peer's Request chose them. Section 7.1.6 allows for that:
+    /// a device, interface, API or transport may have its own way to find or choose the Protocol
+    /// and the JR settings.
     Active(stream::Configuration),
     /// A new maker and model.
     Identity(IdentityReply),
@@ -63,13 +63,13 @@ pub enum Change {
 pub enum ChangeError {
     /// The Function Blocks were declared static, so they cannot change.
     ///
-    /// M2-104 section 7.1.2: the Endpoint "shall not change any of the properties of its Function
-    /// Blocks after initial discovery".
+    /// M2-104 section 7.1.2: the Endpoint leaves every property of its Function Blocks as it was
+    /// first discovered.
     #[error("the Endpoint's Function Blocks are static")]
     StaticBlocks,
     /// There is no Function Block with that number.
     ///
-    /// Section 7.1.2: "The number of Function Blocks on a UMP Endpoint shall not change".
+    /// Section 7.1.2 fixes the number of Function Blocks of an Endpoint.
     #[error("the Endpoint has no Function Block {0:?}")]
     NoSuchBlock(function_block::Number),
     /// The Protocol is reserved, or not one the Capabilities support.
@@ -95,14 +95,14 @@ impl Endpoint {
     /// Which messages you get back depends on the change:
     ///
     /// - **Capabilities**: the Endpoint Info, plus the Stream Configuration if what is in use fell
-    ///   back. Section 7.1.2: "should send ... when any property in this message has changed".
-    /// - **Active**: the Stream Configuration. Section 7.1.6.3: "shall send ... as a notification
-    ///   when any property in this message has changed".
-    /// - **Identity, Name, Instance Id**: the matching message, which an Endpoint may send "at any
-    ///   time" (sections 7.1.3 to 7.1.5).
+    ///   back. Section 7.1.2 advises the Endpoint Info whenever one of its properties changes.
+    /// - **Active**: the Stream Configuration. Section 7.1.6.3 requires it whenever one of its
+    ///   properties changes.
+    /// - **Identity, Name, Instance Id**: the matching message, which an Endpoint may send whenever
+    ///   it likes (sections 7.1.3 to 7.1.5).
     /// - **Block**: the Function Block Info if its properties changed (sections 7.1.8 and 6.1.2),
     ///   and the Function Block Name if the name did (section 7.1.9). A block may become inactive,
-    ///   since section 7.1.2 lets an Endpoint "change the number of active Function Blocks".
+    ///   since section 7.1.2 lets an Endpoint have more or fewer of them active.
     ///
     /// # Errors
     ///

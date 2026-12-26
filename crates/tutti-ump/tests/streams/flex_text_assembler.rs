@@ -165,8 +165,8 @@ fn a_byte_after_the_padding_began_refuses_the_message() {
     assert_eq!((a.invalid(), a.losses()), (Losses::lost(2), Losses::ZERO));
 }
 
-/// 7.5.9: UTF-8 without a Byte Order Mark. A text that is not UTF-8, a
-/// truncated character, and a BOM, each refused and counted once.
+/// 7.5.9: Flex text is UTF-8 and starts with no BOM. A text that is not UTF-8, a truncated
+/// character, and a BOM, each refused and counted once.
 /// Spec: m2-104/7.5.9#1
 #[test]
 fn text_must_be_utf8_without_a_bom() {

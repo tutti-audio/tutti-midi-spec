@@ -86,7 +86,7 @@ pub struct DiscoveryFilter {
 
 impl DiscoveryFilter {
     /// Asks for all five answers: the `e`, `d`, `n`, `i` and `s` bits of the Filter bitmap (section
-    /// 7.1.1: "Each bit set will result in an individual reply").
+    /// 7.1.1: each bit set gets its own reply).
     pub const ALL: Self = Self {
         endpoint_info: true,
         device_identity: true,

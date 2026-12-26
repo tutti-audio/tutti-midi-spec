@@ -74,7 +74,7 @@ pub struct TicksPerQuarterNote(u16);
 
 /// Ticks since the previous event, a 20-bit number.
 ///
-/// M2-104 section 7.2.3.2 (Delta Clockstamp (DC): Ticks Since Last Event).
+/// M2-104 section 7.2.3.2, the Delta Clockstamp that counts ticks since the last event.
 ///
 /// # Examples
 ///

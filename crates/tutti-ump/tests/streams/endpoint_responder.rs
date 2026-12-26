@@ -91,9 +91,8 @@ fn first_words(packets: &[Ump]) -> Vec<u32> {
 
 // ---- Replies to Endpoint Discovery (7.1.1, 7.1.2, 7.1.6.3) ----------------------------------
 
-/// "Each bit set will result in an individual reply." (7.1.1) The Filter bitmap's `e`, `d`, `n`,
-/// `i` and `s` bits are each answered by the notification of status 0x01, 0x02, 0x03, 0x04
-/// and 0x06.
+/// Every bit set gets a reply of its own (7.1.1). The Filter bitmap's `e`, `d`, `n`, `i` and `s`
+/// bits are each answered by the notification of status 0x01, 0x02, 0x03, 0x04 and 0x06.
 /// Spec: m2-104/7.1.1#2
 #[test]
 fn each_filter_bit_set_has_its_own_reply() {
@@ -125,9 +124,9 @@ fn each_filter_bit_set_has_its_own_reply() {
     );
 }
 
-/// "The Receiver replies 1) with an Endpoint Info Notification ... and 2) with a Stream
-/// Configuration Notification" (7.1.6.1 step 1): the Endpoint Info comes first. A Filter with no
-/// bit set asks for nothing, and the answer is empty.
+/// An Endpoint answers with its Endpoint Info, then a Stream Configuration Notification (7.1.6.1
+/// step 1): the Endpoint Info comes first. A Filter with no bit set asks for nothing, and the
+/// answer is empty.
 /// Spec: m2-104/7.1.6.1#2
 #[test]
 fn endpoint_info_precedes_stream_configuration() {
@@ -190,10 +189,8 @@ fn name_endpoint(name: &str) -> Endpoint {
         .unwrap()
 }
 
-/// "The name shall not be any longer than 98 bytes in size, either in a Complete message (if less
-/// than 15 bytes) (Form = 0x0) or comprised of one Start UMP (Form = 0x1), up to five optional
-/// Continue UMPs (Form = 0x2) and an End UMP (Form = 0x3). If the name ends in the middle of a UMP,
-/// then the remaining data bytes shall be set to 0x00." (7.1.4) A packet holds 14 bytes.
+/// An Endpoint Name is 98 bytes at most: one Complete packet when short, else a Start, up to five
+/// Continues and an End, with the unused bytes of the last zero (7.1.4). A packet holds 14 bytes.
 /// Spec: m2-104/7.1.4#3, m2-104/7.1.4#4, m2-104/7.1.4#2
 #[test]
 fn an_endpoint_name_is_complete_or_start_continue_end() {
@@ -229,9 +226,8 @@ fn an_endpoint_name_is_complete_or_start_continue_end() {
     assert_eq!(packets, [Ump::masked([0xF003_0000, 0, 0, 0])]);
 }
 
-/// "Product Instance Id shall not be any longer than 42 bytes in size, either in a Complete message
-/// (if less than 15 bytes) (Form = 0x0) or comprised of a Start message (Form = 0x1), a single
-/// Continue message (Form = 0x2) if needed, and an End message (Form = 0x3)." (7.1.5)
+/// A Product Instance Id is 42 bytes at most: one Complete packet when short, else a Start, at most
+/// one Continue and an End (7.1.5).
 /// Spec: m2-104/7.1.5#4, m2-104/7.1.5#5
 #[test]
 fn a_product_instance_id_is_complete_or_start_continue_end() {
@@ -251,9 +247,9 @@ fn a_product_instance_id_is_complete_or_start_continue_end() {
     assert_eq!(text(&packets, 2), id.as_bytes());
 }
 
-/// "The name shall not be any longer than 91 bytes in size, either in a Complete message (if less
-/// than 14 bytes) ... or comprised of a Start, up to five optional Continue messages and an End
-/// message." (7.1.9) A Function Block Name packet holds 13 bytes after the block number.
+/// A Function Block Name is 91 bytes at most: one Complete packet when short, else a Start, up to
+/// five Continues and an End (7.1.9). A Function Block Name packet holds 13 bytes after the block
+/// number.
 /// Spec: m2-104/7.1.9#4
 #[test]
 fn a_block_name_is_complete_or_start_continue_end() {
@@ -282,10 +278,9 @@ fn a_block_name_is_complete_or_start_continue_end() {
     assert_eq!(text(&packets, 3), name.as_bytes());
 }
 
-/// "A UMP Endpoint may send a Device Identity Notification ... when it receives an Endpoint
-/// Discovery message where the Filter field bitmap 'd' bit set" (7.1.3, and the same of 'n' and 'i'
-/// in 7.1.4 and 7.1.5): an Endpoint that declares none of the three has none to send, and the other
-/// bits are still answered.
+/// The 'd' bit of an Endpoint Discovery asks for the Device Identity Notification (7.1.3), and 'n'
+/// and 'i' ask for the name and the instance id (7.1.4 and 7.1.5): an Endpoint that declares none
+/// of the three has none to send, and the other bits are still answered.
 /// Spec: m2-104/7.1.3#1
 #[test]
 fn a_part_the_endpoint_does_not_declare_is_not_sent() {
@@ -304,12 +299,9 @@ fn a_part_the_endpoint_does_not_declare_is_not_sent() {
     );
 }
 
-/// "If the received version is higher than the Device's supported version, the Device shall only
-/// process the fields defined for its supported version and shall ignore any appended fields and
-/// any reserved values and bits. If the received version is lower than the Device's supported
-/// version, the Device shall only process the fields, values, and bits defined in the received
-/// version of UMP." (7.1.1) UMP 1.0 defines no Stream message, so a Discovery of 1.0 or 0.0 is
-/// not answered.
+/// A Device reads a message of a higher version by the fields of its own version and ignores the
+/// rest, and one of a lower version by what that version defines (7.1.1). UMP 1.0 defines no Stream
+/// message, so a Discovery of 1.0 or 0.0 is not answered.
 /// Spec: m2-104/7.1.1#3, m2-104/5#1, m2-104/7.1.1#4
 #[test]
 fn an_endpoint_discovery_of_a_lower_version_is_not_answered() {
@@ -324,8 +316,8 @@ fn an_endpoint_discovery_of_a_lower_version_is_not_answered() {
     }
 }
 
-/// A Discovery of a higher version is read by the fields of 1.1, and "any reserved values and bits"
-/// are ignored (7.1.1): the reserved bits set in a Filter bitmap ask for nothing, and a message that
+/// A Discovery of a higher version is read by the fields of 1.1, and whatever is reserved is
+/// ignored (7.1.1): the reserved bits set in a Filter bitmap ask for nothing, and a message that
 /// sets only them is answered with nothing.
 /// Spec: m2-104/7.1.1#3
 #[test]
@@ -343,8 +335,8 @@ fn reserved_filter_bits_of_a_discovery_are_ignored() {
     ));
 }
 
-/// "For this revision of the specification, set UMP Version Major to 0x01 and UMP Minor to 0x01."
-/// (7.1.2) Whatever version the asker declares, the Endpoint Info says 1.1.
+/// This revision declares UMP version major 0x01 and minor 0x01 (7.1.2). Whatever version the asker
+/// declares, the Endpoint Info says 1.1.
 #[test]
 fn the_endpoints_own_info_says_version_1_1() {
     assert_eq!(Endpoint::VERSION, UmpVersion::V1_1);
@@ -368,9 +360,9 @@ fn configured(response: Option<Response<'_>>) -> (Notification, Vec<Ump>) {
     (notification, replies.collect())
 }
 
-/// "If a Stream Configuration Request message was sent the Receiver replies with a Stream
-/// Configuration Notification message to confirm the requested configuration." (7.1.6.1 step 3)
-/// A request for MIDI 2.0 with both JR directions of an Endpoint that supports them is granted.
+/// A Stream Configuration Request is answered by a Notification that confirms what was asked
+/// (7.1.6.1 step 3). A request for MIDI 2.0 with both JR directions of an Endpoint that supports
+/// them is granted.
 /// Spec: m2-104/7.1.6.1#6
 #[test]
 fn a_supported_configuration_is_granted() {
@@ -387,9 +379,8 @@ fn a_supported_configuration_is_granted() {
     assert!(endpoint.configuration().rx_jr && endpoint.configuration().tx_jr);
 }
 
-/// "If the Receiver is unable to change some or all parts of the configuration, the Receiver
-/// replies with its current configuration." (7.1.6.1 step 3) An Endpoint that supports MIDI 1.0
-/// only answers a request for MIDI 2.0 with Protocol 1.
+/// A Receiver that cannot make the change asked answers with what it is using (7.1.6.1 step 3). An
+/// Endpoint that supports MIDI 1.0 only answers a request for MIDI 2.0 with Protocol 1.
 /// Spec: m2-104/7.1.6.1#6
 #[test]
 fn an_unsupported_protocol_keeps_the_current_one() {
@@ -432,10 +423,9 @@ fn turning_jr_off_is_always_granted() {
     assert_eq!(replies, [Ump::masked([0xF006_0200, 0, 0, 0])]);
 }
 
-/// "A UMP Endpoint shall send a Stream Configuration Notification ... As a reply to a Stream
-/// Configuration Request message." (7.1.6.3) A request with a reserved Protocol ("All other values
-/// are reserved", 7.1.6.2) is answered with the current configuration, without an earlier
-/// Discovery and without the `s` bit.
+/// Every Stream Configuration Request is answered (7.1.6.3). A request with a reserved Protocol
+/// (the values past 1 and 2 are reserved, 7.1.6.2) is answered with the current configuration,
+/// without an earlier Discovery and without the `s` bit.
 /// Spec: m2-104/7.1.6.3#2
 #[test]
 fn a_request_with_a_reserved_protocol_is_answered_with_the_current_one() {
@@ -445,8 +435,8 @@ fn a_request_with_a_reserved_protocol_is_answered_with_the_current_one() {
     assert_eq!(replies, [Ump::masked([0xF006_0100, 0, 0, 0])]);
 }
 
-/// A later Discovery with the `s` bit reports the configuration the Request left (7.1.6.3: "the
-/// current Protocol and JR Timestamps").
+/// A later Discovery with the `s` bit reports the configuration the Request left (7.1.6.3: the
+/// protocol and JR settings in use).
 /// Spec: m2-104/7.1.6.3#2
 #[test]
 fn a_later_discovery_reports_the_configuration_a_request_left() {
@@ -478,8 +468,7 @@ fn a_block_info_carries_every_field_of_the_block() {
     );
 }
 
-/// "If the Function Block Discovery message has the Function Block Number field set to 0xFF, then
-/// the reply shall be one Function Block Info Notification message per Function Block." (7.1.8)
+/// Block number 0xFF asks for the Info of every Function Block, one Notification each (7.1.8).
 /// Spec: m2-104/7.1.8#1, m2-104/7.1.8#2, m2-104/1.4#1, m2-104/6.1#1, m2-104/6.1.1#3
 #[test]
 fn a_discovery_of_all_blocks_answers_one_info_per_block_in_number_order() {
@@ -494,9 +483,8 @@ fn a_discovery_of_all_blocks_answers_one_info_per_block_in_number_order() {
     );
 }
 
-/// "If the Function Block Discovery message has the Function Block Number field set to 0xFF, then
-/// the reply shall be one Function Block Name Notification message per Function Block." (7.1.9)
-/// A block with no name answers an empty one: a Complete message of zero bytes.
+/// Block number 0xFF asks for the name of every Function Block, one Notification each (7.1.9). A
+/// block with no name answers an empty one: a Complete message of zero bytes.
 /// Spec: m2-104/7.1.9#1, m2-104/7.1.9#2
 #[test]
 fn a_discovery_of_all_names_answers_one_name_per_block() {
@@ -585,9 +573,9 @@ fn the_length_of_the_replies_is_what_remains() {
     assert!(replies.next().is_none());
 }
 
-/// A Function Block number is "from 0 through NFB-1" (7.1.2): the Endpoint has no block with a
-/// number from the count to 31, and the spec has no negative reply, so it sends nothing. A reserved
-/// number (0x20 to 0xFE) asks about no block.
+/// Function Block numbers run from 0 up to one below the count (7.1.2): the Endpoint has no block
+/// with a number from the count to 31, and the spec has no negative reply, so it sends nothing. A
+/// reserved number (0x20 to 0xFE) asks about no block.
 /// Spec: m2-104/7.1.2#4
 #[test]
 fn a_block_the_endpoint_does_not_have_is_answered_with_nothing() {
@@ -603,8 +591,8 @@ fn a_block_the_endpoint_does_not_have_is_answered_with_nothing() {
     }
 }
 
-/// "If a UMP Endpoint has one or more Function Blocks and receives a Function Block Discovery
-/// message with the 'i' bit set ... " (7.1.8): with no Function Blocks there is nothing to send.
+/// The 'i' bit of a Function Block Discovery asks for the Info of the blocks there are (7.1.8):
+/// with no Function Blocks there is nothing to send.
 /// Spec: m2-104/7.1.8#1
 #[test]
 fn an_endpoint_with_no_blocks_answers_no_block_discovery() {
@@ -615,10 +603,9 @@ fn an_endpoint_with_no_blocks_answers_no_block_discovery() {
     assert!(ask(&mut endpoint, block_discovery(0, 3)).is_empty());
 }
 
-/// "If the Endpoint Info Notification message has declared that its Function Blocks are static,
-/// then the UMP Endpoint shall not have any inactive Function Blocks and all Function Blocks shall
-/// have this bit set to high." (7.1.8) A static Endpoint's Infos carry the active bit, and one with
-/// an inactive block is not built.
+/// An Endpoint that declares its blocks static has no inactive one, and every Info has the bit set
+/// (7.1.8). A static Endpoint's Infos carry the active bit, and one with an inactive block is not
+/// built.
 /// Spec: m2-104/7.1.8#4, m2-104/7.1.8#5
 #[test]
 fn a_static_endpoint_has_only_active_blocks() {
@@ -645,7 +632,7 @@ fn a_static_endpoint_has_only_active_blocks() {
     );
 }
 
-/// "A UMP Endpoint may declare up to 32 Function Blocks." (6.1.1) The 33rd is refused.
+/// An Endpoint has 32 Function Blocks at most (6.1.1). The 33rd is refused.
 /// Spec: m2-104/6.1.1#2, m2-104/6.1.1#5, m2-104/6.1.1#6, m2-104/6.2.1.2#2, m2-104/6.2.2#1
 #[test]
 fn a_33rd_block_is_refused() {
@@ -661,9 +648,8 @@ fn a_33rd_block_is_refused() {
     assert!(builder.build().is_ok());
 }
 
-/// "If this is a MIDI 1.0 Port, then Number of Groups Spanned shall be 1." (7.1.8) A MIDI 1.0 Port
-/// is built over one Group; the Groups of a range stop at Group 16 ("0x0 to 0xF", "1 (0x01) to 16
-/// (0x10)").
+/// A MIDI 1.0 Port spans exactly one Group (7.1.8). A MIDI 1.0 Port is built over one Group; the
+/// Groups of a range stop at Group 16 (first Group 0x0 to 0xF, count 0x01 to 0x10).
 /// Spec: m2-104/7.1.8#6, m2-104/6.2#1, m2-104/6.2#2
 #[test]
 fn a_port_spans_one_group_and_a_range_ends_at_group_16() {
@@ -681,9 +667,8 @@ fn a_port_spans_one_group_and_a_range_ends_at_group_16() {
     assert!(GroupRange::new(group(1), span(16)).is_none());
 }
 
-/// "a Function Block which declares that Direction is 'Output, transmits MIDI Messages only' shall
-/// not set the User Interface Hint field to declare that 'Function Block is primarily a
-/// Receiver'." (7.1.8) The Input block's Sender is its conflict too.
+/// An Output block may not take the hint that it is mainly a Receiver (7.1.8). The Input block's
+/// Sender is its conflict too.
 /// Spec: m2-104/7.1.8#13, m2-104/7.1.8#7, m2-104/7.1.8#8
 #[test]
 fn a_ui_hint_that_conflicts_with_the_direction_is_refused() {
@@ -732,9 +717,9 @@ fn a_ui_hint_that_conflicts_with_the_direction_is_refused() {
     );
 }
 
-/// The reserved values of Figure 22's fields are no block, each named: "0b00 - Reserved" for
-/// Direction, "0x03 - Reserved" for MIDI 1.0, a First Group past 0xF, Groups Spanned outside 1 to
-/// 16, a Function Block number past 31, a MIDI-CI version past those a message carries.
+/// The reserved values of Figure 22's fields are no block, each named: 0b00 for Direction, 0x03 for
+/// MIDI 1.0, a First Group past 0xF, Groups Spanned outside 1 to 16, a Function Block number past
+/// 31, a MIDI-CI version past those a message carries.
 /// Spec: m2-104/7.1.8#4
 #[test]
 fn a_block_info_with_a_reserved_field_is_no_block() {
@@ -825,9 +810,9 @@ fn a_block_info_with_a_reserved_field_is_no_block() {
     ));
 }
 
-/// "The MIDI-CI version ... 0x00 = none or unknown. Devices which implement this version 1.1 ...
-/// shall use version = 0x01 or higher." (7.1.8) A block with no MIDI-CI writes `0x00`, and a
-/// block that declares one writes it: the version is never `0x00`.
+/// The MIDI-CI version 0x00 means none or unknown, and a device with MIDI-CI 1.1 or later declares
+/// 0x01 or higher (7.1.8). A block with no MIDI-CI writes `0x00`, and a block that declares one
+/// writes it: the version is never `0x00`.
 /// Spec: m2-104/7.1.8#12
 #[test]
 fn the_midi_ci_byte_is_zero_only_for_no_midi_ci() {
@@ -891,9 +876,8 @@ fn changed(endpoint: &mut Endpoint, change: discovery::Change) -> Vec<Ump> {
     endpoint.change(change).unwrap().collect()
 }
 
-/// "A UMP Endpoint should send an Endpoint Info Notification when any property in this message has
-/// changed" (7.1.2) and "shall send a Stream Configuration Notification ... when any property in
-/// this message has changed" (7.1.6.3): a Capabilities change that removes the Protocol the Endpoint
+/// A changed property is notified, as advice for the Endpoint Info (7.1.2) and a requirement for
+/// the Stream Configuration (7.1.6.3): a Capabilities change that removes the Protocol the Endpoint
 /// is in sends the Info, then the configuration, which names the Protocol that remains and no JR.
 /// Spec: m2-104/7.1.2#1, m2-104/7.1.6.3#2, m2-104/7.1.2#2
 #[test]
@@ -962,9 +946,8 @@ fn active(protocol: Protocol, rx_jr: bool, tx_jr: bool) -> tutti_ump::stream::Co
     }
 }
 
-/// "shall send a Stream Configuration Notification ... as a notification when any property in this
-/// message has changed" (7.1.6.3): an active change sends it, and one beyond the Capabilities is
-/// refused with nothing changed.
+/// A change of the Stream Configuration has to be notified (7.1.6.3): an active change sends it,
+/// and one beyond the Capabilities is refused with nothing changed.
 /// Spec: m2-104/7.1.6.3#2
 #[test]
 fn an_active_change_notifies_the_configuration() {
@@ -1021,8 +1004,8 @@ fn an_active_change_notifies_the_configuration() {
     assert_eq!(endpoint, before);
 }
 
-/// "may send a Device Identity Notification at any time" (7.1.3), "an Endpoint Name Notification
-/// message at any time" (7.1.4): a new identity, name or instance id is notified.
+/// A Device Identity or Endpoint Name Notification may be sent unasked (7.1.3 and 7.1.4): a new
+/// identity, name or instance id is notified.
 /// Spec: m2-104/7.1.3#1, m2-104/7.1.4#1, m2-104/7.1.5#3
 #[test]
 fn a_new_identity_name_or_instance_id_is_notified() {
@@ -1052,12 +1035,10 @@ fn a_new_identity_name_or_instance_id_is_notified() {
     );
 }
 
-/// "A UMP Endpoint which has not declared that its Function Blocks are static should send a
-/// Function Block Info Notification when any property in this message has changed" (7.1.8), and
-/// "may also send out a Function Block Name Notification at any time if the Endpoint Info
-/// Notification message has not declared that its Function Blocks are static" (7.1.9): the Info
-/// follows a property change, the Name a name change, neither follows an equal block. The number of
-/// blocks never changes (7.1.2), but a block "may change" its active state.
+/// An Endpoint whose blocks are not declared static is advised to send a Function Block Info when a
+/// property changes (7.1.8) and may send a Function Block Name unasked (7.1.9): the Info follows a
+/// property change, the Name a name change, neither follows an equal block. The number of blocks
+/// never changes (7.1.2), but a block may turn active or inactive.
 /// Spec: m2-104/7.1.2#4, m2-104/7.1.2#5, m2-104/7.1.8#3, m2-104/7.1.9#3
 #[test]
 fn a_dynamic_endpoints_block_change_notifies_info_and_name() {
@@ -1110,9 +1091,9 @@ fn a_dynamic_endpoints_block_change_notifies_info_and_name() {
     );
 }
 
-/// "If this bit is set high, the UMP Endpoint shall not change any of the properties of its
-/// Function Blocks after initial discovery." (7.1.2, the `S` bit) A static Endpoint refuses a
-/// different block and changes nothing; an equal one is accepted and notifies nothing.
+/// With the `S` bit set, an Endpoint leaves its Function Blocks as first discovered (7.1.2). A
+/// static Endpoint refuses a different block and changes nothing; an equal one is accepted and
+/// notifies nothing.
 /// Spec: m2-104/7.1.2#3
 #[test]
 fn a_static_endpoint_refuses_a_block_change() {
@@ -1138,8 +1119,8 @@ fn a_static_endpoint_refuses_a_block_change() {
     );
 }
 
-/// Announcing sends what a Discovery would ask for without one: the Function Block Info "at any
-/// time" and the Endpoint Name when the caller wants them, with no state change.
+/// Announcing sends what a Discovery would ask for without one: the Function Block Info, which may
+/// go unasked, and the Endpoint Name when the caller wants them, with no state change.
 /// Spec: m2-104/7.1.4#1
 #[test]
 fn an_announcement_sends_the_asked_parts_without_a_discovery() {

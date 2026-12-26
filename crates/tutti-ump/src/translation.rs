@@ -1,4 +1,4 @@
-//! Converting messages between MIDI 1.0 and MIDI 2.0.
+//! Translating messages from one MIDI protocol to the other.
 //!
 //! MIDI 1.0 numbers run from 0 to 127, and MIDI 2.0 ones are far wider. An old instrument and a
 //! new computer need the two translated. The rules are M2-104 Appendix D and M2-115 section 3.
@@ -239,7 +239,7 @@ pub enum Translation {
     ///
     /// It does not apply to Registered Controllers 0 to 31, which M2-115 section 4.1 zero-extends.
     /// Those are fixed-point numbers or pairs of fields, and convert as in
-    /// [`Default`](Self::Default). M2-104 D.1.5 says "some properties" and names none.
+    /// [`Default`](Self::Default). M2-104 D.1.5 speaks of some properties and names none.
     SpecialConsiderations,
 }
 

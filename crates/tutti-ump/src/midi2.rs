@@ -62,7 +62,7 @@ pub enum RegisteredPerNoteController {
     Modulation = 1,
     /// 2: Breath.
     Breath = 2,
-    /// 3: Pitch 7.25 (section 7.4.15.2); the value is a [`Pitch`] in Q7.25.
+    /// 3: the pitch of one note (section 7.4.15.2), a [`Pitch`] in Q7.25.
     Pitch7_25 = 3,
     /// 7: Volume.
     Volume = 7,
@@ -94,13 +94,13 @@ pub enum RegisteredPerNoteController {
     SoundController10 = 79,
     /// 91: Effects 1 Depth, Reverb Send Level.
     Effects1Depth = 91,
-    /// 92: Effects 2 Depth (formerly Tremolo Depth).
+    /// 92: Effects 2 Depth (once Tremolo Depth).
     Effects2Depth = 92,
     /// 93: Effects 3 Depth, Chorus Send Level.
     Effects3Depth = 93,
     /// 94: Effects 4 Depth (formerly Celeste Depth).
     Effects4Depth = 94,
-    /// 95: Effects 5 Depth (formerly Phaser Depth).
+    /// 95: Effects 5 Depth (once Phaser Depth).
     Effects5Depth = 95,
 }
 

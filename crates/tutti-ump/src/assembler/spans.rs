@@ -21,7 +21,7 @@
 //! text) and a packet of a Group with no sequence open pass through an open sequence and belong to
 //! the message, so a cut never falls between a packet and the timestamp that precedes the next. A
 //! packet of a Group that has a sequence open and is not part of it ends the message before it
-//! (section 7.7.1: it "shall terminate the System Exclusive Message").
+//! (section 7.7.1 has it end the System Exclusive message).
 
 use crate::flex;
 use crate::function_block;
@@ -115,11 +115,11 @@ fn part(ump: Ump) -> Part {
 /// sequences on different Groups, can interleave (M2-104 section 7.7.1), and one message holds
 /// them all. At most 8 can be open: a ninth ends the message before it.
 ///
-/// Some packets pass through an open sequence and belong to the message: Utility messages such
-/// as timestamps, System Real Time messages (sections 7.7.1 and 7.5.2), UMP Stream messages,
-/// and packets of a Group with no open sequence. So a cut never separates a timestamp from the
-/// packet after it. Any other packet of a busy Group ends the message before it (section 7.7.1:
-/// it "shall terminate the System Exclusive Message").
+/// Some packets pass through an open sequence and belong to the message: Utility messages such as
+/// timestamps, System Real Time messages (sections 7.7.1 and 7.5.2), UMP Stream messages, and
+/// packets of a Group with no open sequence. So a cut never separates a timestamp from the packet
+/// after it. Any other packet of a busy Group ends the message before it (section 7.7.1 has it end
+/// the System Exclusive message).
 ///
 /// # Examples
 ///

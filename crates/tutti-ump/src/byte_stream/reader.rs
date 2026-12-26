@@ -87,8 +87,8 @@ impl Run {
 ///
 /// # Byte types
 ///
-/// Note and controller messages become message type `0x2`, and System messages type `0x1`
-/// (M2-104 section 6.2, MIDI 1.0 Byte Stream Ports).
+/// Note and controller messages become message type `0x2`, and System messages type `0x1` (M2-104
+/// section 6.2).
 #[derive(Clone, Debug)]
 pub struct Reader {
     group: Group,

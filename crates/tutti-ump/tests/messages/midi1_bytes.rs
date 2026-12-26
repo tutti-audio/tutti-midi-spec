@@ -89,10 +89,9 @@ fn an_assignable_controller_selects_with_nrpn_controllers() {
     );
 }
 
-/// **D.2.3: each message generates a sequence of four MIDI 1.0 Protocol
-/// messages**, however often the same parameter is sent: the select (CC 101 and
-/// 100, or 99 and 98) is in every sequence, for the same parameter again, for
-/// another one, for the other kind and on any channel or group.
+/// **D.2.3: every such message comes out as four MIDI 1.0 Protocol messages**, however often the
+/// same parameter is sent: the select (CC 101 and 100, or 99 and 98) is in every sequence, for the
+/// same parameter again, for another one, for the other kind and on any channel or group.
 /// Spec: m1/p.17#1, m1/p.17#5, rp-033/3.2.3#3
 #[test]
 fn every_controller_is_the_full_sequence_of_four() {
@@ -192,11 +191,10 @@ fn a_passing_select_or_reset_leaves_the_sequence_whole() {
     }
 }
 
-/// **M2-115 section 4.4.1 (`scaleDownRounding(v, 32, 14)`): RPN index 0 to 31
-/// round, in any bank** (section 4.1: zero-extension "where the index (RPN LSB)
-/// is 0-31"): add half the range `1 << 17`, shift 18, clamp to 0x3FFF.
-/// 0x0001_FFFF is below the half (rounds down to 0); 0x0002_0000 is the half
-/// (rounds up to 1); 0xFFFF_FFFF would be 0x4000 and clamps to 0x3FFF.
+/// **M2-115 section 4.4.1 (`scaleDownRounding(v, 32, 14)`): RPN index 0 to 31 round, in any bank**
+/// (section 4.1: zero-extension for RPN LSB 0 to 31): add half the range `1 << 17`, shift 18, clamp
+/// to 0x3FFF. 0x0001_FFFF is below the half (rounds down to 0); 0x0002_0000 is the half (rounds up
+/// to 1); 0xFFFF_FFFF would be 0x4000 and clamps to 0x3FFF.
 /// Spec: m2-115/4.1#1, m2-115/4.4#1, m2-115/4.4#2
 #[test]
 fn rpn_0_to_31_translates_with_rounding() {
@@ -236,10 +234,9 @@ fn other_controllers_translate_by_shift() {
     assert_eq!(data(rpn(ADDRESS, 1, 32, 0xFFFF_FFFF)), 0x3FFF);
 }
 
-/// **D.2.4: with the Bank Valid bit 1, a Program Change "translate[s] to three
-/// MIDI 1.0 Protocol messages in the following order": Bank Select MSB, Bank
-/// Select LSB, Program Change**, every time, the same bank again included; with
-/// the bit 0, "only translate the Program Change value".
+/// **D.2.4: with the Bank Valid bit 1, a Program Change becomes three MIDI 1.0 Protocol messages:
+/// Bank Select MSB, Bank Select LSB, Program Change**, every time, the same bank again included;
+/// with the bit 0, the Program Change goes out alone.
 #[test]
 fn a_program_change_with_a_bank_is_always_three_messages() {
     let program_change = |program: u8, bank: Option<(u8, u8)>| {

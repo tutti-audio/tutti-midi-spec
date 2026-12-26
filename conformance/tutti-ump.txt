@@ -19,7 +19,7 @@ m2-104/2.1.2#1 | both | required | M2-104 §2.1.2 | covered | the top four bits 
 m2-104/2.1.2#2 | both | required | M2-104 §2.1.2 | covered | each Group has 16 channels, separate from every other Group's |
 m2-104/2.1.2#3 | both | permitted | M2-104 §2.1.2 | covered | packets for different Groups can be interleaved in any order |
 m2-104/2.1.2#4 | both | required | M2-104 §2.1.2 | covered | a message without a channel field applies to every channel of its Group |
-m2-104/2.1.2#5 | both | permitted | M2-104 §2.1.2 | na-other-side | a reserved message type may later be defined with or without a group field | M2-104 §2.1.2: subject is the spec authors ("Other Message Types which are currently reserved may be defined in the future")
+m2-104/2.1.2#5 | both | permitted | M2-104 §2.1.2 | na-other-side | a reserved message type may later be defined with or without a group field | M2-104 §2.1.2: about what the authors of the specification may define later
 m2-104/2.1.3#1 | sender | required | M2-104 §2.1.3 | covered | a message marked reserved is never sent |
 m2-104/2.1.3#2 | sender | required | M2-104 §2.1.3 | covered | reserved fields are written as zero and carry no meaning |
 m2-104/2.1.3#3 | sender | required | M2-104 §2.1.3 | covered | bits marked r are written as zero and carry no meaning |
@@ -30,11 +30,11 @@ m2-104/3.2#1 | both | permitted | M2-104 §3.2 | covered | a UMP MIDI 1.0 device
 m2-104/3.2#2 | both | permitted | M2-104 §3.2 | covered | it can add the extension message types within the same Group |
 m2-104/3.2#3 | sender | required | M2-104 §3.2, §3.2.1.2 | covered | a UMP MIDI 1.0 device never sends MIDI 2.0 Channel Voice messages |
 m2-104/3.2.1.2#1 | both | permitted | M2-104 §3.2.1.2 | covered | extension message types usable by UMP MIDI 1.0 devices: utility, SysEx 8, Flex Data, Stream |
-m2-104/3.2.2#1 | both | required | M2-104 §3.2.2 | na-other-side | future messages will say whether UMP MIDI 1.0 devices can use them | M2-104 §3.2.2: subject is MMA/AMEI ("Whenever MMA/AMEI do define new messages ... it will be clearly specified")
+m2-104/3.2.2#1 | both | required | M2-104 §3.2.2 | na-other-side | future messages will say whether UMP MIDI 1.0 devices can use them | M2-104 §3.2.2: MMA and AMEI are to state it for each message they add
 m2-104/3.3#1 | both | permitted | M2-104 §3.3 | covered | a MIDI 2.0 Protocol device can use the core messages and other defined types in the same Group |
 m2-104/3.3.1#1 | both | permitted | M2-104 §3.3.1 | covered | these message types carry MIDI 2.0 functionality |
 m2-104/3.3.1#2 | sender | required | M2-104 §3.3.1 | covered | a MIDI 2.0 Protocol device never sends MIDI 1.0 Channel Voice messages |
-m2-104/3.3.2#1 | both | required | M2-104 §3.3.2 | na-other-side | future messages will say whether MIDI 2.0 Protocol devices can use them | M2-104 §3.3.2: subject is MMA/AMEI ("Whenever MMA/AMEI do define new messages ... it will be clearly specified")
+m2-104/3.3.2#1 | both | required | M2-104 §3.3.2 | na-other-side | future messages will say whether MIDI 2.0 Protocol devices can use them | M2-104 §3.3.2: MMA and AMEI are to state it for each message they add
 m2-104/4.1#1 | both | permitted | M2-104 §4.1 | informative | JR timestamps can also carry accurate timing across a link with jitter | permitted use of JR timestamps; no code of ours times anything by them (M2-104 §4.1)
 m2-104/4.1.1#1 | both | required | M2-104 §4.1.1 | covered | a translator that understands JR timestamps schedules MIDI 1.0 output by the received timestamps |
 m2-104/4.1.1#2 | both | permitted | M2-104 §4.1.1 | informative | a translator can generate JR timestamps from reception time when the output has them | permitted; the translators generate no JR timestamps (M2-104 §4.1.1)
@@ -48,7 +48,7 @@ m2-104/6.1.1#3 | both | permitted | M2-104 §6.1.1 | covered | a block can be bi
 m2-104/6.1.1#4 | both | permitted | M2-104 §6.1.1 | covered | a block can change its first Group and span |
 m2-104/6.1.1#5 | both | permitted | M2-104 §6.1.1 | covered | some designs need blocks to overlap |
 m2-104/6.1.1#6 | both | permitted | M2-104 §6.1.1 | covered | any number of blocks can sit on one Group |
-m2-104/6.2#1 | both | permitted | M2-104 §6.2 | covered | an endpoint can proxy MIDI 1.0 byte-stream ports on the UMP stream |
+m2-104/6.2#1 | both | permitted | M2-104 §6.2 | covered | an endpoint may stand for MIDI 1.0 byte-stream ports on the UMP stream |
 m2-104/6.2#2 | both | permitted | M2-104 §6.2 | covered | such connections can be shown as Function Blocks |
 m2-104/6.2#3 | both | permitted | M2-104 §6.2 | informative | a MIDI 1.0 block on a MIDI 2.0 endpoint can use the MIDI 1.0 Protocol | permitted per-block exception; Protocol::may_use knows only the stream Protocol and no test sends MIDI 1.0 Protocol for one block of a MIDI 2.0 endpoint (M2-104 §6.2)
 m2-104/6.2#4 | both | recommended | M2-104 §6.2 | covered | on MIDI 2.0, a device has a translator for blocks that stand for MIDI 1.0 ports |
@@ -115,16 +115,16 @@ m2-104/7.1.10#1 | sender | required | M2-104 §7.1.10 | covered | in a clip file
 m2-104/7.1.10#2 | sender | recommended | M2-104 §7.1.10 | covered | musical clip content starts its first bar at the Start of Clip |
 m2-104/7.1.11#1 | sender | required | M2-104 §7.1.11 | covered | a clip file's last event is an End of Clip preceded by a Delta Clockstamp |
 m2-104/7.2.2.1#1 | sender | required | M2-104 §7.2.2.1 | na-app | a JR Clock goes out at its stated time, as exactly as the sender can manage | how close to the stated time the packet leaves is the transport's and the caller's (M2-104 §7.2.2.1)
-m2-104/7.2.2.1#2 | sender | required | M2-104 §7.2.2.1 | covered | send a JR Clock at least every 250 milliseconds |
+m2-104/7.2.2.1#2 | sender | required | M2-104 §7.2.2.1 | covered | no more than 250 ms pass between one JR Clock and the next |
 m2-104/7.2.2.1#3 | receiver | permitted | M2-104 §7.2.2.1 | informative | a receiver can smooth JR Clock arrival times to get a steady clock | permitted smoothing; no JR receiver exists yet (M2-104 §7.2.2.1)
 m2-104/7.2.2.1#4 | receiver | required | M2-104 §7.2.2.1 | covered | the receiver applies a delay sized from the measured jitter when rendering |
 m2-104/7.2.2.1#5 | sender | permitted | M2-104 §7.2.2.1 | informative | a sender can send extra JR Clocks at a shorter period | permitted; no JR sender exists yet (M2-104 §7.2.2.1)
 m2-104/7.2.2.1#6 | receiver | recommended | M2-104 §7.2.2.1 | covered | a receiver draws no conclusion from the interval between JR Clocks |
-m2-104/7.2.2.2#1 | sender | required | M2-104 §7.2.2.2 | covered | a JR Timestamp precedes every non-timestamp message except simultaneous ones |
+m2-104/7.2.2.2#1 | sender | required | M2-104 §7.2.2.2 | covered | every message but a timestamp has its own JR Timestamp ahead of it, save those that are simultaneous |
 m2-104/7.2.2.2#2 | receiver | recommended | M2-104 §7.2.2.2 | covered | map each message time from the sender's clock into the receiver's clock |
-m2-104/7.2.2.2#3 | receiver | required | M2-104 §7.2.2.2 | covered | render events at the time given against the JR Clock |
+m2-104/7.2.2.2#3 | receiver | required | M2-104 §7.2.2.2 | covered | an event is rendered at its stated time, measured by the JR Clock |
 m2-104/7.2.2.2#4 | sender | required | M2-104 §7.2.2.2 | covered | send JR-timestamped messages in the order they should render |
-m2-104/7.2.2.2#5 | receiver | required | M2-104 §7.2.2.2 | covered | render JR-timestamped messages in the order received |
+m2-104/7.2.2.2#5 | receiver | required | M2-104 §7.2.2.2 | covered | timestamped messages are rendered in their order of arrival |
 m2-104/7.2.2.3#1 | receiver | required | M2-104 §7.2.2.3 | covered | before any JR Clock arrives, play messages immediately |
 m2-104/7.2.2.3#2 | receiver | recommended | M2-104 §7.2.2.3 | covered | a receiver without JR support renders at once and asks the sender to stop JR timestamps |
 m2-104/7.2.3.1#1 | both | permitted | M2-104 §7.2.3.1 | covered | ticks per quarter note runs 1 to 65535, with 0 reserved |
@@ -133,7 +133,7 @@ m2-104/7.2.3.2#1 | sender | permitted | M2-104 §7.2.3.2 | covered | simultaneou
 m2-104/7.2.3.2#2 | sender | required | M2-104 §7.2.3.2 | covered | events are stored and sent in presentation order |
 m2-104/7.2.3.2#3 | sender | required | M2-104 §7.2.3.2 | covered | after 1048575 ticks with no message, a clip writer adds a Delta Clockstamp and a NOOP |
 m2-104/7.4#1 | sender | required | M2-104 §7.4 | covered | a Group that uses MIDI 2.0 Channel Voice does not use MIDI 1.0 Channel Voice |
-m2-104/7.4.2#1 | both | required | M2-104 §7.4.2 | covered | translating a MIDI 2.0 Note On to MIDI 1.0 turns a zero velocity into 1 |
+m2-104/7.4.2#1 | both | required | M2-104 §7.4.2 | covered | a MIDI 2.0 Note On whose velocity would become 0 goes out in MIDI 1.0 with velocity 1 |
 m2-104/7.4.4#1 | sender | required | M2-104 §7.4.4 | covered | undefined per-note controller numbers are reserved and not used |
 m2-104/7.4.5#1 | receiver | required | M2-104 §7.4.5 | covered | Per-Note Management with Detach: current and earlier notes on that number stop responding to per-note controllers |
 m2-104/7.4.5#2 | receiver | required | M2-104 §7.4.5 | covered | playing notes keep their per-note controller values until they end |
@@ -143,9 +143,9 @@ m2-104/7.4.5#5 | receiver | required | M2-104 §7.4.5 | covered | new defaults a
 m2-104/7.4.6#1 | sender | recommended | M2-104 §7.4.6 | covered | a MIDI 2.0 sender avoids Control Change numbers 6, 38 and 98 to 101 |
 m2-104/7.4.6#2 | sender | recommended | M2-104 §7.4.6 | covered | it uses the Registered and Assignable Controller messages instead |
 m2-104/7.4.6#3 | sender | recommended | M2-104 §7.4.6 | covered | a MIDI 2.0 sender avoids Control Change numbers 0 and 32 |
-m2-104/7.4.6#4 | sender | recommended | M2-104 §7.4.6 | covered | it uses the MIDI 2.0 Program Change message instead |
-m2-104/7.4.6#5 | receiver | recommended | M2-104 §7.4.6 | covered | a MIDI 2.0 receiver ignores Control Change 0, 6, 32, 38 and 98 to 101 |
-m2-104/7.4.6#6 | both | required | M2-104 §7.4.6 | covered | in MIDI 2.0, Control Change 88 is not the high-resolution velocity |
+m2-104/7.4.6#4 | sender | recommended | M2-104 §7.4.6 | covered | the program is changed by the MIDI 2.0 Program Change message |
+m2-104/7.4.6#5 | receiver | recommended | M2-104 §7.4.6 | covered | CC 0, 6, 32, 38 and 98-101 mean nothing to a MIDI 2.0 receiver |
+m2-104/7.4.6#6 | both | required | M2-104 §7.4.6 | covered | CC 88 is not the high-resolution velocity prefix of MIDI 2.0 |
 m2-104/7.4.6.1#1 | receiver | required | M2-104 §7.4.6.1 | covered | the low 25 bits of this controller's value are ignored |
 m2-104/7.4.6.1#2 | receiver | required | M2-104 §7.4.6.1 | covered | the low 25 bits of this controller's value are ignored |
 m2-104/7.4.7.1#1 | receiver | required | M2-104 §7.4.7.1 | covered | the low 18 bits of this registered controller's value are ignored |
@@ -169,9 +169,9 @@ m2-104/7.4.14#4 | sender | recommended | M2-104 §7.4.14 | covered | attribute d
 m2-104/7.4.14#5 | sender | recommended | M2-104 §7.4.14 | covered | attribute data of unknown type uses type 1 |
 m2-104/7.4.14#6 | receiver | recommended | M2-104 §7.4.14 | covered | a device that does not know the active Profile ignores type 2 attribute data |
 m2-104/7.4.14#7 | sender | recommended | M2-104 §7.4.14 | na-other-side | note: profile-defined attribute type 2 is not used for properties shared by several Profiles | the subject is Profile specifications and MA/AMEI assignment (M2-104 l.2700-2706 p.59)
-m2-104/7.4.14#8 | both | recommended | M2-104 §7.4.14 | na-other-side | standards bodies give properties shared across Profiles their own attribute types instead of type 2 | M2-104 §7.4.14: subject is MA/AMEI ("MA/AMEI should define dedicated Attribute Type values")
+m2-104/7.4.14#8 | both | recommended | M2-104 §7.4.14 | na-other-side | standards bodies give properties shared across Profiles their own attribute types instead of type 2 | M2-104 §7.4.14: a duty of MA and AMEI, to define attribute types of their own
 m2-104/7.4.14#9 | sender | recommended | M2-104 §7.4.14 | covered | attribute type 2 is not used for properties of widely used Profiles |
-m2-104/7.4.14#10 | both | recommended | M2-104 §7.4.14 | na-other-side | standards bodies give widely supported Profile data its own attribute type instead of type 2 | M2-104 §7.4.14: subject is MA/AMEI ("MA/AMEI should define dedicated Attribute Type values")
+m2-104/7.4.14#10 | both | recommended | M2-104 §7.4.14 | na-other-side | standards bodies give widely supported Profile data its own attribute type instead of type 2 | M2-104 §7.4.14: a duty of MA and AMEI, to define attribute types of their own
 m2-104/7.4.14#11 | receiver | recommended | M2-104 §7.4.14 | covered | with attribute type 3 the note number is only an index, implying no pitch |
 m2-104/7.4.15.2#1 | receiver | required | M2-104 §7.4.15.2 | covered | the integer part of Pitch 7.25 is a 12-tone equal-tempered pitch with A at 440 Hz as note 69 |
 m2-104/7.4.15.2#2 | receiver | recommended | M2-104 §7.4.15.2 | covered | support at least 9 fractional bits |
@@ -186,16 +186,16 @@ m2-104/7.5.1#4 | sender | required | M2-104 §7.5.1 | covered | a Flex Data mess
 m2-104/7.5.2#1 | sender | recommended | M2-104 §7.5.2 | informative | senders follow the rules on interspersing messages and ending Flex Data messages in a Group | lead-in to the numbered interspersing rules (M2-104 §7.5.2 p.63)
 m2-104/7.5.2#2 | sender | recommended | M2-104 §7.5.2 | covered | between Start and End send only Continue packets of that message, real-time messages and JR Clocks |
 m2-104/7.5.2#3 | sender | permitted | M2-104 §7.5.2 | covered | real-time and JR Clock messages can sit inside a Flex Data run for timing sync |
-m2-104/7.5.3#1 | both | permitted | M2-104 §7.5.3 | na-other-side | Set Tempo can improve timing synchronization over MIDI Clock alone | M2-104 §7.5.3: subject is the Set Tempo message ("This may also help to increase the accuracy of timing synchronization")
+m2-104/7.5.3#1 | both | permitted | M2-104 §7.5.3 | na-other-side | Set Tempo can improve timing synchronization over MIDI Clock alone | M2-104 §7.5.3: says what the Set Tempo message may help with
 m2-104/7.5.3#2 | sender | required | M2-104 §7.5.3 | na-app | with MIDI Clock being sent, Set Tempo only occurs on a clock tick | when a live message is sent against the app's own clock or bar is the app's schedule (M2-104 §7.5.3)
 m2-104/7.5.3#3 | sender | recommended | M2-104 §7.5.3 | na-app | without MIDI Clock, Set Tempo occurs only on the sender's 1/24-quarter-note timing | when a live message is sent against the app's own clock or bar is the app's schedule (M2-104 §7.5.3)
-m2-104/7.5.3#4 | sender | required | M2-104 §7.5.3 | covered | in a Standard MIDI File, Set Tempo only occurs on a 1/24-quarter-note position |
+m2-104/7.5.3#4 | sender | required | M2-104 §7.5.3 | covered | a Standard MIDI File places Set Tempo on multiples of 1/24 of a quarter note only |
 m2-104/7.5.3#5 | sender | required | M2-104 §7.5.3 | covered | Set Tempo uses format 0, a Complete packet |
 m2-104/7.5.3#6 | sender | required | M2-104 §7.5.3 | covered | Set Tempo is addressed to the Group |
 m2-104/7.5.3#7 | both | permitted | M2-104 §7.5.3 | covered | a sequencer chooses the tempo resolution it supports |
 m2-104/7.5.4#1 | sender | required | M2-104 §7.5.4 | na-app | with MIDI Clock being sent, Set Time Signature only occurs at a bar boundary | when a live message is sent against the app's own clock or bar is the app's schedule (M2-104 §7.5.4)
 m2-104/7.5.4#2 | sender | recommended | M2-104 §7.5.4 | na-app | without MIDI Clock, Set Time Signature occurs only at the sender's bar boundary | when a live message is sent against the app's own clock or bar is the app's schedule (M2-104 §7.5.4)
-m2-104/7.5.4#3 | sender | required | M2-104 §7.5.4 | covered | in a Standard MIDI File, Set Time Signature only occurs at a bar boundary |
+m2-104/7.5.4#3 | sender | required | M2-104 §7.5.4 | covered | a Standard MIDI File places Set Time Signature where a bar starts only |
 m2-104/7.5.4#4 | sender | required | M2-104 §7.5.4 | covered | Set Time Signature uses format 0, a Complete packet |
 m2-104/7.5.4#5 | sender | required | M2-104 §7.5.4 | covered | Set Time Signature is addressed to the Group |
 m2-104/7.5.5#1 | both | permitted | M2-104 §7.5.5 | informative | a sequencer can use Set Metronome to configure its own metronome | what a sequencer does with its own metronome is the app's (M2-104 §7.5.5)
@@ -212,7 +212,7 @@ m2-104/7.5.9#2 | sender | required | M2-104 §7.5.9 | covered | text data left o
 m2-104/7.5.9#3 | sender | required | M2-104 §7.5.9 | covered | a zero byte occurs only in an End or Complete packet |
 m2-104/7.5.9.1#1 | sender | recommended | M2-104 §7.5.9.1 | covered | Project Name text is addressed to the Group |
 m2-104/7.5.9.1#2 | sender | recommended | M2-104 §7.5.9.1 | covered | MIDI Clip Name text is addressed to the Group |
-m2-104/7.5.9.1#3 | both | permitted | M2-104 §7.5.9.1 | na-other-side | example: a text message can name several people | M2-104 §7.5.9.1: subject is the data an example message holds ("there may be multiple people to be represented")
+m2-104/7.5.9.1#3 | both | permitted | M2-104 §7.5.9.1 | na-other-side | example: a text message can name several people | M2-104 §7.5.9.1: about the data of an example message, which names more than one person
 m2-104/7.5.9.1#4 | both | permitted | M2-104 §7.5.9.1 | covered | several entities fit in one message or one message each |
 m2-104/7.5.9.1#5 | sender | recommended | M2-104 §7.5.9.1 | covered | several entities in one text message are separated by commas |
 m2-104/7.5.9.2#1 | sender | required | M2-104 §7.5.9.2 | covered | a Recording or Concert Date message uses the Text common format |
@@ -225,7 +225,7 @@ m2-104/7.5.10#5 | sender | required | M2-104 §7.5.10 | covered | a clip file st
 m2-104/7.5.10#6 | sender | required | M2-104 §7.5.10 | covered | a syllable ending mid-packet is zero-filled to mark its end |
 m2-104/7.5.10#7 | both | required | M2-104 §7.5.10 | covered | a trailing space ends a word |
 m2-104/7.5.10#8 | both | required | M2-104 §7.5.10 | covered | a trailing carriage return ends a line |
-m2-104/7.5.10#9 | both | required | M2-104 §7.5.10 | covered | a line feed after a carriage return ends a paragraph |
+m2-104/7.5.10#9 | both | required | M2-104 §7.5.10 | covered | CR then LF closes a paragraph |
 m2-104/7.5.10#10 | sender | required | M2-104 §7.5.10 | covered | after a syllable, word, line or paragraph ends mid-packet, the rest is zero-filled |
 m2-104/7.5.10#11 | sender | required | M2-104 §7.5.10 | covered | a zero byte never occurs in a Start packet |
 m2-104/7.5.10#12 | sender | required | M2-104 §7.5.10 | covered | hyphens appear only in genuinely hyphenated words |
@@ -241,7 +241,7 @@ m2-104/7.5.12#5 | sender | required | M2-104 §7.5.12 | covered | a clip file st
 m2-104/7.5.12#6 | sender | required | M2-104 §7.5.12 | covered | a syllable ending mid-packet is zero-filled to mark its end |
 m2-104/7.5.12#7 | both | required | M2-104 §7.5.12 | covered | a trailing space ends a word |
 m2-104/7.5.12#8 | both | required | M2-104 §7.5.12 | covered | a trailing carriage return ends a line |
-m2-104/7.5.12#9 | both | required | M2-104 §7.5.12 | covered | a line feed after a carriage return ends a paragraph |
+m2-104/7.5.12#9 | both | required | M2-104 §7.5.12 | covered | CR then LF closes a paragraph |
 m2-104/7.5.12#10 | sender | required | M2-104 §7.5.12 | covered | after a syllable, word, line or paragraph ends mid-packet, the rest is zero-filled |
 m2-104/7.5.12#11 | sender | required | M2-104 §7.5.12 | covered | a zero byte never occurs in a Start packet |
 m2-104/7.5.12#12 | sender | required | M2-104 §7.5.12 | covered | hyphens appear only in genuinely hyphenated words |
@@ -249,7 +249,7 @@ m2-104/7.5.12.1#1 | both | recommended | M2-104 §7.5.12.1 | covered | a ruby me
 m2-104/7.5.12.1#2 | sender | required | M2-104 §7.5.12.1 | covered | a melisma that ends a word is followed at once by a ruby message holding a space |
 m2-104/7.5.12.1#3 | sender | permitted | M2-104 §7.5.12.1 | covered | the word-end ruby after a melisma can include carriage return and line feed |
 m2-104/7.6#1 | sender | required | M2-104 §7.6 | covered | unused bytes of a system message are reserved and written as zero |
-m2-104/7.6.1#1 | both | permitted | M2-104 §7.6.1 | covered | System Common and System Real Time messages can go to any Group |
+m2-104/7.6.1#1 | both | permitted | M2-104 §7.6.1 | covered | any Group may carry System Common and System Real Time messages |
 m2-104/7.6.1#2 | receiver | permitted | M2-104 §7.6.1 | informative | a Group's timing clock can come from that Group, another Group or the device's own clock | permitted choice of clock source, made by the receiving product (M2-104 §7.6.1)
 m2-104/7.7#1 | sender | required | M2-104 §7.7 | covered | every SysEx message is either one Complete packet or a Start through End run |
 m2-104/7.7#2 | sender | permitted | M2-104 §7.7 | covered | optional Continue packets between Start and End add payload space |
@@ -296,39 +296,39 @@ m2-104/d.1#1 | both | recommended | M2-104 §D.1 | covered | if this spec and th
 m2-104/d.1.1#1 | both | required | M2-104 §D.1.1 | covered | default value translation scales to the full range |
 m2-104/d.1.1#2 | both | recommended | M2-104 §D.1.1 | covered | translation of MIDI 1.0 values is lossless on a round trip |
 m2-104/d.1.2#1 | both | required | M2-104 §D.1.2 | covered | a 1.0 to 2.0 to 1.0 round trip returns the original value |
-m2-104/d.1.5#1 | both | permitted | M2-104 §D.1.5 | covered | a translator can map near-zero values to 1 and near-maximum values to maximum minus 1 |
+m2-104/d.1.5#1 | both | permitted | M2-104 §D.1.5 | covered | near the ends of the range a translator may give 1 and one below the maximum |
 m2-104/d.2.1#1 | sender | permitted | M2-104 §D.2.1 | covered | a translator may write the High Resolution Velocity Prefix, the 14-bit Note On velocity then being 0x0080 or more |
 m2-104/d.2.3#1 | sender | required | M2-104 App. D.2.3 | covered | each Registered or Assignable Controller becomes four MIDI 1.0 messages |
 m2-104/d.2.4#1 | sender | required | M2-104 App. D.2.4 | covered | a Program Change with valid bank becomes Bank MSB, LSB and Program Change |
-m2-104/d.2.8#1 | both | permitted | M2-104 §D.2.8 | covered | alternate translation modes can translate these MIDI 2.0 messages |
+m2-104/d.2.8#1 | both | permitted | M2-104 §D.2.8 | covered | these MIDI 2.0 messages are open to alternate translation modes |
 m2-104/d.2.9#1 | both | required | M2-104 §D.2.9 | covered | outside UMP, these MIDI 2.0 messages are not used with MIDI 1.0 |
 m2-104/d.3.1 | sender | required | M2-104 App. D.3.1 | covered | Note On velocity 0 becomes Note Off with 8000; other velocities are upscaled |
-m2-104/d.3.1#1 | both | required | M2-104 §D.3.1 | covered | a MIDI 1.0 Note On at velocity 0 translates to a MIDI 2.0 Note Off at velocity 0x8000 |
+m2-104/d.3.1#1 | both | required | M2-104 §D.3.1 | covered | velocity 0 in a MIDI 1.0 Note On becomes a MIDI 2.0 Note Off with velocity 0x8000 |
 m2-104/d.3.1#2 | both | required | M2-104 §D.3.1 | covered | translated notes carry attribute type 0 and value 0 unless an active Profile says otherwise |
 m2-104/d.3.3 | both | required | M2-104 App. D.3.3 | covered | the null RPN or NRPN is 7F 7F and is not translated |
 m2-104/d.3.3#1 | both | recommended | M2-104 §D.3.3 | covered | 14-bit control change pairs are not merged into one 32-bit value |
 m2-104/d.3.3#2 | both | recommended | M2-104 §D.3.3 | covered | 14-bit control change pairs stay as two separate messages |
 m2-104/d.3.3#3 | both | recommended | M2-104 §D.3.3 | covered | 14-bit pairs are not turned into relative controller messages |
-m2-104/d.3.3#4 | both | required | M2-104 §D.3.3 | covered | the default translation remembers the latest CC 6, 98, 99, 100 and 101 |
+m2-104/d.3.3#4 | both | required | M2-104 §D.3.3 | covered | CC 6, 98, 99, 100 and 101 keep their last value in the default translation |
 m2-104/d.3.3#5 | both | recommended | M2-104 §D.3.3 | covered | an RPN or NRPN is sent when a listed trigger occurs |
 m2-104/d.3.3#6 | both | permitted | M2-104 §D.3.3 | covered | note: some translators wait a short time for CC 38 after CC 6 |
 m2-104/d.3.3#7 | both | required | M2-104 §D.3.3 | covered | with all data present, the translator sends the MIDI 2.0 RPN or NRPN message as described |
-m2-104/d.3.3#8 | both | required | M2-104 §D.3.3 | covered | lone CC 0 and CC 32 do not translate, except in a Program Change with the bank-valid bit |
-m2-104/d.3.4#1 | sender | required | M2-104 App. D.3.4 | covered | Bank Select values travel inside the MIDI 2.0 Program Change |
+m2-104/d.3.3#8 | both | required | M2-104 §D.3.3 | covered | CC 0 and CC 32 alone are not translated; a Program Change with the bank-valid bit carries them |
+m2-104/d.3.4#1 | sender | required | M2-104 App. D.3.4 | covered | the MIDI 2.0 Program Change carries the Bank Select values |
 m2-104/d.4#1 | both | recommended | M2-104 §D.4 | covered | a product with an alternate translation mode tells the user it is active |
 m2-104/d.4.1#1 | both | permitted | M2-104 §D.4.1 | covered | a device that understands the Profile can use that Profile's alternate translation |
 m2-104/d.4.2#1 | both | permitted | M2-104 §D.4.2 | covered | a device can enter an alternate translation mode by means other than a Profile |
-m2-104/d.4.2#2 | both | recommended | M2-104 §D.4.2 | covered | the device tells the user an alternate translation mode is in use |
+m2-104/d.4.2#2 | both | recommended | M2-104 §D.4.2 | covered | the user is told that the device is in an alternate translation mode |
 m2-104/g#1 | both | permitted | M2-104 §G | informative | legend: these messages do not translate to MIDI 1.0 but a UMP MIDI 1.0 device can use them | a table legend (M2-104 App. G)
 m2-104/i#1 | both | permitted | M2-104 §I | informative | USB devices using blocks and Group Terminal Blocks can have conflicting topology | it describes a possible USB conflict or limit and binds no one (M2-104 l.5519-5538 p.122)
 m2-104/i#2 | both | recommended | M2-104 §I | na-other-side | USB devices not using the described strategies should consider the following points | the subject is USB devices and the USB-MIDI transport (M2-104 l.5522-5534 p.122)
 m2-104/i#3 | both | permitted | M2-104 §I | informative | a USB endpoint's UMP Stream messages may not be received | it describes a possible USB conflict or limit and binds no one (M2-104 l.5519-5538 p.122)
 m2-104/i#4 | both | permitted | M2-104 §I | informative | a USB endpoint receives utility messages only on Group 1 | it describes a possible USB conflict or limit and binds no one (M2-104 l.5519-5538 p.122)
-m2-104/i#5 | both | permitted | M2-104 §I | na-deprecated | MIDI-CI Protocol Negotiation, deprecated, may be needed to change protocols on such devices | M2-104 App. I fourth bullet, §1.4 change list, end of §7.1.6
+m2-104/i#5 | both | permitted | M2-104 §I | na-deprecated | for such devices a change of protocol may take the deprecated MIDI-CI Protocol Negotiation | M2-104 App. I fourth bullet, §1.4 change list, end of §7.1.6
 m2-104/msg/0/0 | both | required | M2-104 Table 34 | covered | NOOP utility message, no payload |
 m2-104/msg/0/1 | both | required | M2-104 Table 34 | covered | JR Clock utility message with a 16-bit sender time |
 m2-104/msg/0/2 | both | required | M2-104 Table 34 | covered | JR Timestamp utility message with a 16-bit time |
-m2-104/msg/0/3 | both | required | M2-104 Table 34 | covered | Delta Clockstamp ticks-per-quarter-note utility message |
+m2-104/msg/0/3 | both | required | M2-104 Table 34 | covered | the utility message that gives Delta Clockstamp ticks per quarter note |
 m2-104/msg/0/4 | both | required | M2-104 Table 34 | covered | Delta Clockstamp utility message with a 20-bit tick count |
 m2-104/msg/1/f1 | both | required | M2-104 Table 34 | covered | MIDI Time Code quarter frame system message |
 m2-104/msg/1/f2 | both | required | M2-104 Table 34 | covered | Song Position Pointer system message with a 14-bit position |
@@ -351,20 +351,20 @@ m2-104/msg/3/0 | both | required | M2-104 Table 34 | covered | 7-bit SysEx compl
 m2-104/msg/3/1 | both | required | M2-104 Table 34 | covered | 7-bit SysEx Start packet |
 m2-104/msg/3/2 | both | required | M2-104 Table 34 | covered | 7-bit SysEx Continue packet |
 m2-104/msg/3/3 | both | required | M2-104 Table 34 | covered | 7-bit SysEx End packet |
-m2-104/msg/4/0 | both | required | M2-104 Table 34 | covered | MIDI 2.0 Registered Per-Note Controller, 32-bit value |
-m2-104/msg/4/1 | both | required | M2-104 Table 34 | covered | MIDI 2.0 Assignable Per-Note Controller, 32-bit value |
+m2-104/msg/4/0 | both | required | M2-104 Table 34 | covered | the MIDI 2.0 Registered Per-Note Controller and its 32-bit value |
+m2-104/msg/4/1 | both | required | M2-104 Table 34 | covered | the MIDI 2.0 Assignable Per-Note Controller and its 32-bit value |
 m2-104/msg/4/2 | both | required | M2-104 Table 34 | covered | MIDI 2.0 Registered Controller (RPN) with bank, index and 32-bit value |
 m2-104/msg/4/3 | both | required | M2-104 Table 34 | covered | MIDI 2.0 Assignable Controller (NRPN) with bank, index and 32-bit value |
 m2-104/msg/4/4 | both | required | M2-104 Table 34 | covered | MIDI 2.0 Relative Registered Controller, signed 32-bit delta |
 m2-104/msg/4/5 | both | required | M2-104 Table 34 | covered | MIDI 2.0 Relative Assignable Controller, signed 32-bit delta |
-m2-104/msg/4/6 | both | required | M2-104 Table 34 | covered | MIDI 2.0 Per-Note Pitch Bend with a 32-bit value |
+m2-104/msg/4/6 | both | required | M2-104 Table 34 | covered | MIDI 2.0 Per-Note Pitch Bend, its value 32 bits wide |
 m2-104/msg/4/8 | both | required | M2-104 Table 34 | covered | MIDI 2.0 Note Off with 16-bit velocity and an attribute |
 m2-104/msg/4/9 | both | required | M2-104 Table 34 | covered | MIDI 2.0 Note On with 16-bit velocity and an attribute |
-m2-104/msg/4/a | both | required | M2-104 Table 34 | covered | MIDI 2.0 Poly Pressure with a 32-bit value |
+m2-104/msg/4/a | both | required | M2-104 Table 34 | covered | MIDI 2.0 Poly Pressure, its value 32 bits wide |
 m2-104/msg/4/b | both | required | M2-104 Table 34 | covered | MIDI 2.0 Control Change with a 32-bit value |
 m2-104/msg/4/c | both | required | M2-104 Table 34 | covered | MIDI 2.0 Program Change with option flags and optional bank |
 m2-104/msg/4/d | both | required | M2-104 Table 34 | covered | MIDI 2.0 Channel Pressure with a 32-bit value |
-m2-104/msg/4/e | both | required | M2-104 Table 34 | covered | MIDI 2.0 Pitch Bend with a 32-bit value |
+m2-104/msg/4/e | both | required | M2-104 Table 34 | covered | MIDI 2.0 Pitch Bend, its value 32 bits wide |
 m2-104/msg/4/f | both | required | M2-104 Table 34 | covered | MIDI 2.0 Per-Note Management with detach and reset flags |
 m2-104/msg/5/0 | both | required | M2-104 Table 34 | covered | SysEx 8 complete in one packet, up to 13 data bytes |
 m2-104/msg/5/1 | both | required | M2-104 Table 34 | covered | SysEx 8 Start packet with a stream id |
@@ -372,9 +372,9 @@ m2-104/msg/5/2 | both | required | M2-104 Table 34 | covered | SysEx 8 Continue 
 m2-104/msg/5/3 | both | required | M2-104 Table 34 | covered | SysEx 8 End packet |
 m2-104/msg/5/8 | both | required | M2-104 Table 34 | covered | Mixed Data Set header chunk carrying the set's header fields |
 m2-104/msg/5/9 | both | required | M2-104 Table 34 | covered | Mixed Data Set payload chunk |
-m2-104/msg/d/00.00 | both | required | M2-104 Table 34 | covered | Flex Data Set Tempo in 10 ns units per quarter note |
-m2-104/msg/d/00.01 | both | required | M2-104 Table 34 | covered | Flex Data Set Time Signature: numerator, denominator, 32nd notes |
-m2-104/msg/d/00.02 | both | required | M2-104 Table 34 | covered | Flex Data Set Metronome: clicks, bar accents, subdivisions |
+m2-104/msg/d/00.00 | both | required | M2-104 Table 34 | covered | the Set Tempo of Flex Data counts units of 10 ns in a quarter note |
+m2-104/msg/d/00.01 | both | required | M2-104 Table 34 | covered | the Set Time Signature of Flex Data holds numerator, denominator and a count of 32nd notes |
+m2-104/msg/d/00.02 | both | required | M2-104 Table 34 | covered | the Set Metronome of Flex Data holds clicks, bar accents and subdivisions |
 m2-104/msg/d/00.05 | both | required | M2-104 Table 34 | covered | Flex Data Set Key Signature: sharps or flats and tonic |
 m2-104/msg/d/00.06 | both | required | M2-104 Table 34 | covered | Flex Data Set Chord Name: tonic, type, alterations, bass note |
 m2-104/msg/d/01.00 | both | required | M2-104 Table 16 | covered | Flex Data metadata text of an unknown kind |
@@ -400,8 +400,8 @@ m2-104/msg/f/1 | both | required | M2-104 Table 34 | covered | Endpoint Info Not
 m2-104/msg/f/2 | both | required | M2-104 Table 34 | covered | Device Identity Notification: manufacturer, family, model, revision |
 m2-104/msg/f/3 | both | required | M2-104 Table 34 | covered | Endpoint Name Notification text, multi-packet |
 m2-104/msg/f/4 | both | required | M2-104 Table 34 | covered | Product Instance Id Notification text, multi-packet |
-m2-104/msg/f/5 | both | required | M2-104 Table 34 | covered | Stream Configuration Request: protocol and JR flags |
-m2-104/msg/f/6 | both | required | M2-104 Table 34 | covered | Stream Configuration Notification: protocol and JR flags |
+m2-104/msg/f/5 | both | required | M2-104 Table 34 | covered | a Stream Configuration Request names a protocol and the JR settings |
+m2-104/msg/f/6 | both | required | M2-104 Table 34 | covered | a Stream Configuration Notification names a protocol and the JR settings |
 m2-104/msg/f/10 | both | required | M2-104 Table 34 | covered | Function Block Discovery request with block number and filter |
 m2-104/msg/f/11 | both | required | M2-104 Table 34 | covered | Function Block Info Notification: direction, groups, MIDI 1.0 and CI flags |
 m2-104/msg/f/12 | both | required | M2-104 Table 34 | covered | Function Block Name Notification text, multi-packet |
@@ -409,10 +409,10 @@ m2-104/msg/f/20 | both | required | M2-104 Table 34 | covered | Start of Clip st
 m2-104/msg/f/21 | both | required | M2-104 Table 34 | covered | End of Clip stream message |
 m2-104/mt/0 | both | required | M2-104 Table 4 | covered | Utility messages are 4 bytes |
 m2-104/mt/1 | both | required | M2-104 Table 4 | covered | System Common and Real Time messages are 4 bytes |
-m2-104/mt/2 | both | required | M2-104 Table 4 | covered | MIDI 1.0 Channel Voice messages are 4 bytes |
+m2-104/mt/2 | both | required | M2-104 Table 4 | covered | a MIDI 1.0 Channel Voice message takes 4 bytes |
 m2-104/mt/3 | both | required | M2-104 Table 4 | covered | 7-bit data messages (SysEx) are 8 bytes |
-m2-104/mt/4 | both | required | M2-104 Table 4 | covered | MIDI 2.0 Channel Voice messages are 8 bytes |
-m2-104/mt/5 | both | required | M2-104 Table 4 | covered | SysEx 8 and Mixed Data Set messages are 16 bytes |
+m2-104/mt/4 | both | required | M2-104 Table 4 | covered | a MIDI 2.0 Channel Voice message takes 8 bytes |
+m2-104/mt/5 | both | required | M2-104 Table 4 | covered | SysEx 8 and Mixed Data Set messages take 16 bytes each |
 m2-104/mt/6 | both | required | M2-104 Table 4 | covered | Reserved type, 4 bytes long so a receiver can skip it |
 m2-104/mt/7 | both | required | M2-104 Table 4 | covered | Reserved type, 4 bytes long so a receiver can skip it |
 m2-104/mt/8 | both | required | M2-104 Table 4 | covered | Reserved type, 8 bytes long so a receiver can skip it |
@@ -451,8 +451,8 @@ m2-115/5#1 | both | recommended | M2-115 §5 | covered | stepped values and enum
 # Receiver behaviour: what a receiver does, where the clauses above name a message or its form.
 # The citation of a missing row here is unverified: it comes from a coverage map of the receiver rules,
 # and at most its section heading was checked against the text.
-m2-104/rx/velocity-zero-is-a-note-on | receiver | required | M2-104 §7.4.2 | covered | a MIDI 2.0 Note On with velocity 0 starts a note |
-m2-104/rx/release-velocity | receiver | required | M2-104 §7.4.1 | covered | the Note Off release velocity reaches the note |
+m2-104/rx/velocity-zero-is-a-note-on | receiver | required | M2-104 §7.4.2 | covered | velocity 0 in a MIDI 2.0 Note On still starts a note |
+m2-104/rx/release-velocity | receiver | required | M2-104 §7.4.1 | covered | a Note Off carries its release velocity to the note |
 m2-104/rx/poly-pressure | receiver | required | M2-104 §7.4.3 | covered | Poly Pressure acts on the addressed note |
 m2-104/rx/per-note-controllers | receiver | required | M2-104 §7.4.4, App. C.2 | covered | registered and assignable per-note controllers act per note, and a value before the Note On applies |
 m2-104/rx/reserved-per-note-numbers | receiver | required | M2-104 §7.4.4 | covered | reserved per-note controller numbers move no note |
@@ -470,13 +470,13 @@ m2-104/rx/tuning-program-and-bank | receiver | required | M2-104 §7.4.7 | cover
 m2-104/rx/modulation-depth-range | receiver | required | CA-026 | covered | RPN 00/05 sets the range of the modulation wheel |
 m2-104/rx/mpe-configuration | receiver | required | M2-104 §7.4.7 | covered | RPN 00/06 is the MPE Configuration Message |
 m2-104/rx/per-note-bend-sensitivity | receiver | required | M2-104 §7.4.13 | covered | RPN 00/07 sets the per-note bend sensitivity of every note on the channel |
-m2-104/rx/assignable-controllers | receiver | permitted | M2-104 §7.4.7 | na-other-side | assignable controllers of a channel carry no function for a receiver to act on | M2-104 §7.4.7: Assignable Controllers have no specific function, the device or application gives one
+m2-104/rx/assignable-controllers | receiver | permitted | M2-104 §7.4.7 | na-other-side | assignable controllers of a channel carry no function for a receiver to act on | M2-104 §7.4.7: what an Assignable Controller does is for the device or application to decide
 m2-104/rx/relative-registered | receiver | required | M2-104 §7.4.8 | covered | a relative registered controller adds a signed amount to the value |
 m2-104/rx/relative-assignable | receiver | required | M2-104 §7.4.8 | covered | a relative assignable controller adds a signed amount to the value |
 m2-104/rx/program-change-bank | receiver | required | M2-104 §7.4.9 | missing | a Program Change with Bank Valid selects the bank and the program | the instrument ignores it
 m2-104/rx/channel-pressure | receiver | required | M2-104 §7.4.10 | covered | Channel Pressure applies per channel |
 m2-104/rx/pitch-bend | receiver | required | M2-104 §7.4.11 | covered | Pitch Bend is 32 bits and per channel |
-m2-104/rx/per-note-pitch-bend | receiver | required | M2-104 §7.4.12 | covered | Per-Note Pitch Bend applies per note number |
+m2-104/rx/per-note-pitch-bend | receiver | required | M2-104 §7.4.12 | covered | each note number has its own Per-Note Pitch Bend |
 m2-104/rx/attribute-unknown | receiver | required | M2-104 §7.4.14 | covered | attribute type 0 data and an unknown profile attribute are ignored |
 m2-104/rx/attribute-pitch | receiver | required | M2-104 §7.4.14 | covered | the Pitch 7.9 attribute pitches that note alone, its number being an index |
 m2-104/rx/pitch-precedence | receiver | required | M2-104 §7.4.15 | covered | per-note controller 3 pitch persists for later notes on that number and overrides an MIDI Tuning Standard tuning |

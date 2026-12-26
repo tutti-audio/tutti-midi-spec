@@ -190,9 +190,8 @@ fn a_parameter_number_replaces_one_half_and_keeps_the_other() {
     );
 }
 
-/// M2-104 names the Protocols "MIDI 1.0" and "MIDI 2.0" (section 3) and writes
-/// the UMP version as major and minor (Table 5: 1.1); a payload type reads as
-/// its bytes through `AsRef<[u8]>`.
+/// M2-104 names the two Protocols MIDI 1.0 and MIDI 2.0 (section 3) and writes the UMP version as
+/// major and minor (Table 5: 1.1); a payload type reads as its bytes through `AsRef<[u8]>`.
 #[test]
 fn spec_text_forms_display_and_payloads_read_as_bytes() {
     use tutti_ump::Form;

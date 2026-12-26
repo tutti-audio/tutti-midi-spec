@@ -1,6 +1,6 @@
-//! A pitch bend as a position on `-1..=1`, centre-exact (M2-104 section 7.4.13,
-//! "an equal range of pitch bend up"): `k / 2^31` below the centre and
-//! `k / (2^31 - 1)` from it up, with `k = get - 2^31`.
+//! A pitch bend as a position on `-1..=1`, centre-exact (M2-104 section 7.4.13 gives bending up the
+//! same range as bending down): `k / 2^31` below the centre and `k / (2^31 - 1)` from it up, with
+//! `k = get - 2^31`.
 
 use tutti_ump::midi2::BendValue;
 use tutti_units::{Bipolar, RoundFrom};

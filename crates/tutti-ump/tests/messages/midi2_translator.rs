@@ -404,10 +404,9 @@ fn a_number_needs_both_halves_once_and_one_after() {
 // bank, are zero-extended; every other is a 14-bit number, scaled
 // Min-Center-Max (section 3: maximum to maximum, centre to centre).
 
-/// **Zero-extension keys on the index alone**: M2-115 section 4.1, "Translators
-/// shall use Zero-Extension Scaling on all Registered Controller (RPN) Messages
-/// where the index (RPN LSB) is 0-31". MSB 127, LSB 127 is 0x3FFF, which
-/// zero-extended is `0x3FFF << 18` (0xFFFC_0000), not the scaled 0xFFFF_FFFF.
+/// **Zero-extension keys on the index alone**: M2-115 section 4.1 zero-extends every Registered
+/// Controller whose index, the RPN LSB, is 0 to 31. MSB 127, LSB 127 is 0x3FFF, which zero-extended
+/// is `0x3FFF << 18` (0xFFFC_0000), not the scaled 0xFFFF_FFFF.
 /// Spec: m2-115/4.1#1, m2-115/4.3#1, m2-115/4#1, m2-104/d.1#1
 #[test]
 fn registered_controllers_0_to_31_are_zero_extended_in_every_bank() {
@@ -576,13 +575,10 @@ fn groups_keep_their_own_sequences() {
     );
 }
 
-/// **The valid Bank Select stays until a Bank Select changes it** (D.3.4:
-/// "include the current valid Bank Select values in the MIDI 2.0 Protocol
-/// Program Change message. If there is no current Bank Select value associated
-/// with the Program Change, then ... set the Bank Valid bit to 0"): a Program
-/// Change before any Bank Select has no bank, bank select then two Program
-/// Changes sends the same bank (B=1) on both, and a lone CC 32 pairs with the
-/// CC 0 last sent.
+/// **The valid Bank Select stays until a Bank Select changes it** (D.3.4: every Program Change
+/// carries the bank now in force, and B=0 when there is none): a Program Change before any Bank
+/// Select has no bank, bank select then two Program Changes sends the same bank (B=1) on both, and
+/// a lone CC 32 pairs with the CC 0 last sent.
 /// Spec: m2-104/7.4.6#3, m2-104/7.4.6#4, m2-104/d.3.3#8, m2-115/1.3#1, m1/p.13#8, m1/p.13#10
 #[test]
 fn the_valid_bank_select_rides_on_every_program_change_until_changed() {
@@ -648,9 +644,9 @@ fn program_change(address: Address, p: u8, bank: Option<(u8, u8)>) -> Message {
     )
 }
 
-/// **Only a Bank Select changes the valid bank** (D.3.4: "the current valid
-/// Bank Select values"): Reset All Controllers (CC 121) and other Control
-/// Changes between two Program Changes leave it valid.
+/// **Only a Bank Select changes the valid bank** (D.3.4: the Program Change takes the bank in
+/// force): Reset All Controllers (CC 121) and other Control Changes between two Program Changes
+/// leave it valid.
 /// Spec: m2-104/d.3.3#8
 #[test]
 fn an_unrelated_control_change_leaves_the_bank_valid() {
@@ -677,10 +673,9 @@ fn an_unrelated_control_change_leaves_the_bank_valid() {
     assert_eq!(out[5], vec![program_change(ADDRESS, 6, Some((1, 2)))]);
 }
 
-/// **A Bank Select is valid for its own channel and Group** (D.3.4: "If there
-/// is no current Bank Select value associated with the Program Change ... set
-/// the Bank Valid bit to 0"): a Program Change on another channel, or on the
-/// same channel of another Group, is B=0 while the first channel's bank holds.
+/// **A Bank Select is valid for its own channel and Group** (D.3.4: with no bank in force for it, a
+/// Program Change has B=0): a Program Change on another channel, or on the same channel of another
+/// Group, is B=0 while the first channel's bank holds.
 #[test]
 fn the_valid_bank_is_per_channel_and_group() {
     let mut t = translation::Translator::new();
@@ -885,12 +880,11 @@ fn reset_all_controllers_nulls_both_halves_of_the_number() {
     assert_eq!(out[5], vec![registered(127, 0, zero_extended(12, 0))]);
 }
 
-/// **CA-031: `Bn 58 vv` carries the lower 7 bits of the following Note On or
-/// Note Off velocity**; the velocity byte is the higher 7 bits. The 14-bit
-/// velocity is scaled Min-Center-Max to the 16 bits of the MIDI 2.0 Note On
-/// (M2-115 section 3), so `0x3FFF` is `0xFFFF` and `0x2000` the centre `0x8000`.
-/// The CC 88 itself is absorbed (M2-104 section 7.4.6: it is not used
-/// for High Resolution Velocity in the MIDI 2.0 Protocol).
+/// **CA-031: `Bn 58 vv` gives the low 7 bits of the velocity of the next Note On or Note Off**; the
+/// velocity byte is the higher 7 bits. The 14-bit velocity is scaled Min-Center-Max to the 16 bits
+/// of the MIDI 2.0 Note On (M2-115 section 3), so `0x3FFF` is `0xFFFF` and `0x2000` the centre
+/// `0x8000`. The CC 88 itself is absorbed (M2-104 section 7.4.6: it is not used for High Resolution
+/// Velocity in the MIDI 2.0 Protocol).
 /// Spec: m2-104/7.4.6#6, ca-031/rx/velocity-prefix, m2-115/1.3#1
 #[test]
 fn a_velocity_prefix_is_the_low_seven_bits_of_the_next_note_on() {
@@ -942,10 +936,7 @@ fn a_velocity_prefix_is_the_low_seven_bits_of_the_next_note_on() {
     assert_ne!(out[1], vec![midi2_note_on(0xFFFF)]);
 }
 
-/// **CA-031: a High Resolution Velocity Prefix affects only the next Note On or
-/// Note Off on its channel, with other messages possibly in between**, and the smallest 14-bit Note On velocity
-/// is `0x0080`, so `Bn 58 00` then `9n kk 01` is the quietest Note On, the one
-/// the 7-bit message already was. A prefix on another channel does not apply.
+/// **CA-031: a High Resolution Velocity Prefix reaches the next Note On or Note Off of its channel and no other, past whatever comes between**, and the smallest 14-bit Note On velocity is `0x0080`, so `Bn 58 00` then `9n kk 01` is the quietest Note On, the one the 7-bit message already was. A prefix on another channel does not apply.
 #[test]
 fn a_velocity_prefix_waits_across_other_messages_on_its_channel_only() {
     let note_on = |channel: u8, v: u8| -> Ump {
@@ -995,10 +986,7 @@ fn a_velocity_prefix_waits_across_other_messages_on_its_channel_only() {
     assert_eq!(velocity(&out[3]), Velocity::new(0x0300));
 }
 
-/// **CA-031: `9n kk 00` is still a valid Note Off, and a preceding `Bn 58 xx`
-/// has no effect.** The Note Off is the one
-/// `tutti_ump::midi2::ChannelVoice::try_from` makes (release velocity `0x8000`, M2-104 D.3.1), and the prefix does
-/// not carry over to the Note On after it.
+/// **CA-031: `9n kk 00` stays a Note Off, which a `Bn 58 xx` before it does not change.** The Note Off is the one `tutti_ump::midi2::ChannelVoice::try_from` makes (release velocity `0x8000`, M2-104 D.3.1), and the prefix does not carry over to the Note On after it.
 /// Spec: m2-104/d.3.1#1
 #[test]
 fn a_velocity_prefix_has_no_effect_on_a_note_on_at_zero() {
@@ -1283,9 +1271,9 @@ fn near_extreme_midi_1_values_translate_off_the_extremes() {
     }
 }
 
-/// **The latest CC 6 is kept across a new parameter select** (D.3.3: "The Default Translation
-/// shall hold the latest values for controllers CC 6, 98, 99, 100, and 101"): after RPN 0/0 is
-/// sent with CC 6 = 12, a select of RPN 0/1 and a CC 38 alone is RPN 0/1 at MSB 12.
+/// **The latest CC 6 is kept across a new parameter select** (D.3.3: the Default Translation keeps
+/// the last CC 6, 98, 99, 100 and 101): after RPN 0/0 is sent with CC 6 = 12, a select of RPN 0/1
+/// and a CC 38 alone is RPN 0/1 at MSB 12.
 /// Spec: m2-104/d.3.3#6
 #[test]
 fn the_latest_cc_6_is_kept_across_a_select() {
@@ -1307,7 +1295,7 @@ fn the_latest_cc_6_is_kept_across_a_select() {
 }
 
 /// A CC 38 with no CC 6 ever received has no MSB to pair with, so it waits for the CC 6 (the
-/// translation sends once it "has all the data needed to make a valid RPN or NRPN", D.3.3).
+/// translation sends once nothing is missing from the RPN or NRPN, D.3.3).
 /// Spec: m2-104/d.3.3#7
 #[test]
 fn a_cc_38_with_no_cc_6_yet_waits_for_one() {

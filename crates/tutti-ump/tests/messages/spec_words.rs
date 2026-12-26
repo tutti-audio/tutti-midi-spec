@@ -882,8 +882,8 @@ fn stream_endpoint_info_has_the_spec_words() {
     );
 }
 
-/// The Software Revision Level is "typically the version of software or
-/// firmware" (§7.1.3, Figure 14, word 4: four 7-bit bytes), one to a byte of the word.
+/// The Software Revision Level is a software or firmware version as a rule (§7.1.3, Figure 14, word
+/// 4: four 7-bit bytes), one to a byte of the word.
 /// Spec: m2-104/7.1.3#2
 #[test]
 fn a_revision_is_its_four_bytes_in_the_fourth_word() {

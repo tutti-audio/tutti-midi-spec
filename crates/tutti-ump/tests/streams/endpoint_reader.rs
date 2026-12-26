@@ -120,8 +120,8 @@ fn a_notification_replaces_its_reading() {
     feed_words(&mut reader, [0xF000_0101, 0x1F, 0, 0]);
 }
 
-/// "Number of Function Blocks (0-32) ... 0x21-0x7F = Reserved" (7.1.2): an Endpoint Info that
-/// declares 33 blocks is refused and counted, and reads as none.
+/// A count of Function Blocks runs from 0 to 32, and 0x21 to 0x7F are reserved (7.1.2): an Endpoint
+/// Info that declares 33 blocks is refused and counted, and reads as none.
 #[test]
 fn a_reserved_block_count_is_refused_and_counted() {
     let mut reader = discovery::Reader::new();
@@ -131,8 +131,8 @@ fn a_reserved_block_count_is_refused_and_counted() {
     assert_eq!(reader.endpoint().unwrap_err(), NotComplete::MissingInfo);
 }
 
-/// "Each Function Block is assigned a number, from 0 through NFB-1" (7.1.2): a Function Block Info
-/// or Name of a number at or past the declared count, or a reserved one, is refused and counted.
+/// Function Blocks are numbered from 0 up to one below the count (7.1.2): a Function Block Info or
+/// Name of a number at or past the declared count, or a reserved one, is refused and counted.
 #[test]
 fn a_block_past_the_declared_count_is_refused_and_counted() {
     let mut reader = discovery::Reader::new();
@@ -171,8 +171,8 @@ fn an_info_heard_late_discards_the_blocks_past_its_count() {
     assert!(reader.block_name(block_number(4)).is_none());
 }
 
-/// "the reply shall be one Function Block Name Notification message per Function Block" (7.1.9),
-/// each block's packets naming it: the names of two blocks interleaved read independently.
+/// Each block is answered by its own Function Block Name Notification (7.1.9), each block's packets
+/// naming it: the names of two blocks interleaved read independently.
 /// Spec: m2-104/7.1.9#1
 #[test]
 fn the_names_of_two_blocks_interleaved_read_independently() {
@@ -197,8 +197,8 @@ fn the_names_of_two_blocks_interleaved_read_independently() {
     );
 }
 
-/// "If the name ends in the middle of a UMP, then the remaining data bytes shall be set to 0x00"
-/// (7.1.4): a name whose Start was missed is lost, and counted in `losses`.
+/// The bytes of a UMP past the end of a name are zero (7.1.4): a name whose Start was missed is
+/// lost, and counted in `losses`.
 /// Spec: m2-104/7.1.4#4
 #[test]
 fn a_name_that_lost_its_start_is_counted() {

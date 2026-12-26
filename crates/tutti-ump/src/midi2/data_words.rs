@@ -12,10 +12,9 @@ use super::ControlValue;
 /// The first byte (MSB) goes into the top 7 bits and the second (LSB) into the 7 below. The 18
 /// bits under them are zero (M2-104 section 7.4.7.1, M2-115 section 4.1).
 ///
-/// Some settings have the MSB alone: Coarse Tuning, Tuning Program Change, Tuning Bank Select
-/// and the MPE member count. Use `DataEntry::new(msb, U7::MIN)`. The specification puts the MSB
-/// "in the most significant 7 bits" and calls the bits below "undefined and shall be ignored",
-/// so a sender writes zeros.
+/// Some settings have the MSB alone: Coarse Tuning, Tuning Program Change, Tuning Bank Select and
+/// the MPE member count. Use `DataEntry::new(msb, U7::MIN)`. The specification puts the MSB in the
+/// top 7 bits and leaves the bits below without meaning, to be ignored, so a sender writes zeros.
 ///
 /// ```
 /// use tutti_ump::midi1::U7;
@@ -91,7 +90,7 @@ mod tests {
     #[test]
     fn registered_data_is_a_control_value_in_the_top_fourteen_bits() {
         let u7 = |v| U7::new(v).unwrap();
-        // Pitch Bend Range of 12 semitones: "HCUs in the most significant 7 bits".
+        // A Pitch Bend Range of 12 semitones: the semitones sit in the top 7 bits.
         assert_eq!(
             ControlValue::from(DataEntry::new(u7(12), U7::MIN)).get(),
             0x1800_0000

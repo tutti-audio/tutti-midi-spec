@@ -24,11 +24,11 @@ struct Sounding {
 /// Unlike a [`Sender`](super::Sender) it changes nothing: [`send`](Self::send) offers each
 /// packet as it is, a Note Off that matches no Note On too.
 ///
-/// It keeps what the output takes. A Note On starts a note, and a Note Off ends the oldest
-/// note of its number, Group and channel. A System Reset that the output takes ends every note
-/// of its Group. After All Notes Off, All Sound Off or a mode message a note is still kept,
-/// since none of them replaces its Note Off (MIDI 1.0 Detailed Specification, "Mode Messages
-/// as All Notes Off Messages"); its place goes to a new note when there is no other.
+/// It keeps what the output takes. A Note On starts a note, and a Note Off ends the oldest note of
+/// its number, Group and channel. A System Reset that the output takes ends every note of its
+/// Group. After All Notes Off, All Sound Off or a mode message a note is still kept, since none of
+/// them replaces its Note Off (MIDI 1.0 Detailed Specification, Channel Mode Messages); its place
+/// goes to a new note when there is no other.
 ///
 /// A Note On past the capacity is refused and not offered to the output, as nothing could end
 /// it. It allocates when made and nowhere else.

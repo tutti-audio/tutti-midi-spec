@@ -50,16 +50,14 @@ impl Protocol {
     ///
     /// # Background
     ///
-    /// The rules are M2-104 sections 3.2 to 3.3.2. For MIDI 1.0, "UMP MIDI 1.0 Devices may use any
-    /// of the Message Types listed in Section 3.2.1.1", which are `0x1` (System Real Time and
-    /// System Common), `0x2` (Channel Voice) and `0x3` (Data Messages for System Exclusive). They
-    /// "may also use" the types of section 3.2.1.2: `0x0` (Utility), `0x5` (SysEx 8 and Mixed Data
-    /// Set), `0xD` (Flex Data) and `0xF` (UMP Stream). They "shall NOT use any messages from
-    /// Message Type 0x4, MIDI 2.0 Channel Voice Messages."
+    /// The rules are M2-104 sections 3.2 to 3.3.2. For MIDI 1.0, section 3.2.1.1 allows `0x1`
+    /// (System Real Time and System Common), `0x2` (Channel Voice) and `0x3` (Data Messages for
+    /// System Exclusive). Section 3.2.1.2 adds, as options, `0x0` (Utility), `0x5` (SysEx 8 and
+    /// Mixed Data Set), `0xD` (Flex Data) and `0xF` (UMP Stream). Type `0x4`, MIDI 2.0 Channel
+    /// Voice, is ruled out.
     ///
     /// For MIDI 2.0 (section 3.3.1), the types are `0x0`, `0x1`, `0x3`, `0x4`, `0x5`, `0xD` and
-    /// `0xF`, and "MIDI 2.0 Protocol Devices shall not use any messages from Message Type 0x2, MIDI
-    /// 1.0 Channel Voice Messages."
+    /// `0xF`, and type `0x2`, MIDI 1.0 Channel Voice, is ruled out.
     ///
     /// A type Table 4 reserves is left by sections 3.2.2 and 3.3.2 to the message that later
     /// defines it.

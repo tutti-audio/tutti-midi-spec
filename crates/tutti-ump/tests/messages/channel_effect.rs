@@ -176,10 +176,10 @@ fn the_order_of_the_state_is_the_order_a_receiver_is_told_it_in() {
     assert!(order.windows(2).all(|w| w[0] < w[1]));
 }
 
-/// RP-015 (Response to Reset All Controllers) and M2-104 Appendix B.2: Modulation
-/// and Expression (with their LSBs, M1 p.12), the pedals 64 to 67, Hold 2 (RP-015's "any other
-/// controllers ... set to 0", the owner's ruling), the pressure and the bend are reset; nothing
-/// else is.
+/// RP-015 (Response to Reset All Controllers) and M2-104 Appendix B.2: Modulation and Expression
+/// (with their LSBs, M1 p.12), the pedals 64 to 67, Hold 2 (under RP-015's rule that other
+/// controllers go to 0, by the owner's ruling), the pressure and the bend are reset; nothing else
+/// is.
 ///
 /// Expression goes to full scale, the bend to the centre, the rest to 0.
 ///

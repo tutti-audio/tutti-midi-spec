@@ -10,7 +10,7 @@ MIDI is how a keyboard tells a computer that you pressed a note.
 
 - Make and read notes, knob turns, pitch bend, tempo and lyrics.
 - Read and write the bytes of an older MIDI 1.0 port.
-- Convert between MIDI 1.0 and MIDI 2.0.
+- Translate from one of the two protocols to the other.
 - Join long messages back together from their pieces.
 - Ask a device what it can do, and answer when asked.
 

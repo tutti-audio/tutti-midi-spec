@@ -39,8 +39,8 @@ impl Keys {
 /// first, if one is needed. The tracker sends nothing itself.
 ///
 /// The message is needed before a new note's first per-note knob movement. If there is none, it is
-/// needed before the Note On. Appendix C.2 says to insert it "with Detach bit set before any new
-/// Note On message". Appendix C.3 (Note Number Rotation) sends it before every Note On too.
+/// needed before the Note On. Appendix C.2 puts it, with the Detach bit set, ahead of the new Note
+/// On. Appendix C.3 (Note Number Rotation) sends it before every Note On too.
 ///
 /// # Examples
 ///

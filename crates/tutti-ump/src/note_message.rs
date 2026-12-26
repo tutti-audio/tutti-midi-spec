@@ -155,9 +155,8 @@ impl Message {
         }
     }
 
-    /// Returns whether this ends every note of its channel: All Sound Off, All Notes Off or a
-    /// mode message (MIDI 1.0 Detailed Specification, "Mode Messages as All Notes Off
-    /// Messages").
+    /// Returns whether this ends every note of its channel: All Sound Off, All Notes Off or a mode
+    /// message (MIDI 1.0 Detailed Specification, Channel Mode Messages).
     ///
     /// # Examples
     ///

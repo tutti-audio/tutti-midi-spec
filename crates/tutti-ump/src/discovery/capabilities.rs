@@ -8,8 +8,8 @@ use crate::stream::Protocol;
 ///
 /// The spec calls a version a *Protocol*. An Endpoint supports at least one, so there is no empty
 /// value. The `M1` and `M2` bits of Endpoint Info say which (M2-104 section 7.1.2). A Stream
-/// Configuration Notification can name only Protocol 1 or 2 (section 7.1.6.2: "All other values are
-/// reserved"), so an Endpoint with neither would have no truthful one to send.
+/// Configuration Notification can name only Protocol 1 or 2 (section 7.1.6.2 reserves the rest), so
+/// an Endpoint with neither would have no truthful one to send.
 ///
 /// # Examples
 ///

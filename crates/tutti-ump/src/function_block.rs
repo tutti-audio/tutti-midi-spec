@@ -235,7 +235,7 @@ pub enum Error {
     OutOfRange,
     /// A MIDI 1.0 port covers more than one Group.
     ///
-    /// M2-104 section 7.1.8: "Number of Groups Spanned shall be 1".
+    /// M2-104 section 7.1.8 gives such a port exactly one Group.
     #[error("a MIDI 1.0 Port spans one Group, not {0}")]
     PortSpansGroups(u8),
     /// The user interface hint contradicts the direction.
@@ -339,8 +339,8 @@ impl Builder {
 
     /// Creates a builder for a MIDI 1.0 port on one `group`, with `bandwidth`.
     ///
-    /// M2-104 section 7.1.8: "If this is a MIDI 1.0 Port, then Number of Groups Spanned shall be
-    /// 1". Everything else is as in [`new`](Self::new).
+    /// M2-104 section 7.1.8 gives a MIDI 1.0 Port exactly one Group. Everything else is as in
+    /// [`new`](Self::new).
     ///
     /// See the example on [`Builder`].
     pub const fn midi1_port(direction: Direction, group: Group, bandwidth: Midi1Bandwidth) -> Self {
@@ -367,7 +367,7 @@ impl Builder {
     }
 
     /// Sets the MIDI-CI version the block supports (section 7.1.8). Left unset, it is sent as `0`,
-    /// "none or unknown".
+    /// which says there is none or it is not known.
     ///
     /// See the example on [`Builder`].
     pub const fn midi_ci(mut self, version: MidiCiVersion) -> Self {
@@ -396,9 +396,8 @@ impl Builder {
     /// # Errors
     ///
     /// Returns [`UserInterfaceHintError`] if the hint contradicts the direction. M2-104 section
-    /// 7.1.8: an "Output" block "shall not set the User Interface Hint field to declare that
-    /// 'Function Block is primarily a Receiver'", and an Input block likewise for Sender. The
-    /// specification calls these "nonsensical settings that conflict with the Direction field".
+    /// 7.1.8 forbids an Output block the hint that it is mainly a Receiver, and an Input block the
+    /// hint that it is mainly a Sender, since either hint contradicts the direction.
     ///
     /// See the [type's example](Self#examples).
     pub const fn build(self) -> Result<Block, UserInterfaceHintError> {

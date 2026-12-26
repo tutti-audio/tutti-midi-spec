@@ -37,7 +37,7 @@ const MAX_UMPS: u16 = (u16::MAX - UMP_BYTES) / UMP_BYTES;
 /// The smallest size is 16, a header alone. A size that ends one byte into a payload packet
 /// (`16 + 16n + 1`) is refused.
 ///
-/// M2-104 section 7.9, "Number of Valid Bytes in this Message Chunk".
+/// M2-104 section 7.9, the count of valid bytes in the chunk.
 ///
 /// # Examples
 ///

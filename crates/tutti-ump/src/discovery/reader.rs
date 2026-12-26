@@ -88,8 +88,8 @@ pub enum NotComplete {
 /// - a name that lost a packet;
 /// - an Endpoint Info whose number of Function Blocks is reserved (`0x21` to `0x7F`,
 ///   section 7.1.2);
-/// - a Function Block description or name for a reserved number, or one the Endpoint Info does
-///   not count (section 7.1.2: "from 0 through NFB-1");
+/// - a Function Block description or name for a reserved number, or one the Endpoint Info does not
+///   count (section 7.1.2 numbers them from 0 up to one below the count);
 /// - blocks that a later Endpoint Info leaves outside its count.
 ///
 /// A description that breaks another rule is kept, so [`block_info`](Self::block_info) can show it

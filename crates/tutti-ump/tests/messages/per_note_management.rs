@@ -71,9 +71,9 @@ fn management(note: u8, management: PerNoteManagement) -> midi2::ChannelVoice {
 
 const DETACH_AND_RESET: PerNoteManagement = PerNoteManagement::DetachAndReset;
 
-// Appendix C.2: "the Sender inserts a Per-Note Management message with Detach bit set before
-// any new Note On message": the first note's setup controllers follow a management too.
-// Changed oracle: the source had to send none for a first note with setup controllers
+// Appendix C.2 has a Sender put a Per-Note Management with the Detach bit ahead of every new Note
+// On: the first note's setup controllers follow a management too. Changed oracle: the source had to
+// send none for a first note with setup controllers
 // (`a_first_note_with_its_setup_controllers_owes_nothing`).
 #[test]
 fn a_first_note_is_preceded_by_management_ahead_of_its_setup_controllers() {
@@ -153,7 +153,8 @@ fn the_choice_is_what_is_sent() {
 }
 
 // Changed oracle: the source had to send nothing for a key struck with no controller sent
-// (`a_key_struck_with_no_controller_sent_owes_nothing`); C.2 says "before any new Note On".
+// (`a_key_struck_with_no_controller_sent_owes_nothing`); C.2 asks for it ahead of every new Note
+// On.
 #[test]
 fn every_note_on_is_preceded_by_management_even_with_no_controller_sent() {
     let mut m = manager(DETACH_AND_RESET);

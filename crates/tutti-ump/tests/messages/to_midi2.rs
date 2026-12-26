@@ -479,9 +479,8 @@ fn convert_lone_control_change(controller: u8) -> Result<midi2::ChannelVoice, Ig
     })
 }
 
-/// M2-104 Appendix D.3.3: "Individual use of controllers CC 6, 38, 98, 99, 100, and 101 do
-/// not translate to the MIDI 2.0 Protocol, unless they are properly formed RPN/NRPN
-/// messages": each alone is refused, with its cause.
+/// M2-104 Appendix D.3.3 translates none of CC 6, 38 and 98 to 101 alone, only as parts of a whole
+/// RPN or NRPN: each alone is refused, with its cause.
 #[test]
 fn d33_rpn_nrpn_controllers_alone_do_not_translate() {
     let controller = |c| ControllerNumber::new(c).unwrap();
@@ -511,9 +510,8 @@ fn d33_rpn_nrpn_controllers_alone_do_not_translate() {
     );
 }
 
-/// M2-104 Appendix D.3.3: "Individual use of controllers CC 0 and CC 32 shall not translate
-/// to the MIDI 2.0 Protocol, unless they are used in a MIDI 2.0 Protocol Program Change
-/// message with the Bank Valid bit set": each alone is refused as Bank Select.
+/// M2-104 Appendix D.3.3 translates neither CC 0 nor CC 32 alone, only inside a MIDI 2.0 Program
+/// Change with the Bank Valid bit: each alone is refused as Bank Select.
 #[test]
 fn d33_bank_select_controllers_alone_do_not_translate() {
     let controller = |c| ControllerNumber::new(c).unwrap();

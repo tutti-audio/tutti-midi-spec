@@ -2,7 +2,7 @@
 //!
 //! Older gear sends MIDI as a stream of bytes. [`Reader`] turns those bytes into
 //! [`Message`](crate::Message)s, [`Writer`] turns packets back into bytes, and [`parse_exact`]
-//! reads bytes that hold exactly one message (M2-104 section 6.2, "MIDI 1.0 Byte Stream Ports").
+//! reads bytes that hold exactly one message (M2-104 section 6.2).
 //!
 //! Turning MIDI 1.0 messages into MIDI 2.0 ones is a separate step, in
 //! [`translation`](crate::translation). The bytes themselves are defined by

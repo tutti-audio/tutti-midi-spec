@@ -99,8 +99,8 @@ const VACANT_BUILDER: function_block::Builder = function_block::Builder::new(
 ///
 /// An `Endpoint` always satisfies the specification's rules:
 ///
-/// - It has at most 32 Function Blocks, and their number never changes (section 7.1.2: "The number
-///   of Function Blocks on a UMP Endpoint shall not change"). A block's number is its position.
+/// - It has at most 32 Function Blocks, and their number never changes (section 7.1.2 fixes it). A
+///   block's number is its position.
 /// - Its Protocol (MIDI 1.0 or 2.0) and its JR Timestamp settings (timing marks sent along with the
 ///   notes) are within its [`Capabilities`].
 /// - If its blocks are *static* (declared unchanging, the `S` bit of section 7.1.2), none is
@@ -159,8 +159,7 @@ impl fmt::Debug for Endpoint {
 impl Endpoint {
     /// The UMP version an Endpoint reports: 1.1.
     ///
-    /// M2-104 section 7.1.2: "For this revision of the specification, set UMP Version Major to 0x01
-    /// and UMP Minor to 0x01".
+    /// M2-104 section 7.1.2 has this revision declare major 0x01 and minor 0x01.
     pub const VERSION: UmpVersion = UmpVersion::V1_1;
 
     /// Creates a builder for an Endpoint with `capabilities` that starts out speaking `protocol`.
@@ -437,7 +436,7 @@ impl Builder {
 
     /// Sets the id of this one unit (the Product Instance Id, section 7.1.5).
     ///
-    /// The specification says "Devices should declare a Product Instance Id". There is no default,
+    /// The specification advises a device to declare a Product Instance Id. There is no default,
     /// since only you can supply a unique one.
     ///
     /// See the example on [`Builder`].
@@ -458,8 +457,8 @@ impl Builder {
 
     /// Adds a Function Block. Its number is its position, so the first is 0.
     ///
-    /// [`build`](Self::build) refuses a 33rd block (M2-104 section 6.1.1: "up to 32"), and a block
-    /// whose User Interface Hint contradicts its Direction.
+    /// [`build`](Self::build) refuses a 33rd block (M2-104 section 6.1.1 sets the limit at 32), and
+    /// a block whose User Interface Hint contradicts its Direction.
     ///
     /// See the example on [`Builder`].
     pub fn block(mut self, block: impl Into<function_block::Builder>) -> Self {
@@ -597,7 +596,7 @@ pub enum Error {
     },
     /// A 33rd Function Block was added.
     ///
-    /// M2-104 section 6.1.1: "A UMP Endpoint may declare up to 32 Function Blocks".
+    /// M2-104 section 6.1.1 allows an Endpoint 32 Function Blocks at most.
     #[error("an Endpoint has at most 32 Function Blocks")]
     TooManyBlocks,
     /// A block's User Interface Hint contradicts its Direction.
@@ -610,7 +609,7 @@ pub enum Error {
     },
     /// A block is inactive although the blocks are static.
     ///
-    /// Section 7.1.8: such an Endpoint "shall not have any inactive Function Blocks".
+    /// Section 7.1.8: such an Endpoint keeps every Function Block active.
     #[error("Function Block {0:?} is inactive in an Endpoint of static Function Blocks")]
     InactiveBlock(function_block::Number),
 }
