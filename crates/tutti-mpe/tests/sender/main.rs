@@ -264,7 +264,7 @@ fn registered(controller: Rpn, value: ControlValue) -> ChannelVoice {
 /// **The initial values go before the Note On** (M1-100 section 2.4, page 16): bend, third
 /// dimension and pressure, on the note's Member, after the range.
 ///
-/// Spec: m1-100/tx/initial-values, rp-053/table-1
+/// Spec: m1-100/tx/initial-values, rp-053/table-1, m1-100/a.4.3
 #[test]
 fn initial_values_are_sent_before_the_note_on() {
     let mut s = sender(1);
