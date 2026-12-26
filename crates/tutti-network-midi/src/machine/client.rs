@@ -67,6 +67,7 @@ impl ClientRole {
 
 impl Role for ClientRole {
     type Opening = ClientOpening;
+    type Shared = ();
 
     fn opening_state(_: &ClientOpening) -> session::State {
         session::State::PendingInvitation

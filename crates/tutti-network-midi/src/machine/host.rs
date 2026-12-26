@@ -8,7 +8,7 @@ use tutti_ump::Instant;
 use super::{Core, Phase, Role, Session};
 use crate::authentication::{Admission, CryptoNonce, CryptoNonceSource, Digest};
 use crate::challenge::{AuthInvitation, Authentication, Challenge};
-use crate::config::AuthThrottle;
+use crate::login_guard::LoginGuard;
 use crate::{
     Command, EndpointIdentity, Event, Header, Invitation, SessionConfig, UserAuthentication, bye,
     nak, session,
@@ -20,7 +20,6 @@ pub(crate) struct Challenged {
     challenge: Challenge,
     nonce: CryptoNonce,
     since: Instant,
-    failures: u8,
     /// A reply kept back so a guessing peer is slowed.
     delayed: Option<(Instant, Command)>,
 }
@@ -43,13 +42,13 @@ pub(crate) enum Capacity {
 }
 
 /// What a Host holds that a Client does not: how it admits, the source of its
-/// nonces and whether it has room.
+/// nonces and whether it has room. The count of failed logins is the Host's, shared by its
+/// Sessions ([`Role::Shared`]).
 #[derive(Debug)]
 pub(crate) struct HostRole {
     admission: Arc<Admission>,
     nonce_source: Arc<dyn CryptoNonceSource>,
     capacity: Capacity,
-    throttle: AuthThrottle,
 }
 
 impl Session<HostRole> {
@@ -57,7 +56,6 @@ impl Session<HostRole> {
         admission: Arc<Admission>,
         nonce_source: Arc<dyn CryptoNonceSource>,
         capacity: Capacity,
-        throttle: AuthThrottle,
         config: SessionConfig,
         local: EndpointIdentity,
         peer: SocketAddr,
@@ -67,7 +65,6 @@ impl Session<HostRole> {
             admission,
             nonce_source,
             capacity,
-            throttle,
         };
         Self::new(role, config, local, peer, now)
     }
@@ -146,35 +143,46 @@ impl HostRole {
             challenge,
             nonce,
             since: now,
-            failures: 0,
             delayed: None,
         })));
     }
 
     /// Checks an authenticated Invitation against the challenge in hand.
+    ///
+    /// While the reply to a failure is delayed the Invitation is neither checked nor answered:
+    /// the delayed reply is the one that is due (M2-124 sections 6.7 and 6.8), and the Client
+    /// repeats its Invitation until it is answered (section 6.2).
     fn authenticate(
         &self,
         core: &mut Core<Self>,
+        logins: &mut LoginGuard,
         now: Instant,
         header: Header,
         invitation: AuthInvitation<'_>,
     ) {
         let local = core.local;
+        let peer = core.peer.ip();
         match &mut core.phase {
             Phase::Opening(HostOpening::Challenged(c)) => {
+                if logins.is_delayed(peer, now) {
+                    return;
+                }
+                let account = c.challenge.account(invitation);
                 let state = match c.challenge.authenticate(&c.nonce, invitation) {
                     Authentication::NotExpected => {
                         return core.nak(nak::Reason::CommandNotExpected, header);
                     }
-                    Authentication::Authenticated => return self.admit(core, now),
+                    Authentication::Authenticated => {
+                        logins.succeed(peer, account);
+                        return self.admit(core, now);
+                    }
                     Authentication::Failed(state) => state,
                 };
-                c.failures += 1;
-                if c.failures >= self.throttle.max_failures.get() {
+                let (failures, delay) = logins.fail(peer, account, now);
+                if failures >= logins.max_failures().get() {
                     return core.refuse(now, state.bye_reason());
                 }
                 let again = state.command(c.nonce, local);
-                let delay = self.throttle.delay(c.failures);
                 c.delayed = Some((now + delay, again));
             }
             Phase::Established | Phase::Resetting(_) => {
@@ -188,6 +196,7 @@ impl HostRole {
 
 impl Role for HostRole {
     type Opening = HostOpening;
+    type Shared = LoginGuard;
 
     fn opening_state(opening: &HostOpening) -> session::State {
         match opening {
@@ -280,17 +289,31 @@ impl Role for HostRole {
         }
     }
 
-    fn on_auth(&mut self, core: &mut Core<Self>, now: Instant, header: Header, digest: &Digest) {
-        self.authenticate(core, now, header, AuthInvitation::WithAuth(digest));
+    fn on_auth(
+        &mut self,
+        core: &mut Core<Self>,
+        logins: &mut LoginGuard,
+        now: Instant,
+        header: Header,
+        digest: &Digest,
+    ) {
+        self.authenticate(core, logins, now, header, AuthInvitation::WithAuth(digest));
     }
 
     fn on_user_auth(
         &mut self,
         core: &mut Core<Self>,
+        logins: &mut LoginGuard,
         now: Instant,
         header: Header,
         auth: &UserAuthentication,
     ) {
-        self.authenticate(core, now, header, AuthInvitation::WithUserAuth(auth));
+        self.authenticate(
+            core,
+            logins,
+            now,
+            header,
+            AuthInvitation::WithUserAuth(auth),
+        );
     }
 }

@@ -15,6 +15,7 @@ use tutti_units::Losses;
 
 use crate::authentication::{Admission, Credentials, CryptoNonceSource};
 use crate::config::{AuthThrottle, EventCapacity};
+use crate::login_guard::LoginGuard;
 use crate::machine::{Capacity, ClientRole, HostRole, Role, Session};
 use crate::session::SendError;
 use crate::udp_payload::{Commands, pack};
@@ -124,13 +125,18 @@ impl Outbox {
 
 /// Feeds the commands of a UDP packet to a session. A UDP packet that does not
 /// carry the signature is ignored whole.
-fn feed<R: Role>(session: &mut Session<R>, now: Instant, udp_packet: &[u8]) {
+fn feed<R: Role>(
+    session: &mut Session<R>,
+    shared: &mut R::Shared,
+    now: Instant,
+    udp_packet: &[u8],
+) {
     let Ok(mut commands) = Commands::new(udp_packet) else {
         return;
     };
     while let Some(received) = commands.next_received() {
         match received {
-            Ok((header, command)) => session.on_command(header, command, now),
+            Ok((header, command)) => session.on_command(shared, header, command, now),
             Err(refused) => session.refuse_command(now, refused.header, refused.error),
         }
     }
@@ -139,7 +145,12 @@ fn feed<R: Role>(session: &mut Session<R>, now: Instant, udp_packet: &[u8]) {
 /// As [`feed`], for a Host that opens no Session: while there is no Session with the peer, only a
 /// Bye and a Ping are taken. The state is read before each command, so what follows the Bye that
 /// ends a Session in the same UDP packet is taken as a stranger's.
-fn feed_uninvited(session: &mut Session<HostRole>, now: Instant, udp_packet: &[u8]) {
+fn feed_uninvited(
+    session: &mut Session<HostRole>,
+    logins: &mut LoginGuard,
+    now: Instant,
+    udp_packet: &[u8],
+) {
     let Ok(mut commands) = Commands::new(udp_packet) else {
         return;
     };
@@ -148,7 +159,7 @@ fn feed_uninvited(session: &mut Session<HostRole>, now: Instant, udp_packet: &[u
         match received {
             Ok((header, command)) => {
                 if !idle || matches!(command, Command::Bye(_) | Command::Ping(_)) {
-                    session.on_command(header, command, now);
+                    session.on_command(logins, header, command, now);
                 }
             }
             Err(refused) => {
@@ -523,7 +534,7 @@ impl Client {
         if from != self.host {
             return;
         }
-        feed(&mut self.session, now, udp_packet);
+        feed(&mut self.session, &mut (), now, udp_packet);
         self.outbox.drain(now, self.host, &mut self.session);
     }
 
@@ -887,7 +898,8 @@ pub struct Host {
     admission: Arc<Admission>,
     max_sessions: NonZeroUsize,
     session_config: SessionConfig,
-    auth_throttle: AuthThrottle,
+    /// The failed logins of every address, kept when its Session ends.
+    logins: LoginGuard,
     nonce_source: Arc<dyn CryptoNonceSource>,
     sessions: BTreeMap<SocketAddr, Session<HostRole>>,
     /// Whether an Invitation from a peer with no Session can open one.
@@ -919,7 +931,7 @@ impl Host {
             admission: Arc::new(admission),
             max_sessions,
             session_config: session,
-            auth_throttle,
+            logins: LoginGuard::new(auth_throttle),
             nonce_source: Arc::new(nonce_source),
             sessions: BTreeMap::new(),
             inviting: true,
@@ -1328,7 +1340,7 @@ impl Host {
             feed_uninvited
         };
         if let Some(session) = self.sessions.get_mut(&from) {
-            take(session, now, udp_packet);
+            take(session, &mut self.logins, now, udp_packet);
             self.outbox.drain(now, from, session);
             self.forget_if_idle(from);
             return;
@@ -1346,13 +1358,12 @@ impl Host {
             Arc::clone(&self.admission),
             Arc::clone(&self.nonce_source),
             capacity,
-            self.auth_throttle,
             self.session_config,
             self.identity,
             from,
             now,
         );
-        take(&mut session, now, udp_packet);
+        take(&mut session, &mut self.logins, now, udp_packet);
         self.outbox.drain(now, from, &mut session);
         if session.holds_session() {
             self.sessions.insert(from, session);

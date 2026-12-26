@@ -12,7 +12,7 @@
 //! failed login (section 6.7, the [`AuthThrottle`]) and how many events to keep for you
 //! ([`EventCapacity`]).
 
-use core::num::NonZeroU8;
+use core::num::{NonZeroU8, NonZeroU16};
 use core::time::Duration;
 use tutti_units::Unit;
 
@@ -178,11 +178,33 @@ pub struct IdleIntervalLimit(Duration);
 #[unit(range(what = "within 1 ms..=1 h", valid = |raw| is_timer_in_range(raw)))]
 pub struct AuthFailureDelay(Duration);
 
+/// How long a Host remembers the failed logins of an address.
+///
+/// The time counts from the end of the last delay. It is from 1 millisecond to 1 hour.
+///
+/// # Examples
+///
+/// ```
+/// use std::time::Duration;
+/// use tutti_network_midi::config::AuthFailureLifetime;
+///
+/// assert_eq!(AuthFailureLifetime::DEFAULT.get(), Duration::from_secs(15 * 60));
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Unit)]
+#[unit(range(what = "within 1 ms..=1 h", valid = |raw| is_timer_in_range(raw)))]
+pub struct AuthFailureLifetime(Duration);
+
 /// What a Host does with a Client that keeps giving a wrong password.
 ///
-/// Each failure delays the next answer, and the last allowed failure refuses the Client. M2-124
-/// section 6.7 suggests a short first delay, such as 100 ms, that doubles. The first delay and the
-/// number of tries are yours.
+/// Each failure delays the reply, and until the delay ends the Host checks no login from that
+/// address: it ignores them, and the Client's repeat is checked afterwards. M2-124 section 6.7
+/// suggests a short first delay, such as 100 ms, that doubles. The count goes on across
+/// connections. From the last allowed failure on, a failure refuses the Client.
+///
+/// A login clears the count of its address if every counted failure tried the same user. The
+/// count also expires [`forget_after`](Self::forget_after) its last delay. The Host keeps the
+/// count for [`tracked_peers`](Self::tracked_peers) addresses; while that many have one, all other
+/// addresses share a single count.
 ///
 /// # Examples
 ///
@@ -196,13 +218,21 @@ pub struct AuthFailureDelay(Duration);
 pub struct AuthThrottle {
     pub(crate) max_failures: NonZeroU8,
     pub(crate) first_delay: AuthFailureDelay,
+    pub(crate) max_delay: AuthFailureDelay,
+    pub(crate) forget_after: AuthFailureLifetime,
+    pub(crate) tracked_peers: NonZeroU16,
 }
+
+/// The addresses a [`AuthThrottle`] counts for unless told otherwise.
+const TRACKED_PEERS: NonZeroU16 = NonZeroU16::new(256).unwrap();
 
 impl AuthThrottle {
     /// Creates a throttle that allows `max_failures` wrong answers.
     ///
     /// It waits `first_delay` before answering the first one, twice that for the second, and so on
-    /// (M2-124 section 6.7). After the last allowed failure it refuses the Client.
+    /// (M2-124 section 6.7). From the last allowed failure on it refuses the Client. No delay
+    /// is longer than 1 minute, a count expires after 15 minutes and 256 addresses are counted;
+    /// each has a method to change it.
     ///
     /// # Examples
     ///
@@ -218,7 +248,68 @@ impl AuthThrottle {
         Self {
             max_failures,
             first_delay,
+            max_delay: AuthFailureDelay::DEFAULT_LONGEST,
+            forget_after: AuthFailureLifetime::DEFAULT,
+            tracked_peers: TRACKED_PEERS,
         }
+    }
+
+    /// Sets the longest a delay grows to.
+    ///
+    /// A long one slows guessing more, and leaves an address shut out longer after somebody
+    /// forged failures in its name.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use std::num::NonZeroU8;
+    /// use tutti_network_midi::config::{AuthFailureDelay, AuthThrottle};
+    ///
+    /// let throttle = AuthThrottle::new(NonZeroU8::MIN, AuthFailureDelay::EXAMPLE);
+    /// assert_ne!(throttle.max_delay(AuthFailureDelay::EXAMPLE), throttle);
+    /// ```
+    #[must_use]
+    pub const fn max_delay(mut self, max_delay: AuthFailureDelay) -> Self {
+        self.max_delay = max_delay;
+        self
+    }
+
+    /// Sets how long after its last delay a count expires.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use std::num::NonZeroU8;
+    /// use std::time::Duration;
+    /// use tutti_network_midi::config::{AuthFailureDelay, AuthFailureLifetime, AuthThrottle};
+    ///
+    /// let hour = AuthFailureLifetime::new(Duration::from_secs(3600)).unwrap();
+    /// let throttle = AuthThrottle::new(NonZeroU8::MIN, AuthFailureDelay::EXAMPLE);
+    /// assert_ne!(throttle.forget_after(hour), throttle);
+    /// ```
+    #[must_use]
+    pub const fn forget_after(mut self, lifetime: AuthFailureLifetime) -> Self {
+        self.forget_after = lifetime;
+        self
+    }
+
+    /// Sets how many addresses have a count of their own.
+    ///
+    /// The Host allocates room for all of them when it is created.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use std::num::{NonZeroU16, NonZeroU8};
+    /// use tutti_network_midi::config::{AuthFailureDelay, AuthThrottle};
+    ///
+    /// let throttle = AuthThrottle::new(NonZeroU8::MIN, AuthFailureDelay::EXAMPLE);
+    /// assert_ne!(throttle.tracked_peers(NonZeroU16::MIN), throttle);
+    /// ```
+    #[must_use]
+    pub const fn tracked_peers(mut self, peers: NonZeroU16) -> Self {
+        self.tracked_peers = peers;
+        self
     }
 
     /// The delay before the Invitation Reply that follows the `failures`th failure.
@@ -227,7 +318,7 @@ impl AuthThrottle {
         self.first_delay
             .get()
             .saturating_mul(2u32.saturating_pow(doublings))
-            .min(TIMER_MAX)
+            .min(self.max_delay.get())
     }
 }
 
@@ -278,6 +369,14 @@ impl RepeatDelay {
 impl AuthFailureDelay {
     /// 100 ms, the example of section 6.7.
     pub const EXAMPLE: Self = Self(Duration::from_millis(100));
+
+    /// 1 minute, the longest delay unless [`AuthThrottle::max_delay`] says otherwise.
+    const DEFAULT_LONGEST: Self = Self(Duration::from_secs(60));
+}
+
+impl AuthFailureLifetime {
+    /// 15 minutes, this crate's choice.
+    pub const DEFAULT: Self = Self(Duration::from_secs(15 * 60));
 }
 
 #[cfg(test)]
@@ -316,6 +415,7 @@ mod tests {
         timer_contract(PendingTimeout::new, PendingTimeout::get);
         timer_contract(IdleIntervalLimit::new, IdleIntervalLimit::get);
         timer_contract(AuthFailureDelay::new, AuthFailureDelay::get);
+        timer_contract(AuthFailureLifetime::new, AuthFailureLifetime::get);
     }
 
     #[test]
@@ -341,8 +441,9 @@ mod tests {
     /// Spec: m2-124/6.7#13
     #[test]
     fn an_auth_throttle_doubles_its_first_delay_for_every_failure_and_never_overflows() {
-        let throttle =
-            AuthThrottle::new(NonZeroU8::MAX, AuthFailureDelay::new(MILLIS(100)).unwrap());
+        let first = AuthThrottle::new(NonZeroU8::MAX, AuthFailureDelay::new(MILLIS(100)).unwrap());
+        assert_eq!(first.delay(u8::MAX), MILLIS(60_000));
+        let throttle = first.max_delay(AuthFailureDelay::new(TIMER_MAX).unwrap());
         assert_eq!(throttle.delay(1), MILLIS(100));
         assert_eq!(throttle.delay(2), MILLIS(200));
         assert_eq!(throttle.delay(5), MILLIS(1600));

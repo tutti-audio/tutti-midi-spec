@@ -132,7 +132,7 @@ m2-124/6.8#2 | host | required | M2-124 §6.8 | covered | it does so only if the
 m2-124/6.8#3 | client | required | M2-124 §6.8 | covered | the Client uses the reply's nonce in its next Invitation |
 m2-124/6.8#4 | host | required | M2-124 §6.8 | covered | the Host remembers the nonce as in section 6.7 |
 m2-124/6.8#5 | host | recommended | M2-124 §6.8 | missing | a repeated Invitation gets the same nonce |
-m2-124/6.8#6 | host | recommended | M2-124 §6.8 | missing | a failed attempt is answered after a delay |
+m2-124/6.8#6 | host | recommended | M2-124 §6.8 | covered | a failed attempt is answered after a delay |
 m2-124/6.8#7 | host | required | M2-124 §6.8 | covered | a Host that receives User Authentication Required NAKs it, reason 0x02 |
 m2-124/6.8#8 | client | required | M2-124 §6.8 | covered | a Client that receives it without inviting NAKs it, reason 0x02 |
 m2-124/6.8#9 | client | required | M2-124 §6.8 | covered | a Client that receives it without having flagged user authentication support NAKs it, reason 0x02 |

@@ -93,6 +93,9 @@ pub(crate) trait Role: Sized {
     /// The states before the Session is established.
     type Opening: core::fmt::Debug;
 
+    /// What the endpoint keeps for all its Sessions of this role.
+    type Shared;
+
     fn opening_state(opening: &Self::Opening) -> session::State;
 
     fn opening_deadline(opening: &Self::Opening, config: &SessionConfig) -> Instant;
@@ -110,13 +113,21 @@ pub(crate) trait Role: Sized {
         core.nak(nak::Reason::CommandNotExpected, header);
     }
 
-    fn on_auth(&mut self, core: &mut Core<Self>, _now: Instant, header: Header, _digest: &Digest) {
+    fn on_auth(
+        &mut self,
+        core: &mut Core<Self>,
+        _shared: &mut Self::Shared,
+        _now: Instant,
+        header: Header,
+        _digest: &Digest,
+    ) {
         core.nak(nak::Reason::CommandNotExpected, header);
     }
 
     fn on_user_auth(
         &mut self,
         core: &mut Core<Self>,
+        _shared: &mut Self::Shared,
         _now: Instant,
         header: Header,
         _auth: &UserAuthentication,
@@ -262,7 +273,13 @@ impl<R: Role> Session<R> {
 
     /// Takes one command of a received UDP packet, with the header it arrived
     /// under: a NAK of the command quotes that header.
-    pub(crate) fn on_command(&mut self, header: Header, command: Command, now: Instant) {
+    pub(crate) fn on_command(
+        &mut self,
+        shared: &mut R::Shared,
+        header: Header,
+        command: Command,
+        now: Instant,
+    ) {
         let (core, role) = (&mut self.core, &mut self.role);
         core.last_heard = now;
         match command {
@@ -277,10 +294,10 @@ impl<R: Role> Session<R> {
             }
             Command::Invitation(invitation) => role.on_invitation(core, now, header, invitation),
             Command::InvitationWithAuthentication(digest) => {
-                role.on_auth(core, now, header, &digest)
+                role.on_auth(core, shared, now, header, &digest)
             }
             Command::InvitationWithUserAuthentication(auth) => {
-                role.on_user_auth(core, now, header, &auth)
+                role.on_user_auth(core, shared, now, header, &auth)
             }
             Command::InvitationReplyAccepted(identity) => {
                 role.on_accepted(core, now, header, identity)

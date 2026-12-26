@@ -457,8 +457,12 @@ fn five_failed_digests_end_the_invitation_with_authentication_failed() {
     }));
     let wrong = udp_packet(&Command::InvitationWithAuthentication(Digest::new([0; 32])));
     sim.host.on_udp_packet(guesser, &invitation, sim.now);
-    for _ in 0..5 {
-        sim.host.on_udp_packet(guesser, &wrong, sim.now);
+    // Each guess follows the delay of the one before: 100, 200, 400 and 800 ms.
+    let mut at = sim.now;
+    for delay in [100, 200, 400, 800, 0] {
+        sim.host.on_udp_packet(guesser, &wrong, at);
+        at += millis(delay);
+        sim.host.on_timeout(at);
     }
     let mut saw_bye = false;
     while let Some(t) = sim.host.next_transmit() {
@@ -655,6 +659,136 @@ fn an_invitation_with_authentication_without_a_prior_invitation_is_rejected() {
             bye::Reason::MissingPriorInvitation
         )))]
     );
+}
+
+const GUESSER: &str = "10.0.0.9:7000";
+/// The guesser's address from another port.
+const GUESSER_AGAIN: &str = "10.0.0.9:7001";
+const BYSTANDER: &str = "10.0.0.8:7000";
+
+/// The replies a Host of a shared secret gives to one command from `peer` at `at`.
+fn host_replies(host: &mut Host, peer: &str, command: &Command, at: Instant) -> Vec<Command> {
+    host.on_udp_packet(peer.parse().unwrap(), &udp_packet(command), at);
+    drain(host)
+}
+
+fn drain(host: &mut Host) -> Vec<Command> {
+    let mut replies = Vec::new();
+    while let Some(t) = host.next_transmit() {
+        replies.extend(Commands::new(&t.udp_packet).unwrap().map(Result::unwrap));
+    }
+    replies
+}
+
+fn invite(host: &mut Host, peer: &str, at: Instant) {
+    let invitation = Command::Invitation(Invitation {
+        capabilities: Capabilities::AUTHENTICATION,
+        identity: identity("Guess", "G-1"),
+    });
+    assert_eq!(host_replies(host, peer, &invitation, at).len(), 1);
+}
+
+fn login(secret: &str) -> Command {
+    Command::InvitationWithAuthentication(fixed_nonce().secret_digest(secret))
+}
+
+fn secret_host() -> Host {
+    host_with_fixed_nonce(host_with(Admission::SharedSecret("5483".into())))
+}
+
+fn accepted(replies: &[Command]) -> bool {
+    matches!(replies, [Command::InvitationReplyAccepted(_)])
+}
+
+/// While the reply to a wrong digest is delayed, the right one is neither checked nor answered;
+/// sent again after the delay, it is accepted. Both kinds of authentication.
+/// Spec: m2-124/6.7#8, m2-124/6.8#6
+#[test]
+fn a_right_login_sent_during_the_delay_is_not_admitted() {
+    let rosa = || Username::new("Rosa").unwrap();
+    let user_login = |password: &str| {
+        Command::InvitationWithUserAuthentication(Box::new(UserAuthentication {
+            digest: fixed_nonce().user_digest(&rosa(), password),
+            username: rosa(),
+        }))
+    };
+    let cases = [
+        (
+            Admission::SharedSecret("5483".into()),
+            Capabilities::AUTHENTICATION,
+            login("0000"),
+            login("5483"),
+        ),
+        (
+            Admission::Users(vec![(rosa(), "RPBqBno".into())].into()),
+            Capabilities::USER_AUTHENTICATION,
+            user_login("nope"),
+            user_login("RPBqBno"),
+        ),
+    ];
+    for (admission, capabilities, wrong, right) in cases {
+        let mut host = host_with_fixed_nonce(host_with(admission));
+        let start = Instant::from_micros(0);
+        let invitation = Command::Invitation(Invitation {
+            capabilities,
+            identity: identity("Guess", "G-1"),
+        });
+        assert_eq!(
+            host_replies(&mut host, GUESSER, &invitation, start).len(),
+            1
+        );
+        assert!(host_replies(&mut host, GUESSER, &wrong, start).is_empty());
+        assert!(host_replies(&mut host, GUESSER, &right, start + millis(99)).is_empty());
+        assert_eq!(
+            host.state(GUESSER.parse().unwrap()),
+            session::State::AuthenticationRequired
+        );
+        host.on_timeout(start + millis(100));
+        drain(&mut host);
+        let replies = host_replies(&mut host, GUESSER, &right, start + millis(100));
+        assert!(accepted(&replies), "{replies:?}");
+    }
+}
+
+/// The count goes on when the peer ends its Session, or opens one from another port: neither
+/// resets the delay. Another address is checked meanwhile, and a login clears the count.
+/// Spec: m2-124/6.7#8
+#[test]
+fn the_delay_grows_across_sessions_and_delays_no_other_address() {
+    let mut host = secret_host();
+    let ms = |n| Instant::from_micros(0) + millis(n);
+    let bye = Command::Bye(Box::new(Bye::new(bye::Reason::InvitationCanceled)));
+    invite(&mut host, GUESSER, ms(0));
+    host_replies(&mut host, GUESSER, &login("0000"), ms(0));
+    host_replies(&mut host, GUESSER, &bye, ms(0));
+    // A new Session inside the delay is challenged, and its login is not checked.
+    invite(&mut host, GUESSER_AGAIN, ms(10));
+    assert!(host_replies(&mut host, GUESSER_AGAIN, &login("5483"), ms(99)).is_empty());
+    // Another address is checked at once.
+    invite(&mut host, BYSTANDER, ms(10));
+    assert!(accepted(&host_replies(
+        &mut host,
+        BYSTANDER,
+        &login("5483"),
+        ms(20)
+    )));
+    // The second failure waits twice as long, though it is this Session's first.
+    assert!(host_replies(&mut host, GUESSER_AGAIN, &login("0000"), ms(100)).is_empty());
+    host.on_timeout(ms(299));
+    assert!(drain(&mut host).is_empty());
+    host.on_timeout(ms(300));
+    assert_eq!(drain(&mut host).len(), 1);
+    // The login that succeeds clears the count: the next failure waits 100 ms again.
+    assert!(accepted(&host_replies(
+        &mut host,
+        GUESSER_AGAIN,
+        &login("5483"),
+        ms(300)
+    )));
+    invite(&mut host, GUESSER, ms(400));
+    host_replies(&mut host, GUESSER, &login("0000"), ms(400));
+    host.on_timeout(ms(500));
+    assert_eq!(drain(&mut host).len(), 1);
 }
 
 fn users_sim(user: &str, password: &str) -> Sim {

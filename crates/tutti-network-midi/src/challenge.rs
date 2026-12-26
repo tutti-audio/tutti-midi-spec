@@ -8,6 +8,7 @@ use core::fmt;
 
 use crate::authentication::{CryptoNonce, Digest, SecretState, State, UserState, Username};
 use crate::invitation::Capabilities;
+use crate::login_guard::Account;
 use crate::{AuthChallenge, Command, EndpointIdentity, UserAuthChallenge, UserAuthentication, bye};
 
 /// The secrets an [`Admission`](crate::authentication::Admission) that challenges holds: a
@@ -84,6 +85,17 @@ impl Challenge {
         match self {
             Self::SharedSecret(_) => State::Secret(SecretState::FirstAuthenticationRequest),
             Self::Users(_) => State::User(UserState::FirstAuthenticationRequest),
+        }
+    }
+
+    /// The account an `invitation` tries: the user's place in the list, 0 for the shared
+    /// secret, `None` for a username the list does not have.
+    pub(crate) fn account(&self, invitation: AuthInvitation<'_>) -> Account {
+        match (self, invitation) {
+            (Self::Users(users), AuthInvitation::WithUserAuth(invitation)) => users
+                .iter()
+                .position(|(name, _)| name == &invitation.username),
+            _ => Some(0),
         }
     }
 

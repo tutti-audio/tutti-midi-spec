@@ -207,6 +207,7 @@ mod event;
 mod header;
 mod identity;
 mod link;
+mod login_guard;
 mod machine;
 mod session_config;
 #[cfg(doctest)]
