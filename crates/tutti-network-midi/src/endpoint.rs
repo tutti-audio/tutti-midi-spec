@@ -441,6 +441,46 @@ impl Client {
         self.outbox.drain(now, self.host, &mut self.session);
     }
 
+    /// Ends the connection with a Bye whose reason is [`PowerDown`](bye::Reason::PowerDown)
+    /// (M2-124 section 6.16), or Invitation Canceled while the invitation is pending, as
+    /// [`close`](Self::close) does.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `now` is so close to the largest [`Instant`] that adding a timer to it
+    /// overflows.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use std::net::SocketAddr;
+    /// # use tutti_ump::Instant;
+    /// # use tutti_network_midi::authentication::Credentials;
+    /// # use tutti_network_midi::config::EventCapacity;
+    /// # use tutti_network_midi::{Client, EndpointIdentity, SessionConfig, session};
+    /// # let host_addr: SocketAddr = "127.0.0.1:5673".parse().unwrap();
+    /// # let now = Instant::from_micros(0);
+    /// # let identity = EndpointIdentity::new("Laptop", "CLIENT-1").unwrap();
+    /// # let mut client = Client::new(identity, Credentials::default(), SessionConfig::default(), host_addr, EventCapacity::default(), now);
+    /// client.connect(now);
+    /// client.power_down(now);
+    /// assert_eq!(client.state(), session::State::PendingBye);
+    /// assert!(!client.is_idle());
+    /// ```
+    pub fn power_down(&mut self, now: Instant) {
+        self.close(now, bye::Reason::PowerDown);
+    }
+
+    /// Returns whether there is no connection, no invitation and no unanswered Bye.
+    ///
+    /// # Examples
+    ///
+    /// See [`power_down`](Self::power_down).
+    #[must_use]
+    pub fn is_idle(&self) -> bool {
+        self.state() == session::State::Idle
+    }
+
     /// Asks the Host to restart the packet numbering at both ends (M2-124 section 6.11).
     ///
     /// MIDI messages already queued are kept.
@@ -1200,6 +1240,28 @@ impl Host {
         {
             self.sessions.remove(&peer);
         }
+    }
+
+    /// Returns whether there is no connection, no invitation and no unanswered Bye: a
+    /// [`session_count`](Self::session_count) of zero.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_network_midi::authentication::{Admission, CryptoNonce, CryptoNonceError};
+    /// use tutti_network_midi::{EndpointIdentity, Host, HostConfig};
+    ///
+    /// fn nonce() -> Result<CryptoNonce, CryptoNonceError> {
+    ///     Ok(CryptoNonce::new(*b"0123456789abcdef").unwrap())
+    /// }
+    /// let identity = EndpointIdentity::new("Studio", "HOST-1").unwrap();
+    /// let config = HostConfig::new(identity, Admission::Open);
+    /// let host = Host::new(config, nonce as fn() -> Result<CryptoNonce, CryptoNonceError>);
+    /// assert!(host.is_idle());
+    /// ```
+    #[must_use]
+    pub fn is_idle(&self) -> bool {
+        self.sessions.is_empty()
     }
 
     /// Returns how many Clients the Host has a connection, a pending invitation or a pending login

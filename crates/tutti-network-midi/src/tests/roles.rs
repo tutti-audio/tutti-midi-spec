@@ -8,12 +8,15 @@ use tutti_ump::Instant;
 use crate::authentication::{Admission, Credentials, Digest, Username};
 use crate::discovery::{identity_from_txt, txt_properties};
 use crate::invitation::Capabilities;
+use crate::session::EndedBy;
 use crate::tests::sim::{
-    host_addr, host_config, host_config_admitting, host_with_fixed_nonce, identity,
+    client_addr, host_addr, host_config, host_config_admitting, host_with_fixed_nonce, identity,
     max_queued_events, session_config,
 };
 use crate::udp_payload::{Commands, UdpPayloadBuilder};
-use crate::{Bye, Client, Command, Event, Host, Invitation, PingId, bye, session};
+use crate::{Bye, Client, Command, Endpoint, Event, Host, Invitation, PingId, bye, session};
+use tutti_ump::reserved::MaybeReserved;
+use tutti_units::Losses;
 
 /// A Client and the address it sends from.
 struct Peer {
@@ -604,4 +607,58 @@ fn a_host_powering_down_says_bye_to_every_peer() {
     );
     assert_eq!(sent(&mut host), []);
     assert_eq!(host.session_count(), 2);
+}
+
+/// A driver written against [`Endpoint`] alone runs a Client and a Host: the connection opens,
+/// and after `power_down` the other side is told Power Down (M2-124 section 6.16) and both ends
+/// come to rest.
+#[test]
+fn a_driver_of_the_endpoint_trait_runs_and_powers_down_either_role() {
+    fn carry(from: &mut impl Endpoint, to: &mut impl Endpoint, source: SocketAddr, now: Instant) {
+        while let Some(sent) = from.next_transmit() {
+            to.on_udp_packet(source, &sent.udp_packet, now);
+        }
+    }
+    fn events(endpoint: &mut impl Endpoint) -> Vec<Event> {
+        core::iter::from_fn(|| endpoint.next_event())
+            .map(|arrival| arrival.event)
+            .collect()
+    }
+    fn exchange(client: &mut impl Endpoint, host: &mut impl Endpoint, now: Instant) {
+        for _ in 0..4 {
+            carry(client, host, client_addr(), now);
+            carry(host, client, host_addr(), now);
+        }
+    }
+    let now = Instant::from_micros(0);
+    let (client_down, host_down) = (false, true);
+    for from_host in [client_down, host_down] {
+        let mut host = host_with_fixed_nonce(host_config(identity("Studio", "HOST-1")));
+        let mut client = peer(50000, "Laptop", "CLIENT-1", now).client;
+        client.connect(now);
+        exchange(&mut client, &mut host, now);
+        assert!(!Endpoint::is_idle(&client) && !Endpoint::is_idle(&host));
+        assert!(Endpoint::deadline(&client).is_some() && Endpoint::deadline(&host).is_some());
+        assert_eq!(Endpoint::losses(&host), Losses::ZERO);
+        events(&mut client);
+        events(&mut host);
+        let told = if from_host {
+            Endpoint::power_down(&mut host, now);
+            exchange(&mut client, &mut host, now);
+            events(&mut client)
+        } else {
+            Endpoint::power_down(&mut client, now);
+            exchange(&mut client, &mut host, now);
+            events(&mut host)
+        };
+        assert!(matches!(
+            told.as_slice(),
+            [Event::Closed {
+                ended_by: EndedBy::Remote,
+                reason: MaybeReserved::Value(bye::Reason::PowerDown),
+                ..
+            }]
+        ));
+        assert!(Endpoint::is_idle(&client) && Endpoint::is_idle(&host));
+    }
 }

@@ -150,6 +150,7 @@
 //! - [`Event`] tells you what happened, such as a connection or a MIDI message. Each comes with the
 //!   time it was queued, as an [`Arrival`].
 //! - [`Transmit`] is a packet to send, with its destination.
+//! - [`Endpoint`] is what a program that carries the packets does with a Client and a Host alike.
 //!
 //! **Setting one up**
 //!
@@ -208,6 +209,7 @@ pub mod ump_data;
 
 mod challenge;
 mod command;
+mod driver;
 mod endpoint;
 mod event;
 mod header;
@@ -228,6 +230,7 @@ mod text;
 pub use tutti_ump;
 pub use tutti_units;
 
+pub use driver::Endpoint;
 pub use endpoint::{Client, Host, HostConfig};
 pub use event::{Arrival, Event, Transmit};
 pub use identity::{EndpointIdentity, IdentityError};
