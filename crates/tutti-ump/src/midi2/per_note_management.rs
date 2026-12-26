@@ -53,7 +53,7 @@ impl Keys {
 ///
 /// let address = Address { group: Group::MIN, channel: MidiChannel::MIN };
 /// let note = NoteNumber::new(60).unwrap();
-/// let mut sender = Tracker::new(PerNoteManagement::Detach);
+/// let mut sender = Tracker::new();
 ///
 /// let on = ChannelVoice::note_on(note, Velocity::new(0x8000));
 /// let first = sender.management_before(address, &on);
@@ -73,21 +73,44 @@ pub struct Tracker {
     channels: Box<[Keys; ADDRESSES]>,
 }
 
+impl Default for Tracker {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl Tracker {
-    /// Creates a tracker that asks for `management` messages.
+    /// Creates a tracker that asks for [`PerNoteManagement::Detach`].
     ///
-    /// The specification wants the Detach flag set (C.2), so pick [`PerNoteManagement::Detach`] or
-    /// [`DetachAndReset`](PerNoteManagement::DetachAndReset). Whether to reset too is your choice.
+    /// The specification wants the Detach flag set (C.2), so every message asked for has it.
+    /// [`with_reset`](Self::with_reset) adds Reset.
     ///
     /// # Examples
     ///
     /// See the example on [`Tracker`].
     #[must_use]
-    pub fn new(management: PerNoteManagement) -> Self {
+    pub fn new() -> Self {
         Self {
-            management,
+            management: PerNoteManagement::Detach,
             channels: Box::new([Keys::SILENT; ADDRESSES]),
         }
+    }
+
+    /// Asks for [`DetachAndReset`](PerNoteManagement::DetachAndReset): the new note's knobs start
+    /// from their defaults too.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_ump::midi2::{PerNoteManagement, Tracker};
+    ///
+    /// let sender = Tracker::new().with_reset();
+    /// assert_eq!(sender.management(), PerNoteManagement::DetachAndReset);
+    /// ```
+    #[must_use]
+    pub const fn with_reset(mut self) -> Self {
+        self.management = PerNoteManagement::DetachAndReset;
+        self
     }
 
     /// Returns the management it asks for.
@@ -108,7 +131,7 @@ impl Tracker {
     /// let address = Address::from(MidiChannel::MIN);
     /// let note = NoteNumber::new(60).unwrap();
     /// let on = ChannelVoice::note_on(note, Velocity::MAX);
-    /// let mut sender = Tracker::new(PerNoteManagement::Detach);
+    /// let mut sender = Tracker::new();
     ///
     /// // A management message you pass through counts as the one needed.
     /// let own = PerNoteManagement::Detach.voice(note);

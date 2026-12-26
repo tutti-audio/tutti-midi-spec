@@ -47,8 +47,14 @@ fn pan(note: u8) -> midi2::ChannelVoice {
     }
 }
 
+/// A tracker asking for `choice`, which is one that detaches.
 fn manager(choice: PerNoteManagement) -> Tracker {
-    Tracker::new(choice)
+    let tracker = Tracker::new();
+    if choice.resets() {
+        tracker.with_reset()
+    } else {
+        tracker
+    }
 }
 
 /// What a sender sends for `script`, the management messages due put in.
@@ -136,7 +142,6 @@ fn a_restruck_key_that_still_sounds_is_managed_before_its_note_on() {
 fn the_choice_is_what_is_sent() {
     for (choice, d, r) in [
         (PerNoteManagement::Detach, true, false),
-        (PerNoteManagement::Reset, false, true),
         (DETACH_AND_RESET, true, true),
     ] {
         let mut m = manager(choice);
@@ -382,7 +387,7 @@ fn a_key_struck_twice_sounds_until_both_notes_are_off() {
 /// Appendix C.2 and C.3: every message of a script is sent without allocating.
 #[test]
 fn per_note_management_allocates_nothing() {
-    let mut sender = Tracker::new(PerNoteManagement::Detach);
+    let mut sender = Tracker::new();
     let note_on = |number| midi2::ChannelVoice::note_on(note_number(number), Velocity::MAX);
     let note_off = |number| midi2::ChannelVoice::note_off(note_number(number), Velocity::MIN);
     let bend = midi2::ChannelVoice::PerNotePitchBend {
