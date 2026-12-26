@@ -51,7 +51,7 @@ fn main() {
 
 The [documentation of the crate](https://github.com/tutti-audio/tutti-midi-spec/blob/main/crates/tutti-mpe/src/lib.rs) says which type to use for what. Build it with `cargo doc --open -p tutti-mpe --all-features`.
 
-The crate follows MPE 1.1 (MIDI Association specification RP-053, also called M1-100). It is `no_std` (with `alloc`). The optional features are `receiver`, `sender` and `serde`. It needs Rust 1.100 or later.
+The crate follows MPE 1.1 (MIDI Association specification M1-100; MPE 1.0 is RP-053). It is `no_std` (with `alloc`). The optional features are `receiver`, `sender` and `serde`. It needs Rust 1.100 or later.
 
 ## License
 
