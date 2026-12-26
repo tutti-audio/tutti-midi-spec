@@ -78,6 +78,11 @@ pub struct QueueFull;
 #[error("the cue is not active")]
 pub struct NotActive;
 
+/// The device has no cue with that number, list and path.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
+#[error("the device has no such cue")]
+pub struct NoSuchCue;
+
 /// Why a cue was not added.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
@@ -116,9 +121,6 @@ struct List {
     path: Option<CueField>,
     list: Option<CueField>,
     standby: Standby,
-    /// The list, or the path, has been closed: no command reaches its cues.
-    list_closed: bool,
-    path_closed: bool,
     /// The number of the cue that was started last and has not been taken off.
     current: Option<CueField>,
 }
@@ -210,6 +212,37 @@ fn is_named(cue: &Cue, named: &Named) -> bool {
         && same(cue.path(), named.path.as_ref())
 }
 
+/// Closes or opens `name` among the closed names, `has_cues` saying which names some cue is
+/// under. Returns `false` if no cue is under `name` and it is not closed: there is no such one.
+fn set_closed(
+    names: &mut Table<CueField>,
+    name: CueField,
+    closed: bool,
+    has_cues: impl Fn(&CueField) -> bool,
+) -> bool {
+    let at = names
+        .iter()
+        .position(|entry| same(Some(entry), Some(&name)));
+    if at.is_none() && !has_cues(&name) {
+        return false;
+    }
+    match (at, closed) {
+        (Some(at), false) => names.remove(at),
+        (None, true) => {
+            // There is room for every name with a cue: a full table holds one without.
+            if names.is_full()
+                && let Some(stale) = names.iter().position(|entry| !has_cues(entry))
+            {
+                names.remove(stale);
+            }
+            // With no list capacity there is no list to close.
+            let _ = names.push(name);
+        }
+        _ => {}
+    }
+    true
+}
+
 /// The order of two optional fields: none before any, then as cue numbers order.
 fn compare(one: Option<&CueField>, other: Option<&CueField>) -> Ordering {
     match (one, other) {
@@ -275,6 +308,9 @@ pub struct CueDevice {
     config: Config,
     cues: Table<Cue>,
     lists: Table<List>,
+    /// The cue lists and cue paths that are closed, kept when their last cue is removed.
+    closed_lists: Table<CueField>,
+    closed_paths: Table<CueField>,
     active: Table<Active>,
     /// An ALL_OFF has not been restored from.
     all_off: bool,
@@ -299,6 +335,8 @@ impl CueDevice {
         Self {
             cues: Table::new(config.cue_capacity),
             lists: Table::new(config.list_capacity),
+            closed_lists: Table::new(config.list_capacity),
+            closed_paths: Table::new(config.list_capacity),
             active: Table::new(config.active_capacity),
             all_off: false,
             commands: Queue::new(config.command_capacity),
@@ -356,20 +394,76 @@ impl CueDevice {
                 path: cue.path().copied(),
                 list: cue.list().copied(),
                 standby: Standby::Top,
-                // A list or path that is closed stays so for its new cues.
-                list_closed: self
-                    .lists
-                    .iter()
-                    .any(|entry| entry.list_closed && same(entry.list.as_ref(), cue.list())),
-                path_closed: self
-                    .lists
-                    .iter()
-                    .any(|entry| entry.path_closed && same(entry.path.as_ref(), cue.path())),
                 current: None,
             };
             self.lists.push(list).map_err(|_| AddCueError::ListsFull)?;
         }
         self.cues.insert(at, cue).map_err(|_| AddCueError::CuesFull)
+    }
+
+    /// Removes a cue the application no longer has.
+    ///
+    /// A cue that is active stays so until it is [`completed`](Self::completed), and STOP,
+    /// RESUME and a GO_OFF with no number still reach it. A standby on it moves to the next cue,
+    /// and it is no longer the current cue of its list. A list with no cue left is gone, so a
+    /// cue added to it later finds it new, with its first cue in standby.
+    ///
+    /// A closed list or path stays closed when its last cue is removed. As many such names are
+    /// kept as the device has room for lists; the oldest is forgotten, and its list or path open
+    /// again, only when that room is needed to close another.
+    ///
+    /// # Errors
+    ///
+    /// [`NoSuchCue`] if the device has no cue with that number, list and path.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_show_control::{Config, CueDevice, NoSuchCue};
+    /// use tutti_universal_sysex::DeviceId;
+    /// use tutti_universal_sysex::show_control::{CommandFormat, Cue};
+    ///
+    /// let mut device = CueDevice::new(Config::new(DeviceId::DEFAULT, CommandFormat::Sound));
+    /// let cue = Cue::new("1")?;
+    /// device.add_cue(cue)?;
+    /// device.remove_cue(&cue)?;
+    /// assert_eq!(device.remove_cue(&cue), Err(NoSuchCue));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    pub fn remove_cue(&mut self, cue: &Cue) -> Result<(), NoSuchCue> {
+        let at = self
+            .cues
+            .binary_search_by(|entry| order(entry, cue))
+            .map_err(|_| NoSuchCue)?;
+        // `list_of` answers for every cue in the table.
+        let list = self.list_of(cue).ok_or(NoSuchCue)?;
+        let number = *self.cues[at].number();
+        let standby = self.standby_of(list);
+        let was_standby = standby.is_some_and(|cue| cue.number().cmp_numbers(&number).is_eq());
+        self.cues.remove(at);
+        let range = self.cues_of(list);
+        if range.is_empty() {
+            self.lists.remove(list);
+            return Ok(());
+        }
+        if was_standby && !matches!(self.lists[list].standby, Standby::Top) {
+            self.lists[list].standby = self.standby_after(list, &number);
+        }
+        if same(self.lists[list].current.as_ref(), Some(&number)) {
+            self.lists[list].current = None;
+        }
+        Ok(())
+    }
+
+    /// The standby of the list at `list` once it is past the cue numbered `number`.
+    fn standby_after(&self, list: usize, number: &CueField) -> Standby {
+        let cues = &self.cues[self.cues_of(list)];
+        let next =
+            cues.partition_point(|cue| cue.number().cmp_numbers(number) != Ordering::Greater);
+        match cues.get(next) {
+            Some(next) => Standby::At(*next.number()),
+            None => Standby::Past,
+        }
     }
 
     /// Takes a received message. A message that is not for this device changes nothing, and nor
@@ -379,7 +473,9 @@ impl CueDevice {
     /// # Errors
     ///
     /// [`QueueFull`] if the command does not fit with those waiting. It is counted in
-    /// [`losses`](Self::losses).
+    /// [`losses`](Self::losses), and was not acted on: a STOP, ALL_OFF or RESET refused this way
+    /// has stopped nothing. An app that calls [`poll`](Self::poll) until `None` after each
+    /// message never fills the queue.
     ///
     /// # Examples
     ///
@@ -702,12 +798,16 @@ impl CueDevice {
     }
 
     fn is_open(&self, list: usize) -> bool {
-        !self.lists[list].list_closed && !self.lists[list].path_closed
+        let List { list, path, .. } = &self.lists[list];
+        self.is_name_open(list.as_ref(), path.as_ref())
     }
 
-    /// Whether commands reach `cue`: its list and path are open.
-    fn is_cue_open(&self, cue: &Cue) -> bool {
-        self.list_of(cue).is_some_and(|list| self.is_open(list))
+    /// Whether neither the list nor the path is closed.
+    fn is_name_open(&self, list: Option<&CueField>, path: Option<&CueField>) -> bool {
+        let closed = |names: &[CueField], name: Option<&CueField>| {
+            names.iter().any(|closed| same(Some(closed), name))
+        };
+        !closed(&self.closed_lists, list) && !closed(&self.closed_paths, path)
     }
 
     /// Whether the list at `list` is one a command meaning `path` and `list_named` reaches.
@@ -791,13 +891,7 @@ impl CueDevice {
             return;
         }
         self.lists[list].current = Some(*cue.number());
-        let cues = &self.cues[self.cues_of(list)];
-        let next = cues
-            .partition_point(|entry| entry.number().cmp_numbers(cue.number()) != Ordering::Greater);
-        self.lists[list].standby = match cues.get(next) {
-            Some(next) => Standby::At(*next.number()),
-            None => Standby::Past,
-        };
+        self.lists[list].standby = self.standby_after(list, cue.number());
         self.ask(Output::Start { cue, duration });
     }
 
@@ -832,8 +926,10 @@ impl CueDevice {
         let mut done = false;
         for at in 0..self.active.len() {
             let Active { cue, stopped } = self.active[at];
-            let meant =
-                self.is_cue_open(&cue) && named.as_ref().is_none_or(|named| is_named(&cue, named));
+            // With no number every cue is meant, closed or not: what moves must stop.
+            let meant = named.as_ref().is_none_or(|named| {
+                self.is_name_open(cue.list(), cue.path()) && is_named(&cue, named)
+            });
             if meant && stopped != stop {
                 self.active[at].stopped = stop;
                 self.ask(if stop {
@@ -861,7 +957,7 @@ impl CueDevice {
                     if self.reaches(at, path.as_ref(), list.as_ref())
                         && let Some(cue) = self.find(at, &number)
                     {
-                        self.take_off(at, cue);
+                        self.take_off(Some(at), cue);
                         done = true;
                     }
                 }
@@ -870,10 +966,8 @@ impl CueDevice {
             None => {
                 for at in 0..self.active.len() {
                     let cue = self.active[at].cue;
-                    if let Some(list) = self.list_of(&cue)
-                        && self.is_open(list)
-                    {
-                        self.take_off(list, cue);
+                    if self.is_name_open(cue.list(), cue.path()) {
+                        self.take_off(self.list_of(&cue), cue);
                     }
                 }
                 for list in 0..self.lists.len() {
@@ -881,7 +975,7 @@ impl CueDevice {
                         && let Some(current) = self.lists[list].current
                         && let Some(cue) = self.find(list, &current)
                     {
-                        self.take_off(list, cue);
+                        self.take_off(Some(list), cue);
                     }
                 }
                 true
@@ -889,14 +983,15 @@ impl CueDevice {
         }
     }
 
-    /// Takes `cue` of the list at `list` off. A cue with no room among the active ones is taken
-    /// off all the same, as leaving it on would be worse, and counted.
-    fn take_off(&mut self, list: usize, cue: Cue) {
+    /// Takes `cue` off, `list` being its list if it has one still. A cue with no room among the
+    /// active ones is taken off all the same, as leaving it on would be worse, and counted.
+    fn take_off(&mut self, list: Option<usize>, cue: Cue) {
         if !self.activate(cue) {
             self.losses += Losses::refused(1);
         }
-        let current = self.lists[list].current;
-        if same(current.as_ref(), Some(cue.number())) {
+        if let Some(list) = list
+            && same(self.lists[list].current.as_ref(), Some(cue.number()))
+        {
             self.lists[list].current = None;
         }
         self.ask(Output::GoOff {
@@ -968,14 +1063,13 @@ impl CueDevice {
         let Some(list) = self.field(&list) else {
             return false;
         };
-        let mut found = false;
-        for entry in self.lists.iter_mut() {
-            if same(entry.list.as_ref(), Some(&list)) {
-                entry.list_closed = closed;
-                found = true;
-            }
-        }
-        found
+        let lists = &self.lists;
+        let has_cues = |name: &CueField| {
+            lists
+                .iter()
+                .any(|entry| same(entry.list.as_ref(), Some(name)))
+        };
+        set_closed(&mut self.closed_lists, list, closed, has_cues)
     }
 
     /// OPEN_CUE_PATH, or CLOSE_CUE_PATH when `closed`: `false` if there is no such path.
@@ -986,14 +1080,13 @@ impl CueDevice {
         let Some(path) = self.field(&path) else {
             return false;
         };
-        let mut found = false;
-        for entry in self.lists.iter_mut() {
-            if same(entry.path.as_ref(), Some(&path)) {
-                entry.path_closed = closed;
-                found = true;
-            }
-        }
-        found
+        let lists = &self.lists;
+        let has_cues = |name: &CueField| {
+            lists
+                .iter()
+                .any(|entry| same(entry.path.as_ref(), Some(name)))
+        };
+        set_closed(&mut self.closed_paths, path, closed, has_cues)
     }
 
     /// A list or path a command names, with the subsections the device takes.

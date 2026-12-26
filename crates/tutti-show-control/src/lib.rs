@@ -59,6 +59,18 @@
 //! standby moves on; with several lists, the lowest number in standby goes, in every list where
 //! it is that. STANDBY_+ and its kin move the standby, and ask for the cue to be loaded.
 //!
+//! Without a list, STANDBY_+ and its kin move the lists whose own next cue is the closest, not
+//! every list that has a cue of that number, which could move a list backwards. This is a
+//! reading of RP-002 section 5.
+//!
+//! # Closed lists and paths
+//!
+//! No command that names a cue, a list or a path reaches a closed one, and nor does a GO or a
+//! GO_OFF with no number. A STOP with no number halts every running cue, in a closed list or
+//! path too, and a RESUME with no number goes on with them: RP-002 section 5 has STOP halt all
+//! running transitions, and CLOSE put a list out of the reach of other commands, and where cues
+//! move machinery the reading that stops is taken.
+//!
 //! Cues are in the order of
 //! [`CueField::cmp_numbers`](tutti_universal_sysex::show_control::CueField::cmp_numbers).
 //!
@@ -80,4 +92,4 @@ mod config;
 mod device;
 
 pub use config::{Config, GroupId};
-pub use device::{AddCueError, CueDevice, NotActive, Output, QueueFull};
+pub use device::{AddCueError, CueDevice, NoSuchCue, NotActive, Output, QueueFull};

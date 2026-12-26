@@ -55,6 +55,11 @@ impl<T> Table<T> {
         self.items.len() == self.capacity
     }
 
+    /// Takes out the item at `at`, which is within the table.
+    pub(crate) fn remove(&mut self, at: usize) {
+        self.items.remove(at);
+    }
+
     /// Puts `item` before the one at `at`, or gives it back when the table is full.
     pub(crate) fn insert(&mut self, at: usize, item: T) -> Result<(), T> {
         if self.is_full() {

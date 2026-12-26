@@ -6,6 +6,7 @@ use tutti_universal_sysex::show_control::CueField;
 use crate::rig::*;
 
 const STOP: u8 = 0x02;
+const RESUME: u8 = 0x03;
 const GO_OFF: u8 = 0x0B;
 const STANDBY_PLUS: u8 = 0x11;
 const STANDBY_MINUS: u8 = 0x12;
@@ -181,8 +182,8 @@ fn a_closed_list_is_reached_by_no_command_and_keeps_its_cues_as_they_are() {
     let mut device = two_lists();
     go(&mut device, &["1", "1"]);
     close(&mut device, CLOSE_LIST, "1");
-    // Not STOP, GO_OFF, GO, or a move of the standby.
-    assert_eq!(send(&mut device, &message(STOP, &[])), []);
+    // Not a STOP that names it, a GO_OFF, a GO, or a move of the standby.
+    assert_eq!(send(&mut device, &message(STOP, &names(&["1", "1"]))), []);
     assert_eq!(send(&mut device, &message(GO_OFF, &[])), []);
     assert_eq!(go(&mut device, &["6"]), []);
     assert_eq!(go(&mut device, &["6", "1"]), []);
@@ -268,4 +269,21 @@ fn a_closed_list_or_path_stays_closed_for_new_cues() {
     device.add_cue(cue(&["4", "2", "7"])).unwrap();
     assert_eq!(go(&mut device, &["3", "1", "8"]), []);
     assert_eq!(go(&mut device, &["4", "2", "7"]), []);
+}
+
+/// A STOP with no number halts what runs, closed or not, and a RESUME with none goes on with it.
+#[test]
+fn stop_and_resume_with_no_number_reach_a_closed_list_and_path() {
+    for (command, field) in [(CLOSE_LIST, "1"), (CLOSE_PATH, "7")] {
+        let mut device = two_paths();
+        go(&mut device, &["1", "1", "7"]);
+        close(&mut device, command, field);
+        let halted = cue(&["1", "1", "7"]);
+        let named = message(STOP, &names(&["1", "1", "7"]));
+        assert_eq!(send(&mut device, &named), []);
+        let stopped = send(&mut device, &message(STOP, &[]));
+        assert_eq!(stopped, [Output::Stop { cue: halted }]);
+        let resumed = send(&mut device, &message(RESUME, &[]));
+        assert_eq!(resumed, [Output::Resume { cue: halted }]);
+    }
 }
