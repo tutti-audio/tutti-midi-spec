@@ -151,6 +151,8 @@ pub struct ModeError(i64);
 
 impl ModeError {
     /// Returns the number that was refused.
+    ///
+    /// See [`midi_mode`](midi_mode#examples) for an example.
     #[must_use]
     pub const fn get(self) -> i64 {
         self.0

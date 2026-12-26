@@ -254,6 +254,8 @@ impl CacheTime {
     }
 
     /// Returns the number of seconds.
+    ///
+    /// See [`CacheTime::from_secs`](Self::from_secs) for an example.
     #[must_use]
     pub const fn as_secs(self) -> u32 {
         self.0

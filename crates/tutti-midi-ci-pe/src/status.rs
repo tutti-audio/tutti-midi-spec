@@ -316,6 +316,16 @@ pub enum Signal {
 
 impl Signal {
     /// Returns the Request ID of the exchange.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci::property_exchange::RequestId;
+    /// use tutti_midi_ci_pe::status::Signal;
+    ///
+    /// let id = RequestId::new(5).unwrap();
+    /// assert_eq!(Signal::Malformed { request_id: id }.request_id(), id);
+    /// ```
     #[must_use]
     pub const fn request_id(self) -> RequestId {
         match self {

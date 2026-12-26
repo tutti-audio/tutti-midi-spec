@@ -37,6 +37,8 @@ impl Decimal {
     }
 
     /// Returns the number.
+    ///
+    /// See [`Decimal`](Decimal#examples) for an example.
     #[must_use]
     pub fn get(self) -> f64 {
         self.0

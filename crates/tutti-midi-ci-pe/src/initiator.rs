@@ -138,6 +138,8 @@ pub struct InquiryId(u64);
 
 impl InquiryId {
     /// Returns the number.
+    ///
+    /// See [`Event`](Event#examples) for an example.
     #[must_use]
     pub const fn get(self) -> u64 {
         self.0
@@ -297,6 +299,7 @@ pub enum UpdateKind {
 /// for event in heard {
 ///     if let initiator::Event::Get { inquiry, result, .. } = event {
 ///         assert_eq!(inquiry, asked);
+///         assert_eq!(inquiry.get(), asked.get());
 ///         assert_eq!(result.unwrap(), Data::LocalOn(true));
 ///     }
 /// }

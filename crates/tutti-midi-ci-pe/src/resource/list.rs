@@ -51,6 +51,8 @@ impl<T> EntryList<T> {
     }
 
     /// Returns the entries as a `Vec`, consuming the list.
+    ///
+    /// See the [module example](crate::resource::list#examples).
     #[must_use]
     pub fn into_vec(self) -> Vec<T> {
         self.0
