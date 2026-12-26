@@ -871,7 +871,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
 
     /// Returns whether the note rules have each pedal and switch of `channel` down, in the order
     /// of [`SWITCH_CONTROLLERS`].
-    fn switches(&self, channel: MidiChannel) -> [bool; 6] {
+    pub(super) fn switches(&self, channel: MidiChannel) -> [bool; 6] {
         let notes = &self.notes;
         SWITCH_CONTROLLERS.map(|controller| match controller {
             ControllerNumber::DAMPER_PEDAL => notes.is_damper_down(channel),
@@ -884,7 +884,11 @@ impl<Id: Copy + Eq> Receiver<Id> {
     }
 }
 
-fn per_note_message(note: NoteNumber, which: PerNote, value: ControlValue) -> ChannelVoice {
+pub(super) fn per_note_message(
+    note: NoteNumber,
+    which: PerNote,
+    value: ControlValue,
+) -> ChannelVoice {
     match which {
         PerNote::Bend => ChannelVoice::PerNotePitchBend {
             note,

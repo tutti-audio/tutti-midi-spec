@@ -1,6 +1,6 @@
 //! A message as it goes to a target, over either protocol.
 //!
-//! The chase builds MIDI 2.0 messages. A MIDI 1.0 target gets what each one
+//! The chase and the report build MIDI 2.0 messages. A MIDI 1.0 target gets what each one
 //! translates to, which can be several messages; a writer holds its place among them.
 
 use tutti_midi1::control_change::ControllerNumber;
@@ -36,6 +36,14 @@ impl Wire {
         Self::selection(
             (ControllerNumber::RPN_MSB, U7::MAX),
             (ControllerNumber::RPN_LSB, U7::MAX),
+        )
+    }
+
+    /// The same by NRPN.
+    pub(super) fn null_assignable() -> [Option<Self>; 2] {
+        Self::selection(
+            (ControllerNumber::NRPN_MSB, U7::MAX),
+            (ControllerNumber::NRPN_LSB, U7::MAX),
         )
     }
 

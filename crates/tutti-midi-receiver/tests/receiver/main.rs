@@ -15,6 +15,7 @@ mod paced;
 mod parameters;
 mod per_note;
 mod record;
+mod report;
 mod soundfont;
 mod translate;
 

@@ -296,6 +296,18 @@ impl PerNote {
 
     /// What a note reads of this value; the pitch and its bend are read through the sounding
     /// pitch, so they are none.
+    /// Whether `value` is the one that changes nothing: a bend in the middle, or a controller
+    /// at what a reset puts it back to. A note's pitch has none, since its key's is not a
+    /// value told.
+    pub(crate) fn is_neutral(self, value: ControlValue) -> bool {
+        match self {
+            Self::Bend => value == ControlValue::CENTER,
+            Self::Pressure | Self::Assignable(_) => value == ControlValue::MIN,
+            Self::Registered(RegisteredPerNoteController::Pitch7_25) => false,
+            Self::Registered(controller) => value == neutral(controller),
+        }
+    }
+
     pub(crate) fn note_control(self, value: ControlValue) -> Option<NoteControl> {
         match self {
             Self::Bend | Self::Registered(RegisteredPerNoteController::Pitch7_25) => None,

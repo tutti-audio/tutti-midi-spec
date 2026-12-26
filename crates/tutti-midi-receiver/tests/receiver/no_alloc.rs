@@ -3,7 +3,9 @@
 use core::num::NonZeroUsize;
 
 use assert_no_alloc::assert_no_alloc;
-use tutti_midi_receiver::{Checkpoint, ParameterCapacity};
+use tutti_midi_receiver::{
+    Checkpoint, ParameterCapacity, ReportAmount, ReportCursor, ReportRequest, ReportState,
+};
 use tutti_midi1::parameter_number::{Nrpn, Rpn};
 use tutti_ump::midi2::PerNoteManagement;
 use tutti_units::Losses;
@@ -46,7 +48,7 @@ fn no_call_reports_more_than_max_events() {
 
 /// Every entry point, past capacity: notes, pedals, modes, bends, per-note messages, MIDI 1.0
 /// sequences and ends. A linear congruential generator with a fixed seed picks them.
-fn play(receiver: &mut Receiver<u32>, saved: &mut Checkpoint) -> usize {
+fn play(receiver: &mut Receiver<u32>, saved: &mut Checkpoint, reported: &mut ReportState) -> usize {
     let mut seed = 0x2545_F491_u64;
     let mut random = |below: u64| {
         seed = seed
@@ -138,6 +140,20 @@ fn play(receiver: &mut Receiver<u32>, saved: &mut Checkpoint) -> usize {
     let midi1 = tutti_ump::stream::Protocol::Midi1;
     let mut cursor = tutti_midi_receiver::ChaseCursor::new(midi1);
     let _ = receiver.chase_paced(saved, &mut cursor, |_| core::ops::ControlFlow::Continue(()));
+    receiver.report_state_into(reported).unwrap();
+    for protocol in [midi1, tutti_ump::stream::Protocol::Midi2] {
+        let request = ReportRequest {
+            amount: ReportAmount::Full,
+            kinds: reported.reportable(protocol),
+            protocol,
+            defaults: &INITIAL,
+        };
+        let mut cursor = ReportCursor::default();
+        while reported
+            .next_report(channel(0), &request, &mut cursor)
+            .is_some()
+        {}
+    }
     receiver.checkpoint_into(saved).unwrap();
     events += {
         receiver.copy_channel(channel(0), channel(1), |_, _| Semitones::new(0.0));
@@ -158,10 +174,15 @@ fn no_message_allocates() {
         ..POLY
     };
     let mut saved = Checkpoint::new(config);
+    let mut reported = ReportState::new(config);
     let mut receiver = Receiver::<u32>::new(Group::MIN, config);
     let mut copy = receiver.clone();
-    let (events, copied) =
-        assert_no_alloc(|| (play(&mut receiver, &mut saved), play(&mut copy, &mut saved)));
+    let (events, copied) = assert_no_alloc(|| {
+        (
+            play(&mut receiver, &mut saved, &mut reported),
+            play(&mut copy, &mut saved, &mut reported),
+        )
+    });
     assert!(events > 1_000, "the stream does something: {events}");
     assert_eq!(copied, events);
     assert_ne!(receiver.losses(), Losses::ZERO, "and fills the receiver");

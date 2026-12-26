@@ -29,9 +29,14 @@ use tutti_ump::translation::{Translator, TranslatorChannel};
 use tutti_ump::{Address, Group, Message, Ump};
 
 mod chase;
+mod report;
 mod wire;
 
 pub use chase::ChaseCursor;
+pub use report::{
+    ChannelKind, NoteKind, ReportAmount, ReportCursor, ReportKinds, ReportRequest, ReportState,
+    SystemKind,
+};
 
 const SELECTS: [ControllerNumber; 4] = [
     ControllerNumber::NRPN_LSB,
@@ -551,6 +556,14 @@ pub enum CapacityMismatch {
         checkpoint: PerNoteCapacity,
         /// The capacity of this receiver.
         receiver: PerNoteCapacity,
+    },
+    /// The room for notes of a [`ReportState`] differs.
+    #[error("the report state has room for another number of notes than the receiver")]
+    Notes {
+        /// The room the state has.
+        state: usize,
+        /// The room of this receiver.
+        receiver: usize,
     },
 }
 
