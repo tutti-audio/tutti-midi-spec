@@ -14,7 +14,7 @@ failed=0
 fresh() {
   rm -rf "$scratch/ws"
   mkdir "$scratch/ws"
-  cp -R "$repo/Cargo.toml" "$repo/Cargo.lock" "$repo/README.md" "$repo/crates" "$repo/testing" \
+  cp -R "$repo/Cargo.toml" "$repo/Cargo.lock" "$repo/CONTRIBUTING.md" "$repo/crates" "$repo/testing" \
     "$repo/xtask" "$scratch/ws/"
 }
 
@@ -71,12 +71,12 @@ expect fail "a dependency on a testing crate" \
   "tutti-midi-set depends on tutti-midi-testing, which has no level"
 
 fresh
-sed -i.orig 's/^| 0 | \[`tutti-midi-derive`\]/| 1 | [`tutti-midi-derive`]/' "$scratch/ws/README.md"
+sed -i.orig 's/^| 0 | \[`tutti-midi-derive`\]/| 1 | [`tutti-midi-derive`]/' "$scratch/ws/CONTRIBUTING.md"
 expect fail "a row above its crate's level" \
-  "tutti-midi-derive is at level 1 in the README table; its dependencies put it at level 0"
+  "tutti-midi-derive is at level 1 in the CONTRIBUTING.md table; its dependencies put it at level 0"
 
 fresh
-sed -i.orig '/^| 4 | \[`tutti-midi-file`\]/d' "$scratch/ws/README.md"
-expect fail "a crate with no row" "tutti-midi-file has no row in the README table"
+sed -i.orig '/^| 4 | \[`tutti-midi-file`\]/d' "$scratch/ws/CONTRIBUTING.md"
+expect fail "a crate with no row" "tutti-midi-file has no row in the CONTRIBUTING.md table"
 
 exit $failed
