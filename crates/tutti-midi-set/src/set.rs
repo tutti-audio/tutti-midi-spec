@@ -94,6 +94,7 @@ impl<T: Slot> Set<T> {
     /// # }
     /// let set = Set::<Pad>::new(0b0000_0101).unwrap();
     /// assert_eq!(set.iter().collect::<Vec<_>>(), [Pad(0), Pad(2)]);
+    /// assert_eq!(set.bits(), 0b0000_0101);
     /// assert_eq!(Set::<Pad>::new(0x0100), None);
     ///
     /// // `masked` ignores that bit.
@@ -113,6 +114,8 @@ impl<T: Slot> Set<T> {
     }
 
     /// Returns the raw bits: bit `n` is the member at position `n`.
+    ///
+    /// See [`new`](Self::new) for an example.
     #[must_use]
     pub const fn bits(self) -> T::Bits {
         self.0
@@ -214,6 +217,8 @@ impl<T: Slot> Set<T> {
     }
 
     /// Returns `true` if the set has no members.
+    ///
+    /// See [`new`](Self::new) for an example.
     #[inline]
     #[must_use]
     pub fn is_empty(self) -> bool {
@@ -221,6 +226,8 @@ impl<T: Slot> Set<T> {
     }
 
     /// Returns the number of members.
+    ///
+    /// See [`Set`](Set#examples) for an example.
     #[inline]
     #[must_use]
     pub fn len(self) -> usize {
