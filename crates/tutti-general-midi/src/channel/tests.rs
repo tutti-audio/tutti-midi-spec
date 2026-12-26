@@ -1,7 +1,7 @@
 use super::*;
 
-/// General MIDI 2 section 2.4: Channel 10 defaults to a Rhythm Channel and every other
-/// Channel, 11 included, to a Melody Channel.
+/// General MIDI 2 section 2.4: a Channel starts as a Melody Channel, 11 too, except Channel 10,
+/// which starts as a Rhythm Channel.
 #[test]
 fn channel_10_starts_as_rhythm_and_the_rest_as_melody() {
     for n in 0..16 {

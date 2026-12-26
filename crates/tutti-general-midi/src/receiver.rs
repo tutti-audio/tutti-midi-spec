@@ -134,10 +134,9 @@
 //! channels to no routing. [`controller_destinations`](Receiver::controller_destinations) says
 //! what a channel has, with where its controller is.
 //!
-//! **A routed controller does only what its message says** (section 4.6.2: "it will now only
-//! control what the most recent Controller Destination Setting message specifies"). Its position is
-//! kept, but it stops doing its own job. A routed Channel Volume leaves the volume where it was,
-//! and a routed damper keeps no note.
+//! **A routed controller does only what its message says** (section 4.6.2: the latest Controller
+//! Destination Setting message is all it acts on). Its position is kept, but it stops doing its own
+//! job. A routed Channel Volume leaves the volume where it was, and a routed damper keeps no note.
 //!
 //! The same holds for the finer half (CC 33 to 63) of a routed CC 1 to 31. It holds too for a
 //! message with no effects, after which the controller does nothing. A pedal or switch at a value
@@ -1114,7 +1113,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
     }
 
     /// Returns `controller` of `channel`, which a message for another has just replaced, to its
-    /// default (section 4.6.2: "that controller will be reset to its default").
+    /// default (section 4.6.2, on a replaced controller).
     fn reset_to_default(&mut self, channel: MidiChannel, controller: ControllerNumber) {
         let defaults = initial_positions(self.mode_of(self.status).initial_values);
         let positions = &mut self.positions[channel.index()];

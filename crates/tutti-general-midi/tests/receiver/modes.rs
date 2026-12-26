@@ -66,8 +66,7 @@ fn a_melody_channel_takes_mode_4_with_m_of_1() {
     );
 }
 
-/// GM2 section 2.5: any other value of M is invalid, causing the Mode message to be ignored,
-/// its All Notes Off with it.
+/// GM2 section 2.5: a Mode message with any other M does nothing, and so turns no note off.
 ///
 /// Spec: gm2/rx/mode-4
 #[test]

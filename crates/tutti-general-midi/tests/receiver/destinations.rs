@@ -185,10 +185,10 @@ fn close(a: f64, b: f64) -> bool {
     (a - b).abs() < 1e-6
 }
 
-/// GM2 section 4.6.2: a routed Control Change "will now only control what the most recent
-/// Controller Destination Setting message specifies". Channel Volume, its LSB, the pans, the
-/// send and the damper routed to Pitch Control move the pitch and leave their own jobs alone;
-/// a message with no destinations leaves the controller doing nothing.
+/// GM2 section 4.6.2: a routed Control Change acts only on what the latest Controller Destination
+/// Setting message names. Channel Volume, its LSB, the pans, the send and the damper routed to
+/// Pitch Control move the pitch and leave their own jobs alone; a message with no destinations
+/// leaves the controller doing nothing.
 ///
 /// Spec: gm2/rx/routed-controller
 #[test]
@@ -272,11 +272,10 @@ fn a_routed_data_entry_from_midi_1_sets_no_parameter() {
     ));
 }
 
-/// GM2 section 4.6.2: "if a Controller Destination Setting for some other controller was
-/// already set, that controller will be reset to its default, with the exception of the Channel
-/// Pressure Controller Destination Setting". The replaced controller takes the value a Channel
-/// starts with and does its own job again; a message for the same controller, or for Channel
-/// Pressure, resets nothing.
+/// GM2 section 4.6.2: when a setting takes the place of another controller's, that one goes back to
+/// its default, Channel Pressure's setting excepted. The replaced controller takes the value a
+/// Channel starts with and does its own job again; a message for the same controller, or for
+/// Channel Pressure, resets nothing.
 ///
 /// Spec: gm2/rx/routed-controller-replaced
 #[test]
@@ -329,11 +328,11 @@ fn a_replaced_pedal_releases_its_notes() {
     assert_eq!(control_route(&rig, 0), Some((11, 12.0, 0xFFFF_FFFF)));
 }
 
-/// GM2 sections 4.9.1 and 4.9.2: GM1 and GM2 System On set the initial status, with no
-/// routing. Section 3.5.2: Reset All Controllers lists no setting, so a routed controller stays
-/// routed and keeps doing only its destinations. A System Reset is the caller's
-/// [`Receiver::reset`] (MIDI 1.0 Detailed Specification: "their initialized, power-up
-/// condition"), and section 4.9.3 takes a device with a mode of its own back to it.
+/// GM2 sections 4.9.1 and 4.9.2: GM1 and GM2 System On set the initial status, with no routing.
+/// Section 3.5.2: Reset All Controllers lists no setting, so a routed controller stays routed and
+/// keeps doing only its destinations. A System Reset is the caller's [`Receiver::reset`] (MIDI 1.0
+/// Detailed Specification, System Reset: everything as at power-up), and section 4.9.3 takes a
+/// device with a mode of its own back to it.
 ///
 /// Spec: gm2/rx/routing-reset
 #[test]

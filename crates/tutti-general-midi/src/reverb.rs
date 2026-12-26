@@ -25,7 +25,7 @@ pub enum Type {
     SmallRoom,
     /// 1: a room of about 10 m.
     MediumRoom,
-    /// 2: a large room suitable for live performances.
+    /// 2: the large room, the kind live music is played in.
     LargeRoom,
     /// 3: a medium concert hall.
     MediumHall,

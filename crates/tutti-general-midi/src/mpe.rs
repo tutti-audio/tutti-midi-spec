@@ -1066,7 +1066,7 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
         self.zones.chase_controls(&mut emit);
     }
 
-    /// Each Member Channel of a zone, with its Manager Channel.
+    /// Pairs every Member Channel of a zone with the zone's Manager Channel.
     fn members(&self) -> impl Iterator<Item = (MidiChannel, MidiChannel)> {
         MidiChannel::all().filter_map(|channel| {
             let manager = self.manager_of(channel)?;

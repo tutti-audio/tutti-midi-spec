@@ -1,4 +1,4 @@
-//! GM1 System On, GM2 System On and GM System Off (GM2 section 4.9).
+//! The two System On messages, GM1's and GM2's, and GM System Off (GM2 section 4.9).
 
 use tutti_general_midi::INITIAL_VALUES;
 use tutti_general_midi::percussion::SFX_SET;

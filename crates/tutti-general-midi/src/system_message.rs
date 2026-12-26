@@ -1,7 +1,7 @@
 //! What the reset messages ask of a device (General MIDI 2 section 4.9).
 //!
-//! "GM System On" tells a device to return to General MIDI's starting settings. "GM System Off"
-//! tells it to return to its own settings. The messages are in [`tutti_universal_sysex::gm`].
+//! GM System On puts a device in General MIDI's starting settings, and GM System Off gives it back
+//! its own. The messages are in [`tutti_universal_sysex::gm`].
 
 use tutti_units::Seconds;
 use tutti_universal_sysex::gm;

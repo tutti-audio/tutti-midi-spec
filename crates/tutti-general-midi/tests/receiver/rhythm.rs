@@ -101,9 +101,8 @@ fn a_program_change_releases_no_note_and_resets_nothing() {
     assert_eq!(rig.lift(10, 60), [id], "it still takes its Note Off");
 }
 
-/// GM2 section 2.8.1: "Note Off messages are ignored on Rhythm Channels", but for note 88 of
-/// the Orchestra Set and notes 47 to 84 of the SFX Set. All Notes Off still turns them off
-/// (section 3.5.3).
+/// GM2 section 2.8.1: a Rhythm Channel takes no Note Off, but for note 88 of the Orchestra Set and
+/// notes 47 to 84 of the SFX Set. All Notes Off still turns them off (section 3.5.3).
 ///
 /// Spec: gm2/rx/rhythm-note-off
 #[test]
@@ -181,8 +180,8 @@ fn a_rhythm_hit_past_its_ignored_note_off_is_no_loss() {
     }
 }
 
-/// GM2 sections 3.3.7 and 3.3.9: "Rhythm Channels shall not respond to" the damper or to
-/// Sostenuto, which is a recommendation the configuration can turn down.
+/// GM2 sections 3.3.7 and 3.3.9: a Rhythm Channel does not act on the damper or to Sostenuto, which
+/// is a recommendation the configuration can turn down.
 ///
 /// Spec: gm2/rx/rhythm-damper, gm2/rx/sostenuto
 #[test]
@@ -250,9 +249,9 @@ fn a_pedal_put_down_on_a_melody_channel_is_lifted_after_the_switch() {
     assert!(!rig.channel_notes().is_legato_on(channel(10)));
 }
 
-/// GM2 sections 3.3.2, 3.3.8, 3.4 and 3.6 to 3.7: "Rhythm Channels shall not respond to"
-/// Modulation Depth, Portamento On/Off, Pitch Bend Sensitivity, Channel Fine and Coarse Tuning,
-/// Modulation Depth Range, Pitch Bend or Channel Pressure.
+/// GM2 sections 3.3.2, 3.3.8, 3.4 and 3.6 to 3.7: a Rhythm Channel does not act on Modulation
+/// Depth, Portamento On/Off, Pitch Bend Sensitivity, Channel Fine and Coarse Tuning, Modulation
+/// Depth Range, Pitch Bend or Channel Pressure.
 ///
 /// Spec: gm2/rx/rhythm-modulation, gm2/rx/rhythm-bend-sensitivity, gm2/rx/rhythm-channel-tuning,
 /// gm2/rx/portamento-switch
@@ -294,8 +293,8 @@ fn a_rhythm_channel_takes_no_bend_pressure_modulation_or_tuning() {
     assert_ne!(rig.state(9).modulation(), fresh.modulation());
 }
 
-/// GM2 sections 3.3.10 to 3.3.18: "Rhythm Channels shall not respond to" the Soft pedal or the
-/// Sound Controllers, CC 71 to 78, which the instrument applies and so asks about.
+/// GM2 sections 3.3.10 to 3.3.18: a Rhythm Channel does not act on the Soft pedal or the Sound
+/// Controllers, CC 71 to 78, which the instrument applies and so asks about.
 ///
 /// Spec: gm2/rx/rhythm-channels
 #[test]

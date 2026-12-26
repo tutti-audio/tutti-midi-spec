@@ -53,7 +53,7 @@
 //! - [`reverb`] and [`chorus`]: the two shared effects and their settings (sections 4.4 and 4.5).
 //! - [`slot_path`]: the address that a message uses to reach those effects.
 //! - [`master`]: the volume and balance of everything together.
-//! - [`system_message`]: the reset messages, "GM System On" and "Off" (section 4.9).
+//! - [`system_message`]: the reset messages, GM System On and GM System Off (section 4.9).
 //!
 //! **Settings of one drum or one channel's touch**
 //!
