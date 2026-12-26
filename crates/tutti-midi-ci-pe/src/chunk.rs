@@ -55,6 +55,7 @@ use tutti_units::Unit;
 
 use crate::header;
 use crate::status::{Signal, TIMEOUT};
+use crate::transaction::MAX_RESENDS;
 
 mod split;
 
@@ -365,6 +366,8 @@ struct Stream {
     last: ChunkNumber,
     wait: Option<Instant>,
     flow: FlowControl,
+    /// Times this chunk has been asked for again.
+    resends: u8,
 }
 
 impl Stream {
@@ -548,6 +551,9 @@ impl Reassembler {
     /// It is kept if the piece is a first piece for an id in use. A first piece beyond the
     /// [`MessageLimit`] leaves the others as they are.
     ///
+    /// Under Flow Control a piece that went missing does not drop the message. The step asks for
+    /// the last one again, three times at most (M2-103 §15.4).
+    ///
     /// # Examples
     ///
     /// A message of one piece, under Flow Control:
@@ -641,6 +647,19 @@ impl Reassembler {
                 let last = stream.last;
                 let expected = last.next();
                 if expected != Some(number) {
+                    // §15.4: under Flow Control a chunk that went missing is asked for again,
+                    // so the message is kept, a bounded number of times.
+                    let stream = &mut self.streams[at];
+                    if stream.flow == FlowControl::On
+                        && expected.is_some_and(|wanted| number > wanted)
+                        && stream.resends < MAX_RESENDS
+                    {
+                        stream.resends += 1;
+                        stream.wait = now.checked_add(TIMEOUT);
+                        return Ok(Step::Pending {
+                            send: self.resend_request(key),
+                        });
+                    }
                     self.streams.remove(at);
                     return Err(RefusedError::out_of_sequence(
                         ReassemblyError::OutOfSequence {
@@ -691,6 +710,7 @@ impl Reassembler {
             declared_total: chunk.number_of_chunks(),
             last: ChunkNumber::FIRST,
             wait: now.checked_add(TIMEOUT),
+            resends: 0,
             flow: if reply_flow == FlowControl::On {
                 FlowControl::On
             } else {
@@ -770,6 +790,7 @@ impl Reassembler {
         stream.data.extend_from_slice(chunk.property_data());
         stream.last = number;
         stream.wait = now.checked_add(TIMEOUT);
+        stream.resends = 0;
         let acknowledge =
             stream.flow == FlowControl::On && (!last || stream.key.kind == MessageKind::GET_REPLY);
         let send = acknowledge.then_some(Signal::SendNextChunks {

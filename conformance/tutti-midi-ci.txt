@@ -441,7 +441,7 @@ m2-103/7.3#2 | responder | required | M2-103 §7.3 | covered | a reply Header Pr
 m2-103/7.3#3 | responder | required | M2-103 §7.3 | covered | the reply's encoding matches the mutualEncoding asked for in the Get Property Data inquiry |
 m2-103/7.3#4 | initiator | recommended | M2-103 §7.3 | covered | a Resource's reply details can be cached |
 m2-103/7.4#1 | responder | required | M2-103 §7.4 | covered | every Property Exchange reply carries a status Property in its Header Data |
-m2-103/7.4#2 | responder | recommended | M2-103 §7.4 | missing | a status other than 200 comes with a message |
+m2-103/7.4#2 | responder | recommended | M2-103 §7.4 | covered | a status other than 200 comes with a message |
 m2-103/7.4#3 | responder | recommended | M2-103 §7.4 | missing | the message says why the status arose, not what the code means |
 m2-103/7.4#4 | responder | permitted | M2-103 §7.4 | covered | a message can also be used with a successful Transaction |
 m2-103/7.4#5 | responder | required | M2-103 §7.4 | covered | a Responder confirms a successful Set Property Data with status 200 |
@@ -572,7 +572,7 @@ m2-103/13.1#4 | responder | recommended | M2-103 §13.1 | covered | a Responder 
 m2-103/13.1#5 | initiator | required | M2-103 §13.1 | covered | an Initiator uses only roles the Responder declared |
 m2-103/13.1.1#1 | both | permitted | M2-103 §13.1.1 | covered | a simpleAction can trigger its action directly or show a confirmation |
 m2-103/13.1.1#2 | initiator | required | M2-103 §13.1.1 | covered | an activated action sends Set Property Data |
-m2-103/13.1.1#3 | responder | recommended | M2-103 §13.1.1 | missing | a Set reply can carry a msg text for the user to see |
+m2-103/13.1.1#3 | responder | recommended | M2-103 §13.1.1 | covered | a Set reply can carry a msg text for the user to see |
 m2-103/13.1.1#4 | responder | required | M2-103 §13.1.1 | covered | an action Resource is listed in the ResourceList |
 m2-103/13.1.1#5 | initiator | required | M2-103 §13.1.1 | covered | an action link whose Resource needs a resId fills it |
 m2-103/13.1.2#1 | responder | permitted | M2-103 §13.1.2 | covered | a Link can offer options for the user to choose from |
@@ -583,7 +583,7 @@ m2-103/13.1.2#5 | responder | required | M2-103 §13.1.2 | covered | the options
 m2-103/13.1.2#6 | initiator | required | M2-103 §13.1.2 | covered | a selector Link whose Resource needs a resId fills it |
 m2-103/13.1.2#7 | initiator | required | M2-103 §13.1.2 | covered | the characters-only resId requirement is filled |
 m2-103/13.1.2#8 | initiator | required | M2-103 §13.1.2 | covered | a user's selection sends Set Property Data to the action Resource |
-m2-103/13.1.2#9 | responder | recommended | M2-103 §13.1.2 | missing | a Set reply can carry a msg text for the user to see |
+m2-103/13.1.2#9 | responder | recommended | M2-103 §13.1.2 | covered | a Set reply can carry a msg text for the user to see |
 m2-103/14#1 | responder | required | M2-103 §14 | covered | a ResourceList inquiry is answered with a list of every Resource the device supports |
 m2-103/14#2 | responder | permitted | M2-103 §14 | covered | a device can override individual settings of a Resource |
 m2-103/14#3 | responder | required | M2-103 §14 | covered | the ResourceList reply includes every standard and manufacturer Resource the device supports |
@@ -617,7 +617,7 @@ m2-103/15.3#1 | initiator | recommended | M2-103 §15.3 | covered | flowControl 
 m2-103/15.3#2 | responder | recommended | M2-103 §15.3 | covered | a Set without flowControl on a Resource with fcOnSet is answered status 407 |
 m2-103/15.3#3 | responder | recommended | M2-103 §15.3 | covered | flowControl on a Resource without Flow Control support is answered status 406 |
 m2-103/15.3#4 | both | recommended | M2-103 §15.3 | missing | a sender keeps transmitted data until its ACK arrives so it can resend |
-m2-103/15.4#1 | both | recommended | M2-103 §15.4 | missing | a receiver asks for the last chunk again if a chunk is lost or corrupted | the Reassembler can write the resend request; no Initiator or Responder sends it
+m2-103/15.4#1 | both | recommended | M2-103 §15.4 | covered | a receiver asks for the last chunk again if a chunk is lost or corrupted |
 m2-103/15.5#1 | both | permitted | M2-103 §15.5 | covered | a sender can time out waiting for an ACK |
 m2-103/15.5#2 | both | recommended | M2-103 §15.5 | covered | with Flow Control a chunk with no ACK in three seconds is sent again |
 m2-103/15.5#3 | both | recommended | M2-103 §15.5 | covered | after three failed resends the sender fails and sends a Terminate NAK |

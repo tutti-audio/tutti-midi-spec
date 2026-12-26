@@ -545,3 +545,97 @@ fn a_resource_that_sets_can_get_false_refuses_a_get() {
         status::Code::ResourceNotAllowed
     );
 }
+
+#[derive(Debug)]
+struct Saved;
+
+impl crate::responder::SetMessage for Saved {
+    fn message(
+        &mut self,
+        target: &inquiry::Target,
+        data: &property::Data,
+    ) -> Option<header::Message> {
+        assert_eq!(
+            target.resource(),
+            &resource::Resource::from(Defined::LocalOn)
+        );
+        assert_eq!(data, &property::Data::LocalOn(false));
+        header::Message::new("Saved")
+    }
+}
+
+/// M2-103 §13.1.1, §13.1.2: the reply to the Set of an action carries a `msg` for the user, and
+/// the Initiator hands it on.
+///
+/// Spec: m2-103/13.1.1#3, m2-103/13.1.2#9
+#[test]
+fn a_set_reply_carries_its_text_to_the_initiator() {
+    let mut link = Link::new(store(), 256);
+    link.responder =
+        crate::responder::Responder::new(Muid::new(PEER).unwrap(), responder_settings())
+            .set_message(Box::new(Saved));
+    link.responder.add_peer(
+        Muid::new(OURS).unwrap(),
+        tutti_midi_ci::discovery::ReceivableMaximumSysExMessageSize::new(256).unwrap(),
+    );
+    let set = inquiry::Set::full(target(Defined::LocalOn), property::Data::LocalOn(false)).unwrap();
+    let made = collected(|out| link.init.set(&set, link.now, out));
+    let call = link.inquiry(made);
+    let message = link.events.iter().find_map(|e| match e {
+        initiator::Event::Set {
+            inquiry, message, ..
+        } if *inquiry == call => message.as_ref().map(|m| m.as_str().to_owned()),
+        _ => None,
+    });
+    assert_eq!(message.as_deref(), Some("Saved"));
+    let sent = link.wire.iter().filter(|(to_responder, _)| !to_responder);
+    let headers: Vec<_> = sent
+        .filter_map(|(_, m)| chunk_of(m))
+        .map(|(_, chunk)| String::from_utf8_lossy(chunk.header_data()).into_owned())
+        .collect();
+    assert!(
+        headers
+            .iter()
+            .any(|h| h == r#"{"status":200,"msg":"Saved"}"#),
+        "{headers:?}"
+    );
+}
+
+/// M2-103 §7.4: the refusal sent in place of a reply too large for the peer says why.
+///
+/// Spec: m2-103/7.4#2
+#[test]
+fn a_reply_that_does_not_fit_is_refused_with_its_reason() {
+    let mut link = Link::new(store(), 256);
+    link.responder.add_peer(
+        Muid::new(OURS).unwrap(),
+        tutti_midi_ci::discovery::ReceivableMaximumSysExMessageSize::new(128).unwrap(),
+    );
+    let mut long = header::Reply::new(status::Code::Ok);
+    long.message = header::Message::new(&"a".repeat(500));
+    let id = property_exchange::RequestId::new(9).unwrap();
+    let kind = property_exchange::MessageKind {
+        transaction: property_exchange::MessageKind::GET_INQUIRY.transaction,
+        reply: true,
+    };
+    let out = collected(|out| {
+        link.responder.reply(
+            Muid::new(OURS).unwrap(),
+            kind,
+            id,
+            long,
+            &[],
+            false,
+            link.now,
+            out,
+        );
+    });
+    let [(_, chunk)] = &chunks_of(&out)[..] else {
+        panic!("one chunk: {out:?}");
+    };
+    let header::Data::Reply(reply) = header_of(chunk) else {
+        panic!("not a reply");
+    };
+    assert_eq!(reply.status, status::Code::PayloadTooLarge);
+    assert!(reply.message.is_some());
+}

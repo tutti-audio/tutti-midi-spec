@@ -278,6 +278,20 @@ enum Handled {
     Defer(crate::inquiry::Target, timeout::Wait),
 }
 
+/// Writes the text a reply to a Set carries for the user to read (M2-103 §13.1.1).
+///
+/// Give one to [`Responder::set_message`].
+pub trait SetMessage: core::fmt::Debug + Send {
+    /// Returns the text for the Set of `data` at `target`, or `None` for no text.
+    ///
+    /// It is called for a Set that will be answered as done.
+    fn message(
+        &mut self,
+        target: &crate::inquiry::Target,
+        data: &property::Data,
+    ) -> Option<header::Message>;
+}
+
 /// Answers other devices' questions about your Resources.
 ///
 /// The device that answers is the *Responder*. Put your data in a [`store::Store`], and pass it to
@@ -411,6 +425,7 @@ pub struct Responder {
     own: Muid,
     settings: Settings,
     device: Option<Box<dyn StateDevice>>,
+    set_message: Option<Box<dyn SetMessage>>,
     peers: Vec<Peer>,
     reassembler: Reassembler,
     /// The messages the reassembler dropped in one `on_timeout`, kept to reuse its room.
@@ -529,6 +544,7 @@ impl Responder {
             own,
             settings,
             device: None,
+            set_message: None,
             peers: Vec::new(),
             reassembler: Reassembler::new(settings.reassembly),
             expired: Vec::new(),
@@ -645,6 +661,50 @@ impl Responder {
     #[must_use]
     pub fn state_device(mut self, device: Box<dyn StateDevice>) -> Self {
         self.device = Some(device);
+        self
+    }
+
+    /// Sets who writes the text of a reply to a Set, such as after a button was pressed
+    /// (M2-103 §13.1.1, §13.1.2).
+    ///
+    /// The Initiator shows it to the user. Without one, a reply has no text.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci_pe::header::Message;
+    /// use tutti_midi_ci_pe::inquiry::Target;
+    /// use tutti_midi_ci_pe::property::Data;
+    /// use tutti_midi_ci_pe::responder::SetMessage;
+    /// # use tutti_midi_ci::Muid;
+    /// # use tutti_midi_ci::property_exchange::{Capabilities, SimultaneousRequests};
+    /// # use tutti_midi_ci_pe::chunk::{BufferLimit, MessageLimit, ReassemblyLimits};
+    /// # use tutti_midi_ci_pe::encoding::BodyLimit;
+    /// # use tutti_midi_ci_pe::{Responder, responder};
+    ///
+    /// #[derive(Debug)]
+    /// struct Saved;
+    ///
+    /// impl SetMessage for Saved {
+    ///     fn message(&mut self, _: &Target, _: &Data) -> Option<Message> {
+    ///         Message::new("Saved")
+    ///     }
+    /// }
+    /// # let settings = responder::Settings {
+    /// #     capabilities: Capabilities::new(SimultaneousRequests::new(4).unwrap()),
+    /// #     reassembly: ReassemblyLimits {
+    /// #         streams: MessageLimit::new(8).unwrap(),
+    /// #         bytes: BufferLimit::new(1 << 16).unwrap(),
+    /// #     },
+    /// #     body_limit: BodyLimit::new(1 << 16).unwrap(),
+    /// #     max_subscriptions: 4,
+    /// # };
+    ///
+    /// let responder = Responder::new(Muid::new(1).unwrap(), settings).set_message(Box::new(Saved));
+    /// ```
+    #[must_use]
+    pub fn set_message(mut self, message: Box<dyn SetMessage>) -> Self {
+        self.set_message = Some(message);
         self
     }
 

@@ -144,6 +144,10 @@ impl Responder {
             }
             other => other,
         };
+        let message = self
+            .set_message
+            .as_mut()
+            .and_then(|writer| writer.message(&target, &data));
         store.put(target.res_id().cloned(), data).map_err(|e| {
             // A value the Resource cannot take is the sender's; the rest are the app's.
             let status = match e {
@@ -160,6 +164,13 @@ impl Responder {
             how: request.set_scope,
         })]);
         self.announce(store, &target, announce, now, out);
+        // §13.1.1 and §13.1.2 call the text of an action's reply `msg`.
+        if let (Some(message), Some(name)) = (message, header::PropertyName::new("msg")) {
+            // `msg` is not a name the header keeps, and a string is a scalar.
+            let _ = reply
+                .extra
+                .insert(name, header::Json::from(message.as_str()));
+        }
         Ok(Handled::Reply(reply, Vec::new()))
     }
 

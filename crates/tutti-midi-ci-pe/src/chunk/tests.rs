@@ -707,3 +707,44 @@ fn the_stream_and_buffer_limits_are_range_checked_values() {
         invalid: &[0],
     });
 }
+
+/// M2-103 §15.4: under Flow Control a missing chunk is asked for again, three times, and the
+/// message goes on when it comes; without Flow Control the message is dropped.
+///
+/// Spec: m2-103/15.4#1
+#[test]
+fn a_gap_under_flow_control_asks_for_the_last_chunk_again() {
+    let now = Instant::from_micros(0);
+    let started = || {
+        let mut r = reassembler();
+        let header = flow_request(FlowControl::On);
+        pending(push(&mut r, KIND, with_header(header, 4, 1, b"ab"), now));
+        r
+    };
+    let again = Some(Signal::ResendMostRecentChunk {
+        request_id: request_id(1),
+        last_good: Some(ChunkNumber::FIRST),
+    });
+    let third = || chunk(1, 4, 3, b"ef");
+    let mut r = started();
+    for _ in 0..3 {
+        assert_eq!(pending(push(&mut r, KIND, third(), now)), again);
+    }
+    // The missing one comes: the message goes on, and may be asked for afresh.
+    pending(push(&mut r, KIND, chunk(1, 4, 2, b"cd"), now));
+    let resent = pending(push(&mut r, KIND, chunk(1, 4, 4, b"gh"), now));
+    assert!(matches!(resent, Some(Signal::ResendMostRecentChunk { .. })));
+
+    // A fourth gap in a row ends it.
+    let mut r = started();
+    for _ in 0..3 {
+        pending(push(&mut r, KIND, third(), now));
+    }
+    assert!(push(&mut r, KIND, third(), now).is_err());
+    assert_eq!(r.resend_request(key(1)), None);
+
+    let mut r = reassembler();
+    pending(push(&mut r, KIND, chunk(1, 4, 1, b"ab"), now));
+    assert!(push(&mut r, KIND, chunk(1, 4, 3, b"ef"), now).is_err());
+    assert_eq!(r.resend_request(key(1)), None);
+}

@@ -97,6 +97,7 @@ impl Initiator {
             Operation::Walk(walk) => self.walked(walk, reply, now, out),
             Operation::Set { inquiry, target } => {
                 let resource = target.resource().clone();
+                let message = reply.as_ref().ok().and_then(|r| set_message(&r.header));
                 let (result, stamp) = match reply {
                     Ok(r) if resource == Defined::State => {
                         match StateStamp::read(&r.header.extra) {
@@ -113,6 +114,7 @@ impl Initiator {
                     inquiry,
                     resource,
                     result,
+                    message,
                     stamp,
                 })]);
             }
@@ -417,4 +419,12 @@ impl Initiator {
             None => self.sync(&subscribe_id, UpdateKind::Refreshed, now, out),
         }
     }
+}
+
+/// The text of a reply to a Set: `message` (§7.4), else the `msg` of an action (§13.1.1).
+fn set_message(reply: &header::Reply) -> Option<header::Message> {
+    reply.message.clone().or_else(|| {
+        let text = reply.extra.get("msg")?.as_str()?;
+        header::Message::new(text)
+    })
 }

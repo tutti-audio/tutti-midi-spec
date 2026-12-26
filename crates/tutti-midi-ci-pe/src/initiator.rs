@@ -338,6 +338,8 @@ pub enum Event {
         resource: resource::Resource,
         /// The status of the reply, 200 or 201, or why not.
         result: Result<status::Code, Error>,
+        /// Text the device sent for the user to read, as after an action (M2-103 §13.1.1).
+        message: Option<header::Message>,
         /// The new revision and time of an accepted State, as the device gave them (M2-111 §3.3).
         ///
         /// `None` for other Resources and for a failed change.
