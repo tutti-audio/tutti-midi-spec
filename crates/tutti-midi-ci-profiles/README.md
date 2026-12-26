@@ -1,24 +1,35 @@
 # tutti-midi-ci-profiles
 
-[![crates.io](https://img.shields.io/crates/v/tutti-midi-ci-profiles.svg)](https://crates.io/crates/tutti-midi-ci-profiles)
-[![docs.rs](https://docs.rs/tutti-midi-ci-profiles/badge.svg)](https://docs.rs/tutti-midi-ci-profiles)
-[![license](https://img.shields.io/crates/l/tutti-midi-ci-profiles.svg)](#license)
+[![license](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](#license)
+[![rust 1.100+](https://img.shields.io/badge/rust-1.100%2B-orange.svg)](https://github.com/tutti-audio/tutti-midi-spec/blob/main/Cargo.toml)
 
-The individual MIDI-CI Profile specifications, over the Profile Configuration mechanism of [`tutti-midi-ci`](https://docs.rs/tutti-midi-ci): the Default Control Change Mapping Profile (M2-113), the General MIDI 2 Function Block and Single Channel Profiles (M2-118, M2-119), the MPE Profile (M2-120), the Drawbar Organ and Rotary Speaker Profiles (M2-121, M2-122), the Note On Orchestral Articulation Profile (M2-123) and the Default Drum Note Map Profile (M2-125), with the Profile Details Reply each defines and the gain curves of the drum and organ Profiles. The MPE Profile's rule that enabled zones share no Channel (M2-120 section 3.4) is a [`tutti_midi_ci::profile_configuration::rule::Rule`](https://docs.rs/tutti-midi-ci/latest/tutti_midi_ci/profile_configuration/rule/trait.Rule.html) that `tutti-midi-ci`'s device asks. The MPE Profile's rules make its zones a `Layout` of [`tutti-mpe`](https://docs.rs/tutti-mpe): its `receiver::Receiver` answers each note's pitch, pressure and third dimension, and its `sender::Sender` makes MPE of MIDI 2.0 input.
+Use the standard MIDI Profiles, such as organ, drum kit and per-note expression.
 
-It builds on [`tutti-midi-ci`](https://docs.rs/tutti-midi-ci), [`tutti-general-midi`](https://docs.rs/tutti-general-midi), [`tutti-midi-set`](https://docs.rs/tutti-midi-set), [`tutti-ump`](https://docs.rs/tutti-ump) and [`tutti-units`](https://docs.rs/tutti-units). `no_std` with `alloc`.
+MIDI says which notes to play, but not what a knob or a key should do. A *Profile* is an agreed
+answer for one kind of instrument, so that two devices need no setup by hand. This crate has the
+standard ones, built on the MIDI-CI messages by which devices turn them on.
 
-## Features
-
-- `serde`: `Serialize` and `Deserialize` on the MPE Profile's zones and features, each checked as it is read back.
+- An organ's sliders, a spinning organ speaker, a drum kit's sound for each note.
+- Which knob does what on a general instrument.
+- Playing each finger with its own pitch bend and pressure (MPE).
+- How each note is played, such as plucked, short or muted.
+- It changes no sound itself: your program connects the controls to its own.
 
 ## Example
 
-A device offers the Rotary Speaker Profile on Channel 1, and a peer asks which Profiles it
-has. The Profile type then says whether the peer's answer enabled it on a Channel. The
-messages between the two are carried as bytes, as a transport would.
-
+```toml
+[dependencies]
+tutti-midi-ci-profiles = { git = "https://github.com/tutti-audio/tutti-midi-spec" }
+tutti-midi-ci = { git = "https://github.com/tutti-audio/tutti-midi-spec" }
+tutti-midi1 = { git = "https://github.com/tutti-audio/tutti-midi-spec" }
+tutti-ump = { git = "https://github.com/tutti-audio/tutti-midi-spec" }
 ```
+
+A device offers the Rotary Speaker Profile on Channel 1, and another asks which Profiles it
+has. The Profile type then says whether the answer shows it switched on for a Channel. The
+messages between the two are passed as bytes, as a cable or network would carry them:
+
+```rust
 use std::time::Duration;
 use tutti_midi_ci::Action;
 use tutti_midi_ci::device::Device;
@@ -92,12 +103,15 @@ assert!(rotary_speaker::Profile::is_enabled_on(table, channel));
 assert!(!rotary_speaker::Profile::is_enabled_on(table, MidiChannel::new(1).unwrap()));
 ```
 
-Part of [tutti-midi-spec](https://github.com/tutti-audio/tutti-midi-spec): the MIDI specification crates for Rust.
+The [documentation of the crate](https://github.com/tutti-audio/tutti-midi-spec/blob/main/crates/tutti-midi-ci-profiles/src/lib.rs)
+lists every Profile and its types. Build it with `cargo doc --open -p tutti-midi-ci-profiles`.
+
+The crate is `no_std` (with `alloc`). The `serde` feature saves MPE zones and features. It needs
+Rust 1.100 or later.
 
 ## License
 
-Licensed under either of [Apache License, Version 2.0](LICENSE-APACHE) or
-[MIT license](LICENSE-MIT) at your option.
+Licensed under either of [Apache License, Version 2.0](LICENSE-APACHE) or [MIT license](LICENSE-MIT) at your option.
 
 Unless you explicitly state otherwise, any contribution intentionally submitted for inclusion
 in this crate by you, as defined in the Apache-2.0 license, shall be dual licensed as above,

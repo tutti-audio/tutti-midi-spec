@@ -1,4 +1,4 @@
-//! How a zone's Member Channels take notes.
+//! How the Member Channels of a zone take notes.
 
 use tutti_midi_derive::WireEnum;
 
@@ -31,6 +31,15 @@ impl ChannelResponse {
     /// Returns what a new note does on a Member Channel that has `sounding` notes: with a polyphonic
     /// response it starts a note of its own (M2-120 §3.6.1), and with a monophonic one it stops
     /// the older note when one is playing (§3.6.2).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci_profiles::mpe::{ChannelResponse, NoteStart};
+    ///
+    /// assert_eq!(ChannelResponse::Monophonic.note_start(true), NoteStart::StopsOlder);
+    /// assert_eq!(ChannelResponse::Polyphonic.note_start(true), NoteStart::Adds);
+    /// ```
     #[must_use]
     pub const fn note_start(self, sounding: bool) -> NoteStart {
         match (self, sounding) {
@@ -41,6 +50,10 @@ impl ChannelResponse {
 
     /// Returns the data of a Channel Response Type Notification, the one Profile
     /// Specific Data message of the Profile (M2-120 section 3.6.3): one byte.
+    ///
+    /// # Examples
+    ///
+    /// See the example on [`from_data`](Self::from_data).
     #[inline]
     #[must_use]
     pub const fn to_data(self) -> [u8; 1] {
@@ -52,6 +65,16 @@ impl ChannelResponse {
     /// # Errors
     ///
     /// [`DataError`] for anything but its one byte, `0x00` or `0x01`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci_profiles::mpe::ChannelResponse;
+    ///
+    /// let data = ChannelResponse::Monophonic.to_data();
+    /// assert_eq!(data, [0x01]);
+    /// assert_eq!(ChannelResponse::from_data(&data), Ok(ChannelResponse::Monophonic));
+    /// ```
     pub fn from_data(data: &[u8]) -> Result<Self, DataError> {
         let &[byte] = data else {
             return Err(DataError::Length {

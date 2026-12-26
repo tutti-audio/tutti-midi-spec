@@ -1,11 +1,12 @@
-//! The two shapes a Profile's identity takes here, one for a Profile of one Profile Id and one
-//! for a Profile whose Level is part of its Id.
+//! Asking whether another device has a Profile switched on.
 //!
-//! A Profile Id (M2-102 §2.2) is a bank, a number, a version and a level, and every Profile
-//! here is Version 1. A Profile whose specification defines one Level is a [`Profile`]: its
-//! type holds the Id. One that defines several (Default Control Change Mapping, Drawbar Organ,
-//! Default Drum Note Map) is a [`Levels`]: the Level enum is the type and each Level
-//! has its own Id.
+//! A *Profile* is an agreed set of rules for how a device reacts to MIDI, such as "these knobs set
+//! the organ's drawbars". Each has a *Profile Id*, a short code (M2-102 section 2.2): a bank, a
+//! number, a version and a level. Every Profile here is version 1.
+//!
+//! A Profile with one level is a [`Profile`]: its type holds the Id. One with several levels
+//! (Default Control Change Mapping, Drawbar Organ, Default Drum Note Map) is a [`Levels`]: a level
+//! is a value of an enum, and each level has its own Id.
 
 use tutti_midi_ci::header::DeviceId;
 use tutti_midi_ci::profile_configuration as ci_profile;
@@ -36,11 +37,12 @@ fn is_enabled(table: &ci_profile_initiator::Table, address: DeviceId, profile: i
         .is_some_and(|entry| entry.state() == ci_profile::State::Enabled)
 }
 
-/// A Profile that has a single Profile Id (M2-102 §2.2, Table 5).
+/// A Profile with a single Profile Id (M2-102 section 2.2, Table 5).
 ///
-/// `PROFILE_ID` is that Id, and [`is_enabled_at`](Self::is_enabled_at) and
-/// [`is_enabled_on`](Self::is_enabled_on) tell whether a peer has the Profile enabled, from the
-/// [`tutti_midi_ci::profile_configuration::initiator::Table`] of an Initiator.
+/// [`PROFILE_ID`](Self::PROFILE_ID) is that Id. [`is_enabled_on`](Self::is_enabled_on) says whether
+/// another device has the Profile switched on. It reads the
+/// [`Table`](tutti_midi_ci::profile_configuration::initiator::Table) that the asking side keeps of
+/// what the other side reported.
 ///
 /// # Examples
 ///
@@ -96,10 +98,11 @@ pub trait Profile {
     }
 }
 
-/// A Profile with several Levels, each with its own Profile Id (the Level is the last byte
-/// of the Id; M2-102 §3.2, Table 13 "Levels of Profile Supported").
+/// A Profile with several levels, each with its own Profile Id.
 ///
-/// It is implemented by the Level enums such as [`default_control_change_mapping::Level`](crate::default_control_change_mapping::Level).
+/// The level is the last byte of the Id (M2-102 section 3.2, Table 13 "Levels of Profile
+/// Supported"). The level enums implement it, such as
+/// [`default_control_change_mapping::Level`](crate::default_control_change_mapping::Level).
 ///
 /// # Examples
 ///

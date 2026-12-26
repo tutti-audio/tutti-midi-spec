@@ -13,8 +13,11 @@ const BITS_PER_BYTE: u32 = 7;
 /// The most bytes a [`Bitmap`] holds: nine, 63 bits.
 const MAX_BYTES: usize = 9;
 
-/// The ways the data of a Reply to Profile Details Inquiry (M2-101 §7.7) can be wrong: the wrong length, a byte with its
-/// top bit set (M2-101 §3.1), a reserved bit set (M2-121 Table 5), or an undefined value.
+/// What is wrong with the bytes of a device's answer about a Profile.
+///
+/// The bytes have the wrong length, or a byte has its top bit set (which no data byte may, M2-101
+/// section 3.1), or a bit that the specification keeps unused is set, or a value is one it does not
+/// define. They are the data of a Reply to Profile Details Inquiry (M2-101 section 7.7).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
 pub enum DataError {

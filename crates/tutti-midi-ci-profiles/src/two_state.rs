@@ -1,10 +1,22 @@
-//! The two-state reading of a 32-bit controller value.
+//! Reading a 32-bit controller value as an on/off switch.
 
 use tutti_ump::midi2::ControlValue;
 
-/// A controller value read as a switch: the lower half of the range is one
-/// state, the upper half the other (M2-121 §6.1.1, §6.1.2; M2-122 Table 5,
-/// Table 6). What the two states mean is the control's [`SwitchMeaning`].
+/// A controller value read as a switch with two positions.
+///
+/// MIDI 2.0 sends a 32-bit number even for a switch. The lower half of the range means one state and
+/// the upper half the other (M2-121 sections 6.1.1 and 6.1.2; M2-122 Tables 5 and 6). What the two
+/// states mean depends on the control: see [`SwitchMeaning`].
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi_ci_profiles::two_state::TwoState;
+/// use tutti_ump::midi2::ControlValue;
+///
+/// assert_eq!(TwoState::from(ControlValue::new(0x7FFF_FFFF)), TwoState::Low);
+/// assert_eq!(TwoState::from(ControlValue::new(0x8000_0000)), TwoState::High);
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum TwoState {
     /// `0x00000000` to `0x7FFFFFFF`.
@@ -43,8 +55,17 @@ impl TwoState {
     }
 }
 
-/// What the two states of a switch control mean (M2-121 §6.1.2.2 to
-/// §6.1.2.6; M2-122 Table 5, Table 6).
+/// What the two positions of a switch mean, such as off and on.
+///
+/// The meanings are those of M2-121 sections 6.1.2.2 to 6.1.2.6 and M2-122 Tables 5 and 6.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi_ci_profiles::two_state::{SwitchMeaning, TwoState};
+///
+/// assert_eq!(SwitchMeaning::SlowFast.name(TwoState::Low), "slow");
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum SwitchMeaning {
     /// The low half is off and the high half is on.
@@ -61,6 +82,14 @@ pub enum SwitchMeaning {
 
 impl SwitchMeaning {
     /// Returns the name that `state` has under this meaning, such as `"off"` or `"soft"`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci_profiles::two_state::{SwitchMeaning, TwoState};
+    ///
+    /// assert_eq!(SwitchMeaning::OffOn.name(TwoState::High), "on");
+    /// ```
     #[must_use]
     pub const fn name(self, state: TwoState) -> &'static str {
         match (self, state) {

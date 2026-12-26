@@ -1,5 +1,4 @@
-//! The zone of the MIDI-CI MPE Profile (M2-120): a Manager Channel enabled anywhere, the channels
-//! above it, and the zones of one Group.
+//! One zone of the MPE Profile: a Manager Channel and the Channels above it.
 
 use tutti_midi_ci::profile_configuration::id;
 use tutti_mpe::profile;
@@ -65,6 +64,10 @@ impl Zone {
     /// M2-120 Appendix A.3), with `range` as the one bend range of the Manager and every
     /// Member (the Profile starts at [`Zone::DEFAULT_RANGE`]), a polyphonic response and the
     /// default [`Features`]. Any Channel can be a Manager.
+    ///
+    /// # Examples
+    ///
+    /// See the example on [`Zone`].
     #[must_use]
     pub const fn new(span: profile::Zone, range: PitchBendSensitivity) -> Self {
         Self {
@@ -105,6 +108,21 @@ impl Zone {
 
     /// The zone with `response` as how its members take notes
     /// ([`response`](Self::response)).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use tutti_midi1::MidiChannel;
+    /// # use tutti_mpe::profile;
+    /// # use tutti_mpe::zone::MemberCount;
+    /// # let span = profile::Zone::new(MidiChannel::new(0).unwrap(), MemberCount::new(7).unwrap()).unwrap();
+    /// # use tutti_midi_ci_profiles::mpe::Zone;
+    /// # let zone = Zone::new(span, Zone::DEFAULT_RANGE);
+    /// use tutti_midi_ci_profiles::mpe::ChannelResponse;
+    ///
+    /// let mono = zone.with_response(ChannelResponse::Monophonic);
+    /// assert_eq!(mono.response(), ChannelResponse::Monophonic);
+    /// ```
     #[must_use]
     pub const fn with_response(mut self, response: ChannelResponse) -> Self {
         self.response = response;
@@ -121,6 +139,21 @@ impl Zone {
     /// Converts a Pitch Bend value to semitones using the zone's bend range. It is the same for
     /// the Manager Channel and a Member Channel: `range * (value - 0x80000000) / 0x7FFFFFFF`,
     /// and no lower than `-range` (M2-120 Appendix C.3).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use tutti_midi1::MidiChannel;
+    /// # use tutti_mpe::profile;
+    /// # use tutti_mpe::zone::MemberCount;
+    /// # let span = profile::Zone::new(MidiChannel::new(0).unwrap(), MemberCount::new(7).unwrap()).unwrap();
+    /// # use tutti_midi_ci_profiles::mpe::Zone;
+    /// # let zone = Zone::new(span, Zone::DEFAULT_RANGE);
+    /// use tutti_ump::midi2::BendValue;
+    /// use tutti_units::Semitones;
+    ///
+    /// assert_eq!(zone.bend_semitones(BendValue::CENTER), Semitones::new(0.0));
+    /// ```
     #[must_use]
     pub fn bend_semitones(&self, value: BendValue) -> Semitones {
         let range = self.range.range().get();
@@ -131,6 +164,21 @@ impl Zone {
     /// Returns the Pitch Bend value a sender uses for a bend of `bend` semitones under the zone's
     /// range: `bend * 0x80000000 / range + 0x80000000`, rounded and no higher than `0xFFFFFFFF`
     /// (M2-120 Appendix C.1). A range of zero bends nowhere, so it is the centre.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use tutti_midi1::MidiChannel;
+    /// # use tutti_mpe::profile;
+    /// # use tutti_mpe::zone::MemberCount;
+    /// # let span = profile::Zone::new(MidiChannel::new(0).unwrap(), MemberCount::new(7).unwrap()).unwrap();
+    /// # use tutti_midi_ci_profiles::mpe::Zone;
+    /// # let zone = Zone::new(span, Zone::DEFAULT_RANGE);
+    /// use tutti_ump::midi2::BendValue;
+    /// use tutti_units::Semitones;
+    ///
+    /// assert_eq!(zone.bend_value(Semitones::new(0.0)), BendValue::CENTER);
+    /// ```
     #[must_use]
     pub fn bend_value(&self, bend: Semitones) -> BendValue {
         let range = self.range.range().get();
@@ -146,6 +194,22 @@ impl Zone {
 
     /// Returns the bend of a note: the Manager Channel's bend plus its Member Channel's, in
     /// semitones (`pbTotal`, M2-120 Appendix C.3).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use tutti_midi1::MidiChannel;
+    /// # use tutti_mpe::profile;
+    /// # use tutti_mpe::zone::MemberCount;
+    /// # let span = profile::Zone::new(MidiChannel::new(0).unwrap(), MemberCount::new(7).unwrap()).unwrap();
+    /// # use tutti_midi_ci_profiles::mpe::Zone;
+    /// # let zone = Zone::new(span, Zone::DEFAULT_RANGE);
+    /// use tutti_ump::midi2::BendValue;
+    /// use tutti_units::Semitones;
+    ///
+    /// let total = zone.pitch_bend_total(BendValue::CENTER, BendValue::CENTER);
+    /// assert_eq!(total, Semitones::new(0.0));
+    /// ```
     #[must_use]
     pub fn pitch_bend_total(&self, manager: BendValue, member: BendValue) -> Semitones {
         Semitones::new(self.bend_semitones(manager).get() + self.bend_semitones(member).get())
@@ -161,6 +225,24 @@ impl Zone {
 
     /// The zone with `features` as what its receiver declared
     /// ([`features`](Self::features)).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use tutti_midi1::MidiChannel;
+    /// # use tutti_mpe::profile;
+    /// # use tutti_mpe::zone::MemberCount;
+    /// # let span = profile::Zone::new(MidiChannel::new(0).unwrap(), MemberCount::new(7).unwrap()).unwrap();
+    /// # use tutti_midi_ci_profiles::mpe::Zone;
+    /// # let zone = Zone::new(span, Zone::DEFAULT_RANGE);
+    /// use tutti_midi_ci_profiles::mpe::{Features, PitchBendSupport};
+    ///
+    /// let features = Features {
+    ///     pitch_bend: PitchBendSupport::NoSupport,
+    ///     ..Features::default()
+    /// };
+    /// assert_eq!(zone.with_features(features).features(), features);
+    /// ```
     #[must_use]
     pub const fn with_features(mut self, features: Features) -> Self {
         self.features = features;

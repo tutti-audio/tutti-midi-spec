@@ -1,8 +1,9 @@
-//! How the MPE Profile (M2-120 §4, Appendix E) reads a message by the Channel it arrives on: a
-//! Channel of the zone is the Manager or a Member ([`Role`]), a message is one of the rows of
-//! Table 15 ([`Message`]), and what the Profile asks of a sender or a receiver for the pair is
-//! a [`Requirement`]. [`MessagesUsed`] is the zone's table of them, and [`Reach`] is which notes
-//! a message applies to when it arrives at a receiver.
+//! What the MPE Profile asks for each message on each Channel (M2-120 section 4, Appendix E).
+//!
+//! A Channel of a zone is the Manager or a Member ([`Role`]). A message is one of the rows of Table
+//! 15 ([`Message`]), and what is asked of a sender or receiver for the pair is a [`Requirement`].
+//! [`MessagesUsed`] is the zone's table of them, and [`Reach`] says which notes a received message
+//! applies to.
 
 use tutti_midi1::MidiChannel;
 use tutti_midi1::{control_change::ControllerNumber, parameter_number::Rpn};
@@ -141,6 +142,15 @@ impl Requirement {
     /// Returns `true` if a receiver answers a message with this requirement: it does for a message it shall,
     /// should or may answer, and does not for one it should not answer, shall not answer, or the
     /// Profile does not define.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci_profiles::mpe::Requirement;
+    ///
+    /// assert!(Requirement::Mandatory.responds());
+    /// assert!(!Requirement::Prohibited.responds());
+    /// ```
     #[must_use]
     pub const fn responds(self) -> bool {
         matches!(self, Self::Mandatory | Self::Recommended | Self::Optional)
@@ -160,14 +170,27 @@ pub enum Reach {
 impl Reach {
     /// Returns `true` if a note that has had its Note Off, and still sounds, is affected: it is by a
     /// Manager Channel message and is not by a Member Channel one (§4.3, §4.4, §4.5).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci_profiles::mpe::Reach;
+    ///
+    /// assert!(Reach::AllNotes.affects_released_notes());
+    /// ```
     #[must_use]
     pub const fn affects_released_notes(self) -> bool {
         matches!(self, Self::AllNotes)
     }
 }
 
-/// The routing table of one MPE Profile zone: its Channels and Channel Response, the two things Table 15
-/// depends on besides the message and the Channel's role.
+/// The table of what a zone asks for each message on each of its Channels.
+///
+/// It depends on the zone's Channels and on its [`ChannelResponse`] (M2-120 Table 15).
+///
+/// # Examples
+///
+/// See [`MessagesUsed::new`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct MessagesUsed {
     span: profile::Zone,
@@ -176,12 +199,31 @@ pub struct MessagesUsed {
 
 impl MessagesUsed {
     /// The routing of a zone over `span` with `response`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use tutti_midi1::MidiChannel;
+    /// # use tutti_mpe::profile;
+    /// # use tutti_mpe::zone::MemberCount;
+    /// # let span = profile::Zone::new(MidiChannel::new(0).unwrap(), MemberCount::new(7).unwrap()).unwrap();
+    /// use tutti_midi_ci_profiles::mpe::{ChannelResponse, MessagesUsed, Role};
+    ///
+    /// let used = MessagesUsed::new(span, ChannelResponse::Polyphonic);
+    /// assert_eq!(used.role(MidiChannel::new(0).unwrap()), Some(Role::Manager));
+    /// assert_eq!(used.role(MidiChannel::new(1).unwrap()), Some(Role::Member));
+    /// assert_eq!(used.role(MidiChannel::new(8).unwrap()), None);
+    /// ```
     #[must_use]
     pub const fn new(span: profile::Zone, response: ChannelResponse) -> Self {
         Self { span, response }
     }
 
     /// Returns what `channel` is in the zone, or `None` for a Channel outside it.
+    ///
+    /// # Examples
+    ///
+    /// See the example on [`new`](Self::new).
     #[must_use]
     pub fn role(&self, channel: MidiChannel) -> Option<Role> {
         if !self.span.contains(channel) {

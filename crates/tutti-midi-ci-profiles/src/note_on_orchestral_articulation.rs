@@ -1,20 +1,27 @@
-//! The Note On Orchestral Articulation Profile (M2-123) in MIDI-CI.
+//! The Note On Orchestral Articulation Profile: saying how a note is played.
 //!
-//! The Profile is a Single Channel Profile (M2-123 §3.1) with one Level
-//! (§3.2.2), [`NoteOn::PROFILE_ID`]; [`NoteOn::is_enabled_on`] says
-//! whether a peer has it enabled on a channel. While it is enabled a Note On's
-//! attribute is an articulation, which [`NoteOn`] types;
-//! [`NoteOn::read`] reads it only then, because the Profile defines
-//! nothing for a channel it is not enabled on and the receiver chooses the
-//! articulation itself (§5.1).
+//! An *articulation* is the way a note is played, such as plucked, short or with a mute. While this
+//! Profile is on for a Channel, the extra field of a Note On, its *attribute*, carries one. [`NoteOn`]
+//! types it, and [`NoteOn::read`] reads it only then: with the Profile off, the Profile defines
+//! nothing and the receiver chooses (M2-123 section 5.1). [`NoteOff`] says how a note ends.
 //!
-//! A receiver declares what it has through the Profile Details Inquiry (§9):
-//! [`OptionalFeaturesSupported`] is the reply to Inquiry Target `0x01` (the optional
-//! features and the variations of each Subclass of the eight defined
-//! Classifications) and [`ManufacturerSpecificSounds`] the reply to Inquiry Target `0x40`
-//! (the six custom Classifications). The Profile defines no Profile Specific
-//! Data message. [`SoundSet`] is the two together and applies the fallback of
-//! §6.1 to a requested sound.
+//! The Profile has one Channel per Profile and one level (M2-123 sections 3.1 and 3.2.2).
+//! [`NoteOn::is_enabled_on`](crate::common::Profile::is_enabled_on) says whether another device has
+//! it on.
+//!
+//! # Telling what a device can play
+//!
+//! A device answers two questions about its sounds (M2-123 section 9).
+//! [`OptionalFeaturesSupported`] is the answer for Inquiry Target `0x01`: its optional features and
+//! the *Variations* (alternative recordings) of each articulation of the eight standard
+//! *Classifications* (families). [`ManufacturerSpecificSounds`] is the answer for Target `0x40`: the
+//! six families a maker defines. [`SoundSet`] combines the two and picks a substitute for a sound
+//! the device does not have (section 6.1).
+//!
+//! # Mutes and playing position
+//!
+//! [`MuteMessage`] and [`MuteState`] handle the mute controls, and [`PlayingPosition`] says where on
+//! the instrument a note sounds (section 8).
 
 use tutti_midi1::data_types::U4;
 use tutti_midi1::{MidiChannel, U7};
@@ -80,8 +87,18 @@ impl NoteOn {
     }
 }
 
-/// The number of Variations a Subclass has in a receiver, `0..=16`
-/// (M2-123 Tables 23 and 25); zero declares no sound for the Subclass.
+/// How many Variations a device has of one articulation, from 0 to 16.
+///
+/// Zero means it has no sound for it (M2-123 Tables 23 and 25).
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi_ci_profiles::note_on_orchestral_articulation::VariationCount;
+///
+/// assert_eq!(VariationCount::new(16).map(|count| count.get()), Some(16));
+/// assert_eq!(VariationCount::new(17), None);
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Default, Eq, PartialOrd, Ord, Hash, Unit)]
 #[unit(range(
     what = "a Variation count within 0..=16",
@@ -89,31 +106,62 @@ impl NoteOn {
 ))]
 pub struct VariationCount(u8);
 
-/// The Variation counts of the 16 Subclasses of one Classification (M2-123
-/// Tables 23 and 25).
+/// The Variation counts of the 16 Subclasses of one family of articulations.
+///
+/// A *Subclass* is one articulation within a family (M2-123 Tables 23 and 25).
+///
+/// # Examples
+///
+/// See [`Declaration::set`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Declaration([VariationCount; 16]);
 
 impl Declaration {
     /// Creates the counts from an array indexed by Subclass number: index 0 is Subclass `0x0`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci_profiles::note_on_orchestral_articulation::{Declaration, VariationCount};
+    /// use tutti_midi1::data_types::U4;
+    ///
+    /// let counts = Declaration::new([VariationCount::default(); 16]);
+    /// assert_eq!(counts, Declaration::default());
+    /// ```
     #[must_use]
     pub const fn new(counts: [VariationCount; 16]) -> Self {
         Self(counts)
     }
 
     /// Returns the count of one Subclass.
+    ///
+    /// # Examples
+    ///
+    /// See the example on [`set`](Self::set).
     #[must_use]
     pub const fn get(&self, subclass: U4) -> VariationCount {
         self.0[subclass.get() as usize]
     }
 
     /// Sets the count of one Subclass.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci_profiles::note_on_orchestral_articulation::{Declaration, VariationCount};
+    /// use tutti_midi1::data_types::U4;
+    ///
+    /// let mut counts = Declaration::default();
+    /// counts.set(U4::masked(3), VariationCount::new(2).unwrap());
+    /// assert_eq!(counts.get(U4::masked(3)).get(), 2);
+    /// assert_eq!(counts.get(U4::masked(4)).get(), 0);
+    /// ```
     pub const fn set(&mut self, subclass: U4, count: VariationCount) {
         self.0[subclass.get() as usize] = count;
     }
 }
 
-/// Why Inquiry Target Data is not what the Profile defines (M2-123 §9.1, §9.2).
+/// Why a device's answer about its articulations could not be read (M2-123 sections 9.1 and 9.2).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
 pub enum DetailsError {
@@ -175,10 +223,18 @@ impl From<Bitmap> for Features {
     }
 }
 
-/// The reply to Profile Details Inquiry for Inquiry Target `0x01` (M2-123
-/// §9.1): the optional features and, for each of the eight defined
-/// Classifications, the Variations of each Subclass. The Target Data is 130
-/// bytes.
+/// A device's optional features and its sounds for the eight standard families.
+///
+/// It is the answer to Inquiry Target `0x01`, 130 bytes long (M2-123 section 9.1).
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi_ci_profiles::note_on_orchestral_articulation::OptionalFeaturesSupported;
+///
+/// let data = OptionalFeaturesSupported::default().to_data();
+/// assert_eq!(data.len(), OptionalFeaturesSupported::DATA_LEN);
+/// ```
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct OptionalFeaturesSupported {
     /// The optional features supported.
@@ -220,6 +276,15 @@ impl OptionalFeaturesSupported {
     ///
     /// [`DetailsError`] for data that is not [`DATA_LEN`](Self::DATA_LEN)
     /// bytes, sets a reserved feature bit, or has a count above 16.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci_profiles::note_on_orchestral_articulation::OptionalFeaturesSupported;
+    ///
+    /// let reply = OptionalFeaturesSupported::default();
+    /// assert_eq!(OptionalFeaturesSupported::from_data(&reply.to_data()), Ok(reply));
+    /// ```
     pub fn from_data(data: &[u8]) -> Result<Self, DetailsError> {
         let (bitmap, counts) = data
             .split_first_chunk::<2>()
@@ -237,6 +302,17 @@ impl OptionalFeaturesSupported {
 
     /// Creates the declaration of the features and the Variations of each Subclass of
     /// the Classifications `0x10` to `0x17`, in that order.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci_profiles::note_on_orchestral_articulation::{
+    ///     Classification, Declaration, Features, OptionalFeaturesSupported,
+    /// };
+    ///
+    /// let reply = OptionalFeaturesSupported::new(Features::default(), [Declaration::default(); 8]);
+    /// assert!(reply.counts(Classification::Core).is_some());
+    /// ```
     #[must_use]
     pub const fn new(features: Features, sounds: [Declaration; 8]) -> Self {
         Self { features, sounds }
@@ -244,6 +320,10 @@ impl OptionalFeaturesSupported {
 
     /// Returns the counts of a defined Classification (`0x10` to `0x17`), or `None` for
     /// a custom one, which [`ManufacturerSpecificSounds`] declares.
+    ///
+    /// # Examples
+    ///
+    /// See the example on [`new`](Self::new).
     #[must_use]
     pub const fn counts(&self, classification: Classification) -> Option<&Declaration> {
         match classification {
@@ -281,9 +361,13 @@ fn write_counts(classes: &[Declaration], out: &mut [u8]) {
     }
 }
 
-/// The reply to Profile Details Inquiry for Inquiry Target `0x40` (M2-123
-/// §9.2): the Variations of each Subclass of the six custom Classifications
-/// `0x1A` to `0x1F`. The Target Data is 96 bytes.
+/// A device's sounds for the six families its maker defines, `0x1A` to `0x1F`.
+///
+/// It is the answer to Inquiry Target `0x40`, 96 bytes long (M2-123 section 9.2).
+///
+/// # Examples
+///
+/// See [`ManufacturerSpecificSounds::new`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct ManufacturerSpecificSounds([Declaration; 6]);
 
@@ -301,6 +385,15 @@ impl ManufacturerSpecificSounds {
     ///
     /// [`DetailsError`] for data that is not [`DATA_LEN`](Self::DATA_LEN) bytes or
     /// has a count above 16.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci_profiles::note_on_orchestral_articulation::ManufacturerSpecificSounds;
+    ///
+    /// let reply = ManufacturerSpecificSounds::default();
+    /// assert_eq!(ManufacturerSpecificSounds::from_data(&reply.to_data()), Ok(reply));
+    /// ```
     pub fn from_data(data: &[u8]) -> Result<Self, DetailsError> {
         if data.len() != Self::DATA_LEN {
             return Err(DataError::Length {
@@ -313,18 +406,37 @@ impl ManufacturerSpecificSounds {
     }
 
     /// Creates the declaration for the Classifications `0x1A` to `0x1F`, in that order.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci_profiles::note_on_orchestral_articulation::{
+    ///     CustomClassification, Declaration, ManufacturerSpecificSounds,
+    /// };
+    ///
+    /// let reply = ManufacturerSpecificSounds::new([Declaration::default(); 6]);
+    /// assert_eq!(reply.counts(CustomClassification::Number11), &Declaration::default());
+    /// ```
     #[must_use]
     pub const fn new(sounds: [Declaration; 6]) -> Self {
         Self(sounds)
     }
 
     /// Returns the counts of a custom Classification.
+    ///
+    /// # Examples
+    ///
+    /// See the example on [`new`](Self::new).
     #[must_use]
     pub const fn counts(&self, classification: CustomClassification) -> &Declaration {
         &self.0[(classification.get() - 0x1A) as usize]
     }
 
     /// The Target Data of the reply (§9.2.2, Tables 24 and 25).
+    ///
+    /// # Examples
+    ///
+    /// See the example on [`from_data`](Self::from_data).
     #[must_use]
     pub fn to_data(self) -> [u8; Self::DATA_LEN] {
         let mut out = [0; Self::DATA_LEN];
@@ -342,7 +454,11 @@ pub struct Sound {
     pub variation: U4,
 }
 
-/// The sounds a receiver declared, with the fallback of M2-123 §6.1 for one it does not have.
+/// The sounds a device has, with a substitute for one it does not have (M2-123 section 6.1).
+///
+/// # Examples
+///
+/// See [`SoundSet::fallback`].
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub struct SoundSet {
     details: OptionalFeaturesSupported,
@@ -361,6 +477,15 @@ impl SoundSet {
     }
 
     /// Returns how many Variations the receiver has of an articulation's Subclass.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci_profiles::note_on_orchestral_articulation::{Articulation, SoundSet};
+    ///
+    /// // A receiver that declared nothing has no Variation of anything.
+    /// assert_eq!(SoundSet::default().variations(Articulation::NORMAL).get(), 0);
+    /// ```
     #[must_use]
     pub fn variations(&self, articulation: Articulation) -> VariationCount {
         let subclass = articulation.subclass();

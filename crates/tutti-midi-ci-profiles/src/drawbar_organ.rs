@@ -1,15 +1,14 @@
-//! The Drawbar Organ Profile (M2-121) as typed controls.
+//! The Drawbar Organ Profile: the controls of an electric organ.
 //!
-//! While the Profile is enabled on a channel, nine Registered Controllers set
-//! the organ's drawbars (§5.1.2, Table 6 and Table 7) and a few optional ones
-//! its vibrato/chorus, percussion and key click (§6.1.2, Table 10).
-//! [`Drawbar`] is the nine, [`Setting`] the nine positions a drawbar
-//! has and the 32-bit range each covers, [`OptionalParameter`] the optional
-//! controllers, and [`Features`] the Reply to a Profile Details Inquiry
-//! (§4.2). This crate only describes the controls; it does not change a sound. Your program
-//! binds them to its own parameters.
-//! [`Level::enabled_level_on`] says whether a peer has the Profile enabled on a
-//! channel.
+//! A drawbar organ mixes its tone from nine sliders, the *drawbars*, each adding one pitch. While
+//! this Profile is on for a Channel, nine *Registered Controllers* set the drawbars (M2-121 section
+//! 5.1.2, Tables 6 and 7). A few optional ones set its vibrato/chorus, percussion and key click
+//! (section 6.1.2, Table 10).
+//!
+//! [`Drawbar`] is the nine, [`Setting`] the nine positions of a drawbar and the 32-bit range each
+//! covers, [`OptionalParameter`] the optional controllers, and [`Features`] a device's answer about
+//! which it has (section 4.2). This crate only describes the controls; your program connects them
+//! to its own sound. [`Level::enabled_level_on`] says whether another device has the Profile on.
 
 use core::ops::RangeInclusive;
 use tutti_units::{Db, Unit};
@@ -124,6 +123,15 @@ impl Level {
     /// Whether the organ responds to the velocity of a Note On and a Note Off, given the user's
     /// setting if there is one: it does not by default, and a user setting overrides that
     /// (M2-121 §5.1.1).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci_profiles::drawbar_organ::Level;
+    ///
+    /// assert!(!Level::responds_to_velocity(None));
+    /// assert!(Level::responds_to_velocity(Some(true)));
+    /// ```
     #[must_use]
     pub const fn responds_to_velocity(user_setting: Option<bool>) -> bool {
         match user_setting {
@@ -139,8 +147,20 @@ impl Level {
     /// The value Hold 1 has by default: `0x00000000`, off (M2-121 §6.1.1.1).
     pub const HOLD_1_DEFAULT: ControlValue = ControlValue::MIN;
 
-    /// Whether a Hold 1 value hold_1_is_on the notes: `0x80000000` to `0xFFFFFFFF` is on, and
-    /// `0x00000000` to `0x7FFFFFFF` off (M2-121 §6.1.1.1).
+    /// Returns `true` if a Hold 1 (sustain pedal) value keeps the notes sounding.
+    ///
+    /// `0x80000000` to `0xFFFFFFFF` is on, and `0x00000000` to `0x7FFFFFFF` off (M2-121 section
+    /// 6.1.1.1).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci_profiles::drawbar_organ::Level;
+    /// use tutti_ump::midi2::ControlValue;
+    ///
+    /// assert!(Level::hold_1_is_on(ControlValue::CENTER));
+    /// assert!(!Level::hold_1_is_on(Level::HOLD_1_DEFAULT));
+    /// ```
     #[must_use]
     pub fn hold_1_is_on(value: ControlValue) -> bool {
         TwoState::from(value) == TwoState::High
@@ -149,6 +169,16 @@ impl Level {
     /// The gain Volume (Control Change 7) and Expression (Control Change 11) give together: each sets its own gain along
     /// the curve of [`volume_gain`] and the resulting volume depends on both, so the gains add in
     /// dB (M2-121 §5.1.3.1 and §5.1.3.2).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci_profiles::drawbar_organ::Level;
+    /// use tutti_ump::midi2::ControlValue;
+    /// use tutti_units::Db;
+    ///
+    /// assert_eq!(Level::channel_gain(ControlValue::MAX, ControlValue::MAX), Db::new(0.0));
+    /// ```
     #[must_use]
     pub fn channel_gain(volume: ControlValue, expression: ControlValue) -> Db {
         Db::new(volume_gain(volume).get() + volume_gain(expression).get())
@@ -159,6 +189,18 @@ impl Level {
     /// [`channel_mode::ResetAllControllers`] says, All Notes Off, Omni Mode Off,
     /// Omni Mode On and Mono Mode On turn the notes off and leave the mode, and Poly Mode On turns
     /// the notes off and sets [`MODE`](Self::MODE).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci_profiles::channel_mode::{Effect, Message, Response};
+    /// use tutti_midi_ci_profiles::drawbar_organ::Level;
+    ///
+    /// assert_eq!(
+    ///     Level::mode_response(Message::PolyModeOn),
+    ///     Response::Effect(Effect::TurnOffNotesAndSetMode(Level::MODE))
+    /// );
+    /// ```
     #[must_use]
     pub const fn mode_response(message: channel_mode::Message) -> channel_mode::Response {
         match common_response(message) {
@@ -186,8 +228,17 @@ pub const HIGHEST_NOTE_NUMBER: U7 = U7::new(96).unwrap();
 /// §5.1.1): 69.
 pub const A440_NOTE_NUMBER: U7 = U7::new(69).unwrap();
 
-/// One of the nine drawbars of a voice (M2-121 §3.1, §5.1.2, Table 7), named
-/// for its footage.
+/// One of the nine drawbars of a voice, named for its organ pipe length in feet.
+///
+/// A shorter length is a higher pitch (M2-121 sections 3.1 and 5.1.2, Table 7).
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi_ci_profiles::drawbar_organ::Drawbar;
+///
+/// assert_eq!(Drawbar::Feet8.controller().index().get(), 0x32);
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, WireEnum)]
 pub enum Drawbar {
     /// The 16' drawbar (Registered Controller `0x40 0x30`).
@@ -241,6 +292,10 @@ impl Drawbar {
     }
 
     /// Returns the drawbar that a Registered Controller sets, or `None` if it sets none.
+    ///
+    /// # Examples
+    ///
+    /// The example on [`controller`](Self::controller) shows both directions.
     #[must_use]
     pub fn from_controller(controller: Rpn) -> Option<Self> {
         (controller.bank() == BANK)
@@ -249,8 +304,18 @@ impl Drawbar {
     }
 }
 
-/// A drawbar position, `0..=8`: 0 is Off or In, 8 is Full or Out (M2-121
-/// §5.1.2, Table 6).
+/// How far a drawbar is pulled out, from 0 (off) to 8 (full).
+///
+/// The positions are those of M2-121 section 5.1.2, Table 6.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi_ci_profiles::drawbar_organ::Setting;
+///
+/// assert_eq!(Setting::new(8), Some(Setting::FULL));
+/// assert_eq!(Setting::new(9), None);
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Unit)]
 #[unit(range(what = "a drawbar setting (0 to 8)", valid = |raw| raw <= 8))]
 pub struct Setting(u8);
@@ -316,6 +381,16 @@ impl Setting {
     pub const FULL: Self = Self::new(8).unwrap();
 
     /// Returns the range of 32-bit controller values that select this position.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci_profiles::drawbar_organ::Setting;
+    /// use tutti_ump::midi2::ControlValue;
+    ///
+    /// assert_eq!(*Setting::OFF.range().start(), ControlValue::MIN);
+    /// assert_eq!(*Setting::FULL.range().end(), ControlValue::MAX);
+    /// ```
     #[must_use]
     pub fn range(self) -> RangeInclusive<ControlValue> {
         let first = SETTINGS[usize::from(self.get())].0;
@@ -326,6 +401,14 @@ impl Setting {
     }
 
     /// Returns the 32-bit value that a sender uses to select this position.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci_profiles::drawbar_organ::Setting;
+    ///
+    /// assert_eq!(Setting::from(Setting::FULL.discrete_value()), Setting::FULL);
+    /// ```
     #[must_use]
     pub fn discrete_value(self) -> ControlValue {
         SETTINGS[usize::from(self.get())].1
@@ -371,6 +454,16 @@ impl From<ControlValue> for VibratoChorusType {
 
 impl VibratoChorusType {
     /// The values the type covers.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci_profiles::drawbar_organ::VibratoChorusType;
+    /// use tutti_ump::midi2::ControlValue;
+    ///
+    /// assert_eq!(*VibratoChorusType::V1.range().start(), ControlValue::MIN);
+    /// assert_eq!(*VibratoChorusType::C3.range().end(), ControlValue::MAX);
+    /// ```
     #[must_use]
     pub fn range(self) -> RangeInclusive<ControlValue> {
         // The rows are in the order of the variants.
@@ -425,12 +518,29 @@ pub enum OptionalParameter {
 
 impl OptionalParameter {
     /// The Registered Controller (Table 10).
+    ///
+    /// # Examples
+    ///
+    /// See the example on [`from_controller`](Self::from_controller).
     #[must_use]
     pub const fn controller(self) -> Rpn {
         Rpn::new(BANK, U7::masked(self.get()))
     }
 
     /// Returns the optional control that a Registered Controller sets, or `None` if it sets none.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci_profiles::drawbar_organ::OptionalParameter;
+    ///
+    /// let controller = OptionalParameter::PercussionOffOn.controller();
+    /// assert_eq!(controller.index().get(), 0x3B);
+    /// assert_eq!(
+    ///     OptionalParameter::from_controller(controller),
+    ///     Some(OptionalParameter::PercussionOffOn)
+    /// );
+    /// ```
     #[must_use]
     pub fn from_controller(controller: Rpn) -> Option<Self> {
         (controller.bank() == BANK)
@@ -439,6 +549,18 @@ impl OptionalParameter {
     }
 
     /// How its value is read.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci_profiles::drawbar_organ::{OptionalParameter, ValueRange};
+    /// use tutti_midi_ci_profiles::two_state::SwitchMeaning;
+    ///
+    /// assert_eq!(
+    ///     OptionalParameter::PercussionType.value_kind(),
+    ///     ValueRange::Switch(SwitchMeaning::SecondThirdHarmonic)
+    /// );
+    /// ```
     #[must_use]
     pub const fn value_kind(self) -> ValueRange {
         match self {
@@ -455,6 +577,17 @@ impl OptionalParameter {
 
     /// The default value, for the options that state one: Vibrato/Chorus
     /// Off, and `0x80000000` for the two amounts.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci_profiles::drawbar_organ::OptionalParameter;
+    /// use tutti_ump::midi2::ControlValue;
+    ///
+    /// let amount = OptionalParameter::AmountOfKeyClick.default_value();
+    /// assert_eq!(amount, Some(ControlValue::CENTER));
+    /// assert_eq!(OptionalParameter::PercussionType.default_value(), None);
+    /// ```
     #[must_use]
     pub const fn default_value(self) -> Option<ControlValue> {
         match self {
@@ -465,9 +598,19 @@ impl OptionalParameter {
     }
 }
 
-/// The optional features of the Drawbar Organ Profile that a receiver declares in its Reply to a Profile
-/// Details Inquiry for the Optional Features target (M2-121 §4.2, Table 5): the
-/// one-byte Inquiry Target Data.
+/// Which optional features of the organ Profile a device has.
+///
+/// It is the one byte of data that a device sends when asked about the Optional Features target
+/// (M2-121 section 4.2, Table 5).
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi_ci_profiles::drawbar_organ::Features;
+///
+/// let features = Features { percussion: true, ..Features::default() };
+/// assert_eq!(Features::from_data(&features.to_data()), Ok(features));
+/// ```
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Features {
     /// Whether the receiver supports Soft Pedal (Control Change 67), the Volume Normal/Soft
@@ -521,6 +664,10 @@ impl Features {
     /// # Errors
     ///
     /// [`DataError`] for anything but one byte with the reserved bits clear.
+    ///
+    /// # Examples
+    ///
+    /// See the example on [`to_data`](Self::to_data).
     pub fn from_data(data: &[u8]) -> Result<Self, DataError> {
         let bitmap = Bitmap::read::<1>(data, Self::DEFINED)?;
         Ok(Self {

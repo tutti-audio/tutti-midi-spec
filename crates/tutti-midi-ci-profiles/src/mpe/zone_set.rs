@@ -15,7 +15,7 @@ pub struct OverlapError {
     pub added: profile::Zone,
 }
 
-/// A zone of the MPE Profile (M2-120 §3.4): it occupies [`span`](Self::span)'s channels.
+/// Something that covers a zone's Channels (M2-120 section 3.4).
 pub trait Zoned: Copy {
     /// The channels the zone occupies.
     fn span(&self) -> profile::Zone;
@@ -116,6 +116,10 @@ impl<Z: Zoned> ZoneSet<Z> {
     pub const MAX: usize = ZONES;
 
     /// Creates the set that holds `zone` alone.
+    ///
+    /// # Examples
+    ///
+    /// See the example on [`ZoneSet`].
     #[must_use]
     pub const fn single(zone: Z) -> Self {
         let mut zones = [None; ZONES];
@@ -129,6 +133,10 @@ impl<Z: Zoned> ZoneSet<Z> {
     ///
     /// [`OverlapError`] if `zone` shares a Channel with a zone already kept. A set holds at most
     /// [`MAX`](Self::MAX) zones, so a ninth zone always shares one.
+    ///
+    /// # Examples
+    ///
+    /// See the example on [`ZoneSet`].
     pub fn with(self, zone: Z) -> Result<Self, OverlapError> {
         if let Some(kept) = self.zones().find(|kept| kept.span().overlaps(zone.span())) {
             return Err(OverlapError {
@@ -159,6 +167,20 @@ impl<Z: Zoned> ZoneSet<Z> {
     }
 
     /// Returns the zone that has `channel` as its Manager or as a Member.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use tutti_midi1::MidiChannel;
+    /// # use tutti_mpe::profile;
+    /// # use tutti_mpe::zone::MemberCount;
+    /// # let span = profile::Zone::new(MidiChannel::new(0).unwrap(), MemberCount::new(7).unwrap()).unwrap();
+    /// use tutti_midi_ci_profiles::mpe::ZoneSet;
+    ///
+    /// let set = ZoneSet::single(span);
+    /// assert_eq!(set.zone_of(MidiChannel::new(3).unwrap()), Some(span));
+    /// assert_eq!(set.zone_of(MidiChannel::new(12).unwrap()), None);
+    /// ```
     #[must_use]
     pub fn zone_of(&self, channel: MidiChannel) -> Option<Z> {
         self.zones().find(|z| z.span().contains(channel))

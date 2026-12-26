@@ -1,20 +1,19 @@
-//! Identifiers for the two General MIDI 2 Profiles: [`FunctionBlock`] (the whole Function
-//! Block, M2-118) and [`SingleChannel`] (one Channel, M2-119).
+//! The two General MIDI 2 Profiles: a whole Function Block, or one Channel.
 //!
-//! [`FunctionBlock`] has its Profile Id, the Function Block address every message of it
-//! uses (M2-118 §3.3) and the Channel count a Function Block gives it. The role each Channel
-//! of a Group starts in is General MIDI 2's ([`tutti_general_midi::channel::default_role`];
-//! M2-118 §3.3 applies it to each Group). The Channel of [`SingleChannel`] is a Melody
-//! Channel. Read from a [`tutti_midi_ci::profile_configuration::initiator::Table`] whether a
-//! peer has either enabled.
+//! *General MIDI 2* is a standard set of sounds and controls, so that a song plays the same on any
+//! synthesizer that follows it. A *Function Block* is a part of a device with its own Channels, such
+//! as one sound engine. [`FunctionBlock`] is the Profile for a whole one (M2-118) and
+//! [`SingleChannel`] for one Channel (M2-119).
 //!
-//! The sound set, the controllers and the Mode messages are the General MIDI 2
-//! specification's, which both Profiles adopt unchanged (M2-118 §3.1, M2-119
-//! §3); a General MIDI 2 synthesizer is a device's side of the Profile, and
-//! this crate has none. The original GM System On and Off messages are read by
-//! `tutti_universal_sysex`'s universal messages; a device that turns General MIDI
-//! on or off by them reports the change with Profile Enabled or Disabled
-//! (M2-118 §3.2.1): [`FunctionBlock::state_after`] is the state it reports.
+//! The sounds, controllers and mode messages are those of the General MIDI 2 specification, which
+//! both Profiles take unchanged (M2-118 section 3.1, M2-119 section 3). This crate does not play
+//! them; a synthesizer does. [`tutti_general_midi`] has the role each Channel starts in
+//! ([`default_role`](tutti_general_midi::channel::default_role)); M2-118 section 3.3 applies it to
+//! each Group of 16 Channels.
+//!
+//! The older GM System On and Off messages are read by `tutti_universal_sysex`. A device that
+//! switches General MIDI on or off because of one reports it with a Profile Enabled or Disabled
+//! message (M2-118 section 3.2.1): [`FunctionBlock::state_after`] is the state it reports.
 
 use tutti_ump::function_block::GroupsSpanned;
 
@@ -53,6 +52,16 @@ impl FunctionBlock {
 
     /// How many Channels a Function Block that spans `span` Groups gives the Profile:
     /// 16 for each Group, a multiple of 16 from 16 to 256 (M2-118 §3.3).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci_profiles::gm2::FunctionBlock;
+    /// use tutti_ump::function_block::GroupsSpanned;
+    ///
+    /// let two_groups = GroupsSpanned::new(2).unwrap();
+    /// assert_eq!(FunctionBlock::channels(two_groups).get(), 32);
+    /// ```
     #[must_use]
     pub fn channels(span: GroupsSpanned) -> ci_profile::NumberOfChannels {
         // At most 16 Groups of 16 Channels: within the 14 bits of the field.
@@ -85,6 +94,10 @@ impl FunctionBlock {
     }
 
     /// Returns `true` if the peer that `table` describes has the Profile enabled on its Function Block.
+    ///
+    /// # Examples
+    ///
+    /// The example on [`Profile`] shows the same check for a Channel.
     #[must_use]
     pub fn is_enabled_on(table: &ci_profile_initiator::Table) -> bool {
         Self::is_enabled_at(table, Self::DEVICE_ID)

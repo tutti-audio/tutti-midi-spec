@@ -1,12 +1,10 @@
-//! The controllers of the Note On Orchestral Articulation Profile (M2-123 §8):
-//! Orchestral Mute Type and Mute Amount, two Registered Controllers, and
-//! Playing Position, a Registered Per-Note Controller.
+//! The mute and playing position controls of the articulation Profile (M2-123 section 8).
 //!
-//! [`MuteType`] divides the 32-bit value into 32 subranges (§8.1.1, Table 19);
-//! a subrange the table reserves is refused, never read as a default.
-//! [`MuteState`] is a receiver's state: selecting a Mute Type sets the Mute
-//! Amount to fully closed (§8.1.1), and the Amount alone changes it afterwards
-//! (§8.1.2).
+//! A *mute* dampens an instrument's sound. [`MuteType`] chooses which mute and [`MuteAmount`] how far
+//! it is closed; [`MuteState`] is a receiver's current choice. [`PlayingPosition`] says where on the
+//! instrument a note sounds. Choosing a Mute Type also closes the mute fully, and only the amount
+//! changes it afterwards (M2-123 sections 8.1.1 and 8.1.2). A reserved Mute Type value is refused,
+//! never read as a default.
 
 use tutti_midi_derive::WireEnum;
 use tutti_midi1::U7;
@@ -34,11 +32,14 @@ const fn registered(bank: u8, index: u8) -> Rpn {
 /// Table 22 reserves it, so the decoder reads it as a reserved controller.
 const PLAYING_POSITION: u8 = 12;
 
-/// A Playing Position (M2-123 §8.2, Table 20): where on the playing surface a
-/// note sounds, as the 32-bit value of the Registered Per-Note Controller
-/// `0x0C`. Each instrument has its own normal position, at
-/// [`NORMAL`](Self::NORMAL); the value runs from [`BRIDGE`](Self::BRIDGE) to
-/// [`NUT`](Self::NUT).
+/// Where on the instrument a note sounds, from the bridge to the nut.
+///
+/// It is the 32-bit value of the Registered Per-Note Controller `0x0C` (M2-123 section 8.2, Table
+/// 20). Each instrument has its normal position at [`NORMAL`](Self::NORMAL).
+///
+/// # Examples
+///
+/// See [`PlayingPosition::to_voice`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct PlayingPosition(ControlValue);
 
@@ -53,12 +54,27 @@ impl PlayingPosition {
     pub const NUT: Self = Self(ControlValue::MAX);
 
     /// Creates a position from its 32-bit value; every value is one.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci_profiles::note_on_orchestral_articulation::PlayingPosition;
+    /// use tutti_ump::midi2::ControlValue;
+    ///
+    /// let middle = PlayingPosition::new(ControlValue::CENTER);
+    /// assert_eq!(middle, PlayingPosition::NORMAL);
+    /// assert_eq!(middle.get(), ControlValue::CENTER);
+    /// ```
     #[must_use]
     pub const fn new(value: ControlValue) -> Self {
         Self(value)
     }
 
     /// Returns the 32-bit value.
+    ///
+    /// # Examples
+    ///
+    /// See the example on [`new`](Self::new).
     #[must_use]
     pub const fn get(self) -> ControlValue {
         self.0
@@ -88,6 +104,10 @@ impl PlayingPosition {
 
     /// Returns the note and position that a Registered Per-Note Controller message sets, or
     /// `None` for any other message.
+    ///
+    /// # Examples
+    ///
+    /// See the example on [`to_voice`](Self::to_voice).
     #[must_use]
     pub const fn from_voice(message: &midi2::ChannelVoice) -> Option<(NoteNumber, Self)> {
         match message {
@@ -129,11 +149,20 @@ impl From<ControlValue> for Subrange {
     }
 }
 
-/// An Orchestral Mute Type: the subrange of the 32-bit value of Registered
-/// Controller `0x20/0x22` (M2-123 §8.1.1, Table 19). Each subrange is 2^27
-/// values wide and every value inside it means the same. The sixteen named
-/// types are the first sixteen subranges; ten reserved subranges follow, and
-/// the last six are the manufacturer's.
+/// Which mute is on, such as a cup or a practice mute.
+///
+/// The 32-bit value of Registered Controller `0x20/0x22` is split into 32 equal ranges, and each
+/// range is one type (M2-123 section 8.1.1, Table 19). Every value in a range means the same. The
+/// first 16 are named, the next 10 are reserved and the last 6 belong to the maker.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi_ci_profiles::note_on_orchestral_articulation::MuteType;
+/// use tutti_ump::midi2::ControlValue;
+///
+/// assert_eq!(MuteType::try_from(ControlValue::MIN), Ok(MuteType::NoMute));
+/// ```
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, WireEnum)]
 pub enum MuteType {
     /// Subrange 0, `0x00000000..=0x07FFFFFF`: no mute, the default.
@@ -213,6 +242,16 @@ pub struct MuteTypeError(ControlValue);
 
 impl MuteTypeError {
     /// The refused 32-bit value.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci_profiles::note_on_orchestral_articulation::MuteType;
+    /// use tutti_ump::midi2::ControlValue;
+    ///
+    /// let error = MuteType::try_from(ControlValue::new(0x8000_0000)).unwrap_err();
+    /// assert_eq!(error.value(), ControlValue::new(0x8000_0000));
+    /// ```
     #[must_use]
     pub const fn value(self) -> ControlValue {
         self.0
@@ -234,6 +273,16 @@ pub enum MuteError {
 impl MuteType {
     /// The first value of the subrange: what a sender writes, since every value
     /// of a subrange means the same.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci_profiles::note_on_orchestral_articulation::MuteType;
+    /// use tutti_ump::midi2::ControlValue;
+    ///
+    /// // Subrange 3 starts at 3 * 2^27.
+    /// assert_eq!(MuteType::Cup.value(), ControlValue::new(0x1800_0000));
+    /// ```
     #[must_use]
     pub const fn value(self) -> ControlValue {
         ControlValue::new(Subrange(self.get()).first_value())
@@ -253,9 +302,13 @@ impl TryFrom<ControlValue> for MuteType {
     }
 }
 
-/// An Orchestral Mute Amount: the value of Registered Controller `0x20/0x23`,
-/// from fully open to fully closed (M2-123 §8.1.2, Figure 4). A mute with one
-/// position of use is [`CLOSED`](Self::CLOSED).
+/// How far a mute is closed, from fully open to fully closed (M2-123 section 8.1.2, Figure 4).
+///
+/// A mute with only one position of use is [`CLOSED`](Self::CLOSED).
+///
+/// # Examples
+///
+/// See [`MuteAmount::new`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct MuteAmount(ControlValue);
 
@@ -266,12 +319,27 @@ impl MuteAmount {
     pub const CLOSED: Self = Self(ControlValue::MAX);
 
     /// An amount from its 32-bit value; every value is one.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci_profiles::note_on_orchestral_articulation::MuteAmount;
+    /// use tutti_ump::midi2::ControlValue;
+    ///
+    /// let closed = MuteAmount::new(ControlValue::MAX);
+    /// assert_eq!(closed, MuteAmount::CLOSED);
+    /// assert_eq!(closed.get(), ControlValue::MAX);
+    /// ```
     #[must_use]
     pub const fn new(value: ControlValue) -> Self {
         Self(value)
     }
 
     /// The 32-bit value.
+    ///
+    /// # Examples
+    ///
+    /// See the example on [`new`](Self::new).
     #[must_use]
     pub const fn get(self) -> ControlValue {
         self.0
@@ -346,7 +414,15 @@ impl TryFrom<&midi2::ChannelVoice> for MuteMessage {
     }
 }
 
-/// A receiver's mute state: the type and the amount (M2-123 §8.1).
+/// The mute a receiver currently has, and how far it is closed (M2-123 section 8.1).
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi_ci_profiles::note_on_orchestral_articulation::{MuteState, MuteType};
+///
+/// assert_eq!(MuteState::default().mute_type, MuteType::NoMute);
+/// ```
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct MuteState {
     /// The Mute Type, [`MuteType::NoMute`] by default.
@@ -358,6 +434,17 @@ pub struct MuteState {
 impl MuteState {
     /// Returns the state after applying `message`. A Mute Type message also sets the Amount to
     /// fully closed ([`MuteAmount::CLOSED`], M2-123 §8.1.1); an Amount message sets only itself.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci_profiles::note_on_orchestral_articulation::{MuteAmount, MuteMessage, MuteState, MuteType};
+    ///
+    /// let open = MuteState::default().apply(MuteMessage::Amount(MuteAmount::OPEN));
+    /// assert_eq!(open.amount, MuteAmount::OPEN);
+    /// // Choosing a mute closes it again.
+    /// assert_eq!(open.apply(MuteMessage::Type(MuteType::Cup)).amount, MuteAmount::CLOSED);
+    /// ```
     #[must_use]
     pub const fn apply(self, message: MuteMessage) -> Self {
         match message {

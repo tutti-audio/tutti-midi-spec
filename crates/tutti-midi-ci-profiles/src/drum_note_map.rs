@@ -1,15 +1,13 @@
-//! The Default Drum Note Map Profile (M2-125) as a typed table.
+//! The Default Drum Note Map Profile: which drum sound each note plays.
 //!
-//! While the Profile is enabled on a channel, each Note Number from 27 to 88
-//! plays the drum sound M2-125 §4.1, Table 5 assigns it. [`Sound`] is
-//! that table: the sound, its Mutually Exclusive Set, the recommended pan, and
-//! the bit that declares it in the Profile Details Reply. [`Features`] is the
-//! reply's Inquiry Target Data (§7.1.3), the optional features and the Note
-//! Numbers with a sound available. [`Controller`] names the controllers the
-//! Profile responds to per note (§6.1) and per channel (§5). This crate only describes the
-//! controls; it does not change a sound. Your program binds them to its own parameters.
-//! [`Level::enabled_level_on`] says
-//! whether a peer has the Profile enabled on a channel.
+//! While this Profile is on for a Channel, each *Note Number* (the key pressed) from 27 to 88 plays
+//! the drum sound that M2-125 section 4.1, Table 5 assigns it. [`Sound`] is that table: the sound,
+//! the set of sounds that cut each other off, the suggested left-right position and the name.
+//!
+//! [`Controller`] names the controllers the Profile answers per note (section 6.1) and per Channel
+//! (section 5). [`Features`] is a device's answer about its optional features and the notes that
+//! have a sound (section 7.1.3). This crate only describes the controls; your program connects them
+//! to its own sound. [`Level::enabled_level_on`] says whether another device has the Profile on.
 
 use tutti_midi_set::{Set, Slot};
 use tutti_midi1::U7;
@@ -144,6 +142,15 @@ impl Level {
     /// Off, Reset All Controllers and All Notes Off are the same as the Drawbar Organ's; the
     /// device chooses its response to Omni Mode Off, Omni Mode On, Mono Mode On and Poly Mode On
     /// (§5.3.4).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci_profiles::channel_mode::{Message, Response};
+    /// use tutti_midi_ci_profiles::drum_note_map::Level;
+    ///
+    /// assert_eq!(Level::mode_response(Message::OmniModeOn), Response::DeviceSpecific);
+    /// ```
     #[must_use]
     pub const fn mode_response(message: channel_mode::Message) -> channel_mode::Response {
         match common_response(message) {
@@ -158,9 +165,19 @@ const PROFILE_BANK: U7 = U7::new(0x20).unwrap();
 /// The Profile Number.
 const PROFILE_NUMBER: U7 = U7::new(0x03).unwrap();
 
-/// A Mutually Exclusive Set (M2-125 §4.1), numbered `1..=7` as Table 5
-/// numbers them: when any sound of a set starts, the other sounds of the
-/// same set are muted.
+/// A group of drum sounds where starting one silences the others.
+///
+/// An open and a closed hi-hat are the familiar case. M2-125 section 4.1 calls it a *Mutually
+/// Exclusive Set* and numbers them 1 to 7, as Table 5 does.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi_ci_profiles::drum_note_map::{MutuallyExclusiveSet, Sound};
+///
+/// let set = Sound::OpenCuica.mutually_exclusive_set().unwrap();
+/// assert_eq!(Some(set), MutuallyExclusiveSet::new(4));
+/// ```
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Unit)]
 #[unit(range(
     what = "a Mutually Exclusive Set (1 to 7)",
@@ -170,14 +187,33 @@ pub struct MutuallyExclusiveSet(u8);
 
 impl MutuallyExclusiveSet {
     /// The sounds of the set, in order of Note Number.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci_profiles::drum_note_map::{MutuallyExclusiveSet, Sound};
+    ///
+    /// let set = MutuallyExclusiveSet::new(4).unwrap();
+    /// assert!(set.members().any(|sound| sound == Sound::OpenCuica));
+    /// ```
     pub fn members(self) -> impl Iterator<Item = Sound> {
         Sound::all().filter(move |i| i.mutually_exclusive_set() == Some(self))
     }
 }
 
-/// A drum sound of the Default Drum Note Map (M2-125 §4.1, Table 5), named
-/// for the sound its Note Number plays; the names are the General MIDI percussion names. A
-/// sound's tone is the device's own; only its role is defined.
+/// A drum sound of the map, named for what its note plays.
+///
+/// The names are those of the General MIDI percussion sounds. A device chooses the tone of each
+/// sound; the Profile defines only its role (M2-125 section 4.1, Table 5).
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi_ci_profiles::drum_note_map::Sound;
+///
+/// assert_eq!(Sound::all().next(), Some(Sound::HighQ));
+/// assert_eq!(Sound::HighQ.note_number(), Sound::FIRST_NOTE);
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Sound {
     /// The High Q sound, on Note Number 27.
@@ -431,6 +467,14 @@ impl Sound {
     }
 
     /// The Note Number the instrument plays on.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci_profiles::drum_note_map::Sound;
+    ///
+    /// assert_eq!(Sound::AcousticSnare.note_number().get(), 38);
+    /// ```
     #[must_use]
     pub const fn note_number(self) -> NoteNumber {
         // The discriminant is at most 61, so the note is at most 88 and
@@ -439,18 +483,44 @@ impl Sound {
     }
 
     /// Returns the name the specification gives the sound (Table 5).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci_profiles::drum_note_map::Sound;
+    ///
+    /// assert_eq!(Sound::Shaker.name(), "Shaker");
+    /// ```
     #[must_use]
     pub const fn name(self) -> &'static str {
         TABLE[self.index()].name
     }
 
     /// The Mutually Exclusive Set it belongs to, if any.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci_profiles::drum_note_map::Sound;
+    ///
+    /// assert_eq!(Sound::OpenCuica.mutually_exclusive_set().map(|s| s.get()), Some(4));
+    /// assert_eq!(Sound::Shaker.mutually_exclusive_set(), None);
+    /// ```
     #[must_use]
     pub const fn mutually_exclusive_set(self) -> Option<MutuallyExclusiveSet> {
         MutuallyExclusiveSet::new(TABLE[self.index()].set)
     }
 
     /// The recommended (optional) pan position (M2-125 §4.1, Table 5).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci_profiles::drum_note_map::Sound;
+    /// use tutti_units::Pan;
+    ///
+    /// assert_eq!(Sound::Applause.recommended_pan_position(), Pan::clamped(0.0));
+    /// ```
     #[must_use]
     pub fn recommended_pan_position(self) -> Pan {
         Pan::clamped(f64::from(TABLE[self.index()].pan) / 100.0)
@@ -497,6 +567,14 @@ impl Controller {
     /// The controller number: the Registered Per-Note Controller's index
     /// (§6.1), the Key-Based Instrument Controller's `nn` (§6.2, Table 8) and,
     /// for Volume and Reverb Send, the Control Change's (§5.1, §5.2).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci_profiles::drum_note_map::Controller;
+    ///
+    /// assert_eq!(Controller::Pan.number().get(), 10);
+    /// ```
     #[must_use]
     pub const fn number(self) -> U7 {
         // The Registered Per-Note Controller's index is the number (§6.1).
@@ -506,6 +584,16 @@ impl Controller {
     /// Returns the control that a Key-Based Instrument Controller's number `nn` sets, or `None`
     /// for a number outside Table 8. `nn` is the Controller Number byte of the Universal System
     /// Exclusive message that carries it, which this crate does not read (M2-125 §6.2).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci_profiles::drum_note_map::Controller;
+    /// use tutti_midi1::U7;
+    ///
+    /// let nn = U7::new(74).unwrap();
+    /// assert_eq!(Controller::from_controller_number(nn), Some(Controller::Brightness));
+    /// ```
     #[must_use]
     pub fn from_controller_number(nn: U7) -> Option<Self> {
         Self::ALL.into_iter().find(|control| control.number() == nn)
@@ -514,12 +602,31 @@ impl Controller {
     /// The 32-bit value a Key-Based Instrument Controller's 7-bit value `vv` stands for: the
     /// value of the Registered Per-Note Controller of the same control, scaled up as M2-115 scales
     /// a 7-bit value (M2-125 §6.2, Table 8).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci_profiles::drum_note_map::Controller;
+    /// use tutti_midi1::U7;
+    /// use tutti_ump::midi2::ControlValue;
+    ///
+    /// assert_eq!(Controller::key_based_value(U7::MIN), ControlValue::MIN);
+    /// ```
     #[must_use]
     pub fn key_based_value(vv: U7) -> ControlValue {
         ControlValue::from(vv)
     }
 
     /// The Registered Per-Note Controller that sets it on one Note Number.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci_profiles::drum_note_map::Controller;
+    /// use tutti_ump::midi2::RegisteredPerNoteController;
+    ///
+    /// assert_eq!(Controller::Volume.per_note(), RegisteredPerNoteController::Volume);
+    /// ```
     #[must_use]
     pub const fn per_note(self) -> RegisteredPerNoteController {
         match self {
@@ -536,6 +643,16 @@ impl Controller {
 
     /// The Control Change that sets it for the whole Channel, for the two the
     /// Profile defines per Channel (§5.1, §5.2).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci_profiles::drum_note_map::Controller;
+    /// use tutti_midi1::control_change::ControllerNumber;
+    ///
+    /// assert_eq!(Controller::Volume.control_change(), Some(ControllerNumber::CHANNEL_VOLUME));
+    /// assert_eq!(Controller::Pan.control_change(), None);
+    /// ```
     #[must_use]
     pub const fn control_change(self) -> Option<ControllerNumber> {
         match self {
@@ -548,6 +665,14 @@ impl Controller {
     /// The default 32-bit value, for the controls with one (§5.1, §6.1.1,
     /// §6.1.3 to §6.1.7): Volume `0xC8000000`, the relative sound controls
     /// `0x80000000` (no change). Pan and Reverb Send state none.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci_profiles::drum_note_map::Controller;
+    ///
+    /// assert_eq!(Controller::Pan.default_value(), None);
+    /// ```
     #[must_use]
     pub const fn default_value(self) -> Option<ControlValue> {
         match self {
@@ -577,8 +702,19 @@ impl Slot for Sound {
     }
 }
 
-/// What a receiver of the Default Drum Note Map Profile declares in its Reply to a Profile
-/// Details Inquiry for the Optional Features target (M2-125 §7.1.3, Table 11): the Inquiry Target Data.
+/// Which optional features and which sounds a drum device has.
+///
+/// It is the data a device sends when asked about the Optional Features target (M2-125 section
+/// 7.1.3, Table 11).
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi_ci_profiles::drum_note_map::Features;
+///
+/// let features = Features { per_note_controllers: true, ..Features::default() };
+/// assert_eq!(Features::from_data(&features.to_data()), Ok(features));
+/// ```
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Features {
     /// Whether the receiver responds to MIDI 2.0 Per-Note Controllers (byte 1, bit `D0`).
@@ -634,6 +770,10 @@ impl Features {
     ///
     /// [`DataError`] for anything but ten bytes with the reserved bits clear: a reserved bit is
     /// refused, not ignored.
+    ///
+    /// # Examples
+    ///
+    /// See the example on [`to_data`](Self::to_data).
     pub fn from_data(data: &[u8]) -> Result<Self, DataError> {
         let (features, sounds) = data
             .split_first()

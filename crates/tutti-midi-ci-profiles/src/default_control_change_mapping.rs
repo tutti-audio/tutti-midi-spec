@@ -1,13 +1,13 @@
-//! The Default Control Change Mapping Profile (M2-113) as suggested mappings.
+//! What each knob number should do on a general instrument.
 //!
-//! While the Profile is enabled on a channel, each Control Change number has
-//! the function the specification's Appendix A assigns (M2-113 §2.1, §2.3).
-//! [`Destination::from`] is that table as data: the function, how the value is
-//! read, whether the number is the MSB or the LSB of a 14-bit pair, and the
-//! value Reset All Controllers sets (§2.4). This crate only describes the mapping; your
-//! program decides what a controller controls.
-//! [`Level::enabled_level_on`] says whether a peer has the Profile enabled
-//! on a channel.
+//! MIDI numbers its knobs and pedals 0 to 127, called *Control Changes*. While the Default Control
+//! Change Mapping Profile is on for a Channel, each number has the function that M2-113 Appendix A
+//! assigns (M2-113 sections 2.1 and 2.3).
+//!
+//! [`Destination::from`] is that table as data: the function, how the value is read, whether the
+//! number is the high (MSB) or low (LSB) half of a 14-bit pair, and the value that Reset All
+//! Controllers sets (section 2.4). This crate only describes the mapping; your program decides what
+//! a knob controls. [`Level::enabled_level_on`] says whether another device has the Profile on.
 
 use tutti_midi1::U7;
 use tutti_midi1::control_change::ControllerNumber;
@@ -284,30 +284,80 @@ impl Destination {
     }
 
     /// The Control Change number.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci_profiles::default_control_change_mapping::Destination;
+    /// use tutti_midi1::control_change::ControllerNumber;
+    ///
+    /// let pan = Destination::from(ControllerNumber::PAN);
+    /// assert_eq!(pan.controller(), ControllerNumber::PAN);
+    /// ```
     #[must_use]
     pub const fn controller(self) -> ControllerNumber {
         self.controller
     }
 
     /// Returns what the number does.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci_profiles::default_control_change_mapping::{Destination, Function};
+    /// use tutti_midi1::control_change::ControllerNumber;
+    ///
+    /// let pan = Destination::from(ControllerNumber::PAN);
+    /// assert_eq!(pan.function(), Function::Pan);
+    /// ```
     #[must_use]
     pub const fn function(self) -> Function {
         self.function
     }
 
     /// Returns how the number's value is read.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci_profiles::default_control_change_mapping::{Destination, Value};
+    /// use tutti_midi1::control_change::ControllerNumber;
+    ///
+    /// let pan = Destination::from(ControllerNumber::PAN);
+    /// assert_eq!(pan.value(), Value::Range);
+    /// ```
     #[must_use]
     pub const fn value(self) -> Value {
         self.value
     }
 
     /// Returns the part of a 14-bit value that the number carries.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci_profiles::default_control_change_mapping::{Destination, UsedAs};
+    /// use tutti_midi1::control_change::ControllerNumber;
+    ///
+    /// let pan = Destination::from(ControllerNumber::PAN);
+    /// assert_eq!(pan.used_as(), UsedAs::Msb);
+    /// ```
     #[must_use]
     pub const fn used_as(self) -> UsedAs {
         self.part
     }
 
     /// Returns what Reset All Controllers sets the number to.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci_profiles::default_control_change_mapping::{Destination, InitialValue};
+    /// use tutti_midi1::control_change::ControllerNumber;
+    ///
+    /// let pan = Destination::from(ControllerNumber::PAN);
+    /// assert_eq!(pan.initial_value(), InitialValue::DoNotSet);
+    /// ```
     #[must_use]
     pub const fn initial_value(self) -> InitialValue {
         self.reset

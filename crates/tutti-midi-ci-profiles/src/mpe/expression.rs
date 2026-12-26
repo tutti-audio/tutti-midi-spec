@@ -1,5 +1,5 @@
-//! The two expression controls MPE can carry as a bipolar Registered
-//! Controller: [`ExpressionController`] (M2-120 sections 4.8 and 4.9, Table 9).
+//! The two expression controls that MPE can also send as a two-way Registered Controller (M2-120
+//! sections 4.8 and 4.9, Table 9).
 
 use crate::mpe::ControllerSupport;
 use tutti_midi1::U7;
@@ -24,12 +24,13 @@ const fn from_upper_half(data: ControlValue) -> ControlValue {
     )
 }
 
-/// One of the two controls an MPE Profile receiver may take as a bipolar
-/// Registered Controller in place of its Control Change form (M2-120 Table 9):
-/// Channel Pressure, or the Third Dimension of Control (Control Change 74).
+/// How hard a finger presses, or the third control of an MPE note.
 ///
-/// Every value a method of this type takes or returns is a Control Change form
-/// value (Channel Pressure's, or Control Change 74's) unless it says bipolar.
+/// A receiver may take either one as a *bipolar* Registered Controller, whose values run both ways
+/// from a middle, in place of the ordinary message (M2-120 Table 9). The methods take and return
+/// the ordinary (Control Change form) value unless they say bipolar.
+///
+/// # Examples
 ///
 /// ```
 /// use tutti_midi_ci_profiles::mpe::{ControllerSupport, ExpressionController};
@@ -141,6 +142,17 @@ impl ExpressionController {
 
     /// `voice` as the Control Change form of the control it carries bipolar,
     /// or as it is when it carries none.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci_profiles::mpe::ExpressionController;
+    /// use tutti_ump::midi2::{ChannelVoice, ControlValue};
+    ///
+    /// // A message that is no bipolar controller comes back unchanged.
+    /// let pressure = ChannelVoice::ChannelPressure(ControlValue::MAX);
+    /// assert_eq!(ExpressionController::control_change_form(pressure), pressure);
+    /// ```
     #[must_use]
     pub fn control_change_form(voice: midi2::ChannelVoice) -> midi2::ChannelVoice {
         match voice {

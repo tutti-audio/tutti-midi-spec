@@ -1,12 +1,19 @@
-//! The MIDI-CI MPE Profile (M2-120): a zone per enabled Profile, [`Zone`] and
-//! [`ZoneSet`], with the Profile's Specific Data value ([`Features`]) and the
-//! expression controllers it names ([`ExpressionController`]), and the rules that make
-//! [`ZoneSet`] the [`Layout`](tutti_mpe::Layout) of a
-//! [`Receiver`](tutti_mpe::receiver::Receiver) and of a
-//! [`Sender`](tutti_mpe::sender::Sender).
+//! The MPE Profile: playing each finger on its own Channel.
 //!
-//! The MPE 1.1 zone layout and the Configuration Message are
-//! `tutti-mpe`'s.
+//! *MPE* (MIDI Polyphonic Expression) lets a player bend and press each note separately, by giving
+//! each note a Channel of its own. A *zone* is one Channel that controls everything, the *Manager*,
+//! and the Channels above it that carry the notes, the *Members*. This module is the MIDI-CI MPE
+//! Profile (M2-120), by which two devices agree on zones.
+//!
+//! [`Zone`] is one zone and [`ZoneSet`] the zones of a Group. [`Features`] is what a receiver says
+//! it supports, and [`ExpressionController`] the expression controls it names. The rules make
+//! [`ZoneSet`] the [`Layout`](tutti_mpe::Layout) of a [`Receiver`](tutti_mpe::receiver::Receiver)
+//! and of a [`Sender`](tutti_mpe::sender::Sender). The zone layout of MPE 1.1 and its Configuration
+//! Message are in `tutti-mpe`.
+//!
+//! [`enabled_zones`] reads the zones another device has on. [`OverlappingChannels`] refuses zones
+//! that share a Channel. [`MessagesUsed`] says what the Profile asks for each kind of message, and
+//! [`ControlTracker`] remembers the values a new note starts from.
 
 mod expression;
 mod layout;

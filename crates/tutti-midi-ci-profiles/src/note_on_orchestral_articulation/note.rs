@@ -1,21 +1,12 @@
-//! Reading and writing the articulation that the Note On Orchestral Articulation Profile (M2-123)
-//! carries in a MIDI 2.0 Note On's attribute.
+//! The articulation inside a Note On and a Note Off.
 //!
-//! While the Profile is enabled, a Note On's attribute type `0x10` to `0x1F` is
-//! the Classification of the articulation, and the 16-bit attribute data is
-//! the Subclass, Variation, stroke direction, round-robin reset and string
-//! (M2-123 §4.1, Figure 1). [`NoteOn`] is the articulation a Note On carries, with
-//! every field typed so a value the specification reserves cannot be written;
-//! `NoteOn`'s `TryFrom<Attribute>` refuses one read from the wire with an
-//! [`Error`]. [`NoteOff`] is the Note Off's side
-//! (§7, Figure 2). Whether the Profile is enabled is a MIDI-CI matter, not
-//! this module's.
+//! While the Profile is on, the attribute type `0x10` to `0x1F` of a Note On is the *Classification*
+//! (the family of articulation), and the 16 bits of attribute data hold the *Subclass*, Variation,
+//! bow or hand direction, a restart flag and the string (M2-123 section 4.1, Figure 1). [`NoteOn`]
+//! types all of them, so a value the specification keeps unused cannot be written. Reading one from
+//! a message refuses it with an [`Error`]. [`NoteOff`] is the Note Off's side (section 7, Figure 2).
 //!
-//! The Profile's controllers (M2-123 §8) are the orchestral module's:
-//! [`MuteType`](crate::note_on_orchestral_articulation::MuteType) and [`MuteAmount`](crate::note_on_orchestral_articulation::MuteAmount), two
-//! Registered Controllers read through [`MuteMessage`](crate::note_on_orchestral_articulation::MuteMessage),
-//! [`MuteState`](crate::note_on_orchestral_articulation::MuteState) a receiver's state of them, and
-//! [`PlayingPosition`](crate::note_on_orchestral_articulation::PlayingPosition), a Registered Per-Note Controller.
+//! The Profile's controllers (section 8), the mutes and the playing position, are next to these.
 
 use tutti_midi_derive::WireEnum;
 use tutti_midi1::channel_voice::NoteNumber;
@@ -59,8 +50,18 @@ pub enum CustomClassification {
     Number16,
 }
 
-/// A Classification of articulation, set by the attribute type (M2-123 §5.1,
-/// Table 7). Attribute types `0x18` and `0x19` are reserved and are not one.
+/// A family of articulations, set by the attribute type (M2-123 section 5.1, Table 7).
+///
+/// Attribute types `0x18` and `0x19` are reserved and are not one.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi_ci_profiles::note_on_orchestral_articulation::Classification;
+///
+/// assert_eq!(Classification::try_from(0x11), Ok(Classification::Shorts));
+/// assert!(Classification::try_from(0x18).is_err());
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Classification {
     /// `0x10`: Core Sounds - Sustains and Strikes.
@@ -97,12 +98,28 @@ impl Classification {
     ];
 
     /// The number to show a user, 1 to 16: the attribute type less `0x0F` (M2-123 §4.1).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci_profiles::note_on_orchestral_articulation::Classification;
+    ///
+    /// assert_eq!(Classification::Core.number(), 1);
+    /// ```
     #[must_use]
     pub const fn number(self) -> u8 {
         self.attribute_type() - 0x0F
     }
 
     /// The attribute type, `0x10` to `0x17` or `0x1A` to `0x1F`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci_profiles::note_on_orchestral_articulation::Classification;
+    ///
+    /// assert_eq!(Classification::Core.attribute_type(), 0x10);
+    /// ```
     #[must_use]
     pub const fn attribute_type(self) -> u8 {
         match self {
@@ -149,9 +166,20 @@ impl TryFrom<u8> for Classification {
     }
 }
 
-/// An articulation: a Classification and the Subclass within it (M2-123 §5.2).
-/// Each Classification has its own table, so a Subclass of one cannot be
-/// written under another.
+/// One way of playing a note: a family and an articulation within it.
+///
+/// The family is the [`Classification`] and the articulation within it the *Subclass* (M2-123
+/// section 5.2). Each family has its own table, so a Subclass of one cannot be written under
+/// another.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi_ci_profiles::note_on_orchestral_articulation::{Articulation, subclass};
+///
+/// let pizzicato = Articulation::Shorts(subclass::Shorts::Pizzicato);
+/// assert_ne!(pizzicato, Articulation::NORMAL);
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Articulation {
     /// Classification `0x10`.
@@ -180,6 +208,14 @@ impl Articulation {
     pub const NORMAL: Self = Self::Core(subclass::Core::NormalPart1);
 
     /// Returns the Classification.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci_profiles::note_on_orchestral_articulation::{Articulation, Classification};
+    ///
+    /// assert_eq!(Articulation::NORMAL.classification(), Classification::Core);
+    /// ```
     #[must_use]
     pub const fn classification(self) -> Classification {
         match self {
@@ -200,6 +236,16 @@ impl Articulation {
     /// to the next, and Pitch Fall End and Pitch Rise End end the note in a fall or a rise. A
     /// receiver may use it to end the note, and a receiver that takes its ending from the Note
     /// Off need not.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci_profiles::note_on_orchestral_articulation::{Articulation, DeclaredEnding, subclass};
+    ///
+    /// let pizzicato = Articulation::Shorts(subclass::Shorts::Pizzicato);
+    /// assert_eq!(pizzicato.declared_ending(), Some(DeclaredEnding::StopsBeforeNoteOff));
+    /// assert_eq!(Articulation::NORMAL.declared_ending(), None);
+    /// ```
     #[must_use]
     pub const fn declared_ending(self) -> Option<DeclaredEnding> {
         match self {
@@ -214,6 +260,14 @@ impl Articulation {
     }
 
     /// Returns the 4-bit Subclass value.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci_profiles::note_on_orchestral_articulation::Articulation;
+    ///
+    /// assert_eq!(Articulation::NORMAL.subclass().get(), 0);
+    /// ```
     #[must_use]
     pub const fn subclass(self) -> U4 {
         match self {
@@ -235,6 +289,16 @@ impl Articulation {
     ///
     /// [`Error::ReservedSubclass`] when the Classification's table
     /// reserves the Subclass.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci_profiles::note_on_orchestral_articulation::{Articulation, Classification};
+    /// use tutti_midi1::data_types::U4;
+    ///
+    /// let first = Articulation::from_parts(Classification::Core, U4::masked(0));
+    /// assert_eq!(first, Ok(Articulation::NORMAL));
+    /// ```
     pub fn from_parts(classification: Classification, subclass: U4) -> Result<Self, Error> {
         let reserved = Error::ReservedSubclass {
             classification,
@@ -260,8 +324,9 @@ impl Articulation {
     }
 }
 
-/// The stroke direction of a Note On (M2-123 §4.1, Table 5): the bowing or
-/// plucking direction, or the hand that strikes. The value `0x3` is reserved.
+/// The direction of a bow or pluck, or which hand strikes.
+///
+/// M2-123 section 4.1, Table 5 calls it the stroke direction. The value `0x3` is reserved.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, WireEnum)]
 pub enum Direction {
     /// `0x0`: determined by the receiver.
@@ -276,8 +341,9 @@ pub enum Direction {
     Up,
 }
 
-/// The string a note is played on (M2-123 §4.1, Table 6; §7.1, Table 18). For an
-/// instrument without strings `First` to `Other` may mean alternate fingerings.
+/// Which string of an instrument a note is played on (M2-123 section 4.1, Table 6).
+///
+/// For an instrument without strings, the values may mean other fingerings.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, WireEnum)]
 pub enum StringAssignment {
     /// `0x0`: none; the receiver may determine it.
@@ -307,8 +373,9 @@ pub enum StringAssignment {
     Other,
 }
 
-/// Why an attribute is not an articulation of the Note On Orchestral Articulation Profile
-/// (M2-123 §4.1, §5.1, §7.1).
+/// Why a message does not carry an articulation.
+///
+/// The rules are those of M2-123 sections 4.1, 5.1 and 7.1.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
 pub enum Error {
@@ -452,6 +519,15 @@ impl NoteOn {
 
     /// Creates an articulation with its first Variation, an automatic stroke, no
     /// round-robin reset and no string.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci_profiles::note_on_orchestral_articulation::{Articulation, NoteOn};
+    ///
+    /// let note = NoteOn::new(Articulation::NORMAL);
+    /// assert_eq!(note.variation.get(), 0);
+    /// ```
     #[must_use]
     pub const fn new(articulation: Articulation) -> Self {
         Self {
@@ -465,6 +541,10 @@ impl NoteOn {
 
     /// The attribute of a Note On carrying this articulation: type `0x10` to
     /// `0x1F` and the data of Figure 1.
+    ///
+    /// # Examples
+    ///
+    /// See the example on [`NoteOn`].
     #[must_use]
     pub const fn to_attribute(self) -> Attribute {
         other_attribute(
@@ -576,8 +656,13 @@ impl TryFrom<&midi2::ChannelVoice> for NoteOn {
     }
 }
 
-/// A Note Off's articulation under the Profile (M2-123 §7.1, Figure 2). The
-/// release time is the Note Off's velocity, which the message carries.
+/// How a note ends, as a Note Off carries it (M2-123 section 7.1, Figure 2).
+///
+/// The time the note takes to fade, the *release time*, is the Note Off's velocity.
+///
+/// # Examples
+///
+/// See [`NoteOff::from_note_off`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct NoteOff {
     /// How the note ends.
@@ -616,12 +701,20 @@ impl NoteOff {
     pub const ATTRIBUTE_TYPE: u8 = 0x10;
 
     /// The attribute of a Note Off carrying this articulation.
+    ///
+    /// # Examples
+    ///
+    /// See the example on [`from_note_off`](Self::from_note_off).
     #[must_use]
     pub const fn to_attribute(self) -> Attribute {
         other_attribute(Self::ATTRIBUTE_TYPE, self.attribute_data().0)
     }
 
     /// A Note Off of `note` with release time `release` carrying this articulation.
+    ///
+    /// # Examples
+    ///
+    /// See the example on [`from_note_off`](Self::from_note_off).
     #[must_use]
     pub const fn note_off(self, note: NoteNumber, release: Velocity) -> midi2::ChannelVoice {
         midi2::ChannelVoice::NoteOff {
@@ -637,6 +730,25 @@ impl NoteOff {
     ///
     /// [`Error::NotANoteOff`] for a message that is not a Note Off,
     /// and the errors of `NoteOff`'s `TryFrom<Attribute>`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci_profiles::note_on_orchestral_articulation::{NoteOff, NoteOffSubclass, StringAssignment};
+    /// use tutti_midi1::channel_voice::NoteNumber;
+    /// use tutti_midi1::data_types::U4;
+    ///
+    /// let off = NoteOff {
+    ///     subclass: NoteOffSubclass::SoftEnding,
+    ///     variation: U4::masked(0),
+    ///     string_assignment: StringAssignment::First,
+    /// };
+    /// let message = off.note_off(NoteNumber::new(60).unwrap(), NoteOff::DEFAULT_RELEASE);
+    /// assert_eq!(
+    ///     NoteOff::from_note_off(&message),
+    ///     Ok((off, NoteOff::DEFAULT_RELEASE))
+    /// );
+    /// ```
     pub fn from_note_off(message: &midi2::ChannelVoice) -> Result<(Self, Velocity), Error> {
         match message {
             midi2::ChannelVoice::NoteOff {

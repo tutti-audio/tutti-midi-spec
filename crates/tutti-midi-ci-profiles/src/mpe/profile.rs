@@ -1,8 +1,7 @@
-//! The Profile Specific Data value of the MIDI-CI MPE Profile (M2-120) a receiver
-//! declares: its [`Features`], with the support values they hold.
+//! What a receiver of the MPE Profile says it supports: [`Features`].
 //!
-//! The zone the Profile enables is a [`Zone`](crate::mpe::Zone), and a
-//! Group's zones together [`ZoneSet`](crate::mpe::ZoneSet).
+//! The zone itself is a [`Zone`](crate::mpe::Zone), and a Group's zones are a
+//! [`ZoneSet`](crate::mpe::ZoneSet).
 
 use tutti_midi_ci::profile_configuration::details::InquiryTarget;
 use tutti_midi_derive::WireEnum;
@@ -101,6 +100,10 @@ impl Features {
     ///
     /// [`DataError`] for anything but four bytes of defined values: a reserved bit in the
     /// bitmap or an undefined enumerator is refused, not read as the nearest feature.
+    ///
+    /// # Examples
+    ///
+    /// See the example on [`Features`].
     pub fn from_data(data: &[u8]) -> Result<Self, DataError> {
         let [flags, pitch_bend, pressure, third] = *data else {
             return Err(DataError::Length {
@@ -121,6 +124,10 @@ impl Features {
 
 impl Features {
     /// Returns the Inquiry Target Data. The reserved bits of the bitmap are zero.
+    ///
+    /// # Examples
+    ///
+    /// See the example on [`Features`].
     #[must_use]
     pub fn to_data(self) -> [u8; Self::DATA_LEN] {
         let [flags] = Bitmap::from([self.channel_response_type_notification]).to_bytes();

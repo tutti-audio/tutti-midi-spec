@@ -1,11 +1,13 @@
-//! The Rotary Speaker Profile (M2-122) as typed controls.
+//! The Rotary Speaker Profile: the controls of a spinning organ speaker.
 //!
-//! While the Profile is enabled on a channel, fourteen Registered Controllers
-//! set the speaker (§3.2, Table 5 and Table 6); [`RegisteredController`] is the
-//! table: the controller, how its value is read and its default. This crate only describes the
-//! controls; it does not change a sound. Your program binds them to its own parameters.
-//! [`Profile::is_enabled_on`](crate::common::Profile::is_enabled_on) says
-//! whether a peer has the Profile enabled on a channel.
+//! A rotary speaker spins a horn and a drum to give an organ its swirling sound. While this Profile
+//! is on for a Channel, fourteen *Registered Controllers*, numbered knobs with an agreed meaning,
+//! set the speaker (M2-122 section 3.2, Tables 5 and 6). [`RegisteredController`] is that table:
+//! the controller, how its value is read and its default. This crate only describes the controls;
+//! your program connects them to its own sound.
+//!
+//! [`Profile::is_enabled_on`](crate::common::Profile::is_enabled_on) says whether another device has
+//! the Profile on for a Channel.
 
 use tutti_midi_derive::WireEnum;
 use tutti_midi1::U7;
@@ -47,7 +49,15 @@ pub enum ValueRange {
     Level,
 }
 
-/// A Registered Controller of the Rotary Speaker Profile (M2-122 §3.2).
+/// One knob of the rotary speaker (M2-122 section 3.2).
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi_ci_profiles::rotary_speaker::RegisteredController;
+///
+/// assert_eq!(RegisteredController::Speed.controller().index().get(), 0x20);
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, WireEnum)]
 pub enum RegisteredController {
     /// Rotary Speed (Registered Controller `0x60 0x20`): slow (chorale) or fast (tremolo). The one
@@ -126,6 +136,10 @@ impl RegisteredController {
     }
 
     /// Returns the control that a Registered Controller sets, or `None` if it sets none.
+    ///
+    /// # Examples
+    ///
+    /// See the example on [`controller`](Self::controller).
     #[must_use]
     pub fn from_controller(controller: Rpn) -> Option<Self> {
         (controller.bank() == BANK)
@@ -134,6 +148,18 @@ impl RegisteredController {
     }
 
     /// Returns how the control's value is read.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci_profiles::rotary_speaker::{RegisteredController, ValueRange};
+    /// use tutti_midi_ci_profiles::two_state::SwitchMeaning;
+    ///
+    /// assert_eq!(
+    ///     RegisteredController::Speed.value_kind(),
+    ///     ValueRange::Switch(SwitchMeaning::SlowFast)
+    /// );
+    /// ```
     #[must_use]
     pub const fn value_kind(self) -> ValueRange {
         match self {
@@ -147,12 +173,30 @@ impl RegisteredController {
 
     /// Returns `true` if a Device shall respond to it (§3.2.1): only Rotary Speed. The
     /// others it may (§3.2.2).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci_profiles::rotary_speaker::RegisteredController;
+    ///
+    /// assert!(RegisteredController::Speed.is_required());
+    /// assert!(!RegisteredController::Effect.is_required());
+    /// ```
     #[must_use]
     pub const fn is_required(self) -> bool {
         matches!(self, Self::Speed)
     }
 
     /// The value Reset All Controllers sets it to (§3.2.3.1, Table 5, Table 6).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci_profiles::rotary_speaker::RegisteredController;
+    /// use tutti_ump::midi2::ControlValue;
+    ///
+    /// assert_eq!(RegisteredController::Effect.default_value(), ControlValue::MAX);
+    /// ```
     #[must_use]
     pub const fn default_value(self) -> ControlValue {
         match self {

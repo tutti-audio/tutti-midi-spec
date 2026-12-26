@@ -1,10 +1,10 @@
-//! How to handle overlapping Channels (M2-120 §3.4): reads the MPE zones a peer has enabled
-//! from its Profile table, and refuses an MPE zone that shares a Channel with another.
+//! Reading the zones another device has on, and refusing zones that share a Channel (M2-120 section
+//! 3.4).
 //!
-//! [`OverlappingChannels`] implements [`tutti_midi_ci::profile_configuration::rule::Rule`]: a device asks it before enabling an
-//! MPE Profile. [`enabled_zones`] skips an entry that is not a valid zone; [`strict_enabled_zones`]
-//! returns an error for it. Use the first for live input, and the second when you must refuse a
-//! peer you cannot interpret.
+//! [`OverlappingChannels`] implements the [`Rule`](tutti_midi_ci::profile_configuration::rule::Rule)
+//! that a device asks before it turns an MPE Profile on. [`enabled_zones`] skips an entry that is not
+//! a valid zone, which suits live input. [`strict_enabled_zones`] returns an error for it, for when
+//! you must refuse a device you cannot understand.
 
 use alloc::vec::Vec;
 use tutti_midi_ci::header::DeviceId;

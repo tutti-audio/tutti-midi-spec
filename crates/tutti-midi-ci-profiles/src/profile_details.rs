@@ -1,9 +1,10 @@
-//! A Profile Details Reply read as the Profile's own typed data.
+//! Reading a device's answer about the optional parts of a Profile.
 //!
-//! The Inquiry Target Data of a reply has no tag of its own: what it is follows
-//! from the Profile Id and the Inquiry Target the inquiry named (M2-101 §7.6).
-//! [`Reply::decode`] reads it by that pair and by nothing else, never by
-//! its length.
+//! A device can be asked what a Profile's optional features are, or how many Channels it uses. Its
+//! answer is a *Reply to Profile Details Inquiry* (M2-101 section 7.7), a few bytes with no label of
+//! their own. What they mean follows from the Profile Id and the *Inquiry Target*, the number that
+//! said which detail was asked (section 7.6). [`Reply::decode`] reads the bytes by that pair, never
+//! by their length.
 
 use crate::common::{Levels, Profile};
 use crate::mpe;
@@ -20,8 +21,14 @@ use tutti_midi1::U14;
 
 pub use crate::data::DataError;
 
-/// The data of a Reply to Profile Details Inquiry (M2-101 §7.7, Table 23), decoded according to
-/// the Profile and Inquiry Target it answers. Use [`Reply::decode`].
+/// The answer of a device about a detail of a Profile, as typed data.
+///
+/// It is the data of a Reply to Profile Details Inquiry (M2-101 section 7.7, Table 23). Use
+/// [`Reply::decode`] to get one.
+///
+/// # Examples
+///
+/// See [`Reply::decode`].
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum Reply {
@@ -42,8 +49,10 @@ pub enum Reply {
     Mpe(mpe::Features),
 }
 
-/// Why the data of a Reply to Profile Details Inquiry (M2-101 §7.7) could not be decoded by
-/// [`Reply::decode`].
+/// Why the answer to a detail question could not be read.
+///
+/// [`Reply::decode`] returns it for data that answers a Reply to Profile Details Inquiry (M2-101
+/// section 7.7).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
 pub enum Error {

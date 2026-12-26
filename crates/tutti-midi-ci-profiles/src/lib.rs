@@ -1,10 +1,28 @@
-#![doc = include_str!("../README.md")]
+//! Use the standard MIDI Profiles, such as organ, drum kit and per-note expression.
 //!
-//! Use `tutti-midi-ci` to discover a peer and enable a Profile on it, and this crate to read
-//! what the Profile defines. The crate holds the typed definitions of the standard Profiles:
-//! their Profile Ids, the controls they assign, the data of their Profile Details Replies and,
-//! for MPE, the rule that zones share no Channel. It changes no sound: your program binds the
-//! controls to its own parameters.
+//! MIDI says which notes to play, but not what a knob or a key should do. A *Profile* is an agreed
+//! answer for one kind of instrument, so that two devices need no setup by hand. The MIDI-CI
+//! messages that turn Profiles on are in `tutti-midi-ci`. This crate says what each standard Profile
+//! means: its Id, the controls it assigns and what a device can say it has.
+//!
+//! # Examples
+//!
+//! Looking up what a knob number does under the Default Control Change Mapping Profile:
+//!
+//! ```
+//! use tutti_midi_ci_profiles::default_control_change_mapping::{Destination, Function};
+//! use tutti_midi1::control_change::ControllerNumber;
+//!
+//! let pan = Destination::from(ControllerNumber::PAN);
+//! assert_eq!(pan.function(), Function::Pan);
+//! ```
+//!
+//! Asking whether another device has a Profile on is shown on
+//! [`common::Profile`], and in the README.
+//!
+//! # The Profiles
+//!
+//! Each is named with its MIDI Association document, `M2-` and a number.
 //!
 //! | Profile | Specification | Type | Details and Specific Data | Rule |
 //! | --- | --- | --- | --- | --- |
@@ -17,39 +35,44 @@
 //! | Note On Orchestral Articulation | M2-123 | [`note_on_orchestral_articulation::NoteOn`], [`note_on_orchestral_articulation::Articulation`] | [`note_on_orchestral_articulation::OptionalFeaturesSupported`], [`note_on_orchestral_articulation::ManufacturerSpecificSounds`] | none |
 //! | Default Drum Note Map | M2-125 | [`drum_note_map::Level`], [`drum_note_map::Sound`] | [`drum_note_map::Features`] | none |
 //!
-//! Each Profile type gives its Profile Id, and `is_enabled_on` tells whether a peer has it enabled
-//! (see [`common::Profile`] and [`common::Levels`]). [`profile_details::Reply::decode`] reads a Profile
-//! Details Reply of any of them, from its Profile Id and Inquiry Target.
+//! # Which type do you need?
 //!
-//! For MPE, [`mpe::OverlappingChannels`] is a [`tutti_midi_ci::profile_configuration::rule::Rule`] that refuses
-//! to enable zones that share a Channel (M2-120 §3.4), and [`mpe::enabled_zones`] reads the zones
-//! a peer has enabled. [`mpe::MessagesUsed`] says what the Profile requires of each kind of message on each
-//! Channel (M2-120 §4, Table 15), [`mpe::ControlTracker`] keeps the expression values a new note
-//! starts from, and [`mpe::Zone`] holds the Pitch Bend equations of Appendix C. A
-//! [`tutti_mpe::receiver::Receiver`] over an [`mpe::ZoneSet`] applies these rules to the notes it
-//! receives.
+//! **Is it switched on?**
 //!
-//! [`channel_mode::Message`] and [`channel_mode::Response`] are the Channel Mode messages and the response a
-//! Profile states for each (M2-121 §5.1.4, M2-125 §5.3).
+//! - [`common::Profile`] and [`common::Levels`]: `is_enabled_on` and `enabled_level_on`.
 //!
-//! The Profile Configuration messages and the state machines that send them are in
-//! `tutti-midi-ci`.
+//! **What can the other device do?**
 //!
-//! # Examples
+//! - [`profile_details::Reply::decode`] reads its answer about a Profile's details.
 //!
-//! Decoders reject reserved values rather than passing them on. The one exception is the
-//! reserved stroke direction in an orchestral Note On, which is kept so that a program that
-//! forwards the message can write it back unchanged.
+//! **MPE**
 //!
-//! The Default Control Change Mapping table is data you can look up directly:
+//! - [`mpe::enabled_zones`] reads the zones another device has on. [`mpe::OverlappingChannels`]
+//!   refuses zones that share a Channel (M2-120 section 3.4), as a
+//!   [`Rule`](tutti_midi_ci::profile_configuration::rule::Rule).
+//! - [`mpe::MessagesUsed`] says what is asked of each kind of message on each Channel (Table 15).
+//! - [`mpe::ControlTracker`] keeps the values a new note starts from, and [`mpe::Zone`] has the
+//!   Pitch Bend equations (Appendix C).
+//! - A [`tutti_mpe::receiver::Receiver`] over an [`mpe::ZoneSet`] applies these rules to the notes it
+//!   receives.
 //!
-//! ```
-//! use tutti_midi_ci_profiles::default_control_change_mapping::{Destination, Function};
-//! use tutti_midi1::control_change::ControllerNumber;
+//! **Channel Mode messages**
 //!
-//! let pan = Destination::from(ControllerNumber::PAN);
-//! assert_eq!(pan.function(), Function::Pan);
-//! ```
+//! - [`channel_mode::Message`] and [`channel_mode::Response`]: what a Profile does on each (M2-121
+//!   section 5.1.4, M2-125 section 5.3).
+//!
+//! # Unused values
+//!
+//! Reading refuses a value that a specification keeps unused. The one exception is the unused stroke
+//! direction of an orchestral Note On, which is kept so that a program passing the message on can
+//! write it back unchanged.
+//!
+//! # Crate features
+//!
+//! - `serde`: `Serialize` and `Deserialize` for the MPE zones and features, each checked as it is
+//!   read.
+//!
+//! The crate is `no_std` (with `alloc`).
 
 #![forbid(unsafe_code)]
 #![cfg_attr(not(test), no_std)]
@@ -69,3 +92,7 @@ pub mod note_on_orchestral_articulation;
 pub mod profile_details;
 pub mod rotary_speaker;
 pub mod two_state;
+
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct ReadmeDoctests;

@@ -1,5 +1,5 @@
-//! The latest value of each MPE expression control on each Channel of a zone, kept whether or not
-//! a note is playing (M2-120 §4.3, §4.4, §4.5).
+//! The latest value of each expression control on each Channel of a zone, kept whether or not a
+//! note is playing (M2-120 sections 4.3 to 4.5).
 
 use tutti_midi1::MidiChannel;
 use tutti_ump::midi2;
@@ -66,6 +66,10 @@ pub struct ControlTracker {
 
 impl ControlTracker {
     /// Creates a tracker of `zone`'s Channels with no value received.
+    ///
+    /// # Examples
+    ///
+    /// See the example on [`ControlTracker`].
     #[must_use]
     pub const fn new(zone: Zone) -> Self {
         Self {
@@ -89,6 +93,10 @@ impl ControlTracker {
     /// (or a bipolar Registered Controller of either) replaces the Channel's value, on the Manager
     /// Channel and on a Member Channel alike. Returns `true` if `voice` was one of them on a
     /// Channel of the zone, and `false` otherwise (nothing is stored).
+    ///
+    /// # Examples
+    ///
+    /// See the example on [`ControlTracker`].
     pub fn update(&mut self, channel: MidiChannel, voice: midi2::ChannelVoice) -> bool {
         let Some(values) = self.slot(channel) else {
             return false;
@@ -108,6 +116,22 @@ impl ControlTracker {
     }
 
     /// Returns the latest values of `channel`, or `None` for a Channel outside the zone.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use tutti_midi1::MidiChannel;
+    /// # use tutti_mpe::profile;
+    /// # use tutti_mpe::zone::MemberCount;
+    /// # let span = profile::Zone::new(MidiChannel::new(0).unwrap(), MemberCount::new(7).unwrap()).unwrap();
+    /// # use tutti_midi_ci_profiles::mpe::Zone;
+    /// # let zone = Zone::new(span, Zone::DEFAULT_RANGE);
+    /// use tutti_midi_ci_profiles::mpe::{ControlTracker, ControlValues};
+    ///
+    /// let tracker = ControlTracker::new(zone);
+    /// assert_eq!(tracker.values(MidiChannel::new(1).unwrap()), Some(ControlValues::default()));
+    /// assert_eq!(tracker.values(MidiChannel::new(8).unwrap()), None);
+    /// ```
     #[must_use]
     pub fn values(&self, channel: MidiChannel) -> Option<ControlValues> {
         self.zone
@@ -118,6 +142,10 @@ impl ControlTracker {
 
     /// Returns what a note starting on `member` has: the Manager Channel's and `member`'s latest values.
     /// `None` when `member` is not a Member Channel of the zone.
+    ///
+    /// # Examples
+    ///
+    /// See the example on [`ControlTracker`].
     #[must_use]
     pub fn note_controls(&self, member: MidiChannel) -> Option<NoteControls> {
         let span = self.zone.span();
@@ -131,6 +159,24 @@ impl ControlTracker {
     /// Returns the Pitch Bend a note on `member` has, the sum of the Manager Channel's and the Member
     /// Channel's in [`Zone::range`] units, a Channel with no Pitch Bend yet counting as
     /// the centre (Appendix C.3). `None` when `member` is not a Member Channel of the zone.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use tutti_midi1::MidiChannel;
+    /// # use tutti_mpe::profile;
+    /// # use tutti_mpe::zone::MemberCount;
+    /// # let span = profile::Zone::new(MidiChannel::new(0).unwrap(), MemberCount::new(7).unwrap()).unwrap();
+    /// # use tutti_midi_ci_profiles::mpe::Zone;
+    /// # let zone = Zone::new(span, Zone::DEFAULT_RANGE);
+    /// use tutti_midi_ci_profiles::mpe::ControlTracker;
+    /// use tutti_units::Semitones;
+    ///
+    /// // With no Pitch Bend received, the note is not bent.
+    /// let tracker = ControlTracker::new(zone);
+    /// let total = tracker.pitch_bend_total(MidiChannel::new(1).unwrap());
+    /// assert_eq!(total, Some(Semitones::new(0.0)));
+    /// ```
     #[must_use]
     pub fn pitch_bend_total(&self, member: MidiChannel) -> Option<Semitones> {
         let controls = self.note_controls(member)?;
