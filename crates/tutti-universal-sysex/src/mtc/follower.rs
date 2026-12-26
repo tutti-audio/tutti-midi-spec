@@ -159,6 +159,26 @@ impl Moment {
         shortest_offset(self.frames - there, day(self.rate))
     }
 
+    /// Returns how long `00:00:00:00` to here takes, to the nearest hundredth of a frame: the
+    /// frames at the rate, drop-frame labels counted.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use core::time::Duration;
+    /// use tutti_universal_sysex::mtc::{Moment, Rate};
+    ///
+    /// let moment = Moment::wrapping(Rate::Fps25, 37.5);
+    /// assert_eq!(moment.to_duration(), Duration::from_millis(1500));
+    /// ```
+    #[must_use]
+    pub fn to_duration(self) -> Duration {
+        let (frames, seconds) = SmpteFrameRate::from(self.rate).ratio();
+        // At most a day of hundredths, so the cast is of a whole number in range.
+        let hundredths = (self.frames * 100.0 + 0.5) as u64;
+        Duration::from_nanos(hundredths * seconds * 10_000_000 / frames)
+    }
+
     /// Returns the time code of the frame this is in.
     ///
     /// See [`Moment`] for an example.

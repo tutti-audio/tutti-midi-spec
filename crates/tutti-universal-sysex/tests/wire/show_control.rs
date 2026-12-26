@@ -1563,4 +1563,7 @@ fn a_standard_time_lasts_as_long_as_its_frames() {
     let negative = machine_control::Sign::Negative;
     let past = time(mtc::Rate::Fps25, (0, 0, 1, 0), 0, negative);
     assert_eq!(past.duration(), None);
+    // A moment of MIDI Time Code at the same place lasts the same.
+    let moment = mtc::Moment::wrapping(mtc::Rate::Fps30DropFrame, 1800.0);
+    assert_eq!(moment.to_duration(), Duration::from_millis(60_060));
 }
