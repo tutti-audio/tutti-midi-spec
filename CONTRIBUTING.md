@@ -62,7 +62,7 @@ The specifications are the oracle. `conformance/<crate>.txt` lists the clauses e
 
 Each crate's README example is tested by a `ReadmeDoctests` item in its `lib.rs`. This README's example is the one of [`tutti-midi1`](crates/tutti-midi1), so change the two together.
 
-A `git` dependency in a README carries the `rev` the crate is built with where its types cross into another repository. `ci/check-revisions.sh` does not compare those yet, so check them by hand.
+A `git` dependency in a README carries the `rev` the crate is built with where its types cross into another repository. `cargo xtask check-revisions` compares every `rev` in a tracked `*.md` file with `Cargo.lock`.
 
 ## Dependencies
 
