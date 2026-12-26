@@ -40,6 +40,11 @@ pub enum Sign {
 #[unit(range(what = "a subframe count (0 to 99)", valid = |raw| raw < 100))]
 pub struct Subframes(u8);
 
+impl Subframes {
+    /// On the frame: no hundredths past it.
+    pub const ZERO: Self = Self(0);
+}
+
 /// A time written as hours, minutes, seconds and frames, with the flags stored beside it (RP-013
 /// p.8).
 ///
@@ -357,6 +362,35 @@ pub struct StandardTimeCode {
 }
 
 impl StandardTimeCode {
+    /// Returns the time in hundredths of a frame from zero, negative with its sign.
+    ///
+    /// A time code with a status byte has no subframes. Frames are counted as they pass, so the
+    /// numbers drop-frame counting skips are not counted (p.10).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_universal_sysex::machine_control::{Position, StandardTimeCode, Subframes};
+    /// use tutti_universal_sysex::mtc::Rate;
+    ///
+    /// let at = Position::from_hundredths(-2550, Rate::Fps25);
+    /// assert_eq!(StandardTimeCode::from(at).to_hundredths(), -2550);
+    /// ```
+    #[must_use]
+    pub fn to_hundredths(self) -> i64 {
+        // A day has 2 592 000 frames at the most.
+        let frames = i64::try_from(self.label.time_code().frame_count()).unwrap_or(0);
+        let rest = match self.tail {
+            TimeTail::Subframes(count) => i64::from(count.get()),
+            TimeTail::Status(_) => 0,
+        };
+        let size = frames * 100 + rest;
+        match self.label.sign() {
+            Sign::Positive => size,
+            Sign::Negative => -size,
+        }
+    }
+
     /// The five data bytes `hr mn sc fr` and the tail, the final-byte flag set in `fr` for
     /// status.
     pub(crate) fn to_wire(self) -> [U7; 5] {
@@ -390,16 +424,54 @@ pub struct Position {
 }
 
 impl Position {
+    /// Returns the position in hundredths of a frame from zero, negative with its sign.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_universal_sysex::machine_control::Position;
+    /// use tutti_universal_sysex::mtc::Rate;
+    ///
+    /// // One second and a quarter frame at 25 frames a second.
+    /// let at = Position::from_hundredths(2525, Rate::Fps25);
+    /// assert_eq!(at.label.time_code().timecode().seconds(), 1);
+    /// assert_eq!(at.subframes.get(), 25);
+    /// assert_eq!(at.to_hundredths(), 2525);
+    /// ```
+    #[must_use]
+    pub fn to_hundredths(self) -> i64 {
+        StandardTimeCode::from(self).to_hundredths()
+    }
+
+    /// Creates the position `value` hundredths of a frame from zero at `rate`, with the sign of
+    /// `value`. Whole days are left out.
+    ///
+    /// See [`to_hundredths`](Self::to_hundredths) for an example.
+    #[must_use]
+    pub fn from_hundredths(value: i64, rate: mtc::Rate) -> Self {
+        let size = value.unsigned_abs() % (u64::from(rate.frames_per_day()) * 100);
+        let label = TimeLabel::new(mtc::TimeCode::from_frame_count(size / 100, rate));
+        let sign = if value < 0 && size != 0 {
+            Sign::Negative
+        } else {
+            Sign::Positive
+        };
+        Self {
+            label: label.with_sign(sign),
+            // A remainder of 100 is a subframe count.
+            subframes: u8::try_from(size % 100)
+                .ok()
+                .and_then(Subframes::new)
+                .unwrap_or(Subframes::ZERO),
+        }
+    }
+
     /// Creates the position `whole` frames plus `fraction` of a frame after `00:00:00:00` at
     /// `rate`.
     ///
     /// Returns `None` if `whole` is not a frame of the day: below zero, or `24:00:00:00` and later,
     /// since a locate there would name another time of day. The fraction is cut to whole hundredths
     /// and clamped to `0` to `99`.
-    ///
-    /// # Panics
-    ///
-    /// Never: the subframe count is clamped to 0 to 99 first.
     ///
     /// # Examples
     ///
@@ -423,7 +495,7 @@ impl Position {
         Some(Self {
             label: TimeLabel::new(mtc::TimeCode::from_frame_count(count, rate)),
             // `hundredths` is a whole number in 0..=99 (a NaN reads 0).
-            subframes: Subframes::new(hundredths as u8).unwrap_or(Subframes::new(0).unwrap()),
+            subframes: Subframes::new(hundredths as u8).unwrap_or(Subframes::ZERO),
         })
     }
 }
@@ -488,6 +560,15 @@ pub struct StandardShortTimeCode {
     frames: ShortFrames,
     sign: Sign,
     tail: TimeTail,
+}
+
+/// The short form of a time code: its frames, sign and last byte.
+impl From<StandardTimeCode> for StandardShortTimeCode {
+    fn from(code: StandardTimeCode) -> Self {
+        // A time code's frames are below 30.
+        let frames = ShortFrames(code.label.time_code().labels().frames);
+        Self::new(frames, code.label.sign(), code.tail)
+    }
 }
 
 impl StandardShortTimeCode {
@@ -588,6 +669,28 @@ impl Speed {
         shift: Shift::new(0).unwrap(),
         mantissa: Mantissa::new(0x4000).unwrap(),
     };
+
+    /// No speed: a transport that stands.
+    pub const STOPPED: Self = Self {
+        direction: Direction::Forward,
+        shift: Shift::new(0).unwrap(),
+        mantissa: Mantissa::new(0).unwrap(),
+    };
+
+    /// Returns `true` if the speed is zero, in either direction and at any shift.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_universal_sysex::machine_control::Speed;
+    ///
+    /// assert!(Speed::STOPPED.is_stopped());
+    /// assert!(!Speed::PLAY.is_stopped());
+    /// ```
+    #[must_use]
+    pub const fn is_stopped(self) -> bool {
+        self.mantissa.get() == 0
+    }
 
     /// Creates the speed `mantissa / 2^(14 - shift)` in `direction`.
     ///

@@ -44,6 +44,42 @@ pub enum Rate {
 }
 
 impl Rate {
+    /// Returns how many frames a day of time code has.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_universal_sysex::mtc::Rate;
+    ///
+    /// assert_eq!(Rate::Fps25.frames_per_day(), 2_160_000);
+    /// // 108 labels an hour are skipped.
+    /// assert_eq!(Rate::Fps30DropFrame.frames_per_day(), 2_589_408);
+    /// ```
+    #[must_use]
+    pub fn frames_per_day(self) -> u32 {
+        // At most 24 * 3600 * 30.
+        u32::try_from(SmpteFrameRate::from(self).frames_per_day()).unwrap_or(u32::MAX)
+    }
+
+    /// Returns the rate that counts the same frames with no label skipped: 30 for 30 drop-frame,
+    /// and any other rate itself.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_universal_sysex::mtc::Rate;
+    ///
+    /// assert_eq!(Rate::Fps30DropFrame.to_non_drop(), Rate::Fps30);
+    /// assert_eq!(Rate::Fps25.to_non_drop(), Rate::Fps25);
+    /// ```
+    #[must_use]
+    pub const fn to_non_drop(self) -> Self {
+        match self {
+            Self::Fps30DropFrame => Self::Fps30,
+            other => other,
+        }
+    }
+
     /// Returns the hours byte `0rrhhhhh` of `hours` at this rate (M1 p.53).
     ///
     /// The rate code `rr` sits above the five hour bits.
