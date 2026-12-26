@@ -31,7 +31,7 @@ pub(super) fn global_parameters(slot_path: SlotPath, pairs: &[(u8, u8)]) -> Univ
 /// own parameters, the one selected too, and a parameter then moves alone. A pair no table
 /// defines is ignored (CA-024), as is another slot. System On returns the initial status.
 ///
-/// Spec: gm2/rx/effect-parameters
+/// Spec: gm2/rx/effect-parameters, ca-024/rx/global-parameter-control
 #[test]
 fn global_parameter_control_sets_the_reverb_and_the_chorus() {
     let mut rig = Rig::new(config());

@@ -1797,7 +1797,7 @@ mod mmc {
     /// RP-013 p.78: the SIGNATURE `40 2E 01 00 00 00 14 ...` reads its two
     /// bitmaps; `61` in command byte 1 sets commands `07`, `0C` and `0D`.
     ///
-    /// Spec: rp-013/p.78#2
+    /// Spec: rp-013/p.78#2, rp-013/p.49#1, rp-013/p.48#4
     #[test]
     fn a_signature_is_two_bitmaps_of_names() {
         let mut data = vec![0x40, 0x2E, 0x01, 0x00, 0x00, 0x00, 0x14];
@@ -1830,7 +1830,7 @@ mod mmc {
     /// RP-013 p.50: RESPONSE ERROR names the fields a READ asked for and the
     /// device lacks.
     ///
-    /// Spec: rp-013/p.50#1
+    /// Spec: rp-013/p.50#1, rp-013/p.50#5
     #[test]
     fn a_response_error_names_the_unsupported_fields() {
         let [machine_control::InformationField::ResponseError(names)] =
@@ -1982,7 +1982,7 @@ mod mmc {
     /// reserved bit, time code, aux A, aux B, tracks 1 and 2, then seven
     /// tracks to a byte.
     ///
-    /// Spec: rp-013/p.11#2, rp-013/p.11#6
+    /// Spec: rp-013/p.11#2, rp-013/p.11#6, rp-013/p.61#9
     #[test]
     fn a_track_bitmap_places_each_track() {
         let audio = |n| machine_control::Track::Audio(machine_control::AudioTrack::new(n).unwrap());

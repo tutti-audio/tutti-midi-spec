@@ -72,7 +72,7 @@ fn with_checksum(mut bytes: Vec<u8>) -> Vec<u8> {
 /// A header is `F0 7E <device ID> 07 01 ss <type> <length> <NAME> F7`: the sender `ss`, four type
 /// bytes, the length as four 7-bit bytes least significant first, and the name to `F7`.
 ///
-/// Spec: m1/p.40#10, m1/file-dump/destination-all-call
+/// Spec: m1/p.40#10, m1/file-dump/destination-all-call, m1/file-dump/without-request
 #[test]
 fn a_header_is_source_type_length_and_name() {
     // `MIDI`, 300 bytes (`2C 02 00 00`), `song.mid`.
@@ -151,7 +151,7 @@ fn the_source_is_never_the_all_call() {
 /// A request is `F0 7E <device ID> 07 03 ss <type> <NAME> F7`; the name may be omitted, which asks
 /// for "whatever is currently loaded".
 ///
-/// Spec: m1/p.40#12
+/// Spec: m1/p.40#12, m1/file-dump/empty-name-is-loaded
 #[test]
 fn a_request_is_source_type_and_name() {
     round_trips(

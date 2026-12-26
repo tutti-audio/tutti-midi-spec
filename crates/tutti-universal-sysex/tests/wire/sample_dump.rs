@@ -288,7 +288,8 @@ fn a_word_is_left_justified_in_two_three_or_four_bytes() {
 /// the Loop Points Request 10, `05 02 ss ss bb bb`; loop `00 00` is the sustain loop and `7F 7F`
 /// all loops.
 ///
-/// Spec: m1/p.37#5
+/// Spec: m1/p.37#5, m1/sample-dump/loop-one-per-message, m1/sample-dump/loop-request-all,
+/// m1/sample-dump/loop-delete-all
 #[test]
 fn the_loop_point_messages_are_17_and_10_bytes() {
     let bytes = [

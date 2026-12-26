@@ -156,7 +156,7 @@ fn a_note_with_any_attribute_type_sends_bytes() {
 
 /// M2-104 Appendix D: a Program Change with a valid bank is Bank Select MSB
 /// (CC 0), Bank Select LSB (CC 32), then the Program Change.
-/// Spec: m1/p.13#7
+/// Spec: m1/p.13#7, dls-2.2/1.4.6#2
 #[test]
 fn a_bank_is_three_messages() {
     let banked = Message::Midi2ChannelVoice(

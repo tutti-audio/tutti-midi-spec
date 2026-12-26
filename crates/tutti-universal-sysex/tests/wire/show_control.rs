@@ -612,7 +612,7 @@ fn a_status_code_is_s1_times_four_plus_s2_times_512() {
 /// computes and the reader verifies) and `nn nn` (the sequence number), 14 bits LSB first, and STANDBY and GO_2PC four cue data values; the
 /// example of section 6.9.1 sends ABORT for sequence 7 with `80 40`.
 ///
-/// Spec: rp-002/5#2
+/// Spec: rp-002/5#2, rp-002/5.standby-2pc#2, rp-002/6.6#4
 #[test]
 fn the_two_phase_commit_messages_carry_checksum_sequence_and_status() {
     // The first two data bytes are the checksum, set by `msc_checksum` below.

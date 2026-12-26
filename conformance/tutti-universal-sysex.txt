@@ -1,6 +1,12 @@
 # Universal System Exclusive, its recommended practices, the MIDI Tuning Standard: the clauses of the `tutti-universal-sysex` list. Nothing of a specification is quoted here.
 # id | side | kind | section | status | paraphrase | note
 # The columns and statuses are in xtask/src/conformance/mod.rs; `cargo xtask check-conformance` checks them.
+#
+# RP-013: the text copy of the document is damaged, so its rows are not to be taken as complete on
+# these printed pages: 2-4, 10-13, 15, 17, 19-23, 25, 27, 29, 30, 32, 33, 35-38, 41, 42, 45-49,
+# 51-54, 56, 57, 60, 62, 68, 69, 72-74, 76, 86 and 103 (words or sentences lost), 11, 14-19, 90-99,
+# 102 and 104 (tables garbled) and 75-87 (diagrams broken). Hexadecimal E and F are often misread;
+# take a value from the page image.
 ca-018/1#2 | both | required | CA-018 File Reference Message, <len> | covered | The length field counts the data bytes left before EOX |
 ca-018/close#1 | both | required | CA-018 Close File | covered | Close File is sub-ID 04 with the context and a zero length |
 ca-018/open#1 | both | required | CA-018 Open File | covered | Open File carries context, LSB-first length, a four-byte type and a NUL-terminated URL |
@@ -161,7 +167,7 @@ rp-013/p.52#10 | receiver | required | RP-013 p.52 Major Errors | covered | 02 i
 rp-013/p.52#11 | receiver | required | RP-013 p.52 Major Errors | covered | 04 is a field count inconsistent with the length during WRITE |
 rp-013/p.52#12 | receiver | required | RP-013 p.52 Major Errors | covered | 05, 06 and 07 are a group, procedure or event named 7F |
 rp-013/p.52#13 | receiver | required | RP-013 p.52 Major Errors | covered | 08 is a name extended past the second level |
-rp-013/p.53#1 | receiver | required | RP-013 p.53 Immediate Operational Errors | missing | Errors 20 to 26 skip their command and leave the rest of the sysex to be parsed | they depend on lists, buffers, definitions and time codes a device keeps; the reader gives one command at a time
+rp-013/p.53#1 | receiver | required | RP-013 p.53 Immediate Operational Errors | missing | A disabled error 20 to 26 records itself, skips its command with no Error halt and leaves parsing to go on at the next message boundary | they depend on lists, buffers, definitions and time codes a device keeps; the reader gives one command at a time
 rp-013/p.53#2 | receiver | required | RP-013 p.53 Immediate Operational Errors | covered | Commands inside a PROCEDURE or EVENT raise operational errors only when executed |
 rp-013/p.53#3 | receiver | required | RP-013 p.53 Implementation Errors | covered | A disabled implementation error skips its command and parsing goes on at the next message boundary |
 rp-013/p.53#4 | receiver | required | RP-013 p.53 Implementation Errors | covered | 41 is an unrecognized sub-command |
@@ -200,7 +206,7 @@ spmidi-1.0b/3.3#1 | both | required | SP-MIDI 1.0b §3.3 | covered | A MIP value
 # and at most its section heading was checked against the text.
 rp-013/rx/master-volume-and-balance | receiver | required | Universal SysEx Device Control | covered | Master Volume and Master Balance act on the whole device |
 ca-025/rx/master-tuning | receiver | required | CA-025 | covered | Master Fine and Coarse Tuning retune the device |
-ca-024/rx/global-parameter-control | receiver | required | CA-024 p.1 | missing | Global Parameter Control sets device-wide parameters, effects among them |
+ca-024/rx/global-parameter-control | receiver | required | CA-024 p.1 | covered | Global Parameter Control sets device-wide parameters, effects among them |
 ca-026/rx/modulation-depth-range | receiver | required | CA-026 | covered | RPN 00/05 sets the modulation depth range |
 mts/rx/real-time-note-change | receiver | required | MTS single note tuning change | covered | a real-time change retunes sounding notes without retriggering |
 mts/rx/non-real-time-change | receiver | required | MTS single note tuning change | covered | a non-real-time change leaves sounding notes |
@@ -215,21 +221,21 @@ mts/rx/offsets-from-preset | receiver | required | CA-021 and RP-020 | covered |
 mts/rx/offsets-over-program | receiver | required | CA-021 and RP-020 | covered | offsets add to the selected tuning program |
 mts/rx/dumps-stored | receiver | required | CA-020 and CA-021 | covered | key-based and scale or octave dumps are stored |
 m1/device-id/one-per-physical-device | both | recommended | M1 p.35 | na-app | by default a Device ID names one physical device or I/O port, not a channel or a virtual device | M1 p.35: which ID a product takes is its own configuration
-m1/device-id/several-per-device | receiver | permitted | M1 p.35 | missing | a complex device may answer to more than one Device ID | universal::Reader takes one DeviceId
+m1/device-id/several-per-device | receiver | permitted | M1 p.35 | informative | a complex device may answer to more than one Device ID | M1 p.35: permitted; universal::Reader takes one DeviceId, so an app makes one Reader for each ID; no test shows it
 m1/device-id/explain-several | receiver | recommended | M1 p.35 | na-app | a device with several Device IDs explains them in its manual | M1 p.35: product documentation
 m1/device-id/virtual-devices | both | permitted | M1 p.35 | informative | the channel numbers can reach up to sixteen virtual devices at one Device ID | M1 p.35: describes what a device can offer, depending on its capabilities
 m1/tables/sub-id-00 | both | permitted | Table VIIa (T-9, T-10) | informative | sub-ID#1 00 is unused in both Universal ranges | Table VIIa: an unassigned code
-m1/sample-dump/open-loop | both | permitted | M1 p.35 | missing | a dump can go open loop, with no handshake messages, as well as closed loop |
+m1/sample-dump/open-loop | both | permitted | M1 p.35 | informative | a dump can go open loop, with no handshake messages, as well as closed loop | M1 p.35: permitted; the messages need no handshake, but no present test drives a transfer either way
 m1/sample-dump/ack-packet | receiver | required | M1 p.36 | missing | ACK carries the number of the packet it accepts and asks for the next one |
 m1/sample-dump/nak-packet | receiver | required | M1 p.36 | missing | NAK carries the number of the packet it rejects and asks for it again |
 m1/sample-dump/cancel-packet | both | required | M1 p.36 | missing | CANCEL aborts the dump and carries the number of the packet where it does |
 m1/sample-dump/request-dump | receiver | required | M1 p.37 | missing | a Dump Request for a sample number in the legal range starts a dump of that sample to the requester |
-m1/sample-dump/request-makes-current | receiver | required | M1 p.37 | missing | the sample a Dump Request names becomes the current sound number |
+m1/sample-dump/request-makes-current | receiver | required | M1 p.37 | na-app | the sample a Dump Request names becomes the current sound number | M1 p.37: the current sound number is the sampler's own selection; no MIDI message reads or depends on it; the app is told the number asked for and selects it (the dump engine's request event must give the number, row request-dump)
 m1/sample-dump/request-out-of-range | receiver | required | M1 p.37 | missing | a Dump Request for a sample number out of range is ignored |
-m1/sample-dump/loop-one-per-message | receiver | required | M1 p.38 | missing | a Loop Points Request or Loop Point Transmission affects one loop, unless it names all loops |
-m1/sample-dump/loop-request-all | receiver | required | M1 p.38 | missing | a Loop Points Request with loop number 7F 7F asks for every loop of the sample |
-m1/sample-dump/loop-delete-all | receiver | required | M1 p.38 | missing | a Loop Point Transmission with loop number 7F 7F deletes every loop of the sample |
-m1/sample-dump/loop-replaces | receiver | required | M1 p.38 | missing | a Loop Point Transmission with the number of an existing loop replaces that loop |
+m1/sample-dump/loop-one-per-message | receiver | required | M1 p.38 | covered | a Loop Points Request or Loop Point Transmission affects one loop, unless it names all loops |
+m1/sample-dump/loop-request-all | receiver | required | M1 p.38 | covered | a Loop Points Request with loop number 7F 7F asks for every loop of the sample |
+m1/sample-dump/loop-delete-all | receiver | required | M1 p.38 | covered | a Loop Point Transmission with loop number 7F 7F deletes every loop of the sample |
+m1/sample-dump/loop-replaces | receiver | required | M1 p.38 | na-app | a Loop Point Transmission with the number of an existing loop replaces that loop | M1 p.38: the loops are part of the sample memory, which the app keeps; it is told the loop number and the new points
 m1/sample-dump/loop-zero-is-sustain | both | required | M1 p.38 | missing | loop number 00 00 and the sustain loop of the Dump Header are one loop |
 m1/sample-dump/header-first | sender | required | M1 p.39 | missing | a dump asked for from the panel or over MIDI starts with the Dump Header |
 m1/sample-dump/header-timeout | sender | required | M1 p.39 | missing | after the Dump Header the sender waits at least two seconds for a reply |
@@ -249,33 +255,33 @@ m1/sample-dump/nak-resend | sender | required | M1 p.39 | missing | a NAK whose 
 m1/sample-dump/nak-other-number | sender | recommended | M1 p.39 | missing | a sender that cannot send out of order ignores a NAK for another packet number |
 m1/sample-dump/packet-wait | sender | required | M1 p.39 | missing | on a WAIT the sender waits with no time limit and takes the next message as an ACK, NAK or CANCEL |
 m1/sample-dump/wait-illegal | sender | recommended | M1 p.39 | missing | an illegal message after a WAIT aborts the dump |
-m1/sample-dump/packet-no-reply | sender | permitted | M1 p.39 | missing | with no reply to a packet in 20 ms the sender can take the link as open loop and send the next |
-m1/sample-dump/out-of-order-resend | sender | permitted | M1 p.39 | missing | a handshake packet number lets a capable sender repeat one earlier packet after later ones |
+m1/sample-dump/packet-no-reply | sender | permitted | M1 p.39 | informative | with no reply to a packet in 20 ms the sender can take the link as open loop and send the next | M1 p.39: permitted; the sender engine may go on after 20 ms with no reply; nothing sends packets yet
+m1/sample-dump/out-of-order-resend | sender | permitted | M1 p.39 | informative | a handshake packet number lets a capable sender repeat one earlier packet after later ones | M1 p.39: permitted; says why handshakes have a packet number
 m1/sample-dump/last-packet-padded | sender | required | M1 p.39 | missing | the last packet still has 120 data bytes, the unused ones zero |
 m1/sample-dump/last-packet-handshake | receiver | recommended | M1 p.39 | missing | the last packet is received and answered like the others |
 m1/sample-dump/memory-full | receiver | recommended | M1 p.39 | missing | a receiver whose memory fills sends CANCEL |
-m1/file-dump/several-files | both | permitted | M1 p.41 | missing | several files can go one after another, each with its own name, with little user action |
+m1/file-dump/several-files | both | permitted | M1 p.41 | informative | several files can go one after another, each with its own name, with little user action | M1 p.41: permitted; each Header has its own name; no present test sends two files
 m1/file-dump/destination-all-call | both | permitted | M1 p.41 | covered | the destination of a File Dump message can be the all-call 7F |
 m1/file-dump/reply-to-source | receiver | required | M1 p.41 | missing | every message going back is addressed to the source ID that the Request or Header gave |
 m1/file-dump/send-to-requester | sender | required | M1 pp.41, 44 | missing | the messages of a transfer are addressed to the other end: the requester or receiver by the sender, also for its CANCEL |
 m1/file-dump/request-unsupported-type | receiver | recommended | M1 p.41 | missing | a Request for a type the device does not support is answered with CANCEL |
-m1/file-dump/macbinary | sender | required | M1 p.41 | missing | a file of type MAC is sent as its MacBinary image |
-m1/file-dump/midi-type | sender | required | M1 pp.41-42 | missing | a MIDI File is always sent with type MIDI, also from a Macintosh |
-m1/file-dump/any-name-length | receiver | permitted | M1 p.42 | missing | a file name may be of any length | file_dump::Name stops at 128 bytes, so a longer name is refused
-m1/file-dump/path-characters | sender | recommended | M1 p.42 | missing | a sender keeps colons, backslashes and path information out of a name unless a path is meant |
-m1/file-dump/path-separators | receiver | permitted | M1 p.42 | missing | a receiver may read colons and backslashes in a name as path separators |
-m1/file-dump/no-file-system | sender | recommended | M1 p.42 | missing | a device with no file system answers a Request with what is loaded and an empty name |
-m1/file-dump/request-known-name | receiver | recommended | M1 p.42 | missing | a computer starts the transfer for a name it knows, or for an empty name when a file is loaded |
-m1/file-dump/request-unknown-name | receiver | permitted | M1 p.42 | missing | for a Request it cannot meet, a computer asks the user for a name or sends CANCEL |
+m1/file-dump/macbinary | sender | required | M1 p.41 | na-app | a file of type MAC is sent as its MacBinary image | M1 p.41: making a MacBinary image is preparing the file's bytes, which the app gives
+m1/file-dump/midi-type | sender | required | M1 pp.41-42 | na-app | a MIDI File is always sent with type MIDI, also from a Macintosh | M1 pp.41-42: the app says what kind of file it sends; the engine is given bytes and a type
+m1/file-dump/any-name-length | receiver | permitted | M1 p.42 | na-app | a file name may be of any length | M1 p.42 permits any length and states no bound a receiver must take; Name stays bounded at 128 bytes (NAME_MAX_BYTES) and a longer name reads as no message
+m1/file-dump/path-characters | sender | recommended | M1 p.42 | na-app | a sender keeps colons, backslashes and path information out of a name unless a path is meant | M1 p.42: which characters go in a file name is the choice of the app that names it
+m1/file-dump/path-separators | receiver | permitted | M1 p.42 | informative | a receiver may read colons and backslashes in a name as path separators | M1 p.42: permitted; no present test reads a name as a path
+m1/file-dump/no-file-system | sender | recommended | M1 p.42 | na-app | a device with no file system answers a Request with what is loaded and an empty name | M1 p.42: what a device with no file system has loaded, and that it has none, is the product's
+m1/file-dump/request-known-name | receiver | recommended | M1 p.42 | na-app | a computer starts the transfer for a name it knows, or for an empty name when a file is loaded | M1 p.42: whether a name or a loaded file is known is the app's decision
+m1/file-dump/request-unknown-name | receiver | permitted | M1 p.42 | informative | for a Request it cannot meet, a computer asks the user for a name or sends CANCEL | M1 p.42: permitted; asking the user is user interface
 m1/file-dump/request-prompt-wait | receiver | recommended | M1 p.42 | missing | before asking the user about a Request, the device sends WAIT to the requester |
 m1/file-dump/length-unencoded | sender | required | M1 p.42 | missing | the Header length counts the bytes of the file before 7-bit encoding, and is zero when not known |
 m1/file-dump/send-filename | sender | recommended | M1 p.42 | na-app | a computer that has a filename sends it in the Header | M1 p.42: the name of a file is the application's to give
-m1/file-dump/dos-extension | sender | recommended | M1 p.42 | missing | a DOS-like sender puts the extension in the name after a period, with no space before the period |
+m1/file-dump/dos-extension | sender | recommended | M1 p.42 | na-app | a DOS-like sender puts the extension in the name after a period, with no space before the period | M1 p.42: how a DOS-like app forms the file name it sends
 m1/file-dump/adapt-name | receiver | recommended | M1 p.42 | na-app | a computer changes a received name where its file system needs it | M1 p.42: the file system is the application's
 m1/file-dump/default-extension | receiver | recommended | M1 pp.41-42 | missing | the extension is what follows the period in the name, and without one the extension recommended for the type |
 m1/file-dump/prompt-name | receiver | recommended | M1 p.42 | na-app | an interactive receiver shows the user the name, to change it or when none or an existing one is given | M1 p.42: user interface
 m1/file-dump/header-prompt-wait | receiver | recommended | M1 p.42 | missing | before asking the user about a Header, the receiver sends WAIT to the sender |
-m1/file-dump/replace-memory | receiver | recommended | M1 p.42 | missing | a device that only replaces its memory ignores the name and loads a file of a supported type over it |
+m1/file-dump/replace-memory | receiver | recommended | M1 p.42 | na-app | a device that only replaces its memory ignores the name and loads a file of a supported type over it | M1 p.42: advice on what a ROM box or a one-file program does with a received file; the name, type and bytes are given to the app, which puts them in its memory; refusing an unsupported type at the Header is the app's answer through the engine
 m1/file-dump/packet-count | sender | required | M1 p.43 | missing | packet numbers start at 00, go up by one for each new packet and return to 00 after 7F |
 m1/file-dump/nak-bad-packet | receiver | required | M1 p.44 | missing | a packet of wrong length or checksum is answered with NAK |
 m1/file-dump/nak-expects-same | receiver | required | M1 p.44 | missing | after a NAK the receiver expects the same packet again |
@@ -287,16 +293,16 @@ m1/file-dump/ignored-numbers | receiver | required | M1 pp.44-45 | missing | the
 m1/file-dump/wait-after-header | sender | required | M1 p.44 | missing | after a WAIT to a Header no data packet goes until an ACK or CANCEL comes |
 m1/file-dump/wait-after-packet | sender | required | M1 pp.44, 46 | missing | after a WAIT to a packet no further packet goes until an ACK, NAK or CANCEL comes, however long that takes |
 m1/file-dump/wait-after-request | receiver | required | M1 pp.44-45 | missing | after a WAIT to a Request the requester waits for the Header or a CANCEL, which may come at any later time |
-m1/file-dump/slow-device-wait | receiver | permitted | M1 p.45 | missing | a slow device may answer every Request, Header or packet with WAIT first, to take all the time it needs |
-m1/file-dump/cancel-any-time | both | permitted | M1 p.45 | missing | either end may send CANCEL at any time, on an error or when the user stops the dump |
+m1/file-dump/slow-device-wait | receiver | permitted | M1 p.45 | informative | a slow device may answer every Request, Header or packet with WAIT first, to take all the time it needs | M1 p.45: permitted
+m1/file-dump/cancel-any-time | both | permitted | M1 p.45 | informative | either end may send CANCEL at any time, on an error or when the user stops the dump | M1 p.45: permitted
 m1/file-dump/cancel-aborts | both | required | M1 p.45 | missing | a CANCEL received aborts the dump |
 m1/file-dump/eof | sender | required | M1 pp.45-46 | missing | after the last packet is accepted the sender always sends EOF, also when the Header gave the length |
 m1/file-dump/eof-ends-file | receiver | required | M1 p.45 | missing | EOF tells the receiver the whole file has come, which is its only sign when the length is zero |
 m1/file-dump/eof-no-reply | receiver | required | M1 pp.45-46 | missing | EOF is not answered and the sender waits for no reply to it |
-m1/file-dump/without-request | sender | permitted | M1 p.45 | missing | a dump may start with a Header that no Request asked for |
+m1/file-dump/without-request | sender | permitted | M1 p.45 | covered | a dump may start with a Header that no Request asked for |
 m1/file-dump/request-deadline | sender | required | M1 p.45 | missing | within 200 ms of the end of a Request the asked device sends a Header, WAIT or CANCEL |
 m1/file-dump/header-deadline | receiver | required | M1 p.45 | missing | within 200 ms of the end of a Header the receiver sends ACK, WAIT or CANCEL |
-m1/file-dump/wait-then-ack | receiver | permitted | M1 p.45 | missing | a receiver that answered a Header with WAIT sends its ACK or CANCEL whenever it is ready |
+m1/file-dump/wait-then-ack | receiver | permitted | M1 p.45 | informative | a receiver that answered a Header with WAIT sends its ACK or CANCEL whenever it is ready | M1 p.45: permitted
 m1/file-dump/header-no-reply | sender | required | M1 pp.45-46 | missing | with no reply in 200 ms after a Header the sender goes open loop, as if an ACK had come |
 m1/file-dump/ack-good-packet | receiver | required | M1 p.45 | missing | a packet with matching checksum that can be handled at once is answered with ACK |
 m1/file-dump/store-wait | receiver | required | M1 p.45 | missing | a receiver that needs more than 50 ms to store a packet sends WAIT, then ACK once it has stored it |
@@ -305,42 +311,42 @@ m1/file-dump/next-on-ack | sender | required | M1 p.46 | missing | on an ACK the
 m1/file-dump/nak-resend | sender | required | M1 pp.44, 46 | missing | on a NAK with the number of the packet just sent the sender sends it again |
 m1/file-dump/reply-number-mismatch | sender | recommended | M1 p.46 | missing | an ACK or NAK with another packet number makes the sender send CANCEL and abort |
 m1/file-dump/wait-illegal | sender | recommended | M1 p.46 | missing | an illegal message after a WAIT aborts the dump |
-m1/file-dump/packet-no-reply | sender | permitted | M1 p.46 | missing | with no reply in 50 ms after a data packet the sender can go open loop and send the next |
+m1/file-dump/packet-no-reply | sender | permitted | M1 p.46 | informative | with no reply in 50 ms after a data packet the sender can go open loop and send the next | M1 p.46: permitted; the sender engine may go on after 50 ms with no reply
 m1/file-dump/any-packet-size | receiver | required | M1 p.46 | covered | the receiver takes packets of any size up to 128 encoded bytes and assumes no size |
 m1/tuning/constant-cents | receiver | recommended | M1 p.47 | instrument | tuning resolution is the same in cents, not in hertz, across the whole range | M1 p.47: how finely the sound engine tunes its pitches
 m1/tuning/full-resolution | receiver | recommended | M1 p.47 | covered | a receiver keeps the full resolution of frequency data, to send it on |
 m1/tuning/stores-every-key | receiver | recommended | M1 p.49 | covered | a receiver keeps the tuning of all 128 keys, also of keys it cannot play |
 m1/tuning/dump-gives-played-pitch | sender | recommended | M1 p.49 | missing | a dump gives for a key in range the pitch a Note On would play |
-m1/tuning/dump-pads-unplayed | sender | permitted | M1 p.49 | missing | a dump may give no change (7F 7F 7F) for keys outside the instrument range | the dump reply has no key range and never sends it
+m1/tuning/dump-pads-unplayed | sender | permitted | M1 p.49 | informative | a dump may give no change (7F 7F 7F) for keys outside the instrument range | M1 p.49: permitted; the reply has no key range and sends a pitch for all 128 keys
 m1/tuning/unplayable-changes | receiver | recommended | M1 p.49 | instrument | changes for keys the instrument cannot play are ignored | M1 p.49: such a key makes no sound, whatever is kept for it
-m1/tuning/inactive-programs | receiver | permitted | M1 p.50 | missing | a Single Note Tuning Change also changes a tuning program that no channel has selected |
+m1/tuning/inactive-programs | receiver | permitted | M1 p.50 | covered | a Single Note Tuning Change also changes a tuning program that no channel has selected |
 m1/tuning/bank-apart-from-bank-select | receiver | required | M1 p.50 | missing | the Tuning Bank number is its own: Bank Select (Control Change 0 and 32) does not change it |
-m1/tuning/link-bank-select | receiver | permitted | M1 p.50 | missing | an instrument may offer the user a link from Bank Select to the tuning bank |
-m1/tuning/next-note-option | receiver | permitted | M1 p.51 | missing | an instrument may offer a switch between retuning at once and from the next Note On |
+m1/tuning/link-bank-select | receiver | permitted | M1 p.50 | informative | an instrument may offer the user a link from Bank Select to the tuning bank | M1 p.50: permitted; a feature a product may offer its user
+m1/tuning/next-note-option | receiver | permitted | M1 p.51 | informative | an instrument may offer a switch between retuning at once and from the next Note On | M1 p.51: permitted; a switch a product may offer
 m1/tuning/explain-shared-table | receiver | recommended | M1 p.51 | na-app | how virtual instruments share tuning tables is explained in the manual | M1 p.51: product documentation
 m1/mtc/full-message-to-locate | sender | recommended | M1 pp.52-53 | missing | a time code generator that winds or locates sends a Full Message, not Quarter Frames at high speed |
-m1/mtc/pause-after-full | sender | permitted | M1 p.53 | missing | after a Full Message the generator may pause while devices locate, then go on with Quarter Frames |
-m1/notation/default-all-call | sender | recommended | M1 pp.54-55 | missing | a Notation message goes to the all-call 7F by default |
+m1/mtc/pause-after-full | sender | permitted | M1 p.53 | informative | after a Full Message the generator may pause while devices locate, then go on with Quarter Frames | permitted: M1 p.53 says the generator can pause; no present test shows a pause
+m1/notation/default-all-call | sender | recommended | M1 pp.54-55 | na-app | a Notation message goes to the all-call 7F by default | M1 pp.54-55: every message is built with a Recipient the app gives; which one it picks by default is the sending app's
 m1/notation/count-past-8k | sender | required | M1 p.54 | missing | a bar number past the largest that can be sent goes as running with the number not known |
 m1/notation/bar-at-next-clock | receiver | required | M1 p.54 | missing | the next MIDI clock after a Bar Marker is the first of that bar |
 m1/notation/bar-at-next-quarter-frame | receiver | required | M1 p.54 | missing | with time code and no MIDI clocks, the Bar Marker takes effect at the next Quarter Frame |
-m1/notation/bar-display-at-once | receiver | permitted | M1 p.54 | missing | a Bar Marker may be shown as soon as it comes, such as after a locate while paused |
+m1/notation/bar-display-at-once | receiver | permitted | M1 p.54 | informative | a Bar Marker may be shown as soon as it comes, such as after a locate while paused | M1 p.54: permitted; what a device shows
 m1/notation/not-a-timing-source | receiver | recommended | M1 p.54 | informative | the Bar Marker is for information and coarse alignment and does not replace timing messages | M1 p.54: states the purpose of the message
-m1/notation/bar-marker-every-bar | sender | recommended | M1 p.54 | missing | a Bar Marker is sent every bar, so a receiver need not count clocks |
-m1/notation/bar-after-last-clock | sender | recommended | M1 p.54 | missing | the Bar Marker goes straight after the last clock or Quarter Frame of the bar before |
-m1/notation/merger-keeps-order | both | permitted | M1 p.54 | missing | a merger does not let a Bar Marker fall behind the next timing clock |
+m1/notation/bar-marker-every-bar | sender | recommended | M1 p.54 | na-app | a Bar Marker is sent every bar, so a receiver need not count clocks | M1 p.54: when a sequencer sends the message is its schedule; no type or writer can refuse a missing one
+m1/notation/bar-after-last-clock | sender | recommended | M1 p.54 | na-app | the Bar Marker goes straight after the last clock or Quarter Frame of the bar before | M1 p.54: where in its stream a sequencer puts the message is its schedule
+m1/notation/merger-keeps-order | both | permitted | M1 p.54 | informative | a merger does not let a Bar Marker fall behind the next timing clock | M1 p.54: permitted; advice to a merger, and a stream merge that keeps arrival order meets it
 m1/notation/immediate | receiver | required | M1 p.55 | missing | an immediate Time Signature applies on receipt, or at the next MIDI clock when synchronized by clock |
 m1/notation/delayed | receiver | required | M1 p.55 | missing | a delayed Time Signature applies at the next Bar Marker |
-m1/notation/delayed-display | receiver | permitted | M1 p.55 | missing | a delayed Time Signature may be shown before it applies |
-m1/notation/signature-ahead | sender | required | M1 p.56 | missing | the sender gives the time signature of the next bar ahead of time, so a receiver need not count clocks |
+m1/notation/delayed-display | receiver | permitted | M1 p.55 | informative | a delayed Time Signature may be shown before it applies | M1 p.55: permitted; what a device shows
+m1/notation/signature-ahead | sender | required | M1 p.56 | na-app | the sender gives the time signature of the next bar ahead of time, so a receiver need not count clocks | M1 p.56: the sending sequencer must send the next bar's signature early; it alone knows the bars, and no type or writer can refuse a late one
 m1/device-control/volume-zero-is-off | receiver | required | M1 p.57 | covered | Master Volume 00 00 is silence |
 m1/device-control/balance-ends | receiver | required | M1 p.57 | covered | Master Balance 00 00 is hard left and 7F 7F hard right |
 m1/device-control/channel-scalars-apart | receiver | required | M1 p.57 | missing | channel Volume (CC 7) and Balance (CC 8) are kept apart from both master scalars |
 m1/device-control/scalars-combine | receiver | required | M1 p.57 | covered | the own-ID and All Call volumes act together, and so do the two balances, and changing one does not lose the other level |
 m1/device-control/own-volume-power-up | receiver | required | M1 p.57 | covered | the own-ID volume is full at power-up when no knob gives it |
-m1/sample-dump/receiver-wait | receiver | permitted | M1 p.36 | missing | a receiver that needs time during a sample dump sends WAIT, and later ACK to go on or CANCEL to abort |
+m1/sample-dump/receiver-wait | receiver | permitted | M1 p.36 | informative | a receiver that needs time during a sample dump sends WAIT, and later ACK to go on or CANCEL to abort | M1 p.36: permitted; the WAIT bytes are read (m1/p.36#1) but no test shows a transfer that pauses on it
 m1/file-dump/listed-types | sender | recommended | M1 p.41 | na-app | a type other than the listed ones is asked for only when the other end is known to recognize it | M1 p.41: what the other end recognizes is the application's knowledge
-m1/file-dump/empty-name-is-loaded | both | required | M1 p.42 | missing | an omitted file name stands for whatever is currently loaded |
+m1/file-dump/empty-name-is-loaded | both | required | M1 p.42 | covered | an omitted file name stands for whatever is currently loaded |
 m1/tuning/every-key-tunable | receiver | required | M1 p.47 | missing | every MIDI key, or at least every playable one, can be tuned to any frequency in the tuning range |
 m1/tuning/instrument-sends-changes | sender | permitted | M1 p.50 | na-app | an instrument may send Single Note Tuning Changes itself, for example from a front panel button | M1 p.50: when a product sends one is left to its maker
 m1/tuning/selection-per-channel | receiver | permitted | M1 p.50 | covered | with several tunings active, the receiver chooses how a selection applies to them, for example by the channel it came on |
@@ -350,22 +356,22 @@ m1/notation/click-and-32nds | both | required | M1 p.55 | covered | a Time Signa
 rp-002/2.1#2 | sender | required | RP-002 §2.1 note 1 | missing | a SysEx carries one Show Control command |
 rp-002/2.1#3 | sender | required | RP-002 §2.1 note 3 | na-adapter | a sender closes the SysEx with F7 as soon as all prepared data is sent | §2.1 note 3: timing of the bytes on the wire
 rp-002/2.2#2 | device | required | RP-002 §2.2 | missing | a controlled device answers to an individual device ID and to the all-call 7F |
-rp-002/2.2#3 | device | permitted | RP-002 §2.2 | missing | a controlled device may have several individual IDs and several group IDs |
+rp-002/2.2#3 | device | permitted | RP-002 §2.2 | informative | a controlled device may have several individual IDs and several group IDs | permitted: RP-002 §2.2 allows several individual and group IDs; no present test is of a device with a set of them
 rp-002/2.2#4 | device | required | RP-002 §2.2 | missing | a device acts on a message only when its device ID and its command format both match |
 rp-002/4.1#2 | device | required | RP-002 §4.1, §2.2 | missing | a device of any command format accepts the All-types format |
-rp-002/4.1#3 | device | permitted | RP-002 §4.1 | missing | a device may answer to more than one command format besides All-types |
+rp-002/4.1#3 | device | permitted | RP-002 §4.1 | informative | a device may answer to more than one command format besides All-types | permitted: RP-002 §4.1, a device in control of more than one element; no present test is of such a device
 rp-002/4.1#4 | sender | required | RP-002 §4.1 safety notice | na-app | manual safety controls such as emergency stops are used with dangerous equipment | §4.1: equipment of the installation
 rp-002/4.1#5 | sender | required | RP-002 §4.1 safety notice | na-app | automatic safety devices such as limit switches and sensors are used with dangerous equipment | §4.1: equipment of the installation
 rp-002/2.6#1 | sender | recommended | RP-002 §2.6 | na-app | a maker publishes the data formats its device takes in a SysEx implementation document | §2.6: product documentation
 rp-002/3.1#4 | device | required | RP-002 §3.1, §2.6 | missing | a device without cue list or path support discards everything from that 00 delimiter to F7 |
 rp-002/3.1#5 | device | required | RP-002 §3.1, §2.6 | missing | a cue field with more subsections, digits or characters than the device supports is handled in a predictable way |
 rp-002/3.1#6 | device | recommended | RP-002 §3.1, §2.6 | missing | a device with cue lists or paths uses the current or base one when the field is not sent |
-rp-002/3.1#7 | device | permitted | RP-002 §3.1 | missing | for lighting, Q_list may name the playback or submaster control 0 to 127 the cue belongs to |
+rp-002/3.1#7 | device | permitted | RP-002 §3.1 | informative | for lighting, Q_list may name the playback or submaster control 0 to 127 the cue belongs to | permitted: RP-002 §3.1 gives Q_list an optional lighting meaning; no present test shows it
 rp-002/3.1#8 | device | recommended | RP-002 §3.1 | na-app | a maker documents how its device handles unsupported cue data | §3.1: product documentation
 rp-002/3.2.1#3 | receiver | required | RP-002 §3.2.1 status bit map | missing | the invalid code bit is ignored when the estimated code bit is set | the same bits as RP-013 p.9; no RP-013 row states this
-rp-002/3.2.1#4 | device | permitted | RP-002 §3.2.1 Drop Frame Notes, note 1 | missing | written time data is taken in the drop or non-drop status of the device's own time code, with no conversion |
+rp-002/3.2.1#4 | device | permitted | RP-002 §3.2.1 Drop Frame Notes, note 1 | informative | written time data is taken in the drop or non-drop status of the device's own time code, with no conversion | permitted: RP-002 §3.2.1 note 1 says the device status may override the written drop status; no present Show Control test shows it
 rp-002/3.2.1#5 | both | recommended | RP-002 §3.2.1 Drop Frame Notes, note 3 | missing | drop-frame numbers are converted to non-drop before an offset is calculated, and the result is non-drop | same note in RP-013 p.10; no RP-013 row states it
-rp-002/4.2#1 | device | permitted | RP-002 §4.2, §4.3-4.5 | missing | a device stated to conform to a Recommended Minimum Set takes every command and data of that set |
+rp-002/4.2#1 | device | permitted | RP-002 §4.2, §4.3-4.5 | informative | a device stated to conform to a Recommended Minimum Set takes every command and data of that set | permitted: RP-002 §4.2 says conformance to a set is a statement about a product; the commands themselves have their own rows
 rp-002/4.5#1 | both | required | RP-002 §4.5 N.B. | na-adapter | two-phase commit needs a return path from each device's MIDI OUT to the controller | §4.5: the connection of ports
 rp-002/5.go#1 | device | required | RP-002 §5 GO | missing | GO with no cue number starts the next cue in numerical order |
 rp-002/5.go#2 | device | required | RP-002 §5 GO | missing | GO with a cue number starts that cue |
@@ -389,7 +395,7 @@ rp-002/5.all-off#1 | device | required | RP-002 §5 ALL_OFF | missing | ALL_OFF 
 rp-002/5.restore#1 | device | required | RP-002 §5 RESTORE | missing | RESTORE returns the operating status to exactly what it was before ALL_OFF |
 rp-002/5.reset#1 | device | required | RP-002 §5 RESET | missing | RESET ends all active cues and returns timed functions to their power-up state without changing control values |
 rp-002/5.reset#2 | device | required | RP-002 §5 RESET | missing | RESET loads the first cue of each applicable cue list into standby |
-rp-002/5.reset#3 | device | permitted | RP-002 §5 RESET | missing | whether RESET also opens closed cue lists and paths is the device maker's choice | the library must offer the choice; documenting it is the maker's
+rp-002/5.reset#3 | device | permitted | RP-002 §5 RESET | informative | whether RESET also opens closed cue lists and paths is the device maker's choice | permitted: RP-002 §5 RESET leaves to the maker whether closed lists and paths open; no present test shows either choice
 rp-002/5.go-off#1 | device | required | RP-002 §5 GO_OFF | missing | GO_OFF takes the current cue, or the named one, to off in the cue's stored time |
 rp-002/5.go-off#2 | device | required | RP-002 §5 GO_OFF | missing | with several lists, GO_OFF with no number takes all active cues in open lists to off |
 rp-002/5.go-off#3 | device | required | RP-002 §5 GO_OFF | missing | a GO_OFF number without a list takes every cue of that number in open lists to off |
@@ -421,10 +427,10 @@ rp-002/5.open-path#1 | device | required | RP-002 §5 OPEN_CUE_PATH | missing | 
 rp-002/5.close-path#1 | device | required | RP-002 §5 CLOSE_CUE_PATH | missing | cues in a closed cue path cannot be accessed by the device |
 rp-002/5.open-close#1 | device | required | RP-002 §5 commands 1B-1E | missing | opening or closing a list or path that is already so, or does not exist, changes nothing |
 rp-002/5.standby-2pc#1 | device | required | RP-002 §5 STANDBY, §6.4.1 | missing | a device answers STANDBY with STANDING_BY, or with ABORT when it cannot ready the cue |
-rp-002/5.standby-2pc#2 | device | permitted | RP-002 §5 STANDBY, GO_2PC, §6.8 | missing | a device may use d1 to d4 as extra information on how to execute the cue |
+rp-002/5.standby-2pc#2 | device | permitted | RP-002 §5 STANDBY, GO_2PC, §6.8 | covered | a device may use d1 to d4 as extra information on how to execute the cue |
 rp-002/5.standby-2pc#3 | controller | required | RP-002 §5 STANDBY, GO_2PC, §6.8 | missing | a controller sends zeros for d values it does not know |
 rp-002/5.standby-2pc#4 | controller | required | RP-002 §5 STANDBY, GO_2PC | missing | the d1 to d4 of GO_2PC equal those of its STANDBY |
-rp-002/5.standby-2pc#5 | device | permitted | RP-002 §5 STANDBY, GO_2PC | missing | a device may answer a GO_2PC whose d values differ from the STANDBY with an invalid d value ABORT |
+rp-002/5.standby-2pc#5 | device | permitted | RP-002 §5 STANDBY, GO_2PC | informative | a device may answer a GO_2PC whose d values differ from the STANDBY with an invalid d value ABORT | permitted: RP-002 §5 STANDBY, a device may abort on differing d values; no present test sends that ABORT
 rp-002/5.standby-2pc#6 | device | required | RP-002 §5 STANDBY, §6.4.2 | missing | a device returns STANDING_BY within two seconds of a STANDBY |
 rp-002/5.standing-by#1 | device | required | RP-002 §5 STANDING_BY | missing | a device sends STANDING_BY only when it knows the cue and is fully able to execute it at once |
 rp-002/5.standing-by#2 | device | required | RP-002 §5 STANDING_BY | missing | the maximum time is never less than the real execution time and includes waiting for an operator |
@@ -439,7 +445,7 @@ rp-002/5.go-2pc#7 | device | recommended | RP-002 §5 GO_2PC, CANCEL | na-app | 
 rp-002/5.go-2pc#8 | device | required | RP-002 §5 GO_2PC | missing | GO_2PC clears the kept exchange, so executing the cue again needs a new STANDBY |
 rp-002/5.cancel#1 | device | required | RP-002 §5 CANCEL, CANCELLED | missing | CANCEL for a cue neither standing by nor executing is answered CANCELLED not standing by |
 rp-002/5.cancel#2 | device | required | RP-002 §5 CANCEL, §6.4.3 | missing | CANCEL of a cue only standing by drops the exchange |
-rp-002/5.cancel#3 | device | permitted | RP-002 §5 CANCEL | missing | a CANCEL of an executing cue completes, pauses, terminates or reverses it |
+rp-002/5.cancel#3 | device | permitted | RP-002 §5 CANCEL | informative | a CANCEL of an executing cue completes, pauses, terminates or reverses it | permitted: RP-002 §5 CANCEL gives four choices for an executing cue; no present test is of a device making one
 rp-002/5.cancel#4 | device | required | RP-002 §5 CANCEL | missing | a cue completed despite CANCEL gets CANCELLED completing at once and COMPLETE when it ends |
 rp-002/5.cancel#5 | device | required | RP-002 §5 CANCEL | missing | a new STANDBY and GO_2PC resumes a paused cue, and otherwise executes it again from the start |
 rp-002/5.cancel#6 | device | required | RP-002 §5 CANCEL | missing | CANCEL is answered with CANCELLED, or with ABORT only for a checksum error |
@@ -452,23 +458,23 @@ rp-002/5.abort#2 | device | required | RP-002 §5 ABORT, §6.4.3 | missing | ABO
 rp-002/6.1#1 | both | required | RP-002 §6.1 | missing | a controller sends only STANDBY, GO_2PC and CANCEL, a device only STANDING_BY, COMPLETE, CANCELLED and ABORT |
 rp-002/6.3#1 | device | recommended | RP-002 §6.3 | missing | one device does not support both the plain command set and two-phase commit |
 rp-002/6.4.1#1 | controller | required | RP-002 §6.4.1, §6.4.6 | missing | a controller assumes no order for STANDING_BY, COMPLETE and CANCELLED and tracks each pending one |
-rp-002/6.4.1#2 | device | permitted | RP-002 §6.4.1 | missing | a device may require an order of cues and answer a STANDBY out of it with cue out of sequence |
-rp-002/6.4.1#3 | controller | recommended | RP-002 §6.4.1 | missing | STANDBY is sent at least two seconds before the expected GO_2PC |
+rp-002/6.4.1#2 | device | permitted | RP-002 §6.4.1 | informative | a device may require an order of cues and answer a STANDBY out of it with cue out of sequence | permitted: RP-002 §6.4.1, a device may require a cue order; no present test is of such a device
+rp-002/6.4.1#3 | controller | recommended | RP-002 §6.4.1 | na-app | STANDBY is sent at least two seconds before the expected GO_2PC | RP-002 §6.4.1: when STANDBY is sent ahead of an expected GO_2PC is the choice of the show script or operator; a controller cannot know the expected time
 rp-002/6.4.2#1 | controller | required | RP-002 §6.4.2, §5 STANDBY, CANCEL | missing | a controller treats a STANDING_BY or CANCELLED missing after two seconds as an ABORT |
 rp-002/6.4.2#2 | controller | required | RP-002 §6.4.2 | missing | a controller times out a COMPLETE at 125% of the time its STANDING_BY gave | §5 GO_2PC gives the plain time; §6.4.2 adds the 25%
-rp-002/6.4.2#3 | controller | permitted | RP-002 §6.4.2 | missing | a controller may represent a timeout as an internal ABORT with status 80 20 |
+rp-002/6.4.2#3 | controller | permitted | RP-002 §6.4.2 | informative | a controller may represent a timeout as an internal ABORT with status 80 20 | permitted: RP-002 §6.4.2, the internal form of a timeout; no present test is of a controller
 rp-002/6.4.2#4 | both | required | RP-002 §6.4.2, §6.7 table note | missing | status 80 20, timeout, is never transmitted |
 rp-002/6.4.3#1 | controller | recommended | RP-002 §6.4.3 | missing | on an ABORT that starts recovery a controller sends CANCEL for all cues standing by or executing |
-rp-002/6.4.3#2 | device | permitted | RP-002 §6.4.3 | missing | after a CANCEL a device may allow cues out of sequence |
+rp-002/6.4.3#2 | device | permitted | RP-002 §6.4.3 | informative | after a CANCEL a device may allow cues out of sequence | permitted: RP-002 §6.4.3; no present test is of a device that relaxes a cue order
 rp-002/6.4.3#3 | controller | recommended | RP-002 §6.4.3 | na-app | a controller shows its operator a message based on the ABORT status | §6.4.3: user interface
-rp-002/6.4.4#1 | controller | permitted | RP-002 §6.4.4 | missing | a controller may retry a message answered by ABORT, a timeout or a bad checksum, as often as useful |
+rp-002/6.4.4#1 | controller | permitted | RP-002 §6.4.4 | informative | a controller may retry a message answered by ABORT, a timeout or a bad checksum, as often as useful | permitted: RP-002 §6.4.4, retry is the choice of the controller; no present test retries
 rp-002/6.4.4#2 | device | required | RP-002 §6.4.4 | missing | a device never retransmits a message to recover from an error |
 rp-002/6.4.4#3 | controller | required | RP-002 §6.4.4 | missing | a retry for an ABORT retransmits the message of the sequence number the ABORT names |
-rp-002/6.4.4#4 | controller | permitted | RP-002 §6.4.4 | missing | a retried message may be altered, such as dropping an unknown Q_list |
+rp-002/6.4.4#4 | controller | permitted | RP-002 §6.4.4 | informative | a retried message may be altered, such as dropping an unknown Q_list | permitted: RP-002 §6.4.4; no present test alters a retried message
 rp-002/6.4.4#5 | controller | required | RP-002 §6.4.4 | missing | to retry after a timeout or a bad response a controller cancels each acknowledged cue with no GO_2PC and sends its STANDBY again |
 rp-002/6.4.4#6 | controller | required | RP-002 §6.4.4 | missing | an error during that resending ends the retry as failed and asks for the operator |
 rp-002/6.4.4#7 | controller | required | RP-002 §6.4.4 | missing | that retry never cancels a cue whose GO_2PC is sent |
-rp-002/6.4.5#1 | device | permitted | RP-002 §6.4.5, §6.7 | missing | a device may stop obeying two-phase commit messages while its operator overrides it |
+rp-002/6.4.5#1 | device | permitted | RP-002 §6.4.5, §6.7 | informative | a device may stop obeying two-phase commit messages while its operator overrides it | permitted: RP-002 §6.4.5; no present test is of a device in manual override
 rp-002/6.4.5#2 | device | required | RP-002 §6.4.5, §6.7 | missing | a device in manual override treats every two-phase commit message alike, never only some | §6.4.5 says ignore all, then says answer each
 rp-002/6.4.5#3 | device | required | RP-002 §6.4.5 | missing | in manual override every STANDBY and GO_2PC is answered ABORT manual override in progress until release | the §6.7 table lists 80 30 for GO_2PC only
 rp-002/6.4.5#4 | device | required | RP-002 §6.4.5 | missing | in manual override every CANCEL is answered CANCELLED manual override in progress until release |
@@ -478,7 +484,7 @@ rp-002/6.5#5 | controller | required | RP-002 §6.5 | missing | a controller tre
 rp-002/6.6#1 | controller | required | RP-002 §6.6 | missing | each STANDBY, GO_2PC and CANCEL sent gets a unique sequence number |
 rp-002/6.6#2 | controller | required | RP-002 §6.6 | missing | sequence number 0 is reserved and not sent |
 rp-002/6.6#3 | device | required | RP-002 §6.6, §5 commands 21-26 | missing | every response carries the sequence number of the message it answers |
-rp-002/6.6#4 | device | permitted | RP-002 §6.6 | missing | a device with no notion of cues may ignore the cue fields and only return the sequence number |
+rp-002/6.6#4 | device | permitted | RP-002 §6.6 | covered | a device with no notion of cues may ignore the cue fields and only return the sequence number |
 rp-002/6.7#2 | both | required | RP-002 §6.7 range table | missing | status 0004-0FFC depends on format and maker, 1000-7FFC on format, 8000-FFFC on neither, and 0000 is unknown |
 rp-002/6.7#3 | controller | recommended | RP-002 §6.7 | missing | a controller turns the format independent status codes into readable text |
 rp-002/6.7#4 | controller | required | RP-002 §6.7 command_format dependent table | missing | codes 1004 to 1204 mean different faults by format group: lighting, sound, machinery, video, projection, process control, pyrotechnics |
@@ -488,9 +494,9 @@ rp-002/6.8#2 | device | required | RP-002 §6.8 | na-app | a device's use of d1 
 rp-002/6.8#3 | device | required | RP-002 §6.8 | missing | a device answers an incorrect d value with the ABORT invalid code of that value |
 rp-002/6.8#4 | device | required | RP-002 §6.8 | missing | a device never checks a d value it does not use |
 rp-002/6.8#5 | device | required | RP-002 §6.8 | missing | an error in a value made of several d bytes reports the lowest numbered one |
-rp-002/6.8.1#1 | both | permitted | RP-002 §6.8.1 | missing | a lighting console takes d1 + 128 d2 as a go level: 255 Go On, 0 Go Off, between them that level |
+rp-002/6.8.1#1 | both | permitted | RP-002 §6.8.1 | informative | a lighting console takes d1 + 128 d2 as a go level: 255 Go On, 0 Go Off, between them that level | permitted: RP-002 §6.8.1, one common use of d1 and d2; no present test reads a go level
 rp-002/6.8.1#2 | device | required | RP-002 §6.8.1 | missing | a go level over 255 is answered ABORT invalid d1 |
-rp-002/6.8.2#1 | both | permitted | RP-002 §6.8.2 | missing | a switch box takes d1 + 128 d2 as switch number and d3 as type 1 close, 2 open, 3 test closed, 4 test open, 10 reset latch, 11 test latch, 20 cue light | the table does not say whether 10, 11 and 20 are decimal or hex
+rp-002/6.8.2#1 | both | permitted | RP-002 §6.8.2 | informative | a switch box takes d1 + 128 d2 as switch number and d3 as type 1 close, 2 open, 3 test closed, 4 test open, 10 reset latch, 11 test latch, 20 cue light | permitted: RP-002 §6.8.2, one common use of d1 to d3; no present test reads a switch number or type
 rp-002/6.8.2#2 | device | required | RP-002 §6.8.2 | missing | a failed switch or latch test is answered ABORT deadman interlock not established |
 rp-002/6.9#1 | both | permitted | RP-002 §6.9 | informative | the two-phase commit examples are guidance only | §6.9: "not strictly a part of the protocol definition"
 rp-004/qf#1 | sender | required | RP-004 Quarter Frame Messages | missing | Quarter Frames are sent only while time code is moving |
@@ -508,19 +514,19 @@ rp-004/qf#12 | receiver | required | RP-004 Quarter Frame Implementation | missi
 rp-004/qf#13 | receiver | required | RP-004 Quarter Frame Implementation | missing | a receiver takes descending piece numbers as time code moving in reverse |
 rp-004/qf#14 | receiver | recommended | RP-004 after p.3 (verify every set) | missing | a receiver checks the whole time after every set of eight |
 rp-004/qf#15 | receiver | required | RP-004 after p.3 (time code lock) | missing | a receiver waits long enough to lock and keeps the lock until synchronization is dropped |
-rp-004/qf#16 | receiver | permitted | RP-004 Quarter Frame Messages | missing | a receiver may interpolate between Quarter Frames |
+rp-004/qf#16 | receiver | permitted | RP-004 Quarter Frame Messages | informative | a receiver may interpolate between Quarter Frames | permitted: RP-004 Quarter Frame Messages, a device may interpolate; no present test does
 rp-004/sync#1 | sender | recommended | RP-004 after p.3 (synchronization dropped) | missing | a sender sends NAK when synchronization is dropped | the text names no NAK form (handshake 7E or other) and calls the sender the transmitter
 rp-004/sync#2 | receiver | recommended | RP-004 after p.3 (synchronization dropped) | missing | on that NAK a receiver treats the source as stopped and turns off lingering notes |
 rp-004/vitc#1 | sender | required | RP-004 VITC note | na-app | a VITC to MIDI converter reads at least four bits of SMPTE before sending, to know whether the frame advanced | VITC note: the converter's reading of its video signal; frames may then advance by one or not at all
-rp-004/shuttle#4 | sender | permitted | RP-004 Quarter Frame Implementation; Signal Path | missing | during a long shuttle a generator sends a Full Message every so often |
+rp-004/shuttle#4 | sender | permitted | RP-004 Quarter Frame Implementation; Signal Path | informative | during a long shuttle a generator sends a Full Message every so often | permitted: RP-004 Quarter Frame Implementation; how often is not stated and no present test is of a generator in a shuttle
 rp-004/full#1 | receiver | required | RP-004 Full Message; Signal Path | missing | time is running, and a Full Message's time takes effect, only at the first Quarter Frame after it |
 rp-004/full#2 | sender | recommended | RP-004 Full Message, device ID | missing | a Full Message is addressed to 7F, the whole system |
 rp-004/cue-mode#1 | sender | required | RP-004 Signal Path, Play and Cue Mode | missing | when tape direction changes, the order of the pieces changes with it |
-rp-004/ub#1 | both | permitted | RP-004 User Bits, BCD use | missing | user bits carrying a time number in BCD have frame units in group 1 and hour tens in group 8 |
-rp-004/ub#2 | sender | permitted | RP-004 User Bits | missing | a User Bits message may be sent at any time, whatever the transport mode |
+rp-004/ub#1 | both | permitted | RP-004 User Bits, BCD use | informative | user bits carrying a time number in BCD have frame units in group 1 and hour tens in group 8 | permitted: RP-004 User Bits, a BCD layout is common practice; no present test reads a BCD time number from the groups
+rp-004/ub#2 | sender | permitted | RP-004 User Bits | informative | a User Bits message may be sent at any time, whatever the transport mode | permitted: RP-004 User Bits, the message is not tied to a mode; no present test is of a sender mode
 rp-004/ub#3 | sender | recommended | RP-004 User Bits, device ID | missing | a User Bits message is addressed to 7F, the whole system |
-rp-004/cue#1 | receiver | required | RP-004 set-up types 01-02 | missing | punch in and punch out turn record on and off on the track the event number names |
-rp-004/cue#2 | both | permitted | RP-004 set-up types 01-02, 05-06, 0B | missing | a cue list keeps several points of one type and event number at different times | the 0B paragraph speaks of Start and Stop times
+rp-004/cue#1 | receiver | required | RP-004 set-up types 01-02 | na-app | punch in and punch out turn record on and off on the track the event number names | RP-004 p.9 types 01-02: turning record on or off is what the unit does with the event it is told; type and track number are read (rp-004/mtc#2) and firing at its time is rp-004/cue#8
+rp-004/cue#2 | both | permitted | RP-004 set-up types 01-02, 05-06, 0B | informative | a cue list keeps several points of one type and event number at different times | permitted: RP-004 p.9, one event number may occur several times; no present test is of a cue list
 rp-004/cue#3 | receiver | required | RP-004 set-up types 03, 04, 09, 0A, 0D | missing | a delete removes the point of its type with the same event number and time |
 rp-004/cue#4 | receiver | required | RP-004 set-up types 09, 0A, 0D | missing | a delete removes the point whether or not it has additional information |
 rp-004/cue#5 | both | required | RP-004 Event Number | missing | each event type has its own 16384 event numbers |
@@ -529,12 +535,12 @@ rp-004/cue#7 | receiver | required | RP-004 Special 01 00 to 04 00 | missing | E
 rp-004/cue#8 | receiver | required | RP-004 Special 01 00 | missing | an enabled event list executes each event when MTC or SMPTE time reaches it |
 rp-004/cue#9 | receiver | required | RP-004 Special 02 00 | missing | a disabled event list executes nothing and is not erased |
 rp-004/cue#10 | receiver | required | RP-004 Special 03 00 | missing | Clear Event List erases the whole list |
-rp-004/cue#11 | receiver | permitted | RP-004 Special 04 00 | missing | at the System Stop time a unit may shut down, guarding against starts with no stop |
+rp-004/cue#11 | receiver | permitted | RP-004 Special 04 00 | informative | at the System Stop time a unit may shut down, guarding against starts with no stop | permitted: RP-004 p.8 type 04 00, a unit may shut down at System Stop; no present test is of a unit
 rp-004/cue#12 | receiver | required | RP-004 Special 05 00 | missing | a unit named by an Event List Request sends its whole cue list as Set-Up messages from the requested time |
-rp-004/cue#13 | receiver | permitted | RP-004 set-up type 0E | missing | an Event Name gives a name to an event number for human logging |
-rp-004/cue#14 | receiver | permitted | RP-004 Event Time | missing | a unit able to resolve parts of a frame acts at the time to a hundredth of a frame |
+rp-004/cue#13 | receiver | permitted | RP-004 set-up type 0E | covered | an Event Name gives a name to an event number for human logging |
+rp-004/cue#14 | receiver | permitted | RP-004 Event Time | informative | a unit able to resolve parts of a frame acts at the time to a hundredth of a frame | permitted: RP-004 p.9 Event Time, only for units able to resolve parts of a frame; no present test acts at a time
 rp-004/cue#15 | both | required | RP-004 Additional Information | missing | in an event name CR LF is a new line, CR alone a carriage return and LF alone a line feed |
-rp-004/cue#16 | sender | recommended | RP-004 Additional Information | missing | device specific data goes as nibblized System Exclusive messages |
+rp-004/cue#16 | sender | recommended | RP-004 Additional Information | na-app | device specific data goes as nibblized System Exclusive messages | RP-004 p.9 Additional Information: which data a sender chooses to attach is the app's; nibblizing any bytes is rp-004/mtc#3
 rp-004/cue#17 | receiver | required | RP-004 Real Time MIDI Cueing | missing | a Real Time set-up takes effect as soon as it is received |
 rp-004/id#1 | device | recommended | RP-004 Potential Problems, device ID | na-app | a peripheral powers up with its maker's SysEx ID as its default device ID | p.11: a product's factory setting
 rp-004/id#2 | device | recommended | RP-004 Potential Problems, device ID | na-app | the user can change the device ID, for instance from the front panel | p.11: user interface
@@ -560,13 +566,13 @@ rp-013/p.8#12 | receiver | required | RP-013 p.8 Standard Time Code | missing | 
 rp-013/p.9#4 | both | required | RP-013 pp.9-10 Standard User Bits | missing | user bits are nine bytes: groups 1 to 8 in the low nibble of a byte each, then flags 00000tji |
 rp-013/p.10#3 | receiver | required | RP-013 p.10 Standard User Bits note 2 | missing | time code put in the user bits, flagged by t, is BCD with frames, seconds, minutes and hours as units then tens from group 1 |
 rp-013/p.10#4 | both | recommended | RP-013 p.10 Standard User Bits note 3 | missing | 8-bit data in the groups is reassembled as four bytes in the order hg fe dc ba |
-rp-013/p.10#5 | both | required | RP-013 p.10 Standard User Bits note 4 | missing | user bit digits are displayed from group 8 down to group 1 |
-rp-013/p.10#6 | receiver | permitted | RP-013 p.10 Drop Frame Notes note 1 | missing | drop or non-drop written to a time code field can be overridden by that of SELECTED TIME CODE: a register is then located to as if drop, with no conversion |
+rp-013/p.10#5 | both | required | RP-013 p.10 Standard User Bits note 4 | na-app | user bit digits are displayed from group 8 down to group 1 | p.10 Standard User Bits note 4: the order digits are shown in to a user
+rp-013/p.10#6 | receiver | permitted | RP-013 p.10 Drop Frame Notes note 1 | informative | drop or non-drop written to a time code field can be overridden by that of SELECTED TIME CODE: a register is then located to as if drop, with no conversion | p.10 Drop Frame Notes note 1: permits an override; no test shows it used
 rp-013/p.10#7 | receiver | required | RP-013 p.10 Drop Frame Notes note 3 | missing | offset calculations convert drop-frame numbers to non-drop first and give a non-drop result |
 rp-013/p.10#8 | receiver | required | RP-013 p.10 Drop Frame Notes note 3 | missing | drop converts to non-drop by taking off the frames dropped since 00:00:00:00, so 00:22:00:02 is 00:21:58:22 |
 rp-013/p.11#5 | both | permitted | RP-013 p.11 Standard Speed | informative | the speed format sets no resolution for the speed control inside a device | p.11: states no requirement
 rp-013/p.11#6 | sender | permitted | RP-013 p.11 Standard Track Bitmap | covered | a response sends only the bitmap bytes it needs and tracks past them are inactive |
-rp-013/p.11#7 | both | permitted | RP-013 p.11 Standard Track Bitmap | missing | a bitmap of count 00 says that every track is inactive or is to be reset |
+rp-013/p.11#7 | both | permitted | RP-013 p.11 Standard Track Bitmap | informative | a bitmap of count 00 says that every track is inactive or is to be reset | p.11: permits a count of 00; no test reads or writes an empty bitmap (only StandardTrackBitmap::NONE as a start value)
 rp-013/p.11#8 | receiver | required | RP-013 p.11 Standard Track Bitmap, pp.63-64 and 72 | missing | a WRITE of a track bitmap resets every track that the data does not include |
 rp-013/p.12#1 | receiver | required | RP-013 p.12 Motion Control States | missing | each motion state command starts a new transport state and cancels the previous one |
 rp-013/p.12#2 | receiver | required | RP-013 pp.12, 20, 28-31 Motion Control States | missing | a motion state command received directly ends an active motion process, except that DEFERRED PLAY and DEFERRED VARIABLE PLAY do not end a LOCATE |
@@ -578,7 +584,7 @@ rp-013/p.13#4 | receiver | required | RP-013 p.13 Motion Control Process | missi
 rp-013/p.14#2 | both | permitted | RP-013 p.14 Guideline Minimum Sets | informative | no minimum set of commands or fields is required; the four guideline sets only help an implementer | p.14: states no requirement
 rp-013/p.14#3 | receiver | recommended | RP-013 p.14 Guideline Minimum Sets | missing | a device implements the SIGNATURE field |
 rp-013/p.14#4 | receiver | recommended | RP-013 pp.14, 48-49 SIGNATURE note 5 | na-app | the manufacturer of a device publishes its SIGNATURE in the given format | pp.14 and 48: publishing a document is the maker of the product
-rp-013/p.20#1 | receiver | required | RP-013 p.20 STOP | missing | STOP stops the device as soon as possible |
+rp-013/p.20#1 | receiver | required | RP-013 p.20 STOP | instrument | STOP stops the device as soon as possible | p.20 STOP: how fast the transport comes to rest
 rp-013/p.20#2 | receiver | required | RP-013 pp.20-21, 24, 29-30 command descriptions | missing | STOP, FAST FORWARD, REWIND, EJECT, SEARCH and SHUTTLE take recording or rehearsing tracks out of record | the sentence is damaged in the scan for STOP, REWIND and SEARCH
 rp-013/p.20#3 | receiver | required | RP-013 pp.20-21, 29, 41 notes | missing | PLAY, DEFERRED PLAY, VARIABLE PLAY and DEFERRED VARIABLE PLAY leave recording tracks in record | damaged in the scan; the following advice to send RECORD EXIT first fixes the meaning
 rp-013/p.20#4 | receiver | required | RP-013 p.20 PLAY | missing | PLAY enters playback mode |
@@ -588,25 +594,25 @@ rp-013/p.20#7 | receiver | required | RP-013 p.20 DEFERRED PLAY | missing | when
 rp-013/p.20#8 | receiver | required | RP-013 p.20 DEFERRED PLAY | missing | DEFERRED PLAY with no LOCATE in progress, or no LOCATE support, plays at once |
 rp-013/p.21#1 | receiver | recommended | RP-013 p.21 DEFERRED PLAY note 1 | missing | a device with a single play command supports DEFERRED PLAY |
 rp-013/p.21#2 | sender | permitted | RP-013 p.21 DEFERRED PLAY note 1 | informative | in an open loop STOP then DEFERRED PLAY gives an immediate play | p.21 note 1: a way to use the commands
-rp-013/p.21#3 | receiver | required | RP-013 p.21 FAST FORWARD, REWIND | missing | FAST FORWARD moves forward and REWIND in reverse at the greatest speed possible |
+rp-013/p.21#3 | receiver | required | RP-013 p.21 FAST FORWARD, REWIND | instrument | FAST FORWARD moves forward and REWIND in reverse at the greatest speed possible | p.21 FAST FORWARD, REWIND: the speed the transport winds at
 rp-013/p.21#4 | receiver | required | RP-013 p.21 RECORD STROBE | missing | RECORD STROBE enters or leaves record or rehearse as the RECORD MODE field says |
 rp-013/p.21#5 | receiver | required | RP-013 p.21 RECORD STROBE | missing | while the last motion state is PLAY or VARIABLE PLAY, RECORD STROBE puts record-ready tracks in record and takes recording tracks no longer ready out |
 rp-013/p.22#1 | receiver | required | RP-013 p.22 RECORD STROBE | missing | from a complete stop after STOP or PAUSE with no motion process, RECORD STROBE issues PLAY by itself |
-rp-013/p.22#2 | receiver | required | RP-013 p.22 RECORD STROBE | missing | after that PLAY, record-ready tracks enter record at a suitable point of the start-up |
+rp-013/p.22#2 | receiver | required | RP-013 p.22 RECORD STROBE | instrument | after that PLAY, record-ready tracks enter record at a suitable point of the start-up | p.22 RECORD STROBE: where in the start-up motion of the transport record begins
 rp-013/p.22#3 | receiver | required | RP-013 pp.21-22 RECORD STROBE conditions and note 7 | missing | a RECORD STROBE received neither in play mode nor completely stopped is ignored |
 rp-013/p.22#4 | receiver | recommended | RP-013 p.22 note 2 | missing | a new design does not record on a RECORD STROBE unless at least one track is record ready |
-rp-013/p.22#5 | receiver | permitted | RP-013 p.22 note 2 | missing | a device can record with no track ready if RECORD STATUS sets No Tracks Active |
+rp-013/p.22#5 | receiver | permitted | RP-013 p.22 note 2 | informative | a device can record with no track ready if RECORD STATUS sets No Tracks Active | p.22 note 2: permits recording with no track ready; no test shows it used
 rp-013/p.22#6 | receiver | required | RP-013 p.22 note 4 | missing | the automatic PLAY is issued whether or not a track is ready or a record mode is set |
 rp-013/p.22#7 | receiver | required | RP-013 p.22 note 3 | missing | RECORD STROBE changes play mode or speed only through the automatic PLAY from a stop |
 rp-013/p.22#8 | receiver | required | RP-013 p.22 note 5 | missing | a record-pause condition does not change what RECORD STROBE does |
 rp-013/p.22#9 | receiver | recommended | RP-013 p.22 note 6 | instrument | in VTR insert or assemble mode the entry into record is clean and correctly timed | p.22 note 6: a property of the recorded signal
-rp-013/p.22#10 | receiver | recommended | RP-013 p.22 note 6 | missing | from STOP or PAUSE a VTR mode waits for the start-up to finish before recording |
+rp-013/p.22#10 | receiver | recommended | RP-013 p.22 note 6 | instrument | from STOP or PAUSE a VTR mode waits for the start-up to finish before recording | p.22 note 6: a VTR waits for its start-up motion before recording
 rp-013/p.22#11 | receiver | required | RP-013 p.22 note 8 | missing | RECORD STROBE is accepted during play before the play motion is reached, and the start of record can then wait |
 rp-013/p.22#12 | receiver | required | RP-013 p.22 note 9 | missing | during play, motion process activity does not stop recording |
 rp-013/p.23#1 | receiver | required | RP-013 p.23 RECORD EXIT | missing | RECORD EXIT takes every recording track out of record |
 rp-013/p.23#2 | receiver | required | RP-013 p.23 RECORD PAUSE and note 5 | missing | RECORD PAUSE enters record-pause only when the last motion state is PAUSE and is otherwise ignored |
 rp-013/p.23#3 | receiver | required | RP-013 p.23 RECORD PAUSE | missing | RECORD PAUSE starts no recording |
-rp-013/p.23#4 | receiver | required | RP-013 p.23 RECORD PAUSE | missing | in record-pause the outputs of record-ready tracks monitor their inputs |
+rp-013/p.23#4 | receiver | required | RP-013 p.23 RECORD PAUSE | instrument | in record-pause the outputs of record-ready tracks monitor their inputs | p.23 RECORD PAUSE: what the track outputs monitor while stopped
 rp-013/p.23#5 | receiver | required | RP-013 p.23 RECORD PAUSE | missing | a device that supports RECORD PAUSE implements in full the record-pause behaviour of PAUSE | the sentence is largely unreadable in the scan
 rp-013/p.23#6 | receiver | required | RP-013 p.23 RECORD PAUSE | missing | in record-pause, PAUSE and RECORD PAUSE change nothing |
 rp-013/p.23#7 | receiver | required | RP-013 p.23 RECORD PAUSE | missing | in record-pause, RECORD EXIT cancels it and returns to PAUSE |
@@ -614,24 +620,24 @@ rp-013/p.23#8 | receiver | required | RP-013 p.23 RECORD PAUSE | missing | in re
 rp-013/p.23#9 | receiver | required | RP-013 p.23 RECORD PAUSE | missing | in record-pause, RECORD STROBE VARIABLE resumes variable speed play and record smoothly |
 rp-013/p.23#10 | receiver | required | RP-013 p.23 and notes 7 | missing | any other motion command leaves record-pause before it acts, so no play command records after RECORD PAUSE |
 rp-013/p.23#11 | receiver | required | RP-013 p.23 RECORD PAUSE | missing | record-pause is reported in RECORD STATUS |
-rp-013/p.23#12 | receiver | permitted | RP-013 p.23 note 4 | missing | the start of record-pause can wait until all motion has ended after PAUSE |
+rp-013/p.23#12 | receiver | permitted | RP-013 p.23 note 4 | informative | the start of record-pause can wait until all motion has ended after PAUSE | p.23 note 4: permits a delay until motion ends; no test shows it used
 rp-013/p.23#13 | receiver | permitted | RP-013 p.23 note 8 | informative | no rehearse-pause mode exists | p.23 note 8: states that a mode is not defined
-rp-013/p.24#1 | receiver | required | RP-013 p.24 PAUSE | missing | PAUSE stops the device as soon as possible |
+rp-013/p.24#1 | receiver | required | RP-013 p.24 PAUSE | instrument | PAUSE stops the device as soon as possible | p.24 PAUSE: how fast the transport comes to rest
 rp-013/p.24#2 | receiver | recommended | RP-013 p.24 PAUSE | instrument | video and other visual devices stop with a picture | p.24: what the product shows
 rp-013/p.24#3 | receiver | recommended | RP-013 p.24 PAUSE | instrument | PAUSE leaves the transport so that the start-up time is least | p.24: a mechanical state
 rp-013/p.24#4 | receiver | required | RP-013 p.24 PAUSE | missing | PAUSE ends record, except that during recording it enters record-pause when RECORD PAUSE is supported |
 rp-013/p.24#5 | receiver | required | RP-013 p.24 PAUSE | missing | PAUSE always ends rehearse |
 rp-013/p.24#6 | receiver | required | RP-013 p.24 PAUSE note 1 | missing | a repeated PAUSE does not toggle to play |
 rp-013/p.24#7 | receiver | permitted | RP-013 p.24 PAUSE note 2 | instrument | a VTR can drop the picture after a time-out and a later PAUSE brings it back | p.24 note 2: protection of the heads
-rp-013/p.24#8 | receiver | required | RP-013 p.24 PAUSE note 3 | missing | PAUSE implies standby on in a device that has standby |
-rp-013/p.24#9 | receiver | permitted | RP-013 p.24 PAUSE note 4 | missing | a device with no pause can stop instead but its tally still reads PAUSE |
-rp-013/p.24#10 | receiver | required | RP-013 p.24 EJECT | missing | EJECT ejects the media of a removable media device |
+rp-013/p.24#8 | receiver | required | RP-013 p.24 PAUSE note 3 | instrument | PAUSE implies standby on in a device that has standby | p.24 PAUSE note 3: standby is a state of the tape mechanism
+rp-013/p.24#9 | receiver | permitted | RP-013 p.24 PAUSE note 4 | informative | a device with no pause can stop instead but its tally still reads PAUSE | p.24 PAUSE note 4: permits stopping in place of pause; no test shows it used
+rp-013/p.24#10 | receiver | required | RP-013 p.24 EJECT | instrument | EJECT ejects the media of a removable media device | p.24 EJECT: the mechanism ejects the media
 rp-013/p.24#11 | receiver | required | RP-013 p.24 EJECT | missing | an EJECT tally means the media is missing and only an operator can restore it |
-rp-013/p.24#12 | receiver | permitted | RP-013 p.24 EJECT note | missing | a device with no EJECT command can still report EJECT, as when the tape leaves its reel |
-rp-013/p.24#13 | receiver | required | RP-013 p.24 CHASE | missing | CHASE makes the device follow and keep synchronism with SELECTED MASTER CODE |
-rp-013/p.24#14 | receiver | recommended | RP-013 p.24 CHASE | missing | when the master is in play the chasing device plays and synchronizes |
-rp-013/p.24#15 | receiver | recommended | RP-013 p.24 CHASE | missing | while the master is not in play the device positions itself to synchronize in the least time once it plays |
-rp-013/p.25#1 | receiver | required | RP-013 p.25 CHASE, p.45 | missing | synchronism keeps SELECTED TIME CODE minus SELECTED MASTER CODE at REQUESTED OFFSET |
+rp-013/p.24#12 | receiver | permitted | RP-013 p.24 EJECT note | informative | a device with no EJECT command can still report EJECT, as when the tape leaves its reel | p.24 EJECT note: permits an EJECT tally with no EJECT command; no test shows it used
+rp-013/p.24#13 | receiver | required | RP-013 p.24 CHASE | instrument | CHASE makes the device follow and keep synchronism with SELECTED MASTER CODE | p.24 CHASE: the transport follows and keeps synchronism
+rp-013/p.24#14 | receiver | recommended | RP-013 p.24 CHASE | instrument | when the master is in play the chasing device plays and synchronizes | p.24 CHASE: how the transport plays and synchronizes
+rp-013/p.24#15 | receiver | recommended | RP-013 p.24 CHASE | instrument | while the master is not in play the device positions itself to synchronize in the least time once it plays | p.24 CHASE: how the transport cues while the master is not in play
+rp-013/p.25#1 | receiver | required | RP-013 p.25 CHASE, p.45 | instrument | synchronism keeps SELECTED TIME CODE minus SELECTED MASTER CODE at REQUESTED OFFSET | p.25 CHASE: the transport servo keeps the offset; the offset fields themselves are p.45 rows
 rp-013/p.25#2 | receiver | required | RP-013 p.25 CHASE | missing | CHASE with a blank REQUESTED OFFSET raises Blank time code and reports chase failure |
 rp-013/p.25#3 | receiver | required | RP-013 p.25 CHASE | missing | the same error is raised when the device cannot itself clear a blank SELECTED TIME CODE or MASTER CODE |
 rp-013/p.25#4 | receiver | required | RP-013 p.25 COMMAND ERROR RESET | missing | COMMAND ERROR RESET clears the error halt flag and command processing resumes |
@@ -658,7 +664,7 @@ rp-013/p.27#5 | receiver | required | RP-013 pp.27, 50 UPDATE, RESPONSE ERROR | 
 rp-013/p.27#6 | receiver | required | RP-013 pp.9, 27 Short Time Code, UPDATE | missing | the first response for a time code field is the 5 byte form and later ones use the 2 byte form where it suffices |
 rp-013/p.27#7 | receiver | required | RP-013 p.27 note 1 | missing | BEGIN of a name already listed sends it at once and leaves the list as it is |
 rp-013/p.27#8 | receiver | required | RP-013 p.27 note 2 | missing | of several changes since the last transmission only the latest value is sent |
-rp-013/p.27#9 | receiver | permitted | RP-013 p.27 note 3 | missing | no response is needed when a value changed and went back to the one last sent |
+rp-013/p.27#9 | receiver | permitted | RP-013 p.27 note 3 | informative | no response is needed when a value changed and went back to the one last sent | p.27 note 3: permits sending nothing for a value that changed back; no test shows it used
 rp-013/p.27#10 | receiver | required | RP-013 p.27 note 5 | missing | a time code field named by its long or short name is updated the same way |
 rp-013/p.28#3 | receiver | required | RP-013 p.28 UPDATE | missing | UPDATE END removes the named fields from the list and stops their transmissions |
 rp-013/p.28#4 | receiver | required | RP-013 p.28 UPDATE | missing | UPDATE END of a name not in the list is no error |
@@ -666,24 +672,24 @@ rp-013/p.28#5 | receiver | required | RP-013 p.28 LOCATE | missing | LOCATE move
 rp-013/p.28#6 | receiver | required | RP-013 p.28 LOCATE | missing | LOCATE from a blank field raises Blank time code and the tally process reads failure |
 rp-013/p.29#1 | receiver | required | RP-013 p.29 LOCATE note 1 | missing | LOCATE from a register needs a device with at least one of GP0 to GP7 |
 rp-013/p.29#2 | receiver | required | RP-013 p.29 LOCATE note 2 | missing | the locate time is copied when the command arrives, so a later change of the field does not move it |
-rp-013/p.29#3 | receiver | recommended | RP-013 p.29 LOCATE note 3 | missing | a device that cannot locate to subframes ignores them |
+rp-013/p.29#3 | receiver | recommended | RP-013 p.29 LOCATE note 3 | instrument | a device that cannot locate to subframes ignores them | p.29 LOCATE note 3: the positioning precision of the transport
 rp-013/p.29#4 | receiver | recommended | RP-013 p.29 LOCATE note 4 | missing | a finished locate enters PAUSE, or STOP with STOP MODE monitoring when PAUSE is unsupported |
 rp-013/p.29#5 | receiver | required | RP-013 p.29 VARIABLE PLAY | missing | VARIABLE PLAY enters continuously variable playback at the given direction and speed |
-rp-013/p.29#6 | receiver | recommended | RP-013 pp.29-30, 41-42 speed commands | missing | a speed beyond the device gets the nearest speed it has, in VARIABLE PLAY, SEARCH, SHUTTLE and the deferred and record forms |
+rp-013/p.29#6 | receiver | recommended | RP-013 pp.29-30, 41-42 speed commands | instrument | a speed beyond the device gets the nearest speed it has, in VARIABLE PLAY, SEARCH, SHUTTLE and the deferred and record forms | p.29 speed commands: which speeds the transport has
 rp-013/p.29#7 | receiver | required | RP-013 p.29 SEARCH | missing | SEARCH moves at the given direction and speed |
-rp-013/p.29#8 | receiver | required | RP-013 p.29 SEARCH | missing | SEARCH keeps output monitoring on, good enough to recognize the material |
-rp-013/p.29#9 | receiver | permitted | RP-013 p.29 SEARCH | missing | a device with one search speed each way can still support SEARCH |
+rp-013/p.29#8 | receiver | required | RP-013 p.29 SEARCH | instrument | SEARCH keeps output monitoring on, good enough to recognize the material | p.29 SEARCH: output monitoring while the tape moves
+rp-013/p.29#9 | receiver | permitted | RP-013 p.29 SEARCH | informative | a device with one search speed each way can still support SEARCH | p.29 SEARCH: permits a single search speed; no test shows it used
 rp-013/p.30#1 | receiver | permitted | RP-013 p.30 SEARCH note | instrument | a device with picture and sound need only monitor picture during SEARCH | p.30 SEARCH note: what the product outputs
-rp-013/p.30#2 | receiver | permitted | RP-013 p.30 SHUTTLE | missing | SHUTTLE moves at the given direction and speed with no need to reproduce audio or picture |
+rp-013/p.30#2 | receiver | permitted | RP-013 p.30 SHUTTLE | informative | SHUTTLE moves at the given direction and speed with no need to reproduce audio or picture | p.30 SHUTTLE: permits moving without audio or picture; no test shows it used
 rp-013/p.30#3 | receiver | required | RP-013 p.30 STEP | missing | STEP moves the device by a distance forward or back from where it is |
 rp-013/p.30#4 | receiver | required | RP-013 p.30 STEP | missing | successive STEPs add up until another motion command |
 rp-013/p.30#5 | receiver | required | RP-013 p.30 STEP | instrument | a visual device shows the picture during and after a STEP | p.30: what the product shows
 rp-013/p.30#6 | receiver | required | RP-013 p.30 STEP | instrument | an audio device monitors during a STEP | p.30: what the product sounds
 rp-013/p.30#7 | receiver | recommended | RP-013 p.30 STEP | instrument | an audio device that can loop goes on looping after the STEP | p.30: what the product sounds
-rp-013/p.30#8 | receiver | recommended | RP-013 p.30 STEP | missing | a sequencer enables its MIDI outputs during a STEP |
-rp-013/p.30#9 | receiver | recommended | RP-013 p.30 STEP | missing | a sequencer does not turn notes off when a STEP completes |
-rp-013/p.30#10 | receiver | recommended | RP-013 p.30 STEP | missing | monitoring returns to normal when another motion command cancels STEP mode |
-rp-013/p.30#11 | receiver | permitted | RP-013 p.30 ASSIGN SYSTEM MASTER | missing | assigning a master can set off the distribution of its time code through the system |
+rp-013/p.30#8 | receiver | recommended | RP-013 p.30 STEP | instrument | a sequencer enables its MIDI outputs during a STEP | p.30 STEP: what the outputs of a sequencer sound during a step
+rp-013/p.30#9 | receiver | recommended | RP-013 p.30 STEP | instrument | a sequencer does not turn notes off when a STEP completes | p.30 STEP: whether sounding notes stop
+rp-013/p.30#10 | receiver | recommended | RP-013 p.30 STEP | instrument | monitoring returns to normal when another motion command cancels STEP mode | p.30 STEP: monitoring of the device
+rp-013/p.30#11 | receiver | permitted | RP-013 p.30 ASSIGN SYSTEM MASTER | informative | assigning a master can set off the distribution of its time code through the system | p.30 ASSIGN SYSTEM MASTER: permits distributing time code; no test shows it used
 rp-013/p.30#12 | receiver | recommended | RP-013 pp.30-31 ASSIGN SYSTEM MASTER | missing | a device that receives the time code of the master loads it into SELECTED MASTER CODE |
 rp-013/p.31#1 | receiver | required | RP-013 p.31 ASSIGN SYSTEM MASTER | missing | a device whose ID is named becomes master or stays it, and one whose ID is not named releases the status if it had it | the truth table columns are damaged in the scan
 rp-013/p.31#2 | sender | required | RP-013 p.31 ASSIGN SYSTEM MASTER | missing | ASSIGN SYSTEM MASTER goes to the all-call ID |
@@ -733,10 +739,10 @@ rp-013/p.36#9 | receiver | required | RP-013 p.36 EVENT | missing | an event is 
 rp-013/p.36#10 | both | required | RP-013 pp.36-37 EVENT DEFINE | missing | the trigger source is 01, 02, 06 or 07 and the time name is a register 08 to 0F |
 rp-013/p.37#1 | receiver | required | RP-013 p.37 EVENT note 1 | missing | EVENT needs a device with at least one of GP0 to GP7 |
 rp-013/p.37#2 | receiver | required | RP-013 p.37 EVENT note 2 | missing | the trigger time is copied when the definition arrives, later changes of the register have no effect and EVENT RESPONSE sends the copy |
-rp-013/p.37#3 | receiver | permitted | RP-013 p.37 EVENT note 3 | missing | subframe accurate triggering is the choice of the maker |
-rp-013/p.37#4 | receiver | permitted | RP-013 p.37 EVENT note 4 | missing | a device can support a single trigger source or several |
+rp-013/p.37#3 | receiver | permitted | RP-013 p.37 EVENT note 3 | informative | subframe accurate triggering is the choice of the maker | p.37 note 3: subframe accuracy left to the maker
+rp-013/p.37#4 | receiver | permitted | RP-013 p.37 EVENT note 4 | informative | a device can support a single trigger source or several | p.37 note 4: permits one trigger source or several; no test shows it used
 rp-013/p.37#5 | sender | permitted | RP-013 p.37 EVENT note 5 | informative | a tachometer updated SELECTED TIME CODE can skip numbers, which the all-speeds flag gets round | p.37 note 5: advice on use
-rp-013/p.37#6 | receiver | recommended | RP-013 p.37 EVENT note 7 | missing | a command that must start early, such as RECORD STROBE, has its trigger time advanced by the device without the controller seeing it |
+rp-013/p.37#6 | receiver | recommended | RP-013 p.37 EVENT note 7 | instrument | a command that must start early, such as RECORD STROBE, has its trigger time advanced by the device without the controller seeing it | p.37 note 7: advancing a trigger to make up for the start time of the mechanism
 rp-013/p.38#1 | receiver | required | RP-013 p.38 EVENT | missing | EVENT DELETE removes the named event and name 7F removes all |
 rp-013/p.38#2 | receiver | required | RP-013 p.38 EVENT | missing | EVENT SET chooses which event, or all with 7F, the next READ of EVENT RESPONSE reports |
 rp-013/p.38#3 | receiver | required | RP-013 p.38 EVENT TEST | missing | EVENT TEST runs the command of the named event at once, as if triggered | the sentence after it is unreadable in the scan (likely about the event being kept)
@@ -748,7 +754,7 @@ rp-013/p.39#5 | receiver | required | RP-013 p.39 GROUP | missing | joining more
 rp-013/p.39#6 | sender | required | RP-013 p.39 GROUP ASSIGN | missing | the group number is a device ID that no device uses as its own |
 rp-013/p.39#7 | receiver | required | RP-013 p.39 GROUP DIS-ASSIGN and note 4 | missing | DIS-ASSIGN takes a listed device out of the group, out of every group for group 7F, and takes all devices out when the list has 7F |
 rp-013/p.39#8 | sender | recommended | RP-013 p.39 GROUP note 2 | missing | GROUP messages are sent to the all-call ID |
-rp-013/p.39#9 | receiver | recommended | RP-013 p.39 GROUP note 3 | missing | a device can be in at least 16 groups at once |
+rp-013/p.39#9 | receiver | recommended | RP-013 p.39 GROUP note 3 | instrument | a device can be in at least 16 groups at once | p.39 GROUP note 3: how many groups a product has memory for
 rp-013/p.40#8 | receiver | required | RP-013 p.40 COMMAND SEGMENT | missing | WAIT and RESUME arriving while a later segment is due do not cancel the de-segmentation |
 rp-013/p.40#9 | receiver | required | RP-013 p.40 DEFERRED VARIABLE PLAY | missing | DEFERRED VARIABLE PLAY during a LOCATE starts variable play only when the LOCATE is complete |
 rp-013/p.40#10 | receiver | required | RP-013 p.40 DEFERRED VARIABLE PLAY | missing | while it waits, the tally process success reads locating with deferred variable play pending |
@@ -762,7 +768,7 @@ rp-013/p.43#3 | receiver | required | RP-013 p.43 WAIT | missing | WAIT and RESU
 rp-013/p.43#4 | sender | required | RP-013 p.43 WAIT, RESUME | missing | a WAIT command or a RESUME command is sent even after a WAIT response |
 rp-013/p.43#5 | receiver | required | RP-013 p.43 WAIT | missing | a device recognizes a WAIT within 10 ms of its F7 | the figure is misread by the scan; Appendix E p.103 gives 10 ms
 rp-013/p.43#6 | receiver | required | RP-013 p.43 WAIT | missing | after a WAIT the device stops all sending at the next MMC sysex boundary |
-rp-013/p.43#7 | sender | permitted | RP-013 p.43 WAIT note 2 | missing | a controller can send more WAITs as its buffer goes on filling |
+rp-013/p.43#7 | sender | permitted | RP-013 p.43 WAIT note 2 | informative | a controller can send more WAITs as its buffer goes on filling | p.43 WAIT note 2: permits further WAITs; no test shows it used
 rp-013/p.43#8 | receiver | required | RP-013 p.43 RESUME | missing | RESUME lets the device send responses again, and ready is the state at power up |
 rp-013/p.44#1 | receiver | required | RP-013 p.44 SELECTED TIME CODE | missing | SELECTED TIME CODE comes from the source that SELECTED TIME CODE SOURCE names |
 rp-013/p.44#2 | receiver | required | RP-013 p.44 note 2 | missing | the status byte tells whether the code was last updated by tachometer or control track pulses |
@@ -770,12 +776,12 @@ rp-013/p.44#3 | receiver | required | RP-013 p.44 note 3 | missing | with no tim
 rp-013/p.44#4 | receiver | required | RP-013 p.44 note 3 | missing | the counter takes its frame type from TIME STANDARD or a local default, or from the tt of a WRITE |
 rp-013/p.44#5 | receiver | required | RP-013 p.44 note 3 | missing | SELECTED TIME CODE is never negative |
 rp-013/p.44#6 | receiver | required | RP-013 p.44 note 4 | missing | a WRITE to SELECTED TIME CODE sets the tape counter to the value |
-rp-013/p.44#7 | receiver | recommended | RP-013 p.44 note 5 | missing | synchronization is attempted only with real time code, status bit n 0 |
-rp-013/p.44#8 | receiver | required | RP-013 p.44 SELECTED MASTER CODE | missing | SELECTED MASTER CODE is the time that all synchronization is measured against |
+rp-013/p.44#7 | receiver | recommended | RP-013 p.44 note 5 | instrument | synchronization is attempted only with real time code, status bit n 0 | p.44 note 5: when the transport attempts to synchronize
+rp-013/p.44#8 | receiver | required | RP-013 p.44 SELECTED MASTER CODE | informative | SELECTED MASTER CODE is the time that all synchronization is measured against | p.44 SELECTED MASTER CODE: says what the field is for; loading it is p.30#12
 rp-013/p.45#1 | receiver | required | RP-013 p.45 REQUESTED OFFSET | missing | an offset in either sign range is read modulo a day, so +23 hours is -1 hour |
 rp-013/p.45#2 | receiver | required | RP-013 p.45 ACTUAL OFFSET | missing | ACTUAL OFFSET is SELECTED TIME CODE minus SELECTED MASTER CODE at present |
 rp-013/p.45#3 | receiver | required | RP-013 p.45 ACTUAL OFFSET | missing | ACTUAL OFFSET is given within plus or minus 12 hours |
-rp-013/p.46#1 | receiver | required | RP-013 p.46 LOCK DEVIATION | missing | LOCK DEVIATION is ACTUAL OFFSET minus REQUESTED OFFSET, within plus or minus 12 hours | the sentence on its drop status is unreadable in the scan, also for both offsets (Appendix B gives non-drop)
+rp-013/p.46#1 | receiver | required | RP-013 p.46 LOCK DEVIATION | missing | LOCK DEVIATION is ACTUAL OFFSET minus REQUESTED OFFSET, always a non-drop-frame number, within plus or minus 12 hours | the sentence on its drop status is unreadable in the scan, also for both offsets (Appendix B gives non-drop)
 rp-013/p.46#2 | receiver | required | RP-013 p.46 GENERATOR TIME CODE | missing | GENERATOR TIME CODE is the present value of the generator |
 rp-013/p.46#3 | receiver | required | RP-013 p.46 MIDI TIME CODE INPUT | missing | MIDI TIME CODE INPUT is the latest MIDI time code received |
 rp-013/p.47#1 | receiver | required | RP-013 p.47 GP0 note 2 | missing | a general purpose register can have signed time code |
@@ -783,14 +789,14 @@ rp-013/p.47#2 | sender | required | RP-013 p.47 Short fields | missing | the sho
 rp-013/p.48#1 | receiver | required | RP-013 p.48 SIGNATURE | missing | a bit of the SIGNATURE is set for a function supported wholly or in part |
 rp-013/p.48#2 | receiver | required | RP-013 p.48 SIGNATURE | missing | the version bytes are 01 00 for this version and the two extension bytes are 00 |
 rp-013/p.48#3 | both | required | RP-013 pp.48-49 SIGNATURE | missing | extended codes 00 nn use bitmap bytes 20 to 39 and 00 00 nn bytes 40 to 59 |
-rp-013/p.49#1 | receiver | permitted | RP-013 p.49 note 2 | missing | only the bitmap bytes needed are sent and what they do not include is unsupported |
+rp-013/p.49#1 | receiver | permitted | RP-013 p.49 note 2 | covered | only the bitmap bytes needed are sent and what they do not include is unsupported |
 rp-013/p.49#2 | receiver | recommended | RP-013 p.49 note 4 | missing | a device also answers the MIDI Identity Request |
 rp-013/p.49#3 | receiver | required | RP-013 p.49 SIGNATURE | missing | command 00 is always reported supported and extended commands are parsed even if none is supported |
 rp-013/p.49#4 | receiver | required | RP-013 p.49 SIGNATURE | missing | response 00 is reported unsupported in this version |
 rp-013/p.50#2 | both | required | RP-013 p.50 UPDATE RATE | missing | UPDATE RATE is 41 01 and a minimum interval in frames, one frame by default |
 rp-013/p.50#3 | receiver | required | RP-013 p.50 RESPONSE ERROR | missing | a READ or UPDATE of a field undefined in MMC or with no access gets RESPONSE ERROR in place of the field |
 rp-013/p.50#4 | receiver | required | RP-013 p.50 RESPONSE ERROR | missing | each name of a READ or UPDATE list is answered, by its field or a RESPONSE ERROR |
-rp-013/p.50#5 | receiver | permitted | RP-013 p.50 RESPONSE ERROR | missing | several unsupported names can share one RESPONSE ERROR |
+rp-013/p.50#5 | receiver | permitted | RP-013 p.50 RESPONSE ERROR | covered | several unsupported names can share one RESPONSE ERROR |
 rp-013/p.52#14 | receiver | required | RP-013 pp.52-53 COMMAND ERROR CODE LIST | missing | an error updates the COMMAND ERROR field whether or not it is enabled |
 rp-013/p.53#11 | receiver | required | RP-013 pp.52-53 COMMAND ERROR CODE LIST | missing | a disabled error does not set the error halt flag |
 rp-013/p.54#3 | receiver | required | RP-013 p.54 note 1 | missing | after power up or MMC RESET the field is flags 00, level 00, error 7F and no command |
@@ -799,8 +805,8 @@ rp-013/p.55#1 | receiver | required | RP-013 p.55 TIME STANDARD | missing | TIME
 rp-013/p.55#2 | sender | recommended | RP-013 p.55 TIME STANDARD note 2 | missing | a clean change of time standard sends MMC RESET and then TIME STANDARD |
 rp-013/p.55#3 | both | required | RP-013 p.55 SELECTED TIME CODE SOURCE | missing | the source is 46 01 and 00 LTC, 01 VITC, 02 tape counter, 04 auto VITC/LTC or 7F as set locally |
 rp-013/p.55#4 | receiver | recommended | RP-013 p.55 SELECTED TIME CODE SOURCE | missing | the default source is the tape counter with no access to time code and otherwise LTC |
-rp-013/p.55#5 | receiver | recommended | RP-013 p.55 SOURCE note 1 | missing | pilot tone or bi-phase readers present synthesized time code as LTC |
-rp-013/p.55#6 | receiver | permitted | RP-013 p.55 SOURCE note 2 | missing | LTC, VITC and auto can be updated by tachometer pulses when the code is absent |
+rp-013/p.55#5 | receiver | recommended | RP-013 p.55 SOURCE note 1 | instrument | pilot tone or bi-phase readers present synthesized time code as LTC | RP-013 p.55 source note 1: how a machine reads a pilot tone or bi-phase signal from its tape
+rp-013/p.55#6 | receiver | permitted | RP-013 p.55 SOURCE note 2 | informative | LTC, VITC and auto can be updated by tachometer pulses when the code is absent | RP-013 p.55 source note 2: permitted; tachometer updating is transport mechanics and no test is needed
 rp-013/p.55#7 | receiver | required | RP-013 p.55 SOURCE note 3 | missing | with no VITC a selection of VITC or auto falls back to LTC |
 rp-013/p.55#8 | receiver | permitted | RP-013 p.55 SOURCE note 4 | informative | the switching of auto VITC/LTC is decided locally | p.55 note 4: leaves the choice open with no testable rule
 rp-013/p.55#9 | both | required | RP-013 pp.55, 58-68, 70, 72 mode fields | missing | a 7F selecting the local choice is written only and never read back |
@@ -814,9 +820,9 @@ rp-013/p.57#4 | receiver | required | RP-013 p.57 MOTION CONTROL TALLY | missing
 rp-013/p.57#5 | receiver | required | RP-013 p.57 MOTION CONTROL TALLY | missing | STEP uses 000 transition, 001 completed, 010 failure and 100 in progress |
 rp-013/p.57#6 | receiver | required | RP-013 p.57 MOTION CONTROL TALLY | missing | LOCATE uses 000 locating, 001 complete, 010 failure, 100 deferred play pending and 110 deferred variable play pending |
 rp-013/p.57#7 | receiver | required | RP-013 p.57 MOTION CONTROL TALLY | missing | CHASE uses 000 synchronizing in play, 001 synchronized, 010 failure, 100 chasing out of play and 110 parked |
-rp-013/p.57#8 | receiver | required | RP-013 p.57 note 1 | missing | the process byte returns to none active, 7F, when a motion state command ends the process and at power up or MMC RESET |
+rp-013/p.57#8 | receiver | required | RP-013 p.57 note 1 | missing | the process byte returns to none active, 7F, when a motion state command ends the process (DEFERRED PLAY and DEFERRED VARIABLE PLAY do not end a LOCATE), and it is 7F after power up or MMC RESET |
 rp-013/p.57#9 | receiver | required | RP-013 p.57 note 1 | missing | the process success is 000 while no process is active |
-rp-013/p.58#1 | receiver | permitted | RP-013 p.58 note 2 | missing | an interface in front of the transport reports motion started at the transport as deduced |
+rp-013/p.58#1 | receiver | permitted | RP-013 p.58 note 2 | informative | an interface in front of the transport reports motion started at the transport as deduced | RP-013 p.58 note 2: a permission (may deduce); the deduced success value itself is in the MOTION CONTROL TALLY rows
 rp-013/p.58#2 | receiver | required | RP-013 p.58 note 5 | missing | parked, valid only in CHASE, means stopped and ready to synchronize |
 rp-013/p.58#3 | receiver | required | RP-013 p.58 note 6 | missing | a motion command with a major or implementation error never appears in the last-activated bytes |
 rp-013/p.58#4 | receiver | required | RP-013 p.58 note 6 | missing | a motion command with an immediate operational error appears with success failure |
@@ -824,57 +830,57 @@ rp-013/p.58#5 | receiver | permitted | RP-013 p.58 note 7 | informative | motion
 rp-013/p.58#6 | both | required | RP-013 p.58 VELOCITY TALLY | missing | VELOCITY TALLY is 49 03 and a standard speed |
 rp-013/p.58#7 | receiver | required | RP-013 p.58 VELOCITY TALLY | missing | the tally gives the actual transport velocity at all times whatever the motion state or process |
 rp-013/p.58#8 | both | required | RP-013 p.58 STOP MODE | missing | STOP MODE is 4A 01 and 00 no monitoring, 01 monitoring or 7F local |
-rp-013/p.58#9 | receiver | required | RP-013 p.58 STOP MODE | missing | STOP MODE says whether a device stopped by STOP monitors the recorded material |
+rp-013/p.58#9 | receiver | required | RP-013 p.58 STOP MODE | instrument | STOP MODE says whether a device stopped by STOP monitors the recorded material | RP-013 p.58 STOP MODE: monitoring while stopped
 rp-013/p.58#10 | receiver | required | RP-013 p.58 STOP MODE note 1 | missing | STOP with monitoring acts as PAUSE but with no record-pause, and recording tracks always leave record |
-rp-013/p.59#1 | receiver | permitted | RP-013 p.59 note 2 | missing | a device that cannot monitor while stopped need not support STOP MODE |
-rp-013/p.59#2 | receiver | required | RP-013 p.59 note 4 | missing | changing STOP MODE does not affect a stop already in place |
-rp-013/p.59#3 | receiver | required | RP-013 p.59 note 5 | missing | STOP MODE governs every STOP from the controller and none from the device panel or automatic in a process |
-rp-013/p.59#4 | receiver | required | RP-013 p.59 note 5 | missing | a process that ends stopped honors STOP MODE at its end |
+rp-013/p.59#1 | receiver | permitted | RP-013 p.59 note 2 | informative | a device that cannot monitor while stopped need not support STOP MODE | RP-013 p.59 note 2: permitted; which fields a product supports
+rp-013/p.59#2 | receiver | required | RP-013 p.59 note 4 | instrument | changing STOP MODE does not affect a stop already in place | RP-013 p.59 notes 4 and 5: STOP MODE only chooses monitoring while stopped, so when it applies is monitoring
+rp-013/p.59#3 | receiver | required | RP-013 p.59 note 5 | instrument | STOP MODE governs every STOP from the controller and none from the device panel or automatic in a process | RP-013 p.59 notes 4 and 5: STOP MODE only chooses monitoring while stopped, so when it applies is monitoring
+rp-013/p.59#4 | receiver | required | RP-013 p.59 note 5 | instrument | a process that ends stopped honors STOP MODE at its end | RP-013 p.59 notes 4 and 5: STOP MODE only chooses monitoring while stopped, so when it applies is monitoring
 rp-013/p.59#5 | both | required | RP-013 p.59 FAST MODE | missing | FAST MODE is 4B 01 and 00 full speed unmonitored, 01 monitored or 7F local |
-rp-013/p.59#6 | receiver | required | RP-013 p.59 FAST MODE | missing | FAST MODE sets the monitoring of later FAST FORWARD and REWIND: 00 greatest speed, 01 the greatest with recognizable monitoring |
-rp-013/p.59#7 | receiver | permitted | RP-013 p.59 note 1 | missing | a device need only support FAST MODE if it has both alternatives while moving fast |
-rp-013/p.59#8 | receiver | required | RP-013 p.59 note 2 | missing | changing FAST MODE does not affect a fast move in progress |
-rp-013/p.59#9 | receiver | required | RP-013 p.59 note 3 | missing | FAST MODE governs commands from the controller only, not the device panel or a motion process |
+rp-013/p.59#6 | receiver | required | RP-013 p.59 FAST MODE | instrument | FAST MODE sets the monitoring of later FAST FORWARD and REWIND: 00 greatest speed, 01 the greatest with recognizable monitoring | RP-013 p.59 FAST MODE: speed and monitoring of a winding transport
+rp-013/p.59#7 | receiver | permitted | RP-013 p.59 note 1 | informative | a device need only support FAST MODE if it has both alternatives while moving fast | RP-013 p.59 FAST MODE note 1: permitted; which fields a product supports
+rp-013/p.59#8 | receiver | required | RP-013 p.59 note 2 | instrument | changing FAST MODE does not affect a fast move in progress | RP-013 p.59 notes 2 and 3: FAST MODE only chooses speed and monitoring while winding
+rp-013/p.59#9 | receiver | required | RP-013 p.59 note 3 | instrument | FAST MODE governs commands from the controller only, not the device panel or a motion process | RP-013 p.59 notes 2 and 3: FAST MODE only chooses speed and monitoring while winding
 rp-013/p.59#10 | receiver | required | RP-013 p.59 note 5 | instrument | with picture and sound the picture follows FAST MODE and audio monitoring is the choice of the maker | p.59 note 5: what the product outputs
 rp-013/p.59#11 | receiver | recommended | RP-013 p.59 note 6 | instrument | FAST MODE does not work the tape lifter unless audio stays at comfortable levels, and a recorder without controlled monitoring does not support it | p.59 note 6: a tape mechanism and its audio level
 rp-013/p.60#1 | both | required | RP-013 p.60 RECORD MODE | missing | RECORD MODE is 4C 01 and 00 disabled, 01 record or insert, 02 assemble, 04 rehearse, 05 crash record or 7F local |
 rp-013/p.60#2 | receiver | required | RP-013 p.60 RECORD MODE | missing | RECORD MODE sets what later record strobes do and a change does not touch tracks already recording |
 rp-013/p.60#3 | receiver | required | RP-013 p.60 RECORD MODE | missing | ATR record writes the tracks named by TRACK RECORD READY |
-rp-013/p.60#4 | receiver | required | RP-013 p.60 RECORD MODE | missing | rehearse monitors as insert record does without erasing or recording |
+rp-013/p.60#4 | receiver | required | RP-013 p.60 RECORD MODE | instrument | rehearse monitors as insert record does without erasing or recording | RP-013 p.60 rehearse: what is monitored, erased and recorded; the rehearsing status is rp-013/p.61#2
 rp-013/p.60#5 | receiver | required | RP-013 p.60 RECORD MODE | missing | VTR insert keeps the control track and records the channels named by TRACK RECORD READY |
 rp-013/p.60#6 | receiver | required | RP-013 p.60 RECORD MODE | instrument | VTR insert makes clean, timed transitions at punch in and punch out | p.60: a property of the recorded signal
 rp-013/p.60#7 | receiver | required | RP-013 p.60 RECORD MODE | missing | VTR assemble records the control track and all program channels |
 rp-013/p.60#8 | receiver | required | RP-013 p.60 RECORD MODE | instrument | VTR assemble makes a clean transition at punch in only | p.60: a property of the recorded signal
 rp-013/p.60#9 | receiver | required | RP-013 p.60 RECORD MODE | missing | crash record records control track and all channels with no attempt at clean transitions |
 rp-013/p.60#10 | receiver | required | RP-013 pp.60, 62 notes | missing | assemble and crash modes override TRACK RECORD READY without changing it |
-rp-013/p.60#11 | receiver | permitted | RP-013 p.60 note 5 | missing | non-video devices with control tracks can use the VTR modes |
+rp-013/p.60#11 | receiver | permitted | RP-013 p.60 note 5 | informative | non-video devices with control tracks can use the VTR modes | RP-013 p.60 note 5: permitted
 rp-013/p.60#12 | receiver | permitted | RP-013 p.60 note 2 | informative | rehearse and record can start with different delays | p.60 note 2: describes existing devices
 rp-013/p.61#1 | both | required | RP-013 p.61 RECORD STATUS | missing | RECORD STATUS is 4D 01 and 0dcbaaaa: activity 0, 1, 2, 4, 5 or 6, record and rehearse inhibit, no tracks active |
 rp-013/p.61#2 | receiver | required | RP-013 p.61 RECORD STATUS | missing | RECORD STATUS reports the record and rehearse operations actually taking place |
-rp-013/p.61#3 | receiver | permitted | RP-013 p.61 note 2 | missing | the local inhibit flags can follow operator action or a record tab |
+rp-013/p.61#3 | receiver | permitted | RP-013 p.61 note 2 | informative | the local inhibit flags can follow operator action or a record tab | RP-013 p.61 note 2: permitted
 rp-013/p.61#4 | receiver | required | RP-013 p.61 RECORD STATUS d bit and note 3 | missing | No Tracks Active is the negated OR of the TRACK RECORD STATUS bits and is valid only while activity is non-zero |
 rp-013/p.61#5 | receiver | required | RP-013 p.61 note 1 | missing | during assemble or crash record TRACK RECORD STATUS shows all available tracks recording |
-rp-013/p.61#6 | sender | permitted | RP-013 p.61 note 3 | missing | a controller can ignore No Tracks Active or read it as not recording |
+rp-013/p.61#6 | sender | permitted | RP-013 p.61 note 3 | informative | a controller can ignore No Tracks Active or read it as not recording | RP-013 p.61 note 3: permitted; what a controller does with the bit
 rp-013/p.61#7 | receiver | required | RP-013 p.61 TRACK RECORD STATUS | missing | TRACK RECORD STATUS sets the bit of each track now recording or rehearsing |
 rp-013/p.61#8 | receiver | required | RP-013 pp.61-62 TRACK RECORD READY and note 1 | missing | with record enabled, the next strobe puts ready tracks in record and takes recording tracks not ready out |
 rp-013/p.62#1 | receiver | required | RP-013 p.62 TRACK RECORD READY | missing | changing TRACK RECORD READY alone starts or ends no recording |
 rp-013/p.62#2 | both | required | RP-013 p.62 GLOBAL MONITOR | missing | GLOBAL MONITOR is 50 01 and 00 synchronous playback, 01 input, 02 repro or 7F local |
-rp-013/p.62#3 | receiver | required | RP-013 p.62 GLOBAL MONITOR | missing | GLOBAL MONITOR sets playback or input monitoring for all tracks, overridden track by track |
+rp-013/p.62#3 | receiver | required | RP-013 p.62 GLOBAL MONITOR | instrument | GLOBAL MONITOR sets playback or input monitoring for all tracks, overridden track by track | RP-013 p.62 GLOBAL MONITOR: what a transport lets its tracks output
 rp-013/p.62#4 | receiver | required | RP-013 p.62 note 1 | missing | synchronous playback is the default under MMC even where repro is the native mode |
 rp-013/p.62#5 | receiver | required | RP-013 p.62 note 2 | missing | repro falls back to synchronous playback where unsupported |
 rp-013/p.63#1 | both | required | RP-013 p.63 RECORD MONITOR | missing | RECORD MONITOR is 51 01 and 00 record only, 01 record or non-play, 02 record or record ready, or 7F local |
-rp-013/p.63#2 | receiver | required | RP-013 p.63 RECORD MONITOR | missing | record monitoring applies only to tracks in synchronous playback and not to a time code track |
-rp-013/p.63#3 | receiver | required | RP-013 p.63 RECORD MONITOR | missing | record only monitors input while recording and returns to synchronous playback after |
-rp-013/p.63#4 | receiver | required | RP-013 p.63 RECORD MONITOR | missing | record or non-play also monitors the input of ready tracks while not in play |
-rp-013/p.63#5 | receiver | required | RP-013 p.63 RECORD MONITOR | missing | record or record-ready monitors the input of every ready or recording track |
-rp-013/p.63#6 | receiver | required | RP-013 pp.62-64 TRACK SYNC and INPUT MONITOR tables | missing | per track mute wins over input monitor, input over sync monitor, and sync over GLOBAL MONITOR |
+rp-013/p.63#2 | receiver | required | RP-013 p.63 RECORD MONITOR | instrument | record monitoring applies only to tracks in synchronous playback and not to a time code track | RP-013 p.63 RECORD MONITOR: monitoring of track inputs
+rp-013/p.63#3 | receiver | required | RP-013 p.63 RECORD MONITOR | instrument | record only monitors input while recording and returns to synchronous playback after | RP-013 p.63 RECORD MONITOR: monitoring of track inputs
+rp-013/p.63#4 | receiver | required | RP-013 p.63 RECORD MONITOR | instrument | record or non-play also monitors the input of ready tracks while not in play | RP-013 p.63 RECORD MONITOR: monitoring of track inputs
+rp-013/p.63#5 | receiver | required | RP-013 p.63 RECORD MONITOR | instrument | record or record-ready monitors the input of every ready or recording track | RP-013 p.63 RECORD MONITOR: monitoring of track inputs
+rp-013/p.63#6 | receiver | required | RP-013 pp.62-64 TRACK SYNC and INPUT MONITOR tables | instrument | per track mute wins over input monitor, input over sync monitor, and sync over GLOBAL MONITOR | RP-013 pp.62-64: which signal a track output carries; monitoring
 rp-013/p.64#1 | receiver | required | RP-013 p.64 notes 4 and 2 | missing | a READ or UPDATE of TRACK SYNC MONITOR or INPUT MONITOR returns that setting, not the monitoring that results |
 rp-013/p.65#1 | both | required | RP-013 pp.30, 65 STEP, STEP LENGTH | missing | STEP LENGTH is 54 01 and hundredths of a frame, default 32, half a frame |
 rp-013/p.65#2 | both | required | RP-013 p.65 PLAY SPEED REFERENCE | missing | PLAY SPEED REFERENCE is 55 01 and 00 internal, 01 external or 7F local |
-rp-013/p.65#3 | receiver | required | RP-013 p.65 PLAY SPEED REFERENCE | missing | it says whether standard PLAY takes its speed internally or from an external source |
-rp-013/p.65#4 | receiver | required | RP-013 p.65 PLAY SPEED REFERENCE | missing | the reference is ignored during CHASE and free resolve play |
+rp-013/p.65#3 | receiver | required | RP-013 p.65 PLAY SPEED REFERENCE | instrument | it says whether standard PLAY takes its speed internally or from an external source | RP-013 p.65 PLAY SPEED REFERENCE: how a transport controls its speed
+rp-013/p.65#4 | receiver | required | RP-013 p.65 PLAY SPEED REFERENCE | instrument | the reference is ignored during CHASE and free resolve play | RP-013 p.65 PLAY SPEED REFERENCE: how a transport controls its speed
 rp-013/p.65#5 | both | required | RP-013 p.65 FIXED SPEED | missing | FIXED SPEED is 56 01 and a speed, 40 standard, 3F one lower and 41 one higher |
-rp-013/p.65#6 | receiver | required | RP-013 p.65 FIXED SPEED | missing | FIXED SPEED selects the nominal play speed against which other velocities are measured |
+rp-013/p.65#6 | receiver | required | RP-013 p.65 FIXED SPEED | instrument | FIXED SPEED selects the nominal play speed against which other velocities are measured | RP-013 p.65 FIXED SPEED: the play speed of a transport and what its velocities are measured against
 rp-013/p.66#1 | receiver | required | RP-013 p.66 note 1 | missing | a WRITE of a speed out of range takes the nearest one available |
 rp-013/p.66#2 | receiver | required | RP-013 p.66 note 2 | missing | the speed values of a device are contiguous |
 rp-013/p.66#3 | both | required | RP-013 p.66 LIFTER DEFEAT | missing | LIFTER DEFEAT is 57 01 and 00 no defeat (default), 01 defeat or 7F local |
@@ -884,13 +890,13 @@ rp-013/p.66#6 | receiver | required | RP-013 p.66 CONTROL DISABLE | missing | wh
 rp-013/p.66#7 | receiver | required | RP-013 p.66 CONTROL DISABLE | missing | while disabled all other message types work and every field can still be read |
 rp-013/p.66#8 | receiver | required | RP-013 p.66 note 2 | missing | the CONTROL DISABLE field itself is never disabled |
 rp-013/p.67#1 | both | required | RP-013 p.67 RESOLVED PLAY MODE | missing | RESOLVED PLAY MODE is 59 01 and 00 normal, 01 free resolve or 7F local |
-rp-013/p.67#2 | receiver | required | RP-013 p.67 RESOLVED PLAY MODE | missing | normal mode plays as PLAY SPEED REFERENCE says with no relation to any time code |
-rp-013/p.67#3 | receiver | required | RP-013 p.67 RESOLVED PLAY MODE | missing | free resolve locks the frame edges of SELECTED TIME CODE to a local frame reference, whatever the numbers |
-rp-013/p.67#4 | receiver | permitted | RP-013 p.67 note 2 | missing | a device that resolves by itself need not support the field |
+rp-013/p.67#2 | receiver | required | RP-013 p.67 RESOLVED PLAY MODE | instrument | normal mode plays as PLAY SPEED REFERENCE says with no relation to any time code | RP-013 p.67 RESOLVED PLAY MODE: how a transport locks its speed
+rp-013/p.67#3 | receiver | required | RP-013 p.67 RESOLVED PLAY MODE | instrument | free resolve locks the frame edges of SELECTED TIME CODE to a local frame reference, whatever the numbers | RP-013 p.67 RESOLVED PLAY MODE: how a transport locks its speed
+rp-013/p.67#4 | receiver | permitted | RP-013 p.67 note 2 | informative | a device that resolves by itself need not support the field | RP-013 p.67 note 2: permitted
 rp-013/p.67#5 | both | required | RP-013 p.67 CHASE MODE | missing | CHASE MODE is 5A 01 and 00 absolute standard, 01 absolute resolve or 7F local |
-rp-013/p.67#6 | receiver | required | RP-013 p.67 CHASE MODE | missing | absolute standard reaches and keeps synchronism from the time code numbers |
-rp-013/p.67#7 | receiver | required | RP-013 p.67 CHASE MODE | missing | absolute resolve reaches synchronism from the numbers and keeps it from frame edges only |
-rp-013/p.68#1 | both | required | RP-013 p.68 GENERATOR COMMAND TALLY | missing | the tally is 5B 02, the last action, and a status byte 00cb0aaa: success level and two loss flags | the bit letters of the two flags are damaged in the scan
+rp-013/p.67#6 | receiver | required | RP-013 p.67 CHASE MODE | instrument | absolute standard reaches and keeps synchronism from the time code numbers | RP-013 p.67 CHASE MODE: how a transport reaches and keeps synchronism
+rp-013/p.67#7 | receiver | required | RP-013 p.67 CHASE MODE | instrument | absolute resolve reaches synchronism from the numbers and keeps it from frame edges only | RP-013 p.67 CHASE MODE: how a transport reaches and keeps synchronism
+rp-013/p.68#1 | both | required | RP-013 p.68 GENERATOR COMMAND TALLY | missing | GENERATOR COMMAND TALLY is 5B 02, the last command and a status byte 0 0 c b 0 aaa: success level, b loss of source time code during copy or jam, c loss of the external frame reference | the bit letters of the two flags are damaged in the scan
 rp-013/p.68#2 | receiver | required | RP-013 p.68 GENERATOR COMMAND TALLY | missing | the tally reports the state and success, 000 transition, 001 successful or 010 failure |
 rp-013/p.68#3 | receiver | required | RP-013 p.68 GENERATOR COMMAND TALLY | missing | the status flags report loss of the source time code during copy/jam and of the external frame reference |
 rp-013/p.68#4 | both | required | RP-013 p.68 GENERATOR SET UP | missing | SET UP is 5C, a count, the reference byte 0yyy0nnn, the source and the copy/jam mode |
@@ -918,31 +924,31 @@ rp-013/p.71#5 | receiver | required | RP-013 p.71 PROCEDURE RESPONSE | missing |
 rp-013/p.71#6 | receiver | required | RP-013 p.71 EVENT RESPONSE | missing | the response reads back the event that EVENT SET chose, one response each for set all |
 rp-013/p.71#7 | receiver | required | RP-013 p.71 EVENT RESPONSE | missing | 7F is answered when SET was never sent, named an undefined event or none is defined |
 rp-013/p.71#8 | both | required | RP-013 p.71 EVENT RESPONSE | missing | a valid EVENT RESPONSE is the event, flags, trigger source, 5 byte time and the command |
-rp-013/p.72#1 | receiver | required | RP-013 p.72 TRACK MUTE | missing | a track whose TRACK MUTE bit is set has its output muted | one underlined sentence of the description is unreadable in the scan
+rp-013/p.72#1 | receiver | required | RP-013 p.72 TRACK MUTE | instrument | a track whose TRACK MUTE bit is set has its output muted | RP-013 p.72 TRACK MUTE: silencing of a track output
 rp-013/p.72#2 | sender | permitted | RP-013 p.72 note 2 | informative | the video bit of TRACK MUTE is normally zero | p.72 note 2: describes normal use
-rp-013/p.72#3 | receiver | required | RP-013 p.72 VITC INSERT ENABLE | missing | when enabled, VITC from the generator is put into the incoming video |
-rp-013/p.72#4 | receiver | required | RP-013 p.72 VITC INSERT ENABLE | missing | the inserted VITC follows GENERATOR COMMAND and GENERATOR SET UP |
-rp-013/p.72#5 | both | required | RP-013 p.72 VITC INSERT ENABLE | missing | the field is 63 03, 00 off, 01 on or 7F, then two VITC line numbers within the NTSC or PAL ranges or 7F | the upper ends of the line ranges are damaged in the scan
+rp-013/p.72#3 | receiver | required | RP-013 p.72 VITC INSERT ENABLE | instrument | when enabled, VITC from the generator is put into the incoming video | RP-013 p.72 VITC INSERT ENABLE: insertion of time code into a video signal by the machine
+rp-013/p.72#4 | receiver | required | RP-013 p.72 VITC INSERT ENABLE | instrument | the inserted VITC follows GENERATOR COMMAND and GENERATOR SET UP | RP-013 p.72 VITC INSERT ENABLE: insertion of time code into a video signal by the machine
+rp-013/p.72#5 | both | required | RP-013 p.72 VITC INSERT ENABLE | missing | the field is 63 03, control 00 off, 01 on or 7F, then two line numbers or 7F: the first 0A to 12 (NTSC) or 06 to 14 (PAL), the second 0C to 14 (NTSC) or 08 to 16 (PAL) | the upper ends of the line ranges are damaged in the scan
 rp-013/p.72#6 | sender | required | RP-013 p.72 VITC INSERT ENABLE | missing | the second line number is more than the first plus one |
-rp-013/p.72#7 | receiver | permitted | RP-013 p.72 note 1 | missing | enabling VITC can override the generator reference to lock it to video |
+rp-013/p.72#7 | receiver | permitted | RP-013 p.72 note 1 | informative | enabling VITC can override the generator reference to lock it to video | RP-013 p.72 note 1: permitted
 rp-013/p.73#2 | sender | required | RP-013 p.73 RESPONSE SEGMENT | missing | RESPONSE SEGMENT is the first and only response of its sysex |
 rp-013/p.73#3 | sender | required | RP-013 p.73 RESPONSE SEGMENT | missing | WAIT and RESUME arriving while a later segment is due do not cancel it, and another normal sysex of that device is processed and cancels it |
 rp-013/p.73#4 | sender | required | RP-013 p.73 note 1 | missing | a controller keeps one de-segmentation for each device |
-rp-013/p.73#5 | receiver | required | RP-013 p.73 FAILURE | missing | FAILURE warns of a catastrophic failure that needs an operator at the device |
+rp-013/p.73#5 | receiver | required | RP-013 p.73 FAILURE | na-app | FAILURE warns of a catastrophic failure that needs an operator at the device | RP-013 p.73 FAILURE: what the controller shows its user when told of a failure; which failures count is the product's
 rp-013/p.73#6 | both | required | RP-013 p.73 FAILURE | missing | FAILURE is 65, a count (00 for none) and ASCII text |
-rp-013/p.73#7 | sender | permitted | RP-013 p.73 FAILURE | missing | the text is optional to display and can be cut to fit |
+rp-013/p.73#7 | sender | permitted | RP-013 p.73 FAILURE | informative | the text is optional to display and can be cut to fit | RP-013 p.73 FAILURE: permitted; displaying the text is the app's choice
 rp-013/p.74#1 | receiver | required | RP-013 p.74 WAIT response | missing | a WAIT response makes the controller send no more commands until RESUME from that device |
 rp-013/p.74#2 | sender | required | RP-013 p.74 WAIT response | missing | a command already being sent when the WAIT response arrives goes on to its F7 |
 rp-013/p.74#3 | sender | required | RP-013 p.74 WAIT | missing | WAIT and RESUME commands are still sent while a WAIT response is in force |
 rp-013/p.74#4 | receiver | required | RP-013 p.74 WAIT, RESUME | missing | a WAIT response or RESUME response is sent even after a WAIT command |
 rp-013/p.74#5 | sender | required | RP-013 p.74 WAIT response | missing | a controller recognizes a WAIT within 10 ms of its F7 | the figure is misread by the scan; Appendix E p.103 gives 10 ms
 rp-013/p.74#6 | sender | required | RP-013 p.74 WAIT response | missing | after a WAIT the controller stops all sending at the next MMC sysex boundary |
-rp-013/p.74#7 | receiver | permitted | RP-013 p.74 WAIT note 2 | missing | a device can send more WAITs as its buffer goes on filling |
+rp-013/p.74#7 | receiver | permitted | RP-013 p.74 WAIT note 2 | informative | a device can send more WAITs as its buffer goes on filling | RP-013 p.74 WAIT note 2: permitted
 rp-013/p.74#8 | sender | required | RP-013 p.74 RESUME response | missing | a RESUME response lets the controller send commands again, and ready is the state at power up |
-rp-013/p.77#1 | sender | permitted | RP-013 p.77 Example 2A note 1 | missing | a controller can force the latest MTC time into SELECTED TIME CODE at intervals to limit drift |
-rp-013/p.77#2 | sender | recommended | RP-013 p.77 Example 2A note 1 | missing | only valid and current time code values are forced into the device |
-rp-013/p.81#1 | sender | recommended | RP-013 p.81 Example 2B note 1 | missing | a controller keeps the response line free while MTC timing matters |
-rp-013/p.81#2 | receiver | recommended | RP-013 p.81 Example 2B note 1 | missing | a device sharing the line does not let MMC responses jitter its MTC messages |
+rp-013/p.77#1 | sender | permitted | RP-013 p.77 Example 2A note 1 | informative | a controller can force the latest MTC time into SELECTED TIME CODE at intervals to limit drift | RP-013 p.77 Example 2A note 1: permitted, a remark in an example
+rp-013/p.77#2 | sender | recommended | RP-013 p.77 Example 2A note 1 | informative | only valid and current time code values are forced into the device | RP-013 p.77 Example 2A note 1: advice inside a note to an example about what a sequencer writes
+rp-013/p.81#1 | sender | recommended | RP-013 p.81 Example 2B note 1 | informative | a controller keeps the response line free while MTC timing matters | RP-013 p.81 Example 2B note 1: a remark in a note to an example about shared line traffic; no figure or rule of the protocol
+rp-013/p.81#2 | receiver | recommended | RP-013 p.81 Example 2B note 1 | informative | a device sharing the line does not let MMC responses jitter its MTC messages | RP-013 p.81 Example 2B note 1: a remark in a note to an example about shared line traffic; no figure or rule of the protocol
 rp-013/p.75#3 | both | permitted | RP-013 pp.75-89 Appendix A | informative | the three worked examples show message sequences and add no rule | pp.75-89: examples
 rp-013/appendix-b#2 | receiver | required | RP-013 Appendix B p.90 SELECTED TIME CODE | missing | at power up or reset SELECTED TIME CODE has tt from TIME STANDARD or a default, k 1, i 1, n 1 and c, g, e, v 0 with d 0 unless implemented |
 rp-013/appendix-b#3 | receiver | required | RP-013 Appendix B p.90 SELECTED TIME CODE | missing | tt follows TIME STANDARD, a WRITE or math while no code was read, and the code read after |
@@ -956,7 +962,7 @@ rp-013/appendix-b#10 | receiver | required | RP-013 Appendix B p.90 SELECTED TIM
 rp-013/appendix-b#11 | receiver | required | RP-013 Appendix B p.91 SELECTED MASTER CODE | missing | SELECTED MASTER CODE flags behave as those of SELECTED TIME CODE with no WRITE |
 rp-013/appendix-b#12 | receiver | required | RP-013 Appendix B p.91 REQUESTED OFFSET | missing | at power up REQUESTED OFFSET has k 1 and c, g, i 0 |
 rp-013/appendix-b#13 | receiver | required | RP-013 Appendix B pp.91-92 offsets | missing | REQUESTED, ACTUAL OFFSET and LOCK DEVIATION take tt from SELECTED TIME CODE but stay non-drop when it is drop |
-rp-013/appendix-b#14 | receiver | required | RP-013 Appendix B p.91 REQUESTED OFFSET | missing | REQUESTED OFFSET k clears once loaded by WRITE or math, g is as required, and a WRITE ignores c and k and sets g |
+rp-013/appendix-b#14 | receiver | required | RP-013 Appendix B p.91 REQUESTED OFFSET | missing | REQUESTED OFFSET k clears once loaded by WRITE or math, g is as required, and a WRITE ignores c and k and loads g |
 rp-013/appendix-b#15 | receiver | required | RP-013 Appendix B pp.91, 95 REQUESTED OFFSET, GP0-GP7 | missing | a WRITE to an offset or register with i 0 loads the last byte as subframes and with i 1 ignores it and loads 00 |
 rp-013/appendix-b#16 | receiver | required | RP-013 Appendix B p.92 ACTUAL OFFSET, LOCK DEVIATION | missing | ACTUAL OFFSET and LOCK DEVIATION have c, k and i 0 with g 0 at power up and as required after |
 rp-013/appendix-b#17 | receiver | required | RP-013 Appendix B p.93 GENERATOR TIME CODE | missing | at power up GENERATOR TIME CODE has i 1, k, c, g, e, v, n 0 and tt from TIME STANDARD or a default |
@@ -972,20 +978,20 @@ rp-013/p.99#1 | receiver | permitted | RP-013 p.99 Appendix D | informative | a 
 rp-013/p.99#2 | receiver | permitted | RP-013 pp.99-101 Appendix D | informative | the comparison with MTC cueing and the translations of its messages into MMC add no rule | pp.99-101: comparison and examples
 rp-013/p.101#1 | receiver | required | RP-013 p.101 Appendix D | missing | MTC Enable, Disable and Clear Event List act on MTC events only and never on MMC events |
 rp-013/p.101#2 | receiver | required | RP-013 p.101 Appendix D | missing | an MTC Event List Request reports only events defined by MTC messages |
-rp-013/p.102#1 | both | required | RP-013 pp.102-103 Appendix E | missing | the receive buffer takes all that arrives at full bandwidth between deciding to send WAIT and the stream stopping |
-rp-013/p.103#1 | both | recommended | RP-013 p.103 Appendix E | missing | the WAIT threshold is high enough that one MMC sysex does not usually set off a WAIT |
-rp-013/p.104#1 | both | recommended | RP-013 pp.103-104 Appendix E | missing | a receive buffer of 256 bytes serves a point to point closed loop |
-rp-013/p.104#2 | sender | required | RP-013 p.104 Appendix E | missing | with merged devices a controller asks for no more data than its one MIDI In can carry |
-rp-013/p.104#3 | sender | recommended | RP-013 p.104 Appendix E | missing | a controller with up to five merged devices has a receive buffer near 1024 bytes |
-rp-013/p.104#4 | receiver | recommended | RP-013 p.104 Appendix E | missing | a device in an externally merged system has a receive buffer of 512 bytes |
+rp-013/p.102#1 | both | required | RP-013 pp.102-103 Appendix E | na-adapter | the receive buffer takes all that arrives at full bandwidth between deciding to send WAIT and the stream stopping | RP-013 Appendix E: size and threshold of the MIDI receive buffer, which the driver of the port keeps; sending WAIT is rp-013/p.74#1
+rp-013/p.103#1 | both | recommended | RP-013 p.103 Appendix E | na-adapter | the WAIT threshold is high enough that one MMC sysex does not usually set off a WAIT | RP-013 Appendix E: size and threshold of the MIDI receive buffer, which the driver of the port keeps; sending WAIT is rp-013/p.74#1
+rp-013/p.104#1 | both | recommended | RP-013 pp.103-104 Appendix E | na-adapter | a receive buffer of 256 bytes serves a point to point closed loop | RP-013 Appendix E: size and threshold of the MIDI receive buffer, which the driver of the port keeps; sending WAIT is rp-013/p.74#1
+rp-013/p.104#2 | sender | required | RP-013 p.104 Appendix E | na-adapter | with merged devices a controller asks for no more data than its one MIDI In can carry | RP-013 p.104 Appendix E: keeping requested data within the bandwidth of the one MIDI In of a merged wiring
+rp-013/p.104#3 | sender | recommended | RP-013 p.104 Appendix E | na-adapter | a controller with up to five merged devices has a receive buffer near 1024 bytes | RP-013 p.104 Appendix E: receive buffer sizes for merged wiring, kept by the port driver
+rp-013/p.104#4 | receiver | recommended | RP-013 p.104 Appendix E | na-adapter | a device in an externally merged system has a receive buffer of 512 bytes | RP-013 p.104 Appendix E: receive buffer sizes for merged wiring, kept by the port driver
 spmidi-1.0b/2.1#1 | both | required | SP-MIDI §2.1 MIP Message Syntax | covered | A MIP message is Real Time sub-IDs 0B 01, channel and value pairs (channel 00 is Channel 1), to a device ID where 7F is all devices |
-spmidi-1.0b/2.2#1 | sender | required | SP-MIDI §2.2 p.3 | missing | The MIP table lists every channel that carries MIDI data |
+spmidi-1.0b/2.2#1 | sender | required | SP-MIDI §2.2 p.3 | na-app | The MIP table lists every channel that carries MIDI data | SP-MIDI §2.2: a rule for whoever writes the content; MipTable cannot know which channels a song uses
 spmidi-1.0b/2.2#2 | receiver | required | SP-MIDI §2.2 p.3 | missing | A channel the MIP message does not name is muted |
-spmidi-1.0b/2.2#3 | sender | required | SP-MIDI §2.2 p.3 | missing | Scalable content carries its MIP message at the beginning of the file |
-spmidi-1.0b/2.2#4 | sender | required | SP-MIDI §2.2 and §2.2.1 | missing | A channel MIP value is the most notes sounding at once on it and all higher-priority channels together |
+spmidi-1.0b/2.2#3 | sender | required | SP-MIDI §2.2 p.3 | na-app | Scalable content carries its MIP message at the beginning of the file | SP-MIDI §2.2: where the writer of a file puts the message
+spmidi-1.0b/2.2#4 | sender | required | SP-MIDI §2.2 and §2.2.1 | na-app | A channel MIP value is the most notes sounding at once on it and all higher-priority channels together | SP-MIDI §2.2, §2.2.1: how the writer of content counts the values; the reader and type rules are spmidi-1.0b/2.1#1, 2.2.1#1 and 3.1.3#1
 spmidi-1.0b/2.2.2#1 | sender | permitted | SP-MIDI §2.2.2 | na-app | The composer chooses MIP values by hand in place of the counted ones, to suit target devices | the values are the composer choice (§2.2.2); MipTable takes any rising values
-spmidi-1.0b/2.3#1 | receiver | recommended | SP-MIDI §2.3 Figure 5 | missing | Channel Masking sits between the sequencer and the sound module |
-spmidi-1.0b/2.3.1#1 | receiver | required | SP-MIDI §2.3.1 p.7 | missing | A sound module that other sources can send to does the masking itself, whatever the player does |
+spmidi-1.0b/2.3#1 | receiver | recommended | SP-MIDI §2.3 Figure 5 | instrument | Channel Masking sits between the sequencer and the sound module | SP-MIDI §2.3: where masking sits inside a product; the masking itself is rows 2.2#2 and 3.1.3#2
+spmidi-1.0b/2.3.1#1 | receiver | required | SP-MIDI §2.3.1 p.7 | instrument | A sound module that other sources can send to does the masking itself, whatever the player does | SP-MIDI §2.3.1: which part of a product masks; a library receiver that masks (rows 2.2#2, 3.1.3#2) is that part
 spmidi-1.0b/2.3.1#2 | sender | recommended | SP-MIDI §2.3.1 p.7 | missing | A separate player also masks, and sends no message of a muted channel |
 spmidi-1.0b/2.3.1#3 | sender | recommended | SP-MIDI §2.3.1 p.8 | missing | Among messages due at the same time the player sends those of percussion channels (10 and 11) first |
 spmidi-1.0b/2.3.1#4 | sender | required | SP-MIDI §2.3.1 p.8 | missing | A separate player always forwards MIP messages to the sound module, even when it masks |
@@ -993,93 +999,75 @@ spmidi-1.0b/2.3.2#1 | receiver | recommended | SP-MIDI §2.3.2 p.8 | missing | A
 spmidi-1.0b/2.3.2#2 | receiver | recommended | SP-MIDI §2.3.2 p.8 | missing | A channel that is unmuted while playing gets its current controller values sent to the sound module |
 spmidi-1.0b/2.3.2#3 | sender | recommended | SP-MIDI §2.3.2 p.8 | missing | A player that chases sends only the last message of each type and channel |
 spmidi-1.0b/2.3.2#4 | receiver | recommended | SP-MIDI §2.3.2 p.8 | missing | The controllers kept across muting include at least all the Device Profile requires |
-spmidi-1.0b/2.3.2#5 | sender | permitted | SP-MIDI §2.3.2 p.8 | missing | Content sends the current controller values with a MIP message that unmutes a channel |
-spmidi-1.0b/2.3.2#6 | sender | recommended | SP-MIDI §2.3.2 p.8 | missing | Content does not rely on a controller its target profile does not name |
-spmidi-1.0b/2.3.2#7 | receiver | permitted | SP-MIDI §2.3.2 p.8 | missing | A Program Change to a simpler sound may raise the polyphony available, which unmutes channels |
+spmidi-1.0b/2.3.2#5 | sender | permitted | SP-MIDI §2.3.2 p.8 | informative | Content sends the current controller values with a MIP message that unmutes a channel | SP-MIDI §2.3.2: permitted; content may send controller values with the MIP message
+spmidi-1.0b/2.3.2#6 | sender | recommended | SP-MIDI §2.3.2 p.8 | na-app | Content does not rely on a controller its target profile does not name | SP-MIDI §2.3.2: advice to the writer of content
+spmidi-1.0b/2.3.2#7 | receiver | permitted | SP-MIDI §2.3.2 p.8 | informative | A Program Change to a simpler sound may raise the polyphony available, which unmutes channels | SP-MIDI §2.3.2: permitted; a simpler sound may free polyphony, which is the sound engine
 spmidi-1.0b/3.1#1 | receiver | required | SP-MIDI §3.1 p.9 | missing | The priority and MIP tables change only when the whole message, to its EOX, has arrived and is valid |
 spmidi-1.0b/3.1#2 | receiver | recommended | SP-MIDI §3.1 p.9 | missing | A MIP message does not reset the device; only a reset message does |
 spmidi-1.0b/3.1.1#1 | receiver | required | SP-MIDI §3.1.1 and §3.1.2 | missing | At power on and on a device reset every MIP value is the device maximum polyphony, and the channel table is initial |
-spmidi-1.0b/3.1.1#2 | receiver | permitted | SP-MIDI §3.1.1 p.9 | missing | Initial channel priority is the Device Profile choice, and may be ignored until the first MIP message |
-spmidi-1.0b/3.1.2#1 | sender | recommended | SP-MIDI §3.1.2 p.9 | missing | Content begins with the reset message of its Device Profile |
+spmidi-1.0b/3.1.1#2 | receiver | permitted | SP-MIDI §3.1.1 p.9 | informative | Initial channel priority is the Device Profile choice, and may be ignored until the first MIP message | SP-MIDI §3.1.1: permitted; initial channel priority is the Device Profile's choice
+spmidi-1.0b/3.1.2#1 | sender | recommended | SP-MIDI §3.1.2 p.9 | na-app | Content begins with the reset message of its Device Profile | SP-MIDI §3.1.2: what the writer of content puts first
 spmidi-1.0b/3.1.3#2 | receiver | required | SP-MIDI §2.2 Figure 1 and §3.1.3 | missing | On each MIP message a channel sounds if its MIP value is at most the polyphony, and every other channel is muted |
-spmidi-1.0b/3.1.3#3 | receiver | recommended | SP-MIDI §3.1.3 p.9 | missing | A device that cannot give a required polyphony level tells the user the content is incompatible |
+spmidi-1.0b/3.1.3#3 | receiver | recommended | SP-MIDI §3.1.3 p.9 | na-app | A device that cannot give a required polyphony level tells the user the content is incompatible | SP-MIDI §3.1.3: telling the user; an app can compare the MIP values with its own polyphony
 spmidi-1.0b/3.5#1 | receiver | required | SP-MIDI §1.3 and §3.5 | missing | A Note On of a muted channel starts no note and steals none |
-spmidi-1.0b/3.5.1#1 | receiver | recommended | SP-MIDI §3.5.1 p.10 | missing | Note stealing takes the latest channel priority and MIP tables into account, so a low-priority note does not take from a high-priority channel |
-spmidi-1.0b/3.5.1#2 | receiver | recommended | SP-MIDI §3.5.1 pp.10-12 | missing | Stealing takes from the lowest-priority channel whose notes, with those of higher priority and the new one, pass its MIP value |
-spmidi-1.0b/3.5.1#3 | receiver | permitted | SP-MIDI §3.5.1 p.11 | missing | Which note of the chosen channel is stolen, and other factors such as level, age or release, are the maker choice |
+spmidi-1.0b/3.5.1#1 | receiver | recommended | SP-MIDI §3.5.1 p.10 | instrument | Note stealing takes the latest channel priority and MIP tables into account, so a low-priority note does not take from a high-priority channel | SP-MIDI §3.5.1: note stealing is voice allocation
+spmidi-1.0b/3.5.1#2 | receiver | recommended | SP-MIDI §3.5.1 pp.10-12 | instrument | Stealing takes from the lowest-priority channel whose notes, with those of higher priority and the new one, pass its MIP value | SP-MIDI §3.5.1: note stealing is voice allocation
+spmidi-1.0b/3.5.1#3 | receiver | permitted | SP-MIDI §3.5.1 p.11 | informative | Which note of the chosen channel is stolen, and other factors such as level, age or release, are the maker choice | SP-MIDI §3.5.1: permitted
 spmidi-1.0b/3.5.2#1 | receiver | recommended | SP-MIDI §3.5.2 p.13 | missing | Notes of a newly muted channel go into release as by Note Off and are not freed at once |
 spmidi-1.0b/3.5.2#2 | receiver | required | SP-MIDI §3.5.2 p.13 | missing | A MIP message leaves the notes of channels that stay unmuted as they are |
 spmidi-1.0b/3.6#1 | both | required | SP-MIDI §3.6 p.13 | na-app | A Device Profile states polyphony range, messages, channel roles, program and bank behaviour and reset | a duty of the writer of a profile document, not of a sender or receiver of messages (§3.6)
-spmidi-1.0b/3.6.1#1 | sender | required | SP-MIDI §3.6.1; RP-035 §3.3 | missing | In content for several profiles, the channels a low-polyphony player sounds carry no message its profile lacks |
+spmidi-1.0b/3.6.1#1 | sender | required | SP-MIDI §3.6.1; RP-035 §3.3 | na-app | In content for several profiles, the channels a low-polyphony player sounds carry no message its profile lacks | SP-MIDI §3.6.1, RP-035 §3.3: a rule for whoever writes content for several profiles
 rp-035/1#1 | receiver | required | RP-035 §1, §3.1 Figures 9 and 10 | missing | A 3GPP device answers every message marked required, as General MIDI 2 defines, and the MIP message |
-rp-035/1#2 | sender | recommended | RP-035 §1 item 3 | missing | Content has no message the profile does not list |
+rp-035/1#2 | sender | recommended | RP-035 §1 item 3 | na-app | Content has no message the profile does not list | RP-035 §1: a rule for whoever writes content
 rp-035/1#3 | receiver | recommended | RP-035 §1 item 4 | missing | A device ignores a message the profile does not list |
-rp-035/1#4 | sender | recommended | RP-035 §1 item 5 | missing | Content not meant for scalable playback has no MIP message |
+rp-035/1#4 | sender | recommended | RP-035 §1 item 5 | na-app | Content not meant for scalable playback has no MIP message | RP-035 §1: a rule for whoever writes content
 rp-035/2.2.1#1 | receiver | required | RP-035 §2.2.1 Figures 4 and 5 | instrument | A device gives at least the highlighted melodic and percussion sounds of the minimum set | which timbres a synthesizer has is the sound of the product (§2.2.1)
 rp-035/2.2.2#1 | receiver | required | RP-035 §2.2.1, §2.2.2 Figure 6 | missing | A GM1 program a device lacks plays the minimum-set program of its group |
 rp-035/2.2.2#2 | receiver | required | RP-035 §2.2.1, §2.2.2 Figure 7 | missing | A percussion key a device lacks plays the minimum-set key of its group |
-rp-035/2.2.2#3 | receiver | required | RP-035 §2.2.2 p.8 | missing | SFX programs 120 to 128 are each given or mapped to a suitable program |
+rp-035/2.2.2#3 | receiver | required | RP-035 §2.2.2 p.8 | instrument | SFX programs 120 to 128 are each given or mapped to a suitable program | RP-035 §2.2.2: the maker picks the sound or the program an SFX number maps to
 rp-035/2.2.3#1 | receiver | required | RP-035 §2.2.3 p.3 | missing | A GM2 sound a device lacks takes Bank Select LSB 00 in place of 01 to 09, then the minimum-set mapping |
-rp-035/2.2.3#2 | receiver | permitted | RP-035 §2.2.3 p.3 | missing | A GM2 effect sound with no GM1 counterpart may be silent |
-rp-035/2.3#1 | receiver | permitted | RP-035 §2.3 Figure 8 | missing | A ring vibrator, if given, plays on a melody channel at bank 79H 06H, program 125 (7CH) |
-rp-035/3.1.2#1 | sender | required | RP-035 §3.1.2 p.12 | missing | Song data makes no fade with Master Volume; it is a system level control |
+rp-035/2.2.3#2 | receiver | permitted | RP-035 §2.2.3 p.3 | informative | A GM2 effect sound with no GM1 counterpart may be silent | RP-035 §2.2.3: permitted
+rp-035/2.3#1 | receiver | permitted | RP-035 §2.3 Figure 8 | informative | A ring vibrator, if given, plays on a melody channel at bank 79H 06H, program 125 (7CH) | RP-035 §2.3: permitted; no present test uses the ring vibrator bank and program
+rp-035/3.1.2#1 | sender | required | RP-035 §3.1.2 p.12 | na-app | Song data makes no fade with Master Volume; it is a system level control | RP-035 §3.1.2: a rule for whoever writes song data
 rp-035/3.2#1 | receiver | required | RP-035 §3.2 p.13 | missing | GM2 System On and GM1 System On each reset the device and reinitialize the MIP and channel tables |
-rp-035/3.2#2 | sender | required | RP-035 §3.2 p.13 | missing | GM2 song data resets with GM2 System On, and GM1 song data with GM1 System On |
+rp-035/3.2#2 | sender | required | RP-035 §3.2 p.13 | na-app | GM2 song data resets with GM2 System On, and GM1 song data with GM1 System On | RP-035 §3.2: which reset a writer of song data puts in it
 dls-1/p.8#1 | receiver | required | DLS 1.1b p.8 | missing | DLS System On puts the device in DLS mode, where a downloaded instrument may sit at any bank and program |
 dls-1/p.8#2 | receiver | required | DLS 1.1b p.8 | missing | DLS System Off turns DLS operation off |
-dls-1/p.8#3 | sender | required | DLS 1.1b p.8 | missing | A program sends DLS System On before it uses a DLS device |
+dls-1/p.8#3 | sender | required | DLS 1.1b p.8 | na-app | A program sends DLS System On before it uses a DLS device | DLS 1.1b p.8: what a program does before it uses a DLS device
 dls-2.2/1.4.5#1 | receiver | required | DLS 2.2 §1.4.5 p.6 | missing | Static channel priority is on by default, on entering DLS mode and after DLS System On |
 dls-2.2/1.4.5#2 | receiver | required | DLS 2.2 §1.4.5 p.6 | missing | Voice Allocation Off ends static channel priority |
 dls-2.2/1.4.5#3 | receiver | required | DLS 2.2 §1.4.5 p.6 | missing | Voice Allocation On restores static channel priority |
 dls-2.2/1.4.5#4 | receiver | required | DLS 2.2 §1.4.5 p.6 | missing | A device not in DLS mode ignores the Voice Allocation messages |
 dls-2.2/1.4.5#5 | receiver | required | DLS 2.2 §1.4.5 p.6 | missing | Static priority ranks Channel 10 highest, then 1 to 9, then 11 to 16 |
-dls-2.2/1.4.5#6 | receiver | required | DLS 2.2 §1.4.5 p.6 | missing | With no free oscillator a note takes one from the lowest-priority channel, never from a higher one than its own, releasing notes included; else it does not sound |
-dls-2.2/1.4.5#7 | receiver | permitted | DLS 2.2 §1.4.5 p.6 | missing | Within the channel priority rule the choice of note to steal is free |
-dls-2.2/1.4.5#8 | receiver | permitted | DLS 2.2 §1.4.5 p.6 | missing | With static priority off any voice allocation may be used |
-dls-2.2/1.4.5#9 | sender | recommended | DLS 2.2 §1.4.5 p.6; DLS 1.1b p.29 | missing | An application that changes the voice allocation mode restores the default on exit |
-dls-2.2/1.4.5#10 | receiver | required | DLS 2.2 §1.4.5 p.7 | missing | Polyphony counts oscillators, so a note of a layered instrument uses one for each region |
-dls-2.2/1.3#1 | receiver | required | DLS 2.2 §1.3, §1.15.1 | missing | At least 32 oscillators sound at once |
-dls-2.2/1.4.4#1 | receiver | required | DLS 2.2 §1.4.4 p.5 | missing | A second Note On of a key on a channel shuts down its sounding voices that have no Note Off, unless the region is non-self-exclusive |
-dls-2.2/1.4.4#2 | receiver | required | DLS 2.2 §1.4.4 p.5, §1.14.7 | missing | A note of a key group shuts down the sounding notes of the same group, on any channel |
-dls-1/p.7#1 | receiver | required | DLS 1.1b p.7 | missing | On a Level 1 device key groups apply on Channel 10 only |
-dls-1/p.5#1 | receiver | required | DLS 1.1b pp.5-6 | missing | A Level 1 device has one drum kit, on Channel 10 |
-dls-1/p.6#1 | receiver | permitted | DLS 1.1b p.6, p.28 | missing | Level 1 and General MIDI may share channels, and then their two drum kits do not sound at the same time |
-dls-1/p.29#1 | sender | required | DLS 1.1b p.29 | missing | An application sends Instrument Lock messages, on General MIDI channels too | the message is in DLS Protocol and Messaging Guidelines, which is not on disk
-dls-2.2/1.4.6#1 | receiver | required | DLS 2.2 §1.4.6 p.7 | missing | The instrument is found by bank (MSB and LSB, as bits 8 to 14 and 0 to 6) and program number |
-dls-2.2/1.4.6#2 | sender | required | DLS 2.2 §1.4.6 p.7 | missing | Content sends Bank Select MSB, Bank Select LSB and Program Change in that order |
+dls-2.2/1.4.5#6 | receiver | required | DLS 2.2 §1.4.5 p.6 | instrument | With no free oscillator a note takes one from the lowest-priority channel, never from a higher one than its own, releasing notes included; else it does not sound | DLS 2.2 §1.4.5: oscillator stealing is voice allocation; the priority order it reads is row 1.4.5#5
+dls-2.2/1.4.5#7 | receiver | permitted | DLS 2.2 §1.4.5 p.6 | informative | Within the channel priority rule the choice of note to steal is free | DLS 2.2 §1.4.5: permitted
+dls-2.2/1.4.5#8 | receiver | permitted | DLS 2.2 §1.4.5 p.6 | informative | With static priority off any voice allocation may be used | DLS 2.2 §1.4.5: permitted
+dls-2.2/1.4.5#9 | sender | recommended | DLS 2.2 §1.4.5 p.6; DLS 1.1b p.29 | na-app | An application that changes the voice allocation mode restores the default on exit | DLS 2.2 §1.4.5, DLS 1.1b p.29: what an application does when it exits
+dls-2.2/1.4.5#10 | receiver | required | DLS 2.2 §1.4.5 p.7 | instrument | Polyphony counts oscillators, so a note of a layered instrument uses one for each region | DLS 2.2 §1.4.5: how polyphony is counted in oscillators
+dls-2.2/1.3#1 | receiver | required | DLS 2.2 §1.3, §1.15.1 | instrument | At least 32 oscillators sound at once | DLS 2.2 §1.3: the product's polyphony
+dls-2.2/1.4.4#1 | receiver | required | DLS 2.2 §1.4.4 p.5 | instrument | A second Note On of a key on a channel shuts down its sounding voices that have no Note Off, unless the region is non-self-exclusive | DLS 2.2 §1.4.4: shutting down voices with the envelope's shutdown time, by a flag of the loaded region, is voice allocation
+dls-2.2/1.4.4#2 | receiver | required | DLS 2.2 §1.4.4 p.5, §1.14.7 | instrument | A note of a key group shuts down the sounding notes of the same group, on any channel | DLS 2.2 §1.4.4: key groups come from the loaded instrument's regions and end voices; voice allocation
+dls-1/p.7#1 | receiver | required | DLS 1.1b p.7 | instrument | On a Level 1 device key groups apply on Channel 10 only | DLS 1.1b p.7: key groups are voice allocation from the loaded instrument
+dls-1/p.5#1 | receiver | required | DLS 1.1b pp.5-6 | instrument | A Level 1 device has one drum kit, on Channel 10 | DLS 1.1b pp.5-6: how many drum kits a Level 1 product has
+dls-1/p.6#1 | receiver | permitted | DLS 1.1b p.6, p.28 | informative | Level 1 and General MIDI may share channels, and then their two drum kits do not sound at the same time | DLS 1.1b p.6: permitted
+dls-1/p.29#1 | sender | required | DLS 1.1b p.29 | na-app | An application sends Instrument Lock messages, on General MIDI channels too | DLS 1.1b p.29: what an application sends; Instrument Lock is defined in the Protocol and Messaging Guidelines, which is not on disk
+dls-2.2/1.4.6#1 | receiver | required | DLS 2.2 §1.4.6 p.7 | covered | A Program Change selects the instrument by the Bank Select MSB and LSB received before it and the program number |
+dls-2.2/1.4.6#2 | sender | required | DLS 2.2 §1.4.6 p.7 | covered | Content sends Bank Select MSB, Bank Select LSB and Program Change in that order |
 dls-2.2/1.4.6#3 | receiver | required | DLS 2.2 §1.4.6 p.7 | missing | Bank MSB 79H with a Program Change makes any channel melodic, on the default melodic bank |
 dls-2.2/1.4.6#4 | receiver | required | DLS 2.2 §1.4.6 p.7 | missing | Bank MSB 78H with a Program Change makes any channel a drum channel, on the default drum bank |
-dls-2.2/1.4.6#5 | receiver | recommended | DLS 2.2 §1.4.6 p.7 | missing | Built-in GM sets sit at bank 78H 00H program 0 for percussion and 79H 00H (GM2 00H to 09H) for melody |
-dls-2.2/1.4.6#6 | receiver | required | DLS 2.2 RP-025/amd2 item I | missing | At power on the channels are set as General MIDI has them: Channel 10 drums, the others melodic |
-dls-2.2/1.4.6#7 | receiver | required | DLS 2.2 §1.4.6 p.7; DLS 1.1b p.8 | missing | A loaded instrument at the bank and program of a built-in one replaces it until it is unloaded |
-dls-2.2/1.6.5#1 | receiver | required | DLS 2.2 §1.6.2, §1.6.4, §1.6.5.3 | missing | A linear source is its value over the range: CC over 128, bipolar Pitch Bend as twice value over 16384, less 1 |
-dls-2.2/1.6.5.1#1 | receiver | required | DLS 2.2 §1.6.5.1 | missing | An inverted controller is taken from its maximum value before it is normalized |
-dls-2.2/1.6.5.2#1 | receiver | required | DLS 2.2 §1.6.5.2 | missing | Bipolar concave and convex mirror the curve about the centre; bipolar linear and switch are twice the output less 1 |
-dls-2.2/1.6.5.3#1 | receiver | required | DLS 2.2 §1.6.5.3, §1.6.5.4 | missing | The concave transform is -(5/12) log10(1 - input/max), saturating at 1 near the maximum |
-dls-2.2/1.6.5.3#2 | receiver | required | DLS 2.2 §1.6.5.3 | missing | The convex transform is 1 + (5/12) log10(input/max), 0 near zero |
-dls-2.2/1.6.5.3#3 | receiver | required | DLS 2.2 §1.6.5.3 | missing | The switch transform is 0 below half the range and 1 from there up |
-dls-2.2/1.8.2#1 | receiver | required | DLS 2.2 §1.8.2, §1.13 Tables 2 and 6 | missing | CC7 sets gain through the inverted concave curve scaled to -96 dB | gm2 channel_volume::gain has the same curve but is silent at 0, where this gives -96 dB
-dls-2.2/1.8.3#1 | receiver | required | DLS 2.2 §1.8.3, §1.13 Tables 2 and 6 | missing | CC11 adds gain through the inverted concave curve scaled to -96 dB |
-dls-2.2/1.8.4#1 | receiver | required | DLS 2.2 §1.8.4, §1.6.5.4 | missing | Note On velocity adds gain through the concave curve, scaled to -96 dB by default or 0 dB for no velocity response |
-dls-2.2/1.8.5#1 | receiver | required | DLS 2.2 §1.8.5 pp.21-22 | missing | CC10 is bipolar at 50.8 percent: 64 is the centre, 0 or 1 silences the right and 127 the left |
-dls-2.2/1.8.5#2 | receiver | required | DLS 2.2 §1.8.5 p.22 | missing | Level 2 pan gains are the cosine and sine of a quarter turn times pan plus 50 percent |
-dls-2.2/1.8.5#3 | receiver | permitted | DLS 2.2 §1.8.5 Compatibility Note; DLS 1.1b p.15 | missing | A Level 1 device may keep the Level 1 pan equations |
-dls-2.2/1.8.5#4 | receiver | recommended | DLS 2.2 §1.8.5 p.21 | missing | The sum of pan sources is limited to plus or minus 50 percent |
+dls-2.2/1.4.6#5 | receiver | recommended | DLS 2.2 §1.4.6 p.7 | covered | Built-in GM sets sit at bank 78H 00H program 0 for percussion and 79H 00H (GM2 00H to 09H) for melody |
+dls-2.2/1.4.6#6 | receiver | required | DLS 2.2 RP-025/amd2 item I | covered | At power on the channels are set as General MIDI has them: Channel 10 drums, the others melodic |
+dls-2.2/1.4.6#7 | receiver | required | DLS 2.2 §1.4.6 p.7; DLS 1.1b p.8 | instrument | A loaded instrument at the bank and program of a built-in one replaces it until it is unloaded | DLS 2.2 §1.4.6, DLS 1.1b p.8: which sound a loaded instrument replaces is instrument memory
+dls-2.2/1.8.5#3 | receiver | permitted | DLS 2.2 §1.8.5 Compatibility Note; DLS 1.1b p.15 | informative | A Level 1 device may keep the Level 1 pan equations | DLS 2.2 §1.8.5: permitted
 dls-2.2/1.8.5#5 | receiver | required | DLS 2.2 §1.8.5 p.22 | instrument | CC10 moves a sounding note with no audible lag or artifact | a property of the audio only (§1.8.5)
-dls-2.2/1.8.6#1 | receiver | required | DLS 2.2 §1.8.6, §1.13 Tables 2 to 6 | missing | CC1 scales the LFO depth into pitch, gain and filter cutoff by each connection scale, 0 by default |
-dls-2.2/1.8.7#1 | receiver | required | DLS 2.2 §1.8.7, §1.13 Tables 2 to 6 | missing | Channel Pressure scales the LFO depth into pitch, gain and filter cutoff by each connection scale, 0 by default |
-dls-2.2/1.8.8#1 | receiver | required | DLS 2.2 §1.8.8, §1.13 Table 4 | missing | Pitch Bend moves pitch as a bipolar source scaled by RPN 0 |
-dls-2.2/1.8.10#1 | receiver | required | DLS 2.2 §1.8.10, §1.13 Table 3 | missing | CC91 feeds the reverb send linearly in amplitude |
-dls-2.2/1.8.11#1 | receiver | required | DLS 2.2 §1.8.11, §1.13 Table 3 | missing | CC93 feeds the chorus send linearly in amplitude |
+dls-2.2/1.8.8#1 | receiver | required | DLS 2.2 §1.8.8, §1.13 Table 4 | covered | Pitch Bend moves pitch as a bipolar source scaled by RPN 0 |
 dls-2.2/1.8.12.2#1 | receiver | required | DLS 2.2 §1.8.12.2, §1.13 Tables 4 and 6 | missing | RPN 1 moves pitch from -100 cents to just under +100 cents in steps of 1/8192 semitone |
-dls-2.2/1.8.12.3#1 | receiver | required | DLS 2.2 §1.8.12.3, §1.7.3 | missing | RPN 2 shifts the note number before the region and sample are chosen, and the pitch with it |
+dls-2.2/1.8.12.3#1 | receiver | required | DLS 2.2 §1.8.12.3, §1.7.3 | instrument | RPN 2 shifts the note number before the region and sample are chosen, and the pitch with it | DLS 2.2 §1.8.12.3: choosing the region and sample by the shifted note number is the sampler's; the pitch shift of RPN 2 is rp-022/rx/tuning-data
 dls-1/p.16#1 | receiver | required | DLS 1.1b p.16, p.28 | missing | A Level 1 device applies no Coarse Tuning on Channel 10 |
 dls-2.2/1.8.13#1 | sender | recommended | DLS 2.2 §1.8.13 pp.23-24 | missing | An RPN is set as CC101, CC100, CC6, CC38, then CC101 and CC100 to 127, which may wait for the last of several |
-dls-2.2/1.7.2.3#1 | receiver | required | DLS 2.2 §1.7.2.3 | missing | Attack time in time cents is the nominal value plus velocity over 128 times the connection scale |
-dls-2.2/1.7.2.6#1 | receiver | required | DLS 2.2 §1.7.2.6, §1.13 Table 2 | missing | Decay and hold time in time cents are the nominal value plus note number over 128 times the connection scale |
 dls-2.2/1.9.1#1 | receiver | required | DLS 2.2 §1.9.1; DLS 1.1b errata | missing | Reset All Controllers with data 0 resets every controller, Expression included, except Volume and Pan | differs from RP-015, which keeps more (rp-015/rx/keeps)
 dls-2.2/1.9.1#2 | receiver | required | DLS 2.2 §1.9.1, §1.11 | missing | Reset All Controllers with data 127 returns all controllers and RPNs to their power-on values |
-dls-2.2/1.9.1#3 | receiver | permitted | DLS 2.2 §1.9.1 | missing | Data 127 may or may not reset the NRPNs a device uses |
+dls-2.2/1.9.1#3 | receiver | permitted | DLS 2.2 §1.9.1 | informative | Data 127 may or may not reset the NRPNs a device uses | DLS 2.2 §1.9.1: permitted
 dls-2.2/1.9.1#4 | receiver | required | DLS 2.2 §1.9.1, §1.9.4 | na-app | The device documents its NRPN reset and its answer to Omni and Mono or Poly messages | product documentation (§1.9.1, §1.9.4)
 dls-2.2/1.11#1 | receiver | required | DLS 2.2 §1.11 p.25 | missing | Power-on values: volume 100, expression 127, pan 64, modulation, bend, sustain and pressure 0, RPN null, reverb 40, chorus 0, bend range 2, tunings 0 |
 dls-2.2/1.11#2 | receiver | required | DLS 2.2 §1.11 p.25 | missing | DLS System On returns the controllers to their power-on values |
@@ -1092,9 +1080,9 @@ rp-002/6.7#6 | device | required | RP-002 §6.7 status tables | missing | a stat
 rp-035/1.2#1 | sender | recommended | RP-035 §1.2 | na-app | an author checks that content plays correctly with and without each recommended or optional feature | §1.2: the author's own testing
 rp-035/2.2.2#4 | receiver | recommended | RP-035 §2.2.2 | instrument | a device gives more than the minimum set of timbres | §2.2.2: the sounds themselves
 rp-035/2.2.3#3 | receiver | permitted | RP-035 §2.2.3 | instrument | a device gives the whole GM2 sound set or part of it | §2.2.3: the sounds themselves
-dls-1/p.8#4 | receiver | recommended | DLS 1.1b p.8 Voice Allocation | missing | in Level 1 mode the built-in GM instruments follow the same voice allocation rules, with a free choice for a second layer |
+dls-1/p.8#4 | receiver | recommended | DLS 1.1b p.8 Voice Allocation | instrument | in Level 1 mode the built-in GM instruments follow the same voice allocation rules, with a free choice for a second layer | DLS 1.1b p.8: voice allocation of the built-in instruments
 dls-2.2/1.5.3#1 | receiver | required | DLS 2.2 §1.5.3 | instrument | a change of a controller that moves gain makes no audible step such as zipper noise | §1.5.3: a property of the audio only
-dls-2.2/1.16#1 | sender | recommended | DLS 2.2 §1.16 | missing | DLS System Exclusive messages are sent to device ID 7F |
-rp-013/p.48#4 | both | required | RP-013 p.48 SIGNATURE | missing | SIGNATURE is 40, a count, four version bytes, then the command bitmap and the response bitmap, each after its own count |
+dls-2.2/1.16#1 | sender | recommended | DLS 2.2 §1.16 | na-app | DLS System Exclusive messages are sent to device ID 7F | DLS 2.2 §1.16 suggests 7F; every message is built with a Recipient the sending app gives
+rp-013/p.48#4 | both | required | RP-013 p.48 SIGNATURE | covered | SIGNATURE is 40, a count, four version bytes, then the command bitmap and the response bitmap, each after its own count |
 rp-013/p.48#5 | both | required | RP-013 pp.48-49 and Appendix C | missing | each 32 names fill four bitmap bytes of seven bits and a fifth of four, lowest name in bit 0 |
-rp-013/p.61#9 | sender | required | RP-013 p.61 TRACK RECORD STATUS | missing | unused bits of the TRACK RECORD STATUS bitmap are zero |
+rp-013/p.61#9 | sender | required | RP-013 p.61 TRACK RECORD STATUS | covered | unused bits of the TRACK RECORD STATUS bitmap are zero |

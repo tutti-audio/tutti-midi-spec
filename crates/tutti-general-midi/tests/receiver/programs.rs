@@ -22,7 +22,8 @@ fn select(program: u8, msb: U7, lsb: u8) -> ChannelVoice {
 /// GM2 sections 3.2 and 3.3.1: program 00H of bank 79H/00H on every channel but 10, whose
 /// default is 78H/00H, and again after GM2 System On.
 ///
-/// Spec: gm2/rx/program-change, gm2/rx/bank-select, gm2/rx/rhythm-channels
+/// Spec: gm2/rx/program-change, gm2/rx/bank-select, gm2/rx/rhythm-channels, dls-2.2/1.4.6#5,
+/// dls-2.2/1.4.6#6
 #[test]
 fn channels_start_at_the_default_bank_and_program_of_their_role() {
     let defaults = |rig: &Rig| {
@@ -48,7 +49,8 @@ fn channels_start_at_the_default_bank_and_program_of_their_role() {
 /// GM2 section 3.3.1: a MIDI 1.0 sender's CC 0 (the MSB) and CC 32 (the LSB) change nothing
 /// until the Program Change, which takes both; a later Program Change with neither keeps them.
 ///
-/// Spec: gm2/rx/bank-select, gm2/rx/program-change, m1/p.13#8, m1/p.13#9, m1/p.13#10
+/// Spec: gm2/rx/bank-select, gm2/rx/program-change, m1/p.13#8, m1/p.13#9, m1/p.13#10,
+/// dls-2.2/1.4.6#1
 #[test]
 fn a_bank_select_is_taken_with_its_msb_and_lsb_at_the_program_change() {
     let mut rig = Rig::new(config());

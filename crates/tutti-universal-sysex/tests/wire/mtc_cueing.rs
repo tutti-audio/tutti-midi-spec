@@ -176,7 +176,7 @@ fn every_set_up_type_is_read_and_written() {
 /// "a MIDI Note On message such as 91 46 7F would be nibblized and sent as 01 09 06 04 0F 07", and
 /// an Event Name is nibblized ASCII.
 ///
-/// Spec: rp-004/mtc#3
+/// Spec: rp-004/mtc#3, rp-004/cue#13
 #[test]
 fn additional_information_is_nibblized_least_significant_nibble_first() {
     let info = AdditionalInformation::from_data(&[0x91, 0x46, 0x7F]).unwrap();

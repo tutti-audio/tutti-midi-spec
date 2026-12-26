@@ -23,6 +23,7 @@ fn a_bend_is_the_channels_and_spans_its_sensitivity() {
 }
 
 /// M2-104 section 7.4.7.1: RPN 00/00 sets the range, and the pitch moves with it.
+/// Spec: dls-2.2/1.8.8#1
 #[test]
 fn rpn_0_changes_the_range_and_the_pitch_with_it() {
     let mut rig = Rig::new(POLY);

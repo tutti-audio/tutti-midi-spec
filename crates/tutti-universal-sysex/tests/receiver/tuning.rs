@@ -634,6 +634,7 @@ fn forgetting_the_notes_keeps_the_tuning_programs() {
 
 /// MTS stores tuning programs, not channel controls: a reset returns the channels to program 0
 /// of bank 0 and no Scale/Octave offset (RP-020's default), and what the programs hold stays.
+/// Spec: m1/tuning/inactive-programs
 #[test]
 fn a_reset_returns_the_channels_to_program_zero_and_keeps_the_tables() {
     let mut rig = Rig::new(config(poly(16)));
