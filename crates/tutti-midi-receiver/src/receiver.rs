@@ -405,7 +405,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
             master_tuning: Semitones::new(0.0),
             master_tuned: Set::from_iter(MidiChannel::all()),
             pitch_control: [Semitones::new(0.0); 16],
-            translator: Translator::new(),
+            translator: Translator::new().with_msb_at_once(),
             soundfont: [Selector::NONE; 16],
             parameters: Pool::new(Parameter::OWNERS, config.parameters.get()),
             refused: Losses::ZERO,
@@ -484,7 +484,6 @@ impl<Id: Copy + Eq> Receiver<Id> {
             self.channels[read.index()].control_midi1(controller, value);
         }
         let read = self.notes.voice_channel(channel);
-        let mut entry = false;
         let mut selects = false;
         let mut generator = None;
         if let channel_voice::Message::ControlChange { controller, value } = message {
@@ -494,7 +493,6 @@ impl<Id: Copy + Eq> Receiver<Id> {
                     controller: Nrpn::new(soundfont_nrpn::BANK, index),
                     value: ControlValue::from(data),
                 });
-            entry = controller == ControllerNumber::DATA_ENTRY_MSB;
             selects = SELECTS.contains(&controller);
             if let Some(step) = DataStep::from_controller(controller)
                 && let Some(read) = read
@@ -504,11 +502,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
             }
         }
         let packet = Ump::from(Message::Midi1ChannelVoice(address, message));
-        let mut packet = self.translator.push(packet);
-        if entry && (self.translator.selected_registered(address).is_some() || generator.is_some())
-        {
-            packet = packet.or_else(|| self.translator.flush_channel(address));
-        }
+        let packet = self.translator.push(packet);
         let translated = packet.and_then(|packet| match packet.decode() {
             Ok(Message::Midi2ChannelVoice(_, voice)) => Some(voice),
             _ => None,

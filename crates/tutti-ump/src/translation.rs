@@ -27,8 +27,10 @@
 //! assert_eq!(back[0].as_slice(), [0x90, 60, 100]);
 //! ```
 
+mod timed;
 mod translator;
 
+pub use timed::TimedTranslator;
 pub use translator::{Translator, TranslatorChannel};
 
 use crate::midi2;

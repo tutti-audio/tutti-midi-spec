@@ -397,7 +397,7 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
             notes: Vec::with_capacity(capacity),
             capacity,
             losses: Losses::ZERO,
-            translator: Translator::new(),
+            translator: Translator::new().with_msb_at_once(),
             out,
         }
     }
@@ -502,25 +502,14 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
         message: channel_voice::Message,
     ) -> Option<ChannelVoice> {
         let address = self.address(channel);
-        let mut entry = false;
-        if let channel_voice::Message::ControlChange { controller, .. } = message {
-            entry = controller == ControllerNumber::DATA_ENTRY_MSB;
-            if self.translator.selected_registered(address) == Some(Rpn::PITCH_BEND_SENSITIVITY)
-                && let Some(voice) = self.sensitivity_after_step(channel, controller)
-            {
-                return Some(voice);
-            }
+        if let channel_voice::Message::ControlChange { controller, .. } = message
+            && self.translator.selected_registered(address) == Some(Rpn::PITCH_BEND_SENSITIVITY)
+            && let Some(voice) = self.sensitivity_after_step(channel, controller)
+        {
+            return Some(voice);
         }
         let packet = Ump::from(Message::Midi1ChannelVoice(address, message));
-        let mut packet = self.translator.push(packet);
-        if entry
-            && matches!(
-                self.translator.selected_registered(address),
-                Some(Rpn::PITCH_BEND_SENSITIVITY | Rpn::MPE_CONFIGURATION_MESSAGE)
-            )
-        {
-            packet = packet.or_else(|| self.translator.flush_channel(address));
-        }
+        let packet = self.translator.push(packet);
         match packet?.decode() {
             Ok(Message::Midi2ChannelVoice(_, voice)) => Some(voice),
             _ => None,

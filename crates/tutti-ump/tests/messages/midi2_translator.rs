@@ -13,11 +13,11 @@ use tutti_ump::midi2::ControlValue;
 use tutti_ump::translation;
 
 use tutti_midi1::{MidiChannel, U7};
+use tutti_midi1::{channel_voice, system, system::RealTime};
 use tutti_midi1::{
     channel_voice::NoteNumber, control_change::ControllerNumber, parameter_number::Nrpn,
     parameter_number::Rpn,
 };
-use tutti_midi1::{system, system::RealTime};
 use tutti_ump::midi2::Attribute;
 use tutti_ump::{Address, Group, Message, Ump};
 use tutti_ump::{midi2::Bank, midi2::Velocity};
@@ -1681,4 +1681,54 @@ fn system_reset_forgets_its_groups_selection_data_entry_bank_and_prefix() {
         run(&mut t, &[midi1(elsewhere, program)]),
         vec![vec![program_change(elsewhere, 9, Some((3, 0)))]]
     );
+}
+
+/// M2-104 Appendix D.3.3 suggests a short timeout after a CC 6 with no CC 38: the setting is sent
+/// with an LSB of 0 once it has passed, and not before. A CC 38 in time ends the wait, a later
+/// CC 6 starts it anew, and each channel has its own.
+///
+/// Spec: m2-104/d.3.3#6
+#[test]
+fn a_timed_translator_sends_a_lone_data_entry_msb_at_its_deadline() {
+    use ControllerNumber as C;
+    let at = tutti_midi1::Instant::from_micros;
+    let timeout = core::time::Duration::from_micros(500);
+    let other = Address {
+        channel: MidiChannel::new(1).unwrap(),
+        ..ADDRESS
+    };
+    let cc = |address, controller, value| {
+        let change = channel_voice::Message::control_change(controller, U7::new(value).unwrap());
+        Ump::from(Message::Midi1ChannelVoice(address, change))
+    };
+    let mut t = translation::TimedTranslator::new(timeout);
+    for address in [ADDRESS, other] {
+        for (controller, value) in [(C::RPN_MSB, 0), (C::RPN_LSB, 0)] {
+            assert_eq!(t.push(cc(address, controller, value), at(0)), None);
+        }
+    }
+    assert_eq!(t.deadline(), None);
+    assert_eq!(t.push(cc(ADDRESS, C::DATA_ENTRY_MSB, 12), at(100)), None);
+    assert_eq!(t.push(cc(other, C::DATA_ENTRY_MSB, 7), at(200)), None);
+    assert_eq!(t.deadline(), Some(at(600)));
+    let mut out = Vec::new();
+    t.on_timeout(at(599), &mut out);
+    assert!(out.is_empty());
+    t.on_timeout(at(600), &mut out);
+    let sent: Vec<_> = out.iter().map(|packet| packet.decode().unwrap()).collect();
+    assert_eq!(sent, [registered(0, 0, 12 << 25)]);
+    assert_eq!(t.deadline(), Some(at(700)));
+    assert!(t.push(cc(other, C::DATA_ENTRY_LSB, 0), at(650)).is_some());
+    assert_eq!(t.deadline(), None);
+
+    // A later CC 6 sends the one before it and waits from its own arrival.
+    assert_eq!(t.push(cc(ADDRESS, C::DATA_ENTRY_MSB, 2), at(1_000)), None);
+    assert!(
+        t.push(cc(ADDRESS, C::DATA_ENTRY_MSB, 3), at(1_400))
+            .is_some()
+    );
+    assert_eq!(t.deadline(), Some(at(1_900)));
+    t.reset_group(ADDRESS.group);
+    assert_eq!(t.deadline(), None);
+    assert_eq!(t.losses(), Losses::lost(1));
 }

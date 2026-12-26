@@ -386,13 +386,15 @@ impl TranslatorChannel {
 /// A Data Entry MSB (CC 6) waits for its LSB (CC 38), a later CC 6 or a new select. If your
 /// stream ends first, call [`flush`](Self::flush).
 ///
-/// The specification suggests a short timeout for this (D.3.3). The translator has none, since it
-/// takes no time input. Call [`reset_group`](Self::reset_group) when the transport starts a new
-/// stream for a Group.
+/// The specification suggests a short timeout for this (D.3.3):
+/// [`TimedTranslator`](super::TimedTranslator) has one. A translator made
+/// [`with_msb_at_once`](Self::with_msb_at_once) keeps no MSB back. Call
+/// [`reset_group`](Self::reset_group) when the transport starts a new stream for a Group.
 #[derive(Clone, Debug)]
 pub struct Translator {
     channels: [[TranslatorChannel; 16]; 16],
     losses: Losses,
+    msb_at_once: bool,
 }
 
 impl translation::Translator {
@@ -406,7 +408,44 @@ impl translation::Translator {
         Self {
             channels: [[TranslatorChannel::EMPTY; 16]; 16],
             losses: Losses::ZERO,
+            msb_at_once: false,
         }
+    }
+
+    /// Returns a translator that sends a setting at its Data Entry MSB (CC 6), with an LSB of 0,
+    /// instead of keeping it for the LSB.
+    ///
+    /// For a target that acts on each message as it comes, such as an instrument. A CC 38 that
+    /// follows sends the setting again, with both bytes.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_ump::midi1::{MidiChannel, U7, channel_voice, control_change::ControllerNumber};
+    /// use tutti_ump::translation::Translator;
+    /// use tutti_ump::{Address, Group, Message, Ump};
+    ///
+    /// let address = Address { group: Group::MIN, channel: MidiChannel::MIN };
+    /// let mut translator = Translator::new().with_msb_at_once();
+    /// let mut sent = |controller, value| {
+    ///     let change = channel_voice::Message::control_change(controller, U7::new(value).unwrap());
+    ///     translator.push(Ump::from(Message::Midi1ChannelVoice(address, change)))
+    /// };
+    /// assert_eq!(sent(ControllerNumber::RPN_MSB, 0), None);
+    /// assert_eq!(sent(ControllerNumber::RPN_LSB, 0), None);
+    /// assert!(sent(ControllerNumber::DATA_ENTRY_MSB, 12).is_some());
+    /// assert!(sent(ControllerNumber::DATA_ENTRY_LSB, 50).is_some());
+    /// ```
+    #[must_use]
+    pub fn with_msb_at_once(mut self) -> Self {
+        self.msb_at_once = true;
+        self
+    }
+
+    /// Whether a Data Entry MSB read on `address` waits for its LSB.
+    pub(super) fn is_msb_waiting(&self, address: Address) -> bool {
+        let channel = &self.channels[address.group.index()][address.channel.index()];
+        matches!(channel.entry, Entry::Waiting(_))
     }
 
     /// Returns what is kept of the sixteen channels of `group`, channel 1 first.
@@ -761,7 +800,12 @@ impl translation::Translator {
                 ))
             }
             tutti_midi1::channel_voice::Message::ControlChange { controller, value } => {
-                channel.control_change(controller, value)
+                let sent = channel.control_change(controller, value);
+                if self.msb_at_once && controller == ControllerNumber::DATA_ENTRY_MSB {
+                    sent.or_else(|| channel.flush())
+                } else {
+                    sent
+                }
             }
             tutti_midi1::channel_voice::Message::ProgramChange(program) => {
                 Some(midi2::ChannelVoice::ProgramChange {
