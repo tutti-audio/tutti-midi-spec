@@ -31,9 +31,9 @@ const CLEAN: Faults = Faults {
 };
 
 /// xorshift64.
-struct Rng(u64);
+struct XorShift(u64);
 
-impl Rng {
+impl XorShift {
     fn below(&mut self, bound: u64) -> u64 {
         self.0 ^= self.0 << 13;
         self.0 ^= self.0 >> 7;
@@ -42,18 +42,18 @@ impl Rng {
     }
 }
 
-type Ends = Option<Result<Transfer, Failure>>;
+type FirstEnd = Option<Result<Transfer, Failure>>;
 
 /// One end of a transfer, its actions turned into messages and its first end.
-trait End {
+trait Endpoint {
     fn message(&mut self, bytes: &[U7], now: Instant, out: &mut Vec<Vec<u8>>);
     fn timeout(&mut self, now: Instant, out: &mut Vec<Vec<u8>>);
     fn deadline(&self) -> Option<Instant>;
-    fn end(&self) -> Ends;
+    fn end(&self) -> FirstEnd;
 }
 
 struct Link {
-    rng: Rng,
+    random: XorShift,
     faults: Faults,
     /// What is on the way, by the time it arrives and the order it left in; the flag is true
     /// for the sending end.
@@ -65,7 +65,7 @@ struct Link {
 impl Link {
     fn new(seed: u64, faults: Faults) -> Self {
         Self {
-            rng: Rng(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1),
+            random: XorShift(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1),
             faults,
             queue: BTreeMap::new(),
             left: 0,
@@ -73,59 +73,69 @@ impl Link {
         }
     }
 
-    fn put(&mut self, now: u64, to_sender: bool, message: Vec<u8>) {
+    fn post(&mut self, now: u64, to_sender: bool, message: Vec<u8>) {
         self.naks += u32::from(message.len() == 4 && message[2] == NAK);
-        if self.rng.below(100) < self.faults.lost {
+        if self.random.below(100) < self.faults.lost {
             return;
         }
-        let copies = 1 + u64::from(self.rng.below(100) < self.faults.repeated);
+        let copies = 1 + u64::from(self.random.below(100) < self.faults.repeated);
         for _ in 0..copies {
             let mut message = message.clone();
             // Only a data packet has a checksum, so only one is damaged.
-            if message.len() > 40 && self.rng.below(100) < self.faults.damaged {
-                let at = 8 + self.rng.below(message.len() as u64 - 9) as usize;
-                message[at] ^= 1;
+            if message.len() > 40 && self.random.below(100) < self.faults.damaged {
+                let index = 8 + self.random.below(message.len() as u64 - 9) as usize;
+                message[index] ^= 1;
             }
-            let at = now + 1 + self.rng.below(self.faults.delay);
+            let arrives = now + 1 + self.random.below(self.faults.delay);
             self.left += 1;
-            self.queue.insert((at, self.left), (to_sender, message));
+            self.queue
+                .insert((arrives, self.left), (to_sender, message));
         }
     }
 
     /// Runs until nothing is on the way and neither end has a deadline.
-    fn carry(&mut self, sender: &mut impl End, receiver: &mut impl End, first: Vec<Vec<u8>>) {
+    fn carry(
+        &mut self,
+        sender: &mut impl Endpoint,
+        receiver: &mut impl Endpoint,
+        first: Vec<Vec<u8>>,
+    ) {
         let mut out = Vec::new();
         for message in first {
-            self.put(0, false, message);
+            self.post(0, false, message);
         }
         for _ in 0..100_000 {
             let arrival = self.queue.keys().next().map(|&(at, _)| at);
-            let micros = |at: Instant| (0..).find(|&ms| super::at(ms) >= at).unwrap();
+            let micros = |instant: Instant| {
+                (0..)
+                    .find(|&millis| super::millis(millis) >= instant)
+                    .unwrap()
+            };
             let deadlines = [sender.deadline(), receiver.deadline()];
             let timeout = deadlines.into_iter().flatten().min().map(micros);
             match (arrival, timeout) {
                 (None, None) => return,
-                (Some(arrival), timeout) if timeout.is_none_or(|at| arrival <= at) => {
+                (Some(arrival), timeout) if timeout.is_none_or(|timeout| arrival <= timeout) => {
                     let (_, (to_sender, message)) = self.queue.pop_first().unwrap();
-                    let now = super::at(arrival);
+                    let now = super::millis(arrival);
                     if to_sender {
-                        sender.message(&u7s(&message), now, &mut out);
+                        sender.message(&data_bytes(&message), now, &mut out);
                     } else {
-                        receiver.message(&u7s(&message), now, &mut out);
+                        receiver.message(&data_bytes(&message), now, &mut out);
                     }
                     for message in out.drain(..) {
-                        self.put(arrival, !to_sender, message);
+                        self.post(arrival, !to_sender, message);
                     }
                 }
                 (_, Some(timeout)) => {
-                    let now = super::at(timeout);
+                    let now = super::millis(timeout);
                     sender.timeout(now, &mut out);
                     for message in out.drain(..) {
-                        self.put(timeout, false, message);
+                        self.post(timeout, false, message);
                     }
                     receiver.timeout(now, &mut out);
                     for message in out.drain(..) {
-                        self.put(timeout, true, message);
+                        self.post(timeout, true, message);
                     }
                 }
                 (Some(_), None) => unreachable!("taken by the second arm"),
@@ -135,14 +145,14 @@ impl Link {
     }
 }
 
-struct Side<E, K> {
+struct Recorder<E, K> {
     engine: E,
-    end: Ends,
+    end: FirstEnd,
     /// What the sink of the transfer that ended was given.
     got: Option<K>,
 }
 
-impl<E, K> Side<E, K> {
+impl<E, K> Recorder<E, K> {
     fn new(engine: E) -> Self {
         Self {
             engine,
@@ -153,11 +163,11 @@ impl<E, K> Side<E, K> {
 }
 
 /// Puts the messages into `out`, keeps the first end, and returns whether a header was offered.
-fn drain<H>(actions: Vec<Action<H>>, ends: &mut Ends, out: &mut Vec<Vec<u8>>) -> bool {
+fn drain<H>(actions: Vec<Action<H>>, ends: &mut FirstEnd, out: &mut Vec<Vec<u8>>) -> bool {
     let mut offered = false;
     for action in actions {
         match action {
-            Action::Send(message) => out.push(raw(&message)),
+            Action::Send(message) => out.push(message_bytes(&message)),
             Action::Offered(_) => offered = true,
             Action::Done(end) => *ends = ends.or(Some(end)),
         }
@@ -165,9 +175,9 @@ fn drain<H>(actions: Vec<Action<H>>, ends: &mut Ends, out: &mut Vec<Vec<u8>>) ->
     offered
 }
 
-macro_rules! sending_end {
+macro_rules! sending_recorder {
     ($sender:ty) => {
-        impl End for Side<$sender, ()> {
+        impl Endpoint for Recorder<$sender, ()> {
             fn message(&mut self, bytes: &[U7], now: Instant, out: &mut Vec<Vec<u8>>) {
                 let mut actions = Vec::new();
                 self.engine.on_message(bytes, now, &mut actions);
@@ -184,20 +194,20 @@ macro_rules! sending_end {
                 self.engine.deadline()
             }
 
-            fn end(&self) -> Ends {
+            fn end(&self) -> FirstEnd {
                 self.end
             }
         }
     };
 }
 
-sending_end!(sample::Sender<Words>);
-sending_end!(file::Sender<Bytes>);
+sending_recorder!(sample::Sender<Words>);
+sending_recorder!(file::Sender<Bytes>);
 
 /// The receiving ends take the first header offered, and refuse one after their end.
-macro_rules! receiving_end {
+macro_rules! receiving_recorder {
     ($receiver:ty, $header:ty, $item:ty) => {
-        impl Side<$receiver, Room<$item>> {
+        impl Recorder<$receiver, Room<$item>> {
             fn act(&mut self, actions: Vec<Action<$header>>, now: Instant, out: &mut Vec<Vec<u8>>) {
                 let ended = self.end.is_some();
                 let offered = drain(actions, &mut self.end, out);
@@ -216,7 +226,7 @@ macro_rules! receiving_end {
             }
         }
 
-        impl End for Side<$receiver, Room<$item>> {
+        impl Endpoint for Recorder<$receiver, Room<$item>> {
             fn message(&mut self, bytes: &[U7], now: Instant, out: &mut Vec<Vec<u8>>) {
                 let mut actions = Vec::new();
                 self.engine.on_message(bytes, now, &mut actions);
@@ -233,56 +243,60 @@ macro_rules! receiving_end {
                 self.engine.deadline()
             }
 
-            fn end(&self) -> Ends {
+            fn end(&self) -> FirstEnd {
                 self.end
             }
         }
     };
 }
 
-receiving_end!(sample::Receiver<Room<U28>>, SampleHeader, U28);
-receiving_end!(file::Receiver<Room<u8>>, FileHeader, u8);
+receiving_recorder!(sample::Receiver<Room<U28>>, SampleHeader, U28);
+receiving_recorder!(file::Receiver<Room<u8>>, FileHeader, u8);
 
 const WORDS: u32 = 40 * 40;
 const BYTES: u32 = 112 * 30;
 
-type SampleRun = (Ends, Ends, Option<Room<U28>>, u32);
+type SampleRun = (FirstEnd, FirstEnd, Option<Room<U28>>, u32);
 
 fn sample_over(seed: u64, faults: Faults) -> SampleRun {
     let mut actions = Vec::new();
     let header = sample_header(1, 16, WORDS);
-    let sender = sample::Sender::new(to(0), header, words(WORDS), at(0), &mut actions);
-    let mut sender = Side::<_, ()>::new(sender);
+    let sender = sample::Sender::new(recipient(0), header, words(WORDS), millis(0), &mut actions);
+    let mut sender = Recorder::<_, ()>::new(sender);
     let mut first = Vec::new();
     drain(actions, &mut sender.end, &mut first);
-    let mut receiver = Side::<_, Room<U28>>::new(sample::Receiver::new(to(0), IDLE));
+    let mut receiver = Recorder::<_, Room<U28>>::new(sample::Receiver::new(recipient(0), IDLE));
     let mut link = Link::new(seed, faults);
     link.carry(&mut sender, &mut receiver, first);
     assert!(receiver.engine.is_idle());
-    assert!(sender.engine.is_done());
+    assert!(sender.engine.is_finished());
     (sender.end(), receiver.end(), receiver.got, link.naks)
 }
 
-fn file_over(seed: u64, faults: Faults, said: u32) -> (Ends, Ends, Option<Room<u8>>, u32) {
+fn file_over(
+    seed: u64,
+    faults: Faults,
+    header_length: u32,
+) -> (FirstEnd, FirstEnd, Option<Room<u8>>, u32) {
     let mut actions = Vec::new();
     let header = FileHeader {
         file_type: Type::BINARY,
         name: Name::default(),
-        ..file_header(said)
+        ..file_header(header_length)
     };
     let header = FileHeader {
         source: device(2),
         ..header
     };
-    let sender = file::Sender::new(to(1), header, bytes(BYTES), at(0), &mut actions);
-    let mut sender = Side::<_, ()>::new(sender);
+    let sender = file::Sender::new(recipient(1), header, bytes(BYTES), millis(0), &mut actions);
+    let mut sender = Recorder::<_, ()>::new(sender);
     let mut first = Vec::new();
     drain(actions, &mut sender.end, &mut first);
-    let mut receiver = Side::<_, Room<u8>>::new(file::Receiver::new(device(1), IDLE));
+    let mut receiver = Recorder::<_, Room<u8>>::new(file::Receiver::new(device(1), IDLE));
     let mut link = Link::new(seed, faults);
     link.carry(&mut sender, &mut receiver, first);
     assert!(receiver.engine.is_idle());
-    assert!(sender.engine.is_done());
+    assert!(sender.engine.is_finished());
     (sender.end(), receiver.end(), receiver.got, link.naks)
 }
 
@@ -290,12 +304,18 @@ fn file_over(seed: u64, faults: Faults, said: u32) -> (Ends, Ends, Option<Room<u
 fn over_a_clean_link_both_ends_end_with_all_of_it() {
     for seed in 0..20 {
         let (sent, received, room, _) = sample_over(seed, CLEAN);
-        assert_eq!((sent, received), (done(WORDS.into()), done(WORDS.into())));
+        assert_eq!(
+            (sent, received),
+            (completed(WORDS.into()), completed(WORDS.into()))
+        );
         let whole = room.unwrap().whole().unwrap();
         assert_eq!(whole, words(WORDS).collect::<Vec<_>>());
-        for said in [BYTES, 0] {
-            let (sent, received, room, _) = file_over(seed, CLEAN, said);
-            assert_eq!((sent, received), (done(BYTES.into()), done(BYTES.into())));
+        for header_length in [BYTES, 0] {
+            let (sent, received, room, _) = file_over(seed, CLEAN, header_length);
+            assert_eq!(
+                (sent, received),
+                (completed(BYTES.into()), completed(BYTES.into()))
+            );
             assert_eq!(room.unwrap().whole(), Some(bytes(BYTES).collect()));
         }
     }
@@ -331,10 +351,10 @@ fn over_a_faulty_link_a_sample_is_never_wrong_without_saying_so() {
         match received {
             Some(Ok(transfer)) => {
                 let data = room.unwrap().data;
-                // What arrived is in its place, and no more of it is wrong than is said.
+                // What arrived is in its place, and no more of it is wrong than is header_length.
                 let wrong = (0..)
                     .zip(&data)
-                    .filter(|&(at, got)| got.is_some_and(|got| got != word(at)))
+                    .filter(|&(position, got)| got.is_some_and(|got| got != word(position)))
                     .count();
                 assert!(wrong as u64 <= transfer.damaged, "seed {seed}");
                 let arrived = data.iter().flatten().count() as u64;
@@ -358,8 +378,8 @@ fn over_a_faulty_link_a_sample_is_never_wrong_without_saying_so() {
 fn over_a_faulty_link_a_file_is_whole_or_fails() {
     let (mut whole, mut failed, mut naks) = (0, 0, 0);
     for (seed, faults) in faulty() {
-        for said in [BYTES, 0] {
-            let (_, received, room, nak) = file_over(seed, faults, said);
+        for header_length in [BYTES, 0] {
+            let (_, received, room, nak) = file_over(seed, faults, header_length);
             naks += nak;
             match received {
                 Some(Ok(transfer)) => {
@@ -367,7 +387,11 @@ fn over_a_faulty_link_a_file_is_whole_or_fails() {
                     assert_eq!(got.len() as u64, transfer.count);
                     // With no length in the header a lost last packet cannot be seen: what
                     // arrived is then the start of the file.
-                    let expected = if said == 0 { got.len() as u32 } else { BYTES };
+                    let expected = if header_length == 0 {
+                        got.len() as u32
+                    } else {
+                        BYTES
+                    };
                     assert_eq!(got, bytes(expected).collect::<Vec<_>>(), "seed {seed}");
                     whole += 1;
                 }

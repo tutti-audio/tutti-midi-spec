@@ -1,7 +1,7 @@
 //! The File Dump clauses (M1 pp.41 to 46), from each end.
 
 use tutti_midi1::data_types::U28;
-use tutti_universal_sysex::dumps::file::{Receiver, Requested, Sender, extension};
+use tutti_universal_sysex::dumps::file::{Receiver, Requested, Sender};
 use tutti_universal_sysex::dumps::{Action, Failure, Sink, Stored};
 use tutti_universal_sysex::file_dump::{Header, Name, Type};
 
@@ -13,8 +13,8 @@ const ME: u8 = 1;
 
 pub(crate) type Bytes = std::iter::Map<std::ops::Range<u32>, fn(u32) -> u8>;
 
-pub(crate) fn byte(at: u32) -> u8 {
-    at.wrapping_mul(167).wrapping_add(13) as u8
+pub(crate) fn byte(position: u32) -> u8 {
+    position.wrapping_mul(167).wrapping_add(13) as u8
 }
 
 pub(crate) fn bytes(length: u32) -> Bytes {
@@ -32,38 +32,44 @@ pub(crate) fn header(length: u32) -> Header {
 
 type Out = Action<Header>;
 
-fn sender(length: u32, said: u32) -> (Sender<Bytes>, Vec<Action>) {
+fn sender(length: u32, header_length: u32) -> (Sender<Bytes>, Vec<Action>) {
     let mut out = Vec::new();
-    let sender = Sender::new(to(ME), header(said), bytes(length), at(0), &mut out);
+    let sender = Sender::new(
+        recipient(ME),
+        header(header_length),
+        bytes(length),
+        millis(0),
+        &mut out,
+    );
     (sender, out)
 }
 
 fn reply(sender: &mut Sender<Bytes>, flag: u8, packet: u8) -> Vec<Action> {
     let mut out = Vec::new();
-    sender.on_message(&handshake(THEM, flag, packet)[..], at(1), &mut out);
+    sender.on_message(&handshake(THEM, flag, packet)[..], millis(1), &mut out);
     out
 }
 
-fn give<K: Sink<u8>>(receiver: &mut Receiver<K>, message: &[u8]) -> Vec<Out> {
+fn deliver<K: Sink<u8>>(receiver: &mut Receiver<K>, message: &[u8]) -> Vec<Out> {
     let mut out = Vec::new();
-    receiver.on_message(&u7s(message)[..], at(1), &mut out);
+    receiver.on_message(&data_bytes(message)[..], millis(1), &mut out);
     out
 }
 
-/// A receiver with the header of a `length`-byte file offered, `said` in the header.
-fn offered(said: u32) -> Receiver<Room<u8>> {
-    let (_, header) = sender(0, said);
+/// A receiver with the header of a `length`-byte file offered, `header_length` in the header.
+fn offered(header_length: u32) -> Receiver<Room<u8>> {
+    let (_, header) = sender(0, header_length);
     let mut receiver = Receiver::new(device(ME), IDLE);
     let mut out = Vec::new();
-    receiver.on_message(&u7s(&sent(&header)[0])[..], at(0), &mut out);
+    receiver.on_message(&data_bytes(&sent(&header)[0])[..], millis(0), &mut out);
     assert!(matches!(out[..], [Action::Offered(_)]));
     receiver
 }
 
-fn receiving(said: u32, room: Room<u8>) -> Receiver<Room<u8>> {
-    let mut receiver = offered(said);
+fn receiving(header_length: u32, room: Room<u8>) -> Receiver<Room<u8>> {
+    let mut receiver = offered(header_length);
     let mut out = Vec::new();
-    receiver.accept(room, at(0), &mut out);
+    receiver.accept(room, millis(0), &mut out);
     assert_eq!(sent(&out), [vec![0x7E, THEM, ACK, 0]]);
     receiver
 }
@@ -110,17 +116,17 @@ fn the_replies_go_to_the_source_of_the_first_message() {
     // `receiving` checks the ACK to the Header is for the sender.
     let mut receiver = receiving(10, Room::new());
     let messages = messages(10);
-    let out = give(&mut receiver, &messages[0]);
+    let out = deliver(&mut receiver, &messages[0]);
     assert_eq!(sent(&out), [vec![0x7E, THEM, ACK, 0]]);
 
     // A Header for another device is not taken, one for the all-call is.
     let mut other = Receiver::<Room<u8>>::new(device(3), IDLE);
     let header = sent(&sender(0, 10).1).remove(0);
-    assert_eq!(give(&mut other, &header), []);
+    assert_eq!(deliver(&mut other, &header), []);
     let mut to_all = header;
     to_all[1] = 0x7F;
     assert!(matches!(
-        give(&mut other, &to_all)[..],
+        deliver(&mut other, &to_all)[..],
         [Action::Offered(_)]
     ));
 }
@@ -129,14 +135,14 @@ fn request_from_me() -> Vec<u8> {
     let mut receiver = Receiver::<Room<u8>>::new(device(ME), IDLE);
     let mut out = Vec::new();
     let name = Name::new("a").unwrap();
-    receiver.request(to(THEM), Type::TEXT, name, at(0), &mut out);
-    assert_eq!(receiver.deadline(), Some(at(200)));
+    receiver.request(recipient(THEM), Type::TEXT, name, millis(0), &mut out);
+    assert_eq!(receiver.deadline(), Some(millis(200)));
     sent(&out).remove(0)
 }
 
 fn requested() -> (Requested, Vec<Action>) {
-    let request = u7s(&request_from_me());
-    let requested = Requested::new(device(THEM), &request[..], at(0)).unwrap();
+    let request = data_bytes(&request_from_me());
+    let requested = Requested::new(device(THEM), &request[..], millis(0)).unwrap();
     assert_eq!(requested.request().file_type, Type::TEXT);
     assert_eq!(requested.request().name.as_str(), "a");
     (requested, Vec::new())
@@ -144,14 +150,14 @@ fn requested() -> (Requested, Vec<Action>) {
 
 fn send(requested: Requested, out: &mut Vec<Action>) -> Option<Sender<Bytes>> {
     let name = Name::new("a").unwrap();
-    requested.send(name, U28::new(2).unwrap(), bytes(2), at(1), out)
+    requested.send(name, U28::new(2).unwrap(), bytes(2), millis(1), out)
 }
 
 /// Spec: m1/file-dump/request-deadline
 #[test]
 fn a_request_is_answered_within_200_ms() {
     let (requested, mut out) = requested();
-    assert_eq!(requested.deadline(), Some(at(100)));
+    assert_eq!(requested.deadline(), Some(millis(100)));
     assert!(send(requested, &mut out).is_some());
     assert_eq!(
         sent(&out)[0][..9],
@@ -160,9 +166,9 @@ fn a_request_is_answered_within_200_ms() {
 
     // Not answered: the WAIT goes for you.
     let (mut slow, mut out) = self::requested();
-    slow.on_timeout(at(99), &mut out);
+    slow.on_timeout(millis(99), &mut out);
     assert_eq!(out, []);
-    slow.on_timeout(at(100), &mut out);
+    slow.on_timeout(millis(100), &mut out);
     assert_eq!(sent(&out), [vec![0x7E, ME, WAIT, 0]]);
     assert_eq!(slow.deadline(), None);
 }
@@ -203,24 +209,42 @@ fn a_requester_told_to_wait_waits_with_no_limit() {
 
     let mut receiver = Receiver::<Room<u8>>::new(device(ME), IDLE);
     let mut actions = Vec::new();
-    receiver.request(to(THEM), Type::TEXT, Name::default(), at(0), &mut actions);
-    assert_eq!(give(&mut receiver, &sent(&out)[0]), []);
+    receiver.request(
+        recipient(THEM),
+        Type::TEXT,
+        Name::default(),
+        millis(0),
+        &mut actions,
+    );
+    assert_eq!(deliver(&mut receiver, &sent(&out)[0]), []);
     assert_eq!(receiver.deadline(), None);
     let header = sent(&self::sender(0, 10).1).remove(0);
     assert!(matches!(
-        give(&mut receiver, &header)[..],
+        deliver(&mut receiver, &header)[..],
         [Action::Offered(_)]
     ));
 
     let mut cancelled = Receiver::<Room<u8>>::new(device(ME), IDLE);
-    cancelled.request(to(THEM), Type::TEXT, Name::default(), at(0), &mut actions);
-    let out = give(&mut cancelled, &[0x7E, ME, CANCEL, 9]);
+    cancelled.request(
+        recipient(THEM),
+        Type::TEXT,
+        Name::default(),
+        millis(0),
+        &mut actions,
+    );
+    let out = deliver(&mut cancelled, &[0x7E, ME, CANCEL, 9]);
     assert_eq!(end(&out), failed(Failure::Cancelled));
 
     let mut silent = Receiver::<Room<u8>>::new(device(ME), IDLE);
-    silent.request(to(THEM), Type::TEXT, Name::default(), at(0), &mut actions);
+    silent.request(
+        recipient(THEM),
+        Type::TEXT,
+        Name::default(),
+        millis(0),
+        &mut actions,
+    );
     let mut out = Vec::new();
-    silent.on_timeout(at(200), &mut out);
+    silent.on_timeout(millis(200), &mut out);
     assert_eq!(end(&out), failed(Failure::NoReply));
 }
 
@@ -229,8 +253,8 @@ fn a_requester_told_to_wait_waits_with_no_limit() {
 fn an_offered_header_gets_a_wait_within_200_ms() {
     let mut receiver = offered(10);
     let mut out = Vec::new();
-    assert_eq!(receiver.deadline(), Some(at(100)));
-    receiver.on_timeout(at(100), &mut out);
+    assert_eq!(receiver.deadline(), Some(millis(100)));
+    receiver.on_timeout(millis(100), &mut out);
     assert_eq!(sent(&out), [vec![0x7E, THEM, WAIT, 0]]);
     assert_eq!(receiver.deadline(), None);
 
@@ -245,12 +269,12 @@ fn an_offered_header_gets_a_wait_within_200_ms() {
 fn a_header_with_no_reply_in_200_ms_is_followed_by_the_data() {
     let (mut sender, mut out) = sender(10, 10);
     out.clear();
-    assert_eq!(sender.deadline(), Some(at(200)));
-    sender.on_timeout(at(199), &mut out);
+    assert_eq!(sender.deadline(), Some(millis(200)));
+    sender.on_timeout(millis(199), &mut out);
     assert_eq!(out, []);
-    sender.on_timeout(at(200), &mut out);
+    sender.on_timeout(millis(200), &mut out);
     assert_eq!(sent(&out)[0][..5], [0x7E, ME, 0x07, 0x02, 0]);
-    assert_eq!(sender.deadline(), Some(at(250)));
+    assert_eq!(sender.deadline(), Some(millis(250)));
 }
 
 /// Spec: m1/file-dump/header-ack-number, m1/file-dump/next-on-ack,
@@ -264,7 +288,7 @@ fn each_ack_brings_the_next_packet_and_the_last_brings_eof() {
         out = reply(&mut sender, ACK, number);
     }
     assert_eq!(sent(&out), [vec![0x7E, ME, EOF, 1]]);
-    assert_eq!(end(&out), done(130 * 112));
+    assert_eq!(end(&out), completed(130 * 112));
     assert_eq!(sender.deadline(), None);
 }
 
@@ -280,7 +304,7 @@ fn a_file_of_no_known_length_ends_where_its_source_does() {
     assert_eq!(sent(&out)[0][5], 3);
     let out = reply(&mut sender, ACK, 1);
     assert_eq!(sent(&out), [vec![0x7E, ME, EOF, 1]]);
-    assert_eq!(end(&out), done(115));
+    assert_eq!(end(&out), completed(115));
 }
 
 /// Spec: m1/file-dump/nak-resend, m1/file-dump/reply-number-mismatch
@@ -302,10 +326,10 @@ fn a_nak_before_any_data_sends_the_header_again() {
     let (mut sender, header) = sender(10, 10);
     let header = sent(&header);
     assert_eq!(sent(&reply(&mut sender, NAK, 0)), header);
-    assert_eq!(sender.deadline(), Some(at(201)));
+    assert_eq!(sender.deadline(), Some(millis(201)));
     reply(&mut sender, WAIT, 0);
     assert_eq!(sent(&reply(&mut sender, NAK, 0)), header);
-    assert_eq!(sender.deadline(), Some(at(201)));
+    assert_eq!(sender.deadline(), Some(millis(201)));
 }
 
 /// Spec: m1/file-dump/wait-after-header
@@ -314,7 +338,7 @@ fn after_a_wait_to_the_header_no_data_goes_until_an_ack() {
     let (mut sender, _) = sender(10, 10);
     assert_eq!(reply(&mut sender, WAIT, 3), []);
     let mut out = Vec::new();
-    sender.on_timeout(at(3_600_000), &mut out);
+    sender.on_timeout(millis(3_600_000), &mut out);
     assert_eq!(out, []);
     assert_eq!(sent(&reply(&mut sender, ACK, 0))[0][3], 0x02);
 }
@@ -341,7 +365,7 @@ fn a_file_message_after_a_wait_aborts() {
     reply(&mut sender, WAIT, 0);
     let request = [0x7E, THEM, 0x07, 0x03, ME, b'M', b'I', b'D', b'I'];
     let mut out = Vec::new();
-    sender.on_message(&u7s(&request)[..], at(1), &mut out);
+    sender.on_message(&data_bytes(&request)[..], millis(1), &mut out);
     assert_eq!(sent(&out), [vec![0x7E, ME, CANCEL, 0]]);
     assert_eq!(end(&out), failed(Failure::Unexpected));
 }
@@ -356,10 +380,10 @@ fn a_cancel_aborts_at_either_end() {
         (sent(&out).len(), end(&out)),
         (0, failed(Failure::Cancelled))
     );
-    assert!(sender.is_done());
+    assert!(sender.is_finished());
 
     let mut receiver = receiving(300, Room::new());
-    let out = give(&mut receiver, &[0x7E, ME, CANCEL, 77]);
+    let out = deliver(&mut receiver, &[0x7E, ME, CANCEL, 77]);
     assert_eq!(end(&out), failed(Failure::Cancelled));
     assert!(receiver.is_idle());
 
@@ -373,19 +397,19 @@ fn a_cancel_aborts_at_either_end() {
 /// Spec: m1/file-dump/ack-good-packet, m1/file-dump/eof-ends-file
 #[test]
 fn good_packets_are_acknowledged_and_eof_ends_the_file() {
-    for said in [200, 0] {
-        let mut receiver = receiving(said, Room::new());
+    for header_length in [200, 0] {
+        let mut receiver = receiving(header_length, Room::new());
         let messages = messages(200);
         assert_eq!(
-            sent(&give(&mut receiver, &messages[0])),
+            sent(&deliver(&mut receiver, &messages[0])),
             [vec![0x7E, THEM, ACK, 0]]
         );
         assert_eq!(
-            sent(&give(&mut receiver, &messages[1])),
+            sent(&deliver(&mut receiver, &messages[1])),
             [vec![0x7E, THEM, ACK, 1]]
         );
-        let out = give(&mut receiver, &eof());
-        assert_eq!((sent(&out).len(), end(&out)), (0, done(200)));
+        let out = deliver(&mut receiver, &eof());
+        assert_eq!((sent(&out).len(), end(&out)), (0, completed(200)));
         assert_eq!(receiver.sink().unwrap().whole(), Some(bytes(200).collect()));
     }
 }
@@ -393,10 +417,10 @@ fn good_packets_are_acknowledged_and_eof_ends_the_file() {
 #[test]
 fn the_sink_is_taken_only_once_the_file_is_over() {
     let mut receiver = receiving(10, Room::new());
-    give(&mut receiver, &messages(10)[0]);
+    deliver(&mut receiver, &messages(10)[0]);
     assert!(receiver.take_sink().is_none());
     assert_eq!(receiver.sink_mut().unwrap().calls, 1);
-    give(&mut receiver, &eof());
+    deliver(&mut receiver, &eof());
     assert_eq!(receiver.take_sink().unwrap().whole().unwrap().len(), 10);
     assert!(receiver.sink().is_none());
 }
@@ -405,11 +429,11 @@ fn the_sink_is_taken_only_once_the_file_is_over() {
 fn a_file_of_another_length_than_said_fails() {
     // Fewer: EOF comes early. More: a packet would pass the length.
     let mut short = receiving(200, Room::new());
-    give(&mut short, &messages(200)[0]);
-    assert_eq!(end(&give(&mut short, &eof())), failed(Failure::Length));
+    deliver(&mut short, &messages(200)[0]);
+    assert_eq!(end(&deliver(&mut short, &eof())), failed(Failure::Length));
 
     let mut long = receiving(100, Room::new());
-    let out = give(&mut long, &messages(200)[0]);
+    let out = deliver(&mut long, &messages(200)[0]);
     assert_eq!(end(&out), failed(Failure::Length));
     assert_eq!(long.sink().unwrap().data.len(), 0);
 
@@ -426,18 +450,18 @@ fn a_bad_packet_is_rejected_and_expected_again() {
     let mut wrong = messages[0].clone();
     wrong[10] ^= 1;
     assert_eq!(
-        sent(&give(&mut receiver, &wrong)),
+        sent(&deliver(&mut receiver, &wrong)),
         [vec![0x7E, THEM, NAK, 0]]
     );
     // Shorter than its byte count says.
     let short = &messages[0][..50];
     assert_eq!(
-        sent(&give(&mut receiver, short)),
+        sent(&deliver(&mut receiver, short)),
         [vec![0x7E, THEM, NAK, 0]]
     );
     assert_eq!(receiver.sink().unwrap().data.len(), 0);
     assert_eq!(
-        sent(&give(&mut receiver, &messages[0])),
+        sent(&deliver(&mut receiver, &messages[0])),
         [vec![0x7E, THEM, ACK, 0]]
     );
 }
@@ -447,21 +471,21 @@ fn a_bad_packet_is_rejected_and_expected_again() {
 fn the_third_error_in_a_row_cancels() {
     let mut receiver = receiving(300, Room::new());
     let messages = messages(300);
-    let wrong = |at: usize| {
-        let mut wrong = messages[at].clone();
+    let wrong = |index: usize| {
+        let mut wrong = messages[index].clone();
         wrong[10] ^= 1;
         wrong
     };
     // Two errors, a good packet, and the count starts again.
     for (packet, good) in messages.iter().enumerate().take(2) {
-        give(&mut receiver, &wrong(packet));
-        give(&mut receiver, &wrong(packet));
-        give(&mut receiver, good);
+        deliver(&mut receiver, &wrong(packet));
+        deliver(&mut receiver, &wrong(packet));
+        deliver(&mut receiver, good);
     }
     assert!(!receiver.is_idle());
-    give(&mut receiver, &wrong(2));
-    give(&mut receiver, &wrong(2));
-    let out = give(&mut receiver, &wrong(2));
+    deliver(&mut receiver, &wrong(2));
+    deliver(&mut receiver, &wrong(2));
+    let out = deliver(&mut receiver, &wrong(2));
     assert_eq!(sent(&out), [vec![0x7E, THEM, CANCEL, 0]]);
     assert_eq!(end(&out), failed(Failure::BadData));
 }
@@ -471,15 +495,15 @@ fn the_third_error_in_a_row_cancels() {
 fn a_packet_out_of_turn_cancels_and_the_rest_is_ignored() {
     let mut receiver = receiving(300, Room::new());
     let messages = messages(300);
-    let out = give(&mut receiver, &messages[1]);
+    let out = deliver(&mut receiver, &messages[1]);
     assert_eq!(sent(&out), [vec![0x7E, THEM, CANCEL, 0]]);
     assert_eq!(end(&out), failed(Failure::WrongNumber));
     for message in &messages {
-        assert_eq!(give(&mut receiver, message), []);
+        assert_eq!(deliver(&mut receiver, message), []);
     }
     let header = sent(&sender(0, 300).1).remove(0);
     assert!(matches!(
-        give(&mut receiver, &header)[..],
+        deliver(&mut receiver, &header)[..],
         [Action::Offered(_)]
     ));
 }
@@ -488,11 +512,11 @@ fn a_packet_out_of_turn_cancels_and_the_rest_is_ignored() {
 #[test]
 fn the_numbers_of_wait_cancel_and_eof_are_ignored() {
     let mut receiver = receiving(10, Room::new());
-    give(&mut receiver, &messages(10)[0]);
-    let out = give(&mut receiver, &[0x7E, ME, EOF, 99]);
-    assert_eq!(end(&out), done(10));
+    deliver(&mut receiver, &messages(10)[0]);
+    let out = deliver(&mut receiver, &[0x7E, ME, EOF, 99]);
+    assert_eq!(end(&out), completed(10));
     let mut receiver = receiving(10, Room::new());
-    let out = give(&mut receiver, &[0x7E, ME, CANCEL, 99]);
+    let out = deliver(&mut receiver, &[0x7E, ME, CANCEL, 99]);
     assert_eq!(end(&out), failed(Failure::Cancelled));
     let (mut sender, _) = sender(10, 10);
     reply(&mut sender, WAIT, 99);
@@ -502,22 +526,22 @@ fn the_numbers_of_wait_cancel_and_eof_are_ignored() {
 /// Spec: m1/file-dump/store-wait
 #[test]
 fn a_slow_store_sends_wait_and_then_ack() {
-    let mut receiver = receiving(10, Room::answering(Stored::Busy));
+    let mut receiver = receiving(10, Room::answering(Stored::Pending));
     let messages = messages(10);
-    let out = give(&mut receiver, &messages[0]);
+    let out = deliver(&mut receiver, &messages[0]);
     assert_eq!(sent(&out), [vec![0x7E, THEM, WAIT, 0]]);
     assert_eq!(receiver.deadline(), None);
     let mut out = Vec::new();
-    receiver.stored(at(9000), &mut out);
+    receiver.mark_stored(millis(9000), &mut out);
     assert_eq!(sent(&out), [vec![0x7E, THEM, ACK, 0]]);
-    assert_eq!(end(&give(&mut receiver, &eof())), done(10));
+    assert_eq!(end(&deliver(&mut receiver, &eof())), completed(10));
 }
 
 /// Spec: m1/file-dump/memory-full
 #[test]
 fn a_full_receiver_cancels_also_on_the_last_packet() {
     let mut receiver = receiving(10, Room::answering(Stored::Full));
-    let out = give(&mut receiver, &messages(10)[0]);
+    let out = deliver(&mut receiver, &messages(10)[0]);
     assert_eq!(sent(&out), [vec![0x7E, THEM, CANCEL, 0]]);
     assert_eq!(end(&out), failed(Failure::Full));
 }
@@ -526,7 +550,7 @@ fn a_full_receiver_cancels_also_on_the_last_packet() {
 #[test]
 fn the_extension_is_the_names_or_the_types() {
     let named = |text| Name::new(text).unwrap();
-    assert_eq!(extension(&named("a.b.sty"), Type::MIDI), Some("sty"));
+    assert_eq!(named("a.b.sty").extension(Type::MIDI), Some("sty"));
     for (file_type, recommended) in [
         (Type::MIDI, "MID"),
         (Type::MIDI_EX, "MEX"),
@@ -534,6 +558,6 @@ fn the_extension_is_the_names_or_the_types() {
         (Type::TEXT, "TXT"),
         (Type::BINARY, "BIN"),
     ] {
-        assert_eq!(extension(&named("a"), file_type), Some(recommended));
+        assert_eq!(named("a").extension(file_type), Some(recommended));
     }
 }

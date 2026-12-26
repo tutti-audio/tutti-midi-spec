@@ -25,28 +25,28 @@ pub(crate) const EOF: u8 = 0x7B;
 
 pub(crate) const IDLE: Duration = Duration::from_secs(5);
 
-pub(crate) fn at(ms: u64) -> Instant {
-    Instant::from_micros(ms * 1000)
+pub(crate) fn millis(millis: u64) -> Instant {
+    Instant::from_micros(millis * 1000)
 }
 
 pub(crate) fn device(id: u8) -> DeviceId {
     DeviceId::new(id).unwrap()
 }
 
-pub(crate) fn to(id: u8) -> Recipient {
+pub(crate) fn recipient(id: u8) -> Recipient {
     Recipient::Device(device(id))
 }
 
-pub(crate) fn u7s(bytes: &[u8]) -> Vec<U7> {
+pub(crate) fn data_bytes(bytes: &[u8]) -> Vec<U7> {
     bytes.iter().map(|&byte| U7::new(byte).unwrap()).collect()
 }
 
 /// A handshake message for the device `to`.
 pub(crate) fn handshake(to: u8, flag: u8, packet: u8) -> Vec<U7> {
-    u7s(&[0x7E, to, flag, packet])
+    data_bytes(&[0x7E, to, flag, packet])
 }
 
-pub(crate) fn raw(message: &Payload<MAX_PAYLOAD>) -> Vec<u8> {
+pub(crate) fn message_bytes(message: &Payload<MAX_PAYLOAD>) -> Vec<u8> {
     message.as_slice().iter().map(|byte| byte.get()).collect()
 }
 
@@ -55,7 +55,7 @@ pub(crate) fn sent<H>(actions: &[Action<H>]) -> Vec<Vec<u8>> {
     actions
         .iter()
         .filter_map(|action| match action {
-            Action::Send(message) => Some(raw(message)),
+            Action::Send(message) => Some(message_bytes(message)),
             _ => None,
         })
         .collect()
@@ -74,7 +74,7 @@ pub(crate) fn take<H>(actions: &mut Vec<Action<H>>) -> Vec<Action<H>> {
     std::mem::take(actions)
 }
 
-pub(crate) fn done(count: u64) -> Option<Result<Transfer, Failure>> {
+pub(crate) fn completed(count: u64) -> Option<Result<Transfer, Failure>> {
     Some(Ok(Transfer {
         count,
         missing: 0,
@@ -99,7 +99,7 @@ impl<T: Copy> Room<T> {
     pub(crate) fn new() -> Self {
         Self {
             data: Vec::new(),
-            answer: Stored::Stored,
+            answer: Stored::Ready,
             calls: 0,
         }
     }
@@ -119,12 +119,13 @@ impl<T: Copy> Room<T> {
 }
 
 impl<T: Copy> Sink<T> for Room<T> {
-    fn store(&mut self, at: u64, data: &[T]) -> Stored {
+    fn store(&mut self, position: u64, data: &[T]) -> Stored {
         self.calls += 1;
         if self.answer != Stored::Full {
-            let at = usize::try_from(at).unwrap();
-            self.data.resize(self.data.len().max(at + data.len()), None);
-            for (slot, value) in self.data[at..].iter_mut().zip(data) {
+            let start = usize::try_from(position).unwrap();
+            self.data
+                .resize(self.data.len().max(start + data.len()), None);
+            for (slot, value) in self.data[start..].iter_mut().zip(data) {
                 *slot = Some(*value);
             }
         }

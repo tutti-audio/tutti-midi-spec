@@ -24,9 +24,9 @@
 //! // Where the file goes: here into memory, and as well into a file on disk.
 //! struct Kept(Vec<u8>);
 //! impl Sink<u8> for Kept {
-//!     fn store(&mut self, _at: u64, bytes: &[u8]) -> Stored {
+//!     fn store(&mut self, _position: u64, bytes: &[u8]) -> Stored {
 //!         self.0.extend_from_slice(bytes);
-//!         Stored::Stored
+//!         Stored::Ready
 //!     }
 //! }
 //!
@@ -75,7 +75,8 @@ use tutti_midi1::{U7, data_types::U28};
 use tutti_ump::{Instant, sysex7};
 
 use super::{
-    Action, Arrived, Failure, MAX_PAYLOAD, Sink, Source, Stored, Transfer, after, arrived, sysex,
+    Action, Arrived, Failure, MAX_PAYLOAD, Sink, Source, Stored, Transfer, classify, next,
+    to_payload,
 };
 use crate::file_dump::{DataPacket, Header, Message, Name, PACKET_MAX_BYTES, Request, Type};
 use crate::sample_dump::{self, Handshake, HandshakeFlag};
@@ -88,65 +89,66 @@ const HEADER_REPLY: Duration = Duration::from_millis(200);
 const PACKET_REPLY: Duration = Duration::from_millis(50);
 /// How long an offered header waits for your answer before the receiver sends WAIT for you:
 /// half the sender's time.
-const ANSWER: Duration = Duration::from_millis(100);
+const AUTO_WAIT: Duration = Duration::from_millis(100);
 /// The errors in a row on one packet that end the transfer (M1 p.44).
-const ERRORS: u8 = 3;
+const MAX_ERRORS: u8 = 3;
 /// The data packet's sub-IDs.
-const PACKET: &[u8] = &[0x07, 0x02];
+const PACKET_SUB_ID: &[u8] = &[0x07, 0x02];
 
-/// The extension a received file takes: what follows the last period of its name, or without one
-/// the extension M1 recommends for its type (M1 pp.41 and 42).
-///
-/// # Examples
-///
-/// ```
-/// use tutti_universal_sysex::dumps::file::extension;
-/// use tutti_universal_sysex::file_dump::{Name, Type};
-///
-/// let named = Name::new("song.smf").unwrap();
-/// assert_eq!(extension(&named, Type::MIDI), Some("smf"));
-/// assert_eq!(extension(&Name::default(), Type::MIDI), Some("MID"));
-/// ```
-#[must_use]
-pub fn extension(name: &Name, file_type: Type) -> Option<&str> {
-    if let Some((_, extension)) = name.as_str().rsplit_once('.') {
-        return Some(extension);
+impl Name {
+    /// The extension a received file takes: what follows the last period of the name, or without
+    /// one the extension M1 recommends for its type (M1 pp.41 and 42).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_universal_sysex::file_dump::{Name, Type};
+    ///
+    /// let named = Name::new("song.smf").unwrap();
+    /// assert_eq!(named.extension(Type::MIDI), Some("smf"));
+    /// assert_eq!(Name::default().extension(Type::MIDI), Some("MID"));
+    /// ```
+    #[must_use]
+    pub fn extension(&self, file_type: Type) -> Option<&str> {
+        if let Some((_, extension)) = self.as_str().rsplit_once('.') {
+            return Some(extension);
+        }
+        [
+            (Type::MIDI, "MID"),
+            (Type::MIDI_EX, "MEX"),
+            (Type::ESEQ, "ESQ"),
+            (Type::TEXT, "TXT"),
+            (Type::BINARY, "BIN"),
+            (Type::MACINTOSH, "MAC"),
+        ]
+        .into_iter()
+        .find_map(|(known, extension)| (known == file_type).then_some(extension))
     }
-    [
-        (Type::MIDI, "MID"),
-        (Type::MIDI_EX, "MEX"),
-        (Type::ESEQ, "ESQ"),
-        (Type::TEXT, "TXT"),
-        (Type::BINARY, "BIN"),
-        (Type::MACINTOSH, "MAC"),
-    ]
-    .into_iter()
-    .find_map(|(known, extension)| (known == file_type).then_some(extension))
 }
 
-fn dumped(message: NonRealTime) -> Option<Dumped> {
+fn dump_message(message: NonRealTime) -> Option<DumpMessage> {
     match message {
-        NonRealTime::FileDump(message) => Some(Dumped::File(message)),
+        NonRealTime::FileDump(message) => Some(DumpMessage::File(message)),
         // The handshakes are those of the Sample Dump.
         NonRealTime::SampleDump(sample_dump::Message::Handshake(handshake)) => {
-            Some(Dumped::Handshake(handshake))
+            Some(DumpMessage::Handshake(handshake))
         }
         _ => None,
     }
 }
 
-enum Dumped {
+enum DumpMessage {
     File(Message),
     Handshake(Handshake),
 }
 
-fn dump(to: Recipient, message: Message) -> Payload<MAX_PAYLOAD> {
-    sysex(to, NonRealTime::FileDump(message))
+fn encode(to: Recipient, message: Message) -> Payload<MAX_PAYLOAD> {
+    to_payload(to, NonRealTime::FileDump(message))
 }
 
 fn handshake(to: Recipient, flag: HandshakeFlag, packet: U7) -> Payload<MAX_PAYLOAD> {
     let message = sample_dump::Message::Handshake(Handshake { flag, packet });
-    sysex(to, NonRealTime::SampleDump(message))
+    to_payload(to, NonRealTime::SampleDump(message))
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -185,7 +187,7 @@ enum Sending {
 /// let mut out = Vec::new();
 /// let now = Instant::from_micros(0);
 /// let sender = Sender::new(Recipient::AllCall, header, b"hi".iter().copied(), now, &mut out);
-/// assert!(!sender.is_done());
+/// assert!(!sender.is_finished());
 /// assert_eq!(out.len(), 1); // the Header
 /// ```
 ///
@@ -200,7 +202,7 @@ pub struct Sender<S> {
     state: Sending,
     sent: u64,
     number: U7,
-    last: Payload<MAX_PAYLOAD>,
+    last_sent: Payload<MAX_PAYLOAD>,
 }
 
 impl<S: Source<u8>> Sender<S> {
@@ -216,8 +218,8 @@ impl<S: Source<u8>> Sender<S> {
     ) -> Self {
         let length = u64::from(header.length.get());
         let own = Recipient::Device(header.source);
-        let last = dump(peer, Message::Header(header));
-        out.extend([Action::Send(last)]);
+        let last_sent = encode(peer, Message::Header(header));
+        out.extend([Action::Send(last_sent)]);
         Self {
             own,
             peer,
@@ -226,7 +228,7 @@ impl<S: Source<u8>> Sender<S> {
             state: Sending::Header(now + HEADER_REPLY),
             sent: 0,
             number: U7::MIN,
-            last,
+            last_sent,
         }
     }
 
@@ -235,14 +237,14 @@ impl<S: Source<u8>> Sender<S> {
     #[must_use]
     pub fn deadline(&self) -> Option<Instant> {
         match self.state {
-            Sending::Header(at) | Sending::Packet(at) => Some(at),
+            Sending::Header(deadline) | Sending::Packet(deadline) => Some(deadline),
             Sending::Paused { .. } | Sending::Done => None,
         }
     }
 
     /// Returns whether the transfer is over.
     #[must_use]
-    pub fn is_done(&self) -> bool {
+    pub fn is_finished(&self) -> bool {
         matches!(self.state, Sending::Done)
     }
 
@@ -260,31 +262,32 @@ impl<S: Source<u8>> Sender<S> {
             Sending::Done => return,
         };
         let paused = matches!(self.state, Sending::Paused { .. });
-        let Handshake { flag, packet } = match arrived(message.into(), self.own, PACKET, dumped) {
-            Arrived::Message(Dumped::Handshake(handshake)) => handshake,
-            Arrived::Message(Dumped::File(_)) | Arrived::BadPacket(_) if paused => {
-                self.abort(Failure::Unexpected, out);
-                return;
-            }
-            _ => return,
-        };
+        let Handshake { flag, packet } =
+            match classify(message.into(), self.own, PACKET_SUB_ID, dump_message) {
+                Arrived::Message(DumpMessage::Handshake(handshake)) => handshake,
+                Arrived::Message(DumpMessage::File(_)) | Arrived::BadPacket(_) if paused => {
+                    self.abort(Failure::Unexpected, out);
+                    return;
+                }
+                _ => return,
+            };
         match flag {
             HandshakeFlag::Cancel => self.finish(Err(Failure::Cancelled), out),
             HandshakeFlag::Wait => self.state = Sending::Paused { before_data },
             // The number of the reply to a header says nothing (M1 p.44).
-            HandshakeFlag::Ack if before_data => self.advance(now, out),
+            HandshakeFlag::Ack if before_data => self.send_next(now, out),
             HandshakeFlag::Ack | HandshakeFlag::Nak if !before_data && packet != self.number => {
                 self.abort(Failure::WrongNumber, out);
             }
-            HandshakeFlag::Ack => self.advance(now, out),
+            HandshakeFlag::Ack => self.send_next(now, out),
             // The header arrived wrong: send it again.
             HandshakeFlag::Nak if before_data => {
                 self.state = Sending::Header(now + HEADER_REPLY);
-                out.extend([Action::Send(self.last)]);
+                out.extend([Action::Send(self.last_sent)]);
             }
             HandshakeFlag::Nak => {
                 self.state = Sending::Packet(now + PACKET_REPLY);
-                out.extend([Action::Send(self.last)]);
+                out.extend([Action::Send(self.last_sent)]);
             }
             HandshakeFlag::EndOfFile => {}
         }
@@ -293,14 +296,14 @@ impl<S: Source<u8>> Sender<S> {
     /// Tells the sender that the time is `now`. With no reply in time it takes the link as open
     /// loop and goes on (M1 p.46). Calling it early does nothing.
     pub fn on_timeout(&mut self, now: Instant, out: &mut impl Extend<Action>) {
-        if self.deadline().is_some_and(|at| now >= at) {
-            self.advance(now, out);
+        if self.deadline().is_some_and(|deadline| now >= deadline) {
+            self.send_next(now, out);
         }
     }
 
     /// Stops the transfer: adds a CANCEL to `out`.
     pub fn cancel(&mut self, out: &mut impl Extend<Action>) {
-        if !self.is_done() {
+        if !self.is_finished() {
             self.abort(Failure::Stopped, out);
         }
     }
@@ -320,15 +323,15 @@ impl<S: Source<u8>> Sender<S> {
     }
 
     /// Sends the next packet, or EOF after the last.
-    fn advance(&mut self, now: Instant, out: &mut impl Extend<Action>) {
+    fn send_next(&mut self, now: Instant, out: &mut impl Extend<Action>) {
         let mut data = [0; PACKET_MAX_BYTES];
-        let want = match self.length {
+        let wanted = match self.length {
             0 => PACKET_MAX_BYTES,
             length => (length - self.sent).min(PACKET_MAX_BYTES as u64) as usize,
         };
         let mut filled = 0;
-        while filled < want {
-            match self.source.read(&mut data[filled..want]) {
+        while filled < wanted {
+            match self.source.read(&mut data[filled..wanted]) {
                 Ok(0) => break,
                 Ok(read) => filled += read,
                 Err(_) => {
@@ -337,14 +340,14 @@ impl<S: Source<u8>> Sender<S> {
                 }
             }
         }
-        if self.length > 0 && filled < want {
+        if self.length > 0 && filled < wanted {
             self.abort(Failure::Length, out);
             return;
         }
         let number = if self.sent == 0 {
             U7::MIN
         } else {
-            after(self.number)
+            next(self.number)
         };
         // An empty packet is no packet: the file has ended.
         let Ok(packet) = DataPacket::new(number, &data[..filled]) else {
@@ -366,9 +369,9 @@ impl<S: Source<u8>> Sender<S> {
         };
         self.number = number;
         self.sent += filled as u64;
-        self.last = dump(self.peer, Message::DataPacket(packet));
+        self.last_sent = encode(self.peer, Message::DataPacket(packet));
         self.state = Sending::Packet(now + PACKET_REPLY);
-        out.extend([Action::Send(self.last)]);
+        out.extend([Action::Send(self.last_sent)]);
     }
 }
 
@@ -407,7 +410,7 @@ pub struct Requested {
     own: DeviceId,
     request: Request,
     /// When to send WAIT for you.
-    answer: Option<Instant>,
+    auto_wait: Option<Instant>,
     cancelled: bool,
 }
 
@@ -419,15 +422,18 @@ impl Requested {
         message: impl Into<sysex7::Payload<'a>>,
         now: Instant,
     ) -> Option<Self> {
-        let Arrived::Message(Dumped::File(Message::Request(request))) =
-            arrived(message.into(), Recipient::Device(own), PACKET, dumped)
-        else {
+        let Arrived::Message(DumpMessage::File(Message::Request(request))) = classify(
+            message.into(),
+            Recipient::Device(own),
+            PACKET_SUB_ID,
+            dump_message,
+        ) else {
             return None;
         };
         Some(Self {
             own,
             request,
-            answer: Some(now + ANSWER),
+            auto_wait: Some(now + AUTO_WAIT),
             cancelled: false,
         })
     }
@@ -441,7 +447,7 @@ impl Requested {
     /// Returns when to call [`on_timeout`](Self::on_timeout), if ever.
     #[must_use]
     pub fn deadline(&self) -> Option<Instant> {
-        self.answer
+        self.auto_wait
     }
 
     /// Returns whether the requester, or you, have ended it.
@@ -476,7 +482,7 @@ impl Requested {
     /// Tells the requester to wait: adds a WAIT to `out`.
     pub fn wait(&mut self, out: &mut impl Extend<Action>) {
         if !self.cancelled {
-            self.answer = None;
+            self.auto_wait = None;
             let wait = handshake(self.peer(), HandshakeFlag::Wait, U7::MIN);
             out.extend([Action::Send(wait)]);
         }
@@ -496,20 +502,25 @@ impl Requested {
         message: impl Into<sysex7::Payload<'a>>,
         out: &mut impl Extend<Action>,
     ) {
-        let arrived = arrived(message.into(), Recipient::Device(self.own), PACKET, dumped);
-        if let Arrived::Message(Dumped::Handshake(handshake)) = arrived
+        let arrived = classify(
+            message.into(),
+            Recipient::Device(self.own),
+            PACKET_SUB_ID,
+            dump_message,
+        );
+        if let Arrived::Message(DumpMessage::Handshake(handshake)) = arrived
             && handshake.flag == HandshakeFlag::Cancel
             && !self.cancelled
         {
             self.cancelled = true;
-            self.answer = None;
+            self.auto_wait = None;
             out.extend([Action::Done(Err(Failure::Cancelled))]);
         }
     }
 
     /// Tells it that the time is `now`. Calling it early does nothing.
     pub fn on_timeout(&mut self, now: Instant, out: &mut impl Extend<Action>) {
-        if self.answer.is_some_and(|at| now >= at) {
+        if self.auto_wait.is_some_and(|deadline| now >= deadline) {
             self.wait(out);
         }
     }
@@ -592,15 +603,15 @@ impl<K: Sink<u8>> Receiver<K> {
             name,
         };
         self.state = Receiving::Requested(peer, Some(now + HEADER_REPLY));
-        out.extend([Out::Send(dump(peer, Message::Request(request)))]);
+        out.extend([Out::Send(encode(peer, Message::Request(request)))]);
     }
 
     /// Returns when to call [`on_timeout`](Self::on_timeout), if ever.
     #[must_use]
     pub fn deadline(&self) -> Option<Instant> {
         match self.state {
-            Receiving::Requested(_, at) | Receiving::Offered(_, at) => at,
-            Receiving::Packets(_, at) => Some(at),
+            Receiving::Requested(_, deadline) | Receiving::Offered(_, deadline) => deadline,
+            Receiving::Packets(_, deadline) => Some(deadline),
             Receiving::Idle | Receiving::Storing(_) => None,
         }
     }
@@ -618,7 +629,7 @@ impl<K: Sink<u8>> Receiver<K> {
     }
 
     /// The sink of the last file accepted, to change: to write out what a
-    /// [busy](Stored::Busy) one has taken, for example.
+    /// [pending](Stored::Pending) one has taken, for example.
     pub fn sink_mut(&mut self) -> Option<&mut K> {
         self.sink.as_mut()
     }
@@ -672,9 +683,9 @@ impl<K: Sink<u8>> Receiver<K> {
         self.abort(peer, Failure::Stopped, out);
     }
 
-    /// Tells the receiver that the sink has stored what it was [busy](Stored::Busy) with: adds
+    /// Tells the receiver that the sink has stored what it was [pending](Stored::Pending) with: adds
     /// the ACK to `out`.
-    pub fn stored(&mut self, now: Instant, out: &mut impl Extend<Out>) {
+    pub fn mark_stored(&mut self, now: Instant, out: &mut impl Extend<Out>) {
         if let Receiving::Storing(progress) = self.state {
             self.state = Receiving::Packets(progress, now + self.idle);
             let previous = U7::masked(progress.expected.get().wrapping_add(0x7F));
@@ -693,18 +704,23 @@ impl<K: Sink<u8>> Receiver<K> {
         now: Instant,
         out: &mut impl Extend<Out>,
     ) {
-        let arrived = arrived(message.into(), Recipient::Device(self.own), PACKET, dumped);
+        let arrived = classify(
+            message.into(),
+            Recipient::Device(self.own),
+            PACKET_SUB_ID,
+            dump_message,
+        );
         match (arrived, self.state) {
             (
-                Arrived::Message(Dumped::File(Message::Header(header))),
+                Arrived::Message(DumpMessage::File(Message::Header(header))),
                 Receiving::Idle | Receiving::Requested(..),
             ) => {
-                self.state = Receiving::Offered(header, Some(now + ANSWER));
+                self.state = Receiving::Offered(header, Some(now + AUTO_WAIT));
                 out.extend([Out::Offered(header)]);
             }
             // The header again, before any data: the ACK was lost.
             (
-                Arrived::Message(Dumped::File(Message::Header(header))),
+                Arrived::Message(DumpMessage::File(Message::Header(header))),
                 Receiving::Packets(progress, _),
             ) if progress.received == 0 && progress.header == header => {
                 out.extend([Out::Send(handshake(
@@ -714,12 +730,12 @@ impl<K: Sink<u8>> Receiver<K> {
                 ))]);
             }
             (
-                Arrived::Message(Dumped::File(Message::DataPacket(packet))),
+                Arrived::Message(DumpMessage::File(Message::DataPacket(packet))),
                 Receiving::Packets(progress, _) | Receiving::Storing(progress),
-            ) => self.take(&packet, progress, now, out),
+            ) => self.receive_packet(&packet, progress, now, out),
             (Arrived::BadPacket(_), Receiving::Packets(mut progress, _)) => {
                 progress.errors += 1;
-                if progress.errors == ERRORS {
+                if progress.errors == MAX_ERRORS {
                     self.abort(progress.peer, Failure::BadData, out);
                     return;
                 }
@@ -730,7 +746,7 @@ impl<K: Sink<u8>> Receiver<K> {
                     progress.expected,
                 ))]);
             }
-            (Arrived::Message(Dumped::Handshake(handshake)), state) => {
+            (Arrived::Message(DumpMessage::Handshake(handshake)), state) => {
                 self.on_handshake(handshake.flag, state, out);
             }
             _ => {}
@@ -766,7 +782,7 @@ impl<K: Sink<u8>> Receiver<K> {
 
     /// Tells the receiver that the time is `now`. Calling it early does nothing.
     pub fn on_timeout(&mut self, now: Instant, out: &mut impl Extend<Out>) {
-        if self.deadline().is_none_or(|at| now < at) {
+        if self.deadline().is_none_or(|deadline| now < deadline) {
             return;
         }
         match self.state {
@@ -775,7 +791,7 @@ impl<K: Sink<u8>> Receiver<K> {
         }
     }
 
-    fn take(
+    fn receive_packet(
         &mut self,
         packet: &DataPacket,
         mut progress: Progress,
@@ -792,20 +808,20 @@ impl<K: Sink<u8>> Receiver<K> {
             self.abort(progress.peer, Failure::Length, out);
             return;
         }
-        let stored = match &mut self.sink {
+        let answer = match &mut self.sink {
             Some(sink) => sink.store(progress.received, data),
             None => Stored::Full,
         };
         let number = packet.number();
         progress.received += data.len() as u64;
-        progress.expected = after(number);
+        progress.expected = next(number);
         progress.errors = 0;
-        let flag = match stored {
-            Stored::Stored => {
+        let flag = match answer {
+            Stored::Ready => {
                 self.state = Receiving::Packets(progress, now + self.idle);
                 HandshakeFlag::Ack
             }
-            Stored::Busy => {
+            Stored::Pending => {
                 self.state = Receiving::Storing(progress);
                 HandshakeFlag::Wait
             }

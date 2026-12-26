@@ -187,10 +187,10 @@ impl<T, I: Iterator<Item = T>> Source<T> for I {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Stored {
     /// It is stored: the receiver asks for the next packet.
-    Stored,
+    Ready,
     /// It is taken, and storing it takes a while: the receiver sends WAIT, and you call
-    /// `stored` when it is done.
-    Busy,
+    /// `mark_stored` when it is done.
+    Pending,
     /// There is no room: the receiver sends CANCEL.
     Full,
 }
@@ -203,27 +203,27 @@ pub enum Stored {
 /// use tutti_universal_sysex::dumps::{Sink, Stored};
 ///
 /// let mut room = [0_u8; 4];
-/// let mut sink = |at: u64, data: &[u8]| {
-///     let at = at as usize;
-///     match room.get_mut(at..at + data.len()) {
+/// let mut sink = |position: u64, data: &[u8]| {
+///     let start = position as usize;
+///     match room.get_mut(start..start + data.len()) {
 ///         Some(part) => {
 ///             part.copy_from_slice(data);
-///             Stored::Stored
+///             Stored::Ready
 ///         }
 ///         None => Stored::Full,
 ///     }
 /// };
-/// assert_eq!(sink.store(2, &[7, 8]), Stored::Stored);
+/// assert_eq!(sink.store(2, &[7, 8]), Stored::Ready);
 /// assert_eq!(sink.store(4, &[9]), Stored::Full);
 /// ```
 pub trait Sink<T> {
-    /// Takes `data`, whose first item is number `at` of the whole.
-    fn store(&mut self, at: u64, data: &[T]) -> Stored;
+    /// Takes `data`, whose first item is number `position` of the whole.
+    fn store(&mut self, position: u64, data: &[T]) -> Stored;
 }
 
 impl<T, F: FnMut(u64, &[T]) -> Stored> Sink<T> for F {
-    fn store(&mut self, at: u64, data: &[T]) -> Stored {
-        self(at, data)
+    fn store(&mut self, position: u64, data: &[T]) -> Stored {
+        self(position, data)
     }
 }
 
@@ -237,16 +237,16 @@ enum Arrived<'a, M> {
     Other,
 }
 
-/// Reads a message for the device `ours`, keeping what `dump` takes. `packet` is what a data
+/// Reads a message for the device `own`, keeping what `select` takes. `packet` is what a data
 /// packet starts with after the device id: its sub-IDs.
-fn arrived<'a, M>(
+fn classify<'a, M>(
     message: sysex7::Payload<'a>,
-    ours: Recipient,
+    own: Recipient,
     packet: &[u8],
-    dump: fn(NonRealTime) -> Option<M>,
+    select: fn(NonRealTime) -> Option<M>,
 ) -> Arrived<'a, M> {
     let for_us = |to: Recipient| {
-        matches!(to, Recipient::AllCall) || matches!(ours, Recipient::AllCall) || to == ours
+        matches!(to, Recipient::AllCall) || matches!(own, Recipient::AllCall) || to == own
     };
     let bytes = message.bytes();
     let bad_packet = bytes.get(2..).is_some_and(|body| body.starts_with(packet));
@@ -254,7 +254,7 @@ fn arrived<'a, M>(
         Read::Universal(Addressed {
             device_id,
             message: Universal::NonRealTime(message),
-        }) if for_us(device_id) => dump(message).map_or(Arrived::Other, Arrived::Message),
+        }) if for_us(device_id) => select(message).map_or(Arrived::Other, Arrived::Message),
         Read::BadChecksum(bad) if bad_packet && for_us(bad.device_id) => Arrived::BadPacket(bytes),
         Read::Malformed { device_id, .. } if bad_packet && for_us(device_id) => {
             Arrived::BadPacket(bytes)
@@ -263,7 +263,7 @@ fn arrived<'a, M>(
     }
 }
 
-fn sysex(to: Recipient, message: NonRealTime) -> Payload<MAX_PAYLOAD> {
+fn to_payload(to: Recipient, message: NonRealTime) -> Payload<MAX_PAYLOAD> {
     // A dump message is at most `MAX_PAYLOAD` bytes: its parts are bounded by their types.
     Addressed {
         device_id: to,
@@ -274,11 +274,11 @@ fn sysex(to: Recipient, message: NonRealTime) -> Payload<MAX_PAYLOAD> {
 }
 
 /// The packet number after `number` (M1 pp.39 and 43: 7F is followed by 00).
-const fn after(number: U7) -> U7 {
+const fn next(number: U7) -> U7 {
     U7::masked(number.get().wrapping_add(1))
 }
 
-/// How many packets `number` is after `expected`, counting round from 7F to 00.
-const fn ahead(number: U7, expected: U7) -> u8 {
-    (number.get() + 128 - expected.get()) % 128
+/// How many packets `to` is after `from`, counting round from 7F to 00.
+const fn distance(from: U7, to: U7) -> u8 {
+    (to.get() + 128 - from.get()) % 128
 }
