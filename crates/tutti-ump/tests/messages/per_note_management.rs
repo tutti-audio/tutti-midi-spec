@@ -365,6 +365,20 @@ fn every_note_is_managed_once_and_a_sounding_notes_controllers_owe_nothing() {
     assert_eq!(due, 1);
 }
 
+/// Appendix C.2: a note sounds until as many Note Offs have come as Note Ons, so after one of two
+/// its controller still belongs to it, and a management sent then would detach it.
+#[test]
+fn a_key_struck_twice_sounds_until_both_notes_are_off() {
+    let mut m = manager(DETACH_AND_RESET);
+    send(&mut m, &[note_on(60), note_on(60), note_off(60)]);
+    assert_eq!(m.management_before(ADDRESS, &pan(60)), None);
+    send(&mut m, &[note_off(60)]);
+    assert_eq!(
+        m.management_before(ADDRESS, &pan(60)),
+        Some(management(60, DETACH_AND_RESET))
+    );
+}
+
 /// Appendix C.2 and C.3: every message of a script is sent without allocating.
 #[test]
 fn per_note_management_allocates_nothing() {

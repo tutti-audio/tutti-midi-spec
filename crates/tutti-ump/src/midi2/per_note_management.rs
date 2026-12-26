@@ -12,13 +12,20 @@ use crate::Address;
 /// Sixteen Groups of sixteen Channels.
 const ADDRESSES: usize = 256;
 
-/// The keys of one channel, a member per Note Number.
-#[derive(Clone, Copy, Debug, Default)]
+/// The keys of one channel, by Note Number.
+#[derive(Clone, Copy, Debug)]
 struct Keys {
-    /// A Note On with no Note Off since.
-    sounding: Set<NoteNumber>,
+    /// The Note Ons with no Note Off yet: the key sounds while there is one. It stops at 255.
+    sounding: [u8; 128],
     /// Managed since the last strike: the next note's setup has begun.
     managed: Set<NoteNumber>,
+}
+
+impl Keys {
+    const SILENT: Self = Self {
+        sounding: [0; 128],
+        managed: Set::EMPTY,
+    };
 }
 
 /// Tells a sender when a Per-Note Management message must go before a new note.
@@ -79,7 +86,7 @@ impl Tracker {
     pub fn new(management: PerNoteManagement) -> Self {
         Self {
             management,
-            channels: Box::new([Keys::default(); ADDRESSES]),
+            channels: Box::new([Keys::SILENT; ADDRESSES]),
         }
     }
 
@@ -112,7 +119,7 @@ impl Tracker {
     /// assert!(sender.management_before(address, &on).is_some());
     /// ```
     pub fn clear(&mut self) {
-        self.channels.fill(Keys::default());
+        self.channels.fill(Keys::SILENT);
     }
 
     /// Returns the Per-Note Management message to send before `message`, if one is needed.
@@ -134,12 +141,14 @@ impl Tracker {
         match *message {
             ChannelVoice::NoteOn { note, .. } => {
                 let due = !keys.managed.contains(note);
-                keys.sounding.insert(note);
+                let count = &mut keys.sounding[usize::from(note.get())];
+                *count = count.saturating_add(1);
                 keys.managed.remove(note);
                 due.then(|| management.voice(note))
             }
             ChannelVoice::NoteOff { note, .. } => {
-                keys.sounding.remove(note);
+                let count = &mut keys.sounding[usize::from(note.get())];
+                *count = count.saturating_sub(1);
                 None
             }
             ChannelVoice::PerNoteManagement { note, .. } => {
@@ -150,7 +159,7 @@ impl Tracker {
             | ChannelVoice::AssignablePerNoteController { note, .. }
             | ChannelVoice::PolyPressure { note, .. }
             | ChannelVoice::PerNotePitchBend { note, .. } => {
-                if keys.sounding.contains(note) {
+                if keys.sounding[usize::from(note.get())] > 0 {
                     return None;
                 }
                 let due = keys.managed.insert(note);
