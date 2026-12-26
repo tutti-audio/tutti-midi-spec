@@ -141,3 +141,34 @@ fn the_info_of_an_endpoint_is_what_it_announces() {
     assert_eq!(infos[0].name.as_deref(), Some("Keys"));
     assert_eq!(infos[1].name, None);
 }
+
+/// The Groups spanned end at the last Group of any block, whatever the order of the blocks, and
+/// there are none without a block.
+#[test]
+fn the_groups_spanned_end_with_the_last_group_of_any_block() {
+    let range = |first, span| {
+        GroupRange::new(
+            Group::new(first).unwrap(),
+            GroupsSpanned::new(span).unwrap(),
+        )
+        .unwrap()
+    };
+    let spanned = |ranges: &[GroupRange]| {
+        let mut builder = Endpoint::builder(Capabilities::new(Protocols::Midi2), Protocol::Midi2);
+        for &groups in ranges {
+            builder = builder.block(function_block::Block::new(
+                function_block::Direction::Input,
+                groups,
+            ));
+        }
+        builder
+            .build()
+            .unwrap()
+            .groups_spanned()
+            .map(GroupsSpanned::get)
+    };
+    assert_eq!(spanned(&[]), None);
+    assert_eq!(spanned(&[range(0, 1)]), Some(1));
+    assert_eq!(spanned(&[range(8, 2), range(0, 3)]), Some(10));
+    assert_eq!(spanned(&[range(15, 1)]), Some(16));
+}

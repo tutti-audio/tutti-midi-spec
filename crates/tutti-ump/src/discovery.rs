@@ -43,6 +43,8 @@
 //!
 //! **To only listen**, give what arrives to a [`Reader`].
 //!
+//! **To pass on what an operating system says** about a device, fill an [`EndpointReport`].
+//!
 //! # Which settings you choose
 //!
 //! M2-104 does not say which Protocol a device starts in, nor whether it starts with *JR
@@ -55,6 +57,7 @@ mod change;
 mod initiator;
 mod reader;
 mod replies;
+mod report;
 mod respond;
 
 pub use capabilities::{Capabilities, Protocols};
@@ -62,10 +65,11 @@ pub use change::{Change, ChangeError};
 pub use initiator::{Event, ExitStatus, Initiator, Timing};
 pub use reader::{NotComplete, Reader};
 pub use replies::Replies;
+pub use report::EndpointReport;
 pub use respond::{Notification, Response};
 
 use crate::Group;
-use crate::function_block::{self, GroupRange, UserInterfaceHintError};
+use crate::function_block::{self, GroupRange, GroupsSpanned, UserInterfaceHintError};
 use crate::reserved::MaybeReserved;
 use crate::stream;
 use crate::stream::Protocol;
@@ -261,6 +265,39 @@ impl Endpoint {
     #[must_use]
     pub fn blocks(&self) -> &[function_block::Block] {
         self.blocks.split_at(usize::from(self.count.get())).0
+    }
+
+    /// Returns how many Groups there are from the first to the last one any Function Block
+    /// covers, or `None` if there is no block.
+    ///
+    /// A system that gives each Group a port of its own makes this many. Groups below the first
+    /// block count, and so do those of blocks that are not active.
+    ///
+    /// # Examples
+    ///
+    /// A block on the third and fourth Groups:
+    ///
+    /// ```
+    /// use tutti_ump::discovery::{Capabilities, Endpoint, Protocols};
+    /// use tutti_ump::function_block::{Block, Direction, GroupRange, GroupsSpanned};
+    /// use tutti_ump::stream::Protocol;
+    /// use tutti_ump::Group;
+    ///
+    /// let groups = GroupRange::new(Group::new(2).unwrap(), GroupsSpanned::new(2).unwrap());
+    /// let endpoint = Endpoint::builder(Capabilities::new(Protocols::Midi2), Protocol::Midi2)
+    ///     .block(Block::new(Direction::Input, groups.unwrap()))
+    ///     .build()
+    ///     .unwrap();
+    /// assert_eq!(endpoint.groups_spanned(), GroupsSpanned::new(4));
+    /// ```
+    #[must_use]
+    pub fn groups_spanned(&self) -> Option<GroupsSpanned> {
+        self.blocks()
+            .iter()
+            .map(|block| block.groups().first().get() + block.groups().span().get())
+            .max()
+            // A `GroupRange` ends at the sixteenth Group at most.
+            .and_then(GroupsSpanned::new)
     }
 
     /// Returns the Function Block numbered `id`, or `None` if there is none.
