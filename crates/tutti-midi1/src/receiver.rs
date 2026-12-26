@@ -128,7 +128,7 @@ use core::num::NonZeroUsize;
 
 use tutti_units::Losses;
 
-use crate::channel_mode::{self, Mode};
+use crate::channel_mode::{self, Mode, NumberOfChannels};
 use crate::channel_voice::{self, NoteNumber};
 use crate::control_change::ControllerNumber;
 use crate::holds::{Holds, SostenutoPedal};
@@ -496,6 +496,40 @@ impl<Id> Channel<Id> {
     fn is_mono(&self) -> bool {
         self.legato || matches!(self.mode.mode(), Mode::OmniOnMono | Mode::OmniOffMono)
     }
+}
+
+/// The mode of a channel and where its next glide starts from.
+///
+/// Read it with [`Receiver::mode_settings`] and write it with [`Receiver::set_mode_settings`], to
+/// save a channel's setup or give it to another channel.
+///
+/// # Examples
+///
+/// A channel is asked for one note at a time, and the settings say so:
+///
+/// ```
+/// # use core::num::NonZeroUsize;
+/// use tutti_midi1::control_change::ControllerNumber;
+/// use tutti_midi1::receiver::{Config, Receiver};
+/// use tutti_midi1::{MidiChannel, U7};
+///
+/// let mut receiver = Receiver::<u32>::new(Config::new(NonZeroUsize::new(16).unwrap()));
+/// let channel = MidiChannel::MIN;
+/// assert_eq!(receiver.mode_settings(channel).mono, None);
+///
+/// receiver.control_change(channel, ControllerNumber::MONO_MODE_ON, U7::new(1).unwrap());
+/// let settings = receiver.mode_settings(channel);
+/// assert_eq!(settings.mono.map(|channels| channels.get()), Some(1));
+/// assert!(!settings.omni);
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct ModeSettings {
+    /// Whether the channel is in Omni On: it then plays what arrives on any channel.
+    pub omni: bool,
+    /// The number of channels asked for by Mono Mode On, or `None` in Poly.
+    pub mono: Option<NumberOfChannels>,
+    /// The key the next note glides from, as Portamento Control (CC 84) gave it.
+    pub source: Option<NoteNumber>,
 }
 
 /// The settings of a [`Receiver`] that outlive its notes, saved by
@@ -886,6 +920,102 @@ impl<Id: Copy + Eq, V: Copy> Receiver<Id, V> {
         }
     }
 
+    /// Returns the mode of `channel` and where its next glide starts from.
+    ///
+    /// The mode is that of the channel's Basic Channel. See [`ModeSettings`] for an example.
+    #[must_use]
+    pub fn mode_settings(&self, channel: MidiChannel) -> ModeSettings {
+        let mode = self.state(self.basic_channel_of(channel)).mode;
+        ModeSettings {
+            omni: mode.mode().is_omni_on(),
+            mono: matches!(mode.mode(), Mode::OmniOnMono | Mode::OmniOffMono)
+                .then_some(mode.channels()),
+            source: self.state(channel).source,
+        }
+    }
+
+    /// Writes the mode and glide source of `channel`, and returns what that did to its notes.
+    ///
+    /// A change of mode releases the channel's notes, as a mode message does. Omni is applied
+    /// only under [`BasicChannels::One`], the one setup in which a message can change it.
+    ///
+    /// # Examples
+    ///
+    /// Putting a channel in Mono releases the note sounding on it:
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// use tutti_midi1::channel_voice::NoteNumber;
+    /// use tutti_midi1::receiver::{Config, Event, Receiver};
+    /// use tutti_midi1::{MidiChannel, U7};
+    ///
+    /// let mut receiver = Receiver::<u32>::new(Config::new(NonZeroUsize::new(16).unwrap()));
+    /// let channel = MidiChannel::MIN;
+    /// receiver.note_on(channel, NoteNumber::new(60).unwrap(), U7::new(100).unwrap(), 1);
+    ///
+    /// let mut settings = receiver.mode_settings(channel);
+    /// settings.mono = tutti_midi1::channel_mode::NumberOfChannels::new(1);
+    /// let events = receiver.set_mode_settings(channel, settings);
+    /// assert_eq!(events, [Event::Release { id: 1, velocity: None }]);
+    /// assert_eq!(receiver.mode_settings(channel), settings);
+    /// ```
+    pub fn set_mode_settings(
+        &mut self,
+        channel: MidiChannel,
+        settings: ModeSettings,
+    ) -> &[Event<Id, V>] {
+        self.out.clear();
+        self.write_mode_settings(channel, settings);
+        &self.out
+    }
+
+    /// Gives `to` the pedals, mode and glide source of `from`, and returns what that did to the
+    /// notes of `to`.
+    ///
+    /// Notes are not copied. A pedal that comes up on `to` releases what it kept sounding.
+    ///
+    /// # Examples
+    ///
+    /// The damper pedal pressed on one channel is down on the other after the copy:
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// use tutti_midi1::control_change::ControllerNumber;
+    /// use tutti_midi1::receiver::{Config, Receiver};
+    /// use tutti_midi1::{MidiChannel, U7};
+    ///
+    /// let mut receiver = Receiver::<u32>::new(Config::new(NonZeroUsize::new(16).unwrap()));
+    /// let (from, to) = (MidiChannel::new(0).unwrap(), MidiChannel::new(1).unwrap());
+    /// receiver.control_change(from, ControllerNumber::DAMPER_PEDAL, U7::MAX);
+    /// receiver.copy_channel(from, to);
+    /// assert!(receiver.is_damper_down(to));
+    /// ```
+    pub fn copy_channel(&mut self, from: MidiChannel, to: MidiChannel) -> &[Event<Id, V>] {
+        self.out.clear();
+        let settings = self.mode_settings(from);
+        let Channel {
+            mode: _,
+            damper,
+            sostenuto,
+            soft,
+            hold_2,
+            portamento,
+            legato,
+            source: _,
+            last_key: _,
+            current: _,
+        } = *self.state(from);
+        self.set_damper(to, damper);
+        self.set_sostenuto(to, sostenuto.is_down());
+        let state = self.state_mut(to);
+        state.soft = soft;
+        state.hold_2 = hold_2;
+        state.portamento = portamento;
+        state.legato = legato;
+        self.write_mode_settings(to, settings);
+        &self.out
+    }
+
     /// Puts the Basic Channel of `channel` in Mono or Poly, without All Notes Off.
     ///
     /// Omni stays as it is. Use it to set a channel up, not to answer a message: a message goes to
@@ -909,10 +1039,7 @@ impl<Id: Copy + Eq, V: Copy> Receiver<Id, V> {
     /// assert_eq!(receiver.mode(channel), Mode::OmniOffMono);
     /// ```
     pub fn set_mono(&mut self, channel: MidiChannel, mono: bool) {
-        let basic = match self.config.basic_channels {
-            BasicChannels::Each { .. } => channel,
-            BasicChannels::One { channel: basic, .. } => basic,
-        };
+        let basic = self.basic_channel_of(channel);
         let state = self.state_mut(basic);
         let mode = match (state.mode.mode().is_omni_on(), mono) {
             (true, false) => Mode::OmniOnPoly,
@@ -1197,11 +1324,7 @@ impl<Id: Copy + Eq, V: Copy> Receiver<Id, V> {
     /// See [`set_mono`](Self::set_mono) for an example.
     #[must_use]
     pub fn mode(&self, channel: MidiChannel) -> Mode {
-        let basic = match self.config.basic_channels {
-            BasicChannels::Each { .. } => channel,
-            BasicChannels::One { channel: basic, .. } => basic,
-        };
-        self.state(basic).mode.mode()
+        self.state(self.basic_channel_of(channel)).mode.mode()
     }
 
     /// Returns `true` if Omni is on for the Basic Channel of `channel`.
@@ -1677,6 +1800,41 @@ impl<Id: Copy + Eq, V: Copy> Receiver<Id, V> {
             }
             _ => {}
         }
+    }
+
+    fn basic_channel_of(&self, channel: MidiChannel) -> MidiChannel {
+        match self.config.basic_channels {
+            BasicChannels::Each { .. } => channel,
+            BasicChannels::One { channel: basic, .. } => basic,
+        }
+    }
+
+    fn write_mode_settings(&mut self, channel: MidiChannel, settings: ModeSettings) {
+        let ModeSettings { omni, mono, source } = settings;
+        let basic = self.basic_channel_of(channel);
+        let omni = omni && matches!(self.config.basic_channels, BasicChannels::One { .. });
+        let mode = match (omni, mono.is_some()) {
+            (true, false) => Mode::OmniOnPoly,
+            (true, true) => Mode::OmniOnMono,
+            (false, false) => Mode::OmniOffPoly,
+            (false, true) => Mode::OmniOffMono,
+        };
+        let mut next = channel_mode::Receiver::new(basic, mode);
+        if let Some(channels) = mono {
+            next.receive(
+                basic,
+                ControllerNumber::MONO_MODE_ON,
+                channels.to_data_byte(),
+            );
+        }
+        let now = self.state(basic).mode;
+        if (now.mode(), mono.map(|_| now.channels()))
+            != (next.mode(), mono.map(|_| next.channels()))
+        {
+            self.all_notes_off(basic);
+            self.state_mut(basic).mode = next;
+        }
+        self.state_mut(channel).source = source;
     }
 
     fn set_damper(&mut self, channel: MidiChannel, down: bool) {

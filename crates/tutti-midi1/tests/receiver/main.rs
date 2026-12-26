@@ -120,3 +120,47 @@ impl Rig {
         self.receiver.sounding_notes().count()
     }
 }
+
+/// A copy gives the other channel every pedal, the mode and the glide source, and releases what a
+/// raised pedal kept there.
+#[test]
+fn a_channel_copy_carries_pedals_mode_and_glide_source() {
+    use ControllerNumber as Cc;
+
+    let mut receiver = Receiver::<u32>::new(POLY);
+    let (from, to) = (channel(0), channel(1));
+    let pedals = [
+        Cc::DAMPER_PEDAL,
+        Cc::SOSTENUTO,
+        Cc::SOFT_PEDAL,
+        Cc::HOLD_2,
+        Cc::PORTAMENTO_ON_OFF,
+        Cc::LEGATO_FOOTSWITCH,
+    ];
+    for pedal in pedals {
+        receiver.control_change(from, pedal, U7::MAX);
+    }
+    receiver.control_change(from, Cc::MONO_MODE_ON, U7::new(1).unwrap());
+    receiver.control_change(from, Cc::PORTAMENTO_CONTROL, U7::new(48).unwrap());
+
+    receiver.copy_channel(from, to);
+
+    assert!(receiver.is_damper_down(to));
+    assert!(receiver.is_sostenuto_down(to));
+    assert!(receiver.is_soft_down(to));
+    assert!(receiver.is_hold_2_down(to));
+    assert!(receiver.is_portamento_on(to));
+    assert!(receiver.is_legato_on(to));
+    assert_eq!(
+        receiver.mode(to),
+        tutti_midi1::channel_mode::Mode::OmniOffMono
+    );
+    assert_eq!(receiver.portamento_source(to), Some(key(48)));
+
+    let mut receiver = Receiver::<u32>::new(POLY);
+    receiver.control_change(to, Cc::DAMPER_PEDAL, U7::MAX);
+    receiver.note_on(to, key(60), VELOCITY, 7);
+    receiver.note_off(to, key(60), VELOCITY, |_| Some(7));
+    let events = receiver.copy_channel(from, to);
+    assert_eq!(events, [release(7)]);
+}
