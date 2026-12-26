@@ -37,9 +37,9 @@ pub const BANK: U7 = U7::new(0x3D).unwrap();
 /// How many steps the 14-bit data divides a turn, a ratio or the maximum distance into.
 const STEPS: f64 = 16_384.0;
 /// The highest data value, `7F/7F`.
-const TOP: u16 = 0x3FFF;
+const MAX_DATA: u16 = 0x3FFF;
 /// The farthest maximum distance, in distance units.
-const FARTHEST: f64 = 1_000.0;
+const MAX_DISTANCE: f64 = 1_000.0;
 
 /// One of the Three Dimensional Sound Controllers.
 ///
@@ -129,7 +129,7 @@ impl Parameter {
     fn default_data_entry(self) -> DataEntry {
         let data = match self {
             Self::Azimuth | Self::Elevation | Self::RollAngle => 0x2000,
-            Self::Gain | Self::MaximumDistance => TOP,
+            Self::Gain | Self::MaximumDistance => MAX_DATA,
             Self::DistanceRatio | Self::ReferenceDistanceRatio => 0x0010,
             Self::GainAtMaximumDistance => 0x288F,
             Self::PanSpreadAngle => 0x2555,
@@ -216,16 +216,22 @@ impl Value {
         let data = data.to_u14().get();
         let number = f64::from(data);
         let degrees = -180.0 + number * 360.0 / STEPS;
-        let centibels = (number - f64::from(TOP)) / 100.0;
-        let share = if data == TOP { 1.0 } else { number / STEPS };
+        let decibels = (number - f64::from(MAX_DATA)) / 100.0;
+        let share = if data == MAX_DATA {
+            1.0
+        } else {
+            number / STEPS
+        };
         match parameter {
             Parameter::Azimuth => Self::Azimuth(Azimuth::new(-degrees).wrap()),
             Parameter::Elevation => Self::Elevation(ArcDegrees::new(degrees)),
             Parameter::Gain if data == 0 => Self::Gain(Db::new(f64::NEG_INFINITY)),
-            Parameter::Gain => Self::Gain(Db::new(centibels)),
+            Parameter::Gain => Self::Gain(Db::new(decibels)),
             Parameter::DistanceRatio => Self::DistanceRatio(Normalized::clamped(share)),
-            Parameter::MaximumDistance => Self::MaximumDistance(Metres::clamped(share * FARTHEST)),
-            Parameter::GainAtMaximumDistance => Self::GainAtMaximumDistance(Db::new(centibels)),
+            Parameter::MaximumDistance => {
+                Self::MaximumDistance(Metres::clamped(share * MAX_DISTANCE))
+            }
+            Parameter::GainAtMaximumDistance => Self::GainAtMaximumDistance(Db::new(decibels)),
             Parameter::ReferenceDistanceRatio => {
                 Self::ReferenceDistanceRatio(Normalized::clamped((number + 1.0) / STEPS))
             }
@@ -250,11 +256,11 @@ impl Value {
     /// ```
     #[must_use]
     pub fn to_data_entry(self) -> DataEntry {
-        let top = f64::from(TOP);
+        let top = f64::from(MAX_DATA);
         let data = match self {
-            Self::Azimuth(azimuth) => turn(-azimuth.get()),
+            Self::Azimuth(azimuth) => angle_to_data(-azimuth.get()),
             Self::Elevation(angle) | Self::PanSpreadAngle(angle) | Self::RollAngle(angle) => {
-                turn(angle.get())
+                angle_to_data(angle.get())
             }
             Self::Gain(gain) if gain.get() < (0.5 - top) / 100.0 => 0.0,
             Self::Gain(gain) => (libm::round(gain.get() * 100.0) + top).clamp(1.0, top),
@@ -262,7 +268,7 @@ impl Value {
                 (libm::round(gain.get() * 100.0) + top).clamp(0.0, top)
             }
             Self::DistanceRatio(ratio) => share_to_data(ratio.get()),
-            Self::MaximumDistance(distance) => share_to_data(distance.get() / FARTHEST),
+            Self::MaximumDistance(distance) => share_to_data(distance.get() / MAX_DISTANCE),
             Self::ReferenceDistanceRatio(ratio) => {
                 (libm::round(ratio.get() * STEPS) - 1.0).clamp(0.0, top)
             }
@@ -293,7 +299,7 @@ impl Value {
 }
 
 /// The data of an angle in degrees, or NaN.
-fn turn(degrees: f64) -> f64 {
+fn angle_to_data(degrees: f64) -> f64 {
     let wrapped = Azimuth::new(degrees).wrap().get();
     let data = libm::round((wrapped + 180.0) * STEPS / 360.0);
     // Just below 180 degrees rounds to a whole turn, which is -180.
@@ -302,7 +308,7 @@ fn turn(degrees: f64) -> f64 {
 
 /// The data of a share of the whole, whose top value means exactly 1.
 fn share_to_data(share: f64) -> f64 {
-    let top = f64::from(TOP);
+    let top = f64::from(MAX_DATA);
     // The values next to the top are two steps apart.
     if share >= 1.0 - 1.0 / STEPS {
         top
@@ -370,11 +376,19 @@ impl StereoField {
         let azimuth = -self.azimuth.get().to_radians();
         let elevation = self.elevation.get().to_radians();
         let roll = self.roll.get().to_radians();
-        let (sin_a, cos_a) = (libm::sin(azimuth), libm::cos(azimuth));
-        let (sin_e, cos_e) = (libm::sin(elevation), libm::cos(elevation));
-        let middle = [cos_e * sin_a, cos_e * cos_a, sin_e];
-        let right = [cos_a, -sin_a, 0.0];
-        let above = [-sin_e * sin_a, -sin_e * cos_a, cos_e];
+        let (sin_azimuth, cos_azimuth) = (libm::sin(azimuth), libm::cos(azimuth));
+        let (sin_elevation, cos_elevation) = (libm::sin(elevation), libm::cos(elevation));
+        let middle = [
+            cos_elevation * sin_azimuth,
+            cos_elevation * cos_azimuth,
+            sin_elevation,
+        ];
+        let right = [cos_azimuth, -sin_azimuth, 0.0];
+        let above = [
+            -sin_elevation * sin_azimuth,
+            -sin_elevation * cos_azimuth,
+            cos_elevation,
+        ];
         let [x, y, z]: [f64; 3] = core::array::from_fn(|axis| {
             let rolled = right[axis] * libm::cos(roll) - above[axis] * libm::sin(roll);
             middle[axis] * along + rolled * within
