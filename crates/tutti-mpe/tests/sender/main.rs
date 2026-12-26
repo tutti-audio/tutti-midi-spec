@@ -8,7 +8,7 @@ use tutti_midi1::control_change::ControllerNumber;
 use tutti_midi1::parameter_number::{PitchBendSensitivity, Rpn};
 use tutti_midi1::system::{self, RealTime};
 use tutti_midi1::{MidiChannel, U7};
-use tutti_mpe::sender::{MemberChoice, Sender};
+use tutti_mpe::sender::{MemberChoice, MemberMode, ModeError, Sender};
 use tutti_mpe::zone::{Configuration, Kind, MemberCount};
 use tutti_mpe::{Zone, Zones};
 use tutti_ump::midi2::{
@@ -349,18 +349,18 @@ fn a_bend_range_is_changed_by_a_delta() {
         data: semitones << 25,
     };
     let mut s = started(1);
-    feed(&mut s, 0, note_on(60));
-    feed(&mut s, 0, delta(Rpn::PITCH_BEND_SENSITIVITY, 10));
-    let sent = feed(&mut s, 0, bend(0xFFFF_FFFF));
+    feed(&mut s, 1, note_on(60));
+    feed(&mut s, 1, delta(Rpn::PITCH_BEND_SENSITIVITY, 10));
+    let sent = feed(&mut s, 1, bend(0xFFFF_FFFF));
     assert_bend(&sent, 1, bend_of(12.0, 48.0));
-    feed(&mut s, 0, bend(CENTER));
+    feed(&mut s, 1, bend(CENTER));
     let sent = feed(
         &mut s,
-        0,
+        1,
         delta(Rpn::SENSITIVITY_OF_PER_NOTE_PITCH_BEND, 12),
     );
     assert_eq!(sent[0], (1, bend_range(60)));
-    let sent = feed(&mut s, 0, note_bend(60, 0xFFFF_FFFF));
+    let sent = feed(&mut s, 1, note_bend(60, 0xFFFF_FFFF));
     assert_bend(&sent, 1, bend_of(60.0, 60.0));
 }
 
@@ -371,10 +371,10 @@ fn a_bend_range_is_changed_by_a_delta() {
 #[test]
 fn a_bend_range_with_100_cents_is_ignored() {
     let mut s = started(1);
-    feed(&mut s, 0, note_on(60));
+    feed(&mut s, 1, note_on(60));
     let data = ControlValue::new((12 << 25) | (100 << 18));
-    feed(&mut s, 0, registered(Rpn::PITCH_BEND_SENSITIVITY, data));
-    let sent = feed(&mut s, 0, bend(0xFFFF_FFFF));
+    feed(&mut s, 1, registered(Rpn::PITCH_BEND_SENSITIVITY, data));
+    let sent = feed(&mut s, 1, bend(0xFFFF_FFFF));
     assert_bend(&sent, 1, bend_of(2.0, 48.0));
 }
 
@@ -431,16 +431,16 @@ fn a_source_channels_bend_moves_its_own_notes() {
 #[test]
 fn a_source_channels_pressure_and_third_dimension_are_its_notes() {
     let mut s = started(2);
-    feed(&mut s, 0, note_on(60)); // Ch3
-    feed(&mut s, 0, note_on(64)); // Ch2
-    feed(&mut s, 0, note_pressure(60, 0x6000_0000));
+    feed(&mut s, 1, note_on(60)); // Ch3
+    feed(&mut s, 1, note_on(64)); // Ch2
+    feed(&mut s, 1, note_pressure(60, 0x6000_0000));
     assert_eq!(
-        feed(&mut s, 0, pressure(0x4000_0000)),
+        feed(&mut s, 1, pressure(0x4000_0000)),
         [(1, pressure(0x4000_0000))],
         "the other note holds a greater one"
     );
-    feed(&mut s, 0, note_slide(60, 1));
-    assert_eq!(feed(&mut s, 0, slide(2)), [(1, slide(2))]);
+    feed(&mut s, 1, note_slide(60, 1));
+    assert_eq!(feed(&mut s, 1, slide(2)), [(1, slide(2))]);
 }
 
 /// **A Note On's pitch is the Member's bend** (M2-104 section 7.4.1's Pitch 7.25
@@ -777,11 +777,11 @@ fn a_zone_configured_after_a_system_reset_starts_as_a_new_senders() {
         slide(0x2000_0000),
         note_on(60),
     ] {
-        feed(&mut s, 0, voice);
+        feed(&mut s, 1, voice);
     }
     // RPN 0/0 is selected on Ch1.
-    fed(&mut s, midi1_cc(0, ControllerNumber::RPN_MSB, 0));
-    fed(&mut s, midi1_cc(0, ControllerNumber::RPN_LSB, 0));
+    fed(&mut s, midi1_cc(1, ControllerNumber::RPN_MSB, 0));
+    fed(&mut s, midi1_cc(1, ControllerNumber::RPN_LSB, 0));
     s.resend_configuration(Group::MIN);
     fed(&mut s, system_reset(Group::MIN));
 
@@ -790,7 +790,7 @@ fn a_zone_configured_after_a_system_reset_starts_as_a_new_senders() {
         [mcm(0, 0, 3)]
     );
     assert_eq!(
-        feed(&mut s, 0, note_on(62)),
+        feed(&mut s, 1, note_on(62)),
         [
             (1, bend_range(48)),
             (2, bend_range(48)),
@@ -801,9 +801,9 @@ fn a_zone_configured_after_a_system_reset_starts_as_a_new_senders() {
             (1, note_on(62)),
         ]
     );
-    fed(&mut s, midi1_cc(0, ControllerNumber::DATA_ENTRY_MSB, 12));
-    fed(&mut s, midi1_cc(0, ControllerNumber::DATA_ENTRY_LSB, 0));
-    assert_bend(&feed(&mut s, 0, bend(0xFFFF_FFFF)), 1, bend_of(2.0, 48.0));
+    fed(&mut s, midi1_cc(1, ControllerNumber::DATA_ENTRY_MSB, 12));
+    fed(&mut s, midi1_cc(1, ControllerNumber::DATA_ENTRY_LSB, 0));
+    assert_bend(&feed(&mut s, 1, bend(0xFFFF_FFFF)), 1, bend_of(2.0, 48.0));
 }
 
 /// The channel each Note On of `keys`, played on `source`, is sent on.
@@ -951,4 +951,98 @@ fn zones_without_a_profile_are_reported_as_an_alternate_translation() {
     assert!(s.is_alternate_translation_active(Group::MIN));
     s.feed(mcm(0, 0, 0), |_| {});
     assert!(!s.is_alternate_translation_active(Group::MIN));
+}
+
+// ---- The Manager's own values, and Mode switching ---------------------------
+
+/// M1-100 sections 2.2.6 to 2.2.8 and Appendix F: the Manager Channel carries the zone's Pitch
+/// Bend, Channel Pressure and CC 74, the Member its note's own.
+/// Spec: m1-100/2.2.6
+#[test]
+fn a_manager_sources_values_are_the_zones_on_the_manager_channel() {
+    let mut s = started(2);
+    feed(&mut s, 2, note_on(60));
+    for voice in [bend(0xC000_0000), pressure(0x4000_0000), slide(0x2000_0000)] {
+        assert_eq!(feed(&mut s, 0, voice), [(0, voice)], "{voice:?}");
+    }
+    // A note of the Manager source takes none of them on its Member.
+    let sent = feed(&mut s, 0, note_on(64));
+    let managers = [bend(0xC000_0000), pressure(0x4000_0000), slide(0x2000_0000)];
+    assert!(
+        sent.iter().all(|(_, voice)| !managers.contains(voice)),
+        "{sent:?}"
+    );
+    assert_eq!(sent.last().map(|(_, voice)| *voice), Some(note_on(64)));
+    // And a source of its own keeps its values on its note.
+    let sent = feed(&mut s, 2, pressure(0x8000_0000));
+    assert_eq!(sent, [(2, pressure(0x8000_0000))]);
+}
+
+/// M1-100 section 2.2.5: Manager and Member ranges are separate, so the Manager source's RPN
+/// 0/0 is the Manager's, and its bend goes as it is.
+/// Spec: m1-100/2.2.6
+#[test]
+fn a_manager_sources_range_is_the_manager_channels() {
+    let mut s = started(1);
+    feed(&mut s, 0, note_on(60));
+    assert_eq!(feed(&mut s, 0, bend_range(12)), [(0, bend_range(12))]);
+    assert_eq!(feed(&mut s, 0, bend(0xFFFF_FFFF)), [(0, bend(0xFFFF_FFFF))]);
+}
+
+/// What the Manager Channel has not been told since the zone was set is told before a note.
+/// Spec: m1-100/2.2.6
+#[test]
+fn a_manager_bend_is_told_again_before_a_note_after_a_resend() {
+    let mut s = started(1);
+    feed(&mut s, 0, bend(0xC000_0000));
+    s.resend();
+    let sent = feed(&mut s, 1, note_on(60));
+    let told = sent.iter().position(|m| *m == (0, bend(0xC000_0000)));
+    let struck = sent.iter().position(|m| m.1 == note_on(60));
+    assert!(told < struck && told.is_some(), "{sent:?}");
+}
+
+/// M1-100 section 2.2.4: a zone starts in Mode 3, so configuring sends no Mode message; section
+/// 2.2.4.3: Mono Mode On (with the Member count) or Poly Mode On goes to the lowest numbered
+/// Member Channel, after the notes have their Note Offs. Section 2.2.4.2: the only global
+/// channel is the Manager.
+/// Spec: m1-100/2.2.4, m1-100/2.2.4.2, m1-100/2.2.4.3
+#[test]
+fn a_mode_switch_goes_to_the_lowest_member_channel() {
+    let mut s = Sender::<Zones>::new();
+    let sent = configure(&mut s, Group::MIN, one_zone(lower(3, 48)));
+    assert_eq!(sent, [mcm(0, 0, 3)]);
+    feed(&mut s, 1, note_on(60));
+    let mut out = Vec::new();
+    s.switch_mode(Group::MIN, MidiChannel::MIN, MemberMode::Mono, |ump| {
+        out.push(ump)
+    })
+    .unwrap();
+    let words: Vec<_> = out.iter().map(|ump| ump.words()).collect();
+    // Note Off for 60 on channel 2, then CC 126 = 3 on channel 2.
+    assert_eq!(
+        words,
+        [
+            vec![0x4081_3C00, 0x8000_0000],
+            vec![0x40B1_7E00, 0x0600_0000]
+        ]
+    );
+    out.clear();
+    s.switch_mode(Group::MIN, MidiChannel::MIN, MemberMode::Poly, |ump| {
+        out.push(ump)
+    })
+    .unwrap();
+    assert_eq!(out.len(), 1);
+    assert_eq!(out[0].words(), [0x40B1_7F00, 0]);
+    // A global controller still goes to the Manager alone.
+    assert_eq!(feed(&mut s, 0, bend(0xC000_0000)), [(0, bend(0xC000_0000))]);
+    assert_eq!(
+        s.switch_mode(
+            Group::MIN,
+            MidiChannel::new(1).unwrap(),
+            MemberMode::Mono,
+            |_| {}
+        ),
+        Err(ModeError::NoZone)
+    );
 }

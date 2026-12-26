@@ -44,8 +44,10 @@ use crate::zone::{Configuration, Kind, MemberCount};
 use crate::{Layout, Zones, mcm};
 
 mod member_choice;
+mod mode;
 
 pub use member_choice::{Candidate, IdleLongest, LeastActive, MemberChoice};
+pub use mode::{MemberMode, ModeError};
 
 const CHANNELS: usize = 16;
 const GROUPS: usize = 16;
@@ -129,14 +131,23 @@ const THIRD_DIMENSION: u8 = ControllerNumber::SOUND_CONTROLLER_5.get();
 /// - a pitch given by a Note On attribute or Registered Per-Note Controller 3
 ///   ([`PerNoteState`] has the rules).
 ///
-/// A bend past the zone's range is sent as the end of the range. Nothing is sent as the
-/// Manager's Pitch Bend, which would move the notes of every source channel.
+/// A bend past the zone's range is sent as the end of the range.
+///
+/// # The Manager's own values
+///
+/// A source on the Manager Channel speaks for the whole zone (M1-100 sections 2.2.6 to 2.2.8).
+/// Its Pitch Bend, Channel Pressure and Control Change 74 go out on the Manager Channel, and
+/// are not added to any Member's. Its own notes take no channel values on their Members. Its
+/// bend range (RPN 0/0) goes to the Manager Channel.
+///
+/// Where the zone has one range for both, as in the MPE Profile (M2-120 section 3.5), the range
+/// covers the Manager source's too. Its bend is then sent as the part of the wider range that
+/// gives the same pitch.
 ///
 /// The zone's bend range is the widest Per-Note Pitch Bend range of its source channels, and at
 /// least the range the zone was set with, in whole semitones up to 96. It is sent on every
 /// Member Channel the layout lets take it (M1-100 section 2.2.5), else on the Manager Channel
-/// (the MPE Profile's one range, M2-120 section 3.5). The Manager's own MPE 1.1 range is never
-/// sent.
+/// (the MPE Profile's one range, M2-120 section 3.5).
 ///
 /// # Pressure and timbre
 ///
@@ -634,6 +645,11 @@ impl PlayedZone {
 
     /// What a zone keeps its notes by: another range or other forms do not
     /// stop them (M1-100 section 2.2.3, M2-120 section 3.3).
+    /// Whether the zone's one bend range is the Manager's too (M2-120 section 3.5).
+    fn has_one_range(&self) -> bool {
+        self.range_channels.contains(self.manager)
+    }
+
     fn identity(&self) -> (bool, MidiChannel, Set<MidiChannel>) {
         (self.from_layout, self.manager, self.members)
     }
@@ -1033,10 +1049,14 @@ impl<L: Layout> Playing<L> {
         sources: &[Source; CHANNELS],
         send: &mut impl FnMut(MidiChannel, ChannelVoice),
     ) -> BendRange {
-        let range = MidiChannel::all()
+        let mut range = MidiChannel::all()
             .filter(|c| self.zone_of(*c) == Some(*zone))
             .map(|c| BendRange::covering(sources[c.index()].note_semitones()))
             .fold(BendRange::covering(zone.range), BendRange::max);
+        if zone.has_one_range() {
+            let manager = sources[zone.manager.index()].bend_range.range();
+            range = range.max(BendRange::covering(manager));
+        }
         let sent = &mut self.ranges[zone.manager.index()];
         if sent.replace(range) != Some(range) {
             let voice = ChannelVoice::RegisteredController {
@@ -1071,12 +1091,21 @@ impl<L: Layout> Playing<L> {
         let told = |note: &Note| told(note) || (moved && zones.zone_of(note.source) == Some(zone));
         for note in &self.notes {
             if told(note) {
-                let expression = note.expression(&sources[note.source.index()], range);
+                // The Manager's channel values go on the Manager Channel, not on its notes'.
+                let channel = if note.source == zone.manager {
+                    &Source::DEFAULT
+                } else {
+                    &sources[note.source.index()]
+                };
+                let expression = note.expression(channel, range);
                 let member = &mut self.members[note.member.index()];
                 let active = &self.active;
                 let form = |voice| active.filter_transmitted(note.member, voice);
                 member.tell(note.member, expression, form, send);
             }
+        }
+        if moved {
+            self.restate_manager(zone, sources, range, send);
         }
     }
 
@@ -1139,7 +1168,8 @@ impl<L: Layout> Playing<L> {
                 velocity,
                 attribute,
             } => {
-                self.fit_range(zone, sources, send);
+                let range = self.fit_range(zone, sources, send);
+                self.restate_manager(zone, sources, range, send);
                 let member = self.start(zone, sources, (source, key), attribute, choice, send);
                 let voice = ChannelVoice::NoteOn {
                     note: key,
@@ -1181,6 +1211,13 @@ impl<L: Layout> Playing<L> {
                 self.apply_per_note(source, voice);
                 self.tell(zone, sources, |n| n.source_key() == (source, key), send);
             }
+            ChannelVoice::PitchBend(_) | ChannelVoice::ChannelPressure(_) if manager => {
+                return self.tell_manager(zone, sources, voice, send);
+            }
+            ChannelVoice::ControlChange {
+                controller: ControllerNumber::SOUND_CONTROLLER_5,
+                ..
+            } if manager => return self.tell_manager(zone, sources, voice, send),
             ChannelVoice::PitchBend(_) | ChannelVoice::ChannelPressure(_) => {
                 self.tell(zone, sources, |n| n.source == source, send);
             }
@@ -1194,6 +1231,14 @@ impl<L: Layout> Playing<L> {
                 self.apply_per_note(source, voice);
                 // Its range may have changed, for every note.
                 self.tell(zone, sources, |_| true, send);
+                if manager && controller == Rpn::PITCH_BEND_SENSITIVITY {
+                    if zone.has_one_range() {
+                        let range = self.fit_range(zone, sources, send);
+                        self.restate_manager(zone, sources, range, send);
+                    } else {
+                        return self.forward(zone, source, voice, send);
+                    }
+                }
             }
             ChannelVoice::ControlChange { controller, .. } => match controller {
                 ControllerNumber::SOUND_CONTROLLER_5 => {
@@ -1229,6 +1274,72 @@ impl<L: Layout> Playing<L> {
     /// Sends a message of the whole zone on the Manager Channel, or, when the layout does not
     /// let the Manager take it, on every Member Channel that does, and returns whether any
     /// channel was sent it.
+    /// Sends a channel value of the Manager source, which is the zone's, on the Manager
+    /// Channel, and returns whether the layout let it.
+    fn tell_manager(
+        &mut self,
+        zone: &PlayedZone,
+        sources: &[Source; CHANNELS],
+        voice: ChannelVoice,
+        send: &mut impl FnMut(MidiChannel, ChannelVoice),
+    ) -> bool {
+        let source = &sources[zone.manager.index()];
+        let voice = match voice {
+            ChannelVoice::PitchBend(_) if zone.has_one_range() => {
+                // The range covers this source's: every note is told in it first.
+                self.tell(zone, sources, |_| true, send);
+                let range = self.fit_range(zone, sources, send);
+                ChannelVoice::PitchBend(manager_bend(zone, source, range))
+            }
+            other => other,
+        };
+        self.tell_manager_value(zone, voice, send)
+    }
+
+    /// Sends the Manager source's channel values the Manager Channel does not have: those away
+    /// from rest after the zone was set anew, or a bend rescaled to a new range.
+    fn restate_manager(
+        &mut self,
+        zone: &PlayedZone,
+        sources: &[Source; CHANNELS],
+        range: BendRange,
+        send: &mut impl FnMut(MidiChannel, ChannelVoice),
+    ) {
+        let source = &sources[zone.manager.index()];
+        let brightness = source.brightness.unwrap_or(ControlValue::CENTER);
+        let bend = manager_bend(zone, source, range);
+        let pressure = source.pressure;
+        let sent = self.members[zone.manager.index()];
+        if bend != sent.bend.unwrap_or(BendValue::CENTER) {
+            self.tell_manager_value(zone, ChannelVoice::PitchBend(bend), send);
+        }
+        if brightness != sent.brightness.unwrap_or(ControlValue::CENTER) {
+            self.tell_manager_value(zone, timbre_message(brightness), send);
+        }
+        if pressure != sent.pressure.unwrap_or(ControlValue::MIN) {
+            self.tell_manager_value(zone, ChannelVoice::ChannelPressure(pressure), send);
+        }
+    }
+
+    fn tell_manager_value(
+        &mut self,
+        zone: &PlayedZone,
+        voice: ChannelVoice,
+        send: &mut impl FnMut(MidiChannel, ChannelVoice),
+    ) -> bool {
+        if !self.forward(zone, zone.manager, voice, send) {
+            return false;
+        }
+        let sent = &mut self.members[zone.manager.index()];
+        match voice {
+            ChannelVoice::PitchBend(value) => sent.bend = Some(value),
+            ChannelVoice::ChannelPressure(value) => sent.pressure = Some(value),
+            ChannelVoice::ControlChange { value, .. } => sent.brightness = Some(value),
+            _ => {}
+        }
+        true
+    }
+
     fn send_to_zone(
         &self,
         zone: &PlayedZone,
@@ -1337,7 +1448,7 @@ impl<L: Layout> Playing<L> {
         if source == zone.manager {
             send(source, voice);
             // The receiver reset the bend and pressure of the whole zone.
-            for member in zone.members {
+            for member in zone.members.into_iter().chain([zone.manager]) {
                 let member = &mut self.members[member.index()];
                 for state in ChannelState::RESET_ALL_CONTROLLERS {
                     match state.reset_value() {
@@ -1359,6 +1470,16 @@ impl<L: Layout> Playing<L> {
 }
 
 /// What `event` tells the note it names.
+/// The Manager Channel's Pitch Bend for the source on it: as it is where the Manager has its
+/// own range, else the part of the zone's `range` that gives the same pitch.
+fn manager_bend(zone: &PlayedZone, source: &Source, range: BendRange) -> BendValue {
+    if !zone.has_one_range() {
+        return source.bend;
+    }
+    let pitch = source.bend_range.range() * Bipolar::round_from(source.bend).get();
+    BendValue::round_from(Bipolar::clamped(pitch.get() / f64::from(range.0)))
+}
+
 fn apply_note_event(notes: &mut [Note], event: NoteEvent<u32>) {
     let (NoteEvent::Started { id, .. } | NoteEvent::Control { id, .. } | NoteEvent::Reset { id }) =
         event;

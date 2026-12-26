@@ -67,7 +67,7 @@ m2-120/3.5#6 | receiver | recommended | M2-120 §3.5 | covered | a device suppor
 m2-120/3.5#7 | sender | recommended | M2-120 §3.5 | covered | a device sends whole units in the MSB and zero in the LSB |
 m2-120/3.5#8 | sender | permitted | M2-120 §3.5 | informative | a Sender can give the Manager Channel its own Pitch Bend amount by the steps that follow | Permitted: the steps for it are sorted as row m2-120/3.5#10, which is the work.
 m2-120/3.5#9 | sender | recommended | M2-120 §3.5 | covered | the Sender sets the sensitivity to the widest range |
-m2-120/3.5#10 | sender | recommended | M2-120 §3.5 | missing | for a narrower Manager amount the Sender sends only part of the Pitch Bend value range |
+m2-120/3.5#10 | sender | recommended | M2-120 §3.5 | covered | for a narrower Manager amount the Sender sends only part of the Pitch Bend value range |
 m2-120/3.6.1#1 | sender | required | M2-120 §3.6.1 | covered | a controller gives each new note its own Channel until none is free |
 m2-120/3.6.1#2 | sender | required | M2-120 §3.6.1 | covered | with no free Channel a new note shares a Channel with an existing note |
 m2-120/3.6.2#1 | receiver | required | M2-120 §3.6.2 | covered | monophonic Channel response: a new note on a busy Channel stops the older one |

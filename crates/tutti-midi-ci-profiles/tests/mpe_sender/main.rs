@@ -444,7 +444,7 @@ fn a_midi1_source_follows_the_same_rules() {
     let mut feed1 = |voice| {
         feed_message(
             &mut s,
-            Message::Midi1ChannelVoice(Address::from(MidiChannel::MIN), voice),
+            Message::Midi1ChannelVoice(Address::from(MidiChannel::new(1).unwrap()), voice),
         )
     };
     let cc1 = |controller, value| Midi1::ControlChange {
@@ -563,7 +563,7 @@ fn bipolar_rc(index: u8, data: u32) -> ChannelVoice {
 #[test]
 fn bipolar_controllers_are_sent_as_their_registered_controllers_and_not_the_control_changes() {
     let mut s = sender_declaring(1, bipolar());
-    let mut sent = feed(&mut s, 0, note_on(60));
+    let mut sent = feed(&mut s, 1, note_on(60));
     assert_eq!(
         sent,
         [
@@ -575,8 +575,8 @@ fn bipolar_controllers_are_sent_as_their_registered_controllers_and_not_the_cont
         ]
     );
     sent.clear();
-    sent.extend(feed(&mut s, 0, pressure(CENTER)));
-    sent.extend(feed(&mut s, 0, slide(0x4000_0000)));
+    sent.extend(feed(&mut s, 1, pressure(CENTER)));
+    sent.extend(feed(&mut s, 1, slide(0x4000_0000)));
     assert_eq!(
         sent,
         [
@@ -661,25 +661,25 @@ fn a_control_the_receiver_does_not_use_is_not_sent() {
 #[test]
 fn a_sources_bipolar_controllers_are_its_pressure_and_third_dimension() {
     let mut s = started(1);
-    feed(&mut s, 0, note_on(60));
+    feed(&mut s, 1, note_on(60));
     assert_eq!(
-        feed(&mut s, 0, bipolar_rc(0x20, 0xC000_0000)),
+        feed(&mut s, 1, bipolar_rc(0x20, 0xC000_0000)),
         [(1, pressure(0x8000_0000))]
     );
     assert_eq!(
-        feed(&mut s, 0, bipolar_rc(0x21, 0x4000_0000)),
+        feed(&mut s, 1, bipolar_rc(0x21, 0x4000_0000)),
         [(1, slide(0x4000_0000))]
     );
     // Below its centre a bipolar Pressure is none.
     assert_eq!(
-        feed(&mut s, 0, bipolar_rc(0x20, 0x1000_0000)),
+        feed(&mut s, 1, bipolar_rc(0x20, 0x1000_0000)),
         [(1, pressure(0))]
     );
     // The MIDI 1.0 form: RPN 0x20 0x20 at its top, 0x3FFF of 14 bits.
     let mut sent = Vec::new();
     for (controller, value) in [(101, 0x20), (100, 0x20), (6, 0x7F), (38, 0x7F)] {
         let message = Message::Midi1ChannelVoice(
-            Address::from(MidiChannel::MIN),
+            Address::from(MidiChannel::new(1).unwrap()),
             Midi1::ControlChange {
                 controller: ControllerNumber::new(controller).unwrap(),
                 value: U7::new(value).unwrap(),
@@ -701,14 +701,14 @@ fn a_sources_bipolar_controllers_are_its_pressure_and_third_dimension() {
 #[test]
 fn a_features_answer_keeps_the_notes_and_the_next_value_takes_its_form() {
     let mut s = sender(1);
-    feed(&mut s, 0, note_on(60));
+    feed(&mut s, 1, note_on(60));
     let zones = ZoneSet::single(zone(0, 1).with_features(bipolar()));
     s.set_layout(Group::MIN, Some(zones));
     // The zone is told again: its range on the Manager, and the values the
     // Member holds in the Control Change forms in the forms the receiver
     // declared, though none of them changed.
     assert_eq!(
-        feed(&mut s, 0, pressure(0)),
+        feed(&mut s, 1, pressure(0)),
         [
             (0, bend_range(48)),
             (1, bend(CENTER)),
@@ -717,7 +717,7 @@ fn a_features_answer_keeps_the_notes_and_the_next_value_takes_its_form() {
         ]
     );
     assert_eq!(
-        feed(&mut s, 0, pressure(CENTER)),
+        feed(&mut s, 1, pressure(CENTER)),
         [(1, bipolar_rc(0x20, 0xC000_0000))]
     );
     // A range of its own is no new zone either.
@@ -726,7 +726,7 @@ fn a_features_answer_keeps_the_notes_and_the_next_value_takes_its_form() {
         PitchBendSensitivity::from_semitones(U7::new(24).unwrap()),
     );
     s.set_layout(Group::MIN, Some(ZoneSet::single(wider)));
-    assert_eq!(feed(&mut s, 0, note_off(60)), [(1, note_off(60))]);
+    assert_eq!(feed(&mut s, 1, note_off(60)), [(1, note_off(60))]);
 }
 
 fn count(members: u8) -> MemberCount {
@@ -889,4 +889,31 @@ fn the_profiles_zones_are_reported_as_an_alternate_translation() {
     assert!(!s.is_alternate_translation_active(Group::new(1).unwrap()));
     s.set_layout(Group::MIN, None);
     assert!(!s.is_alternate_translation_active(Group::MIN));
+}
+
+/// M2-120 section 3.5: one range for both, set on the Manager; the Manager's narrower bend is
+/// sent as the part of that range giving the same pitch: the whole of 2 semitones of 48.
+/// Spec: m2-120/3.5#10
+#[test]
+fn a_managers_bend_is_the_part_of_the_one_range_that_gives_its_pitch() {
+    let mut s = started(2);
+    let sent = feed(&mut s, 0, bend(0xFFFF_FFFF));
+    let [(0, ChannelVoice::PitchBend(value))] = sent[..] else {
+        panic!("one Pitch Bend on the Manager: {sent:?}");
+    };
+    let want = bend_of(2.0, 48.0);
+    assert!(
+        (f64::from(value.get()) - want).abs() < 4.0,
+        "{:#x}",
+        value.get()
+    );
+    // A wider range for the Manager source widens the one range.
+    feed(&mut s, 0, note_on(60));
+    let sent = feed(&mut s, 0, bend_range(96));
+    assert_eq!(sent[0], (0, bend_range(96)));
+    assert_eq!(sent.len(), 2, "{sent:?}");
+    let (0, ChannelVoice::PitchBend(value)) = sent[1] else {
+        panic!("the bend in the new range: {sent:?}");
+    };
+    assert_eq!(value.get(), 0xFFFF_FFFF);
 }

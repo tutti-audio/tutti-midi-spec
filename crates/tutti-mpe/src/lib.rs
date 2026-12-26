@@ -67,8 +67,8 @@
 //!
 //! # Specification
 //!
-//! The crate follows MPE 1.1, the MIDI Association's M1-100. MPE 1.0 is its RP-053. Section
-//! numbers in these pages refer to M1-100 unless they say otherwise. The MIDI-CI MPE Profile is M2-120.
+//! The crate follows MPE 1.1, the MIDI Association's M1-100. MPE 1.0 is its RP-053. Section numbers
+//! in these pages refer to M1-100 unless they say otherwise. The MIDI-CI MPE Profile is M2-120.
 //!
 //! # Crate features
 //!
