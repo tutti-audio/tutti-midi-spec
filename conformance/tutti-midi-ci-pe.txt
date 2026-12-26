@@ -121,11 +121,11 @@ m2-117/2.1.1.1#5 | initiator | recommended | M2-117 §2.1.1.1 | na-app | priorit
 m2-117/2.1.1.1#6 | responder | permitted | M2-117 §2.1.1.1 | instrument | a device has limited room for priority 1 entries | it states a limit of the hardware, not a message (M2-117 l.543 p.14)
 m2-117/2.1.1.1#7 | responder | recommended | M2-117 §2.1.1.1 | instrument | the priority 1 list is kept as short as possible | it is how the maker authors the list (M2-117 l.543-545 p.14)
 m2-117/2.1.1.1#8 | initiator | permitted | M2-117 §2.1.1.1 | informative | when a priority class does not fit, earlier entries are shown first | permission about what a user is shown; the list keeps its order (M2-117 §2.1.1.1)
-m2-117/2.1.1.2#1 | initiator | recommended | M2-117 §2.1.1.2 | missing | momentary and toggle controls send two values | the typeHint is read and written; nothing gives a momentary or toggle control two values
+m2-117/2.1.1.2#1 | initiator | recommended | M2-117 §2.1.1.2 | covered | momentary and toggle controls send two values | the typeHint is read and written; nothing gives a momentary or toggle control two values
 m2-117/2.1.1.2#2 | responder | required | M2-117 §2.1.1.2 | covered | a valueSelect entry has a ctrlMapId |
-m2-117/2.1.1.2#3 | initiator | recommended | M2-117 §2.1.1.2 | missing | a valueSelect control sends only the values of its CtrlMapList |
-m2-117/2.1.1.2#4 | initiator | recommended | M2-117 §2.1.1.2 | missing | a continuous control sends values between its minMax bounds |
-m2-117/2.1.1.2#5 | initiator | recommended | M2-117 §2.1.1.2 | missing | a relative control sends relative values |
+m2-117/2.1.1.2#3 | initiator | recommended | M2-117 §2.1.1.2 | covered | a valueSelect control sends only the values of its CtrlMapList |
+m2-117/2.1.1.2#4 | initiator | recommended | M2-117 §2.1.1.2 | covered | a continuous control sends values between its minMax bounds |
+m2-117/2.1.1.2#5 | initiator | recommended | M2-117 §2.1.1.2 | covered | a relative control sends relative values |
 m2-117/2.1.1.3#1 | initiator | permitted | M2-117 §2.1.1.3 | informative | messages outside the declared range can be ignored or have odd effects | a remark on what may happen to a message outside the declared range (M2-117 §2.1.1.3)
 m2-117/2.1.1.3#2 | responder | required | M2-117 §2.1.1.3 | covered | an entry does not carry both minMax and stepCount |
 m2-117/2.1.3#1 | responder | permitted | M2-117 §2.1.3 | covered | a controller both sent and recognized can have two entries for one ctrlIndex |

@@ -8,13 +8,18 @@ use crate::resource::controllers::ActiveControllerMessage;
 use crate::resource::controllers::AllCtrlEntry;
 use crate::resource::controllers::CcIndex;
 use crate::resource::controllers::ChCtrlEntry;
+use crate::resource::controllers::Control;
+use crate::resource::controllers::ControlError;
 use crate::resource::controllers::Controller;
 use crate::resource::controllers::ControllerIndexError;
 use crate::resource::controllers::ControllerListError;
+use crate::resource::controllers::CtrlMapEntry;
+use crate::resource::controllers::CtrlRange;
 use crate::resource::controllers::CtrlType;
 use crate::resource::controllers::CtrlValueKind;
 use crate::resource::controllers::ParamPathError;
 use crate::resource::controllers::Priority;
+use crate::resource::controllers::StepCount;
 use crate::resource::controllers::TypeHint;
 use crate::resource::list::EntryList;
 use crate::testing::*;
@@ -695,4 +700,112 @@ fn a_built_controller_list_is_in_the_order_of_priority() {
         .map(|e| e.ctrl().title.as_str())
         .collect();
     assert_eq!(titles, wanted);
+}
+
+fn hinted(hint: Option<TypeHint>, range: CtrlRange) -> ActiveControllerMessage {
+    let mut message = titled("t", Controller::PitchBend, None);
+    message.type_hint = hint;
+    message.range = range;
+    message
+}
+
+fn value(raw: u32) -> ControlValue {
+    ControlValue::new(raw)
+}
+
+/// M2-117 §2.1.1.2: a switch sends two values, the ends of what is recognized.
+///
+/// Spec: m2-117/2.1.1.2#1
+#[test]
+fn a_momentary_or_toggle_controller_has_two_values() {
+    let narrow = CtrlRange::MinMax {
+        min: value(5),
+        max: value(9),
+    };
+    for (hint, toggle) in [(TypeHint::Momentary, false), (TypeHint::Toggle, true)] {
+        for (range, off, on) in [(CtrlRange::Full, 0, u32::MAX), (narrow, 5, 9)] {
+            let Ok(Control::Switch(switch)) = hinted(Some(hint), range).control(None) else {
+                panic!("a switch");
+            };
+            assert_eq!(switch.value(false), value(off));
+            assert_eq!(switch.value(true), value(on));
+            assert_eq!(switch.is_toggle(), toggle);
+        }
+    }
+}
+
+/// M2-117 §2.1.1.2: a choice sends only the values its CtrlMapList declares.
+///
+/// Spec: m2-117/2.1.1.2#3
+#[test]
+fn a_value_select_controller_sends_only_the_values_of_its_map() {
+    let entry = |raw, title: &str| CtrlMapEntry {
+        value: value(raw),
+        title: text(title),
+    };
+    let map = EntryList::from(vec![entry(3, "a"), entry(70, "b")]);
+    let message = hinted(Some(TypeHint::ValueSelect), CtrlRange::Full);
+    let Ok(Control::Select(select)) = message.control(Some(&map)) else {
+        panic!("a choice");
+    };
+    let all: Vec<_> = (0..3).map(|i| select.value(i)).collect();
+    assert_eq!(all, [Some(value(3)), Some(value(70)), None]);
+    let empty = EntryList::from(Vec::new());
+    for none in [None, Some(&empty)] {
+        assert_eq!(message.control(none), Err(ControlError::NoCtrlMap));
+    }
+}
+
+/// M2-117 §2.1.1.2, §2.1.1.3 and M2-115 §5.1: a continuous controller stays between its bounds, a
+/// stepped one sends the middle of each step.
+///
+/// Spec: m2-117/2.1.1.2#4
+#[test]
+fn a_continuous_controller_stays_within_min_max() {
+    let range = CtrlRange::MinMax {
+        min: value(100),
+        max: value(200),
+    };
+    let Ok(Control::Range(bounds)) = hinted(Some(TypeHint::Continuous), range).control(None) else {
+        panic!("a range");
+    };
+    assert_eq!(bounds.value(value(100)), Some(value(100)));
+    assert_eq!(bounds.value(value(200)), Some(value(200)));
+    assert_eq!(bounds.value(value(99)), None);
+    assert_eq!(bounds.value(value(201)), None);
+
+    let steps = |n| {
+        let range = CtrlRange::Steps(StepCount::new(n).unwrap());
+        let Ok(Control::Stepped(stepped)) = hinted(None, range).control(None) else {
+            panic!("steps");
+        };
+        (0..=n).map(|i| stepped.value(i)).collect::<Vec<_>>()
+    };
+    // One step is all of the range.
+    assert_eq!(steps(1), [Some(value(0x8000_0000)), None]);
+    assert_eq!(steps(2), [Some(value(0)), Some(value(u32::MAX)), None]);
+    // Thirds of 2^32, rounded up, plus half a third rounded down.
+    assert_eq!(
+        steps(3),
+        [
+            Some(value(715_827_882)),
+            Some(value(2_147_483_648)),
+            Some(value(3_579_139_413)),
+            None
+        ]
+    );
+}
+
+/// M2-117 §2.1.1.2: a relative controller sends changes only.
+///
+/// Spec: m2-117/2.1.1.2#5
+#[test]
+fn a_relative_controller_has_no_absolute_value() {
+    let hint = hinted(Some(TypeHint::Relative), CtrlRange::Full);
+    assert_eq!(hint.control(None), Ok(Control::Relative));
+    let mut only = hinted(None, CtrlRange::Full);
+    only.recognize = CtrlValueKind::Relative;
+    assert_eq!(only.control(None), Ok(Control::Relative));
+    only.recognize = CtrlValueKind::None;
+    assert_eq!(only.control(None), Err(ControlError::NotRecognized));
 }
