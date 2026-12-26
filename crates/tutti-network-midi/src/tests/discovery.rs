@@ -32,6 +32,9 @@ fn the_txt_record_holds_the_name_and_the_instance_id_of_the_invitation_replies()
     );
 }
 
+/// The name is a function of the identity alone, so it is the same after a power cycle. The
+/// expected one is M2-124 section 4.2's example.
+/// Spec: m2-124/4.2#3
 #[test]
 fn the_instance_name_is_the_id_a_dash_and_the_name() {
     assert_eq!(
@@ -40,6 +43,20 @@ fn the_instance_name_is_the_id_a_dash_and_the_name() {
             .as_str(),
         "173ACE-MIDIWorkbench"
     );
+}
+
+/// Two Hosts of one device share a Product Instance Id and differ in Endpoint Name.
+/// Spec: m2-124/4.2#2
+#[test]
+fn hosts_with_one_product_instance_id_and_different_names_have_different_instance_names() {
+    let name = |endpoint| service_instance_name(&identity(endpoint, "173ACE")).unwrap();
+    assert_ne!(name("Workbench A"), name("Workbench B"));
+}
+
+/// Spec: m2-124/4.6#1
+#[test]
+fn the_record_lifetime_is_one_minute_at_most() {
+    assert!(TTL <= Duration::from_secs(60), "{TTL:?}");
 }
 
 /// RFC 6763 section 4.1.1: an instance name is a DNS label of at most 63

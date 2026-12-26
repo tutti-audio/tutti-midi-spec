@@ -19,13 +19,13 @@ use crate::config::{
 use crate::invitation::Capabilities;
 use crate::session::{EndedBy, SendError};
 use crate::tests::sim::{
-    Delivery, Direction, Sim, client_addr, fixed_nonce, host_addr, host_config,
+    Delivery, Direction, NonceFn, Sim, client_addr, fixed_nonce, host_addr, host_config,
     host_config_admitting, host_with_fixed_nonce, identity, max_queued_events, note_on,
     session_config, session_config_with,
 };
 use crate::udp_payload::{CommandCode, Commands, SequenceNumber, UdpPayloadBuilder};
 use crate::ump_data::{
-    IdleInterval, RetransmitBuffer, RetransmitErrorReason, RetransmitRequestLimit, UmpData,
+    Fec, IdleInterval, RetransmitBuffer, RetransmitErrorReason, RetransmitRequestLimit, UmpData,
 };
 use crate::{
     AuthChallenge, Bye, Client, Command, Event, Host, HostConfig, Invitation, Nak, PingId,
@@ -691,19 +691,31 @@ fn a_repeated_invitation_gets_the_same_nonce_and_a_new_session_a_new_one() {
     ));
 }
 
-/// Spec: m2-124/6.9#5
+/// Spec: m2-124/6.9#5, m2-124/6.10#9
 #[test]
 fn an_invitation_with_authentication_without_a_prior_invitation_is_rejected() {
-    let mut sim = secret_sim("5483");
-    let auth = udp_packet(&Command::InvitationWithAuthentication(Digest::new([0; 32])));
-    sim.host.on_udp_packet(client_addr(), &auth, sim.now);
-    sim.flush();
-    assert_eq!(
-        sim.commands(Direction::HostToClient),
-        vec![Command::Bye(Box::new(Bye::new(
-            bye::Reason::MissingPriorInvitation
-        )))]
-    );
+    let with_user = Command::InvitationWithUserAuthentication(Box::new(UserAuthentication {
+        digest: Digest::new([0; 32]),
+        username: Username::new("Rosa").unwrap(),
+    }));
+    let cases = [
+        (
+            secret_sim("5483"),
+            Command::InvitationWithAuthentication(Digest::new([0; 32])),
+        ),
+        (users_sim("Rosa", "RPBqBno"), with_user),
+    ];
+    for (mut sim, command) in cases {
+        sim.host
+            .on_udp_packet(client_addr(), &udp_packet(&command), sim.now);
+        sim.flush();
+        assert_eq!(
+            sim.commands(Direction::HostToClient),
+            vec![Command::Bye(Box::new(Bye::new(
+                bye::Reason::MissingPriorInvitation
+            )))]
+        );
+    }
 }
 
 const GUESSER: &str = "10.0.0.9:7000";
@@ -2884,4 +2896,387 @@ fn a_ping_reply_to_a_ping_forgotten_past_the_outstanding_figure_is_not_expected(
         )
         .count();
     assert_eq!(naks, 1, "only the forgotten Ping's reply is unexpected");
+}
+
+// ---- Repeats ----
+
+/// Loses the Client's commands of `code`: all of them, or only the first.
+fn lose(sim: &mut Sim, code: CommandCode, only_first: bool) {
+    let mut lost = 0;
+    sim.set_delivery(move |dir, bytes| {
+        let command = Commands::new(bytes).unwrap().next().unwrap().unwrap();
+        if dir == Direction::ClientToHost && command.code() == code && !(only_first && lost == 1) {
+            lost += 1;
+            Delivery::Drop
+        } else {
+            Delivery::Deliver
+        }
+    });
+}
+
+/// A Client that will answer a challenge, with the code of its answer.
+fn challenged() -> [(Sim, CommandCode); 2] {
+    [
+        (
+            secret_sim("5483"),
+            CommandCode::InvitationWithAuthentication,
+        ),
+        (
+            users_sim("Rosa", "RPBqBno"),
+            CommandCode::InvitationWithUserAuthentication,
+        ),
+    ]
+}
+
+/// The five Commands section 6.2 lists, each sent again after the repeat delay when nothing
+/// answers it.
+/// Spec: m2-124/6.2#4
+#[test]
+fn each_of_the_five_repeated_commands_is_sent_again() {
+    let [(secret, auth), (user, user_auth)] = challenged();
+    let cases: [(Sim, CommandCode, fn(&mut Sim)); 5] = [
+        (Sim::open(), CommandCode::Invitation, Sim::connect),
+        (secret, auth, Sim::connect),
+        (user, user_auth, Sim::connect),
+        (established(), CommandCode::SessionReset, |sim| {
+            sim.client.session_reset(sim.now);
+            sim.flush();
+        }),
+        (established(), CommandCode::Bye, |sim| {
+            sim.client
+                .close(sim.now, bye::Reason::UserTerminatedSession);
+            sim.flush();
+        }),
+    ];
+    for (mut sim, code, start) in cases {
+        lose(&mut sim, code, false);
+        start(&mut sim);
+        sim.advance(millis(499));
+        assert_eq!(count_sent(&sim, code), 1, "{code:?}");
+        sim.advance(millis(1));
+        assert_eq!(count_sent(&sim, code), 2, "{code:?}");
+    }
+}
+
+/// Spec: m2-124/6.9#6, m2-124/6.10#7
+#[test]
+fn a_lost_authenticated_invitation_is_repeated_until_it_is_answered() {
+    for (mut sim, code) in challenged() {
+        lose(&mut sim, code, true);
+        sim.connect();
+        assert_eq!(sim.client.state(), session::State::PendingInvitation);
+        sim.advance(millis(500));
+        assert_eq!(
+            sim.client.state(),
+            session::State::EstablishedSession,
+            "{code:?}"
+        );
+    }
+}
+
+/// After the 5 s repeat timeout the Client ends the Invitation with Bye 0x80.
+/// Spec: m2-124/6.9#7, m2-124/6.10#8
+#[test]
+fn an_unanswered_authenticated_invitation_is_given_up_with_a_bye() {
+    let cancel = Command::Bye(Box::new(Bye::new(bye::Reason::InvitationCanceled)));
+    for (mut sim, code) in challenged() {
+        lose(&mut sim, code, false);
+        sim.connect();
+        sim.advance(millis(4_999));
+        assert!(!sim.commands(Direction::ClientToHost).contains(&cancel));
+        sim.advance(millis(1));
+        assert!(sim.commands(Direction::ClientToHost).contains(&cancel));
+        assert!(
+            sim.client_events
+                .iter()
+                .any(|e| matches!(e, Event::Closed { .. })),
+            "{code:?}"
+        );
+    }
+}
+
+/// The Client answers a second challenge with the secret it was built with.
+/// Spec: m2-124/6.9#2
+#[test]
+fn a_client_answers_a_later_challenge_with_no_further_input() {
+    let mut sim = secret_sim("5483");
+    for _ in 0..2 {
+        sim.connect();
+        assert_eq!(sim.client.state(), session::State::EstablishedSession);
+        sim.client
+            .close(sim.now, bye::Reason::UserTerminatedSession);
+        sim.flush();
+        assert_eq!(sim.client.state(), session::State::Idle);
+    }
+    assert_eq!(
+        count_sent(&sim, CommandCode::InvitationWithAuthentication),
+        2
+    );
+}
+
+/// Spec: m2-124/6.10#2
+#[test]
+fn each_listed_user_gets_in_with_their_own_password_only() {
+    let cases = [
+        ("Rosa", "RPBqBno", true),
+        ("Ana", "wxyz", true),
+        ("Rosa", "wxyz", false),
+        ("Ana", "RPBqBno", false),
+    ];
+    for (user, password, admitted) in cases {
+        let users = vec![
+            (Username::new("Rosa").unwrap(), "RPBqBno".into()),
+            (Username::new("Ana").unwrap(), "wxyz".into()),
+        ];
+        let mut sim = Sim::new(
+            host_with(Admission::Users(users.into())),
+            Credentials::default().user(Username::new(user).unwrap(), password),
+            session_config(),
+        );
+        sim.connect();
+        sim.advance(millis(100));
+        assert_eq!(
+            sim.client.state() == session::State::EstablishedSession,
+            admitted,
+            "{user} {password}"
+        );
+    }
+}
+
+static USER_NONCE_CALLS: AtomicU8 = AtomicU8::new(0);
+
+fn counting_user_nonce() -> Result<CryptoNonce, CryptoNonceError> {
+    let n = USER_NONCE_CALLS.fetch_add(1, Ordering::SeqCst);
+    Ok(CryptoNonce::new([b'a' + n; 16]).unwrap())
+}
+
+/// Spec: m2-124/6.8#5
+#[test]
+fn a_repeated_invitation_gets_the_same_user_nonce() {
+    let users = vec![(Username::new("Rosa").unwrap(), "RPBqBno".into())];
+    let mut host = Host::new(
+        host_with(Admission::Users(users.into())),
+        counting_user_nonce as NonceFn,
+    );
+    let invitation = Command::Invitation(Invitation {
+        capabilities: Capabilities::USER_AUTHENTICATION,
+        identity: identity("Laptop", "CLIENT-1"),
+    });
+    let now = Instant::from_micros(0);
+    let first = host_replies(&mut host, GUESSER, &invitation, now);
+    let second = host_replies(&mut host, GUESSER, &invitation, now + millis(500));
+    assert!(matches!(
+        first[..],
+        [Command::InvitationReplyUserAuthenticationRequired(_)]
+    ));
+    assert_eq!(first, second);
+    assert_eq!(USER_NONCE_CALLS.load(Ordering::SeqCst), 1);
+}
+
+/// Spec: m2-124/2.2#2
+#[test]
+fn connecting_again_opens_no_second_session_to_the_host() {
+    let mut sim = Sim::new(
+        host_with(Admission::Invitation),
+        Credentials::default(),
+        session_config(),
+    );
+    sim.connect();
+    sim.connect();
+    assert_eq!(count_sent(&sim, CommandCode::Invitation), 1);
+    sim.host.accept(sim.now, client_addr());
+    sim.flush();
+    sim.connect();
+    assert_eq!(count_sent(&sim, CommandCode::Invitation), 1);
+    assert_eq!(sim.client.state(), session::State::EstablishedSession);
+}
+
+/// Replies and later data each go to the address and port their Client wrote from.
+/// Spec: m2-124/6.4#7
+#[test]
+fn a_host_sends_to_the_address_and_port_each_client_wrote_from() {
+    let mut host = host_with_fixed_nonce(host_with(Admission::Open));
+    let now = Instant::from_micros(0);
+    let invitation = udp_packet(&Command::Invitation(Invitation {
+        capabilities: Capabilities::empty(),
+        identity: identity("Laptop", "CLIENT-1"),
+    }));
+    for peer in [GUESSER, GUESSER_AGAIN, BYSTANDER] {
+        let peer = peer.parse().unwrap();
+        host.on_udp_packet(peer, &invitation, now);
+        assert_eq!(host.next_transmit().unwrap().destination, peer);
+        host.send(now, peer, &[note_on(60)]).unwrap();
+        assert_eq!(host.next_transmit().unwrap().destination, peer);
+        assert!(host.next_transmit().is_none());
+    }
+}
+
+/// A Session Reset Reply nobody asked for draws a Session Reset.
+/// Spec: m2-124/6.12#3
+#[test]
+fn an_unasked_session_reset_reply_starts_a_session_reset() {
+    let mut sim = established();
+    lose_client_packets(&mut sim);
+    sim.client.on_udp_packet(
+        host_addr(),
+        &udp_packet(&Command::SessionResetReply),
+        sim.now,
+    );
+    sim.flush();
+    assert_eq!(
+        sim.commands(Direction::ClientToHost),
+        [Command::SessionReset]
+    );
+    assert_eq!(sim.client.state(), session::State::PendingSessionReset);
+}
+
+/// The peer's Ping with the id of ours is answered, and ours stays outstanding: its reply is
+/// taken without a NAK.
+/// Spec: m2-124/6.13#5
+#[test]
+fn a_peer_s_ping_with_the_same_id_does_not_consume_ours() {
+    let mut sim = established();
+    lose_client_packets(&mut sim);
+    sim.advance(millis(2_000));
+    assert_eq!(count_sent(&sim, CommandCode::Ping), 1);
+    sim.log.clear();
+    for command in [
+        Command::Ping(PingId::new(0)),
+        Command::PingReply(PingId::new(0)),
+    ] {
+        sim.client
+            .on_udp_packet(host_addr(), &udp_packet(&command), sim.now);
+    }
+    sim.flush();
+    assert_eq!(
+        sim.commands(Direction::ClientToHost),
+        [Command::PingReply(PingId::new(0))]
+    );
+}
+
+// ---- Data integrity ----
+
+/// With forward error correction and Retransmit on (both off by default), a network that loses,
+/// doubles and reorders UDP packets delivers each UMP once, in order.
+/// Spec: m2-124/2.4#3
+#[test]
+fn every_ump_arrives_once_in_order_through_loss_duplication_and_reordering() {
+    let mut sim = established();
+    let mut packets = Vec::new();
+    for note in 0..60 {
+        sim.client.send(sim.now, &[note_on(note)]).unwrap();
+        while let Some(t) = sim.client.next_transmit() {
+            packets.push(t.udp_packet);
+        }
+    }
+    // xorshift, seeded: the same network every time.
+    let mut state = 0x2545_F491_u32;
+    let mut random = move |below: u32| {
+        state ^= state << 13;
+        state ^= state >> 17;
+        state ^= state << 5;
+        state % below
+    };
+    for first in (0..packets.len() - 3).step_by(3) {
+        packets.swap(first, first + random(3) as usize);
+    }
+    for (n, packet) in packets.iter().enumerate() {
+        // Five in a row is past what the two repeats can rebuild.
+        let copies = if (20..25).contains(&n) {
+            0
+        } else {
+            [0, 1, 1, 2][random(4) as usize]
+        };
+        for _ in 0..copies {
+            sim.host.on_udp_packet(client_addr(), packet, sim.now);
+        }
+    }
+    sim.flush();
+    sim.advance(millis(3_000));
+    assert!(
+        sim.commands(Direction::HostToClient)
+            .iter()
+            .any(|c| matches!(c, Command::RetransmitRequest(_)))
+    );
+    let expected: Vec<_> = (0..60).map(note_on).collect();
+    assert_eq!(Sim::umps(&sim.host_events), expected);
+}
+
+// ---- Idle periods ----
+
+/// Spec: m2-124/7.2.1#3
+#[test]
+fn a_shorter_idle_interval_brings_the_first_empty_command_sooner() {
+    let mut sim = Sim::new(
+        host_config(identity("Studio", "HOST-1")),
+        Credentials::default(),
+        session_config().idle_interval(IdleInterval::new(millis(5)).unwrap()),
+    );
+    sim.connect();
+    sim.log.clear();
+    sim.client.send(sim.now, &[note_on(60)]).unwrap();
+    sim.flush();
+    sim.advance(millis(4));
+    assert_eq!(count_zero_length_commands(&sim), 0);
+    sim.advance(millis(1));
+    assert_eq!(count_zero_length_commands(&sim), 1);
+}
+
+/// Each empty command past the two forward error correction repeats waits longer than the one
+/// before.
+/// Spec: m2-124/7.2.1#4
+#[test]
+fn later_empty_commands_come_at_growing_intervals() {
+    let mut sim = established();
+    sim.client.send(sim.now, &[note_on(60)]).unwrap();
+    sim.flush();
+    let (mut sent, mut at) = (0, Vec::new());
+    for ms in 1..=1_000_u64 {
+        sim.advance(millis(1));
+        let now = data_commands(&sim, Direction::ClientToHost)
+            .iter()
+            .filter(|d| d.word_count() == 0)
+            .map(|d| d.sequence())
+            .fold(Vec::new(), |mut seen, sequence| {
+                if !seen.contains(&sequence) {
+                    seen.push(sequence);
+                }
+                seen
+            })
+            .len();
+        if now > sent {
+            sent = now;
+            at.push(ms);
+        }
+    }
+    let gaps: Vec<u64> = at.windows(2).map(|w| w[1] - w[0]).collect();
+    assert!(gaps.len() >= 6, "{gaps:?}");
+    assert!(gaps[2..].windows(2).all(|w| w[1] > w[0]), "{gaps:?}");
+}
+
+/// The last data goes again in as many of the empty commands' packets as the repeat count, at
+/// the first idle interval.
+/// Spec: m2-124/7.2.2#4, m2-124/7.2.2#5
+#[test]
+fn the_last_data_is_repeated_in_as_many_idle_packets_as_the_fec_count() {
+    for repeats in [1_u8, 2] {
+        let mut sim = Sim::new(
+            host_config(identity("Studio", "HOST-1")),
+            Credentials::default(),
+            session_config().fec(Some(Fec::new(repeats).unwrap())),
+        );
+        sim.connect();
+        sim.log.clear();
+        sim.client.send(sim.now, &[note_on(60)]).unwrap();
+        sim.flush();
+        sim.log.clear();
+        sim.advance(millis(10 * u64::from(repeats)));
+        assert_eq!(sim.log.len(), usize::from(repeats));
+        sim.advance(Duration::from_secs(10));
+        let with_data = data_commands(&sim, Direction::ClientToHost)
+            .iter()
+            .filter(|d| d.word_count() > 0)
+            .count();
+        assert_eq!(with_data, usize::from(repeats));
+    }
 }

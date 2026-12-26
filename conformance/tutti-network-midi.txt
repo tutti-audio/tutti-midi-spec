@@ -10,12 +10,12 @@ m2-124/1.4.1#5 | both | permitted | M2-124 §1.4.1 | missing | glossary: UMP dev
 m2-124/2.1#1 | host | permitted | M2-124 §2.1 | missing | a device can expose several Host UMP Endpoints, one UDP port each |
 m2-124/2.1#2 | host | permitted | M2-124 §2.1 | missing | a Host Endpoint authenticates for itself and serves as many Clients as it has room for |
 m2-124/2.2#1 | client | required | M2-124 §2.2 | missing | a Client uses its own UDP port to talk to a Host |
-m2-124/2.2#2 | client | required | M2-124 §2.2 | missing | a Client runs no second session to one Host from the same port |
+m2-124/2.2#2 | client | required | M2-124 §2.2 | covered | a Client runs no second session to one Host from the same port |
 m2-124/2.2#3 | client | required | M2-124 §2.2 | missing | a second session to a Host needs a different Client port |
 m2-124/2.2#4 | both | permitted | M2-124 §2.2 | missing | a device can be Host and Client at once |
 m2-124/2.4#1 | both | permitted | M2-124 §2.4 | informative | network interruptions last from milliseconds to much longer | it describes transports with "can" and asks nothing (M2-124 l.611-612 p.16)
 m2-124/2.4#2 | both | permitted | M2-124 §2.4 | informative | a wireless LAN can offer little error recovery | it describes what a wireless LAN may do and asks nothing (M2-124 l.609-616 p.16)
-m2-124/2.4#3 | both | recommended | M2-124 §2.4 | missing | an implementation expects these errors and uses the transport's data integrity tools |
+m2-124/2.4#3 | both | recommended | M2-124 §2.4 | covered | an implementation expects these errors and uses the transport's data integrity tools |
 m2-124/3.1#1 | both | required | M2-124 §3.1 | missing | every device has at least one IPv4 address |
 m2-124/3.1#2 | both | recommended | M2-124 §3.1 | missing | a device also supports IPv6 |
 m2-124/3.1#3 | both | required | M2-124 §3.1 | instrument | a device supports at least one of the listed address assignment options | it is the network configuration of the product's operating system (M2-124 l.635-638 p.17)
@@ -38,8 +38,8 @@ m2-124/4.1#2 | both | permitted | M2-124 §4.1 | missing | an endpoint can conne
 m2-124/4.1#3 | both | permitted | M2-124 §4.1 | missing | an application can use the OS mDNS service or its own to advertise |
 m2-124/4.1#4 | both | recommended | M2-124 §4.1 | informative | developers follow the OS vendors' guidance, including a MIDI-specific API | it is advice to developers about OS guidance, with no testable effect (M2-124 l.686-694 p.18)
 m2-124/4.2#1 | host | permitted | M2-124 §4.2 | missing | a device can advertise several service instances with several PTR records |
-m2-124/4.2#2 | host | required | M2-124 §4.2 | missing | several Host instances on one hostname have unique Service Instance Names |
-m2-124/4.2#3 | host | recommended | M2-124 §4.2 | missing | Service Instance Names stay the same across power cycles |
+m2-124/4.2#2 | host | required | M2-124 §4.2 | covered | several Host instances on one hostname have unique Service Instance Names |
+m2-124/4.2#3 | host | recommended | M2-124 §4.2 | covered | Service Instance Names stay the same across power cycles |
 m2-124/4.2#4 | both | recommended | M2-124 §4.2 | missing | the Service Instance Name is not shown to the user |
 m2-124/4.2#5 | both | recommended | M2-124 §4.2 | missing | the UMP Endpoint Name of the TXT record is what the user sees |
 m2-124/4.3#1 | host | required | M2-124 §4.3 | covered | the hostname includes the .local domain |
@@ -58,7 +58,7 @@ m2-124/4.4#9 | host | required | M2-124 §4.4 | missing | the TXT Product Instan
 m2-124/4.4#10 | host | required | M2-124 §4.4 | covered | the TXT Product Instance Id is not empty |
 m2-124/4.4#11 | host | recommended | M2-124 §4.4 | covered | the Product Instance Id is at most 42 bytes |
 m2-124/4.4#12 | host | recommended | M2-124 §4.4 | missing | all Hosts of one device use the same Product Instance Id |
-m2-124/4.6#1 | host | recommended | M2-124 §4.6 | missing | a Host keeps its service TTL to one minute or less | the crate gives the TTL as a constant and publishes no record
+m2-124/4.6#1 | host | recommended | M2-124 §4.6 | covered | a Host keeps its service TTL to one minute or less |
 m2-124/5.1.1#1 | both | recommended | M2-124 §5.1.1 | covered | a UDP packet stays within 1400 bytes |
 m2-124/5.1.1#2 | both | recommended | M2-124 §5.1.1 | missing | an implementation takes care to avoid fragmented packets |
 m2-124/5.2#1 | both | required | M2-124 §5.2 | covered | every UDP packet starts with the word 0x4D494449 |
@@ -80,14 +80,14 @@ m2-124/6.2 | sender | recommended | M2-124 §6.2 | covered | wait 300 ms to 2 s 
 m2-124/6.2#1 | both | recommended | M2-124 §6.2 | covered | some Commands are repeated until their reply or a timeout |
 m2-124/6.2#2 | both | recommended | M2-124 §6.2 | missing | a reasonable delay is left before each repeat |
 m2-124/6.2#3 | both | required | M2-124 §6.2 | covered | at its timeout a device stops repeating and sends a Bye, unless it was repeating a Bye |
-m2-124/6.2#4 | both | recommended | M2-124 §6.2 | missing | the list of Commands that are repeated |
+m2-124/6.2#4 | both | recommended | M2-124 §6.2 | covered | the list of Commands that are repeated |
 m2-124/6.4#1 | client | required | M2-124 §6.4 | covered | a Client starts a Session by sending an Invitation |
 m2-124/6.4#2 | both | permitted | M2-124 §6.4 | missing | either side can end a pending Invitation with a Bye |
 m2-124/6.4#3 | client | recommended | M2-124 §6.4 | covered | the Invitation is repeated with a delay until a reply arrives |
 m2-124/6.4#4 | client | permitted | M2-124 §6.4 | covered | a Client can time out an Invitation after a reasonable time |
 m2-124/6.4#5 | client | required | M2-124 §6.4 | covered | a failed Invitation is ended with Bye reason 0x80 |
 m2-124/6.4#6 | host | required | M2-124 §6.4 | covered | a Host answers an Invitation with one of the listed replies |
-m2-124/6.4#7 | host | recommended | M2-124 §6.4 | missing | a Host notes the address and port the Client wrote from |
+m2-124/6.4#7 | host | recommended | M2-124 §6.4 | covered | a Host notes the address and port the Client wrote from |
 m2-124/6.4#8 | host | required | M2-124 §6.4 | covered | an Invitation from a Client already in a Session is answered Accepted |
 m2-124/6.4#9 | client | required | M2-124 §6.4 | covered | a Client with no Host role NAKs an Invitation, reason 0x02 |
 m2-124/6.4#10 | host | permitted | M2-124 §6.4 | covered | a Host can ask for password authentication |
@@ -131,7 +131,7 @@ m2-124/6.8#1 | host | permitted | M2-124 §6.8 | covered | a Host can reply User
 m2-124/6.8#2 | host | required | M2-124 §6.8 | covered | it does so only if the Client flagged user authentication support |
 m2-124/6.8#3 | client | required | M2-124 §6.8 | covered | the Client uses the reply's nonce in its next Invitation |
 m2-124/6.8#4 | host | required | M2-124 §6.8 | covered | the Host remembers the nonce as in section 6.7 |
-m2-124/6.8#5 | host | recommended | M2-124 §6.8 | missing | a repeated Invitation gets the same nonce |
+m2-124/6.8#5 | host | recommended | M2-124 §6.8 | covered | a repeated Invitation gets the same nonce |
 m2-124/6.8#6 | host | recommended | M2-124 §6.8 | covered | a failed attempt is answered after a delay |
 m2-124/6.8#7 | host | required | M2-124 §6.8 | covered | a Host that receives User Authentication Required NAKs it, reason 0x02 |
 m2-124/6.8#8 | client | required | M2-124 §6.8 | covered | a Client that receives it without inviting NAKs it, reason 0x02 |
@@ -140,22 +140,22 @@ m2-124/6.8#10 | host | required | M2-124 §6.8 | covered | the first user challe
 m2-124/6.8#11 | host | required | M2-124 §6.8 | covered | a failed user authentication gets one of two listed replies |
 m2-124/6.8#12 | receiver |  | M2-124 §6.7-6.8 Tables 15 and 17 | covered | higher Authentication State values are reserved |
 m2-124/6.9#1 | client | recommended | M2-124 §6.9 | covered | a Client answers Authentication Required with an Invitation with Authentication |
-m2-124/6.9#2 | client | recommended | M2-124 §6.9 | missing | the Client asks the user for the secret, or uses a cached one |
+m2-124/6.9#2 | client | recommended | M2-124 §6.9 | covered | the Client asks the user for the secret, or uses a cached one |
 m2-124/6.9#3 | host | required | M2-124 §6.9 | covered | matching digests get Invitation Reply: Accepted |
 m2-124/6.9#4 | host | required | M2-124 §6.9 | covered | a digest mismatch gets Authentication Required with the failed flag |
 m2-124/6.9#5 | host | recommended | M2-124 §6.9 | covered | an authenticated Invitation with no prior Invitation is ended with Bye 0x41 |
-m2-124/6.9#6 | client | recommended | M2-124 §6.9 | missing | the Client repeats this Command until a reply arrives |
-m2-124/6.9#7 | client | recommended | M2-124 §6.9 | missing | after a reasonable time the Client treats the Invitation as failed and sends a Bye |
+m2-124/6.9#6 | client | recommended | M2-124 §6.9 | covered | the Client repeats this Command until a reply arrives |
+m2-124/6.9#7 | client | recommended | M2-124 §6.9 | covered | after a reasonable time the Client treats the Invitation as failed and sends a Bye |
 m2-124/6.9#8 | both | required | M2-124 §6.9 | covered | the digest is SHA-256 of the nonce and the shared secret together |
 m2-124/6.10#1 | client | recommended | M2-124 §6.10 | covered | a Client with user authentication answers with an Invitation with User Authentication |
-m2-124/6.10#2 | host | recommended | M2-124 §6.10 | missing | the Host keeps a list of permitted users and passwords |
+m2-124/6.10#2 | host | recommended | M2-124 §6.10 | covered | the Host keeps a list of permitted users and passwords |
 m2-124/6.10#3 | client | permitted | M2-124 §6.10 | missing | the Client can keep user and password pairs or ask for them |
 m2-124/6.10#4 | host | required | M2-124 §6.10 | covered | the Host then follows one of two listed procedures |
 m2-124/6.10#5 | host | required | M2-124 §6.10 | covered | an unknown username gets User Authentication Required with the user-not-found flag |
 m2-124/6.10#6 | both | permitted | M2-124 §6.10 | missing | either side can end a pending Invitation with a Bye |
-m2-124/6.10#7 | client | recommended | M2-124 §6.10 | missing | the Client repeats this Command until a reply arrives |
-m2-124/6.10#8 | client | recommended | M2-124 §6.10 | missing | after a reasonable time the Client treats the Invitation as failed and sends a Bye |
-m2-124/6.10#9 | host | recommended | M2-124 §6.10 | missing | a user Invitation with no prior Invitation is ended with Bye 0x41 |
+m2-124/6.10#7 | client | recommended | M2-124 §6.10 | covered | the Client repeats this Command until a reply arrives |
+m2-124/6.10#8 | client | recommended | M2-124 §6.10 | covered | after a reasonable time the Client treats the Invitation as failed and sends a Bye |
+m2-124/6.10#9 | host | recommended | M2-124 §6.10 | covered | a user Invitation with no prior Invitation is ended with Bye 0x41 |
 m2-124/6.10#10 | both | required | M2-124 §6.10 | covered | the digest is SHA-256 of the nonce, username and password together |
 m2-124/6.10#11 | client | required | M2-124 §6.10 | covered | the username is not empty |
 m2-124/6.11 | both | permitted | M2-124 §6.11 | covered | on Session Reset a device may tell the application, e.g. to stop hanging notes |
@@ -173,13 +173,13 @@ m2-124/6.11#11 | both | required | M2-124 §6.11 | covered | Sequence Numbers re
 m2-124/6.11#12 | both | required | M2-124 §6.11 | covered | the FEC and Retransmit buffers are emptied |
 m2-124/6.12#1 | both | required | M2-124 §6.12 | covered | a Session Reset is answered with Session Reset Reply |
 m2-124/6.12#2 | both | required | M2-124 §6.12 | covered | the Reply resets the Session as the Reset does |
-m2-124/6.12#3 | both | recommended | M2-124 §6.12 | missing | a Reply with no prior Reset makes the receiver send a Reset |
+m2-124/6.12#3 | both | recommended | M2-124 §6.12 | covered | a Reply with no prior Reset makes the receiver send a Reset |
 m2-124/6.12#4 | both | required | M2-124 §6.12 | covered | a Reply outside an active Session gets Bye 0x05 |
 m2-124/6.13#1 | both | permitted | M2-124 §6.13 | covered | a Ping can be sent at any time in any Session State |
 m2-124/6.13#2 | both | recommended | M2-124 §6.13 | covered | unanswered Pings over a long time end the Session |
 m2-124/6.13#3 | both | recommended | M2-124 §6.13 | covered | a Bye with reason 0x04 is then sent |
 m2-124/6.13#4 | both | permitted | M2-124 §6.13 | covered | the Ping Id is any value the Sender picks |
-m2-124/6.13#5 | both | required | M2-124 §6.13 | missing | the Ping Id has no other use |
+m2-124/6.13#5 | both | required | M2-124 §6.13 | covered | the Ping Id has no other use |
 m2-124/6.14#1 | both | required | M2-124 §6.14 | covered | a Ping gets a Ping Reply as soon as possible |
 m2-124/6.14#2 | both | recommended | M2-124 §6.14 | covered | a Ping Reply bypasses other pending Commands so round-trip timing stays true |
 m2-124/6.14#3 | both | permitted | M2-124 §6.14 | covered | a Ping Reply that was not asked for, or has a wrong id, can get NAK 0x20 |
@@ -212,8 +212,8 @@ m2-124/7.2#1 | both | permitted | M2-124 §7.2 | covered | example: commands 1 a
 m2-124/7.2.1 | sender | required | M2-124 §7.2.1 | covered | the first empty UMP Data command comes within 300 ms of the last data |
 m2-124/7.2.1#1 | both | required | M2-124 §7.2.1 | covered | a Sender with nothing to send declares it with a Zero Length UMP Data Command |
 m2-124/7.2.1#2 | both | required | M2-124 §7.2.1 | covered | the first one comes within 300 ms of the last non-empty command |
-m2-124/7.2.1#3 | both | recommended | M2-124 §7.2.1 | missing | timing-critical uses pick a shorter interval |
-m2-124/7.2.1#4 | both | recommended | M2-124 §7.2.1 | missing | further idle Commands come at growing intervals |
+m2-124/7.2.1#3 | both | recommended | M2-124 §7.2.1 | covered | timing-critical uses pick a shorter interval |
+m2-124/7.2.1#4 | both | recommended | M2-124 §7.2.1 | covered | further idle Commands come at growing intervals |
 m2-124/7.2.1#5 | both | permitted | M2-124 §7.2.1 | missing | the Sender picks those intervals |
 m2-124/7.2.1#6 | both | recommended | M2-124 §7.2.1 | covered | the Sender widens the interval and finally stops sending them |
 m2-124/7.2.1#7 | both | required | M2-124 §7.2.1 | covered | Zero Length Commands use Sequence Numbers like any other |
@@ -221,8 +221,8 @@ m2-124/7.2.1#8 | both | recommended | M2-124 §7.2.1 | missing | the Sender allo
 m2-124/7.2.2#1 | both | recommended | M2-124 §7.2.2 | covered | a Sender includes the two previously sent commands for FEC |
 m2-124/7.2.2#2 | both | permitted | M2-124 §7.2.2 | missing | a Sender can send one repeat, or more than two |
 m2-124/7.2.2#3 | both | required | M2-124 §7.2.2 | covered | a receiver skips commands it already has |
-m2-124/7.2.2#4 | both | recommended | M2-124 §7.2.2 | missing | before an idle period the last commands are repeated in packets with idle Commands |
-m2-124/7.2.2#5 | both | recommended | M2-124 §7.2.2 | missing | up to as many such packets as the FEC repeat count |
+m2-124/7.2.2#4 | both | recommended | M2-124 §7.2.2 | covered | before an idle period the last commands are repeated in packets with idle Commands |
+m2-124/7.2.2#5 | both | recommended | M2-124 §7.2.2 | covered | up to as many such packets as the FEC repeat count |
 m2-124/7.2.2#6 | both | recommended | M2-124 §7.2.2 | informative | example: with 10 ms idle and two repeats, two more idle packets go out | the text is marked "For example" (M2-124 l.2071-2073 p.44)
 m2-124/7.2.2#7 | both | required | M2-124 §7.2.2 | covered | earlier payloads are put first, in the order they were sent |
 m2-124/7.2.3 | receiver | recommended | M2-124 §7.2.3 | covered | delay a Retransmit Request briefly, 10 ms as the example |
