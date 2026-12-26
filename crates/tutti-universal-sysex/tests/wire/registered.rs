@@ -338,6 +338,7 @@ mod scalable_polyphony {
 
 mod mobile_phone_tests {
     use super::*;
+    use tutti_test_support::range_contract::{RangeContract, check_range_contract};
 
     fn standard(class: DeviceClass) -> DeviceClassId {
         DeviceClassId::Standard(MaybeReserved::Value(class))
@@ -442,6 +443,19 @@ mod mobile_phone_tests {
         );
     }
 
+    /// A code `1` to `7` has its own meaning (section 2.4), so no reserved command holds it.
+    #[test]
+    fn a_defined_code_is_no_reserved_command() {
+        let (valid, invalid): (Vec<u8>, Vec<u8>) =
+            (0..=u8::MAX).partition(|&raw| raw == 0 || (8..=127).contains(&raw));
+        check_range_contract(&RangeContract {
+            new: mobile_phone_control::ReservedCommand::new,
+            get: mobile_phone_control::ReservedCommand::get,
+            valid: &valid,
+            invalid: &invalid,
+        });
+    }
+
     /// Device class IDs 0 and 6 to 126 (section 2.2) and command IDs 0 and 8 to 127 (section 2.4)
     /// are reserved for future definition; a message carrying one is read as reserved.
     ///
@@ -479,7 +493,7 @@ mod mobile_phone_tests {
             );
             assert!(matches!(
                 message.command,
-                mobile_phone_control::Command::Reserved { code: kept, .. } if kept == u7(code)
+                mobile_phone_control::Command::Reserved { code: kept, .. } if kept.get() == code
             ));
         }
     }

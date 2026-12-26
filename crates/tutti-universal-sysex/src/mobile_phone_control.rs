@@ -25,6 +25,7 @@ use tutti_midi1::channel_voice::NoteNumber;
 use tutti_midi1::sysex::ManufacturerId;
 use tutti_midi1::{MidiChannel, U7};
 use tutti_ump::reserved::MaybeReserved;
+use tutti_units::Unit;
 
 use crate::grammar::Parsed;
 use crate::inline_list::InlineList;
@@ -194,10 +195,26 @@ impl DataBytes {
     }
 }
 
+/// A command code the specification reserves: `0`, or `8` to `127` (section 2.4).
+///
+/// # Examples
+///
+/// ```
+/// use tutti_universal_sysex::mobile_phone_control::ReservedCommand;
+///
+/// assert_eq!(ReservedCommand::new(8).map(ReservedCommand::get), Some(8));
+/// assert_eq!(ReservedCommand::new(3), None); // `3` is On.
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Unit)]
+#[unit(range(
+    what = "a reserved Mobile Phone Control command (0, or 08 to 7F)",
+    valid = |raw| raw == 0 || matches!(raw, 0x08..=0x7F)
+))]
+pub struct ReservedCommand(u8);
+
 /// What to do with the device (section 2.4).
 ///
-/// `Reserved` is for codes the specification does not define. A code from `1` to `7` in it is
-/// written as given, so it reads back as that command or as malformed, not as `Reserved`.
+/// `Reserved` is for codes the specification does not define.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Command {
     /// `2`: Reset. A vibrator or LED goes off and back to its default frequency or colour; a
@@ -224,7 +241,7 @@ pub enum Command {
     /// A command code the specification reserves (`0` and `8` to `127`), kept with its bytes.
     Reserved {
         /// The code.
-        code: U7,
+        code: ReservedCommand,
         /// The bytes after it.
         data: DataBytes,
     },
@@ -323,8 +340,9 @@ fn command(input: &mut &[u8]) -> ReadResult<Command> {
             manufacturer: manufacturer(input)?,
             data: data_bytes(input)?,
         },
-        _ => Command::Reserved {
-            code,
+        // Every other code is one `ReservedCommand` takes.
+        other => Command::Reserved {
+            code: ReservedCommand::new(other).ok_or(MalformedError::Field)?,
             data: data_bytes(input)?,
         },
     })
@@ -399,7 +417,7 @@ impl universal::Payload {
                 self.put_u7s(data.as_slice().iter().copied());
             }
             Command::Reserved { code, data } => {
-                self.put_u7(*code);
+                self.put_u7(U7::masked(code.get()));
                 self.put_u7s(data.as_slice().iter().copied());
             }
         }
