@@ -454,7 +454,8 @@ struct Progress {
     missing: u64,
     damaged: u64,
     /// The data of the expected packet, which arrived at its full length with a wrong checksum.
-    /// If the next packet has the next number, the sender is not sending it again.
+    /// If the next packet has the next number, or none comes and these were the last words, the
+    /// sender is not sending it again.
     damaged_packet: Option<[U7; PACKET_BYTES]>,
 }
 
@@ -712,6 +713,21 @@ impl<K: Sink<U28>> Receiver<K> {
         }
         match self.state {
             Receiving::Offered(..) => self.wait(out),
+            // The packet that was wrong was the last: a one-way sender sends nothing after it,
+            // so take it as if its checksum had matched (M1 p.39).
+            Receiving::Packets(mut progress, _)
+                if progress.damaged_packet.is_some()
+                    && progress.position + progress.per_packet() >= progress.length() =>
+            {
+                if let Some(data) = progress.damaged_packet.take() {
+                    progress.damaged += progress.length() - progress.position;
+                    let packet = DataPacket {
+                        number: progress.expected,
+                        data,
+                    };
+                    self.receive_packet(&packet, progress, now, out);
+                }
+            }
             _ => self.finish(Err(Failure::NoReply), out),
         }
     }

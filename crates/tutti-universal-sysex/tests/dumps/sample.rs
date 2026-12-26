@@ -393,6 +393,41 @@ fn a_sender_that_goes_on_after_a_nak_has_its_bad_packet_stored() {
     assert_eq!((&got[..40], &got[41..]), (&right[..40], &right[41..]));
 }
 
+/// Spec: m1/sample-dump/number-mismatch-ignored
+#[test]
+fn a_bad_last_packet_that_is_not_sent_again_is_stored() {
+    let packets = packets(90);
+    let wrong = |index: usize| {
+        let mut wrong: Vec<u8> = packets[index].clone();
+        wrong[10] ^= 1;
+        wrong
+    };
+
+    let (mut receiver, _) = receiving(90, Room::new());
+    deliver(&mut receiver, &packets[0]);
+    deliver(&mut receiver, &packets[1]);
+    deliver(&mut receiver, &wrong(2));
+    let mut out = Vec::new();
+    receiver.on_timeout(millis(1) + IDLE, &mut out);
+    assert_eq!(
+        end(&out),
+        Some(Ok(Transfer {
+            count: 90,
+            missing: 0,
+            damaged: 10
+        }))
+    );
+    assert_eq!(receiver.sink().unwrap().whole().unwrap().len(), 90);
+
+    // A bad packet that does not end the sample leaves the dump unfinished.
+    let (mut receiver, _) = receiving(90, Room::new());
+    deliver(&mut receiver, &packets[0]);
+    deliver(&mut receiver, &wrong(1));
+    let mut out = Vec::new();
+    receiver.on_timeout(millis(1) + IDLE, &mut out);
+    assert_eq!(end(&out), failed(Failure::NoReply));
+}
+
 #[test]
 fn a_bad_packet_that_is_sent_again_or_cut_short_is_not_stored() {
     // Sent again: the good one replaces it.
