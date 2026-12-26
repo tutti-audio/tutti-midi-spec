@@ -36,6 +36,13 @@
 //! own gives the device [record commands](Config::with_record_commands) instead, and is handed
 //! each as an [`Output::RecordCommand`]. A device with neither has no record.
 //!
+//! # Procedures and events
+//!
+//! With room for them ([`Config::with_procedures`], [`Config::with_events`]) a controller can
+//! leave commands in the device: a procedure runs by name, and an event runs its command when the
+//! time code the application reports reaches its time. Their commands are carried out by
+//! [`poll`](ControlledDevice::poll) as any other, ahead of those waiting.
+//!
 //! # Order, and what is never lost
 //!
 //! Commands wait in the order they arrived, and [`poll`](ControlledDevice::poll) carries the next
@@ -54,6 +61,7 @@ mod groups;
 mod motion;
 mod record;
 mod registers;
+mod stored;
 mod support;
 mod updates;
 

@@ -51,6 +51,8 @@ pub struct Config {
     pub(crate) faster_speeds: u8,
     pub(crate) record: Record,
     pub(crate) repro_playback: bool,
+    pub(crate) procedures: usize,
+    pub(crate) events: usize,
 }
 
 impl Config {
@@ -71,6 +73,8 @@ impl Config {
             faster_speeds: 0,
             record: Record::None,
             repro_playback: false,
+            procedures: 0,
+            events: 0,
         }
     }
 
@@ -183,6 +187,40 @@ impl Config {
     #[must_use]
     pub const fn with_repro_playback(mut self) -> Self {
         self.repro_playback = true;
+        self
+    }
+
+    /// Lets the controller store `procedures` of its own: strings of commands it runs by name
+    /// with PROCEDURE. With none the device does not support the command.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_machine_control::Config;
+    /// use tutti_universal_sysex::DeviceId;
+    ///
+    /// let config = Config::new(DeviceId::new(1).unwrap()).with_procedures(8);
+    /// ```
+    #[must_use]
+    pub const fn with_procedures(mut self, procedures: usize) -> Self {
+        self.procedures = procedures;
+        self
+    }
+
+    /// Lets the controller define `events`: commands the device runs when its time code reaches
+    /// a time, with EVENT. With none the device does not support the command.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_machine_control::Config;
+    /// use tutti_universal_sysex::DeviceId;
+    ///
+    /// let config = Config::new(DeviceId::new(1).unwrap()).with_events(8);
+    /// ```
+    #[must_use]
+    pub const fn with_events(mut self, events: usize) -> Self {
+        self.events = events;
         self
     }
 

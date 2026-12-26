@@ -106,6 +106,22 @@ impl Fault {
         }
     }
 
+    /// The fault, as one of a command a PROCEDURE \[ASSEMBLE\] holds (flag `b`, p.53).
+    pub(crate) fn in_procedure(self) -> Self {
+        Self {
+            procedure_error: true,
+            ..self
+        }
+    }
+
+    /// The fault, as one of the command an EVENT \[DEFINE\] holds (flag `c`, p.53).
+    pub(crate) fn in_event(self) -> Self {
+        Self {
+            event_error: true,
+            ..self
+        }
+    }
+
     /// The error `error` of `command`, with the byte at `offset` at fault.
     pub(crate) fn new(error: ErrorKind, command: &Command, offset: u8) -> Self {
         let mut written = Sequence::new();

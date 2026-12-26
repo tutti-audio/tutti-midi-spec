@@ -10,7 +10,7 @@ rp-013/p.51#3 | receiver | required | RP-013 p.51 COMMAND ERROR | covered | An e
 rp-013/p.51#5 | receiver | required | RP-013 p.51 COMMAND ERROR | covered | Flags a, e and f say halted, unsolicited and sent before |
 rp-013/p.52#6 | receiver | required | RP-013 p.52 COMMAND ERROR CODE LIST | covered | An enabled error sets the Error halt flag, sends COMMAND ERROR and discards every later command until a reset |
 rp-013/p.53#1 | receiver | required | RP-013 p.53 Immediate Operational Errors | covered | A disabled error 20 to 26 records itself, skips its command with no Error halt and leaves parsing to go on at the next message boundary |
-rp-013/p.53#7 | receiver | required | RP-013 p.53 Implementation Errors | missing | 40, 43 to 45, 60 and 63 name a command, field or trigger source the device does not support | what a device supports is the application's
+rp-013/p.53#7 | receiver | required | RP-013 p.53 Implementation Errors | covered | 40, 43 to 45, 60 and 63 name a command, field or trigger source the device does not support | what a device supports is the application's
 rp-013/p.53#10 | receiver | required | RP-013 p.53 Implementation Errors | covered | error 61 answers a WRITE to a field that cannot be written, by its definition or by the product |
 rp-013/p.54#2 | receiver | required | RP-013 p.54 COMMAND ERROR LEVEL | covered | A level enables every error code up to it, extended codes by their final byte, and all are disabled at power up |
 rp-013/p.3#1 | receiver | required | RP-013 p.3 Device Identification | covered | a device acts on a command sent to its own ID, to the all-call or to a group it is in, and on no other |
@@ -65,8 +65,8 @@ rp-013/p.25#3 | receiver | required | RP-013 p.25 CHASE | covered | the same err
 rp-013/p.25#4 | receiver | required | RP-013 p.25 COMMAND ERROR RESET | covered | COMMAND ERROR RESET clears the error halt flag and command processing resumes |
 rp-013/p.25#5 | receiver | required | RP-013 p.25 MMC RESET | covered | MMC RESET returns the MMC channel of the device to its power up condition |
 rp-013/p.25#6 | receiver | required | RP-013 pp.25, 27-28 MMC RESET, UPDATE | covered | MMC RESET empties the UPDATE list and ends all update responses |
-rp-013/p.25#7 | receiver | required | RP-013 pp.25, 35 MMC RESET, PROCEDURE note 1 | missing | MMC RESET deletes all procedures |
-rp-013/p.25#8 | receiver | required | RP-013 pp.25, 38 MMC RESET, EVENT note 1 | missing | MMC RESET deletes all events |
+rp-013/p.25#7 | receiver | required | RP-013 pp.25, 35 MMC RESET, PROCEDURE note 1 | covered | MMC RESET deletes all procedures |
+rp-013/p.25#8 | receiver | required | RP-013 pp.25, 38 MMC RESET, EVENT note 1 | covered | MMC RESET deletes all events |
 rp-013/p.25#9 | receiver | required | RP-013 pp.25, 39 MMC RESET, GROUP note 1 | covered | MMC RESET clears all group assignments |
 rp-013/p.25#10 | receiver | required | RP-013 p.25 MMC RESET | covered | MMC RESET clears the COMMAND ERROR field and its halt flag |
 rp-013/p.25#11 | receiver | required | RP-013 p.25 MMC RESET | covered | MMC RESET sets the COMMAND ERROR LEVEL to zero |
@@ -117,27 +117,27 @@ rp-013/p.33#6 | receiver | required | RP-013 p.33 SUBTRACT | covered | SUBTRACT 
 rp-013/p.33#7 | receiver | required | RP-013 p.33 DROP FRAME ADJUST | covered | DROP FRAME ADJUST converts the named read/write time code field to drop frame |
 rp-013/p.33#8 | receiver | required | RP-013 p.33 DROP FRAME ADJUST | covered | DROP FRAME ADJUST does nothing unless the field is 30 frame non-drop |
 rp-013/p.34#4 | receiver | required | RP-013 p.34 DROP FRAME ADJUST note | covered | the rate of the field comes from its own status bits, not from TIME STANDARD |
-rp-013/p.34#5 | receiver | required | RP-013 p.34 PROCEDURE | missing | an assembled procedure is stored until PROCEDURE DELETE or MMC RESET |
-rp-013/p.34#6 | receiver | required | RP-013 p.34 PROCEDURE | missing | assembling a name again deletes the earlier procedure first |
-rp-013/p.34#7 | receiver | required | RP-013 p.34 PROCEDURE | missing | a procedure that would overflow the procedure store raises PROCEDURE buffer overflow |
-rp-013/p.35#1 | receiver | required | RP-013 p.35 PROCEDURE | missing | PROCEDURE EXECUTE runs the named procedure at once |
-rp-013/p.35#2 | receiver | required | RP-013 p.35 PROCEDURE | missing | DELETE removes the named procedure and name 7F removes all |
-rp-013/p.35#3 | receiver | required | RP-013 p.35 PROCEDURE | missing | SET chooses which procedure, or all with 7F, the next READ of PROCEDURE RESPONSE reports |
-rp-013/p.35#4 | receiver | required | RP-013 p.35 PROCEDURE | missing | DELETE, SET or EXECUTE of an undefined procedure raises Undefined PROCEDURE, but not delete all or set all |
-rp-013/p.36#2 | receiver | required | RP-013 p.36 EVENT | missing | an event runs its one command when the named time code stream reaches the trigger time |
-rp-013/p.36#3 | receiver | required | RP-013 p.36 EVENT | missing | defining a name again deletes the earlier event first |
-rp-013/p.36#4 | receiver | required | RP-013 p.36 EVENT | missing | an event that would overflow the event store raises EVENT buffer overflow |
-rp-013/p.36#5 | receiver | required | RP-013 p.36 EVENT | missing | an unavailable trigger source raises its error and the event is discarded |
-rp-013/p.36#6 | receiver | required | RP-013 p.36 EVENT | missing | the direction flags make an event trigger only forwards, only in reverse or both ways |
-rp-013/p.36#7 | receiver | required | RP-013 p.36 EVENT | missing | without the all-speeds flag an event triggers only when its time is equaled at play speed |
-rp-013/p.36#8 | receiver | required | RP-013 p.36 EVENT | missing | with the all-speeds flag an event triggers as soon as its time is equaled or passed at any speed |
-rp-013/p.36#9 | receiver | required | RP-013 p.36 EVENT | missing | an event is deleted when it triggers unless the non-delete flag is set |
-rp-013/p.37#1 | receiver | required | RP-013 p.37 EVENT note 1 | missing | EVENT needs a device with at least one of GP0 to GP7 |
-rp-013/p.37#2 | receiver | required | RP-013 p.37 EVENT note 2 | missing | the trigger time is copied when the definition arrives, later changes of the register have no effect and EVENT RESPONSE sends the copy |
-rp-013/p.38#1 | receiver | required | RP-013 p.38 EVENT | missing | EVENT DELETE removes the named event and name 7F removes all |
-rp-013/p.38#2 | receiver | required | RP-013 p.38 EVENT | missing | EVENT SET chooses which event, or all with 7F, the next READ of EVENT RESPONSE reports |
-rp-013/p.38#3 | receiver | required | RP-013 p.38 EVENT TEST | missing | EVENT TEST runs the command of the named event at once, as if triggered | the sentence after it is unreadable in the scan (likely about the event being kept)
-rp-013/p.38#4 | receiver | required | RP-013 p.38 EVENT | missing | DELETE, SET or TEST of an undefined event raises Undefined EVENT, but not delete all or set all |
+rp-013/p.34#5 | receiver | required | RP-013 p.34 PROCEDURE | covered | an assembled procedure is stored until PROCEDURE DELETE or MMC RESET |
+rp-013/p.34#6 | receiver | required | RP-013 p.34 PROCEDURE | covered | assembling a name again deletes the earlier procedure first |
+rp-013/p.34#7 | receiver | required | RP-013 p.34 PROCEDURE | covered | a procedure that would overflow the procedure store raises PROCEDURE buffer overflow |
+rp-013/p.35#1 | receiver | required | RP-013 p.35 PROCEDURE | covered | PROCEDURE EXECUTE runs the named procedure at once |
+rp-013/p.35#2 | receiver | required | RP-013 p.35 PROCEDURE | covered | DELETE removes the named procedure and name 7F removes all |
+rp-013/p.35#3 | receiver | required | RP-013 p.35 PROCEDURE | covered | SET chooses which procedure, or all with 7F, the next READ of PROCEDURE RESPONSE reports |
+rp-013/p.35#4 | receiver | required | RP-013 p.35 PROCEDURE | covered | DELETE, SET or EXECUTE of an undefined procedure raises Undefined PROCEDURE, but not delete all or set all |
+rp-013/p.36#2 | receiver | required | RP-013 p.36 EVENT | covered | an event runs its one command when the named time code stream reaches the trigger time |
+rp-013/p.36#3 | receiver | required | RP-013 p.36 EVENT | covered | defining a name again deletes the earlier event first |
+rp-013/p.36#4 | receiver | required | RP-013 p.36 EVENT | covered | an event that would overflow the event store raises EVENT buffer overflow |
+rp-013/p.36#5 | receiver | required | RP-013 p.36 EVENT | covered | an unavailable trigger source raises its error and the event is discarded |
+rp-013/p.36#6 | receiver | required | RP-013 p.36 EVENT | covered | the direction flags make an event trigger only forwards, only in reverse or both ways |
+rp-013/p.36#7 | receiver | required | RP-013 p.36 EVENT | covered | without the all-speeds flag an event triggers only when its time is equaled at play speed |
+rp-013/p.36#8 | receiver | required | RP-013 p.36 EVENT | covered | with the all-speeds flag an event triggers as soon as its time is equaled or passed at any speed |
+rp-013/p.36#9 | receiver | required | RP-013 p.36 EVENT | covered | an event is deleted when it triggers unless the non-delete flag is set |
+rp-013/p.37#1 | receiver | required | RP-013 p.37 EVENT note 1 | covered | EVENT needs a device with at least one of GP0 to GP7 |
+rp-013/p.37#2 | receiver | required | RP-013 p.37 EVENT note 2 | covered | the trigger time is copied when the definition arrives, later changes of the register have no effect and EVENT RESPONSE sends the copy |
+rp-013/p.38#1 | receiver | required | RP-013 p.38 EVENT | covered | EVENT DELETE removes the named event and name 7F removes all |
+rp-013/p.38#2 | receiver | required | RP-013 p.38 EVENT | covered | EVENT SET chooses which event, or all with 7F, the next READ of EVENT RESPONSE reports |
+rp-013/p.38#3 | receiver | required | RP-013 p.38 EVENT TEST | covered | EVENT TEST runs the command of the named event at once, as if triggered | the sentence after it is unreadable in the scan (likely about the event being kept)
+rp-013/p.38#4 | receiver | required | RP-013 p.38 EVENT | covered | DELETE, SET or TEST of an undefined event raises Undefined EVENT, but not delete all or set all |
 rp-013/p.39#2 | receiver | required | RP-013 p.39 GROUP | covered | a device whose ID is in a GROUP ASSIGN list joins the group and then obeys it as well as its own ID |
 rp-013/p.39#3 | receiver | required | RP-013 p.39 GROUP | covered | a group assignment lasts until MMC RESET or a GROUP DIS-ASSIGN |
 rp-013/p.39#4 | receiver | required | RP-013 p.39 GROUP | covered | assignments add up, so a second ASSIGN need list only the new devices |
@@ -218,7 +218,7 @@ rp-013/p.66#1 | receiver | required | RP-013 p.66 note 1 | covered | a WRITE of 
 rp-013/p.66#2 | receiver | required | RP-013 p.66 note 2 | covered | the speed values of a device are contiguous |
 rp-013/p.66#3 | both | required | RP-013 p.66 LIFTER DEFEAT | covered | LIFTER DEFEAT is 57 01 and 00 no defeat (default), 01 defeat or 7F local |
 rp-013/p.66#5 | both | required | RP-013 p.66 CONTROL DISABLE | covered | CONTROL DISABLE is 58 01 and 00 enabled (default), 01 disabled or 7F local |
-rp-013/p.66#6 | receiver | required | RP-013 p.66 CONTROL DISABLE | missing | while disabled, commands and WRITEs of the transport control and synchronization types are ignored, also from a procedure or event |
+rp-013/p.66#6 | receiver | required | RP-013 p.66 CONTROL DISABLE | covered | while disabled, commands and WRITEs of the transport control and synchronization types are ignored, also from a procedure or event |
 rp-013/p.66#7 | receiver | required | RP-013 p.66 CONTROL DISABLE | covered | while disabled all other message types work and every field can still be read |
 rp-013/p.66#8 | receiver | required | RP-013 p.66 note 2 | covered | the CONTROL DISABLE field itself is never disabled |
 rp-013/p.68#2 | receiver | required | RP-013 p.68 GENERATOR COMMAND TALLY | missing | the tally reports the state and success, 000 transition, 001 successful or 010 failure |
@@ -238,10 +238,10 @@ rp-013/p.70#7 | receiver | required | RP-013 p.70 MIDI TIME CODE SET UP | missin
 rp-013/p.70#8 | receiver | required | RP-013 p.70 MIDI TIME CODE SET UP | missing | source 07 passes the MIDI time code input through |
 rp-013/p.71#2 | receiver | recommended | RP-013 pp.70-71 note 1 | missing | fast quarter frames go at the nominal frame rate in bursts of consecutive frames |
 rp-013/p.71#3 | receiver | required | RP-013 p.71 note 2 | missing | the time type of the MTC sent is that of its source |
-rp-013/p.71#4 | receiver | required | RP-013 p.71 PROCEDURE RESPONSE | missing | the response reads back the procedure that PROCEDURE SET chose, one response each for set all |
-rp-013/p.71#5 | receiver | required | RP-013 p.71 PROCEDURE RESPONSE | missing | 7F is answered when SET was never sent, named an undefined procedure or none is defined |
-rp-013/p.71#6 | receiver | required | RP-013 p.71 EVENT RESPONSE | missing | the response reads back the event that EVENT SET chose, one response each for set all |
-rp-013/p.71#7 | receiver | required | RP-013 p.71 EVENT RESPONSE | missing | 7F is answered when SET was never sent, named an undefined event or none is defined |
+rp-013/p.71#4 | receiver | required | RP-013 p.71 PROCEDURE RESPONSE | covered | the response reads back the procedure that PROCEDURE SET chose, one response each for set all |
+rp-013/p.71#5 | receiver | required | RP-013 p.71 PROCEDURE RESPONSE | covered | 7F is answered when SET was never sent, named an undefined procedure or none is defined |
+rp-013/p.71#6 | receiver | required | RP-013 p.71 EVENT RESPONSE | covered | the response reads back the event that EVENT SET chose, one response each for set all |
+rp-013/p.71#7 | receiver | required | RP-013 p.71 EVENT RESPONSE | covered | 7F is answered when SET was never sent, named an undefined event or none is defined |
 rp-013/p.74#4 | receiver | required | RP-013 p.74 WAIT, RESUME | covered | a WAIT response or RESUME response is sent even after a WAIT command |
 rp-013/appendix-b#2 | receiver | required | RP-013 Appendix B p.90 SELECTED TIME CODE | covered | at power up or reset SELECTED TIME CODE has tt from TIME STANDARD or a default, k 1, i 1, n 1 and c, g, e, v 0 with d 0 unless implemented |
 rp-013/appendix-b#3 | receiver | required | RP-013 Appendix B p.90 SELECTED TIME CODE | covered | tt follows TIME STANDARD, a WRITE or math while no code was read, and the code read after |

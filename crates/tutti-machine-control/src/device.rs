@@ -10,11 +10,13 @@ use tutti_ump::Instant;
 use tutti_universal_sysex::general_information;
 use tutti_universal_sysex::machine_control::{
     Arithmetic, ChaseMode, Command, CommandName, CommandString, ControlDisable, Direction,
-    ErrorKind, FastMode, GlobalMonitor, InformationField, InformationFieldName, LifterDefeat,
-    Locate, MaskedWrite, MessageType, MotionControlProcess, MotionControlState, Move, Payload,
-    PlaySpeedReference, Reassembler, RecordMode, RecordMonitor, ResolvedPlayMode, Sequence, Speed,
-    StandardTrackBitmap, Step, StopMode, SupportBitmap, SystemMaster, TimeCodeName, TimeCodeSource,
-    Update, UserBitFlags, UserBits,
+    ErrorKind, Event, EventFlags, EventResponse, FastMode, GlobalMonitor, InformationField,
+    InformationFieldName, LifterDefeat, Locate, MaskedWrite, MessageType, MotionControlProcess,
+    MotionControlState, Move, Payload, PlaySpeedReference, Position, Procedure, ProcedureResponse,
+    Reassembler, RecordMode, RecordMonitor, Register as TimeRegister, ResolvedPlayMode, Selection,
+    Sequence, Slot, Speed, StandardTrackBitmap, Step, StopMode, Subframes, SupportBitmap,
+    SystemMaster, TimeCodeName, TimeCodeSource, TimeLabel, TimeTail, TriggerSource, Update,
+    UserBitFlags, UserBits,
 };
 use tutti_universal_sysex::mtc::Moment;
 use tutti_universal_sysex::tutti_units::Losses;
@@ -27,6 +29,7 @@ use crate::groups::Groups;
 use crate::motion::{Motion, Transport};
 use crate::record::{RecordCommand, Recorder, Recording};
 use crate::registers::{REGISTERS, Register, Registers};
+use crate::stored::{self, Store};
 use crate::support;
 use crate::updates::Updates;
 
@@ -129,6 +132,10 @@ const TRACK_FIELDS: [InformationFieldName; 9] = [
     InformationFieldName::TRACK_MUTE,
 ];
 
+/// The most commands one command of the controller, or one event, grows into by way of
+/// procedures and events: what ends procedures that execute each other.
+const EXPANSION: usize = 256;
+
 /// The settings one command can change that the application must hear of: SELECTED TIME CODE,
 /// TIME STANDARD, SELECTED TIME CODE SOURCE, STOP MODE, FAST MODE, PLAY SPEED REFERENCE, FIXED
 /// SPEED, LIFTER DEFEAT, RESOLVED PLAY MODE, CHASE MODE, TRACK RECORD READY, GLOBAL MONITOR,
@@ -145,7 +152,8 @@ const DEFAULT_STEP_LENGTH: U7 = U7::masked(50);
 const STANDARD_SPEED: U7 = U7::masked(0x40);
 
 /// The fields that can wait to be sent: every one.
-const ANSWERS: usize = 2 * TIME_CODES.len() + FIELDS.len() + TRACK_FIELDS.len();
+/// PROCEDURE RESPONSE and EVENT RESPONSE are the last two.
+const ANSWERS: usize = 2 * TIME_CODES.len() + FIELDS.len() + TRACK_FIELDS.len() + 2;
 
 /// Something the application must do, from [`ControlledDevice::poll`].
 ///
@@ -231,6 +239,8 @@ struct Answer {
     name: InformationFieldName,
     /// UPDATE asked for it, so what is sent is what later changes are told from.
     updates: bool,
+    /// Which of the procedures or events is next, for a response field that reads all of them.
+    place: usize,
 }
 
 /// The responses not yet sent. Each name is listed once, so a controller that asks faster than
@@ -245,9 +255,14 @@ impl Answers {
     fn add_field(&mut self, name: InformationFieldName, updates: bool) {
         if let Some(answer) = self.fields.iter_mut().find(|answer| answer.name == name) {
             answer.updates |= updates;
+            answer.place = 0;
         } else {
             // Every supported field has a place.
-            let added = self.fields.try_push(Answer { name, updates });
+            let added = self.fields.try_push(Answer {
+                name,
+                updates,
+                place: 0,
+            });
             debug_assert!(added.is_ok());
         }
     }
@@ -277,6 +292,12 @@ pub struct ControlledDevice {
     /// The commands and errors waiting, in the order they arrived. One place past the capacity is
     /// for the error of a message refused or a segment lost.
     queue: VecDeque<Waiting>,
+    /// The commands of procedures and events being run, which go before the queue.
+    run: VecDeque<Command>,
+    /// How many commands the one now running has grown into.
+    expanded: usize,
+    procedures: Store<stored::Procedure>,
+    events: Store<stored::Event>,
     outputs: ArrayVec<Output, OUTPUT_PLACES>,
     errors: Errors,
     /// An enabled error was recorded and its field is not yet sent.
@@ -322,9 +343,19 @@ impl ControlledDevice {
             Record::Commands => (&RECORD_COMMANDS, &[], &[]),
             Record::Tracks(_) => (&RECORD_COMMANDS, &TRACK_COMMANDS, &TRACK_FIELDS),
         };
+        let stored = [
+            (config.procedures, CommandName::PROCEDURE),
+            (config.events, CommandName::EVENT),
+        ];
         let commands = record
             .iter()
             .chain(track_commands)
+            .chain(
+                stored
+                    .iter()
+                    .filter(|(room, _)| *room > 0)
+                    .map(|(_, name)| name),
+            )
             .fold(support::commands(&COMMANDS), |bitmap, &name| {
                 bitmap.with_command(name)
             });
@@ -338,9 +369,17 @@ impl ControlledDevice {
                     .flat_map(|name| [Some(name), name.short_name()])
                     .flatten()
                     .chain(FIELDS)
-                    .chain(track_fields.iter().copied()),
+                    .chain(track_fields.iter().copied())
+                    .chain(
+                        (config.procedures > 0).then_some(InformationFieldName::PROCEDURE_RESPONSE),
+                    )
+                    .chain((config.events > 0).then_some(InformationFieldName::EVENT_RESPONSE)),
             ),
             queue: VecDeque::with_capacity(config.command_capacity.saturating_add(1)),
+            run: VecDeque::with_capacity(EXPANSION),
+            expanded: 0,
+            procedures: Store::new(config.procedures),
+            events: Store::new(config.events),
             outputs: ArrayVec::new(),
             errors: Errors::new(),
             error_unsent: false,
@@ -408,6 +447,49 @@ impl ControlledDevice {
         self.losses
     }
 
+    /// Loads the time a stream of time code has reached, and runs the events it passes. A stream
+    /// with no `playing` of its own plays when it moves a second or less at once.
+    fn load_stream(
+        &mut self,
+        source: TriggerSource,
+        register: Register,
+        label: TimeLabel,
+        no_time_code: bool,
+        playing: Option<bool>,
+    ) {
+        let before = self.registers.get(register);
+        self.registers.load_position(register, label, no_time_code);
+        let after = self.registers.get(register);
+        let rate = after.label.time_code().rate();
+        let to = after.to_hundredths();
+        // A first reading reaches its own time alone.
+        let from = if before.label.is_blank() {
+            to - 1
+        } else {
+            before.to_hundredths()
+        };
+        let day = i64::from(rate.frames_per_day()) * 100;
+        let ahead = (to - from).rem_euclid(day);
+        let second = i64::from(rate.labels_per_second()) * 100;
+        let playing = playing.unwrap_or(ahead.min(day - ahead) <= second);
+        if self.run.is_empty() {
+            self.expanded = 0;
+        }
+        let mut lost = 0;
+        let run = &mut self.run;
+        let expanded = &mut self.expanded;
+        self.events.retain(|event| {
+            if event.source != source || !event.is_reached(from, to, day, playing) {
+                return true;
+            }
+            if !expand(run, expanded, event.command, false) {
+                lost += 1;
+            }
+            event.flags.keep
+        });
+        self.count_refused(lost);
+    }
+
     fn count_refused(&mut self, commands: usize) {
         self.losses += Losses::refused(u64::try_from(commands).unwrap_or(u64::MAX));
     }
@@ -434,21 +516,42 @@ impl ControlledDevice {
     pub fn set_position(&mut self, position: Moment, velocity: Speed, now: Instant) {
         self.now = now;
         let label = position.position().label;
-        self.registers
-            .load_position(Register::SELECTED, label, self.config.time_code.is_none());
+        let tape = self.config.time_code.is_none();
+        let playing = matches!(
+            self.transport.state(),
+            MotionControlState::Play | MotionControlState::VariablePlay
+        ) && !velocity.is_stopped();
+        self.load_stream(
+            TriggerSource::SelectedTimeCode,
+            Register::SELECTED,
+            label,
+            tape,
+            Some(playing),
+        );
         // A deferred play behind the LOCATE in the queue was received during it, so it waits for
         // the arrival whether or not `poll` has come to it.
-        if self.transport.is_locating()
-            && !self.errors.is_halted()
-            && let Some(&Waiting {
+        if self.transport.is_locating() && !self.errors.is_halted() {
+            let deferred = |command: &Command| {
+                matches!(
+                    command,
+                    Command::DeferredPlay | Command::DeferredVariablePlay(_)
+                )
+            };
+            if let Some(&command) = self.run.front() {
+                if deferred(&command) {
+                    self.run.pop_front();
+                    self.carry_out(command);
+                }
+            } else if let Some(&Waiting {
                 to,
-                item:
-                    Item::Command(deferred @ (Command::DeferredPlay | Command::DeferredVariablePlay(_))),
+                item: Item::Command(command),
             }) = self.queue.front()
-            && self.is_addressed(to)
-        {
-            self.queue.pop_front();
-            self.carry_out(deferred);
+                && deferred(&command)
+                && self.is_addressed(to)
+            {
+                self.queue.pop_front();
+                self.carry_out(command);
+            }
         }
         if let Some(motion) = self.transport.update_position(position, velocity) {
             self.change_record(|recorder| recorder.follow(motion));
@@ -529,7 +632,8 @@ impl ControlledDevice {
     pub fn set_master(&mut self, position: Moment, now: Instant) {
         self.now = now;
         let label = position.position().label;
-        self.registers.load_position(Register::MASTER, label, false);
+        let source = TriggerSource::SelectedMasterCode;
+        self.load_stream(source, Register::MASTER, label, false, None);
     }
 
     /// Sets the latest MIDI Time Code received: MIDI TIME CODE INPUT.
@@ -548,7 +652,8 @@ impl ControlledDevice {
     pub fn set_time_code_input(&mut self, position: Moment, now: Instant) {
         self.now = now;
         let label = position.position().label;
-        self.registers.load_position(Register::INPUT, label, false);
+        let source = TriggerSource::MidiTimeCodeInput;
+        self.load_stream(source, Register::INPUT, label, false, None);
     }
 
     /// Sets the user bits last read from the selected time code source.
@@ -769,16 +874,20 @@ impl ControlledDevice {
             if let Some(output) = self.next_send() {
                 return Some(output);
             }
+            if let Some(command) = self.run.pop_front() {
+                if self.is_discarded(&Item::Command(command)) {
+                    self.count_refused(1);
+                } else {
+                    self.carry_out(command);
+                }
+                continue;
+            }
             let Waiting { to, item } = self.queue.pop_front()?;
             if !self.is_addressed(to) {
                 continue;
             }
-            // An error halt discards everything up to a reset.
-            let resets = matches!(
-                item,
-                Item::Command(Command::CommandErrorReset | Command::MmcReset)
-            );
-            if self.errors.is_halted() && !resets {
+            self.expanded = 0;
+            if self.is_discarded(&item) {
                 if !matches!(item, Item::Lost(_)) {
                     self.count_refused(1);
                 }
@@ -792,6 +901,15 @@ impl ControlledDevice {
         }
     }
 
+    /// An error halt discards everything up to a reset.
+    fn is_discarded(&self, item: &Item) -> bool {
+        let resets = matches!(
+            item,
+            Item::Command(Command::CommandErrorReset | Command::MmcReset)
+        );
+        self.errors.is_halted() && !resets
+    }
+
     /// The next response: its own handshake first, and nothing else while the controller waits.
     fn next_send(&mut self) -> Option<Output> {
         if core::mem::take(&mut self.identity_asked)
@@ -799,7 +917,8 @@ impl ControlledDevice {
         {
             return Some(Output::SendIdentity(reply));
         }
-        if self.handshake.is_none() && self.wait_sent && self.queue.is_empty() {
+        let idle = self.queue.is_empty() && self.run.is_empty();
+        if self.handshake.is_none() && self.wait_sent && idle {
             self.wait_sent = false;
             self.handshake = Some(InformationField::Resume);
         }
@@ -826,8 +945,13 @@ impl ControlledDevice {
             return self.send(&response);
         }
         // As many fields as one message holds.
-        while let Some(&Answer { name, updates }) = self.answers.fields.first() {
-            let Some(field) = self.current_field(name) else {
+        while let Some(&Answer {
+            name,
+            updates,
+            place,
+        }) = self.answers.fields.first()
+        {
+            let Some(field) = self.field_at(name, place) else {
                 self.answers.fields.remove(0);
                 continue;
             };
@@ -837,6 +961,12 @@ impl ControlledDevice {
                     continue;
                 }
                 return self.send(&response);
+            }
+            if self.has_more(name, place + 1) {
+                if let Some(answer) = self.answers.fields.first_mut() {
+                    answer.place += 1;
+                }
+                continue;
             }
             self.answers.fields.remove(0);
             self.mark_sent(name);
@@ -874,6 +1004,34 @@ impl ControlledDevice {
 
     fn send(&self, response: &Sequence<InformationField>) -> Option<Output> {
         response.payload(self.config.id).ok().map(Output::Send)
+    }
+
+    /// The field `name` as it is now: for a response field that reads all of the procedures or
+    /// events, the one at `place`.
+    fn field_at(&self, name: InformationFieldName, place: usize) -> Option<InformationField> {
+        Some(match name {
+            InformationFieldName::PROCEDURE_RESPONSE if self.config.procedures > 0 => {
+                let chosen = self.procedures.chosen_at(place);
+                InformationField::ProcedureResponse(
+                    chosen.map_or(ProcedureResponse::Invalid, stored::Procedure::response),
+                )
+            }
+            InformationFieldName::EVENT_RESPONSE if self.config.events > 0 => {
+                let chosen = self.events.chosen_at(place);
+                InformationField::EventResponse(
+                    chosen.map_or(EventResponse::Invalid, stored::Event::response),
+                )
+            }
+            _ => return self.current_field(name),
+        })
+    }
+
+    fn has_more(&self, name: InformationFieldName, place: usize) -> bool {
+        match name {
+            InformationFieldName::PROCEDURE_RESPONSE => self.procedures.chosen_at(place).is_some(),
+            InformationFieldName::EVENT_RESPONSE => self.events.chosen_at(place).is_some(),
+            _ => false,
+        }
     }
 
     /// The field `name` as it is now.
@@ -931,6 +1089,9 @@ impl ControlledDevice {
                 } else {
                     ControlDisable::Enable
                 })
+            }
+            InformationFieldName::PROCEDURE_RESPONSE | InformationFieldName::EVENT_RESPONSE => {
+                return self.field_at(name, 0);
             }
             _ => return self.track_field(name),
         })
@@ -1071,8 +1232,172 @@ impl ControlledDevice {
                 self.system_master = master == SystemMaster::Device(self.config.id);
             }
             Command::Group(_) => self.apply_group(&command),
+            Command::Procedure(procedure) => self.procedure(&command, procedure),
+            Command::Event(event) => self.event(&command, event),
             // WAIT, RESUME and COMMAND SEGMENT are taken in as they arrive.
             _ => {}
+        }
+    }
+
+    /// Why the device cannot run `command`, which a procedure or an event is to hold (pp.34
+    /// and 36).
+    fn implementation_error(&self, command: &Command) -> Option<ErrorKind> {
+        if !self.commands.supports_command(command.name()) {
+            return Some(ErrorKind::UnsupportedCommand);
+        }
+        let unsupported = |name| !self.fields.supports(name);
+        match command {
+            Command::Read(names) | Command::Update(Update::Begin(names)) => names
+                .iter()
+                .any(unsupported)
+                .then_some(ErrorKind::UnsupportedFieldInProcedure),
+            Command::Write(fields) => fields.iter().find_map(|field| {
+                if unsupported(field.name()) {
+                    Some(ErrorKind::WriteToUnsupportedField)
+                } else {
+                    (!field.name().is_writable()).then_some(ErrorKind::WriteToReadOnlyField)
+                }
+            }),
+            _ => None,
+        }
+    }
+
+    fn undefined_procedure(&mut self, command: &Command) {
+        self.refuse_command(Fault::new(ErrorKind::UndefinedProcedure, command, 0));
+    }
+
+    fn procedure(&mut self, command: &Command, procedure: Procedure) {
+        match procedure {
+            Procedure::Assemble {
+                procedure: name,
+                commands,
+            } => {
+                // An earlier definition goes first (p.34).
+                self.procedures.remove(name);
+                for inner in commands.iter() {
+                    if let Some(kind) = self.implementation_error(&inner) {
+                        self.refuse_command(Fault::new(kind, &inner, 0).in_procedure());
+                        return;
+                    }
+                }
+                let item = stored::Procedure { name, commands };
+                let response = InformationField::ProcedureResponse(item.response());
+                if !fits(&response) || !self.procedures.define(item) {
+                    let error = ErrorKind::ProcedureBufferOverflow;
+                    self.refuse_command(Fault::new(error, command, 0));
+                }
+            }
+            Procedure::Delete(selection) => {
+                if self.procedures.has(selection) {
+                    self.procedures.delete(selection);
+                } else {
+                    self.undefined_procedure(command);
+                }
+            }
+            Procedure::Set(selection) => {
+                self.procedures.chosen = Some(selection);
+                if !self.procedures.has(selection) {
+                    self.undefined_procedure(command);
+                }
+            }
+            Procedure::Execute(name) => {
+                let Some(&stored::Procedure { commands, .. }) = self.procedures.get(name) else {
+                    self.undefined_procedure(command);
+                    return;
+                };
+                if !expand(&mut self.run, &mut self.expanded, commands, true) {
+                    let error = ErrorKind::ProcedureBufferOverflow;
+                    self.refuse_command(Fault::new(error, command, 0));
+                }
+            }
+        }
+    }
+
+    fn undefined_event(&mut self, command: &Command) {
+        self.refuse_command(Fault::new(ErrorKind::UndefinedEvent, command, 0));
+    }
+
+    fn event(&mut self, command: &Command, event: Event) {
+        match event {
+            Event::Define {
+                event: name,
+                flags,
+                trigger_source,
+                time,
+                command: inner,
+            } => self.define_event(command, name, flags, trigger_source, time, inner),
+            Event::Delete(selection) => {
+                if self.events.has(selection) {
+                    self.events.delete(selection);
+                } else {
+                    self.undefined_event(command);
+                }
+            }
+            Event::Set(selection) => {
+                self.events.chosen = Some(selection);
+                if !self.events.has(selection) {
+                    self.undefined_event(command);
+                }
+            }
+            Event::Test(name) => {
+                let Some(&stored::Event { command: inner, .. }) = self.events.get(name) else {
+                    self.undefined_event(command);
+                    return;
+                };
+                if !expand(&mut self.run, &mut self.expanded, inner, true) {
+                    self.refuse_command(Fault::new(ErrorKind::EventBufferOverflow, command, 0));
+                }
+            }
+        }
+    }
+
+    fn define_event(
+        &mut self,
+        command: &Command,
+        name: Slot,
+        flags: EventFlags,
+        source: TriggerSource,
+        time: TimeRegister,
+        inner: Sequence<Command>,
+    ) {
+        // An earlier definition goes first (p.36).
+        self.events.remove(name);
+        for inner_command in inner.iter() {
+            if let Some(kind) = self.implementation_error(&inner_command) {
+                self.refuse_command(Fault::new(kind, &inner_command, 0).in_event());
+                return;
+            }
+        }
+        if source == TriggerSource::GeneratorTimeCode {
+            let error = ErrorKind::EventTriggerUnavailable;
+            self.refuse_command(Fault::new(error, command, 0));
+            return;
+        }
+        let Some(register) = Register::new(InformationFieldName::from(time)) else {
+            return;
+        };
+        let code = self.registers.get(register);
+        if code.label.is_blank() {
+            self.refuse_command(Fault::new(ErrorKind::BlankTimeCode, command, 0));
+            return;
+        }
+        let subframes = match code.tail {
+            TimeTail::Subframes(subframes) => subframes,
+            TimeTail::Status(_) => Subframes::ZERO,
+        };
+        let item = stored::Event {
+            name,
+            flags,
+            source,
+            time: Position {
+                label: code.label,
+                subframes,
+            },
+            command: inner,
+        };
+        let response = InformationField::EventResponse(item.response());
+        if !fits(&response) || !self.events.define(item) {
+            self.refuse_command(Fault::new(ErrorKind::EventBufferOverflow, command, 0));
         }
     }
 
@@ -1520,6 +1845,11 @@ impl ControlledDevice {
         self.errors = Errors::new();
         self.error_unsent = false;
         self.answers = Answers::default();
+        self.run.clear();
+        self.procedures.delete(Selection::All);
+        self.procedures.chosen = None;
+        self.events.delete(Selection::All);
+        self.events.chosen = None;
         self.updates = Updates::new();
         self.registers = Registers::new(self.config.time_standard);
         self.source = default_source(self.config);
@@ -1535,6 +1865,37 @@ impl ControlledDevice {
         let pushed = self.outputs.try_push(Output::Reset);
         debug_assert!(pushed.is_ok(), "one command gives at most `OUTPUTS`");
     }
+}
+
+/// Puts `commands` to run, ahead of what runs now or after it. Returns `false`, and puts none,
+/// past what one command may grow into.
+fn expand(
+    run: &mut VecDeque<Command>,
+    expanded: &mut usize,
+    commands: Sequence<Command>,
+    ahead: bool,
+) -> bool {
+    let count = commands.iter().count();
+    if *expanded + count > EXPANSION || run.len() + count > EXPANSION {
+        return false;
+    }
+    *expanded += count;
+    if ahead {
+        // Each goes to the front, so the last of them first.
+        for place in (0..count).rev() {
+            if let Some(command) = commands.iter().nth(place) {
+                run.push_front(command);
+            }
+        }
+    } else {
+        run.extend(commands.iter());
+    }
+    true
+}
+
+/// Whether one response message can carry `field`.
+fn fits(field: &InformationField) -> bool {
+    Sequence::new().push(field).is_ok()
 }
 
 fn recorder(config: Config) -> Option<Recorder> {

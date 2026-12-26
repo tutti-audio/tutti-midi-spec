@@ -9,6 +9,7 @@ mod motion;
 mod record;
 mod registers;
 mod rig;
+mod stored;
 mod updates;
 
 #[global_allocator]
