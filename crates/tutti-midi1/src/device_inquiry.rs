@@ -43,6 +43,29 @@ impl IdentityReply {
     /// The bytes after the manufacturer id.
     const TAIL: usize = 8;
 
+    /// The reply of a device that has no identity of its own: the manufacturer id
+    /// [`MIDI2_NON_COMMERCIAL`](ManufacturerId::MIDI2_NON_COMMERCIAL) (`7C`), with family, model
+    /// and revision zero.
+    ///
+    /// Use it only for a product that earns no money, directly or not: a sold product needs an id
+    /// of its own (M2-101 Appendix D). It is a constant and not a `Default` so that taking it is
+    /// written out.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi1::device_inquiry::IdentityReply;
+    ///
+    /// let bytes = IdentityReply::MIDI2_NON_COMMERCIAL.to_bytes();
+    /// assert_eq!(bytes, [0x7C, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+    /// ```
+    pub const MIDI2_NON_COMMERCIAL: Self = Self {
+        manufacturer: ManufacturerId::MIDI2_NON_COMMERCIAL,
+        family_code: U14::MIN,
+        family_member_code: U14::MIN,
+        software_revision_level: SoftwareRevisionLevel([U7::MIN; 4]),
+    };
+
     /// Returns the reply with its manufacturer id padded to three bytes.
     ///
     /// This is how MIDI-CI Discovery (M2-101) and a UMP Device Identity Notification (M2-104

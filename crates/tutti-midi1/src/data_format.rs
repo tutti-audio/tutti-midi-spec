@@ -9,6 +9,7 @@
 
 use core::iter::FusedIterator;
 use core::slice;
+use core::time::Duration;
 
 use crate::channel_voice::{self, NoteNumber};
 use crate::control_change::ControllerNumber;
@@ -254,6 +255,28 @@ enum State {
     Short { status: u8, data: [u8; 2], have: u8 },
     /// Between `0xF0` and `0xF7`.
     Sysex,
+}
+
+/// Returns how long `bytes` bytes take to leave a MIDI 1.0 DIN port: 320 microseconds each.
+///
+/// The port sends 31250 bits a second, and a byte takes ten of them: a start bit, eight data bits
+/// and a stop bit (MIDI 1.0, Hardware). Use it to wait long enough for a System Exclusive message
+/// to go out. A USB or network port is faster, and nothing here says how much. A time too long to
+/// count stops at the largest one.
+///
+/// # Examples
+///
+/// A Note On is three bytes:
+///
+/// ```
+/// use core::time::Duration;
+/// use tutti_midi1::data_format::wire_duration;
+///
+/// assert_eq!(wire_duration(3), Duration::from_micros(960));
+/// ```
+#[must_use]
+pub const fn wire_duration(bytes: usize) -> Duration {
+    Duration::from_micros((bytes as u64).saturating_mul(320))
 }
 
 /// Returns the index of the first byte that is not a data byte, or `None` if all are 7-bit.

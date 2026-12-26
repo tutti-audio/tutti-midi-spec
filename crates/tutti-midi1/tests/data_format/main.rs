@@ -573,3 +573,17 @@ fn a_byte_cuts_system_exclusive_exactly_when_the_parser_drops_the_message() {
         );
     }
 }
+
+/// MIDI 1.0 Hardware: ten bits a byte at 31.25 kbaud is 320 microseconds; its Running Status
+/// section times a three byte Note On at 960.
+#[test]
+fn a_byte_takes_320_microseconds_on_a_din_port() {
+    use core::time::Duration;
+    use tutti_midi1::data_format::wire_duration;
+
+    assert_eq!(wire_duration(0), Duration::ZERO);
+    assert_eq!(wire_duration(1), Duration::from_micros(320));
+    assert_eq!(wire_duration(3), Duration::from_micros(960));
+    // 31250 bits of ten a byte: 3125 bytes a second.
+    assert_eq!(wire_duration(3125), Duration::from_secs(1));
+}
