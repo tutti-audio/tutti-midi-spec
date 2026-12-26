@@ -665,3 +665,37 @@ fn a_complete_past_max_payload_is_dropped_and_a_fitting_one_is_delivered() {
     );
     assert_eq!(asm.losses(), Losses::lost(1));
 }
+
+/// A size no buffer can have is an error of the call, and a count past the 16 Groups is named
+/// before any buffer is made.
+#[test]
+fn a_size_no_buffer_can_have_is_refused() {
+    use tutti_ump::assembler::CapacityError::TooMany;
+    assert!(sysex7::Assembler::boxed(usize::MAX, 2).is_err());
+    assert!(sysex7::Assembler::boxed(usize::MAX / 4, 1).is_err());
+    assert_eq!(
+        sysex7::Assembler::boxed(usize::MAX, 17).err(),
+        Some(TooMany {
+            simultaneous: 17,
+            max: 16
+        })
+    );
+}
+
+/// A length past `usize` is the most there is, which no buffer has room for.
+#[test]
+fn a_buffer_length_does_not_overflow() {
+    assert_eq!(sysex7::Assembler::buffer_len(usize::MAX, 2), usize::MAX);
+    assert_eq!(
+        tutti_ump::sysex8::Assembler::<Vec<u8>>::buffer_len(usize::MAX, 2),
+        usize::MAX
+    );
+    assert_eq!(
+        tutti_ump::mixed_data_set::Assembler::<Vec<u8>>::buffer_len(usize::MAX, 2),
+        usize::MAX
+    );
+    assert_eq!(
+        tutti_ump::flex::TextAssembler::<(), 64>::buffer_len(usize::MAX),
+        usize::MAX
+    );
+}

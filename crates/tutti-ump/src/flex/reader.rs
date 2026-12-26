@@ -184,9 +184,7 @@ impl<const N: usize> TextAssembler<(), N> {
     ///
     /// It needs no buffer type to call.
     ///
-    /// # Panics
-    ///
-    /// Panics if the product overflows `usize` and overflow checks are on.
+    /// A product past `usize` is `usize::MAX`, which no buffer holds.
     ///
     /// # Examples
     ///
@@ -197,7 +195,7 @@ impl<const N: usize> TextAssembler<(), N> {
     /// ```
     #[must_use]
     pub const fn buffer_len(simultaneous: usize) -> usize {
-        N * simultaneous
+        N.saturating_mul(simultaneous)
     }
 }
 

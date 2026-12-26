@@ -35,7 +35,7 @@ use core::iter::FusedIterator;
 
 use alloc::boxed::Box;
 
-use crate::assembler::{CapacityError, RegionPool, Slot, Step};
+use crate::assembler::{CapacityError, RegionPool, Slot, Step, check_count};
 
 use crate::{Form, Group, MessageType, Ump};
 use tutti_midi1::U7;
@@ -693,9 +693,7 @@ pub(crate) enum Done {
 impl Assembler<()> {
     /// Returns the buffer size, in bytes, for `simultaneous` open messages of `max_payload` bytes.
     ///
-    /// # Panics
-    ///
-    /// Panics if the product overflows `usize` and overflow checks are on.
+    /// A product past `usize` is `usize::MAX`, which no buffer holds.
     ///
     /// # Examples
     ///
@@ -706,7 +704,7 @@ impl Assembler<()> {
     /// ```
     #[must_use]
     pub const fn buffer_len(max_payload: usize, simultaneous: usize) -> usize {
-        max_payload * simultaneous
+        max_payload.saturating_mul(simultaneous)
     }
 }
 
@@ -718,12 +716,9 @@ impl Assembler<Box<[u8]>> {
     ///
     /// # Errors
     ///
-    /// Returns [`CapacityError::TooMany`] if `simultaneous` is more than 16. The buffer is
-    /// allocated before this is checked.
-    ///
-    /// # Panics
-    ///
-    /// Panics if the product overflows `usize` and overflow checks are on.
+    /// Returns [`CapacityError::TooMany`] if `simultaneous` is more than 16, and
+    /// [`CapacityError::Unallocatable`] if no buffer of that size can be allocated. Nothing is
+    /// allocated for a refused size.
     ///
     /// # Examples
     ///
@@ -734,12 +729,14 @@ impl Assembler<Box<[u8]>> {
     /// assert!(Assembler::boxed(256, 17).is_err());
     /// ```
     pub fn boxed(max_payload: usize, simultaneous: usize) -> Result<Self, CapacityError> {
-        let room = Assembler::buffer_len(max_payload, simultaneous);
-        Self::new(
-            alloc::vec![0; room].into_boxed_slice(),
-            max_payload,
-            simultaneous,
-        )
+        check_count(simultaneous)?;
+        let need = Assembler::buffer_len(max_payload, simultaneous);
+        let mut buffer = alloc::vec::Vec::new();
+        buffer
+            .try_reserve_exact(need)
+            .map_err(|_| CapacityError::Unallocatable { need })?;
+        buffer.resize(need, 0);
+        Self::new(buffer.into_boxed_slice(), max_payload, simultaneous)
     }
 }
 

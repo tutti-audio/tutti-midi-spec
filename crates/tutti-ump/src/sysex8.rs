@@ -607,9 +607,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Assembler<B> {
 
     /// Returns the buffer size, in bytes, for `simultaneous` open messages of `max_payload` bytes.
     ///
-    /// # Panics
-    ///
-    /// Panics if the product overflows `usize` and overflow checks are on.
+    /// A product past `usize` is `usize::MAX`, which no buffer holds.
     ///
     /// # Examples
     ///
@@ -624,7 +622,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Assembler<B> {
     /// ```
     #[must_use]
     pub const fn buffer_len(max_payload: usize, simultaneous: usize) -> usize {
-        max_payload * simultaneous
+        max_payload.saturating_mul(simultaneous)
     }
 
     /// Returns how many messages have been lost since this assembler was made.

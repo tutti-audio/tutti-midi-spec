@@ -129,6 +129,12 @@ pub enum CapacityError {
         /// The most an assembler allows.
         max: usize,
     },
+    /// No buffer of the size asked for can be allocated.
+    #[error("a buffer of {need} bytes cannot be allocated")]
+    Unallocatable {
+        /// The bytes asked for, `usize::MAX` if there is no such number.
+        need: usize,
+    },
     /// The buffer is too short for the regions.
     #[error("the buffer holds {have} bytes and the simultaneous need {need}")]
     TooLittleRoom {
@@ -166,6 +172,17 @@ impl<A, D> Slot<A, D> {
 /// The most Groups a UMP stream has (M2-104 section 2.1.2), so the most slots a pool
 /// has and the most regions it lends.
 const MAX_REGIONS: usize = 16;
+
+/// Refuses more regions than [`MAX_REGIONS`].
+pub(crate) const fn check_count(simultaneous: usize) -> Result<(), CapacityError> {
+    if simultaneous > MAX_REGIONS {
+        return Err(CapacityError::TooMany {
+            simultaneous,
+            max: MAX_REGIONS,
+        });
+    }
+    Ok(())
+}
 
 /// An entry of the stream `key` (a SysEx8 Stream ID, an MDS id) of a Group: the slot of an
 /// assembler keyed by stream.
@@ -221,12 +238,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, R: Copy> RegionPool<B, R> {
         simultaneous: usize,
         lost: fn(&R) -> Option<R>,
     ) -> Result<Self, CapacityError> {
-        if simultaneous > MAX_REGIONS {
-            return Err(CapacityError::TooMany {
-                simultaneous,
-                max: MAX_REGIONS,
-            });
-        }
+        check_count(simultaneous)?;
         let room = buffer.as_ref().len();
         let need = region_len.saturating_mul(simultaneous);
         if room < need {
