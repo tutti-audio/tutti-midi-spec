@@ -19,22 +19,22 @@ rp-013/p.8#12 | receiver | required | RP-013 p.8 Standard Time Code | covered | 
 rp-013/p.10#7 | receiver | required | RP-013 p.10 Drop Frame Notes note 3 | covered | offset calculations convert drop-frame numbers to non-drop first and give a non-drop result |
 rp-013/p.10#8 | receiver | required | RP-013 p.10 Drop Frame Notes note 3 | covered | drop converts to non-drop by taking off the frames dropped since 00:00:00:00, so 00:22:00:02 is 00:21:58:22 |
 rp-013/p.11#8 | receiver | required | RP-013 p.11 Standard Track Bitmap, pp.63-64 and 72 | missing | a WRITE of a track bitmap resets every track that the data does not include |
-rp-013/p.12#1 | receiver | required | RP-013 p.12 Motion Control States | missing | each motion state command starts a new transport state and cancels the previous one |
-rp-013/p.12#2 | receiver | required | RP-013 pp.12, 20, 28-31 Motion Control States | missing | a motion state command received directly ends an active motion process, except that DEFERRED PLAY and DEFERRED VARIABLE PLAY do not end a LOCATE |
-rp-013/p.12#3 | receiver | required | RP-013 p.12 Motion Control States | missing | the MOTION CONTROL TALLY names the last motion state activated, from a command, a process or the device panel, and its success |
-rp-013/p.13#1 | receiver | required | RP-013 p.13 Motion Control Process | missing | motion processes exclude each other: a new one replaces the one before |
-rp-013/p.13#2 | receiver | required | RP-013 p.13 Motion Control Process | missing | a motion process command overrides a motion state command received before it |
-rp-013/p.13#3 | receiver | required | RP-013 p.13 Motion Control Process | missing | a device in a motion process issues by itself the motion state commands that reach the result |
-rp-013/p.13#4 | receiver | required | RP-013 p.13 Motion Control Process | missing | the tally names the last motion process activated, from a command or the device panel, and its success |
+rp-013/p.12#1 | receiver | required | RP-013 p.12 Motion Control States | covered | each motion state command starts a new transport state and cancels the previous one |
+rp-013/p.12#2 | receiver | required | RP-013 pp.12, 20, 28-31 Motion Control States | covered | a motion state command received directly ends an active motion process, except that DEFERRED PLAY and DEFERRED VARIABLE PLAY do not end a LOCATE |
+rp-013/p.12#3 | receiver | required | RP-013 p.12 Motion Control States | covered | the MOTION CONTROL TALLY names the last motion state activated, from a command, a process or the device panel, and its success |
+rp-013/p.13#1 | receiver | required | RP-013 p.13 Motion Control Process | covered | motion processes exclude each other: a new one replaces the one before |
+rp-013/p.13#2 | receiver | required | RP-013 p.13 Motion Control Process | covered | a motion process command overrides a motion state command received before it |
+rp-013/p.13#3 | receiver | required | RP-013 p.13 Motion Control Process | covered | a device in a motion process issues by itself the motion state commands that reach the result |
+rp-013/p.13#4 | receiver | required | RP-013 p.13 Motion Control Process | covered | the tally names the last motion process activated, from a command or the device panel, and its success |
 rp-013/p.14#3 | receiver | recommended | RP-013 p.14 Guideline Minimum Sets | covered | a device implements the SIGNATURE field |
 rp-013/p.20#2 | receiver | required | RP-013 pp.20-21, 24, 29-30 command descriptions | missing | STOP, FAST FORWARD, REWIND, EJECT, SEARCH and SHUTTLE take recording or rehearsing tracks out of record | the sentence is damaged in the scan for STOP, REWIND and SEARCH
 rp-013/p.20#3 | receiver | required | RP-013 pp.20-21, 29, 41 notes | missing | PLAY, DEFERRED PLAY, VARIABLE PLAY and DEFERRED VARIABLE PLAY leave recording tracks in record | damaged in the scan; the following advice to send RECORD EXIT first fixes the meaning
-rp-013/p.20#4 | receiver | required | RP-013 p.20 PLAY | missing | PLAY enters playback mode |
-rp-013/p.20#5 | receiver | required | RP-013 p.20 DEFERRED PLAY | missing | DEFERRED PLAY during a LOCATE starts play only when the LOCATE is complete |
-rp-013/p.20#6 | receiver | required | RP-013 p.20 DEFERRED PLAY | missing | while DEFERRED PLAY waits on a LOCATE the tally process success reads locating with deferred play pending |
-rp-013/p.20#7 | receiver | required | RP-013 p.20 DEFERRED PLAY | missing | when the LOCATE ends the device issues PLAY, the tally state reads PLAY and the process reads none active |
-rp-013/p.20#8 | receiver | required | RP-013 p.20 DEFERRED PLAY | missing | DEFERRED PLAY with no LOCATE in progress, or no LOCATE support, plays at once |
-rp-013/p.21#1 | receiver | recommended | RP-013 p.21 DEFERRED PLAY note 1 | missing | a device with a single play command supports DEFERRED PLAY |
+rp-013/p.20#4 | receiver | required | RP-013 p.20 PLAY | covered | PLAY enters playback mode |
+rp-013/p.20#5 | receiver | required | RP-013 p.20 DEFERRED PLAY | covered | DEFERRED PLAY during a LOCATE starts play only when the LOCATE is complete |
+rp-013/p.20#6 | receiver | required | RP-013 p.20 DEFERRED PLAY | covered | while DEFERRED PLAY waits on a LOCATE the tally process success reads locating with deferred play pending |
+rp-013/p.20#7 | receiver | required | RP-013 p.20 DEFERRED PLAY | covered | when the LOCATE ends the device issues PLAY, the tally state reads PLAY and the process reads none active |
+rp-013/p.20#8 | receiver | required | RP-013 p.20 DEFERRED PLAY | covered | DEFERRED PLAY with no LOCATE in progress, or no LOCATE support, plays at once |
+rp-013/p.21#1 | receiver | recommended | RP-013 p.21 DEFERRED PLAY note 1 | covered | a device with a single play command supports DEFERRED PLAY |
 rp-013/p.21#4 | receiver | required | RP-013 p.21 RECORD STROBE | missing | RECORD STROBE enters or leaves record or rehearse as the RECORD MODE field says |
 rp-013/p.21#5 | receiver | required | RP-013 p.21 RECORD STROBE | missing | while the last motion state is PLAY or VARIABLE PLAY, RECORD STROBE puts record-ready tracks in record and takes recording tracks no longer ready out |
 rp-013/p.22#1 | receiver | required | RP-013 p.22 RECORD STROBE | missing | from a complete stop after STOP or PAUSE with no motion process, RECORD STROBE issues PLAY by itself |
@@ -57,12 +57,12 @@ rp-013/p.23#10 | receiver | required | RP-013 p.23 and notes 7 | missing | any o
 rp-013/p.23#11 | receiver | required | RP-013 p.23 RECORD PAUSE | missing | record-pause is reported in RECORD STATUS |
 rp-013/p.24#4 | receiver | required | RP-013 p.24 PAUSE | missing | PAUSE ends record, except that during recording it enters record-pause when RECORD PAUSE is supported |
 rp-013/p.24#5 | receiver | required | RP-013 p.24 PAUSE | missing | PAUSE always ends rehearse |
-rp-013/p.24#6 | receiver | required | RP-013 p.24 PAUSE note 1 | missing | a repeated PAUSE does not toggle to play |
+rp-013/p.24#6 | receiver | required | RP-013 p.24 PAUSE note 1 | covered | a repeated PAUSE does not toggle to play |
 rp-013/p.24#11 | receiver | required | RP-013 p.24 EJECT | missing | an EJECT tally means the media is missing and only an operator can restore it |
-rp-013/p.25#2 | receiver | required | RP-013 p.25 CHASE | missing | CHASE with a blank REQUESTED OFFSET raises Blank time code and reports chase failure |
-rp-013/p.25#3 | receiver | required | RP-013 p.25 CHASE | missing | the same error is raised when the device cannot itself clear a blank SELECTED TIME CODE or MASTER CODE |
+rp-013/p.25#2 | receiver | required | RP-013 p.25 CHASE | covered | CHASE with a blank REQUESTED OFFSET raises Blank time code and reports chase failure |
+rp-013/p.25#3 | receiver | required | RP-013 p.25 CHASE | covered | the same error is raised when the device cannot itself clear a blank SELECTED TIME CODE or MASTER CODE |
 rp-013/p.25#4 | receiver | required | RP-013 p.25 COMMAND ERROR RESET | covered | COMMAND ERROR RESET clears the error halt flag and command processing resumes |
-rp-013/p.25#5 | receiver | required | RP-013 p.25 MMC RESET | missing | MMC RESET returns the MMC channel of the device to its power up condition |
+rp-013/p.25#5 | receiver | required | RP-013 p.25 MMC RESET | covered | MMC RESET returns the MMC channel of the device to its power up condition |
 rp-013/p.25#6 | receiver | required | RP-013 pp.25, 27-28 MMC RESET, UPDATE | covered | MMC RESET empties the UPDATE list and ends all update responses |
 rp-013/p.25#7 | receiver | required | RP-013 pp.25, 35 MMC RESET, PROCEDURE note 1 | missing | MMC RESET deletes all procedures |
 rp-013/p.25#8 | receiver | required | RP-013 pp.25, 38 MMC RESET, EVENT note 1 | missing | MMC RESET deletes all events |
@@ -70,7 +70,7 @@ rp-013/p.25#9 | receiver | required | RP-013 pp.25, 39 MMC RESET, GROUP note 1 |
 rp-013/p.25#10 | receiver | required | RP-013 p.25 MMC RESET | covered | MMC RESET clears the COMMAND ERROR field and its halt flag |
 rp-013/p.25#11 | receiver | required | RP-013 p.25 MMC RESET | covered | MMC RESET sets the COMMAND ERROR LEVEL to zero |
 rp-013/p.25#12 | receiver | required | RP-013 p.25 MMC RESET | covered | MMC RESET returns the flags of every time code field to their Appendix B defaults |
-rp-013/p.25#13 | receiver | required | RP-013 p.25 MMC RESET | missing | MMC RESET sets the tally motion process to none active |
+rp-013/p.25#13 | receiver | required | RP-013 p.25 MMC RESET | covered | MMC RESET sets the tally motion process to none active |
 rp-013/p.25#14 | receiver | required | RP-013 p.25 MMC RESET | covered | MMC RESET cancels a command de-segmentation in progress |
 rp-013/p.26#2 | receiver | required | RP-013 p.26 WRITE | covered | WRITE loads each named field with the data that follows its name |
 rp-013/p.26#4 | receiver | required | RP-013 p.26 MASKED WRITE | missing | only the bits set in the mask change in the target byte |
@@ -86,15 +86,15 @@ rp-013/p.27#8 | receiver | required | RP-013 p.27 note 2 | covered | of several 
 rp-013/p.27#10 | receiver | required | RP-013 p.27 note 5 | covered | a time code field named by its long or short name is updated the same way |
 rp-013/p.28#3 | receiver | required | RP-013 p.28 UPDATE | covered | UPDATE END removes the named fields from the list and stops their transmissions |
 rp-013/p.28#4 | receiver | required | RP-013 p.28 UPDATE | covered | UPDATE END of a name not in the list is no error |
-rp-013/p.28#5 | receiver | required | RP-013 p.28 LOCATE | missing | LOCATE moves the device to the time of the named register or of the command data, read against SELECTED TIME CODE |
-rp-013/p.28#6 | receiver | required | RP-013 p.28 LOCATE | missing | LOCATE from a blank field raises Blank time code and the tally process reads failure |
-rp-013/p.29#1 | receiver | required | RP-013 p.29 LOCATE note 1 | missing | LOCATE from a register needs a device with at least one of GP0 to GP7 |
-rp-013/p.29#2 | receiver | required | RP-013 p.29 LOCATE note 2 | missing | the locate time is copied when the command arrives, so a later change of the field does not move it |
-rp-013/p.29#4 | receiver | recommended | RP-013 p.29 LOCATE note 4 | missing | a finished locate enters PAUSE, or STOP with STOP MODE monitoring when PAUSE is unsupported |
-rp-013/p.29#5 | receiver | required | RP-013 p.29 VARIABLE PLAY | missing | VARIABLE PLAY enters continuously variable playback at the given direction and speed |
-rp-013/p.29#7 | receiver | required | RP-013 p.29 SEARCH | missing | SEARCH moves at the given direction and speed |
-rp-013/p.30#3 | receiver | required | RP-013 p.30 STEP | missing | STEP moves the device by a distance forward or back from where it is |
-rp-013/p.30#4 | receiver | required | RP-013 p.30 STEP | missing | successive STEPs add up until another motion command |
+rp-013/p.28#5 | receiver | required | RP-013 p.28 LOCATE | covered | LOCATE moves the device to the time of the named register or of the command data, read against SELECTED TIME CODE |
+rp-013/p.28#6 | receiver | required | RP-013 p.28 LOCATE | covered | LOCATE from a blank field raises Blank time code and the tally process reads failure |
+rp-013/p.29#1 | receiver | required | RP-013 p.29 LOCATE note 1 | covered | LOCATE from a register needs a device with at least one of GP0 to GP7 |
+rp-013/p.29#2 | receiver | required | RP-013 p.29 LOCATE note 2 | covered | the locate time is copied when the command arrives, so a later change of the field does not move it |
+rp-013/p.29#4 | receiver | recommended | RP-013 p.29 LOCATE note 4 | covered | a finished locate enters PAUSE, or STOP with STOP MODE monitoring when PAUSE is unsupported |
+rp-013/p.29#5 | receiver | required | RP-013 p.29 VARIABLE PLAY | covered | VARIABLE PLAY enters continuously variable playback at the given direction and speed |
+rp-013/p.29#7 | receiver | required | RP-013 p.29 SEARCH | covered | SEARCH moves at the given direction and speed |
+rp-013/p.30#3 | receiver | required | RP-013 p.30 STEP | covered | STEP moves the device by a distance forward or back from where it is |
+rp-013/p.30#4 | receiver | required | RP-013 p.30 STEP | covered | successive STEPs add up until another motion command |
 rp-013/p.30#12 | receiver | recommended | RP-013 pp.30-31 ASSIGN SYSTEM MASTER | covered | a device that receives the time code of the master loads it into SELECTED MASTER CODE |
 rp-013/p.31#1 | receiver | required | RP-013 p.31 ASSIGN SYSTEM MASTER | covered | a device whose ID is named becomes master or stays it, and one whose ID is not named releases the status if it had it |
 rp-013/p.31#6 | receiver | required | RP-013 p.31 GENERATOR COMMAND | missing | action 00 stops the generator and 01 starts it, frame locked as GENERATOR SET UP asks |
@@ -144,10 +144,10 @@ rp-013/p.39#4 | receiver | required | RP-013 p.39 GROUP | covered | assignments 
 rp-013/p.39#5 | receiver | required | RP-013 p.39 GROUP | covered | joining more groups than the device can take raises Group buffer overflow |
 rp-013/p.39#7 | receiver | required | RP-013 p.39 GROUP DIS-ASSIGN and note 4 | covered | DIS-ASSIGN takes a listed device out of the group, out of every group for group 7F, and takes all devices out when the list has 7F |
 rp-013/p.40#8 | receiver | required | RP-013 p.40 COMMAND SEGMENT | covered | WAIT and RESUME arriving while a later segment is due do not cancel the de-segmentation |
-rp-013/p.40#9 | receiver | required | RP-013 p.40 DEFERRED VARIABLE PLAY | missing | DEFERRED VARIABLE PLAY during a LOCATE starts variable play only when the LOCATE is complete |
-rp-013/p.40#10 | receiver | required | RP-013 p.40 DEFERRED VARIABLE PLAY | missing | while it waits, the tally process success reads locating with deferred variable play pending |
-rp-013/p.41#1 | receiver | required | RP-013 p.41 DEFERRED VARIABLE PLAY | missing | when the LOCATE ends the device issues VARIABLE PLAY at the given speed, the tally state reads VARIABLE PLAY and the process none |
-rp-013/p.41#2 | receiver | required | RP-013 p.41 DEFERRED VARIABLE PLAY | missing | with no LOCATE in progress or no LOCATE support it starts variable play at once |
+rp-013/p.40#9 | receiver | required | RP-013 p.40 DEFERRED VARIABLE PLAY | covered | DEFERRED VARIABLE PLAY during a LOCATE starts variable play only when the LOCATE is complete |
+rp-013/p.40#10 | receiver | required | RP-013 p.40 DEFERRED VARIABLE PLAY | covered | while it waits, the tally process success reads locating with deferred variable play pending |
+rp-013/p.41#1 | receiver | required | RP-013 p.41 DEFERRED VARIABLE PLAY | covered | when the LOCATE ends the device issues VARIABLE PLAY at the given speed, the tally state reads VARIABLE PLAY and the process none |
+rp-013/p.41#2 | receiver | required | RP-013 p.41 DEFERRED VARIABLE PLAY | covered | with no LOCATE in progress or no LOCATE support it starts variable play at once |
 rp-013/p.41#3 | receiver | required | RP-013 pp.41-42 RECORD STROBE VARIABLE and notes | missing | RECORD STROBE VARIABLE records and rehearses exactly as RECORD STROBE does, under the same two conditions |
 rp-013/p.41#4 | receiver | required | RP-013 p.41 RECORD STROBE VARIABLE | missing | from a complete stop it issues VARIABLE PLAY at the given speed in place of PLAY, and only then changes play mode or speed |
 rp-013/p.43#1 | sender | required | RP-013 p.43 WAIT | covered | a WAIT command from the controller makes the device send no more responses until RESUME |
@@ -173,7 +173,7 @@ rp-013/p.48#2 | receiver | required | RP-013 p.48 SIGNATURE | covered | the vers
 rp-013/p.49#2 | receiver | recommended | RP-013 p.49 note 4 | covered | a device also answers the MIDI Identity Request |
 rp-013/p.49#3 | receiver | required | RP-013 p.49 SIGNATURE | covered | command 00 is always reported supported and extended commands are parsed even if none is supported |
 rp-013/p.49#4 | receiver | required | RP-013 p.49 SIGNATURE | covered | response 00 is reported unsupported in this version |
-rp-013/p.50#2 | both | required | RP-013 p.50 UPDATE RATE | missing | UPDATE RATE is 41 01 and a minimum interval in frames, one frame by default |
+rp-013/p.50#2 | both | required | RP-013 p.50 UPDATE RATE | covered | UPDATE RATE is 41 01 and a minimum interval in frames, one frame by default |
 rp-013/p.50#3 | receiver | required | RP-013 p.50 RESPONSE ERROR | covered | a READ or UPDATE of a field undefined in MMC or with no access gets RESPONSE ERROR in place of the field |
 rp-013/p.50#4 | receiver | required | RP-013 p.50 RESPONSE ERROR | covered | each name of a READ or UPDATE list is answered, by its field or a RESPONSE ERROR |
 rp-013/p.52#14 | receiver | required | RP-013 pp.52-53 COMMAND ERROR CODE LIST | covered | an error updates the COMMAND ERROR field whether or not it is enabled |
@@ -183,20 +183,20 @@ rp-013/p.55#1 | receiver | required | RP-013 p.55 TIME STANDARD | covered | TIME
 rp-013/p.55#4 | receiver | recommended | RP-013 p.55 SELECTED TIME CODE SOURCE | covered | the default source is the tape counter with no access to time code and otherwise LTC |
 rp-013/p.55#7 | receiver | required | RP-013 p.55 SOURCE note 3 | covered | with no VITC a selection of VITC or auto falls back to LTC |
 rp-013/p.56#3 | receiver | required | RP-013 p.56 SELECTED TIME CODE USERBITS | covered | the field gives the user bits last read from the selected time code source |
-rp-013/p.56#4 | receiver | required | RP-013 p.56 MOTION CONTROL TALLY | missing | STOP success is 000 in transition, 001 stopped, 010 failure or 011 deduced motion |
-rp-013/p.57#1 | receiver | required | RP-013 p.57 MOTION CONTROL TALLY | missing | FAST FORWARD, REWIND and unresolved PLAY use 000 transition, 001 achieved, 010 failure and 011 deduced |
+rp-013/p.56#4 | receiver | required | RP-013 p.56 MOTION CONTROL TALLY | covered | STOP success is 000 in transition, 001 stopped, 010 failure or 011 deduced motion |
+rp-013/p.57#1 | receiver | required | RP-013 p.57 MOTION CONTROL TALLY | covered | FAST FORWARD, REWIND and unresolved PLAY use 000 transition, 001 achieved, 010 failure and 011 deduced |
 rp-013/p.57#2 | receiver | required | RP-013 p.57 MOTION CONTROL TALLY | missing | resolved PLAY uses 000 transition, 001 playing and locked, 010 failure and 101 playing unresolved |
-rp-013/p.57#3 | receiver | required | RP-013 p.57 MOTION CONTROL TALLY | missing | PAUSE and EJECT use 000 transition, 001 stopped or ejected and 010 failure |
-rp-013/p.57#4 | receiver | required | RP-013 p.57 MOTION CONTROL TALLY | missing | VARIABLE PLAY, SEARCH and SHUTTLE use 000 transition, 001 achieved and 010 failure |
-rp-013/p.57#5 | receiver | required | RP-013 p.57 MOTION CONTROL TALLY | missing | STEP uses 000 transition, 001 completed, 010 failure and 100 in progress |
-rp-013/p.57#6 | receiver | required | RP-013 p.57 MOTION CONTROL TALLY | missing | LOCATE uses 000 locating, 001 complete, 010 failure, 100 deferred play pending and 110 deferred variable play pending |
-rp-013/p.57#7 | receiver | required | RP-013 p.57 MOTION CONTROL TALLY | missing | CHASE uses 000 synchronizing in play, 001 synchronized, 010 failure, 100 chasing out of play and 110 parked |
-rp-013/p.57#8 | receiver | required | RP-013 p.57 note 1 | missing | the process byte returns to none active, 7F, when a motion state command ends the process (DEFERRED PLAY and DEFERRED VARIABLE PLAY do not end a LOCATE), and it is 7F after power up or MMC RESET |
-rp-013/p.57#9 | receiver | required | RP-013 p.57 note 1 | missing | the process success is 000 while no process is active |
-rp-013/p.58#2 | receiver | required | RP-013 p.58 note 5 | missing | parked, valid only in CHASE, means stopped and ready to synchronize |
-rp-013/p.58#3 | receiver | required | RP-013 p.58 note 6 | missing | a motion command with a major or implementation error never appears in the last-activated bytes |
-rp-013/p.58#4 | receiver | required | RP-013 p.58 note 6 | missing | a motion command with an immediate operational error appears with success failure |
-rp-013/p.58#7 | receiver | required | RP-013 p.58 VELOCITY TALLY | missing | the tally gives the actual transport velocity at all times whatever the motion state or process |
+rp-013/p.57#3 | receiver | required | RP-013 p.57 MOTION CONTROL TALLY | covered | PAUSE and EJECT use 000 transition, 001 stopped or ejected and 010 failure |
+rp-013/p.57#4 | receiver | required | RP-013 p.57 MOTION CONTROL TALLY | covered | VARIABLE PLAY, SEARCH and SHUTTLE use 000 transition, 001 achieved and 010 failure |
+rp-013/p.57#5 | receiver | required | RP-013 p.57 MOTION CONTROL TALLY | covered | STEP uses 000 transition, 001 completed, 010 failure and 100 in progress |
+rp-013/p.57#6 | receiver | required | RP-013 p.57 MOTION CONTROL TALLY | covered | LOCATE uses 000 locating, 001 complete, 010 failure, 100 deferred play pending and 110 deferred variable play pending |
+rp-013/p.57#7 | receiver | required | RP-013 p.57 MOTION CONTROL TALLY | covered | CHASE uses 000 synchronizing in play, 001 synchronized, 010 failure, 100 chasing out of play and 110 parked |
+rp-013/p.57#8 | receiver | required | RP-013 p.57 note 1 | covered | the process byte returns to none active, 7F, when a motion state command ends the process (DEFERRED PLAY and DEFERRED VARIABLE PLAY do not end a LOCATE), and it is 7F after power up or MMC RESET |
+rp-013/p.57#9 | receiver | required | RP-013 p.57 note 1 | covered | the process success is 000 while no process is active |
+rp-013/p.58#2 | receiver | required | RP-013 p.58 note 5 | covered | parked, valid only in CHASE, means stopped and ready to synchronize |
+rp-013/p.58#3 | receiver | required | RP-013 p.58 note 6 | covered | a motion command with a major or implementation error never appears in the last-activated bytes |
+rp-013/p.58#4 | receiver | required | RP-013 p.58 note 6 | covered | a motion command with an immediate operational error appears with success failure |
+rp-013/p.58#7 | receiver | required | RP-013 p.58 VELOCITY TALLY | covered | the tally gives the actual transport velocity at all times whatever the motion state or process |
 rp-013/p.58#10 | receiver | required | RP-013 p.58 STOP MODE note 1 | missing | STOP with monitoring acts as PAUSE but with no record-pause, and recording tracks always leave record |
 rp-013/p.60#2 | receiver | required | RP-013 p.60 RECORD MODE | missing | RECORD MODE sets what later record strobes do and a change does not touch tracks already recording |
 rp-013/p.60#3 | receiver | required | RP-013 p.60 RECORD MODE | missing | ATR record writes the tracks named by TRACK RECORD READY |
@@ -213,14 +213,14 @@ rp-013/p.62#1 | receiver | required | RP-013 p.62 TRACK RECORD READY | missing |
 rp-013/p.62#4 | receiver | required | RP-013 p.62 note 1 | missing | synchronous playback is the default under MMC even where repro is the native mode |
 rp-013/p.62#5 | receiver | required | RP-013 p.62 note 2 | missing | repro falls back to synchronous playback where unsupported |
 rp-013/p.64#1 | receiver | required | RP-013 p.64 notes 4 and 2 | missing | a READ or UPDATE of TRACK SYNC MONITOR or INPUT MONITOR returns that setting, not the monitoring that results |
-rp-013/p.65#1 | both | required | RP-013 pp.30, 65 STEP, STEP LENGTH | missing | STEP LENGTH is 54 01 and hundredths of a frame, default 32, half a frame |
-rp-013/p.66#1 | receiver | required | RP-013 p.66 note 1 | missing | a WRITE of a speed out of range takes the nearest one available |
-rp-013/p.66#2 | receiver | required | RP-013 p.66 note 2 | missing | the speed values of a device are contiguous |
-rp-013/p.66#3 | both | required | RP-013 p.66 LIFTER DEFEAT | missing | LIFTER DEFEAT is 57 01 and 00 no defeat (default), 01 defeat or 7F local |
-rp-013/p.66#5 | both | required | RP-013 p.66 CONTROL DISABLE | missing | CONTROL DISABLE is 58 01 and 00 enabled (default), 01 disabled or 7F local |
+rp-013/p.65#1 | both | required | RP-013 pp.30, 65 STEP, STEP LENGTH | covered | STEP LENGTH is 54 01 and hundredths of a frame, default 32, half a frame |
+rp-013/p.66#1 | receiver | required | RP-013 p.66 note 1 | covered | a WRITE of a speed out of range takes the nearest one available |
+rp-013/p.66#2 | receiver | required | RP-013 p.66 note 2 | covered | the speed values of a device are contiguous |
+rp-013/p.66#3 | both | required | RP-013 p.66 LIFTER DEFEAT | covered | LIFTER DEFEAT is 57 01 and 00 no defeat (default), 01 defeat or 7F local |
+rp-013/p.66#5 | both | required | RP-013 p.66 CONTROL DISABLE | covered | CONTROL DISABLE is 58 01 and 00 enabled (default), 01 disabled or 7F local |
 rp-013/p.66#6 | receiver | required | RP-013 p.66 CONTROL DISABLE | missing | while disabled, commands and WRITEs of the transport control and synchronization types are ignored, also from a procedure or event |
-rp-013/p.66#7 | receiver | required | RP-013 p.66 CONTROL DISABLE | missing | while disabled all other message types work and every field can still be read |
-rp-013/p.66#8 | receiver | required | RP-013 p.66 note 2 | missing | the CONTROL DISABLE field itself is never disabled |
+rp-013/p.66#7 | receiver | required | RP-013 p.66 CONTROL DISABLE | covered | while disabled all other message types work and every field can still be read |
+rp-013/p.66#8 | receiver | required | RP-013 p.66 note 2 | covered | the CONTROL DISABLE field itself is never disabled |
 rp-013/p.68#2 | receiver | required | RP-013 p.68 GENERATOR COMMAND TALLY | missing | the tally reports the state and success, 000 transition, 001 successful or 010 failure |
 rp-013/p.68#3 | receiver | required | RP-013 p.68 GENERATOR COMMAND TALLY | missing | the status flags report loss of the source time code during copy/jam and of the external frame reference |
 rp-013/p.68#5 | receiver | required | RP-013 p.68 GENERATOR SET UP | missing | nnn sets the frame reference while generating: internal standard, external, drop A or drop B; 111 is local |

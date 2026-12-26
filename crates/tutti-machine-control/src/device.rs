@@ -9,9 +9,10 @@ use tutti_midi1::device_inquiry::IdentityReply;
 use tutti_ump::Instant;
 use tutti_universal_sysex::general_information;
 use tutti_universal_sysex::machine_control::{
-    Arithmetic, Command, CommandString, ErrorKind, InformationField, InformationFieldName, Move,
-    Payload, Reassembler, Sequence, SupportBitmap, SystemMaster, TimeCodeName, TimeCodeSource,
-    Update, UserBitFlags, UserBits,
+    Arithmetic, Command, CommandString, ControlDisable, Direction, ErrorKind, InformationField,
+    InformationFieldName, LifterDefeat, Locate, MotionControlProcess, Move, Payload, Position,
+    Reassembler, Sequence, Sign, Speed, Step, SupportBitmap, SystemMaster, TimeCodeName,
+    TimeCodeSource, Update, UserBitFlags, UserBits,
 };
 use tutti_universal_sysex::mtc::Moment;
 use tutti_universal_sysex::universal::{NonRealTime, RealTime};
@@ -20,30 +21,49 @@ use tutti_universal_sysex::{Addressed, DeviceId, Read, Recipient, Universal};
 use crate::config::Config;
 use crate::errors::{Errors, Fault};
 use crate::groups::Groups;
+use crate::motion::{Motion, Transport, still};
 use crate::registers::{Register, Registers};
 use crate::support;
 use crate::updates::Updates;
 
 /// The commands a device supports.
-const COMMANDS: [u8; 15] = [
-    0x0C, 0x0D, 0x40, 0x42, 0x43, 0x49, 0x4C, 0x4D, 0x4E, 0x4F, 0x52, 0x53, 0x7C, 0x7F,
+const COMMANDS: [u8; 29] = [
+    0x01, 0x02, 0x03, 0x04, 0x05, 0x09, 0x0A, 0x0B, 0x0C, 0x0D, 0x40, 0x42, 0x43, 0x44, 0x45, 0x46,
+    0x47, 0x48, 0x49, 0x4C, 0x4D, 0x4E, 0x4F, 0x52, 0x53, 0x54, 0x7C, 0x7F,
     // MASKED WRITE is for track bitmaps, of which there are none yet.
     0x41,
 ];
 
 /// The information fields a device supports: the time codes `01` to `0F`, their short forms `21`
 /// to `2F`, and the rest.
-const FIELDS: [u8; 37] = [
+const FIELDS: [u8; 43] = [
     0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0A, 0x0B, 0x0C, 0x0D, 0x0E, 0x0F, 0x21,
     0x22, 0x23, 0x24, 0x25, 0x26, 0x27, 0x28, 0x29, 0x2A, 0x2B, 0x2C, 0x2D, 0x2E, 0x2F, 0x40, 0x41,
-    0x43, 0x44, 0x45, 0x46, 0x47,
+    0x43, 0x44, 0x45, 0x46, 0x47, 0x48, 0x49, 0x54, 0x56, 0x57, 0x58,
 ];
 
-/// The fields a controller can write that are not time codes.
-const WRITABLE: [u8; 4] = [0x41, 0x44, 0x45, 0x46];
+/// The commands of transport control and synchronization, which CONTROL DISABLE turns off (pp.17
+/// and 18).
+const CONTROL_COMMANDS: [u8; 16] = [
+    0x01, 0x02, 0x03, 0x04, 0x05, 0x09, 0x0A, 0x0B, 0x0D, 0x44, 0x45, 0x46, 0x47, 0x48, 0x49, 0x54,
+];
 
-/// The settings one command can change that the application must hear of.
-const OUTPUTS: usize = 3;
+/// The fields a WRITE to which is also off then: REQUESTED OFFSET, FIXED SPEED and LIFTER
+/// DEFEAT.
+const CONTROL_FIELDS: [u8; 3] = [0x03, 0x56, 0x57];
+
+/// The fields a controller can write that are not time codes.
+const WRITABLE: [u8; 8] = [0x41, 0x44, 0x45, 0x46, 0x54, 0x56, 0x57, 0x58];
+
+/// The settings one command can change that the application must hear of: SELECTED TIME CODE,
+/// TIME STANDARD, SELECTED TIME CODE SOURCE, FIXED SPEED and LIFTER DEFEAT.
+const OUTPUTS: usize = 5;
+
+/// STEP LENGTH at power up: half a frame (p.65).
+const DEFAULT_STEP_LENGTH: U7 = U7::masked(50);
+
+/// FIXED SPEED at power up: the medium or standard one (p.65).
+const STANDARD_SPEED: U7 = U7::masked(0x40);
 
 /// The fields that can wait to be sent: every one.
 const ANSWERS: usize = FIELDS.len();
@@ -51,7 +71,7 @@ const ANSWERS: usize = FIELDS.len();
 /// Something the application must do, from [`ControlledDevice::poll`].
 ///
 /// Specification: RP-013.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 #[non_exhaustive]
 pub enum Output {
     /// Send this response to the controller. An application with no way back drops it.
@@ -59,8 +79,13 @@ pub enum Output {
     /// Send this General Information Identity Reply from the device's ID (RP-013 p.49).
     SendIdentity(IdentityReply),
     /// The controller changed this field, which the application acts on: SELECTED TIME CODE (set
-    /// the position counter to it), TIME STANDARD or SELECTED TIME CODE SOURCE.
+    /// the position counter to it), TIME STANDARD, SELECTED TIME CODE SOURCE, FIXED SPEED or
+    /// LIFTER DEFEAT.
     Setting(InformationField),
+    /// Move the transport. Then say where it is with
+    /// [`set_position`](ControlledDevice::set_position), or that it cannot with
+    /// [`mark_failed`](ControlledDevice::mark_failed).
+    Move(Motion),
     /// MMC RESET: the device is as at power up, and so should be what the application did for
     /// it.
     Reset,
@@ -134,6 +159,14 @@ pub struct ControlledDevice {
     registers: Registers,
     source: TimeCodeSource,
     user_bits: UserBits,
+    transport: Transport,
+    /// The motion state command an arriving process issued.
+    issued: Option<Motion>,
+    /// STEP LENGTH, in hundredths of a frame.
+    step_length: U7,
+    fixed_speed: U7,
+    lifter: LifterDefeat,
+    disabled: bool,
     /// The latest instant given.
     now: Instant,
     identity_asked: bool,
@@ -173,6 +206,12 @@ impl ControlledDevice {
                     group_flag_0: false,
                 },
             },
+            transport: Transport::new(Moment::wrapping(config.time_standard, 0.0), still()),
+            issued: None,
+            step_length: DEFAULT_STEP_LENGTH,
+            fixed_speed: STANDARD_SPEED,
+            lifter: LifterDefeat::NoDefeat,
+            disabled: false,
             now: Instant::from_micros(0),
             identity_asked: false,
             controller_waiting: false,
@@ -195,7 +234,11 @@ impl ControlledDevice {
         self.system_master
     }
 
-    /// Sets where the transport is: SELECTED TIME CODE.
+    /// Says where the transport is and how fast it moves: SELECTED TIME CODE, VELOCITY TALLY and
+    /// how far the last command has got.
+    ///
+    /// Call it whenever either changes, and after doing what a [`Motion`] asked: a LOCATE ends,
+    /// and a deferred play starts, when this says the transport has arrived and stands.
     ///
     /// # Examples
     ///
@@ -203,16 +246,58 @@ impl ControlledDevice {
     /// use tutti_machine_control::{Config, ControlledDevice};
     /// use tutti_ump::Instant;
     /// use tutti_universal_sysex::DeviceId;
+    /// use tutti_universal_sysex::machine_control::Speed;
     /// use tutti_universal_sysex::mtc::{Moment, Rate};
     ///
     /// let mut device = ControlledDevice::new(Config::new(DeviceId::new(1).unwrap()));
-    /// device.set_position(Moment::wrapping(Rate::Fps25, 250.0), Instant::from_micros(0));
+    /// let position = Moment::wrapping(Rate::Fps25, 250.0);
+    /// device.set_position(position, Speed::PLAY, Instant::from_micros(0));
     /// ```
-    pub fn set_position(&mut self, position: Moment, now: Instant) {
+    pub fn set_position(&mut self, position: Moment, velocity: Speed, now: Instant) {
         self.now = now;
         let label = position.position().label;
         self.registers
             .take(Register::SELECTED, label, !self.config.time_code);
+        if let Some(motion) = self.transport.moved(position, velocity) {
+            self.issued = Some(motion);
+        }
+    }
+
+    /// Says that the transport was moved at the device itself, by its own controls.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_machine_control::{ControlledDevice, Motion};
+    /// use tutti_ump::Instant;
+    ///
+    /// # fn stop_pressed(device: &mut ControlledDevice, now: Instant) {
+    /// device.set_motion(Motion::Stop, now);
+    /// # }
+    /// ```
+    pub fn set_motion(&mut self, motion: Motion, now: Instant) {
+        self.now = now;
+        match motion {
+            Motion::Locate(_) | Motion::Chase => self.transport.start(motion),
+            _ => self.transport.enter(motion),
+        }
+    }
+
+    /// Says that the transport could not do `motion`: the MOTION CONTROL TALLY reads failure.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_machine_control::{ControlledDevice, Motion};
+    /// use tutti_ump::Instant;
+    ///
+    /// # fn no_tape(device: &mut ControlledDevice, now: Instant) {
+    /// device.mark_failed(Motion::Play, now);
+    /// # }
+    /// ```
+    pub fn mark_failed(&mut self, motion: Motion, now: Instant) {
+        self.now = now;
+        self.transport.fail(motion);
     }
 
     /// Sets the time code of the master the device follows: SELECTED MASTER CODE.
@@ -440,6 +525,9 @@ impl ControlledDevice {
     /// See the [crate documentation](crate) for an example.
     pub fn poll(&mut self) -> Option<Output> {
         loop {
+            if let Some(motion) = self.issued.take() {
+                return Some(Output::Move(motion));
+            }
             if !self.outputs.is_empty() {
                 return Some(self.outputs.remove(0));
             }
@@ -565,6 +653,19 @@ impl ControlledDevice {
             0x45 => InformationField::TimeStandard(self.registers.time_standard),
             0x46 => InformationField::SelectedTimeCodeSource(self.source),
             0x47 => InformationField::SelectedTimeCodeUserbits(self.user_bits),
+            0x48 => {
+                let deviation = self.registers.frames(Register::LOCK_DEVIATION);
+                self.transport.tally(deviation)
+            }
+            0x49 => InformationField::VelocityTally(self.transport.velocity),
+            0x54 => InformationField::StepLength(self.step_length),
+            0x56 => InformationField::FixedSpeed(self.fixed_speed),
+            0x57 => InformationField::LifterDefeat(self.lifter),
+            0x58 => InformationField::ControlDisable(if self.disabled {
+                ControlDisable::Disable
+            } else {
+                ControlDisable::Enable
+            }),
             _ => return None,
         })
     }
@@ -587,7 +688,32 @@ impl ControlledDevice {
             self.raise(Fault::new(ErrorKind::UnsupportedCommand, &command, 0));
             return;
         }
+        if self.disabled && CONTROL_COMMANDS.contains(&support::code(&command)) {
+            return;
+        }
         match command {
+            Command::Stop => self.go(Motion::Stop),
+            Command::Play => self.go(Motion::Play),
+            Command::FastForward => self.go(Motion::FastForward),
+            Command::Rewind => self.go(Motion::Rewind),
+            Command::Pause => self.go(Motion::Pause),
+            Command::Eject => self.go(Motion::Eject),
+            Command::VariablePlay(speed) => self.go(Motion::VariablePlay(speed)),
+            Command::Search(speed) => self.go(Motion::Search(speed)),
+            Command::Shuttle(speed) => self.go(Motion::Shuttle(speed)),
+            Command::Step(step) => self.step(step),
+            Command::DeferredPlay => {
+                if let Some(motion) = self.transport.defer(None) {
+                    self.ask(motion);
+                }
+            }
+            Command::DeferredVariablePlay(speed) => {
+                if let Some(motion) = self.transport.defer(Some(speed)) {
+                    self.ask(motion);
+                }
+            }
+            Command::Locate(locate) => self.locate(&command, locate),
+            Command::Chase => self.chase(&command),
             Command::CommandErrorReset => {
                 self.errors.resume();
                 self.error_unsent = false;
@@ -641,6 +767,81 @@ impl ControlledDevice {
                 U7::MAX.get(),
             )),
         }
+    }
+
+    fn ask(&mut self, motion: Motion) {
+        let pushed = self.outputs.try_push(Output::Move(motion));
+        debug_assert!(pushed.is_ok(), "one command gives at most `OUTPUTS`");
+    }
+
+    /// A motion state command.
+    fn go(&mut self, motion: Motion) {
+        self.transport.enter(motion);
+        self.ask(motion);
+    }
+
+    fn step(&mut self, step: Step) {
+        let length = f64::from(self.step_length.get()) / 100.0;
+        let frames = f64::from(step.count().get()) * length;
+        let motion = self.transport.step(match step.direction() {
+            Direction::Forward => frames,
+            Direction::Reverse => -frames,
+        });
+        self.ask(motion);
+    }
+
+    /// LOCATE goes to a time read as a SELECTED TIME CODE, copied now (p.28).
+    fn locate(&mut self, command: &Command, locate: Locate) {
+        let (frames, blank) = match locate {
+            Locate::Field(name) => {
+                let register = Register::new(support::code(&name))
+                    .filter(|register| register.is_general_purpose());
+                let Some(register) = register else {
+                    // The name follows the command code, the count and the sub-command.
+                    let error = ErrorKind::UnsupportedFieldInCommandData;
+                    self.raise(Fault::new(error, command, 3));
+                    return;
+                };
+                (
+                    self.registers.frames(register),
+                    self.registers.is_blank(register),
+                )
+            }
+            Locate::Target(target) => (position_frames(target), target.label.is_blank()),
+        };
+        if blank {
+            self.transport.refuse(MotionControlProcess::Locate);
+            self.raise(Fault::new(ErrorKind::BlankTimeCode, command, 0));
+            return;
+        }
+        let rate = self
+            .registers
+            .get(Register::SELECTED)
+            .label
+            .time_code()
+            .rate();
+        let motion = Motion::Locate(Moment::wrapping(rate, frames));
+        self.transport.start(motion);
+        self.ask(motion);
+    }
+
+    /// CHASE needs a REQUESTED OFFSET, a position and a master's time code (p.25).
+    fn chase(&mut self, command: &Command) {
+        let needed = [
+            Register::REQUESTED_OFFSET,
+            Register::SELECTED,
+            Register::MASTER,
+        ];
+        if needed
+            .into_iter()
+            .any(|register| self.registers.is_blank(register))
+        {
+            self.transport.refuse(MotionControlProcess::Chase);
+            self.raise(Fault::new(ErrorKind::BlankTimeCode, command, 0));
+            return;
+        }
+        self.transport.start(Motion::Chase);
+        self.ask(Motion::Chase);
     }
 
     /// The code of `name` if the device has that field. Otherwise a RESPONSE ERROR names it.
@@ -753,7 +954,9 @@ impl ControlledDevice {
             let _ = before.push(&field);
         }
         for field in fields.iter() {
-            self.load(field);
+            if !(self.disabled && CONTROL_FIELDS.contains(&support::code(&field))) {
+                self.load(field);
+            }
         }
     }
 
@@ -761,6 +964,29 @@ impl ControlledDevice {
         match field {
             InformationField::CommandErrorLevel(level) => self.errors.level = level,
             InformationField::UpdateRate(rate) => self.updates.rate = rate,
+            InformationField::StepLength(length) => self.step_length = length,
+            InformationField::FixedSpeed(speed) => {
+                let standard = STANDARD_SPEED.get();
+                let slowest = standard.saturating_sub(self.config.slower_speeds);
+                // `7F` is the local choice, not a speed.
+                let fastest = standard.saturating_add(self.config.faster_speeds).min(0x7E);
+                self.fixed_speed = if speed == U7::MAX {
+                    STANDARD_SPEED
+                } else {
+                    U7::masked(speed.get().clamp(slowest, fastest))
+                };
+                self.setting(InformationField::FixedSpeed(self.fixed_speed));
+            }
+            InformationField::LifterDefeat(lifter) => {
+                self.lifter = match lifter {
+                    LifterDefeat::Local => LifterDefeat::NoDefeat,
+                    other => other,
+                };
+                self.setting(InformationField::LifterDefeat(self.lifter));
+            }
+            InformationField::ControlDisable(control) => {
+                self.disabled = control == ControlDisable::Disable;
+            }
             InformationField::TimeStandard(rate) => {
                 self.registers.time_standard = rate;
                 self.setting(field);
@@ -796,6 +1022,12 @@ impl ControlledDevice {
         self.updates = Updates::new();
         self.registers = Registers::new(self.config.time_standard);
         self.source = default_source(self.config);
+        self.transport = Transport::new(self.transport.position, self.transport.velocity);
+        self.issued = None;
+        self.step_length = DEFAULT_STEP_LENGTH;
+        self.fixed_speed = STANDARD_SPEED;
+        self.lifter = LifterDefeat::NoDefeat;
+        self.disabled = false;
         self.controller_waiting = false;
         let pushed = self.outputs.try_push(Output::Reset);
         debug_assert!(pushed.is_ok(), "one command gives at most `OUTPUTS`");
@@ -813,5 +1045,15 @@ fn default_source(config: Config) -> TimeCodeSource {
         TimeCodeSource::Ltc
     } else {
         TimeCodeSource::TapeCounter
+    }
+}
+
+/// The frames from zero to `position`, negative with its sign.
+fn position_frames(position: Position) -> f64 {
+    let frames = position.label.time_code().frame_count() as f64
+        + f64::from(position.subframes.get()) / 100.0;
+    match position.label.sign() {
+        Sign::Positive => frames,
+        Sign::Negative => -frames,
     }
 }

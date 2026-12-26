@@ -11,7 +11,7 @@ use tutti_universal_sysex::mtc::Rate;
 use crate::registers::{frames_per_day, shortened};
 
 /// The fields one list can hold: every field a device supports.
-const LISTED: usize = 32;
+const LISTED: usize = 48;
 
 #[derive(Clone, Copy, Debug)]
 struct Listed {

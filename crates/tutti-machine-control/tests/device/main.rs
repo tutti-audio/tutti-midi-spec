@@ -5,6 +5,7 @@ mod errors;
 mod groups;
 mod handshake;
 mod identity;
+mod motion;
 mod registers;
 mod rig;
 mod updates;

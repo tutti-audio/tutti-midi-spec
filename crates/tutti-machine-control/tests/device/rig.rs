@@ -2,6 +2,7 @@
 
 use tutti_machine_control::{Config, ControlledDevice, Output, QueueFull};
 use tutti_ump::{Instant, sysex7};
+use tutti_universal_sysex::machine_control::{Direction, Mantissa, Shift, Speed};
 use tutti_universal_sysex::{DeviceId, Read, read};
 
 /// The ID of the device under test.
@@ -29,6 +30,20 @@ pub(crate) fn message_to(to: u8, commands: &[u8]) -> Read {
 
 pub(crate) fn send(device: &mut ControlledDevice, commands: &[u8]) -> Result<(), QueueFull> {
     device.receive(&message_to(ID, commands), at(0))
+}
+
+/// No speed.
+pub(crate) fn still() -> Speed {
+    speed(Direction::Forward, 0)
+}
+
+/// A speed with `mantissa`, of which `0x4000` is play speed.
+pub(crate) fn speed(direction: Direction, mantissa: u32) -> Speed {
+    Speed::new(
+        direction,
+        Shift::new(0).unwrap(),
+        Mantissa::new(mantissa).unwrap(),
+    )
 }
 
 /// The instant `micros` after the start.

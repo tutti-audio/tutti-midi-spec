@@ -22,18 +22,18 @@ fn the_signature_says_what_is_supported() {
     let commands = &signature[7..7 + usize::from(signature[6])];
     // Byte 0 is the names 00 to 06: the extension `00`.
     assert_eq!(commands[0] & 0x01, 0x01);
-    // Byte 1 is 07 to 0D: COMMAND ERROR RESET 0C and MMC RESET 0D are its bits 5 and 6.
-    assert_eq!(commands[1], 0x60);
-    // STOP `01` is not supported.
-    assert_eq!(commands[0], 0x01);
+    // Byte 1 is 07 to 0D: PAUSE 09 to MMC RESET 0D are its bits 2 to 6.
+    assert_eq!(commands[1], 0x7C);
+    // STOP to REWIND are 01 to 05; RECORD STROBE 06 is not supported.
+    assert_eq!(commands[0], 0x3F);
     let fields = &signature[8 + commands.len()..];
     assert_eq!(usize::from(signature[7 + commands.len()]), fields.len());
     // The time codes 01 to 0F, and no field `00`.
     assert_eq!(fields[..5], [0x7E, 0x7F, 0x03, 0, 0]);
     // Their short forms 21 to 2F.
     assert_eq!(fields[5..10], [0x7E, 0x7F, 0x03, 0, 0]);
-    // 40 to 46 without the RESPONSE ERROR 42, then 47.
-    assert_eq!(fields[10..12], [0x7B, 0x01]);
+    // 40 to 46 without the RESPONSE ERROR 42; 47 to 49; 54; 56 to 58.
+    assert_eq!(fields[10..14], [0x7B, 0x07, 0x40, 0x0E]);
 }
 
 /// A device has the Identity Request answered when it was given a reply, to its own ID or to

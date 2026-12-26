@@ -37,9 +37,9 @@ pub(crate) struct Register(usize);
 impl Register {
     pub(crate) const SELECTED: Self = Self(0);
     pub(crate) const MASTER: Self = Self(1);
-    const REQUESTED_OFFSET: Self = Self(2);
+    pub(crate) const REQUESTED_OFFSET: Self = Self(2);
     const ACTUAL_OFFSET: Self = Self(3);
-    const LOCK_DEVIATION: Self = Self(4);
+    pub(crate) const LOCK_DEVIATION: Self = Self(4);
     const GENERATOR: Self = Self(5);
     pub(crate) const INPUT: Self = Self(6);
 
@@ -66,7 +66,8 @@ impl Register {
         ) || self.is_general_purpose()
     }
 
-    fn is_general_purpose(self) -> bool {
+    /// Whether the field is one of GP0 to GP7.
+    pub(crate) fn is_general_purpose(self) -> bool {
         self.0 > Self::INPUT.0
     }
 
@@ -120,6 +121,16 @@ impl Registers {
             }
             _ => self.loaded[register.0].unwrap_or_else(|| self.at_power_up(register)),
         }
+    }
+
+    /// The time of the field in frames from zero, negative with its sign.
+    pub(crate) fn frames(&self, register: Register) -> f64 {
+        hundredths(self.get(register)) as f64 / 100.0
+    }
+
+    /// Whether the field was never loaded.
+    pub(crate) fn is_blank(&self, register: Register) -> bool {
+        self.get(register).label.is_blank()
     }
 
     /// The field as `name`, which is its standard or its short form.

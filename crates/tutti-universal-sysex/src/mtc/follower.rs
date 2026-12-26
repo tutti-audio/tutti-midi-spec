@@ -140,6 +140,25 @@ impl Moment {
         Seconds::new(ahead / frames_per_second(self.rate))
     }
 
+    /// Returns the frames of this rate from `earlier` to here, the shortest way round the day:
+    /// negative when `earlier` is ahead. An `earlier` of another rate is taken as the same time
+    /// of day.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_universal_sysex::mtc::{Moment, Rate};
+    ///
+    /// let before_midnight = Moment::wrapping(Rate::Fps25, -1.0);
+    /// let after = Moment::wrapping(Rate::Fps25, 1.0);
+    /// assert_eq!(after.frames_since(before_midnight), 2.0);
+    /// ```
+    #[must_use]
+    pub fn frames_since(self, earlier: Self) -> f64 {
+        let there = earlier.frames * frames_per_second(self.rate) / frames_per_second(earlier.rate);
+        shortest_offset(self.frames - there, day(self.rate))
+    }
+
     /// Returns the time code of the frame this is in.
     ///
     /// See [`Moment`] for an example.

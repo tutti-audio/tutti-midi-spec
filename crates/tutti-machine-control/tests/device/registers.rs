@@ -10,7 +10,7 @@ use tutti_midi1::data_types::U4;
 use tutti_universal_sysex::machine_control::{UserBitFlags, UserBits};
 use tutti_universal_sysex::mtc::{Moment, Rate};
 
-use crate::rig::{ask, at, config, device, error_code, outputs, read_field, send};
+use crate::rig::{ask, at, config, device, error_code, outputs, read_field, send, still};
 
 const SELECTED: u8 = 0x01;
 const MASTER: u8 = 0x02;
@@ -91,6 +91,7 @@ fn a_position_read_from_time_code_is_the_selected_time_code() {
     let mut device = ControlledDevice::new(config().with_time_code());
     device.set_position(
         Moment::wrapping(Rate::Fps30, frames(1, 2, 3, 4) + 0.5),
+        still(),
         at(0),
     );
     assert_eq!(time(&mut device, SELECTED), [0x61, 0x02, 0x03, 0x24, 0x00]);
@@ -102,7 +103,11 @@ fn a_position_read_from_time_code_is_the_selected_time_code() {
 #[test]
 fn a_position_with_no_time_code_is_a_tape_counter() {
     let mut device = device();
-    device.set_position(Moment::wrapping(Rate::Fps30, frames(0, 0, 1, 2)), at(0));
+    device.set_position(
+        Moment::wrapping(Rate::Fps30, frames(0, 0, 1, 2)),
+        still(),
+        at(0),
+    );
     assert_eq!(time(&mut device, SELECTED), [0x60, 0x00, 0x01, 0x22, 0x08]);
     // SELECTED TIME CODE SOURCE: the tape counter.
     assert_eq!(read_field(&mut device, 0x46), [0x46, 0x01, 0x02]);
@@ -179,12 +184,20 @@ fn the_offsets_are_differences_within_twelve_hours() {
     let mut device = device();
     let zero = Moment::wrapping(Rate::Fps30, 0.0);
     device.set_master(zero, at(0));
-    device.set_position(Moment::wrapping(Rate::Fps30, frames(0, 1, 0, 0)), at(0));
+    device.set_position(
+        Moment::wrapping(Rate::Fps30, frames(0, 1, 0, 0)),
+        still(),
+        at(0),
+    );
     let _ = write(&mut device, REQUESTED, [0x60, 0x00, 0x1E, 0x00, 0x00]);
     assert_eq!(time(&mut device, ACTUAL), [0x60, 0x01, 0x00, 0x00, 0x00]);
     assert_eq!(time(&mut device, DEVIATION), [0x60, 0x00, 0x1E, 0x00, 0x00]);
     // The device 23 hours ahead is one hour behind.
-    device.set_position(Moment::wrapping(Rate::Fps30, frames(23, 0, 0, 0)), at(0));
+    device.set_position(
+        Moment::wrapping(Rate::Fps30, frames(23, 0, 0, 0)),
+        still(),
+        at(0),
+    );
     assert_eq!(time(&mut device, ACTUAL), [0x61, 0x00, 0x00, 0x40, 0x00]);
     // LOCK DEVIATION: -1:00:00 less 30 seconds.
     assert_eq!(time(&mut device, DEVIATION), [0x61, 0x00, 0x1E, 0x40, 0x00]);
@@ -194,7 +207,7 @@ fn the_offsets_are_differences_within_twelve_hours() {
 #[test]
 fn the_offsets_of_drop_frame_code_are_non_drop() {
     let mut device = device();
-    device.set_position(Moment::wrapping(Rate::Fps30DropFrame, 30.0), at(0));
+    device.set_position(Moment::wrapping(Rate::Fps30DropFrame, 30.0), still(), at(0));
     assert_eq!(time(&mut device, SELECTED)[0], 0x40);
     for name in [REQUESTED, ACTUAL, DEVIATION] {
         assert_eq!(time(&mut device, name)[0], 0x60, "{name}");
@@ -208,7 +221,7 @@ fn the_offsets_of_drop_frame_code_are_non_drop() {
 #[test]
 fn a_move_carries_the_time_and_its_flags() {
     let mut device = ControlledDevice::new(config().with_time_code());
-    device.set_position(Moment::wrapping(Rate::Fps30, 31.75), at(0));
+    device.set_position(Moment::wrapping(Rate::Fps30, 31.75), still(), at(0));
     run(&mut device, &[0x4C, 0x02, GP0, SELECTED]);
     assert_eq!(time(&mut device, GP0), [0x60, 0x00, 0x01, 0x01, 0x00]);
     let _ = write(&mut device, GP1, [0x60, 0x00, 0x02, 0x03, 0x32]);

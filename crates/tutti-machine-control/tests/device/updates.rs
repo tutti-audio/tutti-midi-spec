@@ -3,7 +3,7 @@
 use tutti_machine_control::ControlledDevice;
 use tutti_universal_sysex::mtc::{Moment, Rate};
 
-use crate::rig::{ask, at, config, device, responses, send};
+use crate::rig::{ask, at, config, device, responses, send, still};
 
 const SELECTED: u8 = 0x01;
 /// The short form of SELECTED TIME CODE.
@@ -21,7 +21,7 @@ fn counter() -> ControlledDevice {
 }
 
 fn moved(device: &mut ControlledDevice, frames: f64, now: u64) -> Vec<Vec<u8>> {
-    device.set_position(Moment::wrapping(Rate::Fps25, frames), at(now));
+    device.set_position(Moment::wrapping(Rate::Fps25, frames), still(), at(now));
     responses(device)
 }
 
@@ -47,12 +47,16 @@ fn an_update_sends_at_once_and_then_each_change() {
     }
 }
 
-/// UPDATE RATE `41` is in frames.
+/// UPDATE RATE `41 01` is in frames, one by default.
 ///
-/// Spec: rp-013/p.27#4, rp-013/p.27#8
+/// Spec: rp-013/p.27#4, rp-013/p.27#8, rp-013/p.50#2
 #[test]
 fn updates_come_no_more_often_than_the_rate() {
     let mut device = counter();
+    assert_eq!(
+        ask(&mut device, &[0x42, 0x01, 0x41]),
+        [vec![0x41, 0x01, 0x01]]
+    );
     send(&mut device, &[0x40, 0x03, 0x41, 0x01, 0x03]).unwrap();
     let _ = ask(&mut device, &begin(SELECTED));
     assert_eq!(device.deadline(), None, "nothing has changed");

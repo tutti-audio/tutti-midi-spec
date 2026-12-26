@@ -27,6 +27,8 @@ pub struct Config {
     pub(crate) time_standard: Rate,
     pub(crate) time_code: bool,
     pub(crate) vitc: bool,
+    pub(crate) slower_speeds: u8,
+    pub(crate) faster_speeds: u8,
 }
 
 impl Config {
@@ -44,6 +46,8 @@ impl Config {
             time_standard: Rate::Fps30,
             time_code: false,
             vitc: false,
+            slower_speeds: 0,
+            faster_speeds: 0,
         }
     }
 
@@ -95,6 +99,25 @@ impl Config {
     #[must_use]
     pub const fn with_vitc(mut self) -> Self {
         self.vitc = true;
+        self
+    }
+
+    /// Says how many fixed play speeds the device has below and above the standard one. A WRITE
+    /// of FIXED SPEED past them takes the nearest.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_machine_control::Config;
+    /// use tutti_universal_sysex::DeviceId;
+    ///
+    /// // Half speed, standard and double.
+    /// let config = Config::new(DeviceId::new(1).unwrap()).with_fixed_speeds(1, 1);
+    /// ```
+    #[must_use]
+    pub const fn with_fixed_speeds(mut self, slower: u8, faster: u8) -> Self {
+        self.slower_speeds = slower;
+        self.faster_speeds = faster;
         self
     }
 

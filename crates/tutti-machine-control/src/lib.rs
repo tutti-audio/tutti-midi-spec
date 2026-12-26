@@ -44,9 +44,11 @@ mod config;
 mod device;
 mod errors;
 mod groups;
+mod motion;
 mod registers;
 mod support;
 mod updates;
 
 pub use config::Config;
 pub use device::{ControlledDevice, Output, QueueFull};
+pub use motion::Motion;

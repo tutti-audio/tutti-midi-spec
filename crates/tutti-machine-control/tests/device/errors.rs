@@ -24,13 +24,13 @@ fn a_disabled_error_is_recorded_and_the_next_command_is_carried_out() {
     let mut device = device();
     // An unsupported command, then READ of the level.
     assert_eq!(
-        ask(&mut device, &[0x01, 0x42, 0x01, 0x44]),
+        ask(&mut device, &[0x06, 0x42, 0x01, 0x44]),
         [vec![0x44, 0x01, 0x00]]
     );
-    // Flags 00: not halted. Level 00, error 40; count_1 = 2: offset 0, the command STOP.
+    // Flags 00: not halted. Level 00, error 40; count_1 = 2: offset 0, the command RECORD STROBE.
     assert_eq!(
         read_field(&mut device, 0x43),
-        [0x43, 0x06, 0x00, 0x00, 0x40, 0x02, 0x00, 0x01]
+        [0x43, 0x06, 0x00, 0x00, 0x40, 0x02, 0x00, 0x06]
     );
 }
 
@@ -39,11 +39,11 @@ fn a_disabled_error_is_recorded_and_the_next_command_is_carried_out() {
 fn an_enabled_error_halts_and_sends_the_field_unasked() {
     let mut device = device();
     set_level(&mut device, 0x40);
-    // STOP is not supported; the READ after it is discarded.
+    // RECORD STROBE `06` is not supported; the READ after it is discarded.
     // Flags `11`: halted (bit 0) and unsolicited (bit 4). Level 40, error 40.
     assert_eq!(
-        ask(&mut device, &[0x01, 0x42, 0x01, 0x44]),
-        [vec![0x43, 0x06, 0x11, 0x40, 0x40, 0x02, 0x00, 0x01]]
+        ask(&mut device, &[0x06, 0x42, 0x01, 0x44]),
+        [vec![0x43, 0x06, 0x11, 0x40, 0x40, 0x02, 0x00, 0x06]]
     );
     assert_eq!(ask(&mut device, &[0x42, 0x01, 0x44]), Vec::<Vec<u8>>::new());
 }
@@ -53,7 +53,7 @@ fn an_enabled_error_halts_and_sends_the_field_unasked() {
 fn an_error_above_the_level_is_disabled() {
     let mut device = device();
     set_level(&mut device, 0x3F);
-    assert_eq!(ask(&mut device, &[0x01]), Vec::<Vec<u8>>::new());
+    assert_eq!(ask(&mut device, &[0x06]), Vec::<Vec<u8>>::new());
 }
 
 /// Spec: rp-013/p.25#4, rp-013/p.51#5
@@ -61,7 +61,7 @@ fn an_error_above_the_level_is_disabled() {
 fn command_error_reset_resumes_and_the_field_says_it_was_sent() {
     let mut device = device();
     set_level(&mut device, 0x7E);
-    assert_eq!(ask(&mut device, &[0x01]).len(), 1);
+    assert_eq!(ask(&mut device, &[0x06]).len(), 1);
     // Flags `20`: sent before (bit 5). No longer halted, and not unsolicited.
     let mut answers = ask(&mut device, &[0x0C, 0x42, 0x01, 0x43]);
     assert_eq!(answers.len(), 1);
@@ -73,7 +73,7 @@ fn command_error_reset_resumes_and_the_field_says_it_was_sent() {
 fn mmc_reset_is_as_at_power_up() {
     let mut device = device();
     set_level(&mut device, 0x7E);
-    assert_eq!(ask(&mut device, &[0x01]).len(), 1);
+    assert_eq!(ask(&mut device, &[0x06]).len(), 1);
     send(&mut device, &[0x0D]).unwrap();
     assert_eq!(outputs(&mut device), [Output::Reset]);
     assert_eq!(
@@ -115,7 +115,7 @@ fn a_write_to_a_read_only_field_changes_nothing() {
 fn a_read_of_an_unsupported_field_names_it_in_a_response_error() {
     let mut device = device();
     assert_eq!(
-        ask(&mut device, &[0x42, 0x04, 0x1F, 0x44, 0x1F, 0x48]),
-        [vec![0x42, 0x02, 0x1F, 0x48], vec![0x44, 0x01, 0x00]]
+        ask(&mut device, &[0x42, 0x04, 0x1F, 0x44, 0x1F, 0x4A]),
+        [vec![0x42, 0x02, 0x1F, 0x4A], vec![0x44, 0x01, 0x00]]
     );
 }

@@ -118,6 +118,17 @@ pub enum McpSuccess {
     DeferredVariablePlayPending,
 }
 
+/// The values of CHASE, which shares the byte with LOCATE but names two of its values otherwise
+/// (RP-013 p.57). Synchronizing in play is [`Active`](McpSuccess::Active) and synchronized is
+/// [`Complete`](McpSuccess::Complete).
+impl McpSuccess {
+    /// `4` while CHASE is active: chasing out of play.
+    pub const CHASING_OUT_OF_PLAY: Self = Self::DeferredPlayPending;
+
+    /// `6` while CHASE is active: parked, stopped and ready to synchronize.
+    pub const PARKED: Self = Self::DeferredVariablePlayPending;
+}
+
 /// The transport state a MOTION CONTROL TALLY reports (RP-013 p.56).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
 pub enum MotionControlState {
