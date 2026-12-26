@@ -29,6 +29,8 @@ pub enum DeviceId {
 
 impl DeviceId {
     /// Returns the Device ID of a byte, or `None` for a reserved or too large one.
+    ///
+    /// See the [`DeviceId`] example.
     #[must_use]
     pub const fn new(raw: u8) -> Option<Self> {
         match raw {
@@ -42,6 +44,8 @@ impl DeviceId {
     }
 
     /// Returns the byte.
+    ///
+    /// See the [`DeviceId`] example.
     #[must_use]
     pub const fn get(self) -> u8 {
         match self {

@@ -17,14 +17,18 @@ use tutti_ump::Instant;
 /// ```
 /// use std::time::Duration;
 /// use tutti_midi_ci::handshake::Handshake;
+/// use tutti_midi_ci::timeout::Wait;
 /// use tutti_ump::Instant;
 ///
 /// let mut asked: Handshake<u8> = Handshake::Idle;
 /// asked.inquire(Instant::from_micros(0), Duration::from_secs(1), ());
 /// assert!(asked.is_pending());
 /// assert_eq!(asked.deadline(), Some(Instant::from_micros(1_000_000)));
-/// // No answer in time.
-/// assert!(asked.on_timeout(Instant::from_micros(1_000_000)));
+/// // The device asks for half a second more.
+/// asked.extend(Wait::new(5).unwrap());
+/// assert!(!asked.on_timeout(Instant::from_micros(1_000_000)));
+/// // No answer in that time either.
+/// assert!(asked.on_timeout(Instant::from_micros(1_500_000)));
 /// assert!(!asked.is_pending());
 /// assert_eq!(asked.reply(), None);
 /// ```
@@ -46,7 +50,9 @@ pub enum Handshake<K, A = ()> {
 }
 
 impl<K, A> Handshake<K, A> {
-    /// Starts waiting, from `now`, for `wait`. See the [type page](Handshake).
+    /// Starts waiting, from `now`, for `wait`.
+    ///
+    /// See the [`Handshake`] example.
     pub fn inquire(&mut self, now: Instant, wait: Duration, progress: A) {
         let previous = match core::mem::replace(self, Self::Idle) {
             Self::Reply(reply) => Some(reply),
@@ -78,6 +84,8 @@ impl<K, A> Handshake<K, A> {
     }
 
     /// Moves the end of the wait later by `wait`, if one is running.
+    ///
+    /// See the [`Handshake`] example.
     pub fn extend(&mut self, wait: timeout::Wait) {
         if let Self::Inquiring { wait: deadline, .. } = self {
             *deadline = wait.extended(*deadline);
@@ -98,6 +106,8 @@ impl<K, A> Handshake<K, A> {
     }
 
     /// Ends the wait if `now` has reached its end. Returns `true` if it did.
+    ///
+    /// See the [`Handshake`] example.
     pub fn on_timeout(&mut self, now: Instant) -> bool {
         if matches!(self, Self::Inquiring { wait, .. } if has_passed(*wait, now)) {
             *self = Self::Idle;

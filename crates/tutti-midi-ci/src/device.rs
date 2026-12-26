@@ -70,8 +70,9 @@
 //!
 //! # Function Blocks
 //!
-//! The device speaks for no Function Block (a part of a device with its own MIDI ports): it uses
-//! Device ID `0x7F`. A device with Function Blocks must send a Function Block Info Notification
+//! A *Function Block* is a part of a device with its own MIDI ports. This device sends with Device ID
+//! `0x7F`, and its Reply to Discovery names no Function Block unless you set one with
+//! [`Builder::function_block`]. A device with Function Blocks must send a Function Block Info Notification
 //! (M2-104 §7.1.8) when its MUID changes (§3.3.1). Do that on [`Event::MuidChanged`].
 
 use crate::discovery::{Categories, DiscoveryData, ReceivableMaximumSysExMessageSize, ReplyData};
@@ -194,7 +195,7 @@ pub enum Event {
 /// # keyboard.on_message(&carry(replies[0].message().unwrap()), now, &mut Vec::new());
 /// let peer = keyboard.peer(synth.muid()).unwrap();
 /// assert_eq!(peer.discovery().receivable_maximum_sysex_message_size.get(), 512);
-/// // Known only after the peer answers a second question, about its Endpoint.
+/// // This peer named no Function Block, so it was not asked for a serial number.
 /// assert!(peer.product_instance_id().is_none());
 /// ```
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -213,7 +214,8 @@ impl Peer {
 
     /// Returns the Product Instance Id of the peer's UMP Endpoint, if it has sent one.
     ///
-    /// This is text such as a serial number.
+    /// This is text such as a serial number. Only a peer whose Reply named a Function Block is asked
+    /// for it.
     #[must_use]
     pub fn product_instance_id(&self) -> Option<&ProductInstanceId> {
         self.instance_id.as_ref()
@@ -383,6 +385,51 @@ impl Device<()> {
 impl Builder {
     /// Sets the Function Block this device speaks for, named in its Reply to Discovery (M2-101
     /// §5.6.2). None unless set.
+    ///
+    /// # Examples
+    ///
+    /// The other device reads the number in the Reply to its Discovery:
+    ///
+    /// ```
+    /// # use tutti_midi_ci::Action;
+    /// # use tutti_midi_ci::device::{Device, Event};
+    /// # use tutti_midi_ci::message::Message;
+    /// # use tutti_ump::Instant;
+    /// # use tutti_midi1::device_inquiry::{IdentityReply, SoftwareRevisionLevel};
+    /// # use tutti_midi1::sysex::ManufacturerId;
+    /// # use tutti_midi1::{U7, U14};
+    /// # use tutti_midi_ci::discovery::ReceivableMaximumSysExMessageSize;
+    /// # let zero = U7::MIN;
+    /// # let identity = IdentityReply {
+    /// #     manufacturer: ManufacturerId::try_from([U7::new(0x7D).unwrap(), zero, zero]).unwrap(),
+    /// #     family_code: U14::MIN,
+    /// #     family_member_code: U14::MIN,
+    /// #     software_revision_level: SoftwareRevisionLevel::from([zero; 4]),
+    /// # };
+    /// # let size = ReceivableMaximumSysExMessageSize::new(512).unwrap();
+    /// # let builder = Device::builder(identity, size, 8);
+    /// # let numbers = |mut n: u32| move || { n += 1; n };
+    /// # let now = Instant::from_micros(0);
+    /// # let carry = |message: &Message| Message::decode(message.encode().payload());
+    /// use tutti_ump::function_block;
+    ///
+    /// let second = function_block::Number::new(1).unwrap();
+    /// let mut synth = builder.clone().function_block(second).start(numbers(200), now, &mut Vec::new());
+    /// # // The keyboard asks, and messages go back and forth until both are quiet.
+    /// # let mut from_keyboard = Vec::new();
+    /// # let mut keyboard = builder.clone().start(numbers(100), now, &mut from_keyboard);
+    /// # while !from_keyboard.is_empty() {
+    /// #     let mut from_synth = Vec::new();
+    /// #     for message in from_keyboard.drain(..).filter_map(|a: Action<Event>| a.message().cloned()) {
+    /// #         synth.on_message(&carry(&message), now, &mut from_synth);
+    /// #     }
+    /// #     for message in from_synth.iter().filter_map(Action::message) {
+    /// #         keyboard.on_message(&carry(message), now, &mut from_keyboard);
+    /// #     }
+    /// # }
+    /// let peer = keyboard.peer(synth.muid()).unwrap();
+    /// assert_eq!(peer.discovery().version_2.unwrap().function_block, Some(second));
+    /// ```
     #[must_use]
     pub fn function_block(mut self, number: function_block::Number) -> Self {
         self.function_block = Some(number);
@@ -392,6 +439,8 @@ impl Builder {
     /// Sets what the device supports: Profiles, Property Exchange, Process Inquiry.
     ///
     /// None unless set, which leaves only Discovery and the other management messages.
+    ///
+    /// See the [`Builder`] example.
     #[must_use]
     pub fn categories(mut self, categories: Categories) -> Self {
         self.categories = categories;
@@ -400,8 +449,59 @@ impl Builder {
 
     /// Sets the Product Instance Id of the UMP Endpoint this device belongs to.
     ///
-    /// The device gives it to a peer that asks (M2-101 §5.8.3.1). It must be the one the Endpoint
+    /// The device gives it to a peer that asks (M2-101 §5.8.3.1). A [`Device`] of this crate asks only
+    /// a peer that also names a [Function Block](Self::function_block). It must be the one the Endpoint
     /// reports itself. Without it the device answers the question with a NAK.
+    ///
+    /// # Examples
+    ///
+    /// The other device asks for it after finding this one:
+    ///
+    /// ```
+    /// # use tutti_midi_ci::Action;
+    /// # use tutti_midi_ci::device::{Device, Event};
+    /// # use tutti_midi_ci::message::Message;
+    /// # use tutti_ump::Instant;
+    /// # use tutti_midi1::device_inquiry::{IdentityReply, SoftwareRevisionLevel};
+    /// # use tutti_midi1::sysex::ManufacturerId;
+    /// # use tutti_midi1::{U7, U14};
+    /// # use tutti_midi_ci::discovery::ReceivableMaximumSysExMessageSize;
+    /// # let zero = U7::MIN;
+    /// # let identity = IdentityReply {
+    /// #     manufacturer: ManufacturerId::try_from([U7::new(0x7D).unwrap(), zero, zero]).unwrap(),
+    /// #     family_code: U14::MIN,
+    /// #     family_member_code: U14::MIN,
+    /// #     software_revision_level: SoftwareRevisionLevel::from([zero; 4]),
+    /// # };
+    /// # let size = ReceivableMaximumSysExMessageSize::new(512).unwrap();
+    /// # let builder = Device::builder(identity, size, 8);
+    /// # let numbers = |mut n: u32| move || { n += 1; n };
+    /// # let now = Instant::from_micros(0);
+    /// # let carry = |message: &Message| Message::decode(message.encode().payload());
+    /// use tutti_ump::stream::ProductInstanceId;
+    ///
+    /// let serial = ProductInstanceId::new("SN-0001").unwrap();
+    /// let block = tutti_ump::function_block::Number::new(0).unwrap();
+    /// let mut synth = builder
+    ///     .clone()
+    ///     .function_block(block)
+    ///     .product_instance_id(serial)
+    ///     .start(numbers(200), now, &mut Vec::new());
+    /// # // The keyboard asks, and messages go back and forth until both are quiet.
+    /// # let mut from_keyboard = Vec::new();
+    /// # let mut keyboard = builder.clone().start(numbers(100), now, &mut from_keyboard);
+    /// # while !from_keyboard.is_empty() {
+    /// #     let mut from_synth = Vec::new();
+    /// #     for message in from_keyboard.drain(..).filter_map(|a: Action<Event>| a.message().cloned()) {
+    /// #         synth.on_message(&carry(&message), now, &mut from_synth);
+    /// #     }
+    /// #     for message in from_synth.iter().filter_map(Action::message) {
+    /// #         keyboard.on_message(&carry(message), now, &mut from_keyboard);
+    /// #     }
+    /// # }
+    /// let peer = keyboard.peer(synth.muid()).unwrap();
+    /// assert_eq!(peer.product_instance_id(), Some(&serial));
+    /// ```
     #[must_use]
     pub fn product_instance_id(mut self, id: ProductInstanceId) -> Self {
         self.instance_id = Some(id);
@@ -629,6 +729,8 @@ impl<R: FnMut() -> u32> Device<R> {
     }
 
     /// Returns the peer with the address `muid`, if it has been found. See [`Peer`].
+    ///
+    /// See the [`Peer`] example.
     #[must_use]
     pub fn peer(&self, muid: Muid) -> Option<&Peer> {
         self.peers.get(&muid)
@@ -1180,6 +1282,55 @@ impl<R: FnMut() -> u32> Device<R> {
     ///
     /// A device that declares Property Exchange leaves those messages to your Responder. Send this for
     /// a sender it turns away (M2-101 §5.11, Table 16). Returns `None` for any other message.
+    ///
+    /// # Examples
+    ///
+    /// A Get from a sender you do not accept:
+    ///
+    /// ```
+    /// # use tutti_midi_ci::device::Device;
+    /// # use tutti_ump::Instant;
+    /// # use tutti_midi1::device_inquiry::{IdentityReply, SoftwareRevisionLevel};
+    /// # use tutti_midi1::sysex::ManufacturerId;
+    /// # use tutti_midi1::{U7, U14};
+    /// # use tutti_midi_ci::discovery::ReceivableMaximumSysExMessageSize;
+    /// # let zero = U7::MIN;
+    /// # let identity = IdentityReply {
+    /// #     manufacturer: ManufacturerId::try_from([U7::new(0x7D).unwrap(), zero, zero]).unwrap(),
+    /// #     family_code: U14::MIN,
+    /// #     family_member_code: U14::MIN,
+    /// #     software_revision_level: SoftwareRevisionLevel::from([zero; 4]),
+    /// # };
+    /// # let size = ReceivableMaximumSysExMessageSize::new(512).unwrap();
+    /// # let mut n = 100;
+    /// # let now = Instant::from_micros(0);
+    /// use tutti_midi_ci::Muid;
+    /// use tutti_midi_ci::discovery::Categories;
+    /// use tutti_midi_ci::header::Header;
+    /// use tutti_midi_ci::message::{Decoded, Message};
+    /// use tutti_midi_ci::property_exchange::{self, Chunk, ChunkNumber, MessageKind};
+    /// use tutti_midi_ci::property_exchange::{NumberOfThisChunk, RequestId};
+    ///
+    /// let device = Device::builder(identity, size, 8)
+    ///     .categories(Categories::PROPERTY_EXCHANGE)
+    ///     .start(move || { n += 1; n }, now, &mut Vec::new());
+    /// let chunk = Chunk::new(
+    ///     RequestId::new(1).unwrap(),
+    ///     Some(ChunkNumber::FIRST),
+    ///     NumberOfThisChunk::Number(ChunkNumber::FIRST),
+    ///     br#"{"resource":"DeviceInfo"}"#.to_vec(),
+    ///     Vec::new(),
+    /// )
+    /// .unwrap();
+    /// let stranger = Header::new(Muid::new(0x42).unwrap());
+    /// let get = property_exchange::Message::from_kind(
+    ///     MessageKind::GET_INQUIRY, stranger, device.muid(), chunk,
+    /// );
+    /// let nak = device
+    ///     .nak_property_exchange_inquiry(&Decoded::Message(Message::PropertyExchange(get)))
+    ///     .expect("a question to this device");
+    /// assert_eq!(nak.sub_id2().get(), 0x7F); // a NAK
+    /// ```
     #[must_use]
     pub fn nak_property_exchange_inquiry(&self, decoded: &Decoded) -> Option<message::Message> {
         let Decoded::Message(message::Message::PropertyExchange(message)) = decoded else {

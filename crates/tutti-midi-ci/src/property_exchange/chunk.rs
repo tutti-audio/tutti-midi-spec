@@ -99,18 +99,24 @@ impl ChunkNumber {
 
     /// Returns the total a wire value names, or `None` for 0: the sender does not know it yet, and the
     /// last chunk will say.
+    ///
+    /// See the [`ChunkNumber`] example.
     #[must_use]
     pub fn total_from_wire(wire: U14) -> Option<Self> {
         Self::try_from(wire).ok()
     }
 
     /// Returns the wire value of a total: 0 for `None`.
+    ///
+    /// See the [`ChunkNumber`] example.
     #[must_use]
     pub fn total_to_wire(total: Option<Self>) -> U14 {
         total.map_or(U14::MIN, U14::from)
     }
 
     /// Returns the number after this one, or `None` past 16383.
+    ///
+    /// See the [`ChunkNumber`] example.
     #[must_use]
     pub const fn next(self) -> Option<Self> {
         Self::new(self.get() + 1)

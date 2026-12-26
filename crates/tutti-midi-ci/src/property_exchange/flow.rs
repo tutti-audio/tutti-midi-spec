@@ -56,12 +56,16 @@ impl MessageKind {
     pub const SUBSCRIPTION_REPLY: Self = Self::new(Transaction::Subscription, true);
 
     /// Creates the question of `transaction`, or its answer if `reply`.
+    ///
+    /// See the [`MessageKind`] example.
     #[must_use]
     pub const fn new(transaction: Transaction, reply: bool) -> Self {
         Self { transaction, reply }
     }
 
     /// Returns the kind a sub-ID#2 names, or `None`.
+    ///
+    /// See the [`MessageKind`] example.
     #[must_use]
     pub const fn from_sub_id2(sub_id2: U7) -> Option<Self> {
         match sub_id2.get() {
@@ -76,6 +80,8 @@ impl MessageKind {
     }
 
     /// Returns the sub-ID#2.
+    ///
+    /// See the [`MessageKind`] example.
     #[must_use]
     pub const fn sub_id2(self) -> U7 {
         // A reply is the inquiry's number plus one (Appendix E).

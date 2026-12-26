@@ -82,6 +82,8 @@ impl SupportedProfile {
     ///
     /// Use 1 for a Profile on one Channel. For a Group or Function Block the count means nothing: use
     /// 0 (M2-102 §2.5.1). Peers may switch the Profile until you call [`fixed`](Self::fixed).
+    ///
+    /// See the [`SupportedProfile`] example.
     #[must_use]
     pub const fn new(max: profile_configuration::NumberOfChannels) -> Self {
         Self {
@@ -92,6 +94,8 @@ impl SupportedProfile {
     }
 
     /// Returns this entry turned on, using `channels` Channels.
+    ///
+    /// See the [`SupportedProfile`] example.
     #[must_use]
     pub const fn enabled(self, channels: profile_configuration::NumberOfChannels) -> Self {
         Self {
@@ -103,6 +107,8 @@ impl SupportedProfile {
     /// Returns this entry with peers forbidden to switch it.
     ///
     /// A peer's request is answered with the state the entry keeps.
+    ///
+    /// See the [`SupportedProfile`] example.
     #[must_use]
     pub const fn fixed(self) -> Self {
         Self {

@@ -67,6 +67,8 @@ impl Payload {
 
     /// Returns the message as MIDI 2.0 packets on `group` (M2-104 §7.7): one packet, or a start, some
     /// middle ones and an end. Nothing is allocated.
+    ///
+    /// See the [`Payload`] example.
     #[must_use]
     pub fn packets(&self, group: Group) -> sysex7::Packets<'_> {
         sysex7::Packets::from_payload(group, self.payload())

@@ -412,6 +412,8 @@ impl Table {
     }
 
     /// Returns the Profiles at `address`, in Id order. An address with none gives none.
+    ///
+    /// See the [`Table`] example.
     pub fn profiles(&self, address: DeviceId) -> impl Iterator<Item = (id::Id, &Entry)> + '_ {
         self.addresses
             .get(&address)
@@ -420,6 +422,8 @@ impl Table {
     }
 
     /// Returns what is known about `profile` at `address`, or `None` if the peer does not list it.
+    ///
+    /// See the [`Table`] example.
     #[must_use]
     pub fn get(&self, address: DeviceId, profile: id::Id) -> Option<&Entry> {
         self.addresses.get(&address)?.get(&profile)

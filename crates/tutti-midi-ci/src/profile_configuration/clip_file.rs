@@ -96,6 +96,8 @@ impl TryFrom<sysex7::Payload<'_>> for SetProfileOn {
 impl SetProfileOn {
     /// Returns the message as bytes, with both MUIDs set to broadcast and Message Format Version
     /// [`MESSAGE_FORMAT_VERSION`].
+    ///
+    /// See the [`SetProfileOn`] example.
     #[must_use]
     pub fn encode(self) -> Payload {
         let mut out = Vec::new();

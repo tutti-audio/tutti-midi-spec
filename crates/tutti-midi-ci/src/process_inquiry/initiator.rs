@@ -61,6 +61,8 @@ pub struct ReportRequest {
 
 impl ReportRequest {
     /// Creates a request for the kinds in `scope`, as much as `control` says.
+    ///
+    /// See the [`ReportRequest`] example.
     #[must_use]
     pub const fn new(control: MessageDataControl, scope: ReportScope) -> Self {
         Self { control, scope }

@@ -47,7 +47,9 @@ pub struct RequestIds {
 impl RequestIds {
     /// Returns a free Request ID and marks it used, or `None` if `limit` are in use already.
     ///
-    /// IDs are tried in order, after the last one given. See the [type page](RequestIds).
+    /// IDs are tried in order, after the last one given.
+    ///
+    /// See the [`RequestIds`] example.
     pub fn allocate(&mut self, limit: SimultaneousRequests) -> Option<RequestId> {
         if self.used.len() >= usize::from(limit.get()) {
             return None;
@@ -62,6 +64,8 @@ impl RequestIds {
     }
 
     /// Frees `id` so it can be given out again.
+    ///
+    /// See the [`RequestIds`] example.
     pub fn release(&mut self, id: RequestId) {
         self.used.remove(id);
     }

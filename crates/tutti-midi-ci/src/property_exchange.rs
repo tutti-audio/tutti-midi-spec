@@ -2,7 +2,7 @@
 //!
 //! A keyboard asks a synthesizer "what is your list of sounds?" and gets the answer as JSON text.
 //! These messages carry that text in pieces called *chunks*. What the text says is defined in
-//! M2-103, and the [`tutti-midi-ci-pe`](https://docs.rs/tutti-midi-ci-pe) crate reads it and runs
+//! M2-103, and the `tutti-midi-ci-pe` crate reads it and runs
 //! the conversation.
 //!
 //! The one asking is the *Initiator*; the one answering is the *Responder*. There is a struct for
@@ -223,7 +223,9 @@ pub enum Message {
 }
 
 impl Message {
-    /// Creates the Get, Set or Subscription message of `kind` from its parts. See the [type page](Message).
+    /// Creates the Get, Set or Subscription message of `kind` from its parts.
+    ///
+    /// See the [`Message`] example.
     #[must_use]
     pub fn from_kind(kind: MessageKind, header: Header, destination: Muid, chunk: Chunk) -> Self {
         match kind {

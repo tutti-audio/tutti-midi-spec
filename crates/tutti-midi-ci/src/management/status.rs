@@ -39,12 +39,13 @@ pub trait StatusCode: sealed::Sealed + Copy + Default {
 /// # Examples
 ///
 /// ```
-/// use tutti_midi_ci::management::{MessageText, StatusMessage};
+/// use tutti_midi_ci::management::{MessageText, StatusDetails, StatusMessage};
 /// use tutti_midi_ci::nak;
 /// use tutti_midi1::U7;
 ///
 /// let refusal = StatusMessage::new(U7::new(0x34).unwrap(), nak::Status::NotInUse)
-///     .message_text(MessageText::new("no such channel").unwrap());
+///     .message_text(MessageText::new("no such channel").unwrap())
+///     .details(StatusDetails::default());
 /// assert_eq!(refusal.status, nak::Status::NotInUse);
 /// assert_eq!(refusal.message_text.as_str(), "no such channel");
 /// ```
@@ -105,7 +106,9 @@ impl StatusDetails {
     }
 
     /// Creates the details of a Property Exchange message: its Request ID and the Chunk number (none
-    /// is 0). See the [type page](StatusDetails).
+    /// is 0).
+    ///
+    /// See the [`StatusDetails`] example.
     #[must_use]
     pub fn property_exchange(request_id: RequestId, chunk: Option<ChunkNumber>) -> Self {
         let chunk = chunk.map_or(U14::MIN, U14::from);
@@ -119,12 +122,16 @@ impl StatusDetails {
     }
 
     /// Returns the five bytes as sent.
+    ///
+    /// See the [`StatusDetails`] example.
     #[must_use]
     pub const fn get(self) -> [U7; 5] {
         self.0
     }
 
     /// Returns the Request ID and Chunk number, or `None` if the bytes do not hold them.
+    ///
+    /// See the [`StatusDetails`] example.
     #[must_use]
     pub fn as_property_exchange(self) -> Option<(RequestId, Option<ChunkNumber>)> {
         let [request_id, lsb, msb, ..] = self.0;
@@ -160,6 +167,8 @@ impl<S: StatusCode> ::core::fmt::Display for StatusMessage<S> {
 
 impl<S: StatusCode> StatusMessage<S> {
     /// Creates a message answering `sub_id2` with `status`, with no details or text.
+    ///
+    /// See the [`StatusMessage`] example.
     #[must_use]
     pub fn new(sub_id2: U7, status: S) -> Self {
         Self {
@@ -171,13 +180,17 @@ impl<S: StatusCode> StatusMessage<S> {
     }
 
     /// Returns this message with the five detail bytes set.
+    ///
+    /// See the [`StatusMessage`] example.
     #[must_use]
     pub fn details(mut self, details: StatusDetails) -> Self {
         self.details = details;
         self
     }
 
-    /// Returns this message with a text. See the [type page](StatusMessage).
+    /// Returns this message with a text.
+    ///
+    /// See the [`StatusMessage`] example.
     #[must_use]
     pub fn message_text(mut self, message: MessageText) -> Self {
         self.message_text = message;

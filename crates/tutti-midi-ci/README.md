@@ -1,8 +1,7 @@
 # tutti-midi-ci
 
-[![crates.io](https://img.shields.io/crates/v/tutti-midi-ci.svg)](https://crates.io/crates/tutti-midi-ci)
-[![docs.rs](https://docs.rs/tutti-midi-ci/badge.svg)](https://docs.rs/tutti-midi-ci)
-[![license](https://img.shields.io/crates/l/tutti-midi-ci.svg)](#license)
+[![license](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](#license)
+[![rust 1.100+](https://img.shields.io/badge/rust-1.100%2B-orange.svg)](https://github.com/tutti-audio/tutti-midi-spec/blob/main/Cargo.toml)
 
 Lets two connected MIDI instruments introduce themselves and ask what the other can do.
 
@@ -68,7 +67,7 @@ keyboard.on_message(&carry(reply), now, &mut events);
 assert_eq!(events, [Action::Event(Event::Discovered(synth.muid()))]);
 ```
 
-The [documentation of the crate](https://docs.rs/tutti-midi-ci) says which type to use for what.
+The crate page says which type to use for what. Build it with `cargo doc --open -p tutti-midi-ci`.
 
 The crate is `no_std` with `alloc`. It needs Rust 1.100 or later. It is part of
 [tutti-midi-spec](https://github.com/tutti-audio/tutti-midi-spec): the MIDI specification

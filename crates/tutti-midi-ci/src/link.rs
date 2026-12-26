@@ -32,11 +32,15 @@ pub struct Link {
 
 impl Link {
     /// Returns `true` if the other device sent `message`.
+    ///
+    /// See the [`Link`] example.
     pub fn is_from_peer(&self, message: &message::Message) -> bool {
         message.header().source == self.peer
     }
 
     /// Returns `true` if `message` is for you alone.
+    ///
+    /// See the [`Link`] example.
     pub fn is_addressed_to_this_device(&self, message: &message::Message) -> bool {
         message.destination() == Destination::Muid(self.own)
     }

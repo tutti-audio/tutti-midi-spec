@@ -25,6 +25,8 @@ pub struct Wait(u8);
 
 impl Wait {
     /// Returns the wait as a [`Duration`].
+    ///
+    /// See the [`Wait`] example.
     #[must_use]
     pub const fn duration(self) -> Duration {
         Duration::from_millis(self.get() as u64 * 100)

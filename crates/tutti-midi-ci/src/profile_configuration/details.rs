@@ -17,7 +17,9 @@ use crate::seven_bit::SevenBitData;
 /// use tutti_midi1::U7;
 ///
 /// assert!(InquiryTarget::NUMBER_OF_CHANNELS.is_registered());
-/// assert!(!InquiryTarget::new(U7::new(0x40).unwrap()).is_registered());
+/// let own = InquiryTarget::new(U7::new(0x40).unwrap());
+/// assert!(!own.is_registered());
+/// assert_eq!(own.get().get(), 0x40);
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct InquiryTarget(U7);
@@ -27,18 +29,24 @@ impl InquiryTarget {
     pub const NUMBER_OF_CHANNELS: Self = Self(U7::MIN);
 
     /// Creates a target. Any 7-bit value is one.
+    ///
+    /// See the [`InquiryTarget`] example.
     #[must_use]
     pub const fn new(raw: U7) -> Self {
         Self(raw)
     }
 
     /// Returns the target byte.
+    ///
+    /// See the [`InquiryTarget`] example.
     #[must_use]
     pub const fn get(self) -> U7 {
         self.0
     }
 
     /// Returns `true` for `0x00` to `0x3F`, whose meaning is the same for every Profile.
+    ///
+    /// See the [`InquiryTarget`] example.
     #[must_use]
     pub const fn is_registered(self) -> bool {
         self.0.get() < 0x40
@@ -71,6 +79,8 @@ pub struct NumberOfMidiChannels {
 
 impl NumberOfMidiChannels {
     /// Returns the answer as the four bytes of a reply to [`InquiryTarget::NUMBER_OF_CHANNELS`].
+    ///
+    /// See the [`NumberOfMidiChannels`] example.
     #[must_use]
     pub fn to_data(self) -> SevenBitData<U14> {
         let (in_use, maximum) = (U14::from(self.in_use), U14::from(self.maximum));

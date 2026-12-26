@@ -8,6 +8,18 @@ const STANDARD_BYTE: u8 = 0x7E;
 
 /// The Id of a Profile defined by the MIDI organizations: bank, number, version and level
 /// (M2-102 §2.2, Table 5).
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi_ci::profile_configuration::id::StandardDefined;
+/// use tutti_midi1::U7;
+///
+/// let byte = |n| U7::new(n).unwrap();
+/// let id = StandardDefined::new(byte(0x31), byte(0), byte(1), byte(2));
+/// assert_eq!((id.bank(), id.number()), (byte(0x31), byte(0)));
+/// assert_eq!((id.version(), id.level()), (byte(1), byte(2)));
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct StandardDefined {
     bank: U7,
@@ -19,6 +31,8 @@ pub struct StandardDefined {
 impl StandardDefined {
     /// Creates the Id from its four bytes. Any values are accepted: each Profile's specification says
     /// what they mean, and `level` is its Profile Level (M2-102 §3.2).
+    ///
+    /// See the [`StandardDefined`] example.
     #[must_use]
     pub const fn new(bank: U7, number: U7, version: U7, level: U7) -> Self {
         Self {
@@ -30,24 +44,32 @@ impl StandardDefined {
     }
 
     /// Returns the Profile Number Bank (byte 2).
+    ///
+    /// See the [`StandardDefined`] example.
     #[must_use]
     pub const fn bank(self) -> U7 {
         self.bank
     }
 
     /// Returns the Profile Number (byte 3).
+    ///
+    /// See the [`StandardDefined`] example.
     #[must_use]
     pub const fn number(self) -> U7 {
         self.number
     }
 
     /// Returns the Profile Version (byte 4).
+    ///
+    /// See the [`StandardDefined`] example.
     #[must_use]
     pub const fn version(self) -> U7 {
         self.version
     }
 
     /// Returns the Profile Level (byte 5).
+    ///
+    /// See the [`StandardDefined`] example.
     #[must_use]
     pub const fn level(self) -> U7 {
         self.level
@@ -80,6 +102,8 @@ impl StandardDefined {
     }
 
     /// Returns `true` if this asks for the highest Level, not one Level.
+    ///
+    /// See the example on [`with_highest_possible_level`](Self::with_highest_possible_level).
     #[must_use]
     pub const fn is_highest_possible_level(self) -> bool {
         self.level.get() == Self::HIGHEST_POSSIBLE_LEVEL.get()
@@ -88,6 +112,20 @@ impl StandardDefined {
 
 /// A manufacturer's own Profile: its System Exclusive id and two bytes of its own (M2-101 §7.3.1,
 /// Table 19).
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi_ci::profile_configuration::id::ManufacturerSpecific;
+/// use tutti_midi1::U7;
+/// use tutti_midi1::sysex::ManufacturerId;
+///
+/// // 0x7D is the id set aside for experiments.
+/// let maker = ManufacturerId::try_from([U7::new(0x7D).unwrap(), U7::MIN, U7::MIN]).unwrap();
+/// let info = [U7::new(1).unwrap(), U7::new(2).unwrap()];
+/// let id = ManufacturerSpecific::new(maker, info).unwrap();
+/// assert_eq!((id.manufacturer(), id.info()), (maker, info));
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct ManufacturerSpecific {
     manufacturer: ManufacturerId,
@@ -98,6 +136,8 @@ impl ManufacturerSpecific {
     /// Creates a manufacturer's Profile Id, or returns `None` for the manufacturer id `7E`.
     ///
     /// A first byte of `0x7E` means a Standard Defined Profile, so it could not be read back.
+    ///
+    /// See the [`ManufacturerSpecific`] example.
     #[must_use]
     pub fn new(manufacturer: ManufacturerId, info: [U7; 2]) -> Option<Self> {
         (manufacturer != ManufacturerId::UNIVERSAL_NON_REAL_TIME)
@@ -105,12 +145,16 @@ impl ManufacturerSpecific {
     }
 
     /// Returns the manufacturer's System Exclusive id.
+    ///
+    /// See the [`ManufacturerSpecific`] example.
     #[must_use]
     pub const fn manufacturer(self) -> ManufacturerId {
         self.manufacturer
     }
 
     /// Returns the two bytes the manufacturer chose.
+    ///
+    /// See the [`ManufacturerSpecific`] example.
     #[must_use]
     pub const fn info(self) -> [U7; 2] {
         self.info
@@ -169,6 +213,8 @@ impl Id {
     }
 
     /// Returns the five bytes as they are sent.
+    ///
+    /// See the [`Id`] example.
     #[must_use]
     pub fn to_bytes(self) -> [u8; 5] {
         match self {
@@ -188,6 +234,8 @@ impl Id {
 
     /// Returns the Id of five bytes, or `None` for a byte of 128 or more, or a bad manufacturer id (a
     /// one-byte id is followed by two zeroes, §7.3.1).
+    ///
+    /// See the [`Id`] example.
     #[must_use]
     pub fn from_bytes(bytes: [u8; 5]) -> Option<Self> {
         let [a, b, c, d, e] = bytes.map(U7::new);

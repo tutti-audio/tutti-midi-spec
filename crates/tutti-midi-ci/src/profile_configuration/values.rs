@@ -109,6 +109,8 @@ impl List {
     pub const MAX_LEN: usize = 0x3FFF;
 
     /// Returns the list of `ids`, or `None` if there are more than [`MAX_LEN`](Self::MAX_LEN).
+    ///
+    /// See the [`Lists`] example.
     #[must_use]
     pub fn new(ids: Vec<id::Id>) -> Option<Self> {
         Self::try_from(ids).ok()
@@ -162,6 +164,8 @@ pub struct Lists {
 
 impl Lists {
     /// Creates the lists of the Profiles that are on and those that are off.
+    ///
+    /// See the [`Lists`] example.
     #[must_use]
     pub fn new(enabled: List, disabled: List) -> Self {
         Self { enabled, disabled }
@@ -335,6 +339,8 @@ pub enum Destination {
 
 impl Destination {
     /// Returns the Device ID the message goes to.
+    ///
+    /// See the [`Destination`] example.
     #[must_use]
     pub const fn address(self) -> DeviceId {
         match self {
@@ -373,6 +379,8 @@ impl Destination {
     }
 
     /// Returns the Number of Channels field: 0 for a Group or Function Block.
+    ///
+    /// See the [`Destination`] example.
     #[must_use]
     pub const fn channels(self) -> NumberOfChannels {
         match self {

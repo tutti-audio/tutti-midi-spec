@@ -143,6 +143,8 @@ pub enum ReportScope {
 
 impl ReportScope {
     /// Returns a scope at `address` covering nothing. A device with nothing to report answers with it.
+    ///
+    /// See the [`ReportScope`] example.
     #[must_use]
     pub const fn empty(address: DeviceId) -> Self {
         let (controllers, notes) = (

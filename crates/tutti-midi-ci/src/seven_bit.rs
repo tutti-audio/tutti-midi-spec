@@ -68,6 +68,7 @@ impl LengthField for U28 {
 ///
 /// let data = SevenBitData::<U14>::try_from(vec![1, 2, 3]).unwrap();
 /// assert_eq!(data.as_bytes(), [1, 2, 3]);
+/// assert_eq!(data.into_bytes(), vec![1, 2, 3]);
 /// let bad = SevenBitData::<U14>::try_from(vec![0x80]);
 /// assert_eq!(bad, Err(DataError::NotSevenBit));
 /// ```
@@ -114,6 +115,8 @@ impl<L: LengthField> SevenBitData<L> {
     }
 
     /// Returns the bytes, consuming the data.
+    ///
+    /// See the [`SevenBitData`] example.
     #[must_use]
     pub fn into_bytes(self) -> Vec<u8> {
         self.0

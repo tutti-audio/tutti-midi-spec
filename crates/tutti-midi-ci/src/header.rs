@@ -58,7 +58,9 @@ impl Muid {
         Self::new(word & U28::MAX.get())
     }
 
-    /// Returns the four 7-bit bytes, lowest first. See the [type page](Muid).
+    /// Returns the four 7-bit bytes, lowest first.
+    ///
+    /// See the [`Muid`] example.
     #[must_use]
     pub const fn to_le_bytes(self) -> [u8; 4] {
         // The range holds 28 bits, so nothing is masked off.
@@ -68,6 +70,8 @@ impl Muid {
     /// Returns the MUID of four 7-bit bytes, lowest first.
     ///
     /// Returns `None` for a byte of 128 or more, a reserved value or the broadcast value.
+    ///
+    /// See the [`Muid`] example.
     #[must_use]
     pub fn from_le_bytes(b: [u8; 4]) -> Option<Self> {
         Self::new(U28::from_le_bytes(b)?.get())

@@ -90,7 +90,7 @@
 //!   sound. Use [`process_inquiry::Initiator`].
 //! - **Property Exchange** reads and changes settings, written as JSON text. The messages are
 //!   in [`property_exchange`]. The crate
-//!   [`tutti-midi-ci-pe`](https://docs.rs/tutti-midi-ci-pe) runs those conversations.
+//!   `tutti-midi-ci-pe` runs those conversations.
 //!
 //! The device that asks is the *Initiator*. The one that answers is the *Responder*. A
 //! [`Device`] answers Discovery and Profile questions itself.
@@ -139,7 +139,7 @@
 //! # Profiles themselves
 //!
 //! This crate switches Profiles on and off. What each one means is in
-//! [`tutti-midi-ci-profiles`](https://docs.rs/tutti-midi-ci-profiles).
+//! `tutti-midi-ci-profiles`.
 //!
 //! # Crate features
 //!
