@@ -1,30 +1,49 @@
-//! A Note On or Note Off attribute (M2-104 section 7.4.14).
+//! Extra information sent with a key press or release (M2-104 section 7.4.14).
 
 use crate::midi2::Pitch;
 
-/// Extra information sent with a MIDI 2.0 Note On or Note Off, such as a pitch or a
-/// manufacturer-specific value (M2-104 section 7.4.14). An attribute type of `0x00` carries no
-/// data; types `0x04` to `0xFF` are [`OtherAttribute`]s.
+/// Extra information sent with a Note On or Note Off, such as an exact pitch.
+///
+/// A MIDI 2.0 key press carries a note number and a velocity. It can also carry one *attribute*,
+/// a type number with 16 bits of data (M2-104 section 7.4.14).
+///
+/// # Examples
+///
+/// Pressing middle C and asking for it a quarter tone high:
+///
+/// ```
+/// use tutti_ump::midi2::{Attribute, Pitch};
+///
+/// // 60.5 semitones: 60 in the top 7 bits, half a semitone below them.
+/// let sharp = Attribute::Pitch7_9(Pitch::from_q7_9((60 << 9) | 256));
+/// assert_eq!(sharp.wire_parts(), (0x03, (60 << 9) | 256));
+/// assert_eq!(sharp.pitch().unwrap().to_semitones().get(), 60.5);
+/// assert_eq!(Attribute::NoAttributeData.wire_parts(), (0x00, 0));
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum Attribute {
-    /// Type `0x00`.
+    /// Type `0x00`: no extra information.
     NoAttributeData,
-    /// Type `0x01`: manufacturer specific.
+    /// Type `0x01`: a value whose meaning the manufacturer defines.
     ManufacturerSpecific(u16),
-    /// Type `0x02`: specific to the active MIDI-CI Profile.
+    /// Type `0x02`: a value whose meaning the active MIDI-CI Profile defines.
     ProfileSpecific(u16),
-    /// Type `0x03`: a pitch for the note, as a [`Pitch`]. On the wire it has 16 bits (7
-    /// integer and 9 fractional, in semitones); encoding keeps the top 16 bits of the
-    /// [`Pitch`] ([`Pitch::q7_9`]) and drops a finer fraction.
+    /// Type `0x03`: the pitch of the note.
+    ///
+    /// The message carries 16 bits: 7 for whole semitones and 9 for the fraction. Encoding keeps the
+    /// top 16 bits of the [`Pitch`] ([`Pitch::q7_9`]) and drops a finer fraction.
     Pitch7_9(Pitch),
-    /// A type `0x04` to `0xFF`, which the specification does not define: one the decoder read,
-    /// or one a MIDI-CI Profile writes.
+    /// A type `0x04` to `0xFF`, which the specification does not define.
+    ///
+    /// The decoder read it, or a MIDI-CI Profile writes it.
     Other(OtherAttribute),
 }
 
 impl Attribute {
-    /// The attribute type and data as they lie on the wire (M2-104 section 7.4.1).
+    /// Returns the attribute type and data as sent (M2-104 section 7.4.1).
+    ///
+    /// See [`Attribute`] for an example.
     #[must_use]
     pub const fn wire_parts(self) -> (u8, u16) {
         match self {
@@ -36,8 +55,9 @@ impl Attribute {
         }
     }
 
-    /// The pitch of an [`Attribute::Pitch7_9`] (section 7.4.15.3), or `None` for any other
-    /// attribute.
+    /// Returns the pitch of an [`Attribute::Pitch7_9`] (section 7.4.15.3), or `None` for any other.
+    ///
+    /// See [`Attribute`] for an example.
     #[must_use]
     pub const fn pitch(self) -> Option<Pitch> {
         match self {
@@ -47,10 +67,23 @@ impl Attribute {
     }
 }
 
-/// An attribute whose type the specification does not define (4 to 255, M2-104 Table 8):
-/// either a type added later, or one a MIDI-CI Profile defines. Whether a type is reserved or
-/// a Profile's is that Profile's judgment, not the type's. Create one with
-/// [`OtherAttribute::new`].
+/// An attribute of a type the specification does not define, 4 to 255 (M2-104 Table 8).
+///
+/// It is either a type added later, or one a MIDI-CI Profile defines. Whether a type is reserved
+/// or belongs to a Profile is for that Profile to say.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_ump::midi2::{Attribute, OtherAttribute};
+///
+/// let other = OtherAttribute::new(4, 7).unwrap();
+/// assert_eq!(Attribute::Other(other).wire_parts(), (4, 7));
+/// // Types 0 to 3 have variants of their own.
+/// assert!(OtherAttribute::new(3, 7).is_err());
+/// ```
+///
+/// The fields are private, so it cannot be built any other way:
 ///
 /// ```compile_fail,E0451
 /// use tutti_ump::midi2::OtherAttribute;
@@ -64,18 +97,24 @@ pub struct OtherAttribute {
     data: u16,
 }
 
-/// The error returned by [`OtherAttribute::new`] when the type is 0 to 3, which the
-/// specification defines; use the matching [`Attribute`] variant instead.
+/// The error of [`OtherAttribute::new`] for a type of 0 to 3.
+///
+/// The specification defines those, so use the matching [`Attribute`] variant instead. The value
+/// is the refused type.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[error("attribute type {0:#04x} is one M2-104 defines; an other attribute is 0x04 to 0xFF")]
 pub struct OtherAttributeError(pub u8);
 
 impl OtherAttribute {
-    /// The attribute of type `kind` and `data`.
+    /// Creates the attribute of type `kind` with `data`.
     ///
     /// # Errors
     ///
-    /// [`OtherAttributeError`] for a `kind` below `0x04`, which M2-104 defines.
+    /// Returns [`OtherAttributeError`] if `kind` is below `0x04`, which M2-104 defines.
+    ///
+    /// # Examples
+    ///
+    /// See [`OtherAttribute`].
     pub const fn new(kind: u8, data: u16) -> Result<Self, OtherAttributeError> {
         if kind < 0x04 {
             Err(OtherAttributeError(kind))
@@ -90,13 +129,13 @@ impl OtherAttribute {
         Self { kind, data }
     }
 
-    /// The attribute type, `0x04..=0xFF`.
+    /// Returns the attribute type, `0x04..=0xFF`.
     #[must_use]
     pub const fn kind(self) -> u8 {
         self.kind
     }
 
-    /// The attribute data.
+    /// Returns the attribute data.
     #[must_use]
     pub const fn data(self) -> u16 {
         self.data

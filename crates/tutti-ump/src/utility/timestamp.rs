@@ -1,13 +1,16 @@
-//! [`Timestamp`]: a JR Timestamp or JR Clock value.
+//! [`Timestamp`]: the time of a Jitter Reduction message.
 
 use tutti_units::{Frame, SampleRate, Samples, Seconds};
 
-/// A JR Timestamp or JR Clock value (M2-104 section 7.2.2): ticks of 1/31250 s in 16
-/// bits, so the count wraps every 2.097 s.
+/// A time in ticks of 1/31250 s, which starts again from 0 about every 2.097 s.
 ///
-/// Timestamps wrap around, so they have no order: which of two values is later depends on
-/// the wrap. Use [`since`](Self::since) to find how far apart two are; its signed answer is
-/// right for values under half a wrap (1.048 s) apart.
+/// A packet has only 16 bits for it, so the count *wraps*. That is also why timestamps have no
+/// order: which of two is later depends on the wrap. [`since`](Self::since) answers it for two
+/// times less than half a wrap (1.048 s) apart.
+///
+/// M2-104 section 7.2.2.
+///
+/// # Examples
 ///
 /// ```
 /// use tutti_ump::utility::Timestamp;
@@ -22,61 +25,75 @@ use tutti_units::{Frame, SampleRate, Samples, Seconds};
 pub struct Timestamp(u16);
 
 impl Timestamp {
-    /// The tick rate, ticks a second (section 7.2.2.1).
+    /// Ticks in one second (section 7.2.2.1).
     pub const RATE: SampleRate = SampleRate::new(31_250.0).unwrap();
 
-    /// The length of the wrap: 65 536 ticks, 2.097 s at [`RATE`](Self::RATE) (section 7.2.2.1: the
-    /// timestamp is 16 bits).
+    /// The ticks before the count starts again: 65 536, or 2.097 s (section 7.2.2.1).
     pub const WRAP: Samples = Samples::new(1 << 16);
 
-    /// Half of [`WRAP`](Self::WRAP): the largest step [`since`](Self::since) and
-    /// [`to_frame_near`](Self::to_frame_near) read unambiguously, the one below which a timestamp's 16 bits name
-    /// one running count.
+    /// Half a wrap: the farthest apart two times can be and still be told apart.
     pub const HALF_WRAP: Samples = Samples::new(1 << 15);
 
-    /// The value of `ticks` ticks.
+    /// Creates a timestamp from its 16 bits.
     #[must_use]
     pub const fn new(ticks: u16) -> Self {
         Self(ticks)
     }
 
-    /// The 16 bits on the wire.
+    /// Returns the 16 bits.
     #[must_use]
     pub const fn get(self) -> u16 {
         self.0
     }
 
-    /// The value of a running count of `ticks`: its low 16 bits, as the wire
-    /// wraps it.
+    /// Creates a timestamp from a long-running count of ticks, keeping its low 16 bits.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_ump::utility::Timestamp;
+    ///
+    /// assert_eq!(Timestamp::masked(65_537), Timestamp::new(1));
+    /// ```
     #[must_use]
     pub const fn masked(ticks: u64) -> Self {
         Self((ticks & 0xFFFF) as u16)
     }
 
-    /// The signed step from `earlier` to `self`, across the wrap: positive when
-    /// `self` is the later of two values less than half a wrap apart.
+    /// Returns the ticks from `earlier` to `self`, negative if `self` came first.
+    ///
+    /// The answer is right when the two are less than half a wrap apart.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_ump::utility::Timestamp;
+    ///
+    /// assert_eq!(Timestamp::new(10).since(Timestamp::new(4)), 6);
+    /// assert_eq!(Timestamp::new(4).since(Timestamp::new(10)), -6);
+    /// ```
     #[must_use]
     pub const fn since(self, earlier: Self) -> i16 {
         self.0.wrapping_sub(earlier.0).cast_signed()
     }
 
-    /// Returns the position on a continuous tick count (a [`Frame`]) that this timestamp
-    /// refers to, assuming it is within half a wrap (about 1.05 s) of `running`. Use it to
-    /// extend the 16-bit timestamps into an ever-growing count.
+    /// Returns the time on a count that never wraps, near the count `running`.
     ///
-    /// The result is the frame whose low 16 bits are this value and that lies nearest
-    /// `running`; a tie, exactly half a wrap, is the earlier, as [`since`](Self::since) gives
-    /// it. A clock that sees only the 16 bits counts the wraps itself, and this places a value
-    /// on the count it keeps. Where the nearest count would be before frame 0, it is the next
-    /// one after it.
+    /// Use it to turn the 16-bit timestamps you receive into one ever-growing count of ticks (a
+    /// [`Frame`]). The answer has this timestamp as its low 16 bits and lies nearest `running`.
+    ///
+    /// At exactly half a wrap the earlier count wins, as in [`since`](Self::since). If the nearest
+    /// count would be before frame 0, the answer is the next one after it.
+    ///
+    /// # Examples
     ///
     /// ```
     /// use tutti_ump::utility::Timestamp;
     /// use tutti_units::Frame;
     ///
-    /// // 2 ticks past the wrap, seen from a count just before the second wrap.
+    /// // 2 ticks past the wrap, seen from just before the second wrap.
     /// assert_eq!(Timestamp::new(1).to_frame_near(Frame::new(0x1_FFFE)), Frame::new(0x2_0001));
-    /// // 0xFFFF seen from 5: one tick before frame 0 is no frame, so the next wrap's.
+    /// // One tick before frame 0 does not exist, so the next wrap is taken.
     /// assert_eq!(Timestamp::new(0xFFFF).to_frame_near(Frame::new(5)), Frame::new(0xFFFF));
     /// ```
     #[must_use]
@@ -93,7 +110,7 @@ impl Timestamp {
         })
     }
 
-    /// The time the ticks take.
+    /// Returns the ticks as a time. See the example on [`Timestamp`].
     #[must_use]
     pub fn seconds(self) -> Seconds {
         Seconds::new(f64::from(self.0) / Self::RATE.get())

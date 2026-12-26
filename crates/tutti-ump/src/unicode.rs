@@ -1,33 +1,33 @@
-//! Unicode in Message Fields (M2-104 section 1.8): [`BoundedText`], a UTF-8 string of a bounded byte length kept inline.
+//! [`BoundedText`]: short UTF-8 text for message fields (M2-104 section 1.8).
 
 use core::fmt;
 use core::hash::{Hash, Hasher};
 use core::str::FromStr;
 
-/// Why a string is not a [`BoundedText`]. Lengths are in bytes, not characters.
+/// Why a string is not a [`BoundedText`]. Lengths count bytes, not characters.
 ///
 /// M2-104 section 1.8 (Unicode in Message Fields).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
 pub enum BoundedTextError {
-    /// The string is shorter than `min` bytes: empty, for a `min` of 1.
+    /// The string is shorter than the type allows.
     #[error("{}", TooShort(*min))]
     TooShort {
-        /// The fewest bytes the type holds.
+        /// The fewest bytes allowed.
         min: usize,
     },
-    /// The string is longer than `max` bytes.
+    /// The string is longer than the type allows.
     #[error("the text is longer than {max} bytes")]
     TooLong {
-        /// The most bytes the type holds.
+        /// The most bytes allowed.
         max: usize,
     },
-    /// The string holds a NUL, which ends a string on a wire that pads with it.
+    /// The string contains a zero byte, which would end it in a packet padded with zeros.
     #[error("the text holds a NUL")]
     Nul,
-    /// The string starts with U+FEFF, a byte order mark, which UTF-8 text on a
-    /// wire does not carry. U+FEFF later in a string is a zero-width no-break
-    /// space and is kept.
+    /// The string starts with a byte order mark (U+FEFF), which packets do not carry.
+    ///
+    /// Later in a string, U+FEFF is a zero-width space and is kept.
     #[error("the text starts with a byte order mark")]
     Bom,
 }
@@ -44,47 +44,46 @@ impl fmt::Display for TooShort {
     }
 }
 
-/// A UTF-8 string of `MIN` to `MAX` bytes with no NUL and no leading byte order
-/// mark (U+FEFF), kept inline.
+/// A string of `MIN` to `MAX` bytes, stored in place, such as a device's name.
 ///
-/// The bounds are in **bytes**: a multi-byte character counts all its bytes,
-/// and one that would straddle `MAX` is refused, never split. Construction
-/// never truncates. The storage is an inline `[u8; MAX]` and a `u16` length, so
-/// the type needs no allocator, and a `MAX` past `u16::MAX` or a `MIN` above
-/// `MAX` fails to compile.
+/// It has no zero byte and no leading byte order mark. It never allocates, and it never cuts a
+/// string to fit: one that is too long is refused. The limits count **bytes**, so a character
+/// of two bytes counts twice.
+///
+/// It is `Copy`, and compares, sorts and hashes as its string does. Read it with
+/// [`as_str`](Self::as_str).
+///
+/// # Examples
 ///
 /// ```
-/// use tutti_ump::unicode::BoundedText;
-/// use tutti_ump::unicode::BoundedTextError;
+/// use tutti_ump::unicode::{BoundedText, BoundedTextError};
 ///
 /// type Name = BoundedText<1, 8>;
 ///
 /// assert_eq!(Name::new("Rosa").unwrap().as_str(), "Rosa");
 /// assert_eq!("".parse::<Name>(), Err(BoundedTextError::TooShort { min: 1 }));
 /// assert_eq!("123456789".parse::<Name>(), Err(BoundedTextError::TooLong { max: 8 }));
-/// // "é" is two bytes, so four of them are eight and five are ten.
+/// // "é" is two bytes, so four fit and five do not.
 /// assert!(Name::new("éééé").is_ok());
 /// assert!(Name::new("ééééé").is_err());
-/// // A leading byte order mark is refused; U+FEFF inside the text is kept.
+/// // A leading byte order mark is refused, and one inside is kept.
 /// assert_eq!("\u{FEFF}a".parse::<Name>(), Err(BoundedTextError::Bom));
 /// assert!(Name::new("a\u{FEFF}b").is_ok());
 /// ```
 ///
-/// A bound that cannot hold is a compile error:
+/// A `MIN` above `MAX` does not compile:
 ///
 /// ```compile_fail
 /// let _ = tutti_ump::unicode::BoundedText::<5, 2>::new("");
 /// ```
 ///
+/// Nor does a `MAX` above 65535:
+///
 /// ```compile_fail
 /// let _ = tutti_ump::unicode::BoundedText::<0, 70_000>::new("");
 /// ```
 ///
-/// It is `Copy`, and equals, orders and hashes as its string. It has no `From<&str>` (a conversion
-/// can fail) and no `Deref`: [`as_str`](Self::as_str) is the way out.
-///
-/// With the `serde` feature it serialises as a string and deserialises through
-/// [`TryFrom`], so a decoded string out of range is refused.
+/// With the `serde` feature it is saved as a string, and reading checks the same rules.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub struct BoundedText<const MIN: usize, const MAX: usize> {
     // The bytes come first and are zero past `len`: a string holds no NUL, so the derived order
@@ -100,13 +99,13 @@ impl<const MIN: usize, const MAX: usize> BoundedText<MIN, MAX> {
         assert!(MIN <= MAX, "BoundedText: MIN must not exceed MAX");
     };
 
-    /// The text `text`, or why it is not one; never truncates.
+    /// Creates the text from `text`.
     ///
     /// # Errors
     ///
-    /// [`BoundedTextError::Nul`] for a NUL, [`BoundedTextError::Bom`] for a leading U+FEFF,
-    /// [`BoundedTextError::TooShort`] under `MIN` bytes, [`BoundedTextError::TooLong`] over
-    /// `MAX` bytes.
+    /// Returns [`BoundedTextError::Nul`] for a zero byte, [`BoundedTextError::Bom`] for a leading
+    /// U+FEFF, [`BoundedTextError::TooShort`] under `MIN` bytes and [`BoundedTextError::TooLong`]
+    /// over `MAX`.
     pub const fn new(text: &str) -> Result<Self, BoundedTextError> {
         let () = Self::BOUNDS;
         let src = text.as_bytes();
@@ -141,7 +140,7 @@ impl<const MIN: usize, const MAX: usize> BoundedText<MIN, MAX> {
         })
     }
 
-    /// The text.
+    /// Returns the string.
     #[must_use]
     pub const fn as_str(&self) -> &str {
         // `new` is the only constructor and it stores whole `&str` bytes, so
@@ -154,7 +153,7 @@ impl<const MIN: usize, const MAX: usize> BoundedText<MIN, MAX> {
 }
 
 impl<const MAX: usize> Default for BoundedText<0, MAX> {
-    /// The empty text.
+    /// Returns the empty text.
     fn default() -> Self {
         let () = Self::BOUNDS;
         Self {
@@ -167,7 +166,7 @@ impl<const MAX: usize> Default for BoundedText<0, MAX> {
 impl<const MIN: usize, const MAX: usize> FromStr for BoundedText<MIN, MAX> {
     type Err = BoundedTextError;
 
-    /// Agrees with [`BoundedText::new`], and says why a string is refused.
+    /// Creates the text, as [`BoundedText::new`] does.
     fn from_str(text: &str) -> Result<Self, BoundedTextError> {
         Self::new(text)
     }
@@ -198,7 +197,7 @@ impl<const MIN: usize, const MAX: usize> fmt::Display for BoundedText<MIN, MAX> 
 }
 
 impl<const MIN: usize, const MAX: usize> Hash for BoundedText<MIN, MAX> {
-    /// Hashes as the string does: a derived hash would feed the zero padding and the length.
+    /// Hashes as the string does.
     fn hash<H: Hasher>(&self, state: &mut H) {
         self.as_str().hash(state);
     }

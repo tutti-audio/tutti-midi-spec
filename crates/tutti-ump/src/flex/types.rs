@@ -18,23 +18,49 @@ use tutti_midi1::MidiChannel;
 use tutti_midi1::data_types::U4;
 use tutti_midi1::system;
 
-/// Where a Flex Data message goes (Table 10): one Channel, or the whole Group.
+/// Where a Flex Data message goes: one channel, or a whole group.
+///
+/// A *group* is one of 16 separate streams on a connection, and each has 16 *channels*, usually
+/// one per instrument. The group itself is in the packet.
+///
+/// M2-104 Table 10.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_ump::flex::Address;
+/// use tutti_ump::midi1::MidiChannel;
+///
+/// let first_channel = Address::Channel(MidiChannel::MIN);
+/// assert_ne!(first_channel, Address::Group);
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum Address {
-    /// The Channel in the packet's Group.
+    /// One channel of the packet's group.
     Channel(MidiChannel),
-    /// The Group.
+    /// The whole group.
     Group,
-    /// A reserved address (2 or 3), as read.
+    /// An address the specification reserves (2 or 3), as read.
     Reserved(Reserved),
 }
 
-/// A note note: `A` is 1 to `G` is 7. The field's `0` is `None` where a
-/// message uses it, and `8` to `15` are reserved: a
-/// [`MaybeReserved::Reserved`].
+/// A note's letter, `A` to `G`.
 ///
-/// M2-104 section 7.5.7 (Tonic Note Field) and section 7.5.8 (Chord Tonic Note, Bass Note).
+/// On the wire `A` is 1 and `G` is 7. A 0 means no note where a message allows that, and 8 to
+/// 15 are reserved.
+///
+/// M2-104 sections 7.5.7 and 7.5.8.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_ump::flex::Note;
+///
+/// assert_eq!(Note::try_from(3), Ok(Note::C));
+/// assert_eq!(u8::from(Note::G), 7);
+/// assert!(Note::try_from(8).is_err());
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[repr(u8)]
@@ -79,96 +105,130 @@ impl From<Note> for u8 {
     }
 }
 
-/// The Flex Data messages by Status Bank (M2-104 Table 11), one packet each. A text
-/// message is several packets, joined by a [`TextAssembler`](crate::flex::TextAssembler)
-/// and written from a [`MetadataText`](crate::flex::MetadataText) or a
-/// [`PerformanceText`](crate::flex::PerformanceText).
+/// The content of one Flex Data packet.
+///
+/// A text message is several packets; join them with a
+/// [`TextAssembler`](crate::flex::TextAssembler).
+///
+/// M2-104 Table 11 sorts Flex Data messages into *Status Banks*, one per variant.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_ump::flex::{Data, SetTempo, Setup};
+/// use tutti_ump::{Group, Message, Ump};
+///
+/// // 120 beats per minute.
+/// let tempo = Data::Setup(Setup::SetTempo(SetTempo::new(50_000_000)));
+/// let message = Message::FlexData(Group::MIN, tempo);
+/// assert_eq!(Ump::from(message).decode(), Ok(message));
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum Data {
-    /// Bank 0, Setup and Performance Events.
+    /// A setting of the song (Bank 0).
     Setup(Setup),
-    /// Bank 1, Metadata Text: one packet of a text message.
+    /// A piece of text about the song (Bank 1).
     MetadataText(Packet<MetadataStatus>),
-    /// Bank 2, Performance Text: one packet of a text message.
+    /// A piece of text that goes along with the music (Bank 2).
     PerformanceText(Packet<PerformanceStatus>),
 }
 
-/// The Setup and Performance Events of Status Bank 0 (Table 11). Set Tempo, Set Time
-/// Signature and Set Metronome are Group messages and carry no address.
+/// A setting of the song, in one packet (Status Bank 0, M2-104 Table 11).
+///
+/// Tempo, time signature and metronome apply to a whole group and carry no address.
+///
+/// # Examples
+///
+/// See [`Data`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum Setup {
-    /// Set Tempo.
+    /// How fast the song is.
     SetTempo(SetTempo),
-    /// Set Time Signature.
+    /// How many beats are in a bar, and which note is one beat.
     SetTimeSignature(SetTimeSignature),
-    /// Set Metronome.
+    /// When the metronome clicks.
     SetMetronome(SetMetronome),
-    /// Set Key Signature.
+    /// The key of the song.
     SetKeySignature(flex::Address, SetKeySignature),
-    /// Set Chord Name.
+    /// The chord being played.
     SetChordName(flex::Address, SetChordName),
 }
 
-/// One packet of a text message of the Status Bank whose Status is `S`: its 12 bytes,
-/// zero-padded (M2-104 section 7.5.9).
+/// One packet of a text message: up to 12 bytes of text, padded with zeros.
+///
+/// `S` says which text it is, a [`MetadataStatus`] or a [`PerformanceStatus`].
+///
+/// M2-104 section 7.5.9.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Packet<S> {
     /// Where it goes.
     pub address: flex::Address,
-    /// Which text of the bank.
+    /// Which text it is.
     pub status: S,
     /// The packet's place in the message.
     pub form: Form,
-    /// The bytes.
+    /// The text bytes.
     pub bytes: [u8; 12],
 }
 
-/// The time signature of a Flex Data message: `numerator` beats per bar,
-/// `denominator` as a negative power of 2 (2 is a quarter note, 3 an eighth),
-/// and `number_of_32nd_notes`, the number of 32nd notes in 24 MIDI clocks
-/// (M2-104 section 7.5.4).
+/// The fields of a Set Time Signature message, such as 3/4 or 7/8.
+///
+/// These are the raw numbers of the packet. To get or make a musical [`TimeSignature`], convert
+/// with `TryFrom`.
+///
+/// M2-104 section 7.5.4.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_music::TimeSignature;
+/// use tutti_ump::flex::SetTimeSignature;
+///
+/// let waltz = TimeSignature::from_numbers(3, 4).unwrap();
+/// let wire = SetTimeSignature::try_from(waltz).unwrap();
+/// // A quarter note is written as 2, because 2 halvings of a whole note give it.
+/// assert_eq!((wire.numerator, wire.denominator), (3, 2));
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct SetTimeSignature {
-    /// The numerator field.
+    /// Beats per bar.
     pub numerator: u8,
-    /// The denominator as a negative power of 2; `0` is non-standard.
+    /// Which note is one beat, as the number of times a whole note is halved: 2 is a quarter note,
+    /// 3 an eighth. `0` is non-standard.
     pub denominator: u8,
-    /// 1/32 notes in 24 MIDI clocks.
+    /// How many 32nd notes the sender writes in 24 MIDI clocks, usually 8.
     pub number_of_32nd_notes: u8,
 }
 
-/// A Set Time Signature message that declares no meter: the numerator is 0 or
-/// above 64 ([`BeatsPerBar`](tutti_music::BeatsPerBar)'s ceiling), the
-/// denominator field is 0 (non-standard, M2-104 section 7.5.4), or it names a
-/// note shorter than a 64th note ([`NoteValue`]'s
-/// ceiling).
+/// The message gives no usable time signature.
+///
+/// The numerator is 0 or over 64, or the denominator field is 0 (non-standard, M2-104 section
+/// 7.5.4) or names a note shorter than a 64th. The limits are those of
+/// [`BeatsPerBar`](tutti_music::BeatsPerBar) and [`NoteValue`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[error("a numerator of {} over a denominator field of {} is no meter", .0.numerator, .0.denominator)]
 pub struct NoMeterError(pub SetTimeSignature);
 
-/// A meter with no Set Time Signature message: a whole-note denominator would
-/// need the exponent 0, which is non-standard (M2-104 section 7.5.4) and which
-/// [`TryFrom<SetTimeSignature>`](TimeSignature) reads as no meter.
+/// The time signature has no Set Time Signature message: its beat is a whole note.
+///
+/// That would be written 0, which the specification calls non-standard (M2-104 section 7.5.4).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[error("a whole-note denominator has no Set Time Signature message")]
 pub struct WholeNoteDenominatorError(pub TimeSignature);
 
-/// The meter a Set Time Signature message declares: the numerator field is the
-/// beats per bar, the denominator field a negative power of 2 (2 is a quarter
-/// note, 3 an eighth).
+/// Returns the time signature a Set Time Signature message gives.
 ///
-/// What the meter holds is what [`TimeSignature`] holds, not what the field's
-/// bytes could: a numerator over 64 or a note shorter than a 64th note is
-/// [`NoMeterError`], and those limits are `tutti-music`'s
-/// ([`BeatsPerBar`](tutti_music::BeatsPerBar), [`NoteValue`]).
+/// The numerator field is the beats per bar. The denominator field halves a whole note: 2 is
+/// a quarter note, 3 an eighth. The third field, 32nd notes in 24 MIDI clocks, only says how
+/// the sender writes a quarter note and is not read.
 ///
-/// The message's third field, the number of 1/32 notes in 24 MIDI Clocks, is
-/// how the sender relates a quarter note to its notation and does not change
-/// the meter; it is not read.
+/// Returns [`NoMeterError`] for values a [`TimeSignature`] cannot hold; nothing is clamped.
+///
+/// # Examples
 ///
 /// ```
 /// use tutti_music::TimeSignature;
@@ -193,11 +253,12 @@ impl TryFrom<SetTimeSignature> for TimeSignature {
     }
 }
 
-/// The Set Time Signature fields that declare a meter: the inverse of
-/// `TimeSignature::try_from`. The numerator is the beats per bar, the
-/// denominator the exponent of the note value (a quarter note is 2, an eighth
-/// 3), and the 1/32 notes in 24 MIDI clocks is 8, the 32nds in a quarter note,
-/// which the 24-per-quarter clock fixes (section 7.5.4).
+/// Returns the Set Time Signature fields for a time signature.
+///
+/// The 32nd-notes field is 8, the number in a quarter note (M2-104 section 7.5.4). Returns
+/// [`WholeNoteDenominatorError`] if the beat is a whole note.
+///
+/// # Examples
 ///
 /// ```
 /// use tutti_music::TimeSignature;
@@ -227,32 +288,48 @@ impl TryFrom<TimeSignature> for SetTimeSignature {
     }
 }
 
-/// The metronome settings of a Flex Data message: clocks per click, bar accents
-/// and subdivision clicks (M2-104 section 7.5.5).
+/// When a metronome clicks and which clicks are accented (M2-104 section 7.5.5).
+///
+/// Times are counted in *MIDI clocks*, 24 to a quarter note. For the usual metronome of a time
+/// signature, use `TryFrom`.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_music::TimeSignature;
+/// use tutti_ump::flex::SetMetronome;
+///
+/// let common = SetMetronome::try_from(TimeSignature::from_numbers(4, 4).unwrap()).unwrap();
+/// // One click per quarter note, the bar's first accented.
+/// assert_eq!((common.clocks_per_click, common.accents.beats()), (24, 4));
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct SetMetronome {
-    /// MIDI clocks per primary click.
+    /// MIDI clocks from one main click to the next.
     pub clocks_per_click: u8,
-    /// How the bar divides, its parts adding up to the bar's beats.
+    /// How the bar is divided, each division starting with an accent.
     pub accents: BarAccents,
-    /// The number of clicks in the first subdivision group.
+    /// Extra clicks within the beat, first group.
     pub subdivision_clicks_1: u8,
-    /// The number of clicks in the second subdivision group.
+    /// Extra clicks within the beat, second group.
     pub subdivision_clicks_2: u8,
 }
 
-/// A meter whose beat is not a whole number of MIDI clocks: a Set Metronome counts its
-/// primary click in clocks (section 7.5.5), and a 64th note is a clock and a half.
+/// One beat of this time signature is not a whole number of MIDI clocks, as with a 64th note (a
+/// clock and a half), so no metronome message can count it (M2-104 section 7.5.5).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[error("a beat of 1/{} of a whole note is not a whole number of MIDI clocks", .0.note_value().get())]
 pub struct NoWholeClocksError(pub TimeSignature);
 
-/// The Set Metronome of a metronome that clicks once on each beat of a meter and accents the
-/// bar's first beat (section 7.5.5): the primary click is a beat, which is `4 * 24 / note value`
-/// MIDI clocks (24 Timing Clocks make a quarter note), the bar is undivided (Part 1 the beats
-/// per bar, Parts 2 and 3 zero) and no subdivision clicks sound. A whole note has one (96
-/// clocks), though its Set Time Signature does not ([`WholeNoteDenominatorError`]).
+/// Returns a metronome that clicks on each beat and accents the first of each bar.
+///
+/// One click is `4 * 24 / note value` MIDI clocks, the bar is not divided and there are no
+/// extra clicks (M2-104 section 7.5.5). A whole-note beat works (96 clocks), though it has no
+/// Set Time Signature ([`WholeNoteDenominatorError`]). Returns [`NoWholeClocksError`] if a
+/// beat is not a whole number of clocks.
+///
+/// # Examples
 ///
 /// ```
 /// use tutti_music::TimeSignature;
@@ -288,13 +365,14 @@ impl TryFrom<TimeSignature> for SetMetronome {
     }
 }
 
-/// The key of a Flex Data message: a number of sharps or flats and the tonic
-/// (M2-104 section 7.5.7).
+/// The key of the song: how many sharps or flats, and the home note.
+///
+/// M2-104 section 7.5.7.
 ///
 /// # Examples
 ///
 /// ```
-/// use tutti_ump::flex::{SetKeySignature, Note, KeySharpsFlats};
+/// use tutti_ump::flex::{KeySharpsFlats, Note, SetKeySignature};
 /// use tutti_ump::reserved::MaybeReserved;
 ///
 /// // D major: two sharps, tonic D.
@@ -303,18 +381,27 @@ impl TryFrom<TimeSignature> for SetMetronome {
 ///     tonic: Some(MaybeReserved::Value(Note::D)),
 /// };
 /// assert_eq!(key.tonic, Some(MaybeReserved::Value(Note::D)));
+/// assert_eq!(key.sharps_flats.map(|s| s.get()), Some(2));
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct SetKeySignature {
-    /// Sharps or flats; `None` for the field's `-8`, unknown or non-standard.
+    /// Sharps or flats; `None` (`-8` on the wire) is unknown or non-standard.
     pub sharps_flats: Option<KeySharpsFlats>,
-    /// The tonic; `None` is unknown or non-standard.
+    /// The home note; `None` is unknown or non-standard.
     pub tonic: Option<MaybeReserved<Note>>,
 }
 
-/// An accidental on a chord note (Tables 13 and 15). A value the tables
-/// reserve is a [`MaybeReserved::Reserved`].
+/// A sharp or flat on one note of a chord (M2-104 Tables 13 and 15).
+///
+/// # Examples
+///
+/// ```
+/// use tutti_ump::flex::SharpsFlats;
+///
+/// assert_eq!(SharpsFlats::try_from(0xF), Ok(SharpsFlats::Flat));
+/// assert!(SharpsFlats::try_from(3).is_err());
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[repr(u8)]
@@ -323,7 +410,7 @@ pub enum SharpsFlats {
     DoubleFlat = 0xE,
     /// One flat (`0xF`).
     Flat = 0xF,
-    /// Natural (`0x0`).
+    /// Neither (`0x0`).
     Natural = 0x0,
     /// One sharp (`0x1`).
     Sharp = 0x1,
@@ -353,23 +440,22 @@ impl From<SharpsFlats> for u8 {
     }
 }
 
-/// What an alteration does to a chord degree. A reserved type (`5` to `15`) is
-/// a [`MaybeReserved::Reserved`].
+/// How a chord differs from its plain type: a note added, removed, raised or lowered.
 ///
-/// M2-104 section 7.5.8 (Alteration Type and Alteration Degree Fields).
+/// M2-104 section 7.5.8. See [`Alteration`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[repr(u8)]
 pub enum AlterationType {
-    /// No alteration.
+    /// No change.
     None = 0,
     /// Add the degree.
     Add = 1,
-    /// Subtract the degree.
+    /// Leave the degree out.
     Subtract = 2,
-    /// Raise the degree, adding it if needed.
+    /// Raise the degree a half step, adding it if needed.
     Raise = 3,
-    /// Lower the degree, adding it if needed.
+    /// Lower the degree a half step, adding it if needed.
     Lower = 4,
 }
 
@@ -395,63 +481,110 @@ impl From<AlterationType> for u8 {
     }
 }
 
-/// A chord alteration: a kind and the degree it acts on.
+/// One change to a chord: what to do, and to which note of it.
 ///
-/// M2-104 section 7.5.8 (Alteration Type and Alteration Degree Fields).
+/// M2-104 section 7.5.8.
+///
+/// # Examples
+///
+/// A "sharp ninth":
+///
+/// ```
+/// use tutti_ump::flex::{Alteration, AlterationType};
+/// use tutti_ump::midi1::data_types::U4;
+/// use tutti_ump::reserved::MaybeReserved;
+///
+/// let sharp_nine = Alteration {
+///     alteration_type: MaybeReserved::Value(AlterationType::Raise),
+///     degree: U4::new(9).unwrap(),
+/// };
+/// assert_eq!(sharp_nine.degree.get(), 9);
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Alteration {
-    /// What it does.
+    /// What to do.
     pub alteration_type: MaybeReserved<AlterationType>,
-    /// The degree (1 is the root, 3 the third).
+    /// Which note, counted up the scale: 1 is the root, 3 the third.
     pub degree: U4,
 }
 
-/// A chord note with its accidental.
-///
-/// M2-104 section 7.5.8 (Tonic or Bass Sharps/Flats, with Chord Tonic Note or Bass Note; Tables 13 and 15).
+/// A note of a chord with its sharp or flat, such as B flat (M2-104 section 7.5.8, Tables 13 and 15).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct ChordPitch {
-    /// The accidental.
+    /// The sharp or flat.
     pub sharps_flats: MaybeReserved<SharpsFlats>,
-    /// The note letter.
+    /// The letter.
     pub note: MaybeReserved<Note>,
 }
 
-/// A chord's bass note and the chord on it.
+/// The lowest note of a chord, when it is not the root, and a chord built on it.
 ///
-/// M2-104 section 7.5.8 (Bass Sharps/Flats, Bass Note and Bass Chord Type Fields).
+/// M2-104 section 7.5.8.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct ChordBass {
-    /// The bass note; `None` is the chord's own tonic (sharps/flats `-8`,
-    /// note `0`).
+    /// The bass note; `None` is the chord's own tonic (sharps/flats `-8`, note `0`).
     pub pitch: Option<ChordPitch>,
-    /// The bass chord type; `0` clears the bass chord.
+    /// The chord on the bass note; `0` means none.
     pub chord_type: MaybeReserved<ChordType>,
-    /// Up to two alterations of the bass chord.
+    /// Up to two changes to that chord.
     pub alterations: [Alteration; 2],
 }
 
-/// A chord of a Flex Data message: its tonic, type, alterations and bass
-/// (M2-104 section 7.5.8).
+/// The chord being played, such as C major 7 over E (M2-104 section 7.5.8).
+///
+/// # Examples
+///
+/// A plain C chord, with no alterations and the root in the bass:
+///
+/// ```
+/// use tutti_ump::flex::*;
+/// use tutti_ump::midi1::data_types::U4;
+/// use tutti_ump::reserved::MaybeReserved::Value;
+///
+/// let none = Alteration { alteration_type: Value(AlterationType::None), degree: U4::MIN };
+/// let c = SetChordName {
+///     tonic_sharps_flats: Value(SharpsFlats::Natural),
+///     chord_tonic_note: Some(Value(Note::C)),
+///     chord_type: Value(ChordType::new(1).unwrap()), // major
+///     alterations: [none; 4],
+///     bass: ChordBass {
+///         pitch: None,
+///         chord_type: Value(ChordType::new(0).unwrap()),
+///         alterations: [none; 2],
+///     },
+/// };
+/// assert_eq!(c.chord_tonic_note, Some(Value(Note::C)));
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct SetChordName {
-    /// The tonic's accidental.
+    /// The sharp or flat of the root.
     pub tonic_sharps_flats: MaybeReserved<SharpsFlats>,
-    /// The Chord Tonic Note; `None` is unknown (no chord).
+    /// The root (Chord Tonic Note); `None` is unknown, or no chord.
     pub chord_tonic_note: Option<MaybeReserved<Note>>,
-    /// The chord type.
+    /// The kind of chord.
     pub chord_type: MaybeReserved<ChordType>,
-    /// Up to four alterations.
+    /// Up to four changes to it.
     pub alterations: [Alteration; 4],
-    /// The bass.
+    /// The bass note.
     pub bass: ChordBass,
 }
 
-/// The Status of a Metadata Text message (Status Bank 1, Table 16).
+/// Which kind of [`MetadataText`](crate::flex::MetadataText) a packet belongs to (Status Bank 1,
+/// M2-104 Table 16).
+///
+/// # Examples
+///
+/// ```
+/// use tutti_ump::flex::MetadataStatus;
+///
+/// assert_eq!(MetadataStatus::ComposerName.code(), 0x05);
+/// assert_eq!(MetadataStatus::from_code(0x05), Some(MetadataStatus::ComposerName));
+/// assert_eq!(MetadataStatus::from_code(0x0D), None);
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[repr(u8)]
@@ -485,8 +618,7 @@ pub enum MetadataStatus {
 }
 
 impl MetadataStatus {
-    /// Every Status of the bank, in Table 16 order: the Status field of its message is
-    /// the position.
+    /// Every kind, in Table 16 order, which is also the order of their codes.
     pub const ALL: [Self; 13] = [
         Self::UnknownMetadataTextEvent,
         Self::ProjectName,
@@ -503,13 +635,21 @@ impl MetadataStatus {
         Self::RecordingConcertLocation,
     ];
 
-    /// The Status field of the message.
+    /// Returns the Status number in the packet.
+    ///
+    /// # Examples
+    ///
+    /// See [`MetadataStatus`].
     #[must_use]
     pub const fn code(self) -> u8 {
         self as u8
     }
 
-    /// The Status whose field is `code`; `None` for a value Table 16 does not list.
+    /// Returns the kind with Status number `code`, or `None` if Table 16 lists none.
+    ///
+    /// # Examples
+    ///
+    /// See [`MetadataStatus`].
     #[must_use]
     pub const fn from_code(code: u8) -> Option<Self> {
         if (code as usize) < Self::ALL.len() {
@@ -520,7 +660,17 @@ impl MetadataStatus {
     }
 }
 
-/// The Status of a Performance Text message (Status Bank 2, Table 16).
+/// Which kind of [`PerformanceText`](crate::flex::PerformanceText) a packet belongs to (Status
+/// Bank 2, M2-104 Table 16).
+///
+/// # Examples
+///
+/// ```
+/// use tutti_ump::flex::PerformanceStatus;
+///
+/// assert_eq!(PerformanceStatus::Lyrics.code(), 0x01);
+/// assert_eq!(PerformanceStatus::from_code(0x05), None);
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[repr(u8)]
@@ -538,8 +688,7 @@ pub enum PerformanceStatus {
 }
 
 impl PerformanceStatus {
-    /// Every Status of the bank, in Table 16 order: the Status field of its message is
-    /// the position.
+    /// Every kind, in Table 16 order, which is also the order of their codes.
     pub const ALL: [Self; 5] = [
         Self::UnknownPerformanceTextEvents,
         Self::Lyrics,
@@ -548,13 +697,21 @@ impl PerformanceStatus {
         Self::RubyLanguage,
     ];
 
-    /// The Status field of the message.
+    /// Returns the Status number in the packet.
+    ///
+    /// # Examples
+    ///
+    /// See [`PerformanceStatus`].
     #[must_use]
     pub const fn code(self) -> u8 {
         self as u8
     }
 
-    /// The Status whose field is `code`; `None` for a value Table 16 does not list.
+    /// Returns the kind with Status number `code`, or `None` if Table 16 lists none.
+    ///
+    /// # Examples
+    ///
+    /// See [`PerformanceStatus`].
     #[must_use]
     pub const fn from_code(code: u8) -> Option<Self> {
         if (code as usize) < Self::ALL.len() {
@@ -565,12 +722,12 @@ impl PerformanceStatus {
     }
 }
 
-/// The Status Bank and Status of a text message (Table 16).
+/// Which text a packet belongs to: its Status Bank and Status (M2-104 Table 16).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Status {
-    /// Status Bank 1.
+    /// Text about the song (Status Bank 1).
     Metadata(MetadataStatus),
-    /// Status Bank 2.
+    /// Text that goes along with the music (Status Bank 2).
     Performance(PerformanceStatus),
 }
 
@@ -600,8 +757,15 @@ impl From<Packet<Status>> for Data {
 }
 
 impl Data {
-    /// The packet of a text message of either bank, with the bank in its [`Status`]; `None`
-    /// for a Setup message.
+    /// Returns the packet of a text message, or `None` for a [`Setup`] message.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_ump::flex::{Data, SetTempo, Setup};
+    ///
+    /// assert_eq!(Data::Setup(Setup::SetTempo(SetTempo::new(50_000_000))).text(), None);
+    /// ```
     #[must_use]
     pub fn text(self) -> Option<Packet<Status>> {
         let (address, status, form, bytes) = match self {
@@ -618,17 +782,33 @@ impl Data {
     }
 }
 
-/// A chord type, `0x00..=0x1B` (Table 14). A reserved type read from the
-/// wire is a [`MaybeReserved::Reserved`], not a value of
-/// this type.
+/// The kind of a chord, such as major or minor seventh: a number from 0 to 27 (M2-104 Table 14).
+///
+/// A number the table reserves is read as [`MaybeReserved::Reserved`], not as this type.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_ump::flex::ChordType;
+///
+/// assert_eq!(ChordType::new(27).unwrap().get(), 27);
+/// assert!(ChordType::new(28).is_none());
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Unit)]
 #[cfg_attr(feature = "serde", unit(Serde))]
 #[unit(range(min = 0, max = 27))]
 pub struct ChordType(u8);
 
-/// Sharps (positive) or flats (negative) in a key signature, `-7..=7`.
+/// The sharps (positive) or flats (negative) of a key, `-7` to `7` (M2-104 section 7.5.7).
 ///
-/// M2-104 section 7.5.7 (Sharps/Flats Field).
+/// # Examples
+///
+/// ```
+/// use tutti_ump::flex::KeySharpsFlats;
+///
+/// assert_eq!(KeySharpsFlats::new(-3).unwrap().get(), -3); // three flats
+/// assert!(KeySharpsFlats::new(8).is_none());
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Unit)]
 #[cfg_attr(feature = "serde", unit(Serde))]
 #[unit(range(min = -7, max = 7))]

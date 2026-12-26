@@ -1,5 +1,5 @@
-//! The 32-bit Control Change values that carry MIDI 1.0 data bytes: a Registered Parameter's data
-//! (M2-104 section 7.4.7.1) and the channel count of Mono Mode On (section 7.4.6.1).
+//! The 32-bit values that carry MIDI 1.0 data: a setting's data (M2-104 section 7.4.7.1) and the
+//! channel count of Mono Mode On (section 7.4.6.1).
 
 use tutti_midi1::U7;
 use tutti_midi1::channel_mode::NumberOfChannels;
@@ -7,14 +7,15 @@ use tutti_midi1::parameter_number::DataEntry;
 
 use super::ControlValue;
 
-/// Converts the data bytes of a Registered Controller (RPN) to the 32-bit value of its MIDI 2.0
-/// message: the MSB in the top 7 bits, the LSB in the 7 below, and the 18 bits under them zero
-/// (M2-104 section 7.4.7.1, M2-115 section 4.1).
+/// Converts the two data bytes of a standard setting (an RPN) into a 32-bit value.
 ///
-/// A controller whose data is the MSB alone (Coarse Tuning, Tuning Program Change, Tuning Bank
-/// Select, the MPE member count) is `DataEntry::new(msb, U7::MIN)`: the spec has the MSB "in
-/// the most significant 7 bits" and the bits below "undefined and shall be ignored", which a
-/// sender writes as zeros.
+/// The first byte (MSB) goes into the top 7 bits and the second (LSB) into the 7 below. The 18
+/// bits under them are zero (M2-104 section 7.4.7.1, M2-115 section 4.1).
+///
+/// Some settings have the MSB alone: Coarse Tuning, Tuning Program Change, Tuning Bank Select
+/// and the MPE member count. Use `DataEntry::new(msb, U7::MIN)`. The specification puts the MSB
+/// "in the most significant 7 bits" and calls the bits below "undefined and shall be ignored",
+/// so a sender writes zeros.
 ///
 /// ```
 /// use tutti_ump::midi1::U7;
@@ -32,7 +33,8 @@ impl From<DataEntry> for ControlValue {
     }
 }
 
-/// The two fields in the top 14 bits of a 32-bit value; the 18 bits below them are ignored.
+/// Reads the two data bytes from the top 14 bits of a 32-bit value. The 18 bits below them are
+/// ignored.
 impl From<ControlValue> for DataEntry {
     #[inline]
     fn from(value: ControlValue) -> Self {
@@ -43,7 +45,7 @@ impl From<ControlValue> for DataEntry {
     }
 }
 
-/// The channel count in the top 7 bits of a Control Change 126 value, the other 25 zero.
+/// Puts a channel count in the top 7 bits of a Control Change 126 value. The other 25 are zero.
 impl From<NumberOfChannels> for ControlValue {
     #[inline]
     fn from(channels: NumberOfChannels) -> Self {
@@ -51,9 +53,10 @@ impl From<NumberOfChannels> for ControlValue {
     }
 }
 
-/// The count in the top 7 bits of a MIDI 2.0 Control Change 126's value, the other 25 ignored
-/// (M2-104 section 7.4.6.1); the value past 16 is refused, as the MIDI 1.0 specification defines
-/// no count beyond it.
+/// Reads the channel count from the top 7 bits of a MIDI 2.0 Control Change 126.
+///
+/// The other 25 bits are ignored (M2-104 section 7.4.6.1). A count past 16 is refused, since
+/// MIDI 1.0 defines none beyond it, and the error is the value itself.
 impl TryFrom<ControlValue> for NumberOfChannels {
     type Error = ControlValue;
 

@@ -3,8 +3,22 @@
 use crate::MessageType;
 use crate::reserved::Reserved;
 
-/// The MIDI Protocol of a stream (section 7.1.6.2). A Protocol number the table
-/// reserves is a [`MaybeReserved::Reserved`](crate::reserved::MaybeReserved::Reserved) of one.
+/// Which MIDI Protocol a connection speaks: 1.0 or 2.0.
+///
+/// It decides which kind of note messages the connection carries. A number the specification
+/// reserves is read as a [`MaybeReserved::Reserved`](crate::reserved::MaybeReserved::Reserved).
+///
+/// M2-104 section 7.1.6.2.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_ump::stream::Protocol;
+///
+/// assert_eq!(Protocol::try_from(2), Ok(Protocol::Midi2));
+/// assert_eq!(Protocol::Midi2.to_string(), "MIDI 2.0");
+/// assert!(Protocol::try_from(3).is_err());
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[repr(u8)]
@@ -16,31 +30,39 @@ pub enum Protocol {
 }
 
 impl Protocol {
-    /// Whether the Protocol allows messages of `message_type` (M2-104 sections 3.2 to 3.3.2): a
-    /// UMP Device of this Protocol "may use" it, or "shall not use" it.
+    /// Returns `true` if a device using this Protocol may send messages of `message_type`.
     ///
-    /// MIDI 1.0 (section 3.2): "UMP MIDI 1.0 Devices may use any of the Message Types listed in
-    /// Section 3.2.1.1", which are `0x1` (System Real Time and System Common), `0x2` (Channel
-    /// Voice) and `0x3` (Data Messages for System Exclusive), and "may also use" the types of
-    /// section 3.2.1.2: `0x0` (Utility), `0x5` (SysEx 8 and Mixed Data Set), `0xD` (Flex Data)
-    /// and `0xF` (UMP Stream). "UMP MIDI 1.0 Devices shall NOT use any messages from Message
-    /// Type 0x4, MIDI 2.0 Channel Voice Messages." So `Midi1` may use every type but `0x4`.
+    /// `Midi1` may use every defined type except `0x4`, MIDI 2.0 Channel Voice (the MIDI 2.0 form
+    /// of notes and controls). `Midi2` may use every defined type except `0x2`, MIDI 1.0 Channel
+    /// Voice. A reserved type is allowed to neither.
     ///
-    /// MIDI 2.0 (section 3.3.1): the types `0x0`, `0x1`, `0x3`, `0x4`, `0x5`, `0xD` and `0xF`,
-    /// and "MIDI 2.0 Protocol Devices shall not use any messages from Message Type 0x2, MIDI 1.0
-    /// Channel Voice Messages." So `Midi2` may use every type but `0x2`.
-    ///
-    /// A type Table 4 reserves is allowed to neither: sections 3.2.2 and 3.3.2 leave it to the
-    /// message that later defines it to say whether a Protocol may use it.
+    /// # Examples
     ///
     /// ```
     /// use tutti_ump::MessageType;
     /// use tutti_ump::stream::Protocol;
+    ///
     /// assert!(Protocol::Midi1.may_use(MessageType::Midi1ChannelVoice));
     /// assert!(!Protocol::Midi1.may_use(MessageType::Midi2ChannelVoice));
     /// assert!(Protocol::Midi2.may_use(MessageType::Midi2ChannelVoice));
     /// assert!(!Protocol::Midi2.may_use(MessageType::Midi1ChannelVoice));
     /// ```
+    ///
+    /// # Background
+    ///
+    /// The rules are M2-104 sections 3.2 to 3.3.2. For MIDI 1.0, "UMP MIDI 1.0 Devices may use any
+    /// of the Message Types listed in Section 3.2.1.1", which are `0x1` (System Real Time and System
+    /// Common), `0x2` (Channel Voice) and `0x3` (Data Messages for System Exclusive). They "may also
+    /// use" the types of section 3.2.1.2: `0x0` (Utility), `0x5` (SysEx 8 and Mixed Data Set), `0xD`
+    /// (Flex Data) and `0xF` (UMP Stream). They "shall NOT use any messages from Message Type 0x4,
+    /// MIDI 2.0 Channel Voice Messages."
+    ///
+    /// For MIDI 2.0 (section 3.3.1), the types are `0x0`, `0x1`, `0x3`, `0x4`, `0x5`, `0xD` and
+    /// `0xF`, and "MIDI 2.0 Protocol Devices shall not use any messages from Message Type 0x2, MIDI
+    /// 1.0 Channel Voice Messages."
+    ///
+    /// A type Table 4 reserves is left by sections 3.2.2 and 3.3.2 to the message that later
+    /// defines it.
     #[must_use]
     pub const fn may_use(self, message_type: MessageType) -> bool {
         match message_type {

@@ -95,15 +95,20 @@ const BLOCK_INFO: u8 = 5;
 const BLOCK_NAME: u8 = 6;
 const DONE: u8 = 7;
 
-/// The packets of one answer of an [`Endpoint`], in order: an iterator over [`Ump`]s that
-/// borrows the Endpoint and allocates nothing.
+/// The packets to send to a peer, in order.
 ///
-/// It is an [`ExactSizeIterator`], so you can check the room of your queue before you start.
-/// The packets are in the order Endpoint Info, Device Identity, Endpoint Name, Product
-/// Instance Id and Stream Configuration (each only if the Endpoint holds it and the request
-/// asked for it), then each Function Block's Info by number, then each Function Block's Name
-/// by number. The specification requires only that Endpoint Info comes before Stream
-/// Configuration (M2-104 section 7.1.6.1).
+/// An iterator over [`Ump`]s that borrows the [`Endpoint`] and allocates nothing. It is an
+/// [`ExactSizeIterator`], so you can check there is room in your queue before you start.
+///
+/// The order is:
+///
+/// 1. Endpoint Info, Device Identity, Endpoint Name, Product Instance Id and Stream Configuration,
+///    each only if asked for and the Endpoint has it.
+/// 2. Each Function Block's description, by number.
+/// 3. Each Function Block's name, by number.
+///
+/// The specification only requires Endpoint Info before Stream Configuration (M2-104
+/// section 7.1.6.1).
 #[derive(Clone, Debug)]
 #[must_use = "replies are packets to send"]
 pub struct Replies<'a> {
@@ -117,9 +122,12 @@ pub struct Replies<'a> {
 }
 
 impl Replies<'_> {
-    /// The most packets one answer holds: a Function Block Discovery of every block with
-    /// both bits, for 32 blocks of 91-byte names, is 32 Infos and 32 names of 7 packets
-    /// (section 7.1.9).
+    /// The most packets a reply from [`Endpoint::respond`](crate::discovery::Endpoint::respond) has.
+    ///
+    /// That is a Function Block Discovery asking for descriptions and names of all 32 blocks, each
+    /// with a 91-byte name: 32 descriptions and 32 names of 7 packets (M2-104 section 7.1.9).
+    /// [`Endpoint::announce`](crate::discovery::Endpoint::announce) can return more, when you ask it
+    /// for the Endpoint's own messages and every block at once.
     pub const MAX: usize = 256;
 }
 

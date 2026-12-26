@@ -12,37 +12,27 @@ use crate::{Group, Message, Ump};
 /// ([`MaxStreams`]), and its Stream IDs are the numbers below it.
 const STREAM_COUNT_MAX: usize = u8::MAX as usize;
 
-/// Hands out the Stream IDs for the SysEx 8 messages you send to one receiver (M2-104
-/// section 7.8, "Stream id").
+/// Hands out Stream IDs for the SysEx 8 messages you send to one receiver.
 ///
-/// A receiver that supports `N` simultaneous streams (the `Max Number of SysEx 8 Streams`
-/// of its Function Block Info, section 7.1.8) accepts the IDs `0` to `N - 1`. A count of 1
-/// is one stream, ID 0, and 0 is a receiver that takes no System Exclusive 8 at all:
-/// [`open`](Self::open) never succeeds. For a receiver you cannot ask,
-/// [`default`](Self::default) sends one stream at a time, ID 0. [`open`](Self::open)
-/// returns the lowest unused ID, or `None` if all are in use, so two open messages never
-/// share one.
+/// A receiver says how many messages it can take at once ([`MaxStreams`]). For `N` it accepts
+/// the IDs `0` to `N - 1`. [`open`](Self::open) gives the lowest ID not in use, so two
+/// unfinished messages never share one.
 ///
-/// An ID is free again when its [`Stream`] is dropped unused, or the [`Packets`] of its
-/// message is dropped finished, [aborted](Packets::abort) or
-/// [ended early](Packets::end). If a message is dropped before it is finished, the
-/// receiver still has it open and its ID stays in use: call
-/// [`take_abort`](Self::take_abort) to get the packet that cancels it (section 7.8.1), and
-/// send it.
+/// If you cannot ask the receiver, use `StreamIds::default()`: one message at a time, ID 0.
 ///
-/// The count is the Function Block's, shared by all its Groups; the receiver keys messages
-/// by Group and ID, so this only uses fewer IDs than allowed. To write several sources to
-/// one receiver, open one stream per source from the same `StreamIds`. `StreamIds` is not
-/// `Sync` (it holds `Cell`s): wrap it in a lock to share it between threads.
+/// M2-104 section 7.8, "Stream id"; the count is section 7.1.8.
+///
+/// # Examples
 ///
 /// ```
-/// use tutti_ump::{Message, Group};
 /// use tutti_ump::sysex8::{MaxStreams, Stream, StreamIds};
+/// use tutti_ump::{Group, Message};
 ///
 /// let ids = StreamIds::new(MaxStreams::new(2));
 /// let first = ids.open().unwrap();
 /// let second = ids.open().unwrap();
 /// assert!(ids.open().is_none());
+///
 /// let wire = |s: Stream<'_>| {
 ///     let ump = s.packets(Group::MIN, &[1]).next().unwrap();
 ///     let Ok(Message::SysEx8(_, p)) = ump.decode() else { unreachable!() };
@@ -53,8 +43,23 @@ const STREAM_COUNT_MAX: usize = u8::MAX as usize;
 /// assert!(ids.open().is_some());
 /// ```
 ///
-/// It is neither `Clone` nor `Copy`: a copy would duplicate which IDs are in
-/// use and hand the same one out twice.
+/// # When an ID is free again
+///
+/// An ID is free when its [`Stream`] is dropped unused. It is also free when the [`Packets`] of
+/// its message are dropped finished, [aborted](Packets::abort) or
+/// [ended early](Packets::end).
+///
+/// A message dropped part-way stays open on the receiver, so its ID stays in use. Call
+/// [`take_abort`](Self::take_abort) and send what it returns (M2-104 section 7.8.1).
+///
+/// # Sharing
+///
+/// The count belongs to a whole Function Block, shared by all its Groups. The receiver tells
+/// messages apart by Group and ID, so this uses fewer IDs than it could. Open one stream for
+/// each source you send from.
+///
+/// `StreamIds` is not `Sync`; wrap it in a lock to share it between threads. It is not `Clone`
+/// either, since a copy would hand out the same ID twice:
 ///
 /// ```compile_fail,E0599
 /// use tutti_ump::sysex8::StreamIds;
@@ -82,9 +87,16 @@ impl Default for StreamIds {
 }
 
 impl StreamIds {
-    /// The Stream IDs of a receiver that declared `max_streams` simultaneous
-    /// SysEx 8 streams in its Function Block Info: `0` takes none, `1` takes
-    /// one, `N` takes `N`.
+    /// Creates the IDs of a receiver that takes `max_streams` messages at once.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_ump::sysex8::{MaxStreams, StreamIds};
+    ///
+    /// // A receiver that takes no SysEx 8 has no ID to give.
+    /// assert!(StreamIds::new(MaxStreams::new(0)).open().is_none());
+    /// ```
     #[must_use]
     pub const fn new(max_streams: MaxStreams) -> Self {
         Self {
@@ -94,15 +106,19 @@ impl StreamIds {
         }
     }
 
-    /// How many streams the receiver takes; the Stream IDs are `0` to one
-    /// less.
+    /// Returns how many messages the receiver takes at once.
     #[must_use]
     pub const fn count(&self) -> MaxStreams {
         self.count
     }
 
-    /// Returns the lowest unused Stream ID, or `None` while all are in use (or the receiver
-    /// takes none).
+    /// Returns the lowest Stream ID not in use.
+    ///
+    /// Returns `None` while all are in use, or if the receiver takes none.
+    ///
+    /// # Examples
+    ///
+    /// See [`StreamIds`].
     pub fn open(&self) -> Option<Stream<'_>> {
         let used = self.used.get();
         let id = (0..self.count.get())
@@ -112,11 +128,30 @@ impl StreamIds {
         Some(Stream(Lease { ids: self, id }))
     }
 
-    /// Returns the abort (section 7.8.1: an End with `# of bytes` `0xF`) of the lowest
-    /// Stream ID whose message was dropped part-way, on that message's Group, or `None`
-    /// if there is none. Taking it frees the ID: send what it returns. Call this before
-    /// [`open`](Self::open), or in a loop, because [`open`](Self::open) never returns an
-    /// ID that still has an abort pending.
+    /// Returns the packet that cancels a message you dropped part-way, and frees its ID.
+    ///
+    /// Returns the one with the lowest Stream ID, on that message's Group, or `None` if there is
+    /// none. Send what it returns. [`open`](Self::open) never gives an ID that still waits for
+    /// this, so call it in a loop before opening.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_ump::sysex8::StreamIds;
+    /// use tutti_ump::{Group, Message};
+    ///
+    /// let ids = StreamIds::default();
+    /// let mut packets = ids.open().unwrap().packets(Group::MIN, &[0; 20]);
+    /// let _first = packets.next().unwrap();
+    /// drop(packets); // Stopped half-way.
+    /// assert!(ids.open().is_none());
+    ///
+    /// let Ok(Message::SysEx8(_, abort)) = ids.take_abort().unwrap().decode() else {
+    ///     unreachable!()
+    /// };
+    /// assert!(abort.is_abort());
+    /// assert!(ids.open().is_some());
+    /// ```
     #[must_use = "the abort is written to the receiver; the Stream ID is free once it is taken"]
     pub fn take_abort(&self) -> Option<Ump> {
         let mut pending = self.pending.get();
@@ -171,11 +206,12 @@ impl Drop for Lease<'_> {
     }
 }
 
-/// One Stream ID taken from a [`StreamIds`]: the proof that the ID is one the
-/// receiver takes and that no other message is using it. It borrows its
-/// allocator, and [`packets`](Self::packets) consumes it.
+/// One Stream ID taken from a [`StreamIds`], ready for one message.
 ///
-/// M2-104 section 7.8 (Stream ID).
+/// Holding it means the receiver accepts this ID and no other message uses it.
+/// [`packets`](Self::packets) consumes it, so it serves one message.
+///
+/// M2-104 section 7.8.
 ///
 /// ```compile_fail,E0382
 /// use tutti_ump::Group;
@@ -187,6 +223,8 @@ impl Drop for Lease<'_> {
 /// let _second = stream.packets(Group::MIN, &[2]);
 /// ```
 ///
+/// It cannot be copied:
+///
 /// ```compile_fail,E0599
 /// use tutti_ump::sysex8::StreamIds;
 ///
@@ -194,6 +232,8 @@ impl Drop for Lease<'_> {
 /// let stream = ids.open().unwrap();
 /// let _copy = stream.clone();
 /// ```
+///
+/// And it cannot outlive its `StreamIds`:
 ///
 /// ```compile_fail,E0597
 /// use tutti_ump::sysex8::StreamIds;
@@ -208,12 +248,21 @@ impl Drop for Lease<'_> {
 pub struct Stream<'a>(Lease<'a>);
 
 impl<'a> Stream<'a> {
-    /// Returns the [`Packets`] of one message of this stream on `group`; `payload` is the
-    /// bytes after the Stream ID. The ID is in use until the packets are dropped having
-    /// written every packet, or [`abort`](Packets::abort) or
-    /// [`end`](Packets::end) ends the message. Dropped part-way, the message
-    /// is open on the receiver: its ID stays in use with an abort pending, which
-    /// [`StreamIds::take_abort`] gives (section 7.8.1).
+    /// Returns the packets of one message on this stream, sent on `group`.
+    ///
+    /// `payload` is the bytes after the Stream ID. See
+    /// [When an ID is free again](StreamIds#when-an-id-is-free-again).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_ump::sysex8::StreamIds;
+    /// use tutti_ump::Group;
+    ///
+    /// let ids = StreamIds::default();
+    /// let packets = ids.open().unwrap().packets(Group::MIN, &[0; 20]);
+    /// assert_eq!(packets.len(), 2);
+    /// ```
     pub fn packets(self, group: Group, payload: &'a [u8]) -> Packets<'a> {
         Packets::leased(group, self.0, payload)
     }

@@ -1,15 +1,14 @@
-//! The numbers and tags of a Function Block (M2-104 sections 6 and 7.1.8).
+//! The numbers and settings of a Function Block (M2-104 sections 6 and 7.1.8).
 
 use crate::function_block;
 use crate::reserved::MaybeReserved;
 use crate::reserved::Reserved;
 use tutti_units::Unit;
 
-/// A Function Block number (`0..=31`). A reserved number read from the
-/// wire is a [`MaybeReserved::Reserved`], not a value of
-/// this type.
+/// The number of a Function Block, 0 to 31.
 ///
-/// M2-104 section 7.1.8 (Function Block Number).
+/// A reserved number read from a message is a [`MaybeReserved::Reserved`], not one of these
+/// (M2-104 section 7.1.8).
 ///
 /// # Examples
 ///
@@ -38,19 +37,18 @@ impl tutti_midi_set::Slot for Number {
     }
 }
 
-/// How many Groups a Function Block spans (`1..=16`). A reserved count read
-/// from the wire is a [`MaybeReserved::Reserved`].
+/// How many Groups a Function Block covers, 1 to 16.
 ///
-/// M2-104 section 7.1.8 (Number of Groups Spanned).
+/// A reserved count read from a message is a [`MaybeReserved::Reserved`] (M2-104 section 7.1.8).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Unit)]
 #[cfg_attr(feature = "serde", unit(Serde))]
 #[unit(range(min = 1, max = 16))]
 pub struct GroupsSpanned(u8);
 
-/// How many Function Blocks an Endpoint Info Notification declares
-/// (`0..=32`, M2-104 section 7.1.2). A reserved count (`33..=127`) read from the
-/// wire is a [`MaybeReserved::Reserved`],
-/// not a value of this type.
+/// How many Function Blocks an Endpoint has, 0 to 32 (M2-104 section 7.1.2).
+///
+/// A reserved count (`33` to `127`) read from a message is a [`MaybeReserved::Reserved`], not one
+/// of these.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Unit)]
 #[cfg_attr(feature = "serde", unit(Serde))]
 #[unit(range(min = 0, max = 32))]
@@ -63,8 +61,9 @@ impl function_block::Count {
     /// The most blocks, as an array's length.
     pub(crate) const MOST: usize = Self::MAX.0 as usize;
 
-    /// The ids of the declared blocks: an Endpoint that declares `count` blocks numbers them
-    /// from 0 (M2-104 section 7.1.2, the Function Block Info Notification numbers).
+    /// Returns the block numbers of an Endpoint with this many blocks, from 0 (M2-104 section 7.1.2).
+    ///
+    /// # Examples
     ///
     /// ```
     ///
@@ -79,22 +78,23 @@ impl function_block::Count {
     }
 }
 
-/// A Function Block's connection direction (section 7.1.8), from the device's own side; `0b00` is
-/// reserved, a [`MaybeReserved::Reserved`].
+/// Whether a Function Block receives, sends or both, seen from the device (M2-104 section 7.1.8).
+///
+/// `0b00` is reserved and reads as a [`MaybeReserved::Reserved`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[repr(u8)]
 pub enum Direction {
-    /// Receives only (`0b01`).
+    /// The device only receives (`0b01`).
     Input = 0b01,
-    /// Transmits only (`0b10`).
+    /// The device only sends (`0b10`).
     Output = 0b10,
     /// Both (`0b11`).
     Bidirectional = 0b11,
 }
 
 impl function_block::Direction {
-    /// Whether a block of this direction receives (section 7.1.8): an Input or Bidirectional one.
+    /// Returns `true` for an Input or Bidirectional block (section 7.1.8).
     #[must_use]
     pub const fn receives(self) -> bool {
         matches!(self, Self::Input | Self::Bidirectional)
@@ -104,8 +104,8 @@ impl function_block::Direction {
 impl TryFrom<u8> for function_block::Direction {
     type Error = Reserved;
 
-    /// The direction a value names: `0b01` input, `0b10` output, `0b11`
-    /// bidirectional, any other value the reserved raw.
+    /// Reads `0b01` as input, `0b10` as output and `0b11` as bidirectional. Any other value is
+    /// returned as the reserved raw.
     fn try_from(raw: u8) -> Result<Self, Reserved> {
         match raw {
             0b01 => Ok(Self::Input),
@@ -122,28 +122,30 @@ impl From<function_block::Direction> for u8 {
     }
 }
 
-/// A hint to a user interface about whether a Function Block mainly sends, mainly receives,
-/// or both (M2-104 section 7.1.8, Figure 22: two bits).
+/// A hint to a user interface about whether a Function Block mainly sends, mainly receives, or
+/// both.
 ///
-/// [`TryFrom<u8>`] reads a value the field holds (`0` to `3`); any other number is returned
-/// as a [`Reserved`], though the two-bit field never holds one.
+/// The message has two bits for it (M2-104 section 7.1.8, Figure 22). `TryFrom<u8>` reads 0 to 3,
+/// and returns any other number as a [`Reserved`], which the two bits never hold.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[repr(u8)]
 pub enum UserInterfaceHint {
-    /// Unknown or undeclared (`0`).
+    /// Not said (`0`).
     Unknown = 0,
-    /// Mainly a receiver (`1`).
+    /// Mainly receives (`1`).
     Receiver = 1,
-    /// Mainly a sender (`2`).
+    /// Mainly sends (`2`).
     Sender = 2,
     /// Both (`3`).
     Both = 3,
 }
 
 impl UserInterfaceHint {
-    /// The hint the two low bits of `raw` name (`0` unknown, `1` receiver, `2` sender, `3`
-    /// both): the wire carries two bits, so the bits above them are not part of it.
+    /// Reads the hint from the low two bits of `raw` (`0` unknown, `1` receiver, `2` sender,
+    /// `3` both). Higher bits are ignored.
+    ///
+    /// # Examples
     ///
     /// ```
     /// use tutti_ump::function_block::UserInterfaceHint;
@@ -165,8 +167,7 @@ impl UserInterfaceHint {
 impl TryFrom<u8> for UserInterfaceHint {
     type Error = Reserved;
 
-    /// The hint a field value names: `0` unknown, `1` receiver, `2` sender, `3` both, any
-    /// other value the reserved raw (a value of the two-bit field is never one).
+    /// Reads `0` to `3`; any other value is returned as the reserved raw.
     fn try_from(raw: u8) -> Result<Self, Reserved> {
         match raw {
             0 => Ok(Self::Unknown),
@@ -184,22 +185,25 @@ impl From<UserInterfaceHint> for u8 {
     }
 }
 
-/// How a Function Block that is a MIDI 1.0 port limits its bandwidth (the MIDI 1.0 field of
-/// M2-104 section 7.1.8: `0x01` and `0x02`). `0x00` is no port, which is `None` where a
-/// bandwidth is optional, and `0x03` is reserved.
+/// The speed of a Function Block that is a MIDI 1.0 port, the older kind of connection (M2-104
+/// section 7.1.8).
+///
+/// `0x00` means no port, which is `None` where a bandwidth is optional. `0x03` is reserved.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[repr(u8)]
 pub enum Midi1Bandwidth {
-    /// A MIDI 1.0 port at full speed (`0x01`).
+    /// A port at full speed (`0x01`).
     Unrestricted = 1,
-    /// A MIDI 1.0 port limited to 31.25 kbit/s, the speed of a MIDI 1.0 cable (`0x02`).
+    /// A port limited to 31.25 kbit/s, the speed of a MIDI 1.0 cable (`0x02`).
     Restricted = 2,
 }
 
 impl Midi1Bandwidth {
-    /// The port status a Function Block Info byte reads as: `None` for `0` (no MIDI 1.0 port),
-    /// the bandwidth when it is one, else the reserved raw as read.
+    /// Reads the byte of a Function Block Info: `None` for `0` (no MIDI 1.0 port), else the bandwidth,
+    /// or the reserved number as read.
+    ///
+    /// # Examples
     ///
     /// ```
     /// use tutti_ump::reserved::MaybeReserved;
@@ -217,7 +221,9 @@ impl Midi1Bandwidth {
         (raw != 0).then(|| MaybeReserved::from_raw(raw))
     }
 
-    /// The Function Block Info byte of `port`: the inverse of [`read`](Self::from_raw).
+    /// Returns the Function Block Info byte for `port`, the inverse of [`from_raw`](Self::from_raw).
+    ///
+    /// # Examples
     ///
     /// ```
     /// use tutti_ump::function_block::Midi1Bandwidth;
@@ -235,8 +241,8 @@ impl Midi1Bandwidth {
 impl TryFrom<u8> for Midi1Bandwidth {
     type Error = Reserved;
 
-    /// The bandwidth a value names: `1` unrestricted, `2` restricted, any other value the
-    /// reserved raw (`0` is no port, which is no bandwidth).
+    /// Reads `1` as unrestricted and `2` as restricted. Any other value is returned as the reserved
+    /// raw (`0` is no port, so no bandwidth).
     fn try_from(raw: u8) -> Result<Self, Reserved> {
         match raw {
             1 => Ok(Self::Unrestricted),

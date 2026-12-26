@@ -1,10 +1,45 @@
-//! Flex Data messages (M2-104 section 7.5): song information such as tempo, time
-//! signature, key signature, chord names, lyrics and titles.
+//! Flex Data messages: information about the song, such as tempo, key, chords and lyrics.
 //!
-//! [`Data`] is one setup message ([`SetTimeSignature`], [`SetMetronome`], [`SetKeySignature`],
-//! [`SetTempo`] or a chord). Text messages span several packets: write one with
-//! [`MetadataText::packets`] or [`PerformanceText::packets`], and read
-//! them back with [`TextAssembler`], which joins the packets of a text message.
+//! A pressed key says which note to play. It does not say how fast the song is, what key it is
+//! in or what the words are. *Flex Data* messages carry that (M2-104 section 7.5).
+//!
+//! # Examples
+//!
+//! Sending a composer's name, which takes two packets, and reading it back:
+//!
+//! ```
+//! use tutti_ump::Group;
+//! use tutti_ump::assembler::Step;
+//! use tutti_ump::flex::{Address, MetadataText, TextAssembler};
+//!
+//! let name = MetadataText::ComposerName("Ludwig van Beethoven".parse().unwrap());
+//! let packets = name.packets(Group::MIN, Address::Group);
+//! assert_eq!(packets.len(), 2);
+//!
+//! let mut assembler = TextAssembler::<_, 64>::new([0; 64], 1).unwrap();
+//! let mut done = 0;
+//! for ump in packets {
+//!     if let Step::Complete(text) = assembler.push(ump) {
+//!         assert_eq!(text.text, "Ludwig van Beethoven");
+//!         done += 1;
+//!     }
+//! }
+//! assert_eq!(done, 1);
+//! ```
+//!
+//! # Which type do you need?
+//!
+//! **To read a Flex Data message**, decode the packet and match on [`Data`].
+//!
+//! **To set up the song**, use [`SetTempo`], [`SetTimeSignature`], [`SetMetronome`],
+//! [`SetKeySignature`] or [`SetChordName`]. Each fits in one packet.
+//!
+//! **To send text** about the song, use [`MetadataText`]. For lyrics, use [`PerformanceText`].
+//!
+//! **To read text back**, use a [`TextAssembler`], which joins its packets.
+//!
+//! Each message goes to an [`Address`]: one channel (usually one instrument) or a whole group
+//! of 16 channels.
 
 use core::iter::FusedIterator;
 
@@ -40,35 +75,45 @@ pub(crate) const BYTES_PER_PACKET: usize = 12;
 /// The most packets one Flex Data message has (M2-104 section 7.5.1).
 const MAX_PACKETS: usize = 32;
 
-/// The longest text one Flex Data message carries: a `Start`, 30 `Continue`
-/// and an `End` of 12 bytes each.
+/// The longest text one Flex Data message carries, in bytes.
+///
+/// That is 32 packets of 12 bytes: a `Start`, 30 `Continue` and an `End` (M2-104 section 7.5.1).
 pub const TEXT_MAX_LEN: usize = MAX_PACKETS * BYTES_PER_PACKET;
 
-/// Why an [`ListEntry`] cannot be made.
+/// Why a text is not a [`ListEntry`].
 ///
-/// M2-104 section 7.5.9.1 (Multiple Entities/Names).
+/// M2-104 section 7.5.9.1.
 #[derive(Error, Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum EntryError {
-    /// The entry holds a comma, which separates the entries of a list.
+    /// The entry holds a comma, which separates entries.
     #[error("an entry of a list holds no comma")]
     Comma,
-    /// The entry is empty: in a list it would leave two separators in a row.
+    /// The entry is empty, which would put two separators in a row.
     #[error("an entry of a list is not empty")]
     Empty,
-    /// The entry is not a Flex text: a NUL, a leading byte order mark or more than
-    /// [`TEXT_MAX_LEN`] bytes.
+    /// It holds a NUL or a leading byte order mark, or is over [`TEXT_MAX_LEN`] bytes.
     #[error(transparent)]
     Text(#[from] BoundedTextError),
 }
 
-/// One entity of a list in a text, such as one composer of a Composer Name
-/// message: a Flex text with no comma, as the comma separates the entities
-/// (M2-104 section 7.5.9.1). A list is [`ListEntry::join`].
+/// One name in a list inside a text, such as one of several composers.
 ///
-/// A Flex text is a `BoundedText<0, TEXT_MAX_LEN>`: UTF-8 with no NUL, no
-/// leading byte order mark and at most [`TEXT_MAX_LEN`] bytes (M2-104
-/// sections 7.5.1 and 7.5.9).
+/// A comma separates the names, so an entry holds none. Join entries with
+/// [`join`](Self::join). An entry is also a Flex text: UTF-8 with no NUL, no leading byte order
+/// mark and at most [`TEXT_MAX_LEN`] bytes.
+///
+/// M2-104 sections 7.5.1, 7.5.9 and 7.5.9.1 (Multiple Entities/Names).
+///
+/// # Examples
+///
+/// ```
+/// use tutti_ump::flex::{EntryError, ListEntry};
+///
+/// assert!(ListEntry::new("Paul McCartney").is_ok());
+/// assert_eq!(ListEntry::new("McCartney, Paul"), Err(EntryError::Comma));
+/// assert_eq!(ListEntry::new(""), Err(EntryError::Empty));
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct ListEntry(BoundedText<0, TEXT_MAX_LEN>);
 
@@ -81,13 +126,17 @@ impl core::str::FromStr for ListEntry {
 }
 
 impl ListEntry {
-    /// The entry `entry`.
+    /// Creates an entry.
     ///
     /// # Errors
     ///
-    /// [`EntryError::Empty`] for an empty entry and [`EntryError::Comma`]
-    /// for a comma; otherwise [`EntryError::Text`], for a NUL, a leading byte
-    /// order mark or more than [`TEXT_MAX_LEN`] bytes.
+    /// Returns [`EntryError::Empty`] for an empty text, [`EntryError::Comma`] for a comma, and
+    /// [`EntryError::Text`] for a NUL, a leading byte order mark or more than [`TEXT_MAX_LEN`]
+    /// bytes.
+    ///
+    /// # Examples
+    ///
+    /// See [`ListEntry`].
     pub fn new(entry: &str) -> Result<Self, EntryError> {
         if entry.is_empty() {
             return Err(EntryError::Empty);
@@ -98,17 +147,17 @@ impl ListEntry {
         Ok(entry.parse().map(Self)?)
     }
 
-    /// The entries as one text, separated by a comma and a space: "John
-    /// Lennon, Paul McCartney" (M2-104 section 7.5.9.1, Multiple
-    /// Entities/Names).
+    /// Returns the entries as one text, separated by a comma and a space.
     ///
     /// # Errors
     ///
-    /// [`BoundedTextError::TooLong`] past [`TEXT_MAX_LEN`] bytes.
+    /// Returns [`BoundedTextError::TooLong`] if the result is over [`TEXT_MAX_LEN`] bytes.
     ///
     /// # Panics
     ///
-    /// Never: the joined bytes are whole `&str`s, so they are UTF-8.
+    /// This function does not panic.
+    ///
+    /// # Examples
     ///
     /// ```
     /// use tutti_ump::flex::ListEntry;
@@ -137,12 +186,23 @@ impl ListEntry {
     }
 }
 
-/// An ISO 8601 date with an optional time, as a Recording/Concert Date holds
-/// it (M2-104 section 7.5.9.2). It keeps the text it was parsed from.
+/// A date, with or without a time, written the ISO 8601 way, such as `2026-11-15`.
+///
+/// It is what a Recording/Concert Date holds (M2-104 section 7.5.9.2), and keeps the text it was
+/// parsed from.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_ump::flex::Iso8601Date;
+///
+/// assert!("2026-11-15T10:30:00+09:00".parse::<Iso8601Date>().is_ok());
+/// assert!("11/15/2026".parse::<Iso8601Date>().is_err());
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Iso8601Date(BoundedText<0, TEXT_MAX_LEN>);
 
-/// A text that is not an ISO 8601 date with an optional time.
+/// The text is not an ISO 8601 date with an optional time.
 #[derive(Error, Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[error("not an ISO 8601 date with an optional time")]
 pub struct Iso8601DateError;
@@ -156,29 +216,36 @@ impl core::str::FromStr for Iso8601Date {
 }
 
 impl Iso8601Date {
-    /// Parses `text`: a year (`2026`), a month (`2026-11`), a calendar date
-    /// (`2026-11-15`, `20261115`), an ordinal date (`2026-319`, `2026319`) or
-    /// a week date (`2026-W46`, `2026-W46-7`, `2026W467`). A date to the day
-    /// (a calendar, ordinal or week day) may be followed by `T` and a time:
-    /// `hh`, `hh:mm` or `hh:mm:ss` (the basic form has no colons) with a
-    /// fraction (`.` or `,`) of the last part, and `24:00` for the end of the
-    /// day, then `Z` or an offset `+hh`, `+hh:mm` (`+hhmm`) or the same with
-    /// `-`. A year, a month or a week has no time: ISO 8601 defines none for
-    /// reduced precision. The date and the time are both in the extended
-    /// form or both in the basic one.
+    /// Parses `text` as a date.
     ///
     /// # Errors
     ///
-    /// [`Iso8601DateError`] for any other text, or a part out of its range
-    /// (a month 13, February 29 in a year that is not a leap year, a week
-    /// 53 in a year of 52).
+    /// Returns [`Iso8601DateError`] for a form not listed below, or for a part out of range, such as
+    /// month 13, 29 February outside a leap year, or week 53 in a year of 52.
+    ///
+    /// # Examples
     ///
     /// ```
     /// use tutti_ump::flex::Iso8601Date;
     ///
-    /// assert!("2026-11-15T10:30:00+09:00".parse::<Iso8601Date>().is_ok());
-    /// assert!("11/15/2026".parse::<Iso8601Date>().is_err());
+    /// assert!(Iso8601Date::new("2026-W46-7").is_ok()); // week date
+    /// assert!(Iso8601Date::new("2026-319").is_ok()); // day of the year
+    /// assert!(Iso8601Date::new("2026-02-29").is_err()); // 2026 is no leap year
     /// ```
+    ///
+    /// # Accepted forms
+    ///
+    /// - A year (`2026`), a month (`2026-11`) or a week (`2026-W46`), without a time.
+    /// - A calendar date (`2026-11-15`, `20261115`), an ordinal date (`2026-319`, `2026319`) or a
+    ///   week date (`2026-W46-7`, `2026W467`).
+    ///
+    /// A date to the day may be followed by `T` and a time: `hh`, `hh:mm` or `hh:mm:ss`, with no
+    /// colons in the basic form. The last part may have a fraction (`.` or `,`). `24:00` means the
+    /// end of the day.
+    ///
+    /// After the time may come `Z` or an offset: `+hh`, `+hh:mm` (`+hhmm`), or the same with `-`.
+    /// The date and the time are both in the extended form, with separators, or both in the basic
+    /// form, without.
     pub fn new(text: &str) -> Result<Self, Iso8601DateError> {
         if !is_date_with_optional_time(text) {
             return Err(Iso8601DateError);
@@ -186,7 +253,7 @@ impl Iso8601Date {
         text.parse().map(Self).map_err(|_| Iso8601DateError)
     }
 
-    /// The text it was parsed from.
+    /// Returns the text it was parsed from.
     #[must_use]
     pub fn as_str(&self) -> &str {
         self.0.as_str()
@@ -229,25 +296,36 @@ impl AsRef<str> for SyllableBody {
     }
 }
 
-/// Why a [`SyllableBody`] cannot be made.
+/// Why a text is not a [`SyllableBody`].
 ///
 /// M2-104 section 7.5.10 (Lyric Data Message).
 #[derive(Error, Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum SyllableError {
-    /// A space, carriage return or line feed inside the syllable: a message
-    /// is one syllable, and these end a word, a line or a paragraph.
+    /// A space, carriage return or line feed: these end a word, a line or a paragraph, and a message
+    /// holds one syllable.
     #[error("a syllable holds no space, carriage return or line feed")]
     Separator,
-    /// The syllable holds a NUL or a leading byte order mark, or is too long to
-    /// keep room for the longest end, a carriage return and a line feed.
+    /// It holds a NUL or a leading byte order mark, or is over 382 bytes.
     #[error(transparent)]
     Text(#[from] BoundedTextError),
 }
 
-/// The text of one syllable of a Lyric Data or Ruby Data message: no space,
-/// carriage return, line feed or NUL (M2-104 sections 7.5.10 and 7.5.12). It
-/// may be empty, for a message that only ends a word.
+/// The letters of one syllable of lyrics, such as `hel` in "hello".
+///
+/// It holds no space, carriage return, line feed or NUL: how the syllable ends is a
+/// [`SyllableEnd`]. It may be empty, for a message that only ends a word.
+///
+/// M2-104 sections 7.5.10 and 7.5.12.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_ump::flex::{SyllableBody, SyllableError};
+///
+/// assert_eq!(SyllableBody::new("hel").unwrap().as_str(), "hel");
+/// assert_eq!(SyllableBody::new("hello world"), Err(SyllableError::Separator));
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct SyllableBody(BoundedText<0, TEXT_MAX_LEN>);
 
@@ -260,13 +338,17 @@ impl core::str::FromStr for SyllableBody {
 }
 
 impl SyllableBody {
-    /// The syllable `body`.
+    /// Creates a syllable.
     ///
     /// # Errors
     ///
-    /// [`SyllableError::Separator`] for a space, carriage return or line
-    /// feed; otherwise [`SyllableError::Text`], for a NUL or a body past
-    /// [`TEXT_MAX_LEN`] bytes less the two of the longest end.
+    /// Returns [`SyllableError::Separator`] for a space, carriage return or line feed. Returns
+    /// [`SyllableError::Text`] for a NUL, a leading byte order mark or more than 382 bytes, which
+    /// leaves room for the longest ending.
+    ///
+    /// # Examples
+    ///
+    /// See [`SyllableBody`].
     pub fn new(body: &str) -> Result<Self, SyllableError> {
         if body.contains([' ', '\r', '\n']) {
             return Err(SyllableError::Separator);
@@ -280,15 +362,28 @@ impl SyllableBody {
         Ok(body.parse().map(Self)?)
     }
 
-    /// The syllable.
+    /// Returns the syllable.
     #[must_use]
     pub fn as_str(&self) -> &str {
         self.0.as_str()
     }
 }
 
-/// How a syllable ends: what, at the end of the text, M2-104 sections 7.5.10
-/// and 7.5.12 give as the end of a word, a line or a paragraph.
+/// What comes after a syllable: nothing, or the end of a word, line or paragraph.
+///
+/// M2-104 sections 7.5.10 and 7.5.12.
+///
+/// # Examples
+///
+/// "Hel-lo" is two messages, the first with no ending:
+///
+/// ```
+/// use tutti_ump::flex::{Lyric, Syllable, SyllableEnd};
+///
+/// let first = Lyric::Syllable(Syllable { body: "hel".parse().unwrap(), end: SyllableEnd::None });
+/// let last = Lyric::Syllable(Syllable { body: "lo".parse().unwrap(), end: SyllableEnd::Word });
+/// assert_ne!(first, last);
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum SyllableEnd {
     /// Nothing: the word goes on in the next message.
@@ -312,28 +407,33 @@ impl SyllableEnd {
     }
 }
 
-/// One Lyric Data or Ruby Data message: a syllable and how it ends. An empty
-/// body with no end is the melisma (sections 7.5.10.1 and 7.5.12.1), an
-/// all-zero `Complete` packet: the previous syllable continues.
+/// One syllable and how it ends.
+///
+/// An empty body with [`SyllableEnd::None`] is the same packet as [`Lyric::Melisma`].
+///
+/// M2-104 sections 7.5.10 and 7.5.12.
+///
+/// # Examples
+///
+/// See [`SyllableEnd`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Syllable {
-    /// The syllable.
+    /// The letters.
     pub body: SyllableBody,
-    /// How it ends.
+    /// What comes after them.
     pub end: SyllableEnd,
 }
 
-/// What follows a melisma that ends a word (see [`Lyric::WordEnd`]).
+/// The word, line or paragraph that ends after a melisma, one syllable sung over several notes.
 ///
-/// M2-104 section 7.5.10.1 (Melisma Event).
+/// See [`Lyric::WordEnd`] (M2-104 section 7.5.10.1).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum WordEnd {
     /// A space: the word ends.
     Word,
     /// A space and a carriage return: the word and the line end.
     Line,
-    /// A space, a carriage return and a line feed: the word, the line and the
-    /// paragraph end.
+    /// A space, a carriage return and a line feed: word, line and paragraph end.
     Paragraph,
 }
 
@@ -347,13 +447,25 @@ impl WordEnd {
     }
 }
 
-/// The text of a language message: a BCP 47 language identifier, ASCII (M2-104 section
-/// 7.5.11), such as `en` or `ja-JP`. It checks the identifier's shape, subtags of one to
-/// eight letters or digits joined by hyphens, not the registry.
+/// The language of some lyrics, as a BCP 47 code such as `en` or `ja-JP`.
+///
+/// Only the shape is checked (parts of one to eight ASCII letters or digits, joined by hyphens),
+/// not whether the language is registered.
+///
+/// M2-104 section 7.5.11.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_ump::flex::Language;
+///
+/// assert_eq!(Language::new("ja-JP").unwrap().as_str(), "ja-JP");
+/// assert!(Language::new("ja_JP").is_err());
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Language(BoundedText<0, TEXT_MAX_LEN>);
 
-/// A text that is not a BCP 47 language identifier's shape.
+/// The text does not have the shape of a BCP 47 language code.
 #[derive(Error, Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[error(
     "not a BCP 47 language identifier: subtags of one to eight ASCII letters or digits joined by hyphens"
@@ -369,12 +481,17 @@ impl core::str::FromStr for Language {
 }
 
 impl Language {
-    /// The identifier `text`.
+    /// Creates a language code.
     ///
     /// # Errors
     ///
-    /// [`LanguageError`] for an empty text, an empty subtag, a subtag of more than eight
-    /// characters, or a character that is not an ASCII letter, digit or hyphen.
+    /// Returns [`LanguageError`] for an empty text, an empty part, a part over eight characters, a
+    /// character other than an ASCII letter, digit or hyphen, or a text over [`TEXT_MAX_LEN`]
+    /// bytes.
+    ///
+    /// # Examples
+    ///
+    /// See [`Language`].
     pub fn new(text: &str) -> Result<Self, LanguageError> {
         let subtag = |tag: &str| {
             (1..=8).contains(&tag.len()) && tag.bytes().all(|b| b.is_ascii_alphanumeric())
@@ -385,7 +502,7 @@ impl Language {
         text.parse().map(Self).map_err(|_| LanguageError)
     }
 
-    /// The identifier.
+    /// Returns the code.
     #[must_use]
     pub fn as_str(&self) -> &str {
         self.0.as_str()
@@ -404,7 +521,21 @@ impl AsRef<str> for Language {
     }
 }
 
-/// One Lyric Data or Ruby Data message (sections 7.5.10 and 7.5.12).
+/// One message of lyrics: usually one syllable, sent when it is sung.
+///
+/// It is also used for *ruby*, a pronunciation guide printed beside the words (M2-104 sections
+/// 7.5.10 and 7.5.12).
+///
+/// # Examples
+///
+/// ```
+/// use tutti_ump::Group;
+/// use tutti_ump::flex::{Address, Lyric, PerformanceText, Syllable, SyllableEnd};
+///
+/// let la = Lyric::Syllable(Syllable { body: "la".parse().unwrap(), end: SyllableEnd::Word });
+/// let packets = PerformanceText::Lyrics(la).packets(Group::MIN, Address::Group);
+/// assert_eq!(packets.len(), 1);
+/// ```
 #[expect(
     clippy::large_enum_variant,
     reason = "a Copy value built once and written, never stored in bulk; boxing would allocate"
@@ -413,60 +544,83 @@ impl AsRef<str> for Language {
 pub enum Lyric {
     /// A syllable and how it ends.
     Syllable(Syllable),
-    /// A melisma (sections 7.5.10.1 and 7.5.12.1): the all-zero `Complete` packet, the
-    /// previous syllable continues.
+    /// The previous syllable is still being sung, on a new note.
+    ///
+    /// On the wire it is a `Complete` packet of zeros (M2-104 sections 7.5.10.1 and 7.5.12.1).
     Melisma,
-    /// The message that follows a melisma that ends a word: a space, and the carriage
-    /// return and line feed that end the line and the paragraph.
+    /// Sent after a [`Melisma`](Self::Melisma) that ends a word, since that had no room to say so.
     WordEnd(WordEnd),
 }
 
-/// A Metadata Text message (Status Bank 1, Table 16), each Status with the payload it takes.
+/// Text about the song, such as its name or composer.
+///
+/// Each variant holds the text. Send one with [`packets`](Self::packets) and read it back with a
+/// [`TextAssembler`]. A text takes up to [`TEXT_MAX_LEN`] bytes.
+///
+/// Status Bank 1 of M2-104 Table 16.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_ump::Group;
+/// use tutti_ump::flex::{Address, MetadataText};
+///
+/// let title = MetadataText::CompositionName("Ode to Joy".parse().unwrap());
+/// assert_eq!(title.packets(Group::MIN, Address::Group).len(), 1);
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum MetadataText {
-    /// Unknown Metadata Text Event.
+    /// Text of no stated meaning.
     UnknownMetadataTextEvent(BoundedText<0, TEXT_MAX_LEN>),
-    /// Project Name. Table 16 sets its Address field to 1 (Group), so [`packets`](Self::packets)
-    /// addresses it to the Group whatever address it is given.
+    /// The project's name.
+    ///
+    /// It always goes to the whole group: [`packets`](Self::packets) ignores the address you give
+    /// (Table 16).
     ProjectName(BoundedText<0, TEXT_MAX_LEN>),
-    /// Composition (Song) Name.
+    /// The song's name.
     CompositionName(BoundedText<0, TEXT_MAX_LEN>),
-    /// MIDI Clip Name. Table 16 sets its Address field to 1 (Group), so
-    /// [`packets`](Self::packets) addresses it to the Group whatever address it is given.
+    /// The name of the clip, a stored piece of MIDI.
+    ///
+    /// Like a project name, it always goes to the whole group (Table 16).
     MidiClipName(BoundedText<0, TEXT_MAX_LEN>),
-    /// Copyright Notice.
+    /// The copyright notice.
     CopyrightNotice(BoundedText<0, TEXT_MAX_LEN>),
-    /// Composer Name.
+    /// Who composed it.
     ComposerName(BoundedText<0, TEXT_MAX_LEN>),
-    /// Lyricist Name.
+    /// Who wrote the words.
     LyricistName(BoundedText<0, TEXT_MAX_LEN>),
-    /// Arranger Name.
+    /// Who arranged it.
     ArrangerName(BoundedText<0, TEXT_MAX_LEN>),
-    /// Publisher Name.
+    /// Who publishes it.
     PublisherName(BoundedText<0, TEXT_MAX_LEN>),
-    /// Primary Performer Name.
+    /// The main performer.
     PrimaryPerformerName(BoundedText<0, TEXT_MAX_LEN>),
-    /// Accompanying Performer Name.
+    /// An accompanying performer.
     AccompanyingPerformerName(BoundedText<0, TEXT_MAX_LEN>),
-    /// Recording/Concert Date (section 7.5.9.2).
+    /// When it was recorded or performed (M2-104 section 7.5.9.2).
     RecordingConcertDate(Iso8601Date),
-    /// Recording/Concert Location.
+    /// Where it was recorded or performed.
     RecordingConcertLocation(BoundedText<0, TEXT_MAX_LEN>),
 }
 
-/// A Performance Text message (Status Bank 2, Table 16), each Status with the payload it
-/// takes.
+/// Text that goes along with the music as it plays, such as lyrics.
+///
+/// Status Bank 2 of M2-104 Table 16.
+///
+/// # Examples
+///
+/// See [`Lyric`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum PerformanceText {
-    /// Unknown Performance Text Events.
+    /// Text of no stated meaning.
     UnknownPerformanceTextEvents(BoundedText<0, TEXT_MAX_LEN>),
-    /// Lyrics (Lyric Data, section 7.5.10).
+    /// The words being sung (M2-104 section 7.5.10).
     Lyrics(Lyric),
-    /// Lyrics Language (section 7.5.11).
+    /// The language of the lyrics (section 7.5.11).
     LyricsLanguage(Language),
-    /// Ruby (Ruby Data, section 7.5.12).
+    /// Ruby text: a pronunciation guide for the lyrics (section 7.5.12).
     Ruby(Lyric),
-    /// Ruby Language.
+    /// The language of the ruby text.
     RubyLanguage(Language),
 }
 
@@ -499,27 +653,26 @@ fn plain(text: &BoundedText<0, TEXT_MAX_LEN>) -> ([u8; TEXT_MAX_LEN], usize) {
 }
 
 impl MetadataText {
-    /// The packets of this message, addressed to `address` of `group`. A text of up to
-    /// 12 bytes is one `Complete` packet (an empty one is a `Complete` of zeros). A longer
-    /// one is a `Start`, any number of `Continue`, then an `End`, each carrying 12 bytes
-    /// but the last, which carries one to 12 and is padded with zeros. Nothing is
-    /// allocated, and the packets carry no timing.
+    /// Returns the packets of this message for `address` on `group`.
+    ///
+    /// A text of up to 12 bytes is one packet. A longer one is split 12 bytes at a time, the last
+    /// padded with zeros. Nothing is allocated, and the packets carry no timing. Project and clip
+    /// names go to the whole group whatever `address` says.
+    ///
+    /// # Examples
     ///
     /// ```
-    /// use tutti_ump::{Message, Group};
-    /// use tutti_ump::unicode::BoundedText;
-    /// use tutti_ump::Form;
-    /// use tutti_ump::flex::{self, Data, MetadataText};
+    /// use tutti_ump::flex::{Address, Data, MetadataText};
+    /// use tutti_ump::{Form, Group, Message};
     ///
-    /// let text = "thirteen byte".parse::<BoundedText<0, 384>>().unwrap();
-    /// let mut packets = MetadataText::CopyrightNotice(text)
-    ///     .packets(Group::new(0).unwrap(), flex::Address::Group);
+    /// let text = "thirteen byte".parse().unwrap();
+    /// let mut packets = MetadataText::CopyrightNotice(text).packets(Group::MIN, Address::Group);
     /// assert_eq!(packets.len(), 2);
-    /// let Ok(Message::FlexData(_, Data::MetadataText(packet))) = packets.next().unwrap().decode()
+    /// let Ok(Message::FlexData(_, Data::MetadataText(first))) = packets.next().unwrap().decode()
     /// else {
     ///     unreachable!()
     /// };
-    /// assert_eq!(packet.form, Form::Start);
+    /// assert_eq!(first.form, Form::Start);
     /// ```
     #[must_use]
     pub fn packets(&self, group: Group, address: Address) -> Packets {
@@ -549,15 +702,18 @@ impl MetadataText {
 }
 
 impl PerformanceText {
-    /// The packets of this message, addressed to `address` of `group`, framed as
-    /// [`MetadataText::packets`] frames them. A [`Lyric`] is its syllable joined to its
-    /// end (sections 7.5.10 and 7.5.12), the bytes after the end zero.
+    /// Returns the packets of this message for `address` on `group`.
+    ///
+    /// They are split as [`MetadataText::packets`] splits them. A [`Lyric`] is sent as its syllable
+    /// followed by its ending.
+    ///
+    /// # Examples
     ///
     /// ```
     /// use tutti_ump::Group;
-    /// use tutti_ump::flex::{self, Lyric, PerformanceText, WordEnd};
+    /// use tutti_ump::flex::{Address, Lyric, PerformanceText, WordEnd};
     ///
-    /// let (group, address) = (Group::new(0).unwrap(), flex::Address::Group);
+    /// let (group, address) = (Group::MIN, Address::Group);
     /// let melisma = PerformanceText::Lyrics(Lyric::Melisma).packets(group, address);
     /// let end = PerformanceText::Lyrics(Lyric::WordEnd(WordEnd::Word)).packets(group, address);
     /// assert_eq!(melisma.chain(end).count(), 2);
@@ -576,10 +732,11 @@ impl PerformanceText {
     }
 }
 
-/// The packets of one text message; see [`MetadataText::packets`],
-/// and [`PerformanceText::packets`]. It holds a copy of the text.
+/// The packets of one text message, as an iterator. It holds a copy of the text.
 ///
-/// M2-104 sections 7.5.1 and 7.5.9 (Flex Data Messages General Format; Text Messages Common Format).
+/// Created by [`MetadataText::packets`] and [`PerformanceText::packets`].
+///
+/// M2-104 sections 7.5.1 and 7.5.9.
 #[derive(Clone, Debug)]
 pub struct Packets {
     group: Group,

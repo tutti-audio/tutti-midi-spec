@@ -1,6 +1,35 @@
-//! System Exclusive (SysEx) messages in 7-bit form (M2-104 section 7.7): [`Message`] and
-//! [`Payload`] hold a checked MIDI 1.0 SysEx message; [`Packets`] cuts one into UMP
-//! packets; [`Assembler`] joins packets back.
+//! System Exclusive (SysEx) messages: a manufacturer's own data, cut into packets of 7-bit bytes.
+//!
+//! A key press fits in one short message. A synthesizer's settings or a firmware update do not.
+//! MIDI sends them as *System Exclusive*: the byte `0xF0`, any number of bytes below 128, then
+//! `0xF7`. MIDI 2.0 carries the bytes between those two in *packets* of up to six (M2-104
+//! section 7.7).
+//!
+//! # Examples
+//!
+//! Cutting a message into packets and joining them again:
+//!
+//! ```
+//! use tutti_ump::Group;
+//! use tutti_ump::assembler::Step;
+//! use tutti_ump::sysex7::{Assembler, Message};
+//!
+//! // Eight data bytes between the start and end markers: two packets.
+//! let wire = [0xF0, 1, 2, 3, 4, 5, 6, 7, 8, 0xF7];
+//! let message = Message::try_from(&wire[..]).unwrap();
+//! let mut assembler = Assembler::boxed(16, 1).unwrap();
+//! let mut done = 0;
+//! for packet in message.packets(Group::MIN) {
+//!     if let Step::Complete(payload) = assembler.push(packet) {
+//!         assert_eq!(payload, message.payload());
+//!         done += 1;
+//!     }
+//! }
+//! assert_eq!(done, 1);
+//! ```
+//!
+//! [`Message`] checks a whole message, [`Packets`] cuts it up and [`Assembler`] joins the
+//! packets that arrive.
 
 use core::iter::FusedIterator;
 
@@ -13,9 +42,25 @@ use tutti_midi1::U7;
 use tutti_midi1::data_format::first_non_seven_bit;
 use tutti_units::Losses;
 
-/// One System Exclusive (7-bit) packet: up to 6 data bytes.
+/// One SysEx packet: up to six data bytes and its place in the message.
+///
+/// The place is a [`Form`]: the whole message, its start, a middle part or its end. You meet a
+/// packet when you decode a [`Ump`]; to send a message, use [`Packets`].
 ///
 /// M2-104 section 7.7 and Table 18 (System Exclusive (7-Bit) Messages).
+///
+/// # Examples
+///
+/// ```
+/// use tutti_ump::Form;
+/// use tutti_ump::sysex7::{Packet, PacketError};
+///
+/// let packet = Packet::new(Form::Complete, &[0x7E, 0x7F]).unwrap();
+/// assert_eq!((packet.form(), packet.bytes()), (Form::Complete, &[0x7E, 0x7F][..]));
+/// // A seventh byte does not fit, and neither does a byte of 128.
+/// assert_eq!(Packet::new(Form::Start, &[0; 7]), Err(PacketError::TooLong));
+/// assert_eq!(Packet::new(Form::Start, &[128]), Err(PacketError::NotSevenBit));
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(
@@ -28,7 +73,7 @@ pub struct Packet {
     bytes: [U7; Self::CAPACITY],
 }
 
-/// Why the data is not a [`Packet`].
+/// Why some bytes do not make a [`Packet`].
 ///
 /// M2-104 section 7.7 (the `# of bytes` field is 0 to 6).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
@@ -42,8 +87,7 @@ pub enum PacketError {
     NotSevenBit,
 }
 
-/// The error returned when deserializing a SysEx7 or SysEx8 packet whose fields are
-/// inconsistent.
+/// Why a deserialized SysEx7 or SysEx8 packet is refused.
 ///
 /// M2-104 sections 7.7 and 7.8 (the `# of bytes` field; unused bytes shall be zero).
 #[cfg(feature = "serde")]
@@ -112,12 +156,16 @@ impl Packet {
 }
 
 impl Packet {
-    /// The packet of `status` and `data`.
+    /// Creates a packet at place `status` in its message, holding `data`.
     ///
     /// # Errors
     ///
-    /// [`PacketError::TooLong`] for more than 6 bytes and
-    /// [`PacketError::NotSevenBit`] for a byte of 128 or more.
+    /// Returns [`PacketError::TooLong`] if `data` holds more than 6 bytes, and
+    /// [`PacketError::NotSevenBit`] if a byte is 128 or more.
+    ///
+    /// # Examples
+    ///
+    /// See [`Packet`].
     pub fn new(status: Form, data: &[u8]) -> Result<Self, PacketError> {
         if data.len() > Self::CAPACITY {
             return Err(PacketError::TooLong);
@@ -133,21 +181,24 @@ impl Packet {
         })
     }
 
-    /// The packet's role.
+    /// Returns the packet's place in its message.
     #[must_use]
     pub const fn form(&self) -> Form {
         self.status
     }
 
-    /// The valid data bytes, each below 128.
+    /// Returns the data bytes, each below 128.
     #[must_use]
     pub fn bytes(&self) -> &[u8] {
         bytemuck::cast_slice(self.bytes.split_at(self.len as usize).0)
     }
 
-    /// Returns the packet's data bytes as a [`Payload`]. For a `Complete` or `Start`
-    /// packet these are the first bytes of the message, such as the manufacturer id or a
-    /// Universal SysEx header.
+    /// Returns the data bytes as a [`Payload`].
+    ///
+    /// For a `Complete` or `Start` packet these are the first bytes of the message. They usually
+    /// say who the message is for: a manufacturer id or a Universal SysEx header.
+    ///
+    /// # Examples
     ///
     /// ```
     /// use tutti_ump::Form;
@@ -162,19 +213,17 @@ impl Packet {
     }
 }
 
-/// A MIDI 1.0 System Exclusive message: bytes that start with `0xF0`, end with `0xF7`,
-/// and contain only 7-bit bytes in between.
+/// A whole SysEx message: `0xF0`, bytes below 128, then `0xF7`.
+///
+/// This is the form a MIDI 1.0 cable carries. The message borrows your bytes and checks them,
+/// so create it with `Message::try_from`. For the bytes without the two markers, see
+/// [`Payload`].
 ///
 /// M2-104 section 7.7 (System Exclusive (7-Bit) Messages).
-///
-/// It borrows the bytes, framed as they appear on a MIDI 1.0 wire. Create one with
-/// `Message::try_from(bytes)`, which checks them. To use the bytes without the `0xF0`
-/// and `0xF7`, see [`Payload`].
 ///
 /// # Examples
 ///
 /// ```
-///
 /// use tutti_ump::sysex7::{Error, Message};
 ///
 /// let message = Message::try_from(&[0xF0, 0x7E, 0x7F, 0xF7][..]).unwrap();
@@ -184,14 +233,15 @@ impl Packet {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Message<'a>(&'a [u8]);
 
-/// The bytes of a SysEx message between its `0xF0` and `0xF7`, each checked to be 7-bit
-/// (M2-104 section 7.7).
+/// The data of a SysEx message: the bytes between `0xF0` and `0xF7`, each below 128.
 ///
-/// It borrows the bytes. Use `Payload::try_from(bytes)` to check a slice;
-/// [`Packets::from_payload`] takes one.
+/// This is what the packets carry. It borrows your bytes; [`Packets::from_payload`] takes one.
+///
+/// M2-104 section 7.7.
+///
+/// # Examples
 ///
 /// ```
-///
 /// use tutti_ump::sysex7::{Error, Payload};
 ///
 /// assert_eq!(Payload::try_from(&[1, 2][..]).unwrap().bytes(), [1, 2]);
@@ -222,13 +272,23 @@ impl AsRef<[u8]> for Packet {
 }
 
 impl<'a> Payload<'a> {
-    /// The payload's bytes, none of them 128 or more.
+    /// Returns the bytes.
     #[must_use]
     pub const fn bytes(self) -> &'a [u8] {
         self.0
     }
 
-    /// The payload's bytes as the data bytes they are.
+    /// Returns the bytes as [`U7`] values, the type of a number from 0 to 127.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_ump::sysex7::Payload;
+    ///
+    /// let payload = Payload::try_from(&[1, 127][..]).unwrap();
+    /// let values: Vec<u8> = payload.data().map(|v| v.get()).collect();
+    /// assert_eq!(values, [1, 127]);
+    /// ```
     pub fn data(self) -> impl ExactSizeIterator<Item = U7> + 'a {
         // Checked when the payload was made, so the mask changes none.
         self.0.iter().copied().map(U7::masked)
@@ -240,7 +300,7 @@ impl<'a> TryFrom<&'a [u8]> for Payload<'a> {
 
     /// # Errors
     ///
-    /// [`Error::NotSevenBit`] for the first byte that is 128 or more.
+    /// Returns [`Error::NotSevenBit`] for the first byte that is 128 or more.
     fn try_from(bytes: &'a [u8]) -> Result<Self, Error> {
         match first_non_seven_bit(bytes) {
             Some(index) => Err(Error::NotSevenBit { index }),
@@ -268,21 +328,22 @@ impl<'a> From<Payload<'a>> for &'a [u8] {
     }
 }
 
-/// Why bytes are not a System Exclusive message ([`Message`]) or a SysEx7
-/// payload ([`Payload`]).
+/// Why some bytes are not a SysEx [`Message`] or [`Payload`].
 ///
-/// M2-104 section 7.7 (System Exclusive (7-Bit) Messages).
+/// M2-104 section 7.7.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
 pub enum Error {
-    /// The first byte is not `0xF0` (or there are no bytes).
+    /// The first byte is not `0xF0`, or there are no bytes.
     #[error("a SysEx message starts with 0xF0")]
     MissingStart,
     /// The last byte is not `0xF7`, or the only byte is the `0xF0`.
     #[error("a SysEx message ends with 0xF7")]
     MissingEnd,
-    /// A data byte is 128 or more. `index` counts from the first byte given:
-    /// the `0xF0` of a framed message, the first payload byte of a payload.
+    /// A data byte is 128 or more.
+    ///
+    /// `index` counts from the first byte given: the `0xF0` of a whole message, or the first byte
+    /// of a payload.
     #[error("the byte at {index} is 128 or more, so it is not SysEx data")]
     NotSevenBit {
         /// The position of the first byte above `0x7F`.
@@ -291,47 +352,76 @@ pub enum Error {
 }
 
 impl<'a> Message<'a> {
-    /// The whole message, delimiters included.
+    /// Returns the whole message, `0xF0` and `0xF7` included.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_ump::sysex7::Message;
+    ///
+    /// let message = Message::try_from(&[0xF0, 0x41, 0xF7][..]).unwrap();
+    /// assert_eq!(message.bytes(), [0xF0, 0x41, 0xF7]);
+    /// assert_eq!(message.payload().bytes(), [0x41]);
+    /// ```
     #[must_use]
     pub const fn bytes(self) -> &'a [u8] {
         self.0
     }
 
-    /// The message without its `0xF0` and `0xF7`: the payload SysEx7 carries.
+    /// Returns the message without its `0xF0` and `0xF7`.
+    ///
+    /// See [`bytes`](Self::bytes) for the two side by side.
     #[must_use]
     pub fn payload(self) -> Payload<'a> {
         // Checked in `try_from`: every byte between the delimiters is below 128.
         Payload(self.0.split_at(1).1.split_at(self.0.len() - 2).0)
     }
 
-    /// The message as SysEx7 packets on `group` (M2-104 section 7.7): see
-    /// [`Packets`]: [`Packets::from_payload`] of its payload.
+    /// Returns the packets that send this message on `group`.
+    ///
+    /// A *group* is one of 16 separate streams that share a MIDI 2.0 connection. These are the
+    /// packets of [`Packets::from_payload`].
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_ump::Group;
+    /// use tutti_ump::sysex7::Message;
+    ///
+    /// let message = Message::try_from(&[0xF0, 1, 2, 3, 4, 5, 6, 7, 0xF7][..]).unwrap();
+    /// // Seven data bytes need two packets.
+    /// assert_eq!(message.packets(Group::MIN).len(), 2);
+    /// ```
     #[must_use]
     pub fn packets(self, group: Group) -> Packets<'a> {
         Packets::from_payload(group, self.payload())
     }
 }
 
-/// The SysEx7 packets (M2-104 section 7.7) of one payload: the bytes between
-/// `0xF0` and `0xF7`, without them. Made by [`Message::packets`] for a
-/// checked message, or by [`Packets::from_payload`] for a [`Payload`].
+/// The packets that send one SysEx payload, as an iterator of [`Ump`]s.
 ///
-/// A payload of up to six bytes is one `Complete` packet (an empty one is a
-/// `Complete` with no bytes). A longer one is a `Start`, any number of
-/// `Continue`, then an `End`, each carrying six bytes except the last, which
-/// carries one to six. Nothing is allocated, and the packets carry no timing:
-/// the caller pairs each with an offset. [`Assembler`] is the inverse.
+/// Get one from [`Message::packets`] or [`Packets::from_payload`]. [`Assembler`] does the
+/// reverse.
+///
+/// Up to six bytes make one `Complete` packet, and an empty payload is one with no bytes. A
+/// longer payload is a `Start`, any number of `Continue` and an `End`. Each carries six bytes
+/// but the last, which carries one to six.
+///
+/// Nothing is allocated. The packets carry no timing, so you decide when each one goes out.
+///
+/// M2-104 section 7.7.
+///
+/// # Examples
 ///
 /// ```
-/// use tutti_ump::{Group, Message};
-/// use tutti_ump::Form;
-///
 /// use tutti_ump::sysex7::{Packets, Payload};
+/// use tutti_ump::{Form, Group, Message};
 ///
-/// let mut packets = Packets::from_payload(Group::new(0).unwrap(), Payload::try_from(&[1; 7][..]).unwrap());
+/// let payload = Payload::try_from(&[1; 7][..]).unwrap();
+/// let mut packets = Packets::from_payload(Group::MIN, payload);
 /// assert_eq!(packets.len(), 2);
-/// let Ok(tutti_ump::Message::SysEx7(_, first)) = packets.next().unwrap().decode() else { unreachable!() };
-/// assert_eq!(first.form(), Form::Start);
+/// let Ok(Message::SysEx7(_, first)) = packets.next().unwrap().decode() else { unreachable!() };
+/// assert_eq!((first.form(), first.bytes().len()), (Form::Start, 6));
 /// ```
 #[derive(Clone, Debug)]
 pub struct Packets<'a> {
@@ -386,8 +476,11 @@ impl Rest<'_> {
 }
 
 impl<'a> Packets<'a> {
-    /// The packets of `payload`, a [`Message`]'s or a checked
-    /// [`Payload`]. Nothing is masked and nothing is allocated.
+    /// Creates the packets of `payload` on `group`.
+    ///
+    /// # Examples
+    ///
+    /// See [`Packets`].
     #[must_use]
     pub const fn from_payload(group: Group, payload: Payload<'a>) -> Self {
         Self {
@@ -398,16 +491,36 @@ impl<'a> Packets<'a> {
         }
     }
 
-    /// Returns the packets for one `part` of a message you are sending in pieces, `data`
-    /// being the part's bytes: [`Complete`](Form::Complete) for the whole message,
-    /// [`Start`](Form::Start) for its first part, [`Continue`](Form::Continue) for a part
-    /// between the first and the last and [`End`](Form::End) for its last. Send the parts in
-    /// order, `Start` through `End`.
+    /// Creates the packets for one part of a message that you send in pieces.
     ///
-    /// The first packet of a `Start` part is a `Start` (a `Complete` when the part is
-    /// `Complete`), the last packet of an `End` part an `End`, and every other packet a
-    /// `Continue`; each carries six bytes except a part's last, which carries the rest. A
-    /// part with no bytes is one packet with none.
+    /// Use it when the whole message is not in memory at once. `part` says which piece `data` is:
+    /// [`Start`](Form::Start) first, then any number of [`Continue`](Form::Continue), then
+    /// [`End`](Form::End). [`Complete`](Form::Complete) is a whole message in one piece. Send the
+    /// pieces in order.
+    ///
+    /// The first packet of a `Start` part is marked `Start`, and the last packet of an `End` part is
+    /// marked `End`. Every packet between is a `Continue`. A part with no bytes is one packet with
+    /// none.
+    ///
+    /// # Examples
+    ///
+    /// A message sent in two pieces still has one start and one end:
+    ///
+    /// ```
+    /// use tutti_ump::midi1::U7;
+    /// use tutti_ump::sysex7::Packets;
+    /// use tutti_ump::{Form, Group, Message};
+    ///
+    /// let data = [U7::MIN; 7];
+    /// let forms: Vec<Form> = Packets::from_part(Group::MIN, &data, Form::Start)
+    ///     .chain(Packets::from_part(Group::MIN, &data[..1], Form::End))
+    ///     .map(|ump| {
+    ///         let Ok(Message::SysEx7(_, packet)) = ump.decode() else { unreachable!() };
+    ///         packet.form()
+    ///     })
+    ///     .collect();
+    /// assert_eq!(forms, [Form::Start, Form::Continue, Form::End]);
+    /// ```
     #[must_use]
     pub fn from_part(group: Group, data: &'a [U7], part: Form) -> Self {
         Self {
@@ -491,69 +604,26 @@ struct Open {
     packets: usize,
 }
 
-/// Joins SysEx7 packets into complete messages (M2-104 section 7.7).
+/// Joins arriving SysEx packets back into whole messages.
 ///
-/// Feed every packet of a stream to [`push`](Self::push), not only the SysEx7 ones: a
-/// packet of another kind in the middle of a SysEx message ends that message.
-/// [`push`](Self::push) returns a [`Step`]; when a message completes you get its
-/// [`Payload`] (the bytes between the `0xF0` and `0xF7`, which UMP SysEx7 does not
-/// carry), which borrows the assembler until the next call: read it, or copy it, before
-/// pushing again. The assembler uses a buffer `B` you provide (a `Vec<u8>`, a boxed slice
-/// or an array) and never allocates or grows it; [`Assembler::buffer_len`] says how large to
-/// make it. It keeps one open message for each Group, so two Groups' messages can
-/// interleave.
+/// Give [`push`](Self::push) every packet of the stream, of any kind. When a message completes
+/// you get its [`Payload`]. It borrows the assembler, so read or copy it before the next
+/// `push`.
 ///
-/// # Interruption (M2-104 section 7.7.1)
-///
-/// A System Exclusive stream belongs to its Group. On a Group, any other message or UMP of
-/// that Group (but a Continue or a System Real Time message) sent between a Start and its
-/// End terminates the message, while Groupless messages (message types 0x0 and 0xF) and
-/// those of a different Group may be interspersed. So a message is ended, discarded and
-/// counted, by the next UMP of its Group that is not a Continue or a System Real Time
-/// message (status `0xF8` to `0xFF` of type `0x1`): a channel voice message, a System
-/// Common message, a Flex Data message, a Complete, a Start (which then opens a new
-/// message), a SysEx8 or Mixed Data Set UMP. A Utility or UMP Stream message has no Group
-/// and ends nothing; neither does a reserved type, which names no Group here.
-///
-/// # Behaviour
-///
-/// - **At most `simultaneous` messages are open at once**, one per Group. Each owns a slot of
-///   `max_payload` bytes in the buffer; a `Start` on a Group while every slot is kept by
-///   other Groups is discarded whole and counted, and its remaining packets are skipped
-///   silently. A host with one stream (a transport with no Group, a MIDI 1.0 byte stream
-///   on its one Group) asks for one region; sixteen holds every Group's message at once, at
-///   sixteen messages of room.
-/// - **A message spans blocks.** A message left open at the end of a block of packets (a
-///   device callback, say) continues in the next, so a dump longer than one block arrives
-///   whole.
-/// - **A gap upstream discards every open message, counted once each.** A queue between
-///   the source and this assembler that overflows truncates its block's tail; its owner
-///   calls [`reset`](Self::reset) after pushing the kept packets, so the packets of the
-///   next block are never spliced onto a message that lost some in between.
-/// - **A message longer than the capacity is discarded whole and counted**, never
-///   truncated: its remaining packets are skipped, uncounted, up to its `End`. The
-///   capacity is the `max_payload` given to [`new`](Self::new) and the buffer's room.
-/// - A `Continue` or `End` with no open message on its Group is a lost message
-///   (see [the rules every assembler follows](crate#assemblers)).
-///
-/// Each lost message is counted once in [`losses`](Self::losses), when it is lost.
-/// [`reset`](Self::reset) discards the open messages too.
-///
-/// # Buffer size
-///
-/// The buffer is `simultaneous` slots of `max_payload` bytes: a message completes in its slot,
-/// which the Group's next message reuses only after the borrow ends. A one-packet message
-/// is built in a small array of the assembler's own.
+/// The assembler works in a buffer `B` that you provide: a `Vec<u8>`, a boxed slice or an array.
+/// It never allocates or grows it. It keeps one open message for each Group, so messages on two
+/// Groups may arrive interleaved. [The rules every assembler follows](crate::assembler) apply.
 ///
 /// # Examples
 ///
 /// ```
-/// use tutti_ump::sysex7::{Assembler, Message};
 /// use tutti_ump::Group;
 /// use tutti_ump::assembler::Step;
+/// use tutti_ump::sysex7::{Assembler, Message};
 ///
 /// let wire = [0xF0, 1, 2, 3, 4, 5, 6, 7, 8, 0xF7];
 /// let message = Message::try_from(&wire[..]).unwrap();
+/// // Payloads of up to 16 bytes, one message at a time.
 /// let mut assembler = Assembler::boxed(16, 1).unwrap();
 /// let mut seen = None;
 /// for packet in message.packets(Group::MIN) {
@@ -563,10 +633,41 @@ struct Open {
 /// }
 /// assert_eq!(seen.unwrap(), [1, 2, 3, 4, 5, 6, 7, 8]);
 /// ```
+///
+/// # Sizes
+///
+/// The buffer is `simultaneous` slots of `max_payload` bytes, and
+/// [`buffer_len`](Assembler::buffer_len) multiplies the two. One slot is enough for a source
+/// with a single Group, such as a MIDI 1.0 cable. Sixteen holds a message from every Group.
+///
+/// A long message may arrive over many calls, such as several callbacks of a device. It stays
+/// open in between.
+///
+/// # Interrupted messages
+///
+/// Between the `Start` and the `End` of a message, its Group may carry only `Continue` packets
+/// and System Real Time messages. Those are the timing and transport bytes, status `0xF8` to
+/// `0xFF`. Any other packet of that Group ends the message, which is discarded and counted.
+///
+/// So a note, a System Common message, Flex Data, SysEx8 or a Mixed Data Set packet ends it. So
+/// does a `Complete`, or a `Start`, which then opens a new message. Packets of other Groups may
+/// come in between. So may those with no Group (message types `0x0`, Utility, and `0xF`, UMP
+/// Stream) and reserved types (M2-104 section 7.7.1).
+///
+/// # Lost messages
+///
+/// Each lost message is counted once in [`losses`](Self::losses), and is never delivered cut
+/// short:
+///
+/// - A message longer than [`max_payload`](Self::max_payload) is skipped up to its `End`.
+/// - A `Start` that finds every slot taken by other Groups is skipped the same way.
+/// - A `Continue` or `End` with no open message on its Group has lost its beginning.
+///
+/// If packets were lost before they reached you, call [`reset`](Self::reset) after pushing the
+/// ones you kept. Later packets are then never joined onto a message with a gap.
 #[derive(Debug)]
 pub struct Assembler<B> {
-    /// The completed messages of this block in the buffer before the regions,
-    /// one sequence slot per Group.
+    /// One sequence slot per Group; the regions are at the end of the buffer.
     pool: RegionPool<B, Slot<Open>>,
     /// A one-packet message's payload.
     single: [u8; Packet::CAPACITY],
@@ -582,8 +683,19 @@ enum Done {
 }
 
 impl Assembler<()> {
-    /// Returns the buffer size, in bytes, needed to hold `simultaneous` open messages of up to
-    /// `max_payload` bytes. Call it as `Assembler::buffer_len(max_payload, simultaneous)`.
+    /// Returns the buffer size, in bytes, for `simultaneous` open messages of `max_payload` bytes.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the product overflows `usize` and overflow checks are on.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_ump::sysex7::Assembler;
+    ///
+    /// assert_eq!(Assembler::buffer_len(256, 2), 512);
+    /// ```
     #[must_use]
     pub const fn buffer_len(max_payload: usize, simultaneous: usize) -> usize {
         max_payload * simultaneous
@@ -591,14 +703,28 @@ impl Assembler<()> {
 }
 
 impl Assembler<Box<[u8]>> {
-    /// Creates an assembler over a boxed buffer of [`buffer_len`](Assembler::buffer_len)
-    /// bytes, for payloads of up to `max_payload` bytes, with up to `simultaneous` open at once.
-    /// Allocates the buffer once; create it before you start processing.
+    /// Creates an assembler with a buffer of its own, allocated once.
+    ///
+    /// It takes payloads of up to `max_payload` bytes, with up to `simultaneous` messages open at
+    /// once. Create it before you start processing.
     ///
     /// # Errors
     ///
-    /// [`CapacityError::TooMany`] for more than sixteen regions (checked before
-    /// the buffer is allocated).
+    /// Returns [`CapacityError::TooMany`] if `simultaneous` is more than 16. The buffer is
+    /// allocated before this is checked.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the product overflows `usize` and overflow checks are on.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_ump::sysex7::Assembler;
+    ///
+    /// assert_eq!(Assembler::boxed(256, 2).unwrap().max_payload(), 256);
+    /// assert!(Assembler::boxed(256, 17).is_err());
+    /// ```
     pub fn boxed(max_payload: usize, simultaneous: usize) -> Result<Self, CapacityError> {
         let room = Assembler::buffer_len(max_payload, simultaneous);
         Self::new(
@@ -610,14 +736,25 @@ impl Assembler<Box<[u8]>> {
 }
 
 impl<B: AsRef<[u8]> + AsMut<[u8]>> Assembler<B> {
-    /// Creates an assembler over `buffer` for messages whose payload is up to `max_payload`
-    /// bytes, with up to `simultaneous` of them open at once (at most sixteen, one per Group). Its room is `buffer`'s length: `simultaneous` slots of
-    /// `max_payload` bytes. With no regions it drops (and counts) every message.
+    /// Creates an assembler over your `buffer`.
+    ///
+    /// It takes payloads of up to `max_payload` bytes, with up to `simultaneous` messages open at
+    /// once, one per Group. With `simultaneous` 0 it drops and counts every message.
     ///
     /// # Errors
     ///
-    /// [`CapacityError`] for more than sixteen regions, or a buffer shorter than
-    /// `simultaneous * max_payload`.
+    /// Returns a [`CapacityError`] if `simultaneous` is more than 16, or if `buffer` is shorter
+    /// than `simultaneous * max_payload` bytes.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_ump::sysex7::Assembler;
+    ///
+    /// assert!(Assembler::new([0; 64], 32, 2).is_ok());
+    /// // Three slots of 32 bytes do not fit in 64.
+    /// assert!(Assembler::new([0; 64], 32, 3).is_err());
+    /// ```
     pub fn new(buffer: B, max_payload: usize, simultaneous: usize) -> Result<Self, CapacityError> {
         Ok(Self {
             pool: RegionPool::new(buffer, max_payload, simultaneous, |s: &Slot<Open>| {
@@ -627,12 +764,17 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Assembler<B> {
         })
     }
 
-    /// Creates an assembler of one open message over all of `buffer`, whose length is the longest
-    /// payload it hands on: for a source of one Group, such as a MIDI 1.0 byte stream. It cannot
-    /// fail, since one message always has the room it asks for.
+    /// Creates an assembler for one message at a time, using all of `buffer`.
+    ///
+    /// Use it for a source with a single Group, such as a MIDI 1.0 byte stream. The longest payload
+    /// is the buffer's length. It cannot fail.
+    ///
+    /// # Examples
     ///
     /// ```
-    /// let assembler = tutti_ump::sysex7::Assembler::with_single_message([0; 128]);
+    /// use tutti_ump::sysex7::Assembler;
+    ///
+    /// let assembler = Assembler::with_single_message([0; 128]);
     /// assert_eq!(assembler.max_payload(), 128);
     /// ```
     pub fn with_single_message(buffer: B) -> Self {
@@ -642,19 +784,37 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Assembler<B> {
         }
     }
 
-    /// The longest payload this assembler hands on, in bytes.
+    /// Returns the longest payload this assembler delivers, in bytes.
     #[must_use]
     pub fn max_payload(&self) -> usize {
         self.pool.region_len()
     }
 
-    /// Takes in one UMP of the stream, whatever it is. Never allocates.
+    /// Takes the next packet of the stream, of any kind. Never allocates.
     ///
-    /// A SysEx7 packet extends or completes its Group's message. Any other UMP
-    /// is [`Step::Ignored`], for the caller to convert as usual, and ends
-    /// its Group's open message unless it is a System Real Time message (see
-    /// the type's rule). A malformed SysEx7 packet (a length past six, a data
-    /// byte of 128 or more) is [`Step::Consumed`] and has no effect.
+    /// The answer is a [`Step`]:
+    ///
+    /// - [`Complete`](Step::Complete): a SysEx packet finished a message.
+    /// - [`Consumed`](Step::Consumed): a SysEx packet was taken in, with nothing finished. A
+    ///   malformed one, such as one claiming seven bytes, is consumed with no effect.
+    /// - [`Ignored`](Step::Ignored): another kind of packet, for you to handle. It still ends its
+    ///   Group's open message, unless it is System Real Time (see [`Assembler`]).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_ump::assembler::Step;
+    /// use tutti_ump::sysex7::{Assembler, Packets, Payload};
+    /// use tutti_ump::{Group, Ump};
+    ///
+    /// let mut assembler = Assembler::with_single_message([0; 16]);
+    /// let mut packets = Packets::from_payload(Group::MIN, Payload::try_from(&[1; 7][..]).unwrap());
+    /// assert_eq!(assembler.push(packets.next().unwrap()), Step::Consumed);
+    /// // A Note On of the same Group interrupts the message.
+    /// let note_on = Ump::masked([0x4090_3C00, 0x8000_0000, 0, 0]);
+    /// assert_eq!(assembler.push(note_on), Step::Ignored);
+    /// assert_eq!(assembler.losses(), tutti_units::Losses::lost(1));
+    /// ```
     #[expect(
         clippy::missing_panics_doc,
         reason = "the expect cannot fail: a completed payload holds only 7-bit bytes"
@@ -714,31 +874,54 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Assembler<B> {
         }
     }
 
-    /// The stream has a gap, or its consumer was reset: drop every open message, counted
-    /// (like any message that never reaches the consumer), so packets that follow are never
-    /// spliced onto one. An upstream queue that overflowed calls it after pushing the packets
-    /// it kept. Never allocates.
+    /// Drops every open message and counts each one.
+    ///
+    /// Call it when packets were lost before reaching you, such as when a queue overflowed, or when
+    /// whatever reads the messages was reset. Never allocates.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_ump::Group;
+    /// use tutti_ump::sysex7::{Assembler, Packets, Payload};
+    ///
+    /// let mut assembler = Assembler::with_single_message([0; 16]);
+    /// let mut packets = Packets::from_payload(Group::MIN, Payload::try_from(&[1; 7][..]).unwrap());
+    /// assembler.push(packets.next().unwrap());
+    /// assembler.reset();
+    /// assert_eq!(assembler.losses(), tutti_units::Losses::lost(1));
+    /// ```
     pub fn reset(&mut self) {
         self.pool.reset();
     }
 
-    /// Messages lost since this assembler was made (a [`reset`](Self::reset)
-    /// does not zero it), each counted once, when it is lost, however it broke
-    /// (see [the rules every assembler follows](crate#assemblers)): longer than
-    /// [`max_payload`](Self::max_payload), interrupted by a later UMP of their
-    /// Group, found no free region, open at a [`reset`](Self::reset), missing its `Start`, or found the buffer's room for completed
-    /// messages full (more packets in one block than it was sized for).
+    /// Returns how many messages have been lost since this assembler was made.
+    ///
+    /// Each is counted once, when it is lost, and [`reset`](Self::reset) does not set the count back
+    /// to zero. A message is lost if it:
+    ///
+    /// - is longer than [`max_payload`](Self::max_payload),
+    /// - is interrupted by another packet of its Group,
+    /// - finds no free slot,
+    /// - is open at a `reset`,
+    /// - or is missing its `Start`.
+    ///
+    /// See [the rules every assembler follows](crate::assembler).
     #[must_use]
     pub fn losses(&self) -> Losses {
         self.pool.losses()
     }
 
-    /// The packets taken of messages still open, which are neither handed on nor counted in
-    /// [`losses`](Self::losses) yet: what a sender that ends here has taken and not sent.
+    /// Returns how many packets have gone into messages that are still open.
+    ///
+    /// These are neither delivered nor counted in [`losses`](Self::losses) yet. If your source stops
+    /// here, they are what it sent and nobody received.
+    ///
+    /// # Examples
     ///
     /// ```
-    /// use tutti_ump::sysex7::{Assembler, Payload, Packets};
     /// use tutti_ump::Group;
+    /// use tutti_ump::sysex7::{Assembler, Packets, Payload};
     ///
     /// let mut assembler = Assembler::with_single_message([0; 16]);
     /// let data = [1; 14];
@@ -749,6 +932,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Assembler<B> {
     ///         assembler.open_packets()
     ///     })
     ///     .collect();
+    /// // The third packet completes the message.
     /// assert_eq!(open, [1, 2, 0]);
     /// ```
     #[must_use]

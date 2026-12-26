@@ -5,60 +5,48 @@
 [![license](https://img.shields.io/crates/l/tutti-ump.svg)](#license)
 [![CI](https://github.com/tutti-audio/tutti-midi-spec/actions/workflows/ci.yml/badge.svg)](https://github.com/tutti-audio/tutti-midi-spec/actions/workflows/ci.yml)
 
-This crate stores and reads MIDI 2.0's Universal MIDI Packet, the 32-bit-word format that carries both MIDI 1.0 and MIDI 2.0 messages.
+Build and read MIDI messages, both MIDI 1.0 and MIDI 2.0, as Rust values.
 
-It has typed values for groups, channels and controller numbers, decodes and encodes messages, handles SysEx, and translates between MIDI 1.0 and MIDI 2.0 messages by M2-104 Appendix D's Default Translation (the stateless conversions, the stateful `translation::Translator` for RPN/NRPN, Bank Select and High Resolution Velocity sequences, and `Message::to_midi1` for the way back). It is `no_std` (it needs `alloc`) and does no I/O. The MIDI 1.0 values and messages it carries are [tutti-midi1](https://crates.io/crates/tutti-midi1)'s, which it re-exports at its root as `tutti_ump::midi1` (that crate also holds the byte-stream parser, and `Reader` puts its messages on a Group). Among the tutti crates it also depends on [tutti-units](https://github.com/tutti-audio/tutti-units) and `tutti-music` (from the same repository), and their types appear in its signatures (`flex::SetTempo::from_bpm(Bpm)`, `Note`, `Seconds`). It re-exports both at its root as `tutti_ump::tutti_units` and `tutti_ump::tutti_music`, so use those and the versions agree; a `tutti-units` of your own must match this crate's.
+MIDI is how a keyboard tells a computer that you pressed a note.
 
-## Features
-
-- `serde`: `Serialize` and `Deserialize` on the value types a stored `Message` can contain, and on `Ump` as its four words. A range-checked field reads back through its own check.
-- `receiver`: `receiver::Receiver`, a receiver of the notes of one Group's channels: which notes sound (over `tutti-midi1`'s receiver, whose `receiver` feature it turns on), what each channel has been told, the per-note controllers, and the pitch of each note.
+- Make and read notes, knob turns, pitch bend, tempo and lyrics.
+- Read and write the bytes of an older MIDI 1.0 port.
+- Convert between MIDI 1.0 and MIDI 2.0.
+- Join long messages back together from their pieces.
+- Ask a device what it can do, and answer when asked.
+- Keep track of which notes are sounding.
 
 ## Example
 
-Decoding a MIDI 2.0 Note On:
-
-```
-use tutti_ump::{Message, Ump};
-
-// MIDI 2.0 Note On: group 0, channel 0, note 60, 16-bit velocity 0x8000.
-let packet = Ump::masked([0x4090_3C00, 0x8000_0000, 0, 0]);
-let Ok(Message::Midi2ChannelVoice(address, tutti_ump::midi2::ChannelVoice::NoteOn { note, velocity, .. })) = packet.decode() else {
-    unreachable!()
-};
-assert_eq!((address.channel.get(), note.get(), velocity.get()), (0, 60, 0x8000));
+```toml
+[dependencies]
+tutti-ump = { git = "https://github.com/tutti-audio/tutti-midi-spec" }
 ```
 
-Building the same message and getting its words, then decoding them again:
+A note is pressed: note 60 (middle C) on the first channel. MIDI 2.0 sends it as two 32-bit words, called a packet:
 
 ```
 use tutti_ump::midi1::{MidiChannel, channel_voice::NoteNumber};
-use tutti_ump::midi2::ChannelVoice;
-use tutti_ump::midi2::Velocity;
+use tutti_ump::midi2::{ChannelVoice, Velocity};
 use tutti_ump::{Message, Ump};
 
-let note_on = Message::midi2(
-    MidiChannel::MIN,
-    ChannelVoice::note_on(NoteNumber::new(60).unwrap(), Velocity::new(0x8000)),
+let middle_c = NoteNumber::new(60).unwrap();
+let pressed = Message::midi2(
+    MidiChannel::MIN, // the first channel
+    ChannelVoice::note_on(middle_c, Velocity::new(0x8000)), // half of the top velocity
 );
-let packet = Ump::from(note_on);
+
+// The sender turns the message into words.
+let packet = Ump::from(pressed);
 assert_eq!(packet.words(), [0x4090_3C00, 0x8000_0000]);
-assert_eq!(packet.decode(), Ok(note_on));
+
+// The receiver turns the words back into the message.
+assert_eq!(packet.decode(), Ok(pressed));
 ```
 
-## Fuzzing
+The [documentation of the crate](https://docs.rs/tutti-ump) says which type to use for what.
 
-`fuzz/` holds the `cargo fuzz` targets, in their own workspace; run one with
-`rustup run nightly cargo fuzz run <target>` from `crates/tutti-ump`:
-
-- `decode`: any 16 bytes decode without a panic, and what decodes survives an encode and a second decode.
-- `sysex7_assembler`, `sysex8_assembler`, `mixed_data_assembler`, `flex_text_assembler`, `stream_text_assembler`: arbitrary packets through the assembler over a small buffer never panic, what it completes fits its bound, and `losses` never decreases.
-- `midi1_parser`: arbitrary bytes through `tutti_midi1::data_format::Parser` never panic, and every message it yields reads back from its packet unchanged.
-- `packets`: arbitrary words are cut into the packets their message types give, in order, with no panic, and what is left is the words of a truncated packet.
-
-## Minimum Rust version
-
-Rust 1.100, the toolchain `rust-toolchain.toml` pins. Raising it is a minor release.
+The crate is `no_std` (with `alloc`). The `serde` feature saves and loads messages, and the `receiver` feature tracks sounding notes. It needs Rust 1.100 or later; that minimum is raised only in a minor release.
 
 ## License
 

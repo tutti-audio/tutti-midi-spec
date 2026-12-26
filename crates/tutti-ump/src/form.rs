@@ -1,17 +1,26 @@
-//! [`Form`]: a packet's place in a multi-packet message.
+//! [`Form`]: a packet's place in a message of several packets.
 
-/// Where a packet sits in a message that spans several packets: `Complete` (the whole
-/// message), `Start`, `Continue` or `End`.
+/// Where a packet sits in a message that may take several packets.
 ///
-/// It is used by System Exclusive packets, UMP Stream text packets and Flex Data text
-/// packets, which carry the same two bits (M2-104 Tables 18 and 19, sections 7.1 and
-/// 7.5).
+/// System Exclusive packets and text packets carry it (M2-104 Tables 18 and 19, sections 7.1
+/// and 7.5).
+///
+/// # Examples
+///
+/// ```
+/// use tutti_ump::Form;
+///
+/// // A short message is one packet, which both starts and ends it.
+/// assert!(Form::Complete.opens() && Form::Complete.closes());
+/// assert!(Form::Start.opens() && !Form::Start.closes());
+/// assert!(!Form::Continue.opens() && !Form::Continue.closes());
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum Form {
     /// The whole message.
     Complete,
-    /// The first packet.
+    /// The first packet of several.
     Start,
     /// A middle packet.
     Continue,
@@ -20,13 +29,13 @@ pub enum Form {
 }
 
 impl Form {
-    /// Whether a part of this form starts the message: `Complete` or `Start`.
+    /// Returns `true` for `Complete` and `Start`, which begin a message.
     #[must_use]
     pub const fn opens(self) -> bool {
         matches!(self, Self::Complete | Self::Start)
     }
 
-    /// Whether a part of this form ends the message: `Complete` or `End`.
+    /// Returns `true` for `Complete` and `End`, which finish a message.
     #[must_use]
     pub const fn closes(self) -> bool {
         matches!(self, Self::Complete | Self::End)

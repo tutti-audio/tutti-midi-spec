@@ -1,7 +1,6 @@
-//! The packet form of a text: the cut of a byte string into Complete, Start,
-//! Continue and End packets that every text message of UMP shares (the Flex
-//! Data text of section 7.5.9, the Stream names of sections 7.1.4, 7.1.5 and
-//! 7.1.9), and the Stream text's reader.
+//! How a text is cut into packets (`Complete`, `Start`, `Continue`, `End`), which every text
+//! message of UMP shares (M2-104 sections 7.1.4, 7.1.5, 7.1.9 and 7.5.9), and the reader of
+//! UMP Stream text.
 
 use crate::function_block;
 use crate::stream;
@@ -16,30 +15,32 @@ use crate::stream::{
     FunctionBlockNamePacket, PRODUCT_INSTANCE_ID_BYTES, Packet, ProductInstanceId, Stream,
 };
 
-/// Returns an iterator over the packets of a text message, each holding `W` bytes.
+/// Returns the packets of a text, `W` bytes to a packet.
 ///
-/// A text that fits in one packet is a single `Complete` packet; a longer one is a
-/// `Start`, any number of `Continue` packets and an `End`, with the last packet padded
-/// with zero bytes. An empty text is one packet of zeros. A packet may end inside a
-/// multi-byte character: the reader joins the bytes before it decodes them. Nothing is
-/// allocated.
+/// Each item is the packet's place ([`Form`]) and its bytes. A text that fits is one `Complete`.
+/// A longer one is a `Start`, any number of `Continue` and an `End`, the last padded with zeros.
+/// An empty text is one packet of zeros.
 ///
-/// `W` is at least 1: a text cut into packets of no bytes would never end, so
-/// `text_packets::<0>` does not build.
+/// A packet may end in the middle of a character; the reader joins the bytes before decoding.
+/// Nothing is allocated.
 ///
-/// ```compile_fail
-/// let _ = tutti_ump::stream::text_packets::<0>(b"hello");
-/// ```
+/// # Examples
 ///
 /// ```
 /// use tutti_ump::Form;
-/// use tutti_ump::stream::{text_packets};
+/// use tutti_ump::stream::text_packets;
 ///
 /// let mut packets = text_packets::<4>(b"hello");
 /// assert_eq!(packets.len(), 2);
 /// assert_eq!(packets.next(), Some((Form::Start, *b"hell")));
 /// assert_eq!(packets.next(), Some((Form::End, [b'o', 0, 0, 0])));
 /// assert_eq!(text_packets::<4>(b"").next(), Some((Form::Complete, [0; 4])));
+/// ```
+///
+/// `W` is at least 1, since packets of no bytes would never end:
+///
+/// ```compile_fail
+/// let _ = tutti_ump::stream::text_packets::<0>(b"hello");
 /// ```
 #[must_use]
 pub fn text_packets<const W: usize>(bytes: &[u8]) -> TextPackets<'_, W> {
@@ -50,9 +51,9 @@ pub fn text_packets<const W: usize>(bytes: &[u8]) -> TextPackets<'_, W> {
     }
 }
 
-/// The packets of one text; see [`text_packets`].
+/// The packets of one text, as an iterator. Created by [`text_packets`].
 ///
-/// M2-104 sections 7.1.4, 7.1.5 and 7.1.9 (the Form of a name that spans UMPs).
+/// M2-104 sections 7.1.4, 7.1.5 and 7.1.9.
 #[derive(Clone, Debug)]
 pub struct TextPackets<'a, const W: usize> {
     rest: &'a [u8],
@@ -97,66 +98,66 @@ impl<const W: usize> Iterator for TextPackets<'_, W> {
 impl<const W: usize> ExactSizeIterator for TextPackets<'_, W> {}
 impl<const W: usize> FusedIterator for TextPackets<'_, W> {}
 
-/// A text a [`crate::stream::TextAssembler`] finished, as the validated name type of the
-/// message it came from.
+/// A finished name from a [`TextAssembler`], checked, with the message it came from.
 ///
-/// M2-104 sections 7.1.4, 7.1.5 and 7.1.9 (Endpoint Name, Product Instance Id and Function Block Name Notifications).
+/// M2-104 sections 7.1.4, 7.1.5 and 7.1.9.
+///
+/// # Examples
+///
+/// See [`TextAssembler`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Text {
-    /// An Endpoint Name Notification (M2-104 section 7.1.4).
+    /// The device's name.
     EndpointName(EndpointName),
-    /// A Product Instance Id Notification (section 7.1.5).
+    /// Its Product Instance Id.
     ProductInstanceId(ProductInstanceId),
-    /// A Function Block Name Notification (section 7.1.9).
+    /// The name of one of its Function Blocks.
     FunctionBlockName {
-        /// The block the name is of.
+        /// The block named.
         block: MaybeReserved<function_block::Number>,
         /// Its name.
         name: FunctionBlockName,
     },
 }
 
-/// Joins the packets of an Endpoint Name, a Product Instance Id or a Function Block
-/// Name into a single [`Text`] (M2-104 sections 7.1.4, 7.1.5 and 7.1.9); the packets are
-/// the ones [`text_packets`] writes.
+/// Joins the packets of a device's names back into [`Text`].
 ///
-/// UMP Stream messages have no Group and may interleave (section 7.1), and each Function
-/// Block Name Notification carries its block number (section 7.1.9), so the names of
-/// different Function Blocks can arrive interleaved and are assembled side by side. The
-/// assembler holds one open message for each Function Block number (`0..=31`), one for the
-/// Endpoint Name and one for the Product Instance Id. A packet touches only its own.
+/// It reads Endpoint Names, Product Instance Ids and Function Block Names, the messages that
+/// [`text_packets`] cuts. It needs no buffer from you and never allocates.
 ///
-/// - A `Start` begins a message, and a `Complete` is one; one already open in
-///   the same region is dropped, counted once, and a `Complete` leaves its tail
-///   skipped.
-/// - A `Continue` or `End` with its region idle is a packet of a message whose
-///   head was lost: counted once, the rest of a `Continue`'s message skipped.
-///   Open messages of other regions are untouched. See [the rules every assembler
-///   follows](crate#assemblers).
-/// - A packet of a reserved Function Block number has no region: its message is
-///   lost, counted at its `Start` or `Complete`.
-/// - A message longer than its kind's bound is dropped whole, counted, and its
-///   remaining packets are skipped.
-/// - The text ends at the first `0x00`, the padding, and a byte after it makes
-///   the message invalid: dropped whole, counted.
-/// - A message that is not UTF-8, or whose text its name type refuses (a NUL
-///   cannot occur; a leading Byte Order Mark, text that is not in NFC, a byte
-///   outside `32..=126` of an Id) is dropped whole, counted.
-/// - Any other [`Stream`] message is not text: it changes nothing and `push`
-///   answers `None`.
+/// These messages have no Group and may arrive interleaved (M2-104 section 7.1). So it keeps one
+/// open message for the Endpoint Name, one for the Product Instance Id and one for each Function
+/// Block number, 0 to 31. A packet touches only its own.
+///
+/// # Examples
 ///
 /// ```
-/// use tutti_ump::stream::{Packet, Stream, text_packets};
+/// use tutti_ump::stream::{Packet, Stream, Text, TextAssembler, text_packets};
 ///
-/// let mut assembler = tutti_ump::stream::TextAssembler::new();
+/// let mut assembler = TextAssembler::new();
 /// let mut done = None;
 /// for (form, bytes) in text_packets::<14>(b"a name that is longer than one packet") {
 ///     done = assembler.push(Stream::EndpointName(Packet { form, bytes })).or(done);
 /// }
-/// let Some(tutti_ump::stream::Text::EndpointName(name)) = done else { unreachable!() };
+/// let Some(Text::EndpointName(name)) = done else { unreachable!() };
 /// assert_eq!(name.as_str(), "a name that is longer than one packet");
 /// assert_eq!(assembler.losses(), tutti_units::Losses::ZERO);
 /// ```
+///
+/// # Lost messages
+///
+/// A message is dropped whole and counted once in [`losses`](Self::losses) when:
+///
+/// - a new `Start` or `Complete` of the same kind arrives before its `End`;
+/// - its `Start` was missed (a `Continue` or `End` with nothing open);
+/// - it names a reserved Function Block number;
+/// - it is longer than its kind allows;
+/// - a non-zero byte follows the zero padding;
+/// - it is not UTF-8, or its name type refuses it (see [`Name`](crate::stream::Name) and
+///   [`ProductInstanceId`]).
+///
+/// The rest of a dropped message is skipped. Also see
+/// [the rules every assembler follows](crate::assembler).
 #[derive(Clone, Debug)]
 pub struct TextAssembler {
     endpoint_name: Collector<ENDPOINT_NAME_BYTES>,
@@ -170,7 +171,7 @@ pub struct TextAssembler {
 }
 
 impl stream::TextAssembler {
-    /// An assembler with no message open.
+    /// Creates an assembler with no message open.
     #[must_use]
     #[expect(
         clippy::new_without_default,
@@ -186,8 +187,19 @@ impl stream::TextAssembler {
         }
     }
 
-    /// Takes one Stream message; the text it completes comes back, cut at the
-    /// first `0x00`. A Stream message that is no text packet gives `None`.
+    /// Takes one Stream message, and returns the text it completes, if any.
+    ///
+    /// The text ends at the first zero byte. A message that is not a name returns `None` and changes
+    /// nothing.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_ump::stream::{Stream, TextAssembler};
+    ///
+    /// let mut assembler = TextAssembler::new();
+    /// assert_eq!(assembler.push(Stream::EndOfClip), None);
+    /// ```
     pub fn push(&mut self, stream: Stream) -> Option<stream::Text> {
         match stream {
             Stream::EndpointName(Packet { form, bytes }) => {
@@ -226,8 +238,21 @@ impl stream::TextAssembler {
         name.ok()
     }
 
-    /// Drops every open text, counted once each, and forgets what remained to skip: the next
-    /// packet starts afresh. Never allocates.
+    /// Drops every open message and counts each one.
+    ///
+    /// Nothing of them is skipped: the next packet starts afresh. Never allocates.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_ump::stream::{Packet, Stream, TextAssembler, text_packets};
+    ///
+    /// let mut assembler = TextAssembler::new();
+    /// let (form, bytes) = text_packets::<14>(b"a name of two packets").next().unwrap();
+    /// assembler.push(Stream::EndpointName(Packet { form, bytes }));
+    /// assembler.reset();
+    /// assert_eq!(assembler.losses(), tutti_units::Losses::lost(1));
+    /// ```
     pub fn reset(&mut self) {
         self.endpoint_name.reset();
         self.product_instance_id.reset();
@@ -236,11 +261,9 @@ impl stream::TextAssembler {
         }
     }
 
-    /// Messages lost since this assembler was made, each counted once, when it
-    /// is lost, however it broke (see [the rules every assembler
-    /// follows](crate#assemblers)): interrupted by another message's packet,
-    /// longer than their kind's bound, missing their start, not UTF-8, or
-    /// refused by their name type.
+    /// Returns how many messages have been lost since this assembler was made.
+    ///
+    /// See [Lost messages](Self#lost-messages).
     #[must_use]
     pub fn losses(&self) -> Losses {
         self.block_names

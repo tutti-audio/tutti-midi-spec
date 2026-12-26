@@ -1,4 +1,4 @@
-//! The reader of a MIDI 1.0 byte stream on a Group.
+//! The reader of a MIDI 1.0 byte stream.
 
 use tutti_midi1::data_format::{Parser, cuts_system_exclusive};
 use tutti_midi1::sysex::Byte;
@@ -52,32 +52,42 @@ impl Run {
     }
 }
 
-/// Converts a MIDI 1.0 byte stream from one port into [`Message`]s on a Group you choose.
+/// Turns the bytes from one MIDI 1.0 port into [`Message`]s.
 ///
-/// M2-104 section 6.2 (MIDI 1.0 Byte Stream Ports).
+/// MIDI 1.0 has no Groups, so you say which [`Group`] the port is. The reader handles the byte
+/// stream's shortcuts for you: *running status* (a repeated first byte left out) and clock bytes
+/// in the middle of another message. It never allocates.
 ///
-/// MIDI 1.0 has no Group (a stream is one cable), so you give the reader the Group of the
-/// port the bytes came in on. Running status and real-time bytes inside a message are
-/// handled for you. Channel voice messages become message type `0x2`, System messages type
-/// `0x1`, and a System Exclusive message becomes SysEx7 packets (type `0x3`) of up to six
-/// data bytes: a `Complete` packet when it has six or fewer, otherwise a `Start`, a `Continue`
-/// for each six after, and an `End` with the rest, which goes out at the `0xF7`. If a System
-/// Exclusive message is interrupted by another status byte (other than a real-time byte) or
-/// by another `0xF0`, the reader ends it with the bytes received so far (an `End`, or a
-/// `Complete` when no packet went out yet) and then reads the new message.
+/// # Examples
 ///
-/// The reader holds at most six bytes and never allocates.
+/// Two key presses, the second using running status:
 ///
 /// ```
 /// use tutti_ump::byte_stream::Reader;
-/// use tutti_ump::{Message, Group};
+/// use tutti_ump::{Group, Message};
 ///
 /// let group = Group::new(2).unwrap();
 /// let mut reader = Reader::new(group);
-/// let mut note_on: Vec<Message> = Vec::new();
-/// reader.push_all(&[0x90, 60, 100], &mut note_on);
-/// assert!(matches!(note_on[..], [Message::Midi1ChannelVoice(address, _)] if address.group == group));
+/// let mut messages: Vec<Message> = Vec::new();
+/// reader.push_all(&[0x90, 60, 100, 64, 100], &mut messages);
+///
+/// assert_eq!(messages.len(), 2);
+/// assert!(matches!(messages[0], Message::Midi1ChannelVoice(address, _) if address.group == group));
 /// ```
+///
+/// # System Exclusive
+///
+/// A System Exclusive message becomes SysEx7 packets of up to six data bytes. Six or fewer give
+/// one `Complete` packet. More give a `Start`, a `Continue` for each further six, and an `End`
+/// with the rest, which comes out at the closing `0xF7`.
+///
+/// If another status byte (other than a clock byte) or a second `0xF0` interrupts it, the reader
+/// ends it with what it has. Then it reads the new message. It keeps at most six data bytes back.
+///
+/// # Byte types
+///
+/// Note and controller messages become message type `0x2`, and System messages type `0x1`
+/// (M2-104 section 6.2, MIDI 1.0 Byte Stream Ports).
 #[derive(Clone, Debug)]
 pub struct Reader {
     group: Group,
@@ -87,7 +97,7 @@ pub struct Reader {
 }
 
 impl Reader {
-    /// A reader of the port on `group`, with nothing open.
+    /// Creates a reader for the port that is `group`, with no message in progress.
     #[must_use]
     pub const fn new(group: Group) -> Self {
         Self {
@@ -97,16 +107,18 @@ impl Reader {
         }
     }
 
-    /// Reads one byte and appends any messages it completes to `out`.
+    /// Reads one byte and appends the messages it completes to `out`.
     ///
-    /// A byte yields zero, one, or two messages: two when it interrupts a System Exclusive
-    /// message (the `End` of the interrupted message, then the new one).
+    /// A byte gives zero, one or two messages. It gives two when it interrupts a System Exclusive
+    /// message: the end of that one, then the new one.
     ///
     /// # Examples
     ///
+    /// A key press is complete only at its third byte:
+    ///
     /// ```
     /// use tutti_ump::byte_stream::Reader;
-    /// use tutti_ump::{Message, Group};
+    /// use tutti_ump::{Group, Message};
     ///
     /// let mut reader = Reader::new(Group::MIN);
     /// let mut out: Vec<Message> = Vec::new();
@@ -151,43 +163,74 @@ impl Reader {
         out.extend([message]);
     }
 
-    /// Reads `bytes` in order and appends the messages they complete to `out`.
+    /// Reads `bytes` in order, as [`push`](Self::push) for each. See the example on [`Reader`].
     pub fn push_all(&mut self, bytes: &[u8], out: &mut impl Extend<Message>) {
         for &byte in bytes {
             self.push(byte, out);
         }
     }
 
-    /// Ends the channel message being read and forgets running status.
+    /// Ends the note or controller message being read and forgets running status.
     ///
-    /// Use it when your transport delivers one message at a time, such as an operating
-    /// system's MIDI event. A System Exclusive message in progress is not ended; call
-    /// [`reset`](Self::reset) for that.
+    /// Use it when your system delivers one message at a time. A System Exclusive message in
+    /// progress is not ended: [`reset`](Self::reset) discards it.
+    ///
+    /// # Examples
+    ///
+    /// Without the first byte, the next two mean nothing:
+    ///
+    /// ```
+    /// use tutti_ump::byte_stream::Reader;
+    /// use tutti_ump::{Group, Message};
+    ///
+    /// let mut reader = Reader::new(Group::MIN);
+    /// let mut out: Vec<Message> = Vec::new();
+    /// reader.push_all(&[0x90, 60, 100], &mut out);
+    /// reader.end_of_message();
+    /// reader.push_all(&[64, 100], &mut out);
+    /// assert_eq!(out.len(), 1);
+    /// ```
     pub fn end_of_message(&mut self) {
         self.parser.end_of_message();
     }
 
-    /// Discards all partial state, including a System Exclusive message in progress.
+    /// Discards everything in progress, including a System Exclusive message.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_ump::byte_stream::Reader;
+    /// use tutti_ump::{Group, Message};
+    ///
+    /// let mut reader = Reader::new(Group::MIN);
+    /// let mut out: Vec<Message> = Vec::new();
+    /// reader.push_all(&[0xF0, 0x7E], &mut out);
+    /// reader.reset();
+    /// reader.push(0xF7, &mut out);
+    /// assert!(out.is_empty());
+    /// ```
     pub fn reset(&mut self) {
         self.parser.reset();
         self.open = None;
     }
 }
 
-/// Reads a single MIDI 1.0 message from the start of `bytes` and places it on `group`.
+/// Reads one MIDI 1.0 message from the start of `bytes` and puts it on `group`.
 ///
-/// Returns `None` if `bytes` do not start a complete message, or if they start a System
-/// Exclusive message (use [`Reader`] for those). Bytes after the message are ignored, so a
-/// fixed-size host event padded with zeros is one message.
+/// Use it when a system hands you one message at a time, perhaps padded with zeros: bytes after
+/// the message are ignored. For a stream, use a [`Reader`].
+///
+/// Returns `None` if `bytes` do not start a complete message, or start a System Exclusive one.
 ///
 /// # Examples
 ///
 /// ```
 /// use tutti_ump::byte_stream::parse_exact;
-/// use tutti_ump::{Message, Group};
+/// use tutti_ump::{Group, Message};
 ///
-/// let note_on = parse_exact(Group::MIN, &[0x90, 60, 100, 0]);
-/// assert!(matches!(note_on, Some(Message::Midi1ChannelVoice(..))));
+/// let padded = parse_exact(Group::MIN, &[0x90, 60, 100, 0]);
+/// assert!(matches!(padded, Some(Message::Midi1ChannelVoice(..))));
+/// // The velocity byte is missing.
 /// assert_eq!(parse_exact(Group::MIN, &[0x90, 60]), None);
 /// ```
 #[must_use]

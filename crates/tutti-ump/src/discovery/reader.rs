@@ -1,5 +1,4 @@
-//! The reading side of M2-104 section 7.1: the notifications of a peer's Endpoint, kept as
-//! what it declared.
+//! Reading what a peer Endpoint says about itself (M2-104 section 7.1).
 
 use crate::discovery;
 use crate::function_block;
@@ -17,9 +16,10 @@ use crate::{
 };
 use tutti_midi1::device_inquiry::IdentityReply;
 
-/// Why an [`crate::discovery::Reader`] holds no [`Endpoint`] yet.
+/// The reason a [`Reader`](crate::discovery::Reader) cannot yet build an [`Endpoint`].
 ///
-/// M2-104 sections 7.1.2 and 7.1.6.3 (the Endpoint Info and Stream Configuration notifications an Endpoint answers with).
+/// An Endpoint Info and a Stream Configuration message are the least it needs (M2-104
+/// sections 7.1.2 and 7.1.6.3).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
 pub enum NotComplete {
@@ -29,16 +29,16 @@ pub enum NotComplete {
     /// No Stream Configuration Notification was read.
     #[error("no Stream Configuration Notification was read")]
     MissingConfiguration,
-    /// The Endpoint Info declares this Function Block and no Function Block Info was read.
+    /// The Endpoint Info counts this Function Block and no description of it was read.
     #[error("no Function Block Info Notification was read for Function Block {0:?}")]
     MissingBlock(function_block::Number),
-    /// The Endpoint Info declares neither Protocol.
+    /// The Endpoint Info reports neither MIDI 1.0 nor MIDI 2.0.
     #[error("the Endpoint Info declares neither the MIDI 1.0 nor the MIDI 2.0 Protocol")]
     NoProtocol,
-    /// The Stream Configuration Notification names a reserved Protocol (section 7.1.6.2).
+    /// The Stream Configuration names a reserved Protocol (section 7.1.6.2).
     #[error("the Stream Configuration Notification names a reserved Protocol ({0})")]
     ReservedProtocol(Reserved),
-    /// A Function Block Info is not a valid block.
+    /// A Function Block description does not make a valid block.
     #[error("Function Block {id:?} is not valid: {source}")]
     InvalidBlock {
         /// The block.
@@ -46,34 +46,29 @@ pub enum NotComplete {
         /// Why.
         source: function_block::Error,
     },
-    /// What was read is no Endpoint [`Builder`](super::Builder) builds.
+    /// What was read is not something a [`Builder`](super::Builder) accepts.
     #[error(transparent)]
     Invalid(#[from] discovery::Error),
 }
 
-/// Collects what a remote Endpoint says about itself (M2-104 sections 7.1.2 to 7.1.9).
+/// Collects what another device says about itself, one packet at a time.
 ///
-/// Feed it the Stream messages you receive ([`push`](Self::push)). It remembers the latest
-/// Endpoint Info, Device Identity, names, configuration and Function Block descriptions, and
-/// a notification that repeats what it holds changes nothing. The text of the names is
-/// joined by a [`crate::stream::TextAssembler`]. Once Endpoint Info, Stream Configuration and
-/// every declared Function Block have arrived, [`endpoint`](Self::endpoint) builds an
-/// [`Endpoint`] through [`Endpoint::builder`], or says what is missing or invalid.
+/// Give it the packets you receive with [`push`](Self::push). It keeps the latest Endpoint Info,
+/// Device Identity, names, configuration and Function Block descriptions (M2-104 sections 7.1.2 to
+/// 7.1.9). A message that repeats what it has changes nothing. A name sent over several packets is
+/// joined up. Once enough has arrived, [`endpoint`](Self::endpoint) builds an [`Endpoint`].
 ///
-/// A notification that cannot be used is discarded and counted once in
-/// [`losses`](Self::losses): a text the assembler lost, an Endpoint Info whose Function
-/// Block count is reserved (`0x21` to `0x7F`, section 7.1.2), a Function Block Info or Name
-/// of a number the Endpoint Info does not declare (section 7.1.2: "from 0 through NFB-1") or
-/// a reserved number, and the blocks an Endpoint Info read later leaves outside its count. A
-/// Function Block Info that breaks a rule is still kept, so you can inspect it with
-/// [`block_info`](Self::block_info); [`endpoint`](Self::endpoint) names it.
+/// To ask the questions as well, use an [`Initiator`](super::Initiator).
 ///
 /// # Examples
+///
+/// A message read twice changes nothing:
 ///
 /// ```
 /// use tutti_ump::{Message, Ump};
 ///
 /// let mut reader = tutti_ump::discovery::Reader::new();
+/// // An Endpoint Info message, as received.
 /// let Ok(Message::Stream(info)) = Ump::masked([0xF001_0101, 0x0300_0303, 0, 0]).decode() else {
 ///     unreachable!()
 /// };
@@ -81,6 +76,20 @@ pub enum NotComplete {
 /// reader.push(info);
 /// assert_eq!(reader.losses(), tutti_units::Losses::ZERO);
 /// ```
+///
+/// # What is thrown away
+///
+/// A message that cannot be used is discarded and counted once in [`losses`](Self::losses):
+///
+/// - a name that lost a packet;
+/// - an Endpoint Info whose number of Function Blocks is reserved (`0x21` to `0x7F`,
+///   section 7.1.2);
+/// - a Function Block description or name for a reserved number, or one the Endpoint Info does
+///   not count (section 7.1.2: "from 0 through NFB-1");
+/// - blocks that a later Endpoint Info leaves outside its count.
+///
+/// A description that breaks another rule is kept, so [`block_info`](Self::block_info) can show it
+/// and [`endpoint`](Self::endpoint) can name it.
 #[derive(Clone, Debug)]
 pub struct Reader {
     text: stream::TextAssembler,
@@ -102,7 +111,7 @@ fn set<T: PartialEq>(slot: &mut Option<T>, value: T) -> bool {
 }
 
 impl discovery::Reader {
-    /// A reader that has read nothing.
+    /// Creates a reader that has read nothing.
     #[must_use]
     #[expect(
         clippy::new_without_default,
@@ -124,9 +133,8 @@ impl discovery::Reader {
 
     /// Reads one packet, a [`Ump`] or a [`Stream`].
     ///
-    /// A repeat of a reading, a packet of a text that is not finished, a refused
-    /// notification and anything that is not a notification change nothing. Read the result
-    /// with [`endpoint`](Self::endpoint) and the other getters.
+    /// Nothing changes for a repeat, part of an unfinished name, a refused message or a packet that is
+    /// not a description. See [the type's example](Self#examples).
     pub fn push(&mut self, packet: impl Into<Ump>) {
         let Ok(Message::Stream(stream)) = packet.into().decode() else {
             return;
@@ -211,8 +219,9 @@ impl discovery::Reader {
         in_range
     }
 
-    /// Forgets everything read, as when the peer is another. The open texts are lost and
-    /// counted; [`losses`](Self::losses) is not reset.
+    /// Forgets everything read, for when the peer is a different device.
+    ///
+    /// A name half received is lost and counted. [`losses`](Self::losses) is not reset.
     pub fn reset(&mut self) {
         self.text.reset();
         self.info = None;
@@ -224,64 +233,77 @@ impl discovery::Reader {
         self.names = [None; function_block::Count::MOST];
     }
 
-    /// Returns the number of notifications lost since this reader was made, each counted
-    /// once: the texts the assembler lost, and what this reader refused (see the type's
-    /// documentation). The count is never reset.
+    /// Returns how many messages were lost since this reader was made, each counted once.
+    ///
+    /// The [type's page](Self#what-is-thrown-away) lists what counts.
     #[must_use]
     pub fn losses(&self) -> Losses {
         self.text.losses() + self.refused
     }
 
-    /// The Endpoint Info as read.
+    /// Returns the Endpoint Info as read.
     #[must_use]
     pub const fn info(&self) -> Option<&EndpointInfo> {
         self.info.as_ref()
     }
 
-    /// The Device Identity as read.
+    /// Returns the Device Identity as read.
     #[must_use]
     pub const fn identity(&self) -> Option<&IdentityReply> {
         self.identity.as_ref()
     }
 
-    /// The Endpoint Name as read.
+    /// Returns the Endpoint Name as read.
     #[must_use]
     pub const fn name(&self) -> Option<&EndpointName> {
         self.name.as_ref()
     }
 
-    /// The Product Instance Id as read.
+    /// Returns the Product Instance Id as read.
     #[must_use]
     pub const fn product_instance_id(&self) -> Option<&ProductInstanceId> {
         self.product_instance_id.as_ref()
     }
 
-    /// The Stream Configuration as read.
+    /// Returns the Stream Configuration as read.
     #[must_use]
     pub const fn configuration(&self) -> Option<stream::Configuration> {
         self.configuration
     }
 
-    /// The Function Block Info of block `id` as read.
+    /// Returns the Function Block Info of block `id` as read.
     #[must_use]
     pub fn block_info(&self, id: function_block::Number) -> Option<&function_block::Info> {
         self.blocks[usize::from(id.get())].as_ref()
     }
 
-    /// The Function Block Name of block `id` as read.
+    /// Returns the Function Block Name of block `id` as read.
     #[must_use]
     pub fn block_name(&self, id: function_block::Number) -> Option<&FunctionBlockName> {
         self.names[usize::from(id.get())].as_ref()
     }
 
-    /// The Endpoint the peer declared: its Endpoint Info, Stream Configuration, and a valid
-    /// Function Block Info for each block it counts, built by [`Endpoint::builder`]. A block
-    /// with no name read has an empty one, which is what the peer answered when it has none
-    /// (section 7.1.9).
+    /// Builds the [`Endpoint`] the peer described.
+    ///
+    /// It needs the Endpoint Info, the Stream Configuration and a valid description of each Function
+    /// Block the Info counts. A block whose name never came gets an empty one, which is what a peer
+    /// with no name sends (M2-104 section 7.1.9).
     ///
     /// # Errors
     ///
-    /// Returns [`NotComplete`], which names what is missing or invalid.
+    /// Returns [`NotComplete`], which says what is missing or invalid.
+    ///
+    /// # Examples
+    ///
+    /// Nothing has been read yet:
+    ///
+    /// ```
+    /// use tutti_ump::discovery::{NotComplete, Reader};
+    ///
+    /// assert_eq!(Reader::new().endpoint(), Err(NotComplete::MissingInfo));
+    /// ```
+    ///
+    /// The [module's example](crate::discovery#examples) reads a whole Endpoint.
     pub fn endpoint(&self) -> Result<Endpoint, NotComplete> {
         let info = self.info.ok_or(NotComplete::MissingInfo)?;
         // A reserved count is refused when read, so a kept Endpoint Info has a count.

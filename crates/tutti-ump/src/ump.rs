@@ -6,30 +6,36 @@ use crate::reserved::Reserved;
 use crate::{Address, Group};
 use tutti_midi1::MidiChannel;
 
-/// The kind of a packet, given by the top four bits of its first word (M2-104
-/// Table 4).
+/// The kind of a packet, from the top four bits of its first word (M2-104 Table 4).
 ///
-/// A value Table 4 reserves is [`Reserved`](Self::Reserved), kept as read.
+/// # Examples
+///
+/// ```
+/// use tutti_ump::{MessageType, Ump};
+///
+/// let note = Ump::masked([0x4090_3C00, 0x8000_0000, 0, 0]);
+/// assert_eq!(note.message_type(), MessageType::Midi2ChannelVoice);
+/// assert_eq!(note.message_type().get(), 0x4);
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum MessageType {
-    /// `0x0`: Utility messages (section 7.2).
+    /// `0x0`: Utility messages, about timing (section 7.2).
     Utility,
-    /// `0x1`: System Common and System Real Time messages (section 7.6).
+    /// `0x1`: System Common and System Real Time, such as clock and stop (section 7.6).
     System,
-    /// `0x2`: MIDI 1.0 Channel Voice messages (section 7.3).
+    /// `0x2`: MIDI 1.0 notes and controllers (section 7.3).
     Midi1ChannelVoice,
-    /// `0x3`: System Exclusive 7 messages (section 7.7).
+    /// `0x3`: System Exclusive data in 7-bit bytes (section 7.7).
     SysEx7,
-    /// `0x4`: MIDI 2.0 Channel Voice messages (section 7.4).
+    /// `0x4`: MIDI 2.0 notes and controllers (section 7.4).
     Midi2ChannelVoice,
-    /// `0x5`: 128-bit data messages: System Exclusive 8 and Mixed Data Set (M2-104
-    /// sections 7.8 and 7.9).
+    /// `0x5`: System Exclusive 8 and Mixed Data Set (sections 7.8 and 7.9).
     Data,
-    /// `0xD`: Flex Data messages (section 7.5).
+    /// `0xD`: Flex Data, such as tempo and lyrics (section 7.5).
     FlexData,
-    /// `0xF`: UMP Stream messages (section 7.1).
+    /// `0xF`: UMP Stream, about the connection itself (section 7.1).
     Stream,
-    /// A nibble Table 4 reserves, as read.
+    /// A number Table 4 reserves, as read.
     Reserved(Reserved),
 }
 
@@ -49,7 +55,7 @@ impl MessageType {
         }
     }
 
-    /// The nibble, `0x0` to `0xF`.
+    /// Returns the four-bit number, `0x0` to `0xF`.
     #[must_use]
     pub const fn get(self) -> u8 {
         match self {
@@ -66,30 +72,44 @@ impl MessageType {
     }
 }
 
-/// One Universal MIDI Packet, stored as four 32-bit words.
+/// One Universal MIDI Packet: one to four 32-bit words that carry one message.
 ///
-/// M2-104 section 2.1 (UMP Basic Packet and Message Format) and Table 4 (Message Type Allocation).
+/// The top four bits of the first word, the *message type*, say how many words are used. The
+/// rest are always zero, so equal packets compare equal. A `Ump` does not check what it
+/// carries: [`decode`](Self::decode) does.
 ///
-/// A packet uses one to four of them, set by its message type (the top four bits
-/// of the first word; see [`words`](Self::words)). The rest are always zero, so two
-/// packets with the same contents compare equal. A `Ump` does not check the message:
-/// use [`decode`](Self::decode) for that.
+/// # Examples
 ///
-/// `Ump` implements `bytemuck::NoUninit`, so a slice of packets can be viewed as bytes
-/// (for example to send over a socket). It does not implement `Pod`, because arbitrary
-/// bytes could set words the type requires to be zero; build one with
-/// [`from_words`](Self::from_words) or [`masked`](Self::masked) instead.
+/// A key press on the first channel, note 60:
 ///
-/// [`Debug`](core::fmt::Debug) writes the words its message type uses, in hex,
-/// as [`Display`](core::fmt::Display) does: `Ump(40903C00 80000000)`. With the
-/// `serde` feature it is its four words, read back through `TryFrom<[u32; 4]>`.
+/// ```
+/// use tutti_ump::{Group, Ump};
+///
+/// let packet = Ump::masked([0x4090_3C00, 0x8000_0000, 0, 0]);
+/// assert_eq!(packet.words().len(), 2);
+/// assert_eq!(packet.group(), Some(Group::MIN));
+/// assert!(!packet.is_note_off());
+/// assert_eq!(packet.to_string(), "40903C00 80000000");
+/// ```
+///
+/// # As bytes
+///
+/// `Ump` is `bytemuck::NoUninit`, so a slice of packets can be viewed as bytes, to send over a
+/// socket for instance. It is not `Pod`, because arbitrary bytes could set words that must be
+/// zero. Use [`from_words`](Self::from_words) or [`masked`](Self::masked).
+///
+/// With the `serde` feature a packet is saved as its four words and read back through
+/// `TryFrom<[u32; 4]>`.
+///
+/// M2-104 section 2.1 (UMP Basic Packet and Message Format) and Table 4 (Message Type
+/// Allocation).
 #[repr(transparent)]
 #[derive(Clone, Copy, Default, PartialEq, Eq, Hash, NoUninit, Zeroable)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(try_from = "[u32; 4]", into = "[u32; 4]"))]
 pub struct Ump([u32; 4]);
 
-/// Why words are not a [`Ump`].
+/// Why some words are not a packet.
 ///
 /// M2-104 sections 2.1.1 and 2.1.4 (a UMP is one to four words, by its Message Type).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
@@ -98,7 +118,7 @@ pub enum WordsError {
     /// There are no words.
     #[error("no words")]
     Empty,
-    /// The words end inside the packet their message type declares.
+    /// The words end partway through the packet.
     #[error("the message type needs {needed} words and {have} are given")]
     Truncated {
         /// The words the message type takes.
@@ -106,50 +126,42 @@ pub enum WordsError {
         /// The words given.
         have: usize,
     },
-    /// A word past the message type's size is not zero.
+    /// A word past the packet's size is not zero.
     #[error("a word past the message type's size is not zero")]
     PaddingNotZero,
 }
 
 impl Ump {
-    /// Returns the part of the packet that carries data: one to four words,
-    /// according to the message type (M2-104 Table 4):
+    /// Returns the words in use: one to four, by the message type (M2-104 Table 4).
     ///
-    /// - types `0x0` to `0x2`, `0x6` and `0x7`: 32 bits (one word);
-    /// - types `0x3`, `0x4` and `0x8` to `0xA`: 64 bits;
-    /// - types `0xB` and `0xC`: 96 bits;
-    /// - types `0x5` and `0xD` to `0xF`: 128 bits.
+    /// | Message type | Words |
+    /// |---|---|
+    /// | `0x0` to `0x2`, `0x6`, `0x7` | 1 |
+    /// | `0x3`, `0x4`, `0x8` to `0xA` | 2 |
+    /// | `0xB`, `0xC` | 3 |
+    /// | `0x5`, `0xD` to `0xF` | 4 |
     ///
-    /// A reserved type has its size too, so its words travel.
-    ///
-    /// # Examples
-    ///
-    /// ```
-    /// use tutti_ump::{Group, Ump};
-    ///
-    /// let p = Ump::masked([0x4090_3C00, 0x8000_0000, 0, 0]);
-    /// assert_eq!(p.words().len(), 2);
-    /// assert_eq!(p.group(), Some(Group::MIN));
-    /// assert!(!p.is_note_off());
-    /// ```
+    /// A reserved type has a size too, so its words are not lost. See the example on [`Ump`].
     #[inline]
     #[must_use]
     pub const fn words(&self) -> &[u32] {
         self.0.split_at(Self::size_of_type(self.0[0] >> 28)).0
     }
 
-    /// The packet at the front of `words`: as many words as its message type
-    /// takes ([`words`](Self::words)), the rest zero. Words past the packet are
-    /// not read.
+    /// Creates a packet from the front of `words`, taking as many as its message type needs.
+    ///
+    /// Words past the packet are not read.
     ///
     /// # Errors
     ///
-    /// [`WordsError::Empty`] when `words` is empty, [`WordsError::Truncated`] when it ends
+    /// Returns [`WordsError::Empty`] if `words` is empty, and [`WordsError::Truncated`] if it ends
     /// inside the packet.
     ///
+    /// # Examples
+    ///
     /// ```
-    /// use tutti_ump::Ump;
     /// use tutti_ump::ump::WordsError;
+    /// use tutti_ump::Ump;
     ///
     /// assert_eq!(
     ///     Ump::from_words(&[0x4090_3C00, 0x8000_0000, 7]),
@@ -172,16 +184,21 @@ impl Ump {
         Ok(Self(out))
     }
 
-    /// Creates a packet from four words, setting to zero any word past the size of the
-    /// packet's message type. Use [`Ump::from_words`] to refuse input that is too short,
-    /// or `TryFrom<[u32; 4]>` to refuse a non-zero word past the size.
+    /// Creates a packet from four words, zeroing those past its message type's size.
+    ///
+    /// To refuse a short input instead, use [`from_words`](Self::from_words). To refuse non-zero
+    /// extra words, use `TryFrom<[u32; 4]>`.
+    ///
+    /// # Examples
     ///
     /// ```
     /// use tutti_ump::Ump;
     ///
-    /// // A Note On is two words; the third is not part of it.
-    /// assert_eq!(Ump::masked([0x4090_3C00, 0x8000_0000, 5, 5]).words().len(), 2);
-    /// assert_eq!(Ump::masked([0x4090_3C00, 0x8000_0000, 5, 5]), Ump::masked([0x4090_3C00, 0x8000_0000, 0, 0]));
+    /// // A Note On is two words, so the other two are dropped.
+    /// let packet = Ump::masked([0x4090_3C00, 0x8000_0000, 5, 5]);
+    /// assert_eq!(packet.words(), [0x4090_3C00, 0x8000_0000]);
+    /// assert_eq!(packet, Ump::masked([0x4090_3C00, 0x8000_0000, 0, 0]));
+    /// assert!(Ump::try_from([0x4090_3C00, 0x8000_0000, 5, 5]).is_err());
     /// ```
     #[inline]
     #[must_use]
@@ -229,19 +246,38 @@ impl Ump {
         ((self.0[0] >> 20) & 0xF) as u8
     }
 
-    /// Returns `true` if this is a System Real Time message (type `0x1`, status
-    /// `0xF8..=0xFF`; M2-104 section 7.6): a message that may sit between the packets
-    /// of another message.
+    /// Returns `true` for a clock, start, stop or similar message.
+    ///
+    /// These are System Real Time (type `0x1`, status `0xF8` to `0xFF`; M2-104 section 7.6). They
+    /// may arrive between the packets of another message.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_ump::Ump;
+    ///
+    /// assert!(Ump::masked([0x10F8_0000, 0, 0, 0]).is_system_real_time()); // Timing Clock
+    /// assert!(!Ump::masked([0x4090_3C00, 0, 0, 0]).is_system_real_time());
+    /// ```
     #[inline]
     #[must_use]
     pub const fn is_system_real_time(self) -> bool {
         matches!(self.message_type(), MessageType::System) && (self.0[0] >> 16) & 0xFF >= 0xF8
     }
 
-    /// Returns the Group of a message type that has one: System (`0x1`), MIDI 1.0
-    /// and 2.0 channel voice (`0x2`, `0x4`), Data 64 and 128 (`0x3`, `0x5`)
-    /// and Flex Data (`0xD`). Returns `None` for Utility (`0x0`) and UMP Stream
-    /// (`0xF`), which have no Group, and for a reserved type.
+    /// Returns the Group, or `None` for a packet that has none.
+    ///
+    /// Utility (`0x0`) and UMP Stream (`0xF`) packets have no Group, and neither does a reserved
+    /// type.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_ump::{Group, Ump};
+    ///
+    /// assert_eq!(Ump::masked([0x4590_3C00, 0, 0, 0]).group(), Group::new(5));
+    /// assert_eq!(Ump::masked([0x0000_0000, 0, 0, 0]).group(), None);
+    /// ```
     #[inline]
     #[must_use]
     pub const fn group(self) -> Option<Group> {
@@ -256,8 +292,22 @@ impl Ump {
         }
     }
 
-    /// Returns the Group and Channel of a channel voice message (MIDI 1.0, `0x2`, or
-    /// MIDI 2.0, `0x4`), or `None` for any other type.
+    /// Returns the Group and channel of a note or controller packet, MIDI 1.0 or 2.0.
+    ///
+    /// Returns `None` for every other type.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_ump::Ump;
+    ///
+    /// let note = Ump::masked([0x4599_3C00, 0, 0, 0]);
+    /// assert_eq!(note.address().unwrap().to_string(), "6:10");
+    /// assert_eq!(note.channel().unwrap().get(), 9);
+    ///
+    /// // A clock message has a Group and no channel.
+    /// assert_eq!(Ump::masked([0x13F8_0000, 0, 0, 0]).address(), None);
+    /// ```
     #[inline]
     #[must_use]
     pub const fn address(self) -> Option<Address> {
@@ -270,8 +320,9 @@ impl Ump {
         }
     }
 
-    /// Returns the Channel of a channel voice message, or `None` for any other type
-    /// (see [`address`](Self::address)).
+    /// Returns the channel of a note or controller packet, or `None`.
+    ///
+    /// See the example on [`address`](Self::address).
     #[inline]
     #[must_use]
     pub const fn channel(self) -> Option<MidiChannel> {
@@ -281,11 +332,10 @@ impl Ump {
         }
     }
 
-    /// Returns `true` if this is a note-off: a MIDI 1.0 channel voice (type `0x2`) Note
-    /// Off, a MIDI 1.0 Note On with velocity 0 (the same thing, spelled differently),
-    /// or a MIDI 2.0 channel voice (type `0x4`) Note Off.
+    /// Returns `true` if this packet releases a note.
     ///
-    /// A MIDI 2.0 Note On with velocity 0 is a Note On (M2-104 section 7.4.2).
+    /// That is a Note Off of either protocol, or a MIDI 1.0 Note On with velocity 0, which means the
+    /// same. A MIDI 2.0 Note On with velocity 0 is a Note On (M2-104 section 7.4.2).
     ///
     /// # Examples
     ///
@@ -311,7 +361,7 @@ impl Ump {
 }
 
 impl From<Ump> for [u32; 4] {
-    /// The four words, zero past the message type's size.
+    /// Returns the four words, zero past the message type's size.
     fn from(ump: Ump) -> Self {
         ump.0
     }
@@ -320,12 +370,11 @@ impl From<Ump> for [u32; 4] {
 impl TryFrom<[u32; 4]> for Ump {
     type Error = WordsError;
 
-    /// Creates the packet of four words whose words past the message type's size are zero.
+    /// Creates a packet from four words, if those past its size are zero.
     ///
     /// # Errors
     ///
-    /// Returns [`WordsError::PaddingNotZero`] if a word past the message type's size
-    /// is not zero.
+    /// Returns [`WordsError::PaddingNotZero`] if a word past the message type's size is not zero.
     fn try_from(words: [u32; 4]) -> Result<Self, WordsError> {
         let ump = Self::masked(words);
         if ump.0 == words {
@@ -336,24 +385,23 @@ impl TryFrom<[u32; 4]> for Ump {
     }
 }
 
-/// Returns an iterator over the packets in a buffer of concatenated words.
+/// Returns an iterator over the packets in a buffer of words.
 ///
-/// A native-UMP transport (CoreMIDI's event packets, a MIDI 2.0 USB transfer)
-/// delivers several messages concatenated in one buffer, with no separators:
-/// each one's length is implied by its message type (M2-104 section 2.1.3,
-/// Table 4), the one table [`Ump::words`] reads. A reserved type has its size
-/// too, so it is still returned and the packets after it are not lost. The packets carry
-/// no timing; a caller pairs each with one from its own transport.
+/// A MIDI 2.0 connection delivers packets one after another with no separators. Each one's
+/// length follows from its message type (M2-104 section 2.1.3, Table 4). A reserved type has a
+/// length too, so the packets after it are not lost. The packets carry no timing: pair each with
+/// a time from your own system.
 ///
-/// A sequence too short for its declared type is a truncated packet: it ends the
-/// iteration with nothing yielded for it, and [`remainder`](Packets::remainder)
-/// holds its words, so a transport that delivers a packet across two buffers
-/// keeps them for the next.
+/// A packet cut off at the end gives nothing, and [`remainder`](Packets::remainder) returns its
+/// words. Keep them for the next buffer.
+///
+/// # Examples
+///
+/// A clock message, then the first word of a two-word Note On:
 ///
 /// ```
 /// use tutti_ump::packets;
 ///
-/// // A System Timing Clock (one word), then the first word of a two-word Note On.
 /// let words = [0x10F8_0000, 0x4093_3C00];
 /// let mut packets = packets(&words);
 /// assert_eq!(packets.next().map(|packet| packet.words().len()), Some(1));
@@ -365,7 +413,7 @@ pub fn packets(words: &[u32]) -> Packets<'_> {
     Packets { rest: words }
 }
 
-/// The packets of a word stream, from [`packets`].
+/// The iterator [`packets`] returns.
 ///
 /// M2-104 section 2.1.4 and Table 4 (the size of a UMP by Message Type).
 #[derive(Clone, Debug)]
@@ -374,9 +422,10 @@ pub struct Packets<'a> {
 }
 
 impl<'a> Packets<'a> {
-    /// The words not yet cut into a packet: all of them before the iteration,
-    /// none once it has consumed a stream that ends on a packet's last word, and
-    /// the words of the truncated packet when it ended inside one.
+    /// Returns the words not yet made into a packet.
+    ///
+    /// Before the first packet that is all of them. After the last it is empty, or the words of a
+    /// packet that was cut off. See [`packets`].
     #[must_use]
     pub const fn remainder(&self) -> &'a [u32] {
         self.rest
@@ -400,15 +449,14 @@ impl Iterator for Packets<'_> {
 
 impl core::iter::FusedIterator for Packets<'_> {}
 
-/// The meaningful words, in hexadecimal and separated by a space, as the
-/// specification writes a packet: `40903C00 80000000`.
+/// Writes the words in use in hex, separated by spaces: `40903C00 80000000`.
 impl core::fmt::Display for Ump {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         core::fmt::UpperHex::fmt(self, f)
     }
 }
 
-/// `Ump(` and the words as [`UpperHex`](core::fmt::UpperHex) writes them, `)`.
+/// Writes `Ump(40903C00 80000000)`.
 impl core::fmt::Debug for Ump {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         f.write_str("Ump(")?;
@@ -417,8 +465,7 @@ impl core::fmt::Debug for Ump {
     }
 }
 
-/// [`Display`](core::fmt::Display) in lower case; the `#` flag puts `0x` on
-/// each word.
+/// Writes as `Display` does, in lower case. The `#` flag puts `0x` before each word.
 impl core::fmt::LowerHex for Ump {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         for (i, word) in self.words().iter().enumerate() {
@@ -435,8 +482,7 @@ impl core::fmt::LowerHex for Ump {
     }
 }
 
-/// [`Display`](core::fmt::Display) itself; the `#` flag puts `0x` on each
-/// word.
+/// Writes as `Display` does. The `#` flag puts `0x` before each word.
 impl core::fmt::UpperHex for Ump {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         for (i, word) in self.words().iter().enumerate() {

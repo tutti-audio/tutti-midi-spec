@@ -1,9 +1,7 @@
 //! [`Group`]: one of the 16 Groups of a UMP Endpoint.
 //!
-//! A Group is a separate stream of up to 16 channels, like a MIDI 1.0 cable. Every UMP
-//! packet carries a Group except Utility (type `0x0`) and UMP Stream (type `0xF`)
-//! (M2-104 section 2.1.2). A Group number and a [`MidiChannel`](crate::midi1::MidiChannel)
-//! number are different types so that swapping them does not compile:
+//! A Group number and a [`MidiChannel`](crate::midi1::MidiChannel) number are different types,
+//! so that swapping them does not compile:
 //!
 //! ```compile_fail
 //! # use tutti_ump::Group;
@@ -14,15 +12,26 @@
 
 use tutti_units::Unit;
 
-/// One of the 16 Groups (virtual cables) in a UMP Endpoint.
+/// One of the 16 virtual cables that a MIDI 2.0 connection carries.
 ///
-/// M2-104 section 2.1.2 (the Group field).
+/// Each Group has its own 16 channels. Every packet names its Group, except Utility and UMP
+/// Stream packets (M2-104 section 2.1.2).
 ///
-/// A `Group` is a number from 0 to 15. [`Group::MIN`] is the first Group, the
-/// only one a single-cable endpoint uses. There is no `Default`: name the Group you
-/// mean. [`new`](Self::new) returns `None` for a larger number. Displayed, it is the
-/// one-based number a person sees (0 is shown as 1). With the `serde` feature it is
-/// serialized as the number 0 to 15, and deserializing a larger number fails.
+/// The number is 0 to 15, and [`new`](Self::new) returns `None` for a larger one. There is no
+/// `Default`, so you always say which Group you mean. With the `serde` feature it is saved as
+/// that number, and reading a larger one fails.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_ump::Group;
+///
+/// let group = Group::new(9).unwrap();
+/// assert_eq!(group.get(), 9);
+/// // People count Groups from 1.
+/// assert_eq!(group.to_string(), "10");
+/// assert_eq!(Group::new(16), None);
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Unit)]
 #[cfg_attr(feature = "serde", unit(Serde))]
 #[unit(range(bits = 4))]
@@ -43,15 +52,16 @@ impl tutti_midi_set::Slot for Group {
 }
 
 impl Group {
-    /// Returns the group number, 0 to 15, as a `usize` for indexing a table with one
-    /// slot for each Group.
+    /// Returns the number, 0 to 15, as a `usize` for indexing a table with one slot per Group.
     #[inline]
     #[must_use]
     pub const fn index(self) -> usize {
         self.0 as usize
     }
 
-    /// All sixteen, in order.
+    /// Returns all 16 Groups in order.
+    ///
+    /// # Examples
     ///
     /// ```
     /// use tutti_ump::Group;
@@ -64,9 +74,11 @@ impl Group {
         (Self::MIN.0..=Self::MAX.0).map(Group)
     }
 
-    /// Creates a group from the number a person sees, 1 to 16, or returns `None`
-    /// outside that range. [`Group::new`] takes the number as sent on the wire, 0
-    /// to 15. [`Display`](core::fmt::Display) writes the one-based number back.
+    /// Creates a Group from the number a person sees, 1 to 16.
+    ///
+    /// Returns `None` outside that range. [`Group::new`] takes the number as it is sent, 0 to 15.
+    ///
+    /// # Examples
     ///
     /// ```
     /// use tutti_ump::Group;
@@ -85,8 +97,7 @@ impl Group {
     }
 }
 
-/// The 1-based number a person reads ([`from_one_based`](Group::from_one_based)'s): `Group::new(9).unwrap()` is
-/// `10`. [`Debug`](core::fmt::Debug) keeps the wire number.
+/// Writes the number counted from 1: `Group::new(9)` is `10`. `Debug` keeps the number as sent.
 impl core::fmt::Display for Group {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         core::fmt::Display::fmt(&(u16::from(self.0) + 1), f)

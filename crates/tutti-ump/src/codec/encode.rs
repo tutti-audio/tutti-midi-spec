@@ -34,24 +34,29 @@ impl From<Stream> for Ump {
 
 /// Encodes a message as its packet.
 ///
-/// Reserved bits are written as zero, and a [`reserved::MaybeReserved::Reserved`](crate::reserved::MaybeReserved::Reserved)
-/// value is written back as it was read, so `Ump::from(ump.decode().unwrap()) == ump` for any packet that
-/// decodes and whose reserved bits are zero.
+/// Reserved bits are written as zero, and a
+/// [`MaybeReserved::Reserved`] value is written as it
+/// was read.
+///
+/// # Round trips
+///
+/// `Ump::from(packet.decode()?) == packet` when the packet's reserved bits are zero and each
+/// field that another field makes meaningless has its usual value. Those are: attribute data
+/// with attribute type 0, bank bytes with Bank Valid clear, and a chord's bass accidental with
+/// bass note 0 (which is -8).
 ///
 /// # Examples
 ///
 /// ```
-/// use tutti_ump::midi2::Velocity;
 /// use tutti_ump::midi1::{MidiChannel, channel_voice::NoteNumber};
-/// use tutti_ump::midi2::ChannelVoice;
+/// use tutti_ump::midi2::{ChannelVoice, Velocity};
 /// use tutti_ump::{Message, Ump};
 ///
 /// let note_on = Message::midi2(
 ///     MidiChannel::MIN,
 ///     ChannelVoice::note_on(NoteNumber::new(60).unwrap(), Velocity::new(0x8000)),
 /// );
-/// let packet = Ump::from(note_on);
-/// assert_eq!(packet.words(), [0x4090_3C00, 0x8000_0000]);
+/// assert_eq!(Ump::from(note_on).words(), [0x4090_3C00, 0x8000_0000]);
 /// ```
 impl From<Message> for Ump {
     fn from(message: Message) -> Ump {

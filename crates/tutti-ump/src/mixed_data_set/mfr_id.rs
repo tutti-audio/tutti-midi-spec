@@ -36,6 +36,39 @@ use tutti_units::Unit;
     what = "a 16-bit manufacturer id",
     valid = |raw| if raw & 0x8000 == 0 { raw != 0 && raw <= 0x007F } else { raw != 0x8000 && raw & 0x0080 == 0 }
 ))]
+/// A manufacturer's MIDI id as one 16-bit number, as a Mixed Data Set header carries it.
+///
+/// The MIDI Association gives each maker of equipment an id of one byte, or of three bytes that
+/// start with zero. A one-byte id `xx`, which includes the Special and Universal ids, is the
+/// number `0x00xx`. A three-byte id `00 xx yy` is `0x8000 | xx << 8 | yy`.
+///
+/// Convert to and from [`ManufacturerId`] with [`From`]. Every `MfrId` is exactly one
+/// `ManufacturerId` and the other way round.
+///
+/// M2-104 sections 7.9 and 7.10.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_ump::midi1::U7;
+/// use tutti_ump::midi1::sysex::ManufacturerId;
+/// use tutti_ump::mixed_data_set::MfrId;
+///
+/// // The three-byte id 00 21 09 is the number 0xA109.
+/// let id = ManufacturerId::three_byte(U7::new(0x21).unwrap(), U7::new(9).unwrap()).unwrap();
+/// assert_eq!(MfrId::from(id).get(), 0xA109);
+/// // The one-byte id 41 is 0x0041.
+/// let id = ManufacturerId::one_byte(U7::new(0x41).unwrap()).unwrap();
+/// assert_eq!(MfrId::from(id).get(), 0x0041);
+/// // Zero is reserved, so it is no id.
+/// assert_eq!(MfrId::new(0), None);
+/// ```
+///
+/// # Valid numbers
+///
+/// [`new`](Self::new) accepts `0x0001..=0x007F`, or a number with the top bit set whose bits 14
+/// to 8 and 6 to 0 hold the two bytes, with bit 7 clear. It refuses anything else and never
+/// masks. `0x0000` is Reserved (Table 20), and `0x8000` would be `00 00 00`.
 pub struct MfrId(u16);
 
 impl From<ManufacturerId> for MfrId {

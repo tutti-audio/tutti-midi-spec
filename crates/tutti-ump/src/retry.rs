@@ -1,22 +1,22 @@
-//! Retrying a request that has no reply yet.
+//! Asking again when a request gets no reply.
 //!
-//! The specifications give no timeout and no number of attempts for requests such as
-//! UMP Endpoint Discovery (see [`discovery::Initiator`](crate::discovery::Initiator)),
-//! so you choose both with a [`Schedule`]. A `Schedule` does not read a clock: pass the
-//! current time as an [`Instant`] to each method.
+//! The specifications give no timeout and no number of attempts for requests such as UMP Endpoint
+//! Discovery (see [`discovery::Initiator`](crate::discovery::Initiator)), so you choose both with a
+//! [`Schedule`]. It does not read a clock: you pass the time as an [`Instant`].
 
 use core::num::NonZeroU8;
 use core::time::Duration;
 
 use crate::Instant;
 
-/// Tracks the attempts made at one request and when the current attempt times out.
+/// Counts the attempts at one request and says when the current one has timed out.
 ///
-/// M2-104 section 7.1 states no timeout or retry count for a request; both are the caller's.
-///
-/// A request is sent up to `attempts` times, and each send waits `timeout` for a reply.
+/// A request is sent up to `attempts` times, and each send waits `timeout` for a reply. M2-104
+/// section 7.1 gives neither figure.
 ///
 /// # Examples
+///
+/// Two attempts, 100 ms each:
 ///
 /// ```
 /// use core::num::NonZeroU8;
@@ -32,6 +32,8 @@ use crate::Instant;
 /// assert!(!schedule.is_due(Instant::from_micros(50_000)));
 /// assert!(schedule.is_due(Instant::from_micros(100_000)));
 /// assert!(!schedule.is_exhausted());
+///
+/// // Send the second and last one.
 /// schedule.resend(Instant::from_micros(100_000));
 /// assert!(schedule.is_exhausted());
 /// ```
@@ -44,9 +46,10 @@ pub struct Schedule {
 }
 
 impl Schedule {
-    /// Starts a schedule for a request sent for the first time at `now`, which waits
-    /// `timeout` for a reply, and is sent at most `attempts` times in all, the first
-    /// included.
+    /// Creates a schedule for a request just sent at `now`.
+    ///
+    /// Each send waits `timeout`, and there are `attempts` sends in all, this one included.
+    /// See the [type's example](Self#examples).
     #[must_use]
     pub fn new(now: Instant, timeout: Duration, attempts: NonZeroU8) -> Self {
         Self {
@@ -63,8 +66,7 @@ impl Schedule {
         self.wait.is_some_and(|at| now >= at)
     }
 
-    /// Returns the time at which the current wait ends, or `None` if it does not end
-    /// (the time overflows [`Instant`]).
+    /// Returns when the current wait ends, or `None` if that time does not fit in an [`Instant`].
     #[must_use]
     pub const fn deadline(self) -> Option<Instant> {
         self.wait
@@ -76,7 +78,9 @@ impl Schedule {
         self.sent >= self.attempts.get()
     }
 
-    /// Records another attempt made at `now`, and starts waiting `timeout` for its reply.
+    /// Records another send at `now` and starts waiting `timeout` for its reply.
+    ///
+    /// It does not refuse a send past the last one: check [`is_exhausted`](Self::is_exhausted) first.
     pub fn resend(&mut self, now: Instant) {
         self.wait = now.checked_add(self.timeout);
         self.sent = self.sent.saturating_add(1);

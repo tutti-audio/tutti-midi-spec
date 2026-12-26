@@ -1,34 +1,7 @@
-//! The initiating side of a UMP link (M2-100 Table 4, steps 2 to 4: "UMP Endpoint
-//! Discovery", "Select Protocol", "Function Blocks Discovery"; M2-104 section 7.1.6.1): the
-//! [`Initiator`] asks a peer Endpoint what it is, selects the Protocol and JR Timestamps,
-//! and reads its Function Blocks. [`Endpoint::respond`](super::Endpoint::respond) is the other side.
+//! Asking another device what it is: the [`Initiator`].
 //!
-//! An [`Initiator`] tracks a conversation with a peer from the messages received and the
-//! time. It sends nothing itself and takes the current time as an argument (an
-//! [`Instant`]): every step extends the `out` you pass with the [`Event`]s to take (a
-//! packet to send, or the end).
-//!
-//! 1. **UMP Endpoint Discovery** (Table 4 step 2): ask for everything, and read Endpoint
-//!    Info, Device Identity, Endpoint Name, Product Instance Id and the Stream
-//!    Configuration Notification with a [`Reader`].
-//! 2. **Select Protocol** (step 3): if the Notification does not match what is
-//!    wanted, narrowed to what the Endpoint supports, send a Stream
-//!    Configuration Request and wait for the Notification, which is then the
-//!    truth (section 7.1.6.1 step 3: the Receiver may refuse any part).
-//! 3. **Function Blocks Discovery** (step 4): ask for every block's Info and Name.
-//!
-//! The initiator reports what the peer declared and nothing it infers: [`Initiator::reader`]
-//! is the [`Reader`] of the replies, exactly as received (a reserved Protocol stays
-//! reserved, a block that never came stays absent), and [`Reader::endpoint`] builds an
-//! [`Endpoint`](super::Endpoint) from it when the declaration holds together.
-//!
-//! The spec gives no timeout, number of sends or wait for names, so [`Timing`] takes them. A
-//! step that gets no answer within [`Timing::step`] is sent again, up to
-//! [`Timing::attempts`] times in all. Then Endpoint Discovery and Select Protocol give up
-//! and the peer has not answered ([`ExitStatus::Unanswered`]); Function Blocks
-//! Discovery is complete with the blocks that arrived. Once every block's Info is in,
-//! the Names have [`Timing::name_timeout`] to follow, since a block with no name sends
-//! none (a conforming peer answers one Name per block, an empty one included, section 7.1.9).
+//! It follows M2-100 Table 4, steps 2 to 4 (see also M2-104 section 7.1.6.1).
+//! [`Endpoint::respond`](super::Endpoint::respond) is the side that answers.
 
 use core::num::NonZeroU8;
 use core::time::Duration;
@@ -43,10 +16,13 @@ use crate::{Message, Ump, function_block};
 
 use super::{Capabilities, Reader};
 
-/// How long an [`Initiator`] waits for a reply and how many times it asks, which the
-/// specification does not define.
+/// How long an [`Initiator`] waits for an answer, and how many times it asks.
+///
+/// The specification gives no timeout, so you choose.
 ///
 /// # Examples
+///
+/// Wait 200 ms, ask up to three times, and give the block names 50 ms to arrive:
 ///
 /// ```
 /// use core::num::NonZeroU8;
@@ -66,9 +42,11 @@ pub struct Timing {
 }
 
 impl Timing {
-    /// A step waits `step` for its answer before it is sent again, and is sent `attempts`
-    /// times in all, the first included. Once every Function Block's Info is in, the Names
-    /// have `name_timeout` to follow.
+    /// Creates a timing.
+    ///
+    /// Each question waits `step` for its answer before it is sent again, and is sent `attempts` times
+    /// in all, the first included. The last question is about the peer's ports. Once each port's
+    /// description is in, their names have `name_timeout` to follow.
     #[must_use]
     pub const fn new(step: Duration, attempts: NonZeroU8, name_timeout: Duration) -> Self {
         Self {
@@ -78,58 +56,52 @@ impl Timing {
         }
     }
 
-    /// How long a step waits for its answer before it is sent again.
+    /// Returns how long a question waits for its answer.
     #[must_use]
     pub const fn step(self) -> Duration {
         self.step
     }
 
-    /// How many times a step is sent in all, the first included.
+    /// Returns how many times a question is sent in all, the first included.
     #[must_use]
     pub const fn attempts(self) -> NonZeroU8 {
         self.attempts
     }
 
-    /// How long Function Blocks Discovery waits for Names once every Info is in.
+    /// Returns how long to wait for Function Block names once every description is in.
     #[must_use]
     pub const fn name_timeout(self) -> Duration {
         self.name_timeout
     }
 }
 
-/// How an Endpoint Discovery ended.
-///
-/// M2-104 section 7.1.6.1 (Steps to Select Protocol and Jitter Reduction Timestamps).
+/// How an [`Initiator`]'s discovery ended (M2-104 section 7.1.6.1).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum ExitStatus {
-    /// Discovery finished and the peer answered. [`Initiator::reader`] holds what it said,
-    /// which may differ from what you asked for: its last Stream Configuration Notification,
-    /// whether or not that is what was wanted. A Function Block whose Info or Name never
-    /// arrived is absent from it.
+    /// The peer answered, and [`Initiator::reader`] has what it said.
+    ///
+    /// That may differ from what you asked for: it is the peer's last Stream Configuration
+    /// Notification. A Function Block whose description or name never arrived is missing from it.
     Finished,
-    /// A step went unanswered after every send: nothing more than what [`Initiator::reader`]
-    /// holds is known of the peer.
+    /// A question got no answer after every attempt. Only what [`Initiator::reader`] has is known.
     Unanswered,
-    /// The peer's Endpoint Info declares neither the MIDI 1.0 nor the MIDI 2.0 Protocol
-    /// (M2-104 section 7.1.2 gives such an Endpoint none to be in), so there is no Protocol to
-    /// request. The Endpoint Info is in [`Initiator::reader`].
+    /// The peer's Endpoint Info reports neither MIDI 1.0 nor MIDI 2.0, so there is no Protocol to ask
+    /// for (M2-104 section 7.1.2). The Endpoint Info is in [`Initiator::reader`].
     NoProtocol,
 }
 
-/// What the caller of an [`Initiator`] does next.
-///
-/// M2-104 section 7.1.6.1 (Steps to Select Protocol and Jitter Reduction Timestamps).
+/// What you should do next, as an [`Initiator`] reports it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Event {
     /// Send this packet to the peer.
     Send(Ump),
-    /// The discovery is over; read [`Initiator::reader`].
+    /// The discovery is over. Read [`Initiator::reader`].
     Ended(ExitStatus),
-    /// Returned after discovery finished ([`Finished`](ExitStatus::Finished)): the peer sent
-    /// new information that changes what [`Initiator::reader`] holds. That is a Stream
-    /// Configuration Notification that differs from the last, or (when the Endpoint did not
-    /// declare its Function Blocks static) a Function Block Info or Name that differs from
-    /// what is kept.
+    /// After a [`Finished`](ExitStatus::Finished) discovery, the peer reported something new.
+    ///
+    /// [`Initiator::reader`] has changed: a different Stream Configuration Notification, or a
+    /// different Function Block description or name. Blocks are followed only if the peer did not mark
+    /// them static.
     Changed,
 }
 
@@ -148,19 +120,22 @@ enum Phase {
     Done(ExitStatus),
 }
 
-/// Discovers a remote UMP Endpoint: asks what it supports, selects a Protocol, and reads its
-/// Function Blocks.
+/// Asks another device what it is: what it speaks, what it is called and what ports it has.
 ///
-/// Create one with [`Initiator::new`] and send the packet it appends to `out`. Then pass
-/// each message you receive to [`on_message`](Self::on_message), and call
-/// [`on_timeout`](Self::on_timeout) when [`deadline`](Self::deadline) passes. Each call
-/// appends [`Event`]s to the collection you provide: send a packet, or the discovery has
-/// ended. The initiator does not read a clock or send anything itself: you supply the time
-/// and the transport. What the peer said is in [`reader`](Self::reader). It is the side of
-/// Endpoint Discovery (M2-104 section 7.1.1) that asks;
-/// [`Endpoint::respond`](super::Endpoint::respond) is the side that answers.
+/// It picks the Protocol (MIDI 1.0 or 2.0) and reads the peer's Function Blocks. You supply the
+/// time and the connection:
+///
+/// 1. Create one with [`Initiator::new`] and send the packet it puts in `out`.
+/// 2. Pass each message you receive to [`on_message`](Self::on_message).
+/// 3. Call [`on_timeout`](Self::on_timeout) when [`deadline`](Self::deadline) passes.
+///
+/// Each call adds [`Event`]s to `out`, and [`reader`](Self::reader) has what the peer said.
+/// [`Endpoint::respond`](super::Endpoint::respond) is the side that answers (M2-104
+/// section 7.1.1).
 ///
 /// # Examples
+///
+/// A peer that never answers:
 ///
 /// ```
 /// use core::num::NonZeroU8;
@@ -174,18 +149,63 @@ enum Phase {
 /// let timing = Timing::new(Duration::from_millis(100), NonZeroU8::new(2).unwrap(), Duration::ZERO);
 /// let mut out: Vec<Event> = Vec::new();
 /// let mut initiator = Initiator::new(wanted, timing, Instant::from_micros(0), &mut out);
-/// // The first action is the Endpoint Discovery request to send.
+/// // The first event is the question to send.
 /// assert!(matches!(out[..], [Event::Send(_)]));
 ///
-/// // No reply: after the timeout the request is sent again, and after the last
-/// // attempt times out the discovery ends unanswered.
+/// // No reply: after the timeout the question is sent again.
 /// out.clear();
 /// initiator.on_timeout(Instant::from_micros(100_000), &mut out);
 /// assert!(matches!(out[..], [Event::Send(_)]));
+///
+/// // The second and last attempt times out too.
 /// out.clear();
 /// initiator.on_timeout(Instant::from_micros(200_000), &mut out);
 /// assert_eq!(out, [Event::Ended(ExitStatus::Unanswered)]);
 /// ```
+///
+/// A peer that answers. Here an [`Endpoint`](super::Endpoint) stands in for it:
+///
+/// ```
+/// use core::num::NonZeroU8;
+/// use core::time::Duration;
+/// use tutti_ump::discovery::*;
+/// use tutti_ump::reserved::MaybeReserved;
+/// use tutti_ump::stream::{Configuration, Protocol};
+/// use tutti_ump::Instant;
+///
+/// let mut peer = Endpoint::builder(Capabilities::new(Protocols::Midi2), Protocol::Midi2)
+///     .build()
+///     .unwrap();
+/// let wanted = Configuration { protocol: MaybeReserved::Value(Protocol::Midi2), rx_jr: false, tx_jr: false };
+/// let timing = Timing::new(Duration::from_millis(100), NonZeroU8::new(2).unwrap(), Duration::ZERO);
+/// let now = Instant::from_micros(0);
+/// let mut out: Vec<Event> = Vec::new();
+/// let mut initiator = Initiator::new(wanted, timing, now, &mut out);
+///
+/// let Some(Event::Send(question)) = out.pop() else { unreachable!() };
+/// for reply in peer.respond(question).into_iter().flatten() {
+///     initiator.on_message(reply.decode().unwrap(), now, &mut out);
+/// }
+/// assert_eq!(out, [Event::Ended(ExitStatus::Finished)]);
+/// ```
+// The three steps of M2-100 Table 4:
+//
+// 1. UMP Endpoint Discovery (step 2): ask for everything, and read Endpoint Info, Device
+//    Identity, Endpoint Name, Product Instance Id and the Stream Configuration Notification.
+// 2. Select Protocol (step 3): if the Notification does not match what is wanted, narrowed to
+//    what the Endpoint supports, send a Stream Configuration Request and wait for the
+//    Notification, which is then the truth (M2-104 section 7.1.6.1 step 3: the Receiver may
+//    refuse any part).
+// 3. Function Blocks Discovery (step 4): ask for every block's Info and Name.
+//
+// The spec gives no timeout, number of sends or wait for names, so `Timing` takes them. A step
+// with no answer within `Timing::step` is sent again, up to `Timing::attempts` times. Then
+// Endpoint Discovery and Select Protocol end unanswered, and Function Blocks Discovery is
+// complete with the blocks that arrived. Once every block's Info is in, the Names have
+// `Timing::name_timeout`, since a block with no name may send none (a conforming peer answers
+// one Name per block, an empty one included, section 7.1.9). Nothing is inferred: the `Reader`
+// keeps the replies as received (a reserved Protocol stays reserved, a block that never came
+// stays absent).
 #[derive(Clone, Debug)]
 pub struct Initiator {
     wanted: stream::Configuration,
@@ -196,11 +216,14 @@ pub struct Initiator {
 }
 
 impl Initiator {
-    /// Starts a discovery that asks for `wanted`, as the Stream Configuration Request would
-    /// carry it: `rx_jr` is the peer receiving JR Timestamps, `tx_jr` the peer sending them.
-    /// Each part the peer does not support is dropped from the request, and a reserved
-    /// Protocol asks for MIDI 2.0. It starts at `now` and waits as `timing` says; the
-    /// Endpoint Discovery request to send is appended to `out`.
+    /// Starts a discovery at `now` and puts the first packet to send in `out`.
+    ///
+    /// `wanted` is the configuration you would like, as a Stream Configuration Request carries it:
+    /// `rx_jr` is the peer receiving JR Timestamps and `tx_jr` the peer sending them. Parts the peer
+    /// does not support are dropped from the request, and a reserved Protocol asks for MIDI 2.0. It
+    /// waits for answers as `timing` says.
+    ///
+    /// See the [type's examples](Self#examples).
     #[must_use]
     pub fn new(
         wanted: stream::Configuration,
@@ -219,23 +242,26 @@ impl Initiator {
         connection
     }
 
-    /// Returns what the peer has reported so far, exactly as received: the Endpoint Info,
-    /// Device Identity, names, the last Stream Configuration Notification and the Function
-    /// Block Infos and Names that arrived. Nothing is inferred or repaired.
+    /// Returns what the peer has reported so far, exactly as received.
+    ///
+    /// That is the Endpoint Info, Device Identity, names, last Stream Configuration Notification and
+    /// Function Blocks that arrived. Nothing is filled in or repaired. [`Reader::endpoint`] turns it
+    /// into an [`Endpoint`](super::Endpoint).
     #[must_use]
     pub const fn reader(&self) -> &Reader {
         &self.reader
     }
 
-    /// Returns the number of messages from the peer that the discovery refused or lost: a
-    /// name that lost a packet, an Endpoint Info with a reserved Function Block count, and a
-    /// Function Block Info or Name numbered outside the count the Endpoint Info declared.
+    /// Returns how many messages from the peer were refused or lost.
+    ///
+    /// These are a name that lost a packet, an Endpoint Info with a reserved number of Function
+    /// Blocks, and a block description or name numbered outside the count the Endpoint Info reported.
     #[must_use]
     pub fn losses(&self) -> Losses {
         self.reader.losses()
     }
 
-    /// Returns how the discovery ended, or `None` while a step is waiting.
+    /// Returns how the discovery ended, or `None` while it is still waiting.
     #[must_use]
     pub const fn exit_status(&self) -> Option<ExitStatus> {
         match self.phase {
@@ -244,8 +270,15 @@ impl Initiator {
         }
     }
 
-    /// Returns the time at which [`on_timeout`](Self::on_timeout) next has something to do,
-    /// or `None` once the discovery has ended.
+    /// Returns when [`on_timeout`](Self::on_timeout) next has something to do.
+    ///
+    /// It is `None` once the discovery has ended, and also if the time does not fit in an
+    /// [`Instant`].
+    ///
+    /// # Panics
+    ///
+    /// Panics if the discovery is waiting for block names and that time plus
+    /// [`Timing::name_timeout`] does not fit in an [`Instant`].
     #[must_use]
     pub fn deadline(&self) -> Option<Instant> {
         match self.phase {
@@ -255,18 +288,23 @@ impl Initiator {
         }
     }
 
-    /// Handles one message received from the peer, appending any [`Event`]s to `out`.
-    /// A message that is not a UMP Stream message, and one the current step does not wait
-    /// for, are ignored.
+    /// Handles one message from the peer, and adds any [`Event`] to `out`.
     ///
-    /// After a [`Finished`](ExitStatus::Finished) ending the peer may still change what it
-    /// said, and the initiator follows it, answering [`Event::Changed`]: a Stream
-    /// Configuration Notification is the Protocol and JR Timestamps in use whenever it comes
-    /// (section 7.1.6.1 step 3), but a Function Block Info or Name is read only when the Endpoint
-    /// did not declare its Function Blocks static (section 6.1.1: a static Endpoint's blocks never
-    /// change after discovery, and section 7.1.8 and section 7.1.9 send change Notifications only from an
-    /// Endpoint that has not declared that). A Function Block outside the count Endpoint Info
-    /// declared is never read (section 7.1.2). After any other ending everything is ignored.
+    /// Messages that are not UMP Stream messages (the messages about the connection itself), or that
+    /// the current step is not waiting for, are ignored.
+    ///
+    /// # After the discovery
+    ///
+    /// After [`Finished`](ExitStatus::Finished), the initiator still follows the peer and reports
+    /// [`Event::Changed`]:
+    ///
+    /// - A Stream Configuration Notification is what is in use whenever it comes (M2-104
+    ///   section 7.1.6.1 step 3).
+    /// - A Function Block description or name is read only if the peer did not mark its blocks static.
+    ///   A static Endpoint's blocks never change (sections 6.1.1, 7.1.8 and 7.1.9).
+    ///
+    /// A block outside the count the Endpoint Info reported is never read (section 7.1.2). After any
+    /// other ending, everything is ignored.
     pub fn on_message(&mut self, message: Message, now: Instant, out: &mut impl Extend<Event>) {
         out.extend(self.hear(message, now));
     }
@@ -290,11 +328,13 @@ impl Initiator {
         }
     }
 
-    /// Handles time having passed, appending any [`Event`] to `out`.
+    /// Handles the passing of time, and adds any [`Event`] to `out`.
     ///
-    /// When the current step has waited [`Timing::step`] since it was sent, it is sent
-    /// again; after [`Timing::attempts`] sends, the discovery gives up as the step says
-    /// (see [`ExitStatus`]). Calling it before [`deadline`](Self::deadline) is harmless.
+    /// A question that has waited [`Timing::step`] is sent again. After [`Timing::attempts`] sends the
+    /// discovery gives up (see [`ExitStatus`]). Calling it before [`deadline`](Self::deadline) does
+    /// nothing.
+    ///
+    /// See the [type's examples](Self#examples).
     pub fn on_timeout(&mut self, now: Instant, out: &mut impl Extend<Event>) {
         out.extend(self.elapse(now));
     }

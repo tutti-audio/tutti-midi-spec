@@ -1,5 +1,5 @@
-//! Changing an Endpoint after it is built, and the notifications to send afterwards
-//! (M2-104 sections 7.1.2 to 7.1.9).
+//! Updating an Endpoint after it is built, and telling peers about it (M2-104 sections 7.1.2 to
+//! 7.1.9).
 
 use super::Capabilities;
 use super::replies::{Plan, Replies};
@@ -12,46 +12,67 @@ use crate::stream::Protocol;
 use crate::{stream::EndpointName, stream::ProductInstanceId};
 use tutti_midi1::device_inquiry::IdentityReply;
 
-/// One change of an [`Endpoint`], applied by [`Endpoint::change`].
+/// One update to an [`Endpoint`], applied by [`Endpoint::change`].
 ///
-/// M2-104 section 7.1.2 (an Endpoint sends a notification again when a property it declares changes).
+/// An Endpoint tells its peers again when something it reported changes (M2-104 section 7.1.2).
+///
+/// # Examples
+///
+/// Renaming a device:
+///
+/// ```
+/// use tutti_ump::discovery::{Capabilities, Change, Endpoint, Protocols};
+/// use tutti_ump::stream::{EndpointName, Protocol};
+///
+/// let mut endpoint = Endpoint::builder(Capabilities::new(Protocols::Midi2), Protocol::Midi2)
+///     .build()
+///     .unwrap();
+/// let name = EndpointName::new("Piano").unwrap();
+/// // One packet tells peers the new name.
+/// assert_eq!(endpoint.change(Change::Name(name)).unwrap().len(), 1);
+/// assert_eq!(endpoint.name(), Some(&name));
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum Change {
-    /// The Endpoint now supports `Capabilities`. The configuration it is in falls to what
-    /// remains: the Protocol that is still supported, and no JR direction that is not.
+    /// The Endpoint now supports these capabilities.
+    ///
+    /// What it is using falls back to what is left: a Protocol still supported, and no JR direction
+    /// that is not.
     Capabilities(Capabilities),
-    /// The Endpoint is now in this Stream Configuration: the Protocol and the JR Timestamps
-    /// it receives and transmits (section 7.1.6.3). section 7.1.6 says that "Some devices, interfaces,
-    /// APIs, or transports might have additional means for discovering or selecting
-    /// Protocols and JR Timestamps" than a Request. A reserved Protocol is not supported.
+    /// The Endpoint now uses this Protocol and these JR Timestamp directions (a Stream Configuration,
+    /// section 7.1.6.3). A reserved Protocol is refused.
+    ///
+    /// Use it when something other than a peer's Request chose them. Section 7.1.6 says that "Some
+    /// devices, interfaces, APIs, or transports might have additional means for discovering or
+    /// selecting Protocols and JR Timestamps".
     Active(stream::Configuration),
-    /// A new Device Identity.
+    /// A new maker and model.
     Identity(IdentityReply),
     /// A new Endpoint Name.
     Name(EndpointName),
     /// A new Product Instance Id.
     ProductInstanceId(ProductInstanceId),
-    /// The Function Block of that number is now this one. The number of blocks is fixed.
+    /// The Function Block with this number is now this one. The number of blocks cannot change.
     Block(function_block::Number, function_block::Block),
 }
 
-/// Why an [`Endpoint`] refuses a change; nothing is changed.
-///
-/// M2-104 sections 7.1.2 and 7.1.8 (an Endpoint declares its properties; Function Blocks may not change when declared static).
+/// The error returned by [`Endpoint::change`]. The Endpoint is left as it was.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
 pub enum ChangeError {
-    /// The Endpoint's Function Blocks were declared static, so they cannot change (M2-104
-    /// section 7.1.2: the Endpoint "shall not change any of the properties of its Function
-    /// Blocks after initial discovery").
+    /// The Function Blocks were declared static, so they cannot change.
+    ///
+    /// M2-104 section 7.1.2: the Endpoint "shall not change any of the properties of its Function
+    /// Blocks after initial discovery".
     #[error("the Endpoint's Function Blocks are static")]
     StaticBlocks,
-    /// The Endpoint has no Function Block with that number; the number of blocks is fixed
-    /// (section 7.1.2: "The number of Function Blocks on a UMP Endpoint shall not change").
+    /// There is no Function Block with that number.
+    ///
+    /// Section 7.1.2: "The number of Function Blocks on a UMP Endpoint shall not change".
     #[error("the Endpoint has no Function Block {0:?}")]
     NoSuchBlock(function_block::Number),
-    /// The Protocol is not one the Capabilities support, or is reserved.
+    /// The Protocol is reserved, or not one the Capabilities support.
     #[error("the Protocol {0:?} is not one the Endpoint supports")]
     ProtocolNotSupported(MaybeReserved<Protocol>),
     /// A JR direction is on that the Capabilities do not support.
@@ -67,23 +88,33 @@ pub enum ChangeError {
 }
 
 impl Endpoint {
-    /// Applies `change` to this Endpoint and returns the notifications you should send to
-    /// peers, in the order of a Discovery. A change that leaves the value as it was returns
-    /// none.
+    /// Applies `change` and returns the packets that tell peers about it.
     ///
-    /// - Capabilities: the Endpoint Info, and the Stream Configuration when the configuration
-    ///   fell (M2-104 section 7.1.2: "should send ... when any property in this message has
-    ///   changed").
-    /// - Active: the Stream Configuration (section 7.1.6.3: "shall send ... as a notification
-    ///   when any property in this message has changed").
-    /// - Identity, Name, Instance Id: the matching notification, which an Endpoint may send
-    ///   "at any time" (sections 7.1.3 to 7.1.5).
-    /// - Block: the Function Block Info when its properties changed (sections 7.1.8, 6.1.2),
-    ///   and the Function Block Name when the name did (section 7.1.9). A block may become
-    ///   inactive: section 7.1.2 lets an Endpoint "change the number of active Function
-    ///   Blocks".
+    /// Send them in the order given. A change to the value already there returns none.
+    ///
+    /// Which messages you get back depends on the change:
+    ///
+    /// - **Capabilities**: the Endpoint Info, plus the Stream Configuration if what is in use fell
+    ///   back. Section 7.1.2: "should send ... when any property in this message has changed".
+    /// - **Active**: the Stream Configuration. Section 7.1.6.3: "shall send ... as a notification when
+    ///   any property in this message has changed".
+    /// - **Identity, Name, Instance Id**: the matching message, which an Endpoint may send "at any
+    ///   time" (sections 7.1.3 to 7.1.5).
+    /// - **Block**: the Function Block Info if its properties changed (sections 7.1.8 and 6.1.2), and
+    ///   the Function Block Name if the name did (section 7.1.9). A block may become inactive, since
+    ///   section 7.1.2 lets an Endpoint "change the number of active Function Blocks".
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ChangeError`], with nothing changed, if:
+    ///
+    /// - a block of a static Endpoint would become different;
+    /// - the Endpoint has no block with that number;
+    /// - the new configuration is beyond the Capabilities.
     ///
     /// # Examples
+    ///
+    /// Setting what is already there sends nothing:
     ///
     /// ```
     /// use tutti_ump::stream::Protocol;
@@ -95,11 +126,6 @@ impl Endpoint {
     /// let same = tutti_ump::discovery::Change::Capabilities(Capabilities::new(Protocols::Both));
     /// assert_eq!(endpoint.change(same).unwrap().len(), 0);
     /// ```
-    ///
-    /// # Errors
-    ///
-    /// Returns a [`ChangeError`], with nothing changed, for a block of a static Endpoint, a
-    /// block number the Endpoint does not have, or a configuration beyond the Capabilities.
     #[must_use = "the notifications are the change notices to send"]
     pub fn change(&mut self, change: discovery::Change) -> Result<Replies<'_>, ChangeError> {
         let mut plan = Plan::NONE;

@@ -1,14 +1,16 @@
-//! The Q7.25 pitch of a Registered Per-Note Controller and a Note On attribute
-//! (M2-104 section 7.4.15).
+//! The exact pitch of a note, as sent by MIDI 2.0 (M2-104 section 7.4.15).
 
 use tutti_midi1::channel_voice::NoteNumber;
 use tutti_units::Semitones;
 
-/// An unsigned fixed-point pitch: a MIDI note number with a fraction of a
-/// semitone, stored as Q7.25 (7 integer bits, 25 fractional bits). Note On
-/// Attribute #3 carries it as Q7.9 (section 7.4.15.3) and Registered Per-Note
-/// Controller #3 as Q7.25 (section 7.4.15.2). Q7.9 widens by zero extension, which is
-/// exact (M2-115 section 4), so one type holds both.
+/// An exact pitch: a note number plus a fraction of a semitone.
+///
+/// Note number 69 is the A above middle C, and 69.5 is a quarter tone above it. The value is
+/// *Q7.25*: 7 bits for the whole note and 25 for the fraction.
+///
+/// Two messages carry a pitch. The Note On attribute sends it in 16 bits, Q7.9 (section
+/// 7.4.15.3). Registered Per-Note Controller #3 sends it in 32 bits (section 7.4.15.2). Q7.9
+/// widens exactly by adding zero bits (M2-115 section 4), so this one type covers both.
 ///
 /// # Examples
 ///
@@ -16,9 +18,9 @@ use tutti_units::Semitones;
 /// use tutti_ump::midi1::channel_voice::NoteNumber;
 /// use tutti_ump::midi2::Pitch;
 ///
-/// let pitch = Pitch::from(NoteNumber::new(60).unwrap());
-/// assert_eq!(pitch.to_semitones().get(), 60.0);
-/// assert_eq!(pitch.q7_9(), 60 << 9);
+/// let middle_c = Pitch::from(NoteNumber::new(60).unwrap());
+/// assert_eq!(middle_c.to_semitones().get(), 60.0);
+/// assert_eq!(middle_c.q7_9(), 60 << 9);
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
@@ -34,45 +36,78 @@ impl From<NoteNumber> for Pitch {
 }
 
 impl Pitch {
-    /// The pitch of a Q7.9 word.
+    /// Creates a pitch from the 16-bit Q7.9 form.
+    ///
+    /// # Examples
+    ///
+    /// Half a semitone is bit 8:
+    ///
+    /// ```
+    /// use tutti_ump::midi2::Pitch;
+    ///
+    /// let pitch = Pitch::from_q7_9((60 << 9) | 256);
+    /// assert_eq!(pitch.to_semitones().get(), 60.5);
+    /// ```
     #[inline]
     #[must_use]
     pub const fn from_q7_9(bits: u16) -> Self {
         Self((bits as u32) << 16)
     }
 
-    /// The pitch of a Q7.25 word.
+    /// Creates a pitch from the 32-bit Q7.25 form.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_ump::midi2::Pitch;
+    ///
+    /// assert_eq!(Pitch::from_q7_25(69 << 25).to_semitones().get(), 69.0);
+    /// ```
     #[inline]
     #[must_use]
     pub const fn from_q7_25(bits: u32) -> Self {
         Self(bits)
     }
 
-    /// The Q7.25 word.
+    /// Returns the 32-bit Q7.25 form.
     #[inline]
     #[must_use]
     pub const fn q7_25(self) -> u32 {
         self.0
     }
 
-    /// The Q7.9 word: the fraction below 9 bits is truncated, not rounded, so
-    /// the word is the nearest one below the Q7.25 value.
+    /// Returns the 16-bit Q7.9 form, rounded down.
+    ///
+    /// The fraction below 9 bits is cut off, so the result is never above the true pitch.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_ump::midi2::Pitch;
+    ///
+    /// // The lowest 16 bits are lost.
+    /// assert_eq!(Pitch::from_q7_25((60 << 25) + 0xFFFF).q7_9(), 60 << 9);
+    /// ```
     #[inline]
     #[must_use]
     pub const fn q7_9(self) -> u16 {
         (self.0 >> 16) as u16
     }
 
-    /// The fractional MIDI note number as semitones above note 0: 69 is A4, and 0.5 above
-    /// is a quarter tone up.
+    /// Returns the pitch in semitones above note 0.
+    ///
+    /// 69 is the A above middle C, and 69.5 is a quarter tone higher. See [`Pitch`].
     #[inline]
     #[must_use]
     pub fn to_semitones(self) -> Semitones {
         Semitones::new(f64::from(self.0) / f64::from(1u32 << 25))
     }
 
-    /// The pitch `offset` above this one (below it, for a negative one), rounded to the nearest
-    /// Q7.25 step. It stops at either end of the word instead of wrapping.
+    /// Returns the pitch moved by `offset` semitones, rounded to the nearest step.
+    ///
+    /// It stops at either end of the range instead of wrapping around.
+    ///
+    /// # Examples
     ///
     /// ```
     /// use tutti_ump::midi2::Pitch;

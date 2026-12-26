@@ -1,5 +1,5 @@
-//! The Endpoint's answers to the Stream messages it receives (M2-104 sections 7.1.1,
-//! 7.1.6 to 7.1.9).
+//! Answering the questions a peer asks about an Endpoint (M2-104 sections 7.1.1 and 7.1.6 to
+//! 7.1.9).
 
 use super::replies::{Plan, Replies};
 use crate::discovery::Endpoint;
@@ -11,36 +11,56 @@ use crate::stream::{
 };
 use crate::{Message, Ump};
 
-/// What a Stream Configuration Request changed: either the Endpoint took the whole request
-/// ([`Confirmed`](Self::Confirmed)) or it kept part of its current configuration
-/// ([`Current`](Self::Current)) (M2-104 section 7.1.6.1 step 3).
+/// The result of a peer asking to change the Protocol or JR Timestamps (M2-104 section 7.1.6.1
+/// step 3).
 ///
-/// A part the Endpoint can take is one its [`Capabilities`](super::Capabilities) declare
-/// (the `M1`, `M2`, `RXJR` and `TXJR` bits of section 7.1.2): a Protocol it supports, a JR
-/// direction it supports, or any JR direction turned off. A part it cannot take keeps its
-/// value.
+/// The Endpoint takes each part its [`Capabilities`](super::Capabilities) allow: a Protocol it
+/// speaks, a JR direction it supports, or any JR direction turned off. A part it cannot take keeps
+/// its value.
 ///
-/// After sending the reply, switch your transport to the new configuration, for example
-/// start or stop sending JR Timestamps. Section 7.1.6.2 has an Endpoint that was requested to
-/// transmit JR Timestamps "prefix all messages with JR Timestamps", and the Endpoint that
-/// requested to receive them send none "until after a Stream Configuration Notification"
-/// arrives.
+/// # After sending the reply
+///
+/// Switch your connection to the new settings, for example start or stop sending JR Timestamps.
+/// Section 7.1.6.2 has an Endpoint that was asked to send JR Timestamps "prefix all messages with
+/// JR Timestamps". The Endpoint that asked to receive them is to send none "until after a Stream
+/// Configuration Notification" arrives.
+///
+/// # Examples
+///
+/// A MIDI 1.0 device asked for MIDI 2.0 stays as it was:
+///
+/// ```
+/// use tutti_ump::discovery::{Capabilities, Endpoint, Notification, Protocols, Response};
+/// use tutti_ump::reserved::MaybeReserved;
+/// use tutti_ump::stream::{Configuration, Protocol, Stream};
+///
+/// let mut endpoint = Endpoint::builder(Capabilities::new(Protocols::Midi1), Protocol::Midi1)
+///     .build()
+///     .unwrap();
+/// let asked = Configuration { protocol: MaybeReserved::Value(Protocol::Midi2), rx_jr: false, tx_jr: false };
+/// let Some(Response::Configuration { notification, .. }) =
+///     endpoint.respond(Stream::ConfigurationRequest(asked))
+/// else {
+///     unreachable!()
+/// };
+/// assert_eq!(notification, Notification::Current { requested: asked, current: endpoint.configuration() });
+/// assert_eq!(endpoint.protocol(), Protocol::Midi1);
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Notification {
-    /// The Notification confirms the requested configuration: every part of it is active.
+    /// Every part asked for is now in use.
     Confirmed(stream::Configuration),
-    /// The Endpoint could not change some or all parts, and the Notification reports its
-    /// current configuration.
+    /// Some or all of it could not be changed. The reply reports what is in use.
     Current {
-        /// The Stream Configuration Request.
+        /// What the peer asked for.
         requested: stream::Configuration,
-        /// The configuration the Endpoint is in, which the Notification reports.
+        /// What is in use.
         current: stream::Configuration,
     },
 }
 
 impl Notification {
-    /// The configuration the Endpoint is in after the request.
+    /// Returns the configuration in use after the request.
     #[must_use]
     pub const fn configuration(self) -> stream::Configuration {
         match self {
@@ -49,26 +69,24 @@ impl Notification {
     }
 }
 
-/// The Endpoint's answer to one Stream message: see [`Endpoint::respond`].
+/// An [`Endpoint`]'s answer to one message, returned by [`Endpoint::respond`].
 ///
-/// M2-104 section 7.1.1 (Endpoint Discovery: each bit set results in an individual reply) and section 7.1.7.
-///
-/// Both variants are iterators over the reply packets (see [`Replies`]); use
-/// `.into_iter().flatten()` on the `Option<Response>` that [`Endpoint::respond`] returns,
-/// as in `queue.extend(endpoint.respond(stream).into_iter().flatten())`.
+/// Both variants are iterators over the reply packets (see [`Replies`]). To send them all, write
+/// `queue.extend(endpoint.respond(packet).into_iter().flatten())`. M2-104 sections 7.1.1 and 7.1.7
+/// define the questions.
 #[derive(Clone, Debug)]
 #[must_use = "the replies are the answer"]
 pub enum Response<'a> {
-    /// A Discovery, answered with as many packets as it asks for and the Endpoint has,
-    /// possibly none.
+    /// The answer to a question about the Endpoint or its blocks, which may have no packets.
     Discovery(Replies<'a>),
-    /// A Stream Configuration Request: what became active, and its Notification (section 7.1.6.3:
-    /// an Endpoint "shall send a Stream Configuration Notification ... as a reply to a
-    /// Stream Configuration Request message").
+    /// The answer to a request to change the Protocol or JR Timestamps.
+    ///
+    /// Section 7.1.6.3: an Endpoint "shall send a Stream Configuration Notification ... as a reply to
+    /// a Stream Configuration Request message".
     Configuration {
         /// What the request changed.
         notification: Notification,
-        /// The Notification.
+        /// The packets to send.
         replies: Replies<'a>,
     },
 }
@@ -85,28 +103,31 @@ impl<'a> IntoIterator for Response<'a> {
 }
 
 impl Endpoint {
-    /// Handles a received Stream message and returns the reply, if any. Returns `None` for a
-    /// message an Endpoint does not answer. A Stream Configuration Request also changes this
-    /// Endpoint's [`configuration`](Self::configuration).
+    /// Handles one received packet and returns the reply, if any.
     ///
-    /// - **Endpoint Discovery** (M2-104 section 7.1.1): replies with one notification for each
-    ///   Filter bit set: the Endpoint Info (section 7.1.2), Device Identity (7.1.3), Endpoint
-    ///   Name (7.1.4), Product Instance Id (7.1.5) and Stream Configuration (7.1.6.3), the
-    ///   three optional ones only when the Endpoint holds the part. The Discovery of a
-    ///   version below 1.1 gets `None`:
-    ///   UMP 1.0 defines no Stream message, so "only the fields, values, and bits defined in
-    ///   the received version" are none. A higher version is answered by the 1.1 fields.
-    /// - **Function Block Discovery** (sections 7.1.7 to 7.1.9): replies with the Info and the
-    ///   Name of the block asked for; `0xFF` asks for every block. A number the Endpoint does
-    ///   not have, and a reserved one, is answered with nothing: the specification has no
-    ///   negative reply.
-    /// - **Stream Configuration Request** (section 7.1.6.1): replies with a Stream
-    ///   Configuration Notification, always; see [`Notification`].
-    /// - Anything else, a packet that is no Stream message too, gets `None`.
+    /// It returns `None` for a message an Endpoint does not answer, including a packet that is not a
+    /// UMP Stream message. A request to change the Protocol or JR Timestamps also changes this
+    /// Endpoint's [`configuration`](Self::configuration). The `packet` is a [`Ump`] or a
+    /// [`Stream`].
     ///
-    /// The `packet` is a [`Ump`] or a [`Stream`] (which converts to one).
+    /// # Which messages are answered
     ///
-    /// The Endpoint's own version in an Endpoint Info is always [`Endpoint::VERSION`].
+    /// - **Endpoint Discovery** (M2-104 section 7.1.1): one message for each Filter bit set: Endpoint
+    ///   Info (section 7.1.2), Device Identity (7.1.3), Endpoint Name (7.1.4), Product Instance Id
+    ///   (7.1.5) and Stream Configuration (7.1.6.3). Identity and the names come only if set. A
+    ///   Discovery of a version below 1.1 gets `None`, since UMP 1.0 defines no Stream message. A
+    ///   higher version gets the 1.1 fields.
+    /// - **Function Block Discovery** (sections 7.1.7 to 7.1.9): the description and name of the
+    ///   block asked for, where `0xFF` asks for every block. A number the Endpoint does not have, or
+    ///   a reserved one, gets a reply with no packets. The specification has no negative reply.
+    /// - **Stream Configuration Request** (section 7.1.6.1): always a Stream Configuration
+    ///   Notification. See [`Notification`].
+    ///
+    /// The version reported in an Endpoint Info is always [`Endpoint::VERSION`].
+    ///
+    /// # Examples
+    ///
+    /// A peer asks only for the Endpoint Info:
     ///
     /// ```
     /// use tutti_ump::{Ump};
@@ -166,15 +187,13 @@ impl Endpoint {
         }
     }
 
-    /// Returns the notifications a Discovery would have asked for, for sending without having
-    /// been asked, for example when a name changes. `endpoint` selects which Endpoint
-    /// notifications to include (the Endpoint Discovery's Filter bitmap), and `blocks`
-    /// selects Function Block Info and Name notifications (the Function Block Discovery's
-    /// block and Filter).
+    /// Returns messages about this Endpoint to send without being asked, for example after a rename.
     ///
-    /// An Endpoint may send its Device Identity, Name and Instance Id "at any time" (M2-104
-    /// sections 7.1.3 to 7.1.5), and its Function Block Info and Name likewise (sections
-    /// 7.1.8 and 7.1.9).
+    /// `endpoint` picks the Endpoint's own messages, as an Endpoint Discovery's Filter does.
+    /// `blocks` picks Function Block descriptions and names: which block, and which of the two.
+    ///
+    /// An Endpoint may send its identity and names "at any time" (M2-104 sections 7.1.3 to 7.1.5),
+    /// and its Function Block descriptions and names likewise (sections 7.1.8 and 7.1.9).
     ///
     /// # Examples
     ///

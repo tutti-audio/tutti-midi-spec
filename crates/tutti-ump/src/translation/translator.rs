@@ -1,5 +1,4 @@
-//! The stateful MIDI 1.0 to MIDI 2.0 translation of M2-104 Appendix D.3: the
-//! [`crate::translation::Translator`].
+//! The [`Translator`], which converts a whole MIDI 1.0 stream (M2-104 Appendix D.3).
 
 use crate::midi2;
 use crate::translation;
@@ -235,77 +234,87 @@ impl Channel {
     }
 }
 
-/// Converts a stream of MIDI 1.0 packets to MIDI 2.0, combining Control Change sequences
-/// into single messages.
+/// Converts a stream of MIDI 1.0 packets to MIDI 2.0, joining messages that belong together.
 ///
-/// Use it instead of [`Message::to_midi2`] when the input may contain Bank Select, RPN or
-/// NRPN sequences, or High Resolution Velocity prefixes. It is the stateful Default
-/// Translation of M2-104 Appendix D.3. Each Group and channel is tracked separately, and
-/// the Group is kept. A MIDI 1.0 channel voice message becomes the MIDI 2.0 channel voice
-/// message it means, by
-/// `crate::midi2::ChannelVoice::try_from` (M2-104 D.3.1, M2-115 section 3) except for what needs the
-/// messages around it:
+/// MIDI 1.0 sends some things in several messages: a bank before a program, or a setting as a
+/// select followed by its value. A [`Translator`] remembers what came before, and sends one MIDI
+/// 2.0 message. Use it instead of [`Message::to_midi2`] when the input may contain these.
 ///
-/// - Registered and Assignable Controllers: a select (CC 101 and 100, or 99 and 98)
-///   and its Data Entry (CC 6 and 38) are one message, sent on a CC 38, a later CC
-///   6 or a new select (D.3.3). The Null Function is not translated.
-/// - Program Change: it carries the channel's Bank Select, once one has arrived
-///   (D.3.4).
-/// - Note On and Note Off: a High Resolution Velocity Prefix (CC 88, CA-031) gives
-///   the low 7 bits of the velocity (D.2.1).
-///   [`Message::to_midi1`](crate::Message::to_midi1) writes it back, so a MIDI 1.0 stream
-///   comes back as it was (D.1.2), but for two cases that 16 bits do not tell apart: a
-///   prefix of 0 is a note with no prefix, and fifteen prefixed velocities (those of 65 to 71
-///   and 120 to 127 whose 14 bits are what the 7 alone scale up to, 127 with 127 among them)
-///   come back as their 7 bits.
-/// - Reset All Controllers (CC 121, RP-015) also nulls the selected parameter. It keeps
-///   the Bank Select, as RP-015 has it, and a pending High Resolution Velocity Prefix.
-/// - System Reset (`FF`) returns the sixteen channels of its Group to the state of
-///   [`new`](Self::new), as it returns a MIDI 1.0 device to its power-up condition (MIDI
-///   1.0, System Real Time): nothing selected, no Data Entry, Bank Select or velocity
-///   prefix. It passes through, and a Data Entry it discards is counted in
-///   [`losses`](Self::losses).
-///
-/// A MIDI 2.0 Control Change of CC 0, 6, 32, 38 or 98 to 101 is dropped (M2-104
-/// section 7.4.6, [`is_ignored_by_midi2_receivers`](crate::translation::is_ignored_by_midi2_receivers)), and every other packet
-/// passes through unchanged. Each packet in gives at most one packet out.
-///
-/// A Data Entry MSB (CC 6) is kept back until its LSB (CC 38), a later CC 6 or a new select
-/// completes it. If your stream ends first, call [`flush`](Self::flush) to send what is
-/// still kept. The specification suggests a short timeout for this (D.3.3); the translator
-/// does not implement it, because it takes no time input. Call
-/// [`reset_group`](Self::reset_group) when a transport that delimits the stream of one
-/// Group starts a new stream.
-///
-/// It does not allocate.
+/// It keeps each Group and channel apart, keeps the Group, and allocates nothing. Every packet in
+/// gives at most one packet out.
 ///
 /// # Examples
 ///
+/// Setting the pitch wheel's range takes four MIDI 1.0 messages. One MIDI 2.0 message comes out:
+///
 /// ```
 /// use tutti_ump::{Address, Message, Group, Ump};
-/// use tutti_ump::midi1::{MidiChannel, U7};
+/// use tutti_ump::midi1::{channel_voice, MidiChannel, U7};
 /// use tutti_ump::midi1::control_change::ControllerNumber;
+/// use tutti_ump::midi2::ChannelVoice;
+/// use tutti_ump::translation::Translator;
 ///
 /// let address = Address { group: Group::MIN, channel: MidiChannel::MIN };
-/// let cc = |controller: u8, value: u8| {
-///     Ump::from(Message::Midi1ChannelVoice(address, tutti_ump::midi1::channel_voice::Message::ControlChange {
-///         controller: ControllerNumber::new(controller).unwrap(),
-///         value: U7::new(value).unwrap(),
-///     }))
+/// let cc = |controller, value| {
+///     let controller = ControllerNumber::new(controller).unwrap();
+///     let value = U7::new(value).unwrap();
+///     let change = channel_voice::Message::ControlChange { controller, value };
+///     Ump::from(Message::Midi1ChannelVoice(address, change))
 /// };
-/// let mut translator = tutti_ump::translation::Translator::new();
+/// let mut translator = Translator::new();
 /// let mut out = Vec::new();
-/// // Pitch bend sensitivity, 12 semitones: RPN 0/0, Data Entry 12 then 0.
-/// for ump in [cc(101, 0), cc(100, 0), cc(6, 12), cc(38, 0)] {
-///     out.extend(translator.push(ump));
+/// // Select the setting (101, 100), then give its value of 12 semitones (6, 38).
+/// for packet in [cc(101, 0), cc(100, 0), cc(6, 12), cc(38, 0)] {
+///     out.extend(translator.push(packet));
 /// }
 /// assert_eq!(out.len(), 1);
-/// let Ok(Message::Midi2ChannelVoice(_, tutti_ump::midi2::ChannelVoice::RegisteredController { value, .. })) = out[0].decode() else {
+/// let Ok(Message::Midi2ChannelVoice(_, ChannelVoice::RegisteredController { value, .. })) =
+///     out[0].decode()
+/// else {
 ///     unreachable!()
 /// };
-/// // Zero-extended: the semitones are the top 7 bits.
+/// // The semitones are in the top 7 bits.
 /// assert_eq!(value.get(), 12 << 25);
 /// ```
+///
+/// # What is converted
+///
+/// A note or knob message becomes its MIDI 2.0 message as by
+/// `crate::midi2::ChannelVoice::try_from` (M2-104 D.3.1, M2-115 section 3). Some need the
+/// messages around them:
+///
+/// - **Settings**: a select (CC 101 and 100, or 99 and 98) and its Data Entry (CC 6 and 38) are
+///   one message. It is sent on a CC 38, a later CC 6 or a new select (D.3.3). The Null Function
+///   is not translated.
+/// - **Program Change** carries the channel's Bank Select, once one has arrived (D.3.4).
+/// - **Note On and Off**: a High Resolution Velocity Prefix (CC 88, CA-031) gives the low 7 bits
+///   of the velocity (D.2.1).
+/// - **Reset All Controllers** (CC 121, RP-015) also nulls the selected setting. It keeps the
+///   Bank Select, as RP-015 has it, and a pending velocity prefix.
+/// - **System Reset** (`FF`) passes through. It returns the sixteen channels of its Group to the
+///   state of [`new`](Self::new), as it returns a MIDI 1.0 device to its power-up state (MIDI
+///   1.0, System Real Time). A Data Entry it discards is counted in [`losses`](Self::losses).
+///
+/// A MIDI 2.0 Control Change of CC 0, 6, 32, 38 or 98 to 101 is dropped (M2-104 section 7.4.6,
+/// [`is_ignored_by_midi2_receivers`](crate::translation::is_ignored_by_midi2_receivers)). Every
+/// other packet passes through unchanged.
+///
+/// # Velocity and round trips
+///
+/// [`Message::to_midi1`](crate::Message::to_midi1) writes the prefix back, so a MIDI 1.0 stream
+/// comes back as it was (D.1.2). Two cases 16 bits cannot tell apart are the exception. A prefix
+/// of 0 is a note with no prefix. And fifteen prefixed velocities come back as their 7 bits:
+/// those of 65 to 71 and of 120 to 127 (127 with 127 among them) whose 14 bits equal what the 7
+/// alone scale up to.
+///
+/// # Messages kept back
+///
+/// A Data Entry MSB (CC 6) waits for its LSB (CC 38), a later CC 6 or a new select. If your
+/// stream ends first, call [`flush`](Self::flush).
+///
+/// The specification suggests a short timeout for this (D.3.3). The translator has none, since it
+/// takes no time input. Call [`reset_group`](Self::reset_group) when the transport starts a new
+/// stream for a Group.
 #[derive(Clone, Debug)]
 pub struct Translator {
     channels: [[Channel; 16]; 16],
@@ -313,7 +322,7 @@ pub struct Translator {
 }
 
 impl translation::Translator {
-    /// A translator with nothing selected on any channel.
+    /// Creates a translator with nothing selected on any channel.
     #[must_use]
     #[expect(
         clippy::new_without_default,
@@ -341,8 +350,12 @@ impl translation::Translator {
 
     /// Forgets every selection, Data Entry and Bank Select, as at [`new`](Self::new).
     ///
-    /// Nothing kept back is sent: each Data Entry it discards is counted in
-    /// [`losses`](Self::losses), which it keeps.
+    /// Nothing kept back is sent. Each discarded Data Entry is counted in
+    /// [`losses`](Self::losses), and the count itself is kept.
+    ///
+    /// # Examples
+    ///
+    /// See [`losses`](Self::losses).
     pub fn reset(&mut self) {
         for group in Group::all() {
             self.reset_group(group);
@@ -351,8 +364,12 @@ impl translation::Translator {
 
     /// [`reset`](Self::reset) for the sixteen channels of `group` alone.
     ///
-    /// A Group is a channel space of its own (M2-104 section 2.1.2), so the sequences in
-    /// progress on the other Groups stay as they were.
+    /// A Group is a separate set of channels (M2-104 section 2.1.2), so sequences in progress on the
+    /// other Groups stay.
+    ///
+    /// # Examples
+    ///
+    /// See [`losses`](Self::losses).
     pub fn reset_group(&mut self, group: Group) {
         for channel in &mut self.channels[group.index()] {
             self.losses += channel.waiting();
@@ -360,31 +377,97 @@ impl translation::Translator {
         }
     }
 
-    /// The registered parameter `address`'s Data Entry goes to, or `None` when an assignable
-    /// one, the Null Function or nothing is selected. Data Increment and Decrement (CC 96 and
-    /// 97) pass through as Control Changes (M2-104 Appendix D.3.3); a MIDI 1.0 receiver that
-    /// honours them reads this for the parameter they step (RP-018), after a
-    /// [`flush`](Self::flush).
+    /// Returns the standard setting selected on `address`, or `None`.
+    ///
+    /// `None` also means a device-specific setting, the Null Function or nothing is selected.
+    ///
+    /// Data Increment and Decrement (CC 96 and 97) pass through as Control Changes (M2-104 Appendix
+    /// D.3.3). A MIDI 1.0 receiver that acts on them reads this to know which setting they step
+    /// (RP-018). Call [`flush`](Self::flush) first.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_ump::midi1::{channel_voice, control_change::ControllerNumber, parameter_number::Rpn, U7};
+    /// use tutti_ump::translation::Translator;
+    /// use tutti_ump::{Address, Group, Message, Ump};
+    ///
+    /// let address = Address { group: Group::MIN, channel: tutti_ump::midi1::MidiChannel::MIN };
+    /// let select = |controller, value| {
+    ///     let change = channel_voice::Message::control_change(controller, U7::new(value).unwrap());
+    ///     Ump::from(Message::Midi1ChannelVoice(address, change))
+    /// };
+    /// let mut translator = Translator::new();
+    /// assert_eq!(translator.selected_registered(address), None);
+    /// assert_eq!(translator.push(select(ControllerNumber::RPN_MSB, 0)), None);
+    /// assert_eq!(translator.push(select(ControllerNumber::RPN_LSB, 0)), None);
+    /// assert_eq!(translator.selected_registered(address), Some(Rpn::PITCH_BEND_SENSITIVITY));
+    /// ```
     #[must_use]
     pub fn selected_registered(&self, address: Address) -> Option<Rpn> {
         let channel = &self.channels[address.group.index()][address.channel.index()];
         (channel.selected == Selected::Registered).then_some(channel.rpn)
     }
 
-    /// Returns the number of kept Data Entry messages that were discarded.
+    /// Returns how many kept-back Data Entry messages were discarded.
     ///
-    /// A CC 6 or a CC 38 still waiting for its completion is discarded by
-    /// [`reset`](Self::reset), [`reset_group`](Self::reset_group), a System Reset or a
-    /// Reset All Controllers, and counted once. The count is never reset. A Data Entry after the
-    /// Null Function or with nothing selected is not a loss: D.3.3 does not translate it.
+    /// A CC 6 or CC 38 still waiting is discarded by [`reset`](Self::reset),
+    /// [`reset_group`](Self::reset_group), a System Reset or a Reset All Controllers, and counted
+    /// once. The count is never reset.
+    ///
+    /// A Data Entry after the Null Function, or with nothing selected, is not a loss: D.3.3 does not
+    /// translate it.
+    ///
+    /// # Examples
+    ///
+    /// A CC 6 with nothing following it is lost on reset:
+    ///
+    /// ```
+    /// use tutti_ump::midi1::{channel_voice, control_change::ControllerNumber, U7};
+    /// use tutti_ump::translation::Translator;
+    /// use tutti_ump::tutti_units::Losses;
+    /// use tutti_ump::{Address, Group, Message, Ump};
+    ///
+    /// let address = Address { group: Group::MIN, channel: tutti_ump::midi1::MidiChannel::MIN };
+    /// let send = |translator: &mut Translator, controller, value| {
+    ///     let change = channel_voice::Message::control_change(controller, U7::new(value).unwrap());
+    ///     let _ = translator.push(Ump::from(Message::Midi1ChannelVoice(address, change)));
+    /// };
+    /// let mut translator = Translator::new();
+    /// send(&mut translator, ControllerNumber::RPN_MSB, 0);
+    /// send(&mut translator, ControllerNumber::RPN_LSB, 0);
+    /// send(&mut translator, ControllerNumber::DATA_ENTRY_MSB, 12);
+    /// translator.reset();
+    /// assert_eq!(translator.losses(), Losses::lost(1));
+    /// ```
     #[must_use]
     pub const fn losses(&self) -> Losses {
         self.losses
     }
 
-    /// Sends every sequence still kept back, as its CC 6 or CC 38 would have (a CC 6 with
-    /// no CC 38 is sent with LSB 0, a CC 38 with no CC 6 with MSB 0), appending each packet
-    /// to `out`. Nothing else changes: the selections stay.
+    /// Sends every message still kept back, adding each packet to `out`.
+    ///
+    /// A CC 6 with no CC 38 is sent with LSB 0, and a CC 38 with no CC 6 with MSB 0. The selections
+    /// stay.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_ump::midi1::{channel_voice, control_change::ControllerNumber, U7};
+    /// use tutti_ump::translation::Translator;
+    /// use tutti_ump::{Address, Group, Message, Ump};
+    ///
+    /// let address = Address { group: Group::MIN, channel: tutti_ump::midi1::MidiChannel::MIN };
+    /// let mut translator = Translator::new();
+    /// for (controller, value) in [(ControllerNumber::RPN_MSB, 0), (ControllerNumber::RPN_LSB, 0),
+    ///                             (ControllerNumber::DATA_ENTRY_MSB, 12)] {
+    ///     let change = channel_voice::Message::control_change(controller, U7::new(value).unwrap());
+    ///     assert_eq!(translator.push(Ump::from(Message::Midi1ChannelVoice(address, change))), None);
+    /// }
+    /// let mut out = Vec::new();
+    /// translator.flush(&mut out);
+    /// assert_eq!(out.len(), 1);
+    /// ```
     pub fn flush(&mut self, out: &mut impl Extend<Ump>) {
         for (group, row) in Group::all().zip(&mut self.channels) {
             for (channel, state) in MidiChannel::all().zip(row) {
@@ -397,10 +480,10 @@ impl translation::Translator {
         }
     }
 
-    /// [`flush`](Self::flush) for the channel of `address` alone: the packet of the sequence
-    /// kept back there, if there is one. A receiver that acts on a parameter at its CC 6, as an
-    /// MPE receiver does on RPN 0/0 and 0/6, calls it after that CC 6, and leaves what the
-    /// other channels keep waiting for its CC 38.
+    /// Returns the packet kept back on `address`'s channel, if there is one.
+    ///
+    /// It is [`flush`](Self::flush) for one channel. An MPE receiver acts on settings 0 and 6 at
+    /// their CC 6, so it calls this after that CC 6. Other channels keep waiting for their CC 38.
     #[must_use = "the translation is the returned packet"]
     pub fn flush_channel(&mut self, address: Address) -> Option<Ump> {
         self.channels[address.group.index()][address.channel.index()]
@@ -410,11 +493,16 @@ impl translation::Translator {
 
     /// Converts one packet.
     ///
-    /// Returns `None` if the packet is kept back as part of a sequence that is not
-    /// finished yet (a select, Data Entry or Bank Select that ends no sequence), or is a
-    /// MIDI 2.0 Control Change that the Protocol ignores (CC 0, 6, 32, 38, 98 to 101).
-    /// Otherwise it returns the converted packet; a select or a CC 6 that ends a sequence
-    /// returns that sequence's controller, and is itself absorbed.
+    /// Returns `None` for a packet kept back as part of an unfinished sequence. That is a select,
+    /// Data Entry or Bank Select that completes none. It also returns `None` for a MIDI 2.0 Control
+    /// Change the Protocol ignores (CC 0, 6, 32, 38, 98 to 101).
+    ///
+    /// Otherwise it returns the converted packet. A select or CC 6 that completes a sequence returns
+    /// that sequence's message, and is itself absorbed.
+    ///
+    /// # Examples
+    ///
+    /// See [`Translator`].
     #[must_use = "the translation is the returned packet"]
     pub fn push(&mut self, ump: Ump) -> Option<Ump> {
         let (address, voice) = match ump.decode() {

@@ -1,47 +1,61 @@
-//! The NRPN messages of SoundFont 2.04 section 9.6, which move a synthesis parameter of a
-//! sounding instrument, a generator: how a channel's messages select one, and what the Data
-//! Entry says.
+//! SoundFont's way to change an instrument's sound while it plays (SoundFont 2.04 section 9.6).
 //!
-//! What a generator is, which of them answer in real time and how far each may move are the
-//! SoundFont synthesizer's. This module reads the selection and the value.
+//! A *SoundFont* is a file of recorded instrument sounds with settings, called *generators*, such
+//! as the filter's cutoff. A message can move one while it plays: an *NRPN*, a setting chosen by
+//! two numbers, then its value (*Data Entry*). This module reads which generator was chosen and
+//! what the value says.
 //!
-//! # Selecting (sections 9.6.1 and 9.6.2)
+//! Which generators react in real time, and how far each may move, is the synthesizer's job.
 //!
-//! NRPN MSB (CC 99) 120 ([`BANK`]) says that the messages are SoundFont's, and an NRPN LSB
-//! (CC 98) below 100 then selects the generator of that number. Each goes by the last one sent,
-//! so an LSB is read under the MSB sent most recently (section 9.6.1). An LSB of 100, 101 or
-//! 102 adds 100, 1000 or 10000 to the number the next LSB below 100 completes, and 103 to 127
-//! are ignored (section 9.6.2). No generator of the specification has a number of 100 or more,
-//! so such a selection is one of an unrecognized parameter. Section 9.6.2 has that selection
-//! ignored: the generator selected before stays.
+//! Changing generator 8, the filter cutoff, over MIDI 1.0:
 //!
-//! # Data Entry (section 9.6.3)
+//! ```
+//! use tutti_ump::midi1::U7;
+//! use tutti_ump::midi2::ControlValue;
+//! use tutti_ump::soundfont_nrpn::{control_changes, offset};
 //!
-//! Data Entry is SoundFont's while the last NRPN selected a generator and no RPN was selected
-//! since. The value is 14 bits and applies when its MSB arrives, with the LSB (CC 38) sent most
-//! recently before it, so the LSB goes first. A later LSB waits for the next MSB. [`offset`] is
-//! what the value adds to the generator: nothing at `0x2000`, and one of the generator's own
-//! units a step.
+//! let sent = control_changes(U7::new(8).unwrap(), ControlValue::MAX).unwrap();
+//! assert_eq!(sent[0].1.get(), 120); // the SoundFont bank
+//! // The value adds up to 8191 units.
+//! assert_eq!(offset(ControlValue::MAX), 8191);
+//! ```
 //!
-//! Where a generator's useful range (section 8.1.3) is more than 8192 units, section 9.6.3
-//! halves the range that the NRPN controls until it is 8192 units or less. This is read as a
-//! smaller reach for Data Entry with a step still one unit, and not as a larger step:
-//! [`control_range`] gives the reach. Below 8192 units the range is left as it is, and section
-//! 9.6.3 leaves it to the synthesizer whether the value may go past it.
+//! # Choosing a generator
 //!
-//! # Where they are kept
+//! NRPN MSB (CC 99) 120 ([`BANK`]) says the messages are SoundFont's. An NRPN LSB (CC 98) below
+//! 100 then chooses that generator. An LSB is read under the MSB sent most recently (section
+//! 9.6.1).
 //!
-//! A channel keeps the value each generator below 100 was last given as an Assignable Controller
-//! of bank 120, in MIDI 2.0 as in MIDI 1.0
-//! ([`ControllerState::assignable`](crate::controller_state::ControllerState::assignable)).
-//! The selection over MIDI 1.0 Control Changes is read by
-//! `receiver::Receiver::translate` (the `receiver` feature).
-//! [`Translator`](crate::translation::Translator) alone is the Default Translation of M2-104,
-//! which knows none of this: it sends a value at each Data Entry pair and takes an LSB of 100 or
-//! more as a parameter's index.
+//! An LSB of 100, 101 or 102 adds 100, 1000 or 10000 to the number the next LSB below 100
+//! completes, and 103 to 127 are ignored (section 9.6.2). No generator has a number of 100 or
+//! more. Such a choice is ignored, and the one before stays.
 //!
-//! Section 9.2 makes Reset All Controllers the MIDI specification's message, which RP-015
-//! details: the selection goes to none and the values of the parameters stay.
+//! # The value
+//!
+//! Data Entry is SoundFont's while the last NRPN chose a generator and no RPN was chosen since.
+//! The value is 14 bits and applies when its MSB arrives, using the LSB (CC 38) sent before. So
+//! the LSB goes first, and a later LSB waits for the next MSB (section 9.6.3).
+//!
+//! [`offset`] is what it adds: nothing at `0x2000`, and one of the generator's own units a step.
+//!
+//! Where a generator's useful range (section 8.1.3) is more than 8192 units, section 9.6.3 halves
+//! the range the NRPN controls until it fits. This is read as a smaller reach, with a step still
+//! one unit. [`control_range`] gives the reach. A smaller range stays as it is, and the
+//! synthesizer chooses whether a value may pass it.
+//!
+//! # Where the values are kept
+//!
+//! A channel keeps the value of each generator below 100 as an Assignable Controller of bank 120
+//! ([`ControllerState::assignable`](crate::controller_state::ControllerState::assignable)), in
+//! MIDI 2.0 as in MIDI 1.0. The MIDI 1.0 choosing is read by `receiver::Receiver::translate`
+//! (the `receiver` feature).
+//!
+//! [`Translator`](crate::translation::Translator) alone does the Default Translation of M2-104,
+//! which knows none of this. It sends a value at each Data Entry pair and takes an LSB of 100 or
+//! more as a setting's index.
+//!
+//! Reset All Controllers is the MIDI message (section 9.2, detailed by RP-015). The choice goes
+//! to none and the values stay.
 
 use tutti_midi1::U7;
 #[cfg(feature = "receiver")]
@@ -51,32 +65,36 @@ use tutti_midi1::parameter_number::DataEntry;
 
 use crate::midi2::ControlValue;
 
-/// The NRPN MSB, and so the bank of the Assignable Controller, of a SoundFont message.
+/// The NRPN MSB, and so the bank, of a SoundFont message: 120.
 pub const BANK: U7 = U7::new(120).unwrap();
 
-/// How many generators a channel keeps a value of: those an NRPN LSB selects by itself.
+/// The number of generators a channel keeps a value for: those one NRPN LSB chooses.
 pub const GENERATORS: usize = 100;
 
-/// The Data Entry value that adds nothing, `0x2000`, as the 32-bit word.
+/// The Data Entry value that adds nothing, `0x2000`, as 32 bits.
 pub(crate) const UNMOVED: ControlValue = ControlValue::CENTER;
 
-/// The MIDI 1.0 Control Changes that give generator `index` the value `value`, or `None` for an
-/// index of no generator ([`GENERATORS`] or more): what an Assignable Controller of [`BANK`] is in
-/// the MIDI 1.0 Protocol to a SoundFont synthesizer, for a sender that would translate it.
+/// Returns the MIDI 1.0 Control Changes that give generator `index` the value `value`.
 ///
-/// NRPN MSB, then the NRPN LSB, then Data Entry with its LSB first, since the value applies when
-/// the MSB arrives (section 9.6.3). M2-104's Default Translation sends the MSB first, which gives
-/// the generator the LSB sent before. The NRPN LSB goes twice: a receiver that was left waiting
-/// for the second LSB of a number of 100 or more (section 9.6.2) takes the first for it.
+/// Use it to send a SoundFont setting from MIDI 2.0 to a MIDI 1.0 synthesizer. Returns `None`
+/// for an index of [`GENERATORS`] or more.
+///
+/// The order is NRPN MSB, NRPN LSB twice, then Data Entry with its LSB first, since the value
+/// applies at the MSB (section 9.6.3). M2-104's Default Translation sends the MSB first, which
+/// would pair the generator with an old LSB. The NRPN LSB goes twice because a receiver left
+/// waiting after a number of 100 or more (section 9.6.2) takes the first one for it.
+///
+/// # Examples
 ///
 /// ```
-/// use tutti_midi1::U7;
+/// use tutti_ump::midi1::U7;
 /// use tutti_ump::midi2::ControlValue;
 /// use tutti_ump::soundfont_nrpn::control_changes;
 ///
 /// let sent = control_changes(U7::new(8).unwrap(), ControlValue::CENTER).unwrap();
 /// assert_eq!(sent.map(|(number, value)| (number.get(), value.get())),
 ///            [(99, 120), (98, 8), (98, 8), (38, 0), (6, 64)]);
+/// assert!(control_changes(U7::new(100).unwrap(), ControlValue::CENTER).is_none());
 /// ```
 #[must_use]
 pub fn control_changes(index: U7, value: ControlValue) -> Option<[(ControllerNumber, U7); 5]> {
@@ -93,9 +111,12 @@ pub fn control_changes(index: U7, value: ControlValue) -> Option<[(ControllerNum
     ])
 }
 
-/// What a Data Entry of `value` adds to its generator, in the generator's units: its top 14
-/// bits from their centre, `0x2000`, so `-8192..=8191`. A synthesizer limits it to the
-/// generator's [`control_range`].
+/// Returns what a Data Entry of `value` adds to its generator, `-8192..=8191`.
+///
+/// It is the top 14 bits, counted from their centre `0x2000`. Limit it to the generator's
+/// [`control_range`].
+///
+/// # Examples
 ///
 /// ```
 /// use tutti_ump::midi2::ControlValue;
@@ -111,8 +132,11 @@ pub fn offset(value: ControlValue) -> i16 {
     DataEntry::from(value).to_u14().get() as i16 - 0x2000
 }
 
-/// The range NRPN control has of a generator whose useful range is `useful` units wide: halved
-/// until it is 8192 or less (section 9.6.3).
+/// Returns how far an NRPN can move a generator whose useful range is `useful` units wide.
+///
+/// The range is halved until it is 8192 or less (section 9.6.3).
+///
+/// # Examples
 ///
 /// ```
 /// use tutti_ump::soundfont_nrpn::control_range;

@@ -1,26 +1,28 @@
-//! The 32-bit pitch bend word of a MIDI 2.0 Pitch Bend or Per-Note Pitch Bend.
+//! The 32-bit pitch bend of MIDI 2.0 Pitch Bend messages.
 
 use tutti_units::{Bipolar, RoundFrom};
 
 use crate::scale;
 use tutti_midi1::U14;
 
-/// The 32-bit value of a MIDI 2.0 Pitch Bend or Per-Note Pitch Bend (M2-104
-/// sections 7.4.11 and 7.4.7), centred on [`CENTER`](Self::CENTER).
+/// How far a pitch wheel or a single note is bent, as a 32-bit number.
 ///
-/// Every `u32` is a bend, so there is no refusing constructor. The word is the
-/// wire's integer, not a MIDI 1.0 14-bit bend: the raw `0x2000` of a 14-bit
-/// centre is far below the centre here.
+/// The middle, [`CENTER`](Self::CENTER), is no bend. Lower numbers bend down and higher numbers
+/// bend up. Both the channel's Pitch Bend and Per-Note Pitch Bend use it (M2-104 sections 7.4.11
+/// and 7.4.7).
+///
+/// It is not a MIDI 1.0 bend: the 14-bit middle `0x2000` is far below this middle. Every `u32` is
+/// a bend, so no constructor can fail.
 ///
 /// # Examples
 ///
-/// ```
-/// use tutti_ump::midi2::BendValue;
-/// use tutti_ump::Message;
-/// use tutti_ump::midi1::MidiChannel;
+/// Pushing the wheel fully up:
 ///
-/// let bend = Message::Midi2ChannelVoice(MidiChannel::MIN.into(), tutti_ump::midi2::ChannelVoice::PitchBend(BendValue::CENTER));
-/// assert!(matches!(bend, Message::Midi2ChannelVoice(..)));
+/// ```
+/// use tutti_ump::midi2::{BendValue, ChannelVoice};
+///
+/// let up = ChannelVoice::PitchBend(BendValue::MAX);
+/// assert!(matches!(up, ChannelVoice::PitchBend(v) if v > BendValue::CENTER));
 /// assert_eq!(BendValue::CENTER.get(), 0x8000_0000);
 /// ```
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
@@ -38,14 +40,14 @@ impl BendValue {
     /// The highest bend, `0xFFFF_FFFF`.
     pub const MAX: Self = Self(u32::MAX);
 
-    /// The bend whose word is `raw`.
+    /// Creates the bend with the 32 bits `raw`.
     #[inline]
     #[must_use]
     pub const fn new(raw: u32) -> Self {
         Self(raw)
     }
 
-    /// The word's 32 bits.
+    /// Returns the 32 bits.
     #[inline]
     #[must_use]
     pub const fn get(self) -> u32 {
@@ -54,8 +56,16 @@ impl BendValue {
 }
 
 impl BendValue {
-    /// The bend as 14 bits: the top 14 bits, the downscale of M2-115 section
-    /// 3.4 as a plain right shift.
+    /// Returns the bend as the 14 bits of MIDI 1.0: the top 14 bits (M2-115 section 3.4).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_ump::midi2::BendValue;
+    ///
+    /// assert_eq!(BendValue::CENTER.to_u14().get(), 0x2000);
+    /// assert_eq!(BendValue::MAX.to_u14().get(), 0x3FFF);
+    /// ```
     #[inline]
     #[must_use]
     pub fn to_u14(self) -> U14 {
@@ -64,12 +74,10 @@ impl BendValue {
     }
 }
 
-/// A 14-bit pitch bend as the 32-bit word of a MIDI 2.0 Pitch Bend, scaled
-/// Min-Center-Max (M2-115 section 3): the 14-bit centre `0x2000` is
-/// [`BendValue::CENTER`]. [`to_u14`](BendValue::to_u14) is its right shift
-/// back.
+/// Scales a 14-bit MIDI 1.0 bend up to 32 bits.
 ///
-/// # Examples
+/// The scaling is Min-Center-Max (M2-115 section 3), so the 14-bit middle `0x2000` becomes
+/// [`BendValue::CENTER`]. [`to_u14`](BendValue::to_u14) goes back.
 ///
 /// ```
 /// use tutti_ump::midi2::BendValue;
@@ -91,16 +99,10 @@ impl From<BendValue> for u32 {
     }
 }
 
-/// The bend as a number from -1.0 (lowest) to +1.0 (highest), with exactly 0.0 at
-/// [`CENTER`](BendValue::CENTER), rounded to the nearest `f64`.
+/// Converts the bend to a number from -1.0 (lowest) to +1.0 (highest), rounded to the nearest
+/// `f64`.
 ///
-/// The range above the centre has one fewer step than the range below it, so the two halves use
-/// slightly different scales (M2-104 section 7.4.13 gives an equal range of pitch bend up and
-/// down). With `k = get() - 2^31`, the position below the centre is `k / 2^31` and from the
-/// centre up it is `k / (2^31 - 1)`. So `0` is `-1.0` and `u32::MAX` is `+1.0`, each exact, and
-/// every word comes back unchanged through the conversion the other way.
-///
-/// # Examples
+/// [`CENTER`](BendValue::CENTER) is exactly 0.0.
 ///
 /// ```
 /// use tutti_ump::midi2::BendValue;
@@ -110,6 +112,12 @@ impl From<BendValue> for u32 {
 /// assert_eq!(Bipolar::round_from(BendValue::CENTER).get(), 0.0);
 /// assert_eq!(Bipolar::round_from(BendValue::new(u32::MAX)).get(), 1.0);
 /// ```
+///
+/// There is one step fewer above the middle than below, so the two halves use slightly different
+/// scales. M2-104 section 7.4.13 gives an equal range of bend up and down.
+///
+/// With `k = get() - 2^31`, the position is `k / 2^31` below the middle and `k / (2^31 - 1)`
+/// from the middle up. Every 32-bit value comes back unchanged through the reverse conversion.
 impl RoundFrom<BendValue> for Bipolar {
     #[inline]
     fn round_from(bend: BendValue) -> Self {
@@ -125,12 +133,10 @@ impl RoundFrom<BendValue> for Bipolar {
     }
 }
 
-/// A position on `-1..=1` as the 32-bit word, on the same two scales: `2^31 + round(x * 2^31)`
-/// below the centre and `2^31 + round(x * (2^31 - 1))` from it up, a half rounding away from
-/// zero. `-1.0`, `0.0` and `+1.0` are [`MIN`](BendValue::MIN), [`CENTER`](BendValue::CENTER) and
-/// [`MAX`](BendValue::MAX) exactly.
+/// Converts a number from -1.0 to +1.0 into the 32-bit bend.
 ///
-/// # Examples
+/// -1.0, 0.0 and +1.0 are exactly [`MIN`](BendValue::MIN), [`CENTER`](BendValue::CENTER) and
+/// [`MAX`](BendValue::MAX):
 ///
 /// ```
 /// use tutti_ump::midi2::BendValue;
@@ -140,6 +146,9 @@ impl RoundFrom<BendValue> for Bipolar {
 /// assert_eq!(BendValue::round_from(Bipolar::NEUTRAL), BendValue::CENTER);
 /// assert_eq!(BendValue::round_from(Bipolar::MAX), BendValue::MAX);
 /// ```
+///
+/// The scales are the same two: `2^31 + round(x * 2^31)` below the middle and
+/// `2^31 + round(x * (2^31 - 1))` from it up. A half rounds away from zero.
 impl RoundFrom<Bipolar> for BendValue {
     #[inline]
     fn round_from(bend: Bipolar) -> Self {

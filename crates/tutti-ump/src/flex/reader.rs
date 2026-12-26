@@ -1,6 +1,5 @@
-//! The reader of Flex Data text (M2-104 sections 7.5.2 and 7.5.9): the
-//! [`TextAssembler`] joins the packets of a text message. The writer is
-//! the rest of [`flex`].
+//! The reader of Flex Data text (M2-104 sections 7.5.2 and 7.5.9): the [`TextAssembler`] joins
+//! the packets of a text message. The writer is the rest of [`flex`].
 
 use crate::Form;
 use crate::assembler::{CapacityError, RegionPool, Slot, Step};
@@ -28,13 +27,18 @@ struct TextKey {
     kind: flex::Status,
 }
 
-/// Where `umps` breaks the rule on interrupting a Flex Data message (M2-104 section 7.5.2: within a
-/// Group, only the message's own Continue packets and System Real Time messages go between its
-/// Start and End), or `None` where it keeps it: the index of the first UMP of a Group with a text
-/// message open that is not one of those, or of a Continue or End with no message of its own open;
-/// of the last UMP when a message is left open.
+/// Returns where a sequence of packets breaks into a Flex Data text message, or `None` if it
+/// does not.
 ///
-/// For checking a sequence before it is written; [`TextAssembler`] reads one that breaks the rule.
+/// Use it to check a sequence before you send it. ([`TextAssembler`] copes with one that
+/// breaks the rule.) Between the first and last packet of a text, its Group may carry only that
+/// text's `Continue` packets and System Real Time messages (M2-104 section 7.5.2).
+///
+/// The result is the index of the first packet that breaks this: another packet of a Group with
+/// a text open, or a `Continue` or `End` of a text that is not open. If a text is never
+/// finished, it is the index of the last packet.
+///
+/// # Examples
 ///
 /// ```
 /// use tutti_ump::Group;
@@ -43,6 +47,7 @@ struct TextKey {
 /// let name = MetadataText::CompositionName("a name of two packets".parse().unwrap());
 /// let packets: Vec<_> = name.packets(Group::MIN, flex::Address::Group).collect();
 /// assert_eq!(flex::find_text_interruption(packets.iter().copied()), None);
+/// // Cut off after the first packet.
 /// assert_eq!(flex::find_text_interruption(packets[..1].iter().copied()), Some(0));
 /// ```
 #[must_use]
@@ -81,78 +86,49 @@ pub fn find_text_interruption(umps: impl IntoIterator<Item = Ump>) -> Option<usi
     last.filter(|_| open.iter().any(Option::is_some))
 }
 
-/// A text message the [`TextAssembler`] completed: where it came from and
-/// its text, without the zero padding.
+/// A text a [`TextAssembler`] completed, without the zero padding.
 ///
-/// M2-104 section 7.5.9 (Text Messages Common Format).
+/// It borrows the assembler, so it lasts until the next [`push`](TextAssembler::push).
 ///
-/// It borrows the assembler and is valid until the next
-/// [`push`](TextAssembler::push).
+/// M2-104 section 7.5.9.
+///
+/// # Examples
+///
+/// See [`TextAssembler`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Text<'a> {
     /// The Group it arrived on.
     pub group: Group,
-    /// The Channel or Group it is addressed to.
+    /// The channel or group it is for.
     pub address: flex::Address,
     /// Which text it is.
     pub status: flex::Status,
-    /// The text: UTF-8, with no Byte Order Mark. An empty one is the
-    /// all-zero Complete message that Lyrics and Ruby use as a melisma
-    /// (M2-104 sections 7.5.10.1 and 7.5.12.1).
+    /// The text, in UTF-8 with no byte order mark.
+    ///
+    /// An empty one is the all-zero `Complete` packet that lyrics and ruby use for a melisma, a
+    /// syllable sung on into another note (M2-104 sections 7.5.10.1 and 7.5.12.1).
     pub text: &'a str,
 }
 
-/// Joins the packets of a Flex Data text message (M2-104 section 7.5.9) into a
-/// [`Text`], the reading counterpart of [`flex::MetadataText::packets`] and
-/// [`flex::PerformanceText::packets`], as [`sysex7::Assembler`](crate::sysex7::Assembler)
-/// is for SysEx7. It never allocates: its room is the buffer you give it.
+/// Joins arriving Flex Data text packets back into whole texts.
 ///
-/// `N` is the longest text accepted, in bytes. The buffer holds one open message
-/// for each of `simultaneous` Groups, `N` bytes each. A Flex Data message has
-/// at most 32 packets of 12 bytes (section 7.5.1, [`flex::TEXT_MAX_LEN`]
-/// bytes), so a larger `N` is never reached.
+/// Give [`push`](Self::push) every packet of the stream. A completed [`Text`] borrows the
+/// assembler until the next `push`. It works in a buffer you provide and never allocates.
 ///
-/// # Rules (M2-104 sections 7.5.1, 7.5.2 and 7.5.9)
-///
-/// - **A message is a Complete packet, or a Start, any number of Continue and
-///   an End,** all of one Group, one address and one text kind (Status Bank
-///   and Status of Table 16).
-/// - **One message is open per Group.** Section 7.5.2 lets nothing but the
-///   message's own Continue packets, System Real Time messages and JR Clock
-///   messages between its Start and End, so any other UMP of the Group, and a
-///   Start or a packet of another message, ends the open one: it is dropped,
-///   counted once, and the rest of it is skipped uncounted. At most `simultaneous` Groups are open at once (each has a slot of
-///   `N` bytes in the buffer).
-/// - **The text is UTF-8 without a Byte Order Mark,** checked when the message
-///   is whole (a packet may end inside a character). The zero padding is the
-///   end of the text, as [the rules every assembler follows](crate#assemblers)
-///   say, and a message that breaks any of that is not delivered and is counted
-///   in [`invalid`](Self::invalid), once.
-/// - **Over capacity the whole message is dropped,** never cut: past
-///   `N` bytes, or with no free region. Its remaining packets are skipped
-///   up to its End, and it is counted in [`losses`](Self::losses).
-/// - A Continue or End with no open message is a lost message, counted in
-///   [`losses`](Self::losses); a message is counted there or in
-///   [`invalid`](Self::invalid), never both.
-///
-/// # Notes
-///
-/// Section 7.5.10 also calls a zero in a Continue packet a melisma. That line
-/// contradicts section 7.5.9 and the Start rule beside it, and a melisma is the
-/// all-zero Complete packet; this type reads section 7.5.9.
+/// `N` is the longest text accepted, in bytes. The buffer holds one open message for each of up
+/// to `simultaneous` Groups, `N` bytes each. A message is never longer than
+/// [`TEXT_MAX_LEN`](flex::TEXT_MAX_LEN), so a larger `N` is wasted.
 ///
 /// # Examples
 ///
 /// ```
-/// use tutti_ump::flex::{MetadataText, TextAssembler};
-/// use tutti_ump::{Group};
-/// use tutti_ump::unicode::BoundedText;
+/// use tutti_ump::Group;
 /// use tutti_ump::assembler::Step;
+/// use tutti_ump::flex::{Address, MetadataText, TextAssembler};
 ///
 /// let mut assembler = TextAssembler::<_, 64>::new([0u8; 64], 1).unwrap();
-/// let group = Group::new(0).unwrap();
-/// let text = "thirty-one bytes of text, in all".parse::<BoundedText<0, 384>>().unwrap();
-/// let packets = MetadataText::CopyrightNotice(text).packets(group, tutti_ump::flex::Address::Group);
+/// let text = "thirty-one bytes of text, in all".parse().unwrap();
+/// let packets = MetadataText::CopyrightNotice(text).packets(Group::MIN, Address::Group);
 /// let mut done = None;
 /// for ump in packets {
 ///     if let Step::Complete(text) = assembler.push(ump) {
@@ -161,6 +137,39 @@ pub struct Text<'a> {
 /// }
 /// assert_eq!(done.as_deref(), Some("thirty-one bytes of text, in all"));
 /// ```
+///
+/// # Which packets make a message
+///
+/// A message is one `Complete` packet, or a `Start`, any number of `Continue` and an `End`, all
+/// with one Group, one address and one kind of text.
+///
+/// One message is open per Group. Only its own `Continue` packets, System Real Time messages and
+/// JR Clock messages may come between (M2-104 section 7.5.2). Any other packet of the Group ends
+/// it: it is dropped and counted once, and the rest is skipped.
+///
+/// # Lost and invalid messages
+///
+/// A message that is not delivered is counted once, in one of two places.
+///
+/// [`losses`](Self::losses) counts messages that did not arrive whole:
+///
+/// - longer than `N` bytes, or with no free slot;
+/// - interrupted, or open at a [`reset`](Self::reset);
+/// - a `Continue` or `End` whose `Start` was missed.
+///
+/// [`invalid`](Self::invalid) counts messages whose content is wrong: a zero in a `Start` or
+/// `Continue`, a non-zero after the zero padding, text that is not UTF-8, or a leading byte
+/// order mark. UTF-8 is checked when the message is whole, since a packet may end inside a
+/// character.
+///
+/// A `Complete` needs no slot, and one longer than `N` is counted in `invalid`, not `losses`.
+///
+/// # Background
+///
+/// Section 7.5.10 also calls a zero in a `Continue` packet a melisma. That line contradicts
+/// section 7.5.9 and the `Start` rule beside it, and a melisma is the all-zero `Complete`
+/// packet. This type follows section 7.5.9. See also
+/// [the rules every assembler follows](crate::assembler).
 #[derive(Debug)]
 pub struct TextAssembler<B, const N: usize> {
     /// One sequence slot per Group, each naming its region.
@@ -171,10 +180,21 @@ pub struct TextAssembler<B, const N: usize> {
 }
 
 impl<const N: usize> TextAssembler<(), N> {
-    /// The buffer length that holds `simultaneous` open texts of `N` bytes.
+    /// Returns the buffer size, in bytes, for `simultaneous` open texts of `N` bytes.
     ///
-    /// It is on `TextAssembler<(), N>` so that a caller sizing a buffer names no
-    /// buffer type: `TextAssembler::<(), 64>::buffer_len(simultaneous)`.
+    /// It needs no buffer type to call.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the product overflows `usize` and overflow checks are on.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_ump::flex::TextAssembler;
+    ///
+    /// assert_eq!(TextAssembler::<(), 64>::buffer_len(2), 128);
+    /// ```
     #[must_use]
     pub const fn buffer_len(simultaneous: usize) -> usize {
         N * simultaneous
@@ -182,14 +202,24 @@ impl<const N: usize> TextAssembler<(), N> {
 }
 
 impl<B: AsRef<[u8]> + AsMut<[u8]>, const N: usize> TextAssembler<B, N> {
-    /// An assembler over `buffer` for texts of up to `N` bytes, with up to `simultaneous`
-    /// Groups open at once (at most sixteen). It needs `simultaneous * N` bytes. With no
-    /// regions it drops (and counts) every message of more than one packet.
+    /// Creates an assembler over your `buffer`.
+    ///
+    /// Up to `simultaneous` Groups can have a message open at once. With 0, every message of more
+    /// than one packet is dropped and counted.
     ///
     /// # Errors
     ///
-    /// [`CapacityError`] for more than sixteen regions, or a buffer shorter than
-    /// `simultaneous * N`.
+    /// Returns a [`CapacityError`] if `simultaneous` is more than 16, or if `buffer` is shorter than
+    /// `simultaneous * N` bytes.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_ump::flex::TextAssembler;
+    ///
+    /// assert!(TextAssembler::<_, 32>::new([0; 64], 2).is_ok());
+    /// assert!(TextAssembler::<_, 32>::new([0; 64], 3).is_err());
+    /// ```
     pub fn new(buffer: B, simultaneous: usize) -> Result<Self, CapacityError> {
         Ok(Self {
             pool: RegionPool::new(buffer, N, simultaneous, |s: &Slot<Open, TextKey>| {
@@ -200,7 +230,14 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, const N: usize> TextAssembler<B, N> {
         })
     }
 
-    /// Take in one UMP of the stream, whatever it is. Never allocates.
+    /// Takes the next packet of the stream, of any kind. Never allocates.
+    ///
+    /// It answers [`Step::Ignored`] to a packet that is not Flex Data text, after ending its
+    /// Group's open message if it interrupts it.
+    ///
+    /// # Examples
+    ///
+    /// See [`TextAssembler`].
     pub fn push(&mut self, ump: Ump) -> Step<Text<'_>> {
         let Ok(Message::FlexData(group, data)) = ump.decode() else {
             self.pool.interrupt(ump);
@@ -269,28 +306,60 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, const N: usize> TextAssembler<B, N> {
         }
     }
 
-    /// An upstream queue dropped packets after the ones just pushed, or the
-    /// consumer was reset: drop every open message, counted once each and
-    /// skipped up to its End, so a later packet is not spliced onto one.
+    /// Drops every open message, counts each one and skips the rest of it.
+    ///
+    /// Call it when packets were lost before reaching you, or when whatever reads the texts was
+    /// reset.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_ump::Group;
+    /// use tutti_ump::flex::{Address, MetadataText, TextAssembler};
+    ///
+    /// let mut assembler = TextAssembler::<_, 64>::new([0; 64], 1).unwrap();
+    /// let name = MetadataText::CompositionName("a name of two packets".parse().unwrap());
+    /// assembler.push(name.packets(Group::MIN, Address::Group).next().unwrap());
+    /// assembler.reset();
+    /// assert_eq!(assembler.losses(), tutti_units::Losses::lost(1));
+    /// ```
     pub fn reset(&mut self) {
         self.pool.reset();
     }
 
-    /// Messages lost since this assembler was made, each counted once, when it
-    /// is lost, however it broke (see [the rules every assembler
-    /// follows](crate#assemblers)): longer than `N` bytes, with no free region,
-    /// interrupted before their End, open at a [`reset`](Self::reset),
-    /// or missing their Start. A message refused for its content is in
-    /// [`invalid`](Self::invalid) and never here.
+    /// Returns how many messages have been lost since this assembler was made.
+    ///
+    /// Invalid ones are not included. See
+    /// [Lost and invalid messages](Self#lost-and-invalid-messages).
+    ///
+    /// # Examples
+    ///
+    /// See [`reset`](Self::reset).
     #[must_use]
     pub fn losses(&self) -> Losses {
         self.pool.losses()
     }
 
-    /// Messages refused since this assembler was made for breaking the text
-    /// format: a zero where only text may be, a non-zero after the padding
-    /// began, text that is not UTF-8, or one that begins with a Byte Order
-    /// Mark.
+    /// Returns how many messages have been refused for their content.
+    ///
+    /// # Examples
+    ///
+    /// A `Start` packet may not be padded:
+    ///
+    /// ```
+    /// use tutti_ump::{Form, Group, Message, Ump};
+    /// use tutti_ump::flex::{Address, Data, MetadataStatus, Packet, TextAssembler};
+    ///
+    /// let start = Data::MetadataText(Packet {
+    ///     address: Address::Group,
+    ///     status: MetadataStatus::ComposerName,
+    ///     form: Form::Start,
+    ///     bytes: [0; 12],
+    /// });
+    /// let mut assembler = TextAssembler::<_, 64>::new([0; 64], 1).unwrap();
+    /// assembler.push(Ump::from(Message::FlexData(Group::MIN, start)));
+    /// assert_eq!(assembler.invalid(), tutti_units::Losses::lost(1));
+    /// ```
     #[must_use]
     pub fn invalid(&self) -> Losses {
         self.invalid

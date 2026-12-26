@@ -1,5 +1,4 @@
-//! Mixed Data Sets (M2-104 section 7.9): the fields of a chunk header as
-//! types, a checked complete set, [`Packets`] that writes it as
+//! Mixed Data Sets (M2-104 section 7.9): a checked complete set, [`Packets`] that writes it as
 //! chunks, and [`Assembler`] that reads chunks back into it.
 
 use core::iter::FusedIterator;
@@ -13,33 +12,61 @@ use crate::{Group, Ump};
 use tutti_midi1::data_types::U4;
 use tutti_units::Losses;
 
-/// A complete Mixed Data Set Message (section 7.9): its Group, MDS ID, Manufacturer ID, Device ID,
-/// Sub IDs and data bytes.
+/// A whole Mixed Data Set: who it is for, and its data.
 ///
-/// A sender builds one and writes it with [`packets`](Self::packets); the
-/// [`Assembler`] hands one back, borrowing its buffer.
+/// To send one, build it and call [`packets`](Self::packets). An [`Assembler`] gives one back,
+/// borrowing its buffer.
+///
+/// M2-104 section 7.9.
+///
+/// # Examples
+///
+/// See [`Packets`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Message<'a> {
-    /// The Group it travels on.
+    /// The Group it travels on: one of 16 separate streams on a connection.
     pub group: Group,
-    /// Which of the Group's 16 simultaneous sets it is.
+    /// Which of the Group's 16 sets sent at the same time it is.
     pub mds_id: U4,
-    /// The 16-bit Manufacturer ID (section 7.10).
+    /// Whose set it is (M2-104 section 7.10).
     pub manufacturer_id: MfrId,
-    /// The Device ID; `0xFFFF` calls every device.
+    /// Which device it is for; `0xFFFF` calls every device.
     pub device_id: u16,
     /// Sub ID #1.
     pub sub_id_1: u16,
     /// Sub ID #2.
     pub sub_id_2: u16,
-    /// The data: the payload of every chunk, joined, without padding.
+    /// The data of every chunk, joined, without padding.
     pub data: &'a [u8],
 }
 
 impl<'a> Message<'a> {
-    /// Returns an iterator over the packets of this set, cut into chunks of at most `chunk`
-    /// payload packets: see [`Packets`]. Returns `None` if that would need more than 65535
-    /// chunks, the most a 16-bit chunk count names.
+    /// Returns the packets of this set, cut into chunks of at most `chunk` payload packets.
+    ///
+    /// Returns `None` if that takes more than 65535 chunks, the most the chunk count can say.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_ump::Group;
+    /// use tutti_ump::midi1::data_types::U4;
+    /// use tutti_ump::midi1::sysex::ManufacturerId;
+    /// use tutti_ump::mixed_data_set::{ChunkUmps, Message, MfrId};
+    ///
+    /// let data = [0; 1_000_000];
+    /// let set = Message {
+    ///     group: Group::MIN,
+    ///     mds_id: U4::MIN,
+    ///     manufacturer_id: MfrId::from(ManufacturerId::NON_COMMERCIAL),
+    ///     device_id: 0xFFFF,
+    ///     sub_id_1: 0,
+    ///     sub_id_2: 0,
+    ///     data: &data,
+    /// };
+    /// // 14 bytes a chunk would take 71 429 chunks: too many.
+    /// assert!(set.packets(ChunkUmps::new(1).unwrap()).is_none());
+    /// assert!(set.packets(ChunkUmps::new(2).unwrap()).is_some());
+    /// ```
     #[must_use]
     pub fn packets(self, chunk: ChunkUmps) -> Option<Packets<'a>> {
         let total = u16::try_from(self.data.len().div_ceil(chunk.data_len()).max(1)).ok()?;
@@ -55,23 +82,24 @@ impl<'a> Message<'a> {
     }
 }
 
-/// The UMPs of a [`Message`] (section 7.9): for each chunk a header and
-/// its payload UMPs, built by [`Message::packets`].
+/// The packets that send one [`Message`], as an iterator of [`Ump`]s.
 ///
-/// Every chunk but the last carries the full payload of its UMPs. The chunks
-/// are numbered from 1, each header states the set's chunk count (never
-/// unknown), and the last chunk's number equals it, which ends the set. An
-/// empty set is one header-only chunk. Nothing is allocated.
-/// [`Assembler`] is the inverse.
+/// For each chunk it gives a header and then its payload packets. Every chunk but the last is
+/// full. Chunks are numbered from 1, every header states the total, and the last chunk's number
+/// equals it. An empty set is one header. Nothing is allocated. [`Assembler`] does the reverse.
+///
+/// M2-104 section 7.9.
+///
+/// # Examples
 ///
 /// ```
 /// use tutti_ump::Group;
 /// use tutti_ump::midi1::data_types::U4;
 /// use tutti_ump::midi1::sysex::ManufacturerId;
-/// use tutti_ump::mixed_data_set::{ChunkUmps, MfrId, Message};
+/// use tutti_ump::mixed_data_set::{ChunkUmps, Message, MfrId};
 ///
 /// let set = Message {
-///     group: Group::new(0).unwrap(),
+///     group: Group::MIN,
 ///     mds_id: U4::new(3).unwrap(),
 ///     manufacturer_id: MfrId::from(ManufacturerId::NON_COMMERCIAL),
 ///     device_id: 0xFFFF,
@@ -79,9 +107,9 @@ impl<'a> Message<'a> {
 ///     sub_id_2: 0,
 ///     data: &[7; 30],
 /// };
-/// // Fourteen bytes to a payload UMP: three UMPs and a header, in one chunk.
+/// // 14 bytes to a payload packet: a header and three packets, in one chunk.
 /// assert_eq!(set.packets(ChunkUmps::new(8).unwrap()).unwrap().len(), 4);
-/// // Two payload UMPs to a chunk: two chunks, five UMPs.
+/// // Two packets to a chunk: two chunks, five packets.
 /// assert_eq!(set.packets(ChunkUmps::new(2).unwrap()).unwrap().len(), 5);
 /// ```
 #[derive(Clone, Debug)]
@@ -181,56 +209,23 @@ struct Skip {
     ends: bool,
 }
 
-/// Reassembles Mixed Data Sets (section 7.9) that [`Packets`] writes
-/// into whole sets, in a buffer the caller owns and that is never grown. It
-/// allocates nothing.
+/// Joins arriving Mixed Data Set packets back into whole sets.
 ///
-/// A consumer feeds every UMP of its stream to [`push`](Self::push). The
-/// assembler reads the Mixed Data Set UMPs of message type `0x5` and
-/// answers [`Step::Ignored`] to the rest (a System Exclusive 8
-/// packet included). A completed set borrows the assembler until the next
-/// `push`.
+/// Give [`push`](Self::push) every packet of the stream. A completed [`Message`] borrows the
+/// assembler until the next `push`. The assembler works in a buffer you provide, and never grows
+/// it or allocates.
 ///
-/// # Rules (section 7.9 and 7.9.1)
-///
-/// - **A set is one MDS id on one Group:** sixteen sets are open at once on a
-///   Group, and Groups are independent. Other UMPs between a set's UMPs end
-///   nothing (section 7.9.1 allows them).
-/// - **A set is chunks numbered 1, 2, 3, ...** in order. A header whose number
-///   is not the next one drops the set, counted. A header numbered 1 begins a
-///   set, and drops an open one.
-/// - **A chunk is its header and then as many payload UMPs as its size says**
-///   ([`ValidBytes::payload_umps`](crate::mixed_data_set::ValidBytes::payload_umps)). The next header before they are all in,
-///   or a payload UMP past them, drops the set, counted.
-/// - **The set ends** at the chunk whose number equals the chunk count its
-///   header gives. A chunk count of zero (`None`) lets the set go on
-///   until a chunk declares a count equal to its own number. A chunk number
-///   above the declared count drops the set.
-/// - **A chunk numbered zero (`None`) ends the set with its data
-///   not vouched for:** the set is dropped, counted if one was open.
-/// - The Manufacturer ID, Device ID and Sub IDs delivered are the first chunk's: the section does not say
-///   a later header repeats it, so a differing one is not an error.
-/// - **Over capacity the whole set is dropped,** never cut: more data than
-///   `max_payload` bytes, or no free region. Its remaining UMPs are skipped.
-/// - A payload UMP, or a header that is not numbered 1, with no open set is
-///   a lost set, counted once: the UMPs after it are skipped, uncounted, until
-///   a header numbered 1 or one that ends the set.
-///
-/// At most `simultaneous` sets are open at once (at most sixteen); a lost set that
-/// is still being skipped holds one of them too, which a new set takes when
-/// no region is free. When every region holds an open set, a UMP of a set with
-/// no region is counted on its own, so [`losses`](Self::losses) can exceed
-/// the sets lost.
+/// # Examples
 ///
 /// ```
-/// use tutti_ump::{Group};
+/// use tutti_ump::Group;
 /// use tutti_ump::assembler::Step;
 /// use tutti_ump::midi1::data_types::U4;
 /// use tutti_ump::midi1::sysex::ManufacturerId;
-/// use tutti_ump::mixed_data_set::{ChunkUmps, Assembler, MfrId, Message};
+/// use tutti_ump::mixed_data_set::{Assembler, ChunkUmps, Message, MfrId};
 ///
 /// let set = Message {
-///     group: Group::new(0).unwrap(),
+///     group: Group::MIN,
 ///     mds_id: U4::new(1).unwrap(),
 ///     manufacturer_id: MfrId::from(ManufacturerId::NON_COMMERCIAL),
 ///     device_id: 0xFFFF,
@@ -248,6 +243,39 @@ struct Skip {
 /// }
 /// assert_eq!(done, 1);
 /// ```
+///
+/// # Which packets make a set
+///
+/// A set is told apart by its MDS ID and Group. Other packets between its own end nothing
+/// (M2-104 section 7.9.1).
+///
+/// Its chunks are numbered 1, 2, 3 and so on. Each is a header and then the number of payload
+/// packets its size says ([`ValidBytes::payload_umps`](crate::mixed_data_set::ValidBytes::payload_umps)).
+///
+/// The set ends at the chunk whose number equals the chunk count in its header. While headers
+/// give no count (`None`), it goes on until one states a count equal to its own number.
+///
+/// The delivered ids are those of the first chunk. The specification does not say a later header
+/// repeats them, so a different one is not an error.
+///
+/// # Lost sets
+///
+/// Each lost set is counted once in [`losses`](Self::losses), and is never delivered cut short.
+/// A set is dropped when:
+///
+/// - a chunk number is not the next one, or is above the count the header gives;
+/// - the next header comes before a chunk's packets are all in, or a payload packet comes
+///   after them;
+/// - a header numbered 1 begins a new set under the same ID;
+/// - a chunk is numbered zero, which says the data is unverified;
+/// - the data is over `max_payload` bytes, or there is no free slot.
+///
+/// A payload packet, or a header not numbered 1, with no open set is also a lost set. What
+/// follows is skipped until a header numbered 1, or one that ends the set.
+///
+/// At most `simultaneous` sets are open at once. A lost set still being skipped also takes a
+/// slot, until a new set needs it. With every slot holding an open set, each packet of a further
+/// set is counted, so `losses` can exceed the number of sets lost.
 #[derive(Debug)]
 pub struct Assembler<B> {
     /// One region per open set, the region's slot naming the set.
@@ -255,14 +283,23 @@ pub struct Assembler<B> {
 }
 
 impl<B: AsRef<[u8]> + AsMut<[u8]>> Assembler<B> {
-    /// An assembler over `buffer` for sets of up to `max_payload` data bytes, with up
-    /// to `simultaneous` open at once (at most sixteen). It needs `simultaneous * max_payload`
-    /// bytes.
+    /// Creates an assembler over your `buffer`.
+    ///
+    /// It takes sets of up to `max_payload` data bytes, with up to `simultaneous` open at once.
     ///
     /// # Errors
     ///
-    /// [`CapacityError`] for more than sixteen regions, or a buffer shorter than
-    /// `simultaneous * max_payload`.
+    /// Returns a [`CapacityError`] if `simultaneous` is more than 16, or if `buffer` is shorter
+    /// than `simultaneous * max_payload` bytes.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_ump::mixed_data_set::Assembler;
+    ///
+    /// assert!(Assembler::new([0; 64], 32, 2).is_ok());
+    /// assert!(Assembler::new([0; 64], 32, 3).is_err());
+    /// ```
     pub fn new(buffer: B, max_payload: usize, simultaneous: usize) -> Result<Self, CapacityError> {
         let pool = RegionPool::new(
             buffer,
@@ -278,31 +315,63 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Assembler<B> {
         Ok(Self { pool })
     }
 
-    /// The buffer length that holds `simultaneous` open sets of `max_payload` bytes.
+    /// Returns the buffer size, in bytes, for `simultaneous` open sets of `max_payload` bytes.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the product overflows `usize` and overflow checks are on.
     #[must_use]
     pub const fn buffer_len(max_payload: usize, simultaneous: usize) -> usize {
         max_payload * simultaneous
     }
 
-    /// Sets lost since this assembler was made, each counted once, when it is
-    /// lost, however it broke (see [the rules every assembler
-    /// follows](crate#assemblers)): over capacity, out of order, cut short or
-    /// over long in a chunk, ended unverified, open at a
-    /// [`reset`](Self::reset), missing its first chunk, or found no
-    /// region.
+    /// Returns how many sets have been lost since this assembler was made.
+    ///
+    /// See [Lost sets](Self#lost-sets) and [the rules every assembler follows](crate::assembler).
     #[must_use]
     pub fn losses(&self) -> Losses {
         self.pool.losses()
     }
 
-    /// An upstream queue dropped UMPs after the ones just pushed, or the
-    /// consumer was reset: drop every open set, counted once each; the rest of
-    /// each is skipped uncounted.
+    /// Drops every open set and counts each one. The rest of each is skipped.
+    ///
+    /// Call it when packets were lost before reaching you, or when whatever reads the sets was
+    /// reset.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_ump::Group;
+    /// use tutti_ump::midi1::data_types::U4;
+    /// use tutti_ump::midi1::sysex::ManufacturerId;
+    /// use tutti_ump::mixed_data_set::{Assembler, ChunkUmps, Message, MfrId};
+    ///
+    /// let set = Message {
+    ///     group: Group::MIN,
+    ///     mds_id: U4::MIN,
+    ///     manufacturer_id: MfrId::from(ManufacturerId::NON_COMMERCIAL),
+    ///     device_id: 0xFFFF,
+    ///     sub_id_1: 0,
+    ///     sub_id_2: 0,
+    ///     data: &[1; 20],
+    /// };
+    /// let mut assembler = Assembler::new([0; 64], 64, 1).unwrap();
+    /// let header = set.packets(ChunkUmps::new(4).unwrap()).unwrap().next().unwrap();
+    /// assembler.push(header);
+    /// assembler.reset();
+    /// assert_eq!(assembler.losses(), tutti_units::Losses::lost(1));
+    /// ```
     pub fn reset(&mut self) {
         self.pool.reset();
     }
 
-    /// Take in one UMP of the stream, whatever it is. Never allocates.
+    /// Takes the next packet of the stream, of any kind. Never allocates.
+    ///
+    /// It answers [`Step::Ignored`] to anything but a Mixed Data Set, including SysEx 8.
+    ///
+    /// # Examples
+    ///
+    /// See [`Assembler`].
     pub fn push(&mut self, ump: Ump) -> Step<Message<'_>> {
         match ump.decode() {
             Ok(crate::Message::MixedDataSet(group, Packet::Header(h))) => self.header(group, h),

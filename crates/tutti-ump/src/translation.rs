@@ -1,15 +1,31 @@
-//! Translation between MIDI 1.0 and MIDI 2.0 messages (M2-104 Appendix D, "Translation: MIDI
-//! 1.0 and MIDI 2.0 Messages"; M2-115 section 3):
+//! Converting messages between MIDI 1.0 and MIDI 2.0.
 //!
-//! - [`Message::to_midi1`](crate::Message::to_midi1) is D.2, "MIDI 2.0 to MIDI 1.0 Default
-//!   Translation"; [`Message::to_midi2`](crate::Message::to_midi2) and
-//!   `crate::midi2::ChannelVoice::try_from` are D.3, "MIDI 1.0 to MIDI 2.0 Default
-//!   Translation", one message at a time: `From` and `TryFrom` on the voice types, and the
-//!   methods that apply them to a [`Message`] or a packet.
-//! - [`Translator`] is D.3 over a stream of MIDI 1.0 packets, combining Control Change
-//!   sequences such as RPN/NRPN and Bank Select into single messages.
-//! - [`Translation`] is the Translation Mode: the Default Translation Mode or the Special
-//!   Considerations of D.1.5.
+//! MIDI 1.0 numbers run from 0 to 127, and MIDI 2.0 ones are far wider. An old instrument and a
+//! new computer need the two translated. The rules are M2-104 Appendix D and M2-115 section 3.
+//!
+//! - [`Message::to_midi1`](crate::Message::to_midi1) goes to MIDI 1.0 (D.2).
+//! - [`Message::to_midi2`](crate::Message::to_midi2) goes to MIDI 2.0, one message at a time
+//!   (D.3).
+//! - [`Translator`] goes to MIDI 2.0 over a stream, joining messages that belong together.
+//! - [`Translation`] chooses how the lowest and highest values convert (D.1.5).
+//!
+//! A MIDI 1.0 note converted to MIDI 2.0 and back:
+//!
+//! ```
+//! use tutti_ump::midi1::channel_voice::{self, NoteNumber};
+//! use tutti_ump::midi1::{MidiChannel, U7};
+//! use tutti_ump::translation::Translation;
+//! use tutti_ump::Message;
+//!
+//! let note = NoteNumber::new(60).unwrap();
+//! let press = channel_voice::Message::note_on(note, U7::new(100).unwrap());
+//! let old = Message::midi1(MidiChannel::MIN, press);
+//!
+//! let new = old.to_midi2().unwrap();
+//! let back: Vec<_> = new.to_midi1(Translation::Default).unwrap().collect();
+//! assert_eq!(back.len(), 1);
+//! assert_eq!(back[0].as_slice(), [0x90, 60, 100]);
+//! ```
 
 mod translator;
 #[cfg(feature = "receiver")]
@@ -30,36 +46,52 @@ use tutti_midi1::{MidiChannel, U7, U14};
 /// Appendix D.3.1).
 const NOTE_ON_ZERO_RELEASE: Velocity = Velocity::new(0x8000);
 
-/// The error returned by [`Message::to_midi1`] when a message has no MIDI 1.0 form.
+/// The error of [`Message::to_midi1`] for a message MIDI 1.0 cannot express.
 ///
-/// Each variant names the kind of message, as M2-104 Appendix D.2 groups the MIDI 2.0
-/// channel voice messages, then the other message types.
+/// MIDI 1.0 has no knobs for a single note, for example. Each variant names the kind of message,
+/// as M2-104 Appendix D.2 groups them.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_ump::midi1::channel_voice::NoteNumber;
+/// use tutti_ump::midi1::MidiChannel;
+/// use tutti_ump::midi2::{BendValue, ChannelVoice};
+/// use tutti_ump::translation::{Translation, Untranslatable};
+/// use tutti_ump::Message;
+///
+/// let note = NoteNumber::new(60).unwrap();
+/// let bend = ChannelVoice::PerNotePitchBend { note, value: BendValue::MAX };
+/// let result = Message::midi2(MidiChannel::MIN, bend).to_midi1(Translation::Default);
+/// assert_eq!(result.err(), Some(Untranslatable::PerNote));
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
 pub enum Untranslatable {
-    /// A Registered or Assignable Per-Note Controller, or Per-Note Pitch Bend
-    /// (D.2.8): MIDI 1.0 has no per-note expression.
+    /// A knob or bend for one note (D.2.8): MIDI 1.0 has none.
     #[error("a per-note controller or bend has no MIDI 1.0 message")]
     PerNote,
-    /// A Relative Registered or Relative Assignable Controller (D.2.8): there
-    /// is no translation to the MIDI 1.0 Protocol.
+    /// A relative change to a setting (D.2.8): MIDI 1.0 has no translation.
     #[error("a relative registered or assignable controller has no MIDI 1.0 message")]
     Relative,
-    /// Per-Note Management: MIDI 1.0 has no per-note state to manage.
+    /// Per-Note Management: MIDI 1.0 has no per-note state.
     #[error("per-note management has no MIDI 1.0 message")]
     PerNoteManagement,
-    /// A MIDI 2.0 Control Change of CC 0, 6, 32, 38 or 98 to 101
-    /// ([`is_ignored_by_midi2_receivers`]): a receiver of the MIDI 2.0 Protocol ignores it
-    /// (M2-104 section 7.4.6), so it is not the MIDI 1.0 controller of that number. Bank
-    /// Select and the parameters come from Program Change and the Registered and
+    /// A Control Change of controller 0, 6, 32, 38 or 98 to 101
+    /// ([`is_ignored_by_midi2_receivers`]).
+    ///
+    /// A MIDI 2.0 receiver ignores it (M2-104 section 7.4.6), so it is not the MIDI 1.0 controller of
+    /// that number. Bank Select and the settings come from Program Change and the Registered and
     /// Assignable Controllers (D.2.3, D.2.4).
     #[error("a Control Change a MIDI 2.0 receiver ignores has no MIDI 1.0 message")]
     Ignored(#[source] IgnoredInMidi2Error),
-    /// A Utility message: Utility messages exist only in UMP (D.2.9).
+    /// A Utility message, which exists only in the packet format (D.2.9).
     #[error("a Utility message has no MIDI 1.0 message")]
     Utility,
-    /// A System Exclusive 7 packet: MIDI 1.0 sends a whole message between
-    /// `0xF0` and `0xF7`, which [`frame`](crate::midi1::data_format::system_exclusive) writes.
+    /// A System Exclusive 7 packet, one piece of a longer message.
+    ///
+    /// MIDI 1.0 sends the whole message between `0xF0` and `0xF7`, which
+    /// [`frame`](crate::midi1::data_format::system_exclusive) writes.
     #[error("a System Exclusive 7 packet is part of a message that frame writes")]
     SysEx7,
     /// A System Exclusive 8 packet (D.2.9).
@@ -68,46 +100,58 @@ pub enum Untranslatable {
     /// A Mixed Data Set packet (D.2.9).
     #[error("a Mixed Data Set packet has no MIDI 1.0 message")]
     MixedDataSet,
-    /// A Flex Data message: MIDI 1.0 has no equivalent.
+    /// A Flex Data message, such as a tempo or lyrics: MIDI 1.0 has no equivalent.
     #[error("a Flex Data message has no MIDI 1.0 message")]
     FlexData,
-    /// A UMP Stream message: the endpoint's own conversation, not a MIDI 1.0
-    /// message.
+    /// A UMP Stream message, which is about the connection itself.
     #[error("a UMP Stream message has no MIDI 1.0 message")]
     Stream,
 }
 
-/// The error returned by [`Message::to_midi2`] and `midi2::ChannelVoice::try_from` for a
-/// MIDI 1.0 Control Change that cannot be converted on its own: Bank Select, Data Entry,
-/// or an RPN/NRPN select.
+/// The error for a MIDI 1.0 Control Change that means nothing on its own.
 ///
-/// These only make sense as part of a sequence, such as a Program Change with its bank or
-/// a Registered or Assignable Controller with its value. Use a
-/// [`Translator`], which follows the sequence. A MIDI 2.0
-/// receiver ignores a Control Change with these indexes (M2-104 section 7.4.6; see
-/// [`is_ignored_by_midi2_receivers`]), and Appendix D.3.3 says they do not translate alone.
+/// Bank Select, Data Entry and the parameter selects only make sense in a sequence: a Program
+/// Change with its bank, or a setting with its value. Use a [`Translator`], which follows the
+/// sequence.
 ///
-/// Each variant holds the controller number that was refused.
+/// A MIDI 2.0 receiver ignores these numbers (M2-104 section 7.4.6, see
+/// [`is_ignored_by_midi2_receivers`]), and Appendix D.3.3 says they do not translate alone. Each
+/// variant carries the refused controller.
+///
+/// # Examples
+///
+/// A lone Data Entry cannot be converted:
+///
+/// ```
+/// use tutti_ump::midi1::control_change::ControllerNumber;
+/// use tutti_ump::translation::IgnoredInMidi2Error;
+///
+/// let data = ControllerNumber::DATA_ENTRY_MSB;
+/// let error = IgnoredInMidi2Error::from_controller(data).unwrap();
+/// assert_eq!(error, IgnoredInMidi2Error::DataEntry(data));
+/// assert_eq!(error.controller(), data);
+/// assert_eq!(IgnoredInMidi2Error::from_controller(ControllerNumber::PAN), None);
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
 pub enum IgnoredInMidi2Error {
-    /// Bank Select, CC 0 or CC 32: a Program Change with the Bank Valid bit carries the bank.
+    /// Bank Select, controller 0 or 32: a Program Change carries the bank.
     #[error("Control Change {} (Bank Select) is ignored by a MIDI 2.0 Protocol receiver", .0.get())]
     BankSelect(ControllerNumber),
-    /// Data Entry, CC 6 or CC 38: part of a Registered or Assignable Controller.
+    /// Data Entry, controller 6 or 38: part of a Registered or Assignable Controller.
     #[error("Control Change {} (Data Entry) is ignored by a MIDI 2.0 Protocol receiver", .0.get())]
     DataEntry(ControllerNumber),
-    /// A Registered Parameter Number select, CC 101 or CC 100.
+    /// A Registered Parameter Number select, controller 101 or 100.
     #[error("Control Change {} (RPN select) is ignored by a MIDI 2.0 Protocol receiver", .0.get())]
     Rpn(ControllerNumber),
-    /// A Non-Registered Parameter Number select, CC 99 or CC 98.
+    /// A Non-Registered Parameter Number select, controller 99 or 98.
     #[error("Control Change {} (NRPN select) is ignored by a MIDI 2.0 Protocol receiver", .0.get())]
     Nrpn(ControllerNumber),
 }
 
 impl IgnoredInMidi2Error {
-    /// The cause that makes a MIDI 2.0 Protocol receiver ignore `controller`, or `None` for a
-    /// controller it takes as a Control Change (M2-104 section 7.4.6).
+    /// Returns why a MIDI 2.0 receiver ignores `controller`, or `None` for one it takes
+    /// (M2-104 section 7.4.6). See [`IgnoredInMidi2Error`].
     #[must_use]
     pub const fn from_controller(controller: ControllerNumber) -> Option<Self> {
         match controller {
@@ -123,7 +167,7 @@ impl IgnoredInMidi2Error {
         }
     }
 
-    /// The refused controller.
+    /// Returns the refused controller.
     #[must_use]
     pub const fn controller(self) -> ControllerNumber {
         match self {
@@ -135,12 +179,11 @@ impl IgnoredInMidi2Error {
     }
 }
 
-/// Returns `true` if a MIDI 2.0 receiver ignores Control Change messages for `controller`:
-/// Bank Select (0 and 32), Data Entry (6 and 38) and the RPN and NRPN selects (98 to 101).
+/// Returns `true` if a MIDI 2.0 receiver ignores Control Changes for `controller`.
 ///
-/// Those controllers have their own MIDI 2.0 messages: Program Change, Registered
-/// Controller and Assignable Controller (M2-104 section 7.4.6, Implementation
-/// Recommendations).
+/// These are Bank Select (0 and 32), Data Entry (6 and 38) and the parameter selects (98 to
+/// 101). They have messages of their own in MIDI 2.0: Program Change, Registered Controller and
+/// Assignable Controller (M2-104 section 7.4.6, Implementation Recommendations).
 ///
 /// # Examples
 ///
@@ -157,34 +200,44 @@ pub const fn is_ignored_by_midi2_receivers(controller: ControllerNumber) -> bool
     IgnoredInMidi2Error::from_controller(controller).is_some()
 }
 
-/// How to convert a MIDI 2.0 value to MIDI 1.0 when the result would be the smallest or
-/// largest MIDI 1.0 value (0 or 127, or the 14-bit limits).
+/// How to convert the lowest and highest MIDI 2.0 values to MIDI 1.0 (the *Translation Mode*).
 ///
-/// Some MIDI 1.0 devices give those two values a meaning of their own (M2-104 D.1.5), so a
-/// conversion may keep a value that is not the extreme away from them.
+/// Some MIDI 1.0 devices give the values 0 and 127 (or the 14-bit ends) a meaning of their own
+/// (M2-104 D.1.5). This chooses whether a value near an end may turn into it.
 ///
-/// Converting to MIDI 2.0 needs no such mode: a MIDI 1.0 value above 0 is above 0 and one
-/// below the maximum is below it (M2-115 section 3.1), so that direction never lands a value
-/// on an extreme it was not.
+/// Going to MIDI 2.0 needs no such choice. A MIDI 1.0 value above 0 stays above 0, and one below
+/// the maximum stays below it (M2-115 section 3.1).
+///
+/// # Examples
+///
+/// A value just above zero, converted both ways:
+///
+/// ```
+/// use tutti_ump::midi2::ControlValue;
+/// use tutti_ump::translation::Translation;
+///
+/// let barely = ControlValue::new(1);
+/// assert_eq!(Translation::Default.assignable(barely).get(), 0);
+/// assert_eq!(Translation::SpecialConsiderations.assignable(barely).get(), 1);
+/// ```
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum Translation {
-    /// Converts by dropping the low bits (the Default Translation, M2-115 section 3.4).
-    /// A value just above the minimum can become 0, and one just below the maximum can
-    /// become the maximum. A Note On velocity is the one exception, in every mode: it
-    /// never becomes 0 (D.2.1).
+    /// Drops the low bits: the Default Translation (M2-115 section 3.4).
+    ///
+    /// A value just above the minimum can become 0, and one just below the maximum can become the
+    /// maximum. A Note On velocity never becomes 0, in either mode (D.2.1).
     #[default]
     Default,
-    /// Never produces the minimum or maximum unless the MIDI 2.0 value was exactly that: a
-    /// value above its minimum becomes at least 1, and one below its maximum becomes at
-    /// most the maximum less 1. It covers every value scaled from a minimum through a
-    /// centre to a maximum: a velocity, a pressure, a Control Change, a Pitch Bend and the
-    /// data of a Registered or Assignable Controller that is scaled that way.
+    /// Never produces the minimum or maximum unless the MIDI 2.0 value was exactly that.
     ///
-    /// It does not apply to the Registered Controllers that M2-115 section 4.1
-    /// zero-extends (indices 0 to 31): they are fixed-point numbers or pairs of fields with
-    /// no special extreme, and they convert as in [`Default`](Self::Default). M2-104 D.1.5
-    /// says "some properties" and names none.
+    /// A value above the minimum becomes at least 1, and one below the maximum becomes at most the
+    /// maximum less 1. This covers velocity, pressure, Control Change, Pitch Bend and the data of a
+    /// Registered or Assignable Controller that is scaled from a middle.
+    ///
+    /// It does not apply to Registered Controllers 0 to 31, which M2-115 section 4.1 zero-extends.
+    /// Those are fixed-point numbers or pairs of fields, and convert as in
+    /// [`Default`](Self::Default). M2-104 D.1.5 says "some properties" and names none.
     SpecialConsiderations,
 }
 
@@ -201,24 +254,22 @@ impl Translation {
         }
     }
 
-    /// Converts the 32-bit data of Registered Controller `index` to the 14-bit data of
-    /// MIDI 1.0.
+    /// Converts the 32-bit data of Registered Controller `index` to MIDI 1.0's 14 bits.
     ///
-    /// It is the inverse of [`ControlValue::from_registered`]: the data is rounded for an
-    /// index of 0 to 31 (M2-115 section 4.4.1), otherwise it converts as
-    /// [`assignable`](Self::assignable) does.
+    /// It undoes [`ControlValue::from_registered`]. For an index of 0 to 31 the data is rounded
+    /// (M2-115 section 4.4.1). Any other converts as [`assignable`](Self::assignable) does.
     ///
     /// # Examples
+    ///
+    /// Index 0 is the pitch wheel's range, here 12 semitones:
     ///
     /// ```
     /// use tutti_ump::translation::Translation;
     /// use tutti_ump::midi2::ControlValue;
     /// use tutti_ump::midi1::U7;
     ///
-    /// // Index 0 (pitch bend sensitivity) is zero-extended: 12 semitones is 12 << 25.
     /// let data = Translation::Default.registered(U7::MIN, ControlValue::new(12 << 25));
-    /// assert_eq!(data.msb().get(), 12);
-    /// assert_eq!(data.lsb().get(), 0);
+    /// assert_eq!((data.msb().get(), data.lsb().get()), (12, 0));
     /// ```
     #[inline]
     #[must_use]
@@ -231,22 +282,14 @@ impl Translation {
         }
     }
 
-    /// Converts the 32-bit data of an Assignable Controller, or of a Registered one that
-    /// M2-115 scales from minimum through centre to maximum, to 14 bits.
+    /// Converts the 32-bit data of a device-specific setting to 14 bits.
     ///
-    /// The result is the top 14 bits (as [`BendValue::to_u14`] does for a bend), with this
-    /// mode's extremes applied.
+    /// Also used for a Registered Controller that is scaled from its middle. The result is the top 14
+    /// bits, as [`BendValue::to_u14`] gives, with this mode applied.
     ///
     /// # Examples
     ///
-    /// ```
-    /// use tutti_ump::translation::Translation;
-    /// use tutti_ump::midi2::ControlValue;
-    ///
-    /// // 1 is just above the minimum: it scales to 0, or is kept off 0 when avoiding extremes.
-    /// assert_eq!(Translation::Default.assignable(ControlValue::new(1)).get(), 0);
-    /// assert_eq!(Translation::SpecialConsiderations.assignable(ControlValue::new(1)).get(), 1);
-    /// ```
+    /// See [`Translation`].
     #[inline]
     #[must_use]
     pub fn assignable(self, value: ControlValue) -> U14 {
@@ -403,36 +446,43 @@ fn avoid(downscaled: u32, source: u32, source_bits: u32, dst_bits: u32) -> u32 {
     }
 }
 
-/// Converts one MIDI 1.0 channel voice message to the MIDI 2.0 message that means the same.
-/// The [`Address`] is kept unchanged by the caller.
+/// Converts one MIDI 1.0 note or knob message to its MIDI 2.0 form.
 ///
-/// A 7-bit value is scaled up to 32 bits so that 0 stays 0, 64 becomes the centre and 127
-/// becomes the maximum (M2-115 section 3). A Note On at velocity 0 becomes a Note Off at
-/// release velocity `0x8000` (M2-104 D.3.1), and a Program Change has no bank.
+/// Values are scaled up so that 0 stays 0, 64 becomes the middle and 127 the maximum (M2-115
+/// section 3). A Note On at velocity 0 becomes a Note Off with release velocity `0x8000`
+/// (M2-104 D.3.1), and a Program Change has no bank.
 ///
 /// # Errors
 ///
 /// Returns [`IgnoredInMidi2Error`] for a Control Change that a MIDI 2.0 receiver ignores
-/// ([`is_ignored_by_midi2_receivers`]: Bank Select, Data Entry, the RPN and NRPN selects). A sequence of them
-/// is a Program Change bank or a Registered or Assignable Controller, which only a
+/// ([`is_ignored_by_midi2_receivers`]). A sequence of those is a bank or a setting, which only a
 /// [`Translator`] builds (M2-104 D.3.3).
 ///
 /// # Examples
 ///
-/// ```
-/// use tutti_ump::{midi2::ControlValue, midi2::Velocity};
-/// use tutti_ump::midi1::{control_change::ControllerNumber, channel_voice::NoteNumber};
-/// use tutti_ump::midi1::U7;
+/// The top of the volume range stays the top:
 ///
-/// // 127 is the top of the 7-bit range, so it becomes the top of the 32-bit range.
-/// let volume = tutti_ump::midi1::channel_voice::Message::control_change(ControllerNumber::CHANNEL_VOLUME, U7::new(127).unwrap());
+/// ```
+/// use tutti_ump::midi2::{ChannelVoice, ControlValue};
+/// use tutti_ump::midi1::{channel_voice, control_change::ControllerNumber, U7};
+///
+/// let cc = ControllerNumber::CHANNEL_VOLUME;
+/// let volume = channel_voice::Message::control_change(cc, U7::new(127).unwrap());
 /// assert_eq!(
-///     tutti_ump::midi2::ChannelVoice::try_from(volume),
-///     Ok(tutti_ump::midi2::ChannelVoice::control_change(ControllerNumber::CHANNEL_VOLUME, ControlValue::new(u32::MAX))),
+///     ChannelVoice::try_from(volume),
+///     Ok(ChannelVoice::control_change(cc, ControlValue::MAX)),
 /// );
-/// // M2-104 D.3.1: a Note On at velocity 0 is a Note Off at release velocity 0x8000.
+/// ```
+///
+/// A silent Note On is a Note Off:
+///
+/// ```
+/// use tutti_ump::midi2::{ChannelVoice, Velocity};
+/// use tutti_ump::midi1::{channel_voice::{self, NoteNumber}, U7};
+///
 /// let note = NoteNumber::new(60).unwrap();
-/// let tutti_ump::midi2::ChannelVoice::NoteOff { velocity, .. } = tutti_ump::midi2::ChannelVoice::try_from(tutti_ump::midi1::channel_voice::Message::note_on(note, U7::MIN)).unwrap() else {
+/// let silent = channel_voice::Message::note_on(note, U7::MIN);
+/// let Ok(ChannelVoice::NoteOff { velocity, .. }) = ChannelVoice::try_from(silent) else {
 ///     unreachable!()
 /// };
 /// assert_eq!(velocity, Velocity::new(0x8000));
@@ -492,19 +542,15 @@ impl TryFrom<tutti_midi1::channel_voice::Message> for midi2::ChannelVoice {
 }
 
 impl Message {
-    /// Converts a MIDI 1.0 channel voice message to MIDI 2.0, leaving every other message
-    /// unchanged.
+    /// Converts a MIDI 1.0 note or knob message to MIDI 2.0, leaving every other message as it is.
     ///
-    /// The address is kept, and the conversion is that of
-    /// `crate::midi2::ChannelVoice::try_from`: a MIDI 1.0 Note On with velocity 0 becomes a
-    /// Note Off. It looks at one message only, so a Control Change that is part of a Bank
-    /// Select, Data Entry or RPN/NRPN sequence is refused; a
-    /// [`Translator`] can convert those.
+    /// The address is kept, and the conversion is that of `crate::midi2::ChannelVoice::try_from`. It
+    /// sees one message only. So a Control Change that belongs to a Bank Select, Data Entry or
+    /// parameter sequence is refused. A [`Translator`] converts those.
     ///
     /// # Errors
     ///
-    /// Returns [`IgnoredInMidi2Error`] for a Control Change a MIDI 2.0 receiver ignores
-    /// (Bank Select, Data Entry, the RPN and NRPN selects).
+    /// Returns [`IgnoredInMidi2Error`] for a Control Change a MIDI 2.0 receiver ignores.
     ///
     /// # Examples
     ///
@@ -531,28 +577,26 @@ impl Message {
         })
     }
 
-    /// Returns the channel voice message in its MIDI 2.0 form, whichever protocol it was
-    /// sent in, so you can match once on [`crate::midi2::ChannelVoice`] instead of writing
-    /// the same arms for both.
+    /// Returns the note or knob message in its MIDI 2.0 form, whichever protocol sent it.
     ///
-    /// A MIDI 2.0 message is returned as it is. A MIDI 1.0 one is converted by
-    /// `crate::midi2::ChannelVoice::try_from`, so its Note On at velocity 0 is a Note Off,
-    /// while a MIDI 2.0 Note On at velocity 0 stays a Note On (M2-104 Appendix D.3.1).
-    /// Returns `None` for every other message, and for a MIDI 1.0 Control Change that a
-    /// MIDI 2.0 receiver ignores (Bank Select, Data Entry, the RPN and NRPN selects; the
-    /// refusal of [`to_midi2`](Self::to_midi2)): a
-    /// [`Translator`] assembles those into the messages
-    /// they stand for.
+    /// Use it to write one `match` for both. A MIDI 1.0 Note On at velocity 0 comes out as a Note
+    /// Off, while a MIDI 2.0 one stays a Note On (M2-104 Appendix D.3.1).
+    ///
+    /// Returns `None` for every other message. That includes a MIDI 1.0 Control Change that a MIDI
+    /// 2.0 receiver ignores, which a [`Translator`] assembles instead.
     ///
     /// # Examples
     ///
     /// ```
-    /// use tutti_ump::{Message, Ump};
-    /// use tutti_ump::midi1::{MidiChannel, U7};
-    /// use tutti_ump::midi1::channel_voice::NoteNumber;
+    /// use tutti_ump::Message;
+    /// use tutti_ump::midi1::{channel_voice::{self, NoteNumber}, MidiChannel, U7};
+    /// use tutti_ump::midi2::ChannelVoice;
     ///
-    /// let on = Message::midi1(MidiChannel::MIN, tutti_ump::midi1::channel_voice::Message::note_on(NoteNumber::new(60).unwrap(), U7::new(64).unwrap()));
-    /// let Some((_, tutti_ump::midi2::ChannelVoice::NoteOn { velocity, .. })) = on.channel_voice() else { unreachable!() };
+    /// let press = channel_voice::Message::note_on(NoteNumber::new(60).unwrap(), U7::new(64).unwrap());
+    /// let on = Message::midi1(MidiChannel::MIN, press);
+    /// let Some((_, ChannelVoice::NoteOn { velocity, .. })) = on.channel_voice() else {
+    ///     unreachable!()
+    /// };
     /// assert_eq!(velocity.get(), 0x8000);
     /// ```
     #[inline]
@@ -564,61 +608,65 @@ impl Message {
         }
     }
 
-    /// Returns the MIDI 1.0 messages this message stands for, as the bytes of the wire, in
-    /// the order to send them (M2-104 Appendix D.2).
+    /// Returns the MIDI 1.0 bytes this message stands for, in the order to send them (M2-104
+    /// Appendix D.2).
     ///
-    /// It keeps no state, so it fits an output that speaks MIDI 1.0 and nothing else.
-    /// `extremes` is how a value that converts to the smallest or largest MIDI 1.0 value is
-    /// written (D.1.5); [`Translation::Default`] is the Default Translation (M2-115
-    /// section 3.4).
+    /// It keeps no state, so it suits an output that speaks only MIDI 1.0. `extremes` says how the
+    /// lowest and highest values convert (see [`Translation`]). At most four messages of three bytes
+    /// each come out.
     ///
-    /// - A MIDI 1.0 channel voice or System message is its own bytes.
-    /// - A MIDI 2.0 Registered or Assignable Controller is four Control Changes
-    ///   (D.2.3): CC 101 and CC 100 (Registered) or CC 99 and CC 98 (Assignable) select
-    ///   the parameter, then Data Entry MSB (CC 6) and LSB (CC 38) carry the top 14 bits
-    ///   of the 32-bit value. All four are sent for every message, even for the
-    ///   parameter the previous one selected, and the selection is not cleared afterwards
-    ///   (no RPN Null, CC 101 and CC 100 set to 127, follows). A
-    ///   Registered Controller of index 0 to 31 downscales with rounding
-    ///   (M2-115 sections 4.1 and 4.4), every other by the plain shift of section 3.4.
-    /// - A MIDI 2.0 Note On or Note Off whose velocity has more than 7 bits is two
-    ///   messages: a High Resolution Velocity Prefix (CC 88, CA-031) with the low 7 bits
-    ///   of the top 14, then the note with the top 7 (D.2.1). The prefix is left out when
-    ///   those low bits are 0, and when the velocity is what a 7-bit one scales up to, so
-    ///   that a MIDI 1.0 velocity translated to MIDI 2.0 comes back as it was (D.1.2).
-    ///   A [`Translator`] reads the prefix back.
-    /// - A MIDI 2.0 Program Change with a bank is three messages: Bank Select
-    ///   MSB (CC 0), Bank Select LSB (CC 32), then the Program Change
-    ///   (D.2.4); without a bank, the Program Change alone.
-    /// - Any other MIDI 2.0 channel voice message is one message of its own kind. A
-    ///   Note On whose velocity translates to 0 is velocity 1, because a MIDI 1.0
-    ///   Note On at velocity 0 is a Note Off (M2-104 section 7.4.2); the MIDI 2.0
-    ///   attribute is not written, MIDI 1.0 having none.
-    /// - A MIDI 2.0 Control Change of CC 0, 6, 32, 38 or 98 to 101 is refused: a MIDI
-    ///   2.0 receiver ignores it (M2-104 section 7.4.6), and as MIDI 1.0 it would select
-    ///   a bank or a parameter, or set one.
-    /// - A message with no MIDI 1.0 form (a per-note controller, a relative
-    ///   controller, per-note management, and every Utility, SysEx7, Data 128,
-    ///   Flex and Stream message) is refused: a SysEx7 payload goes out through
-    ///   [`frame`](crate::midi1::data_format::system_exclusive).
+    /// # What comes out
     ///
-    /// At most four messages of three bytes each.
+    /// - A MIDI 1.0 or System message is its own bytes.
+    /// - A MIDI 2.0 Note On or Off with more than 7 bits of velocity is two messages: a High
+    ///   Resolution Velocity Prefix (CC 88, CA-031), then the note (D.2.1).
+    /// - A Program Change with a bank is Bank Select MSB (CC 0), Bank Select LSB (CC 32), then the
+    ///   Program Change (D.2.4).
+    /// - A Registered or Assignable Controller is four Control Changes (D.2.3), described below.
+    /// - Any other note or knob message is one message.
+    ///
+    /// # Velocity
+    ///
+    /// The prefix carries the low 7 bits of the top 14, and the note the top 7. The prefix is
+    /// left out when those low bits are 0. It is also left out when the velocity is one a 7-bit value
+    /// scales up to, so that such a value comes back unchanged (D.1.2). A [`Translator`] reads the
+    /// prefix back.
+    ///
+    /// A Note On that would get velocity 0 gets 1, since a MIDI 1.0 Note On at 0 is a Note Off
+    /// (M2-104 section 7.4.2). The attribute is not written, MIDI 1.0 having none.
+    ///
+    /// # Registered and Assignable Controllers
+    ///
+    /// CC 101 and 100 (Registered) or CC 99 and 98 (Assignable) select the setting. Then Data Entry
+    /// MSB (CC 6) and LSB (CC 38) carry the top 14 bits of the value.
+    ///
+    /// All four are sent for every message, even for the setting the previous one selected. The
+    /// selection is not cleared afterwards: no RPN Null (CC 101 and 100 set to 127) follows.
+    ///
+    /// A Registered Controller of index 0 to 31 is rounded (M2-115 sections 4.1 and 4.4). Every
+    /// other one drops the low bits (section 3.4).
     ///
     /// # Errors
     ///
-    /// Returns [`Untranslatable`], naming the kind of message that has no MIDI 1.0 form.
+    /// Returns [`Untranslatable`], naming the kind of message. A MIDI 2.0 Control Change of CC 0, 6,
+    /// 32, 38 or 98 to 101 is refused, because as MIDI 1.0 it would select a bank or a setting
+    /// (M2-104 section 7.4.6). So are per-note and relative controllers, per-note management, and
+    /// every Utility, SysEx7, Data 128, Flex and Stream message. A SysEx7 payload goes out through
+    /// [`frame`](crate::midi1::data_format::system_exclusive).
     ///
     /// # Examples
+    ///
+    /// A program from a bank is three messages:
     ///
     /// ```
     /// use tutti_ump::translation::Translation;
     /// use tutti_ump::{Address, Message, Group};
     /// use tutti_ump::midi1::{MidiChannel, U7};
-    /// use tutti_ump::midi2::Bank;
+    /// use tutti_ump::midi2::{Bank, ChannelVoice};
     ///
     /// let to = Address { group: Group::MIN, channel: MidiChannel::new(5).unwrap() };
     /// let bank = Bank { msb: U7::new(3).unwrap(), lsb: U7::new(4).unwrap() };
-    /// let program = tutti_ump::midi2::ChannelVoice::ProgramChange { program: U7::new(9).unwrap(), bank: Some(bank) };
+    /// let program = ChannelVoice::ProgramChange { program: U7::new(9).unwrap(), bank: Some(bank) };
     /// let sent: Vec<Vec<u8>> = Message::Midi2ChannelVoice(to, program)
     ///     .to_midi1(Translation::Default)
     ///     .unwrap()
@@ -627,18 +675,17 @@ impl Message {
     /// assert_eq!(sent, [vec![0xB5, 0, 3], vec![0xB5, 32, 4], vec![0xC5, 9]]);
     /// ```
     ///
-    /// A Registered Controller, pitch bend sensitivity of 12 semitones (RPN 0/0,
-    /// zero-extended):
+    /// Setting the pitch wheel's range to 12 semitones (setting 0 of bank 0):
     ///
     /// ```
     /// use tutti_ump::translation::Translation;
     /// use tutti_ump::{Address, Message, Group};
     /// use tutti_ump::midi1::MidiChannel;
-    /// use tutti_ump::midi2::ControlValue;
+    /// use tutti_ump::midi2::{ChannelVoice, ControlValue};
     /// use tutti_ump::midi1::parameter_number::Rpn;
     ///
     /// let to = Address { group: Group::MIN, channel: MidiChannel::MIN };
-    /// let bend_range = tutti_ump::midi2::ChannelVoice::RegisteredController {
+    /// let bend_range = ChannelVoice::RegisteredController {
     ///     controller: Rpn::PITCH_BEND_SENSITIVITY,
     ///     value: ControlValue::new(12 << 25),
     /// };

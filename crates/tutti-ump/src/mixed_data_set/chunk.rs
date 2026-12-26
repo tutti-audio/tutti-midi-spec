@@ -45,14 +45,46 @@ const MAX_UMPS: u16 = (u16::MAX - UMP_BYTES) / UMP_BYTES;
     what = "a Mixed Data Set chunk size: at least 16, and not one byte into a payload UMP",
     valid = |raw| raw >= UMP_BYTES && (raw - UMP_BYTES) % UMP_BYTES != 1
 ))]
+/// The size of one Mixed Data Set chunk in bytes, its header included.
+///
+/// The header is 16 bytes. Each payload packet after it is 16 bytes too, of which 14 are data.
+/// The size counts all of them, including the two non-data bytes of each payload packet; the
+/// last packet is padded.
+///
+/// The smallest size is 16, a header alone. A size that ends one byte into a payload packet
+/// (`16 + 16n + 1`) is refused.
+///
+/// M2-104 section 7.9, "Number of Valid Bytes in this Message Chunk".
+///
+/// # Examples
+///
+/// ```
+/// use tutti_ump::mixed_data_set::ValidBytes;
+///
+/// // 30 bytes of data take three payload packets.
+/// let size = ValidBytes::from_data_len(30).unwrap();
+/// assert_eq!(size.get(), 16 + 2 * 16 + 4);
+/// assert_eq!((size.payload_umps(), size.data_len()), (3, 30));
+/// assert_eq!(ValidBytes::new(15), None);
+/// ```
 pub struct ValidBytes(u16);
 
 impl ValidBytes {
-    /// A chunk of a header and no payload: 16 bytes.
+    /// The size of a chunk with a header and no payload: 16 bytes.
     pub const HEADER_ONLY: Self = Self(UMP_BYTES);
 
-    /// The size of a chunk that carries `len` data bytes, or `None` when it
-    /// does not fit 16 bits.
+    /// Returns the size of a chunk carrying `len` data bytes.
+    ///
+    /// Returns `None` if that size does not fit 16 bits.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_ump::mixed_data_set::ValidBytes;
+    ///
+    /// assert_eq!(ValidBytes::from_data_len(0), Some(ValidBytes::HEADER_ONLY));
+    /// assert_eq!(ValidBytes::from_data_len(100_000), None);
+    /// ```
     #[must_use]
     pub const fn from_data_len(len: usize) -> Option<Self> {
         let bytes = chunk_bytes(len);
@@ -63,15 +95,21 @@ impl ValidBytes {
         }
     }
 
-    /// The payload UMPs that follow the header: as many as it takes to deliver
-    /// the size.
+    /// Returns how many payload packets follow the header.
+    ///
+    /// # Examples
+    ///
+    /// See [`ValidBytes`].
     #[must_use]
     pub const fn payload_umps(self) -> u16 {
         (self.0 - UMP_BYTES).div_ceil(UMP_BYTES)
     }
 
-    /// The data bytes the payload UMPs carry: the size less the header and
-    /// the prefix of each payload UMP. The rest of the last UMP is padding.
+    /// Returns how many data bytes those payload packets carry. The rest of the last is padding.
+    ///
+    /// # Examples
+    ///
+    /// See [`ValidBytes`].
     #[must_use]
     pub const fn data_len(self) -> u16 {
         self.0 - UMP_BYTES - 2 * self.payload_umps()
@@ -88,6 +126,21 @@ impl ValidBytes {
     what = "within 1..=4094",
     valid = |raw| raw >= 1 && raw <= MAX_UMPS
 ))]
+/// The most payload packets one chunk may hold when writing: 1 to 4094.
+///
+/// 4094 is the most a 16-bit chunk size reaches. You pass it to
+/// [`Message::packets`](crate::mixed_data_set::Message::packets).
+///
+/// M2-104 section 7.9.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_ump::mixed_data_set::ChunkUmps;
+///
+/// assert!(ChunkUmps::new(4094).is_some());
+/// assert!(ChunkUmps::new(0).is_none() && ChunkUmps::new(4095).is_none());
+/// ```
 pub struct ChunkUmps(u16);
 
 impl ChunkUmps {
@@ -106,28 +159,34 @@ impl ChunkUmps {
     }
 }
 
-/// A Mixed Data Set chunk header (section 7.9): the first UMP of a chunk, which says
-/// how many payload UMPs follow it ([`ValidBytes::payload_umps`]).
+/// The first packet of a Mixed Data Set chunk.
+///
+/// It names the set and its sender's purpose, and says how many payload packets follow
+/// ([`ValidBytes::payload_umps`]).
+///
+/// M2-104 section 7.9.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Header {
-    /// The set this chunk belongs to.
+    /// Which of the Group's 16 sets this chunk belongs to.
     pub mds_id: U4,
-    /// The Number of Valid Bytes in this Message Chunk, header included (section 7.9).
+    /// The size of this chunk in bytes, header included.
     pub number_of_valid_bytes: ValidBytes,
-    /// The number of chunks in the set (section 7.9, "Number of Chunks in Mixed Data Set"),
-    /// from 1. `None` means the number is not yet known (for streamed data; zero on the
-    /// wire); the last chunk then gives its own number as the total.
+    /// How many chunks the set has. `None` means not yet known, as when data is streamed.
+    ///
+    /// The last chunk then gives its own number as the total. `None` is zero on the wire.
     pub chunks: Option<NonZeroU16>,
-    /// This chunk's number (section 7.9, "Number of This Chunk"), counted from 1; `None` is zero
-    /// on the wire, the final chunk of a set whose data the sender cannot vouch for: the set
-    /// ends here with its data unverified (section 7.9.1).
+    /// This chunk's number, counted from 1.
+    ///
+    /// `None`, zero on the wire, ends a set whose data the sender cannot vouch for (M2-104 section
+    /// 7.9.1).
     pub number_of_this_chunk: Option<NonZeroU16>,
-    /// The 16-bit Manufacturer ID (sections 7.9 and 7.10). With a Universal System Exclusive
-    /// ID the Device ID and Sub IDs are defined by the MIDI Association and AMEI; with a
-    /// manufacturer's own ID, by that manufacturer.
+    /// Whose set this is (M2-104 sections 7.9 and 7.10).
+    ///
+    /// With a Universal System Exclusive id, the MIDI Association and AMEI define the three fields
+    /// below. With a manufacturer's own id, that manufacturer does.
     pub manufacturer_id: MfrId,
-    /// The Device ID; `0xFFFF` calls every device.
+    /// Which device it is for; `0xFFFF` calls every device.
     pub device_id: u16,
     /// Sub ID #1.
     pub sub_id_1: u16,
@@ -135,17 +194,31 @@ pub struct Header {
     pub sub_id_2: u16,
 }
 
-/// A Mixed Data Set payload packet (section 7.9): 14 bytes, zero-padded.
+/// A data packet of a Mixed Data Set chunk: 14 bytes, padded with zeros.
+///
+/// M2-104 section 7.9.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Payload {
-    /// The set this belongs to.
+    /// The set these bytes belong to.
     pub mds_id: U4,
-    /// The payload.
+    /// The data.
     pub bytes: [u8; 14],
 }
 
-/// A Mixed Data Set packet: message type `0x5` status `0x8` or `0x9` (section 7.9).
+/// A Mixed Data Set packet: a chunk header or a piece of its data.
+///
+/// M2-104 section 7.9 (message type `0x5`, status `0x8` or `0x9`).
+///
+/// # Examples
+///
+/// ```
+/// use tutti_ump::midi1::data_types::U4;
+/// use tutti_ump::mixed_data_set::{Packet, Payload};
+///
+/// let payload = Payload { mds_id: U4::new(2).unwrap(), bytes: [9; 14] };
+/// assert_eq!(Packet::from(payload), Packet::Payload(payload));
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum Packet {

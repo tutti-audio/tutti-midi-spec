@@ -1,15 +1,15 @@
-//! What an Endpoint supports (M2-104 section 7.1.2): the Protocols and the JR
-//! Timestamp directions.
+//! Which versions of MIDI an Endpoint speaks, and which way it can send timing marks (M2-104
+//! section 7.1.2).
 
 use crate::stream::EndpointInfo;
 use crate::stream::Protocol;
 
-/// The MIDI Protocols an Endpoint supports: MIDI 1.0, MIDI 2.0, or both.
+/// The versions of MIDI an Endpoint supports: 1.0, 2.0 or both.
 ///
-/// An Endpoint must support at least one, so there is no empty value. Endpoint Info's `M1`
-/// and `M2` bits (M2-104 section 7.1.2) say which, and a Stream Configuration Notification
-/// can name only Protocol 1 or 2 (section 7.1.6.2: "All other values are reserved"), so an
-/// Endpoint that supports neither has no Notification it can truthfully send.
+/// The spec calls a version a *Protocol*. An Endpoint supports at least one, so there is no empty
+/// value. The `M1` and `M2` bits of Endpoint Info say which (M2-104 section 7.1.2). A Stream
+/// Configuration Notification can name only Protocol 1 or 2 (section 7.1.6.2: "All other values are
+/// reserved"), so an Endpoint with neither would have no truthful one to send.
 ///
 /// # Examples
 ///
@@ -32,7 +32,7 @@ pub enum Protocols {
 }
 
 impl Protocols {
-    /// Returns `true` if `protocol` is one of these Protocols.
+    /// Returns `true` if `protocol` is one of these, as the [type's example](Self#examples) shows.
     #[must_use]
     pub const fn contains(self, protocol: Protocol) -> bool {
         matches!(
@@ -41,8 +41,16 @@ impl Protocols {
         )
     }
 
-    /// Returns the Protocols of the `M1` and `M2` bits of an Endpoint Info Notification, or
-    /// `None` if neither is set.
+    /// Creates the value from the `M1` and `M2` bits of Endpoint Info, or `None` if neither is set.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_ump::discovery::Protocols;
+    ///
+    /// assert_eq!(Protocols::from_bits(true, true), Some(Protocols::Both));
+    /// assert_eq!(Protocols::from_bits(false, false), None);
+    /// ```
     #[must_use]
     pub const fn from_bits(midi1: bool, midi2: bool) -> Option<Self> {
         match (midi1, midi2) {
@@ -75,12 +83,13 @@ impl From<Protocol> for Protocols {
     }
 }
 
-/// What an Endpoint declares it supports in its Endpoint Info Notification (M2-104
-/// section 7.1.2): the Protocols (`M1`, `M2`) and the Jitter Reduction (JR) Timestamp
-/// directions (`RXJR`, `TXJR`).
+/// What an Endpoint can do: which Protocols it speaks and which way it sends timing marks.
 ///
-/// [`Capabilities::new`] supports no JR Timestamps; use [`Capabilities::builder`] to enable
-/// receiving or transmitting them.
+/// The timing marks are Jitter Reduction (JR) Timestamps, which let a receiver even out delays. An
+/// Endpoint reports all this in its Endpoint Info (M2-104 section 7.1.2: bits `M1`, `M2`, `RXJR`
+/// and `TXJR`).
+///
+/// [`Capabilities::new`] supports no JR Timestamps. [`Capabilities::builder`] turns them on.
 ///
 /// # Examples
 ///
@@ -100,8 +109,7 @@ pub struct Capabilities {
 }
 
 impl Capabilities {
-    /// Creates the capabilities of an Endpoint that supports `protocols` and neither JR
-    /// Timestamp direction.
+    /// Creates capabilities with `protocols` and no JR Timestamps in either direction.
     #[must_use]
     pub const fn new(protocols: Protocols) -> Self {
         Self {
@@ -111,17 +119,17 @@ impl Capabilities {
         }
     }
 
-    /// Starts building capabilities that support `protocols`, with the JR Timestamp
-    /// directions off until the builder turns them on.
+    /// Creates a builder with `protocols` and both JR Timestamp directions off.
     pub const fn builder(protocols: Protocols) -> Builder {
         Builder {
             capabilities: Self::new(protocols),
         }
     }
 
-    /// Returns the capabilities an [`EndpointInfo`] message declares (M2-104 section 7.1.2):
-    /// the Protocols of its `M1` and `M2` bits and its `RXJR` and `TXJR`. Returns `None` if
-    /// it declares no Protocol, which no Endpoint can truthfully do ([`Protocols`]).
+    /// Returns the capabilities that an [`EndpointInfo`] message reports (M2-104 section 7.1.2).
+    ///
+    /// Returns `None` if it reports no Protocol, which no Endpoint can truthfully do
+    /// ([`Protocols`]).
     ///
     /// # Examples
     ///
@@ -155,28 +163,28 @@ impl Capabilities {
         }
     }
 
-    /// The Protocols it supports.
+    /// Returns the Protocols.
     #[must_use]
     pub const fn protocols(self) -> Protocols {
         self.protocols
     }
 
-    /// Whether it supports Receive JR Timestamps (`RXJR`).
+    /// Returns `true` if it can receive JR Timestamps (`RXJR`).
     #[must_use]
     pub const fn can_receive_jr_timestamps(self) -> bool {
         self.rx_jr
     }
 
-    /// Whether it supports Transmit JR Timestamps (`TXJR`).
+    /// Returns `true` if it can send JR Timestamps (`TXJR`).
     #[must_use]
     pub const fn can_transmit_jr_timestamps(self) -> bool {
         self.tx_jr
     }
 }
 
-/// A builder of [`Capabilities`], from [`Capabilities::builder`].
+/// A builder for [`Capabilities`], made by [`Capabilities::builder`].
 ///
-/// M2-104 section 7.1.2 (the M1, M2, RXJR and TXJR bits of the Endpoint Info Notification).
+/// See the [example there](Capabilities#examples).
 #[derive(Clone, Copy, Debug)]
 #[must_use = "a Builder does nothing until `build`"]
 pub struct Builder {
@@ -184,19 +192,19 @@ pub struct Builder {
 }
 
 impl Builder {
-    /// Whether the Endpoint supports Receive JR Timestamps (`RXJR`).
+    /// Sets whether the Endpoint can receive JR Timestamps (`RXJR`).
     pub const fn receive_jr_timestamps(mut self, supported: bool) -> Self {
         self.capabilities.rx_jr = supported;
         self
     }
 
-    /// Whether the Endpoint supports Transmit JR Timestamps (`TXJR`).
+    /// Sets whether the Endpoint can send JR Timestamps (`TXJR`).
     pub const fn transmit_jr_timestamps(mut self, supported: bool) -> Self {
         self.capabilities.tx_jr = supported;
         self
     }
 
-    /// The Capabilities built.
+    /// Returns the finished capabilities.
     #[must_use]
     pub const fn build(self) -> Capabilities {
         self.capabilities

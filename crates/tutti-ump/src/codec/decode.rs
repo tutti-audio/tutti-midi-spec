@@ -63,21 +63,37 @@ impl TryFrom<Ump> for Message {
 }
 
 impl Ump {
-    /// Decodes this packet into the [`Message`] it holds.
+    /// Reads the message this packet carries.
     ///
-    /// Never panics, whatever the words. The words past the message type's
-    /// size are not read.
+    /// It never panics, whatever the words hold. Words past the packet's size are not read.
     ///
     /// # Errors
     ///
-    /// Returns [`Unknown`], which holds the packet's words, for a reserved message
-    /// type, an undefined status or opcode, a count that does not fit its packet,
-    /// a MIDI 1.0 data byte with its high bit set, or a numeric field outside its
-    /// bounds that has no reserved form (a Mixed Data Set chunk size or manufacturer
-    /// id, a System Exclusive byte count). A reserved value in an enumerated field the
-    /// specification defines does not fail: it is kept as
-    /// [`reserved::MaybeReserved::Reserved`](crate::reserved::MaybeReserved::Reserved), or as the
-    /// reserved variant of its enumeration, and re-encodes unchanged.
+    /// Returns [`Unknown`], with the packet's words, when the packet cannot be read as a message:
+    ///
+    /// - a reserved message type, or an undefined status or opcode,
+    /// - a count that does not fit the packet,
+    /// - a MIDI 1.0 data byte with its top bit set,
+    /// - a number out of range in a field that has no reserved form (a Mixed Data Set chunk size or
+    ///   manufacturer id, a System Exclusive byte count).
+    ///
+    /// # Reserved values and bits
+    ///
+    /// A reserved value in a field with a fixed set of values does not fail. It is kept, as
+    /// [`MaybeReserved::Reserved`] or the reserved variant
+    /// of its enum, and encodes back unchanged. Such variants are
+    /// [`ReservedTicksPerQuarterNote`](crate::utility::DeltaClockstamp::ReservedTicksPerQuarterNote),
+    /// [`BarAccents::Reserved`] and
+    /// [`Attribute::Other`] (a type past M2-104's four, which a
+    /// Profile may use).
+    ///
+    /// Bits the specification marks reserved are ignored (M2-104 section 2.1.3).
+    ///
+    /// # Translating
+    ///
+    /// Decoding never translates. A MIDI 1.0 Note On with velocity 0 decodes as a Note On. To read it
+    /// as a Note Off, or to scale between the protocols, use `midi2::ChannelVoice::try_from`,
+    /// [`Message::to_midi1`] or [`Message::to_midi2`].
     ///
     /// # Examples
     ///
@@ -86,20 +102,20 @@ impl Ump {
     /// use tutti_ump::stream::Stream;
     /// use tutti_ump::{Message, Ump};
     ///
-    /// // Control Change 7 = 64 on group 0, channel 0.
+    /// // Controller 7 (volume) set to 64.
     /// let packet = Ump::masked([0x20B0_0740, 0, 0, 0]);
     /// assert!(matches!(packet.decode(), Ok(Message::Midi1ChannelVoice(..))));
     ///
-    /// // An Endpoint Info message that claims 40 Function Blocks, a count the
-    /// // specification reserves (the most is 32): it decodes, keeping the number.
+    /// // An Endpoint Info message that claims 40 Function Blocks, when the most is 32.
+    /// // It decodes, keeping the number.
     /// let info = Ump::masked([0xF001_0101, 40 << 24, 0, 0]);
     /// let Ok(Message::Stream(Stream::EndpointInfo(info))) = info.decode() else {
     ///     unreachable!()
     /// };
     /// assert!(matches!(info.number_of_function_blocks, MaybeReserved::Reserved(r) if r.get() == 40));
     ///
-    /// // A System Exclusive 7 packet that claims 7 data bytes, one more than a packet
-    /// // holds, cannot be framed: the packet comes back in `Unknown`.
+    /// // A System Exclusive packet that claims 7 data bytes, one more than fits,
+    /// // comes back in `Unknown`.
     /// let bad = Ump::masked([0x3007_0000, 0, 0, 0]);
     /// assert_eq!(bad.decode().unwrap_err().ump(), bad);
     /// ```

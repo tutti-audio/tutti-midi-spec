@@ -1,5 +1,8 @@
-//! The MIDI 2.0 Channel Voice messages (M2-104 section 7.4), with the per-note
-//! controllers they carry.
+//! The MIDI 2.0 messages for notes, knobs, pedals and pitch bend.
+//!
+//! When a key is pressed, the keyboard sends a *message* saying which note and how hard. These
+//! are the *Channel Voice* messages (M2-104 section 7.4), and [`ChannelVoice`] is one of them.
+//! The value types they carry, such as [`Velocity`] and [`Pitch`], are here too.
 
 mod attribute;
 mod bank;
@@ -28,10 +31,27 @@ use tutti_midi1::{
     parameter_number::Rpn,
 };
 
-/// A Registered Per-Note Controller number, one of the controllers defined in M2-104
-/// Appendix A, Table 22. A number the table does not define decodes as a reserved value; see
-/// [`reserved::MaybeReserved`](crate::reserved::MaybeReserved). [`TryFrom<u8>`] accepts a number the table
-/// defines and refuses a reserved one.
+/// A standard knob that acts on one note instead of the whole keyboard.
+///
+/// The list is M2-104 Appendix A, Table 22. The number 74 is *brightness*, for example, so a
+/// finger sliding on one key can brighten that note alone.
+///
+/// [`TryFrom<u8>`] accepts a number in the table and refuses the others. A decoded message keeps
+/// an unlisted number as a [reserved value](crate::reserved::MaybeReserved).
+///
+/// # Examples
+///
+/// Looking up a number:
+///
+/// ```
+/// use tutti_ump::midi2::RegisteredPerNoteController;
+///
+/// let brightness = RegisteredPerNoteController::try_from(74).unwrap();
+/// assert_eq!(brightness, RegisteredPerNoteController::SoundController5);
+/// assert_eq!(brightness.number(), 74);
+/// // 4 is not in the table.
+/// assert!(RegisteredPerNoteController::try_from(4).is_err());
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[repr(u8)]
@@ -110,7 +130,7 @@ impl RegisteredPerNoteController {
         Self::Effects5Depth,
     ];
 
-    /// The controller number on the wire.
+    /// Returns the number sent in the message.
     #[must_use]
     pub const fn number(self) -> u8 {
         self as u8
@@ -120,8 +140,7 @@ impl RegisteredPerNoteController {
 impl TryFrom<u8> for RegisteredPerNoteController {
     type Error = Reserved;
 
-    /// The controller Appendix A defines at `number`, or the reserved number
-    /// itself.
+    /// Returns the controller Appendix A defines at `number`, or the reserved number itself.
     fn try_from(number: u8) -> Result<Self, Reserved> {
         Self::NAMED
             .into_iter()
@@ -136,21 +155,37 @@ impl From<RegisteredPerNoteController> for u8 {
     }
 }
 
-/// What a Per-Note Management message does: `Detach` (the controllers stop affecting notes
-/// already sounding), `Reset` (the controllers return to their defaults), or both
-/// (M2-104 section 7.4.5, the D and S option flags). A message with neither flag set has no
-/// defined function, so it is not a value of this type, and [`Ump::decode`](crate::Ump::decode)
-/// returns it as [`Unknown`](crate::Unknown).
+/// What to do with the knobs of a note: detach them, reset them, or both.
+///
+/// Per-note knobs belong to a note number. Before a key is struck again, a sender can detach the
+/// earlier notes, so that new knob movements leave them alone. This is the Per-Note Management
+/// message (M2-104 section 7.4.5, the D and S option flags).
+///
+/// A message with neither flag set has no defined function. It is not a value of this type, and
+/// [`Ump::decode`](crate::Ump::decode) returns it as [`Unknown`](crate::Unknown).
+///
+/// # Examples
+///
+/// Building the message for middle C, the note number 60:
+///
+/// ```
+/// use tutti_ump::midi1::channel_voice::NoteNumber;
+/// use tutti_ump::midi2::PerNoteManagement;
+///
+/// let note = NoteNumber::new(60).unwrap();
+/// let message = PerNoteManagement::DetachAndReset.voice(note);
+/// assert_eq!(message.note(), Some(note));
+/// assert!(PerNoteManagement::Detach.detaches() && !PerNoteManagement::Detach.resets());
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum PerNoteManagement {
-    /// D: the controllers are detached from the notes that sound, which keep
-    /// their values until they end.
+    /// D: notes already sounding keep their values and stop following the knobs.
     Detach,
-    /// S: the controllers are set back to their defaults.
+    /// S: the knobs go back to their default values.
     Reset,
-    /// D and S: detach first, then reset, so the sounding notes keep their
-    /// values and the defaults apply to future notes only.
+    /// D and S: detach first, then reset. Sounding notes keep their values, and future notes get the
+    /// defaults.
     DetachAndReset,
 }
 
@@ -167,19 +202,19 @@ impl PerNoteManagement {
         }
     }
 
-    /// Whether it detaches (the D flag).
+    /// Returns `true` if the D (detach) flag is set.
     #[must_use]
     pub const fn detaches(self) -> bool {
         matches!(self, Self::Detach | Self::DetachAndReset)
     }
 
-    /// Whether it resets (the S flag).
+    /// Returns `true` if the S (reset) flag is set.
     #[must_use]
     pub const fn resets(self) -> bool {
         matches!(self, Self::Reset | Self::DetachAndReset)
     }
 
-    /// The Per-Note Management message for `note`.
+    /// Returns the Per-Note Management message for `note`. See [`PerNoteManagement`].
     #[must_use]
     pub const fn voice(self, note: NoteNumber) -> ChannelVoice {
         ChannelVoice::PerNoteManagement {
@@ -189,120 +224,145 @@ impl PerNoteManagement {
     }
 }
 
-/// A MIDI 2.0 Channel Voice message: notes, controllers, pressure, pitch bend and program
-/// change (M2-104 section 7.4).
+/// One MIDI 2.0 message about a note, a knob, a pedal or the pitch wheel.
 ///
-/// Values are the integers on the wire. To convert them to or from MIDI 1.0's ranges, use
-/// [`Message::to_midi1`](crate::Message::to_midi1) and
-/// [`Message::to_midi2`](crate::Message::to_midi2), or the conversions of the value types
-/// such as [`ControlValue`]. This enum is exhaustive: a match needs no wildcard arm for
-/// future revisions.
+/// Pressing middle C sends a *Note On*: the note number (60) and the *velocity*, how hard the key
+/// was struck. Letting go sends a *Note Off*.
+///
+/// The *channel* (one of 16, so that several instruments can share a cable) is not part of this
+/// value. It is in the [`Address`](crate::Address) of the [`Message`](crate::Message).
+///
+/// The numbers are the ones sent. To move them to or from the smaller MIDI 1.0 ranges, use
+/// [`Message::to_midi1`](crate::Message::to_midi1),
+/// [`Message::to_midi2`](crate::Message::to_midi2) or the conversions of the value types.
+///
+/// The list is complete: a `match` needs no wildcard arm for later revisions.
+///
+/// # Examples
+///
+/// A key press and release, as a receiver reads them:
+///
+/// ```
+/// use tutti_ump::midi1::channel_voice::NoteNumber;
+/// use tutti_ump::midi2::{ChannelVoice, Velocity};
+///
+/// let note = NoteNumber::new(60).unwrap();
+/// let press = ChannelVoice::note_on(note, Velocity::new(0xC000));
+/// let release = ChannelVoice::note_off(note, Velocity::new(0x4000));
+///
+/// for message in [press, release] {
+///     match message {
+///         ChannelVoice::NoteOn { note, velocity, .. } => assert_eq!((note.get(), velocity.get()), (60, 0xC000)),
+///         ChannelVoice::NoteOff { note, .. } => assert_eq!(note.get(), 60),
+///         _ => unreachable!(),
+///     }
+/// }
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum ChannelVoice {
-    /// Registered Per-Note Controller.
+    /// A standard knob turned for one note.
     RegisteredPerNoteController {
-        /// The note.
+        /// The note number.
         note: NoteNumber,
-        /// The controller.
+        /// Which knob, from the standard list.
         controller: MaybeReserved<RegisteredPerNoteController>,
-        /// Its value.
+        /// The new value.
         value: ControlValue,
     },
-    /// Assignable Per-Note Controller.
+    /// A knob with a device-specific meaning, turned for one note.
     AssignablePerNoteController {
-        /// The note.
+        /// The note number.
         note: NoteNumber,
-        /// The controller, `0..=255`. Not a [`ControllerNumber`]: a Control Change
-        /// index is 7 bits, and this field is a full byte with 256
-        /// controllers (section 7.4.4), so a `ControllerNumber` could not hold one above 127.
+        /// Which knob, `0..=255`.
+        ///
+        /// This is not a [`ControllerNumber`], which stops at 127. The field is a full byte with 256
+        /// controllers (section 7.4.4).
         controller: u8,
-        /// Its value.
+        /// The new value.
         value: ControlValue,
     },
-    /// A Registered Controller (the MIDI 2.0 form of an RPN): a parameter chosen by bank and
-    /// index, with a 32-bit value.
+    /// A standard setting, such as how far the pitch wheel bends (the MIDI 2.0 form of an RPN).
     RegisteredController {
-        /// Its address: bank (the RPN MSB) and index (the RPN LSB).
+        /// Which setting: a bank and an index (the RPN MSB and LSB).
         controller: Rpn,
-        /// Its value.
+        /// The 32-bit value.
         value: ControlValue,
     },
-    /// An Assignable Controller (the MIDI 2.0 form of an NRPN): a parameter chosen by bank
-    /// and index, with a 32-bit value.
+    /// A device-specific setting (the MIDI 2.0 form of an NRPN).
     AssignableController {
-        /// Its address: bank (the NRPN MSB) and index (the NRPN LSB).
+        /// Which setting: a bank and an index (the NRPN MSB and LSB).
         controller: Nrpn,
-        /// Its value.
+        /// The 32-bit value.
         value: ControlValue,
     },
-    /// Relative Registered Controller.
+    /// A change to a standard setting, up or down from where it is.
     RelativeRegisteredController {
-        /// Its address.
+        /// Which setting.
         controller: Rpn,
-        /// How much to change the value by, as a signed 32-bit number.
+        /// The amount to add, a signed number.
         data: i32,
     },
-    /// Relative Assignable Controller.
+    /// A change to a device-specific setting, up or down from where it is.
     RelativeAssignableController {
-        /// Its address.
+        /// Which setting.
         controller: Nrpn,
-        /// How much to change the value by, as a signed 32-bit number.
+        /// The amount to add, a signed number.
         data: i32,
     },
-    /// Per-Note Pitch Bend, [`BendValue::CENTER`] centred.
+    /// The pitch of one note bent up or down.
     PerNotePitchBend {
-        /// The note.
+        /// The note number.
         note: NoteNumber,
-        /// The bend.
+        /// The bend. [`BendValue::CENTER`] is no bend.
         value: BendValue,
     },
-    /// Note Off.
+    /// A key released.
     NoteOff {
-        /// The note.
+        /// The note number.
         note: NoteNumber,
-        /// The 16-bit release velocity.
+        /// How fast the key was released.
         velocity: Velocity,
-        /// The attribute.
+        /// Extra information about the note.
         attribute: Attribute,
     },
-    /// Note On. Velocity 0 is a Note On (section 7.4.2).
+    /// A key pressed. A velocity of 0 is still a Note On (section 7.4.2).
     NoteOn {
-        /// The note.
+        /// The note number.
         note: NoteNumber,
-        /// The 16-bit velocity.
+        /// How hard the key was struck.
         velocity: Velocity,
-        /// The attribute.
+        /// Extra information about the note.
         attribute: Attribute,
     },
-    /// Polyphonic key pressure.
+    /// How hard one key is being pressed down, after it was struck.
     PolyPressure {
-        /// The note.
+        /// The note number.
         note: NoteNumber,
         /// The pressure.
         value: ControlValue,
     },
-    /// Control Change.
+    /// A knob or pedal of the channel moved, such as the volume (controller 7).
     ControlChange {
-        /// The controller.
+        /// Which knob or pedal.
         controller: ControllerNumber,
-        /// Its value.
+        /// Its new value.
         value: ControlValue,
     },
-    /// Program Change, with an optional bank.
+    /// Selects a sound (a *program*), optionally from a given bank of sounds.
     ProgramChange {
-        /// The program.
+        /// The program number.
         program: U7,
-        /// The bank, when the Bank Valid bit is set.
+        /// The bank, present when the Bank Valid bit is set.
         bank: Option<Bank>,
     },
-    /// Channel pressure.
+    /// How hard the keyboard is pressed, as one value for the whole channel.
     ChannelPressure(ControlValue),
-    /// Pitch Bend, [`BendValue::CENTER`] centred.
+    /// The pitch wheel, for the whole channel. [`BendValue::CENTER`] is no bend.
     PitchBend(BendValue),
-    /// Per-Note Management.
+    /// Detaches or resets the knobs of one note.
     PerNoteManagement {
-        /// The note.
+        /// The note number.
         note: NoteNumber,
         /// Whether it detaches, resets, or both.
         management: PerNoteManagement,
@@ -310,8 +370,10 @@ pub enum ChannelVoice {
 }
 
 impl From<StateValue> for ChannelVoice {
-    /// The message that sets `value`, its MIDI 1.0 resolution scaled to MIDI 2.0's by
-    /// M2-115's min-center-max rule.
+    /// Returns the message that sets `value`.
+    ///
+    /// The MIDI 1.0 value is scaled up to MIDI 2.0's range by M2-115's min-center-max rule: the
+    /// lowest, middle and highest values stay lowest, middle and highest.
     fn from(value: StateValue) -> Self {
         match value {
             StateValue::Controller { controller, value } => {
@@ -324,11 +386,29 @@ impl From<StateValue> for ChannelVoice {
 }
 
 impl ChannelVoice {
-    /// What the message does to its channel's state, or `None` when it is no channel state
-    /// (notes, Polyphonic Pressure, the per-note and relative controllers, Per-Note
-    /// Management). A Control Change of a controller that has its own MIDI 2.0 message (Bank
-    /// Select, Data Entry and the parameter selects, M2-104 section 7.4.2) is none: it never
-    /// travels as one. See [`ChannelVoice::effect`](tutti_midi1::channel_voice::Message::effect) for MIDI 1.0.
+    /// Returns what the message changes on its channel, or `None`.
+    ///
+    /// Notes, key pressure, per-note and relative controllers and Per-Note Management change no
+    /// channel state.
+    ///
+    /// A Control Change of a controller that has a MIDI 2.0 message of its own also returns `None`.
+    /// Those are Bank Select, Data Entry and the parameter selects (M2-104 section 7.4.2). For
+    /// MIDI 1.0, see [`Message::effect`](tutti_midi1::channel_voice::Message::effect).
+    ///
+    /// # Examples
+    ///
+    /// A volume knob changes the channel, a key press does not:
+    ///
+    /// ```
+    /// use tutti_ump::midi1::control_change::ControllerNumber;
+    /// use tutti_ump::midi1::channel_voice::NoteNumber;
+    /// use tutti_ump::midi2::{ChannelVoice, ControlValue, Velocity};
+    ///
+    /// let volume = ChannelVoice::control_change(ControllerNumber::CHANNEL_VOLUME, ControlValue::MAX);
+    /// assert!(volume.effect().is_some());
+    /// let press = ChannelVoice::note_on(NoteNumber::new(60).unwrap(), Velocity::MAX);
+    /// assert!(press.effect().is_none());
+    /// ```
     #[must_use]
     pub fn effect(&self) -> Option<ChannelEffect> {
         match *self {
@@ -350,18 +430,18 @@ impl ChannelVoice {
         }
     }
 
-    /// A Note On with no attribute.
+    /// Creates a Note On with no attribute.
     ///
     /// # Examples
     ///
+    /// In MIDI 2.0 a velocity of 0 is still a Note On:
+    ///
     /// ```
-    /// use tutti_ump::midi2::Velocity;
     /// use tutti_ump::midi1::channel_voice::NoteNumber;
-    /// use tutti_ump::midi2::ChannelVoice;
+    /// use tutti_ump::midi2::{ChannelVoice, Velocity};
     ///
     /// let note = NoteNumber::new(60).unwrap();
     /// let on = ChannelVoice::note_on(note, Velocity::new(0));
-    /// // Velocity 0 is still a Note On in MIDI 2.0.
     /// assert_eq!(on.started_note(), Some(note));
     /// assert_eq!(on.ended_note(), None);
     /// let off = ChannelVoice::note_off(note, Velocity::new(0x8000));
@@ -377,7 +457,22 @@ impl ChannelVoice {
         }
     }
 
-    /// A Note Off with no attribute.
+    /// Returns the note number a message is about, or `None` for a message about the whole channel.
+    ///
+    /// That covers Note On and Off, key pressure, the per-note messages and Per-Note Management: the
+    /// note in byte 3 (M2-104 section 7.4).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_ump::midi1::channel_voice::NoteNumber;
+    /// use tutti_ump::midi2::{BendValue, ChannelVoice};
+    ///
+    /// let note = NoteNumber::new(60).unwrap();
+    /// let bend_one = ChannelVoice::PerNotePitchBend { note, value: BendValue::MAX };
+    /// assert_eq!(bend_one.note(), Some(note));
+    /// assert_eq!(ChannelVoice::PitchBend(BendValue::MAX).note(), None);
+    /// ```
     #[inline]
     #[must_use]
     pub const fn note_off(note: NoteNumber, velocity: Velocity) -> Self {
@@ -388,16 +483,30 @@ impl ChannelVoice {
         }
     }
 
-    /// A Control Change.
+    /// Creates a Control Change, a knob or pedal at a value.
+    ///
+    /// # Examples
+    ///
+    /// The sustain pedal is controller 64:
+    ///
+    /// ```
+    /// use tutti_ump::midi1::control_change::ControllerNumber;
+    /// use tutti_ump::midi2::{ChannelVoice, ControlValue};
+    ///
+    /// let pedal = ChannelVoice::control_change(ControllerNumber::DAMPER_PEDAL, ControlValue::MAX);
+    /// assert_eq!(pedal.note(), None);
+    /// assert!(matches!(pedal, ChannelVoice::ControlChange { .. }));
+    /// ```
     #[inline]
     #[must_use]
     pub const fn control_change(controller: ControllerNumber, value: ControlValue) -> Self {
         Self::ControlChange { controller, value }
     }
 
-    /// Returns the note this message starts: the note of a Note On, whatever its velocity, or
-    /// `None` for any other message. In the MIDI 2.0 Protocol a velocity of zero is not a Note
-    /// Off (M2-104 section 7.4.2).
+    /// Returns the note this message starts, or `None`.
+    ///
+    /// Only a Note On starts a note, whatever its velocity. In the MIDI 2.0 Protocol a velocity of
+    /// zero is not a Note Off (M2-104 section 7.4.2). See [`note_on`](Self::note_on).
     #[inline]
     #[must_use]
     pub const fn started_note(&self) -> Option<NoteNumber> {
@@ -407,8 +516,9 @@ impl ChannelVoice {
         }
     }
 
-    /// Returns the note this message ends: the note of a Note Off, or `None` for any other
-    /// message (M2-104 section 7.4.2).
+    /// Returns the note this message ends, or `None`.
+    ///
+    /// Only a Note Off ends a note (M2-104 section 7.4.2). See [`note_on`](Self::note_on).
     #[inline]
     #[must_use]
     pub const fn ended_note(&self) -> Option<NoteNumber> {

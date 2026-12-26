@@ -2,31 +2,42 @@
 
 use core::num::NonZeroU8;
 
-/// The Bar Accent fields of Set Metronome (section 7.5.5): how a bar divides.
+/// How a bar divides into groups of beats, each group starting with an accent.
 ///
-/// The three parts are the beats of each division, and they add up to the
-/// beats in the bar. An undivided bar has its beat count in Part 1 and zero in
-/// Parts 2 and 3; a bar divided in two has Part 3 zero; a part is never zero
-/// before one that is not. The variants hold exactly those shapes, so the
-/// message cannot be written with a part after a zero part, or an undivided
-/// bar with a second part. A packet of another shape is read as
-/// [`Reserved`](Self::Reserved), which only the decoder builds.
+/// The parts are the beats of each group and add up to the beats in the bar. 5/4 may be felt as
+/// 3 + 2. The variants allow only the shapes the specification does, so a part never follows a
+/// missing one.
+///
+/// The Bar Accent fields of Set Metronome, M2-104 section 7.5.5.
+///
+/// # Examples
+///
+/// ```
+/// use core::num::NonZeroU8;
+/// use tutti_ump::flex::BarAccents;
+///
+/// let part = |n| NonZeroU8::new(n).unwrap();
+/// let five = BarAccents::Two(part(3), part(2));
+/// assert_eq!((five.beats(), five.parts()), (5, [3, 2, 0]));
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum BarAccents {
-    /// The bar is not divided: Part 1 is the bar's beat count.
+    /// One group: the number is the bar's beat count.
     Undivided(NonZeroU8),
-    /// The bar is divided in two, like 3 + 2 in 5/4.
+    /// Two groups, such as 3 + 2.
     Two(NonZeroU8, NonZeroU8),
-    /// The bar is divided in three, like 3 + 3 + 3 or 4 + 4 + 1 in 9/4.
+    /// Three groups, such as 4 + 4 + 1.
     Three(NonZeroU8, NonZeroU8, NonZeroU8),
-    /// A shape section 7.5.5 does not have, as read from the wire: Part 1 zero, or a
-    /// part after a zero part.
+    /// A shape the specification does not have, as read from a packet: a first part of zero, or a
+    /// part after a zero one.
     Reserved(ReservedAccents),
 }
 
 impl BarAccents {
-    /// The beats in the bar these parts add up to.
+    /// Returns the beats in the bar: the sum of the parts.
+    ///
+    /// # Examples
     ///
     /// ```
     /// use core::num::NonZeroU8;
@@ -41,8 +52,11 @@ impl BarAccents {
         a as u16 + b as u16 + c as u16
     }
 
-    /// Part 1, 2 and 3 as the fields carry them, a part the bar does not have
-    /// being zero.
+    /// Returns the three parts as the packet carries them, with zero for a missing part.
+    ///
+    /// # Examples
+    ///
+    /// See [`BarAccents`].
     #[must_use]
     pub const fn parts(self) -> [u8; 3] {
         match self {
@@ -53,8 +67,19 @@ impl BarAccents {
         }
     }
 
-    /// The accents of three fields, or `None` for a shape section 7.5.5 does not
-    /// have: Part 1 zero, or a part after a zero part.
+    /// Returns the accents of three parts.
+    ///
+    /// Returns `None` for a shape the specification does not have: a first part of zero, or a part
+    /// after a zero one.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_ump::flex::BarAccents;
+    ///
+    /// assert_eq!(BarAccents::from_parts([3, 3, 0]).map(BarAccents::beats), Some(6));
+    /// assert_eq!(BarAccents::from_parts([3, 0, 3]), None);
+    /// ```
     #[must_use]
     pub const fn from_parts(parts: [u8; 3]) -> Option<Self> {
         match (
@@ -79,10 +104,12 @@ impl BarAccents {
     }
 }
 
-/// The Bar Accent fields of a Set Metronome of a shape M2-104 section 7.5.5 does not
-/// have (Part 1 zero, or a part after a zero part), read from the wire. Only
-/// the decoder builds one, so the rest of the message stays readable and
-/// re-encodes exactly, and no sender writes the shape.
+/// Bar accents of a shape the specification does not have, kept as read.
+///
+/// You cannot create one: decoding a packet does, and so does deserializing. The rest of the
+/// message stays readable and writes back unchanged.
+///
+/// M2-104 section 7.5.5.
 ///
 /// ```compile_fail,E0423
 /// use tutti_ump::flex::ReservedAccents;
@@ -93,8 +120,8 @@ impl BarAccents {
 #[cfg_attr(feature = "serde", serde(try_from = "[u8; 3]", into = "[u8; 3]"))]
 pub struct ReservedAccents([u8; 3]);
 
-/// Why serialized accents are refused as [`ReservedAccents`]: their parts are a
-/// shape M2-104 section 7.5.5 has.
+/// The error for deserializing [`ReservedAccents`] from parts that are a shape the
+/// specification does have (M2-104 section 7.5.5).
 #[cfg(feature = "serde")]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[error("accents {0:?} are a shape section 7.5.5 has, not a reserved one")]
@@ -126,7 +153,7 @@ impl ReservedAccents {
         Self(parts)
     }
 
-    /// Part 1, 2 and 3 as the wire carried them.
+    /// Returns the three parts as the packet carried them.
     #[must_use]
     pub const fn parts(self) -> [u8; 3] {
         self.0

@@ -1,15 +1,22 @@
-//! [`MidiCiVersion`]: the MIDI-CI Message Format Version a message or a Function
-//! Block declares.
+//! [`MidiCiVersion`].
 
-/// The MIDI-CI message format version a Function Block supports, `0x01` to `0x1F` (the
-/// Message Format Version byte of M2-101 sections 5.2.1, 5.3 and 5.4).
+/// A version of MIDI-CI, the protocol devices use to negotiate features, from `0x01` to `0x1F`.
 ///
-/// Version 1.1 is 0x01 and version 1.2 is 0x02. Bits 7 to 5 are reserved for
-/// future major revisions, and a device that sees one set replies with a NAK
-/// (error code 0x02), so a value with one set is not a version a message
-/// carries; Message Format Version 0x00 is deprecated (section 5.4). A Function Block
-/// that declares no MIDI-CI is `None` where a `MidiCiVersion` is optional
-/// (M2-104 section 7.1.8: `0` is none).
+/// Version 1.1 is `0x01` and 1.2 is `0x02` (M2-101 sections 5.2.1, 5.3 and 5.4, the Message Format
+/// Version byte). Bits 7 to 5 are reserved for future major revisions, and a device that sees one
+/// set replies with a NAK, a refusal (error code `0x02`), so such a value is not a version. Version
+/// `0x00` is deprecated (section 5.4). A Function Block with no MIDI-CI is `None` (M2-104
+/// section 7.1.8: `0` is none).
+///
+/// # Examples
+///
+/// ```
+/// use tutti_ump::function_block::MidiCiVersion;
+///
+/// assert!(MidiCiVersion::new(2).is_some());
+/// assert!(MidiCiVersion::new(0).is_none());
+/// assert!(MidiCiVersion::new(0x20).is_none());
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Unit)]
 #[cfg_attr(feature = "serde", unit(Serde))]
 #[unit(range(
@@ -22,11 +29,10 @@ use crate::reserved::MaybeReserved;
 use tutti_units::Unit;
 
 impl MidiCiVersion {
-    /// The version a Function Block Info byte reads as: `None` for `0` (no MIDI-CI), the
-    /// version when it is one, else the reserved raw as read.
+    /// Reads the byte of a Function Block Info: `None` for `0` (no MIDI-CI), else the version, or the
+    /// reserved number as read.
     ///
-    /// An associated function, as [`Midi1Bandwidth::from_raw`](super::Midi1Bandwidth::from_raw) is: the
-    /// reading of a field belongs to the type the field holds.
+    /// # Examples
     ///
     /// ```
     /// use tutti_ump::reserved::MaybeReserved;
@@ -44,7 +50,9 @@ impl MidiCiVersion {
         (raw != 0).then(|| MaybeReserved::from_raw(raw))
     }
 
-    /// The Function Block Info byte of `version`: the inverse of [`read`](Self::from_raw).
+    /// Returns the Function Block Info byte for `version`, the inverse of [`from_raw`](Self::from_raw).
+    ///
+    /// # Examples
     ///
     /// ```
     /// use tutti_ump::function_block::MidiCiVersion;

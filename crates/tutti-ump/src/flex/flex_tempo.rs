@@ -8,46 +8,59 @@ const TEN_NS_UNITS_PER_SECOND: f64 = 100_000_000.0;
 /// 10-nanosecond units in one microsecond.
 const TEN_NS_UNITS_PER_MICRO: u32 = 100;
 
-/// The Set Tempo field (M2-104 section 7.5.3): the number of 10 ns units in one
-/// quarter note, so a beat lasts `get() / 1e8` seconds.
+/// The tempo of a Set Tempo message: how long one quarter note lasts, in units of 10
+/// nanoseconds.
 ///
-/// Every `u32` is a field the wire carries, and `0` declares no tempo, so
-/// [`bpm`](Self::bpm) is `None` for it. The slowest tempo the field holds is
-/// 1.39698 bpm, and the fastest, one unit, is 6e9 bpm.
+/// So a beat lasts `get() / 1e8` seconds, and 50 000 000 is 120 beats per minute (BPM).
+///
+/// M2-104 section 7.5.3.
+///
+/// # Examples
 ///
 /// ```
 /// use tutti_ump::flex::SetTempo;
 /// use tutti_units::Bpm;
 ///
-/// // 0.5 s per quarter note is 120 bpm.
+/// // Half a second per quarter note is 120 BPM.
 /// assert_eq!(SetTempo::new(50_000_000).bpm(), Bpm::new(120.0));
 /// assert_eq!(SetTempo::new(0).bpm(), None);
 /// ```
 ///
-/// Not ordered: a larger field is a slower tempo, so `<` on fields would read
-/// backwards; compare [`bpm`](Self::bpm).
+/// # Range
+///
+/// Every `u32` can be in a packet, and `0` gives no tempo. The slowest tempo is 1.39698 BPM and
+/// the fastest, one unit, is 6e9 BPM.
+///
+/// It is not ordered, because a larger number is a slower tempo; compare [`bpm`](Self::bpm).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(transparent))]
 pub struct SetTempo(u32);
 
 impl SetTempo {
-    /// The field of `units` 10 ns units per quarter note.
+    /// Creates a tempo from 10 ns units per quarter note.
+    ///
+    /// # Examples
+    ///
+    /// See [`SetTempo`].
     #[must_use]
     pub const fn new(units: u32) -> Self {
         Self(units)
     }
 
-    /// The number of 10 ns units per quarter note.
+    /// Returns the number of 10 ns units per quarter note.
     #[must_use]
     pub const fn get(self) -> u32 {
         self.0
     }
 
-    /// The field of a quarter note that lasts `micros` microseconds, as a
-    /// Standard MIDI File's Set Tempo meta event (`FF 51`) holds it. `None` for
-    /// a period of `0`, which declares no tempo, and for one past the 32-bit
-    /// field (over about 42.9 s): nothing is clamped.
+    /// Creates a tempo from microseconds per quarter note, as a MIDI file stores it (its Set Tempo
+    /// meta event, `FF 51`).
+    ///
+    /// Returns `None` for 0, and for more than about 42.9 seconds, which does not fit. Nothing is
+    /// clamped.
+    ///
+    /// # Examples
     ///
     /// ```
     /// use tutti_ump::flex::SetTempo;
@@ -64,10 +77,11 @@ impl SetTempo {
         }
     }
 
-    /// The field that declares `bpm`: its beat period in 10 ns units, rounded to
-    /// the nearest unit, the inverse of [`bpm`](Self::bpm). `None` for a tempo
-    /// too slow for the field (under 1.39698 bpm) and one too fast for a unit
-    /// (over 6e9 bpm): nothing is clamped.
+    /// Creates a tempo from beats per minute, rounded to the nearest 10 ns.
+    ///
+    /// Returns `None` for a tempo under 1.39698 BPM or over 6e9 BPM. Nothing is clamped.
+    ///
+    /// # Examples
     ///
     /// ```
     /// use tutti_ump::flex::SetTempo;
@@ -87,7 +101,11 @@ impl SetTempo {
             .then_some(Self(units as u32))
     }
 
-    /// The tempo the field declares, `None` for `0`: no valid tempo.
+    /// Returns the tempo in beats per minute, or `None` for 0.
+    ///
+    /// # Examples
+    ///
+    /// See [`SetTempo`].
     #[must_use]
     pub fn bpm(self) -> Option<Bpm> {
         (self.0 != 0)

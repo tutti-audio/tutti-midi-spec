@@ -1,10 +1,79 @@
-//! Shared types of the assemblers, which join the packets of multi-packet messages
-//! ([`sysex7::Assembler`](crate::sysex7::Assembler),
+//! Putting a long message back together from its packets.
+//!
+//! Some messages do not fit in one packet: System Exclusive (a maker's own data), a Mixed Data
+//! Set (a large file) or a line of lyrics. An *assembler* takes the packets one at a time and
+//! hands you the whole message. There are five:
+//! [`sysex7::Assembler`](crate::sysex7::Assembler),
 //! [`sysex8::Assembler`](crate::sysex8::Assembler),
-//! [`TextAssembler`](crate::flex::TextAssembler) and
-//! [`Assembler`](crate::mixed_data_set::Assembler)): [`Step`] is the result of each
-//! `push`, and [`CapacityError`] is the error from creating one. [`message_len`] and
-//! [`messages`] cut a batch of packets between messages without assembling them.
+//! [`mixed_data_set::Assembler`](crate::mixed_data_set::Assembler),
+//! [`flex::TextAssembler`](crate::flex::TextAssembler) and
+//! [`stream::TextAssembler`](crate::stream::TextAssembler).
+//!
+//! You give an assembler a buffer, which it never grows. Feed it every packet with `push`, and
+//! it answers with a [`Step`]:
+//!
+//! ```
+//! use tutti_ump::assembler::Step;
+//! use tutti_ump::sysex7::{Assembler, Packet};
+//! use tutti_ump::{Form, Group, Message, Ump};
+//!
+//! let packet = |form, data: &[u8]| {
+//!     Ump::from(Message::SysEx7(Group::MIN, Packet::new(form, data).unwrap()))
+//! };
+//! let mut assembler = Assembler::boxed(32, 1)?;
+//!
+//! // The first half: nothing to hand on yet.
+//! assert!(matches!(assembler.push(packet(Form::Start, &[1, 2, 3])), Step::Consumed));
+//! // The last half: the whole message.
+//! let Step::Complete(message) = assembler.push(packet(Form::End, &[4])) else {
+//!     panic!("the message is whole");
+//! };
+//! assert_eq!(message.bytes().len(), 4);
+//! # Ok::<(), tutti_ump::assembler::CapacityError>(())
+//! ```
+//!
+//! [`message_len`] and [`messages`] find where one message ends in a batch of packets, without
+//! joining anything.
+//!
+//! # Room for open messages
+//!
+//! The buffer is cut into *regions*, one for each message that can be arriving at the same time.
+//! Each region is as long as the longest message.
+//!
+//! A constructor never gives fewer regions than you ask for. It returns a [`CapacityError`] if
+//! the buffer is too short, or for more than 16 regions (one for each Group).
+//!
+//! # Lost messages
+//!
+//! A message that cannot be completed is dropped whole, never cut, and counted once in
+//! `losses()`. That happens when:
+//!
+//! - another packet of its Group interrupts it,
+//! - it outgrows its region,
+//! - there is no free region for it,
+//! - `reset` ends it, or
+//! - a `Continue` or `End` arrives with nothing open, because the `Start` was missed.
+//!
+//! The rest of a dropped message is skipped silently, up to its `End` or until the next `Start`.
+//! A `Complete` packet is a whole message of its own: it is delivered, and a message it finds
+//! open is lost.
+//!
+//! One packet counts at most two losses: the open message it ends and the new one it cannot
+//! take. A message that no region can remember is counted again by each of its packets.
+//!
+//! # Differences between assemblers
+//!
+//! SysEx7 allows no other message between a `Start` and an `End` on the same Group (M2-104
+//! section 7.7), so an interruption loses it.
+//!
+//! Stream text has no Group, and names may arrive interleaved (section 7.1). Its assembler
+//! keeps one region for each Function Block number (section 7.1.9), and a packet touches only
+//! its own region.
+//!
+//! In a text, zero padding ends the text, and any byte after the zeros makes the message
+//! invalid. [`flex::TextAssembler`](crate::flex::TextAssembler) counts it in `invalid` and not in
+//! `losses`. [`stream::TextAssembler`](crate::stream::TextAssembler) counts it in `losses`. In
+//! System Exclusive and Mixed Data Set, zero is ordinary data.
 
 mod spans;
 
@@ -13,45 +82,57 @@ pub use spans::{message_len, messages};
 use crate::{Group, Ump};
 use tutti_units::Losses;
 
-/// The result of giving one packet to an assembler.
+/// What an assembler did with one packet.
+///
+/// `T` is the finished message. The [module page](self) shows all three answers in use.
 ///
 /// M2-104 Table 9 (the Form field: Complete, Start, Continue, End) and Table 18 (System Exclusive).
-///
-/// `T` is what the assembler hands on when a message completes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Step<T> {
-    /// The packet is not part of any message this assembler reads; handle it yourself.
+    /// The packet is not of this assembler's kind, so handle it yourself.
     Ignored,
-    /// The packet was consumed, but no message is complete yet: it is the start or middle
-    /// of a message, part of one being discarded (and counted), or not a well-formed
-    /// packet.
+    /// The packet was taken, and there is no whole message yet.
+    ///
+    /// It started or continued a message, belonged to one being dropped, or was badly formed.
     Consumed,
-    /// A message completed.
+    /// A message is whole.
     Complete(T),
 }
 
-/// The error returned when an assembler cannot be created over the buffer and region count it
-/// was given.
+/// Why an assembler could not be created with that buffer and number of regions.
 ///
-/// M2-104 sections 7.8 and 7.9 (simultaneous System Exclusive 8 Stream IDs, simultaneous Mixed Data Set messages) and section 2.1.2 (16 Groups).
+/// # Examples
+///
+/// ```
+/// use tutti_ump::assembler::CapacityError;
+/// use tutti_ump::sysex7::Assembler;
+///
+/// // A stream has 16 Groups, so 17 messages at once cannot happen.
+/// assert_eq!(
+///     Assembler::boxed(8, 17).err(),
+///     Some(CapacityError::TooMany { simultaneous: 17, max: 16 })
+/// );
+/// ```
+///
+/// M2-104 sections 7.8 and 7.9 (simultaneous System Exclusive 8 Stream IDs, simultaneous Mixed
+/// Data Set messages) and section 2.1.2 (16 Groups).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
 pub enum CapacityError {
-    /// More simultaneous messages were requested (`simultaneous`) than the `max` of 16 Groups of
-    /// a UMP stream allow.
+    /// More messages at once were asked for than a stream's 16 Groups allow.
     #[error("{simultaneous} simultaneous asked for, and a stream has at most {max}")]
     TooMany {
-        /// The region count asked for.
+        /// The number asked for.
         simultaneous: usize,
-        /// The most regions an assembler has.
+        /// The most an assembler allows.
         max: usize,
     },
-    /// The buffer is shorter than the regions need.
+    /// The buffer is too short for the regions.
     #[error("the buffer holds {have} bytes and the simultaneous need {need}")]
     TooLittleRoom {
-        /// The buffer's length.
+        /// The buffer's length in bytes.
         have: usize,
-        /// The bytes the regions need: the region count times a region's length.
+        /// The bytes needed: the number of regions times the length of one.
         need: usize,
     },
 }

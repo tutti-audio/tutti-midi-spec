@@ -96,21 +96,42 @@ fn part(ump: Ump) -> Part {
     }
 }
 
-/// Returns how many packets at the start of `items` make up the first message: 0 if
-/// `items` is empty, otherwise at least 1. `ump` extracts the packet from each item, so the
-/// items can carry timestamps or other data. A message cut off at the end of `items` ends
-/// there.
+/// Returns how many packets at the start of `items` make up the first message.
 ///
-/// A message holds at most 8 sequences open at once (interleaved SysEx8 streams, sequences on other
-/// Groups); a ninth simultaneous opener ends the message before it.
+/// Use it to split a batch of packets without cutting a message in two. A receiver of half a
+/// message would wait for an end that never comes. `ump` picks the packet out of each item, so
+/// items can carry a timestamp too.
+///
+/// The answer is 0 if `items` is empty, and at least 1 otherwise. A message cut off at the end
+/// of `items` ends there. It reads the framing the [assemblers](crate::assembler) read, but
+/// joins nothing.
+///
+/// # What counts as one message
+///
+/// A packet that is not part of a longer message is a message on its own. So is a `Continue` or
+/// `End` with no `Start` before it.
+///
+/// A longer message ends when every sequence opened inside it has closed. SysEx8 streams, and
+/// sequences on different Groups, can interleave (M2-104 section 7.7.1), and one message holds
+/// them all. At most 8 can be open: a ninth ends the message before it.
+///
+/// Some packets pass through an open sequence and belong to the message: Utility messages such
+/// as timestamps, System Real Time messages (sections 7.7.1 and 7.5.2), UMP Stream messages,
+/// and packets of a Group with no open sequence. So a cut never separates a timestamp from the
+/// packet after it. Any other packet of a busy Group ends the message before it (section 7.7.1:
+/// it "shall terminate the System Exclusive Message").
+///
+/// # Examples
+///
+/// A two-packet message, then what is left without its `Start`:
 ///
 /// ```
-/// use tutti_ump::{Message, Group, Ump};
 /// use tutti_ump::assembler::message_len;
-/// use tutti_ump::Form;
+/// use tutti_ump::sysex7::Packet;
+/// use tutti_ump::{Form, Group, Message, Ump};
 ///
-/// let packet = |status, data: &[u8]| {
-///     Ump::from(Message::SysEx7(Group::MIN, tutti_ump::sysex7::Packet::new(status, data).unwrap()))
+/// let packet = |form, data: &[u8]| {
+///     Ump::from(Message::SysEx7(Group::MIN, Packet::new(form, data).unwrap()))
 /// };
 /// let batch = [packet(Form::Start, &[1, 2, 3, 4, 5, 6]), packet(Form::End, &[7])];
 /// assert_eq!(message_len(&batch, |ump| *ump), 2);
@@ -244,16 +265,19 @@ impl MessageKey {
     }
 }
 
-/// The messages of `items`, in order, each the nonempty slice of its packets: what a cut keeps
-/// together ([`message_len`]).
+/// Returns the messages of `items` in order, each as the slice of its packets.
+///
+/// No slice is empty. [`message_len`] says what one message is.
+///
+/// # Examples
 ///
 /// ```
-/// use tutti_ump::{Message, Group, Ump};
 /// use tutti_ump::assembler::messages;
-/// use tutti_ump::Form;
+/// use tutti_ump::sysex7::Packet;
+/// use tutti_ump::{Form, Group, Message, Ump};
 ///
-/// let packet = |status, data: &[u8]| {
-///     Ump::from(Message::SysEx7(Group::MIN, tutti_ump::sysex7::Packet::new(status, data).unwrap()))
+/// let packet = |form, data: &[u8]| {
+///     Ump::from(Message::SysEx7(Group::MIN, Packet::new(form, data).unwrap()))
 /// };
 /// let batch = [
 ///     packet(Form::Start, &[1, 2, 3, 4, 5, 6]),

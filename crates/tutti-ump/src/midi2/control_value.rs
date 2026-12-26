@@ -1,33 +1,31 @@
-//! The 32-bit data word of a MIDI 2.0 controller, pressure or per-note message.
+//! The 32-bit value of a knob, pedal or pressure message.
 
 use tutti_units::{Normalized, RoundFrom};
 
 use crate::scale;
 use tutti_midi1::{U7, U14};
 
-/// The 32-bit value of a MIDI 2.0 Control Change, Channel or Polyphonic
-/// Pressure, Registered or Assignable Controller, or Per-Note Controller
-/// (M2-104 section 7.4).
+/// The position of a knob, pedal or key pressure, as a 32-bit number.
 ///
-/// Every `u32` is a value, so there is no refusing constructor, as for
-/// [`Velocity`](crate::midi2::Velocity). The word is the wire's integer, not
-/// a MIDI 1.0 value: `127` as a raw word is nearly zero.
+/// Control Change, Channel and Key Pressure, Registered and Assignable Controllers and Per-Note
+/// Controllers all carry one (M2-104 section 7.4).
+///
+/// It is not a MIDI 1.0 value: a raw 127 here is nearly zero. Every `u32` is a value, so no
+/// constructor can fail.
 ///
 /// # Examples
 ///
+/// A volume knob halfway up:
+///
 /// ```
-/// use tutti_ump::midi2::ControlValue;
 /// use tutti_ump::midi1::control_change::ControllerNumber;
-/// use tutti_ump::Message;
-/// use tutti_ump::midi1::MidiChannel;
+/// use tutti_ump::midi2::{ChannelVoice, ControlValue};
 ///
 /// let half = ControlValue::new(0x8000_0000);
-/// let cc = Message::Midi2ChannelVoice(
-///     MidiChannel::MIN.into(),
-///     tutti_ump::midi2::ChannelVoice::ControlChange { controller: ControllerNumber::CHANNEL_VOLUME, value: half },
-/// );
-/// assert!(matches!(cc, Message::Midi2ChannelVoice(..)));
-/// assert_eq!(ControlValue::MAX.get(), u32::MAX);
+/// let volume = ChannelVoice::control_change(ControllerNumber::CHANNEL_VOLUME, half);
+/// assert!(matches!(volume, ChannelVoice::ControlChange { value, .. } if value == ControlValue::CENTER));
+/// // On the MIDI 1.0 scale of 0 to 127 this is 64.
+/// assert_eq!(half.to_u7().get(), 64);
 /// ```
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
@@ -35,23 +33,23 @@ use tutti_midi1::{U7, U14};
 pub struct ControlValue(u32);
 
 impl ControlValue {
-    /// Value 0.
+    /// The lowest value, 0.
     pub const MIN: Self = Self(0);
 
-    /// The centre of the range, `0x8000_0000`: where a 7-bit 64 upscales to.
+    /// The middle, `0x8000_0000`, which is what a MIDI 1.0 value of 64 scales up to.
     pub const CENTER: Self = Self(0x8000_0000);
 
-    /// Value `0xFFFF_FFFF`.
+    /// The highest value, `0xFFFF_FFFF`.
     pub const MAX: Self = Self(u32::MAX);
 
-    /// The value whose word is `raw`.
+    /// Creates the value with the 32 bits `raw`.
     #[inline]
     #[must_use]
     pub const fn new(raw: u32) -> Self {
         Self(raw)
     }
 
-    /// The word's 32 bits.
+    /// Returns the 32 bits.
     #[inline]
     #[must_use]
     pub const fn get(self) -> u32 {
@@ -60,21 +58,23 @@ impl ControlValue {
 }
 
 impl ControlValue {
-    /// Converts the 14-bit MIDI 1.0 data of Registered Controller `index` to the 32-bit
-    /// value of a MIDI 2.0 message (M2-115 section 4.1): zero-extended for an index of 0 to
-    /// 31 in every bank, scaled Min-Center-Max otherwise.
+    /// Converts the 14-bit data of a standard setting (Registered Controller `index`) to 32 bits.
+    ///
+    /// For an index of 0 to 31, in every bank, the 14 bits go to the top of the word unchanged.
+    /// Those settings are fixed-point numbers. The others are scaled Min-Center-Max (M2-115 section
+    /// 4.1).
     ///
     /// # Examples
+    ///
+    /// The same data, for two indexes:
     ///
     /// ```
     /// use tutti_ump::midi2::ControlValue;
     /// use tutti_ump::midi1::{U7, U14};
     ///
     /// let data = U14::new(0x2000).unwrap();
-    /// // Index 1 is in 0 to 31: the 14 bits go to the top of the word unchanged.
     /// let low = ControlValue::from_registered(U7::new(1).unwrap(), data);
     /// assert_eq!(low.get(), 0x2000 << 18);
-    /// // Index 32 is scaled, so the centre of 14 bits is the centre of 32.
     /// let high = ControlValue::from_registered(U7::new(32).unwrap(), data);
     /// assert_eq!(high, ControlValue::CENTER);
     /// ```
@@ -88,19 +88,33 @@ impl ControlValue {
         }
     }
 
-    /// The word a change of `delta` makes of this one, as a Relative Controller's two's
-    /// complement data does (M2-104 section 7.4.8). The specification says nothing of the
-    /// ends of the range, so the sum stays at the end it passes instead of wrapping.
+    /// Returns this value changed by `delta`, stopping at the ends of the range.
+    ///
+    /// This is what a Relative Controller message does (M2-104 section 7.4.8). The specification says
+    /// nothing about the ends, so this stops there instead of wrapping around.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_ump::midi2::ControlValue;
+    ///
+    /// assert_eq!(ControlValue::new(10).saturating_add_signed(-3).get(), 7);
+    /// assert_eq!(ControlValue::new(10).saturating_add_signed(-30), ControlValue::MIN);
+    /// assert_eq!(ControlValue::MAX.saturating_add_signed(1), ControlValue::MAX);
+    /// ```
     #[inline]
     #[must_use]
     pub const fn saturating_add_signed(self, delta: i32) -> Self {
         Self(self.0.saturating_add_signed(delta))
     }
 
-    /// Returns `true` if this value means *on* for a switch controller: at or above the
-    /// centre, which is 64 or more on a MIDI 1.0 scale (the MIDI 1.0 Detailed Specification
-    /// recognizes 0 to 63 as off and 64 to 127 as on; M2-115 section 4.1 keeps that rule when a
-    /// MIDI 1.0 value is scaled up). One comparison serves both protocols.
+    /// Returns `true` if a switch, such as a pedal, is on.
+    ///
+    /// On means at or above the middle, which is 64 or more on the MIDI 1.0 scale. The MIDI 1.0
+    /// Detailed Specification reads 0 to 63 as off and 64 to 127 as on. M2-115 section 4.1 keeps
+    /// that rule when a value is scaled up.
+    ///
+    /// # Examples
     ///
     /// ```
     /// use tutti_ump::midi2::ControlValue;
@@ -115,8 +129,7 @@ impl ControlValue {
         self >= Self::CENTER
     }
 
-    /// The value as 7 bits: the top 7 bits, the downscale of M2-115 section 3.4
-    /// as a plain right shift.
+    /// Returns the value on the MIDI 1.0 scale of 0 to 127: the top 7 bits (M2-115 section 3.4).
     ///
     /// # Examples
     ///
@@ -133,11 +146,15 @@ impl ControlValue {
         U7::masked((self.0 >> 25) as u8)
     }
 
-    /// The value on the scale of 7 bits, `0.0..=127.0`, where the laws of MIDI 1.0 are given:
-    /// the Min-Center-Max scaling of M2-115 section 3 undone without its truncation, so a
-    /// 7-bit value that was scaled up reads as itself and a word between two of them reads
-    /// between them. Up to the centre a step is `1 << 25`; from the centre to the top, 63
-    /// steps.
+    /// Returns the value on the MIDI 1.0 scale, `0.0..=127.0`, with the fraction kept.
+    ///
+    /// Use it for a formula written for MIDI 1.0 numbers. A 7-bit value that was scaled up reads as
+    /// itself, and a value between two of them reads between them.
+    ///
+    /// It undoes the Min-Center-Max scaling of M2-115 section 3 without truncating. Up to the middle
+    /// one step is `1 << 25`; from the middle to the top there are 63 steps.
+    ///
+    /// # Examples
     ///
     /// ```
     /// use tutti_ump::midi2::ControlValue;
@@ -158,13 +175,10 @@ impl ControlValue {
     }
 }
 
-/// A 7-bit controller or pressure value as the 32-bit word of a MIDI 2.0
-/// Control Change or pressure message, scaled Min-Center-Max (M2-115 section
-/// 3): 0 stays 0, 64 is [`ControlValue::CENTER`] and 127 is
-/// [`ControlValue::MAX`]. [`to_u7`](ControlValue::to_u7) is its right shift
-/// back.
+/// Scales a MIDI 1.0 value (0 to 127) up to 32 bits (M2-115 section 3).
 ///
-/// # Examples
+/// 0 stays 0, 64 is [`ControlValue::CENTER`] and 127 is [`ControlValue::MAX`].
+/// [`to_u7`](ControlValue::to_u7) goes back.
 ///
 /// ```
 /// use tutti_ump::midi2::ControlValue;
@@ -179,8 +193,8 @@ impl From<U7> for ControlValue {
     }
 }
 
-/// The 14-bit data of a MIDI 1.0 Registered or Assignable Controller as the
-/// 32-bit word, scaled Min-Center-Max (M2-115 section 3.1).
+/// Scales the 14-bit data of a MIDI 1.0 setting up to 32 bits, Min-Center-Max (M2-115 section
+/// 3.1).
 impl From<U14> for ControlValue {
     #[inline]
     fn from(value: U14) -> Self {
@@ -195,12 +209,8 @@ impl From<ControlValue> for u32 {
     }
 }
 
-/// The value as a position on `0..=1`: `get() / 0xFFFF_FFFF`, rounded to the nearest `f64`.
-///
-/// The map is linear over the whole word, so the centre `0x8000_0000` is just above one half,
-/// not exactly `0.5`. Every word comes back unchanged through the conversion the other way.
-///
-/// # Examples
+/// Converts the value to a number from 0.0 to 1.0: `get() / 0xFFFF_FFFF`, rounded to the
+/// nearest `f64`.
 ///
 /// ```
 /// use tutti_ump::midi2::ControlValue;
@@ -209,6 +219,9 @@ impl From<ControlValue> for u32 {
 /// assert_eq!(Normalized::round_from(ControlValue::MIN).get(), 0.0);
 /// assert_eq!(Normalized::round_from(ControlValue::MAX).get(), 1.0);
 /// ```
+///
+/// The map is linear, so the middle `0x8000_0000` is just above one half. Every value comes back
+/// unchanged through the reverse conversion.
 impl RoundFrom<ControlValue> for Normalized {
     #[inline]
     fn round_from(value: ControlValue) -> Self {
@@ -216,10 +229,9 @@ impl RoundFrom<ControlValue> for Normalized {
     }
 }
 
-/// A position on `0..=1` as the 32-bit word: `round(n * 0xFFFF_FFFF)`, the nearest word, a half
-/// rounding away from zero. The result is at most half a step from the exact value.
+/// Converts a number from 0.0 to 1.0 to 32 bits: the nearest of `n * 0xFFFF_FFFF`.
 ///
-/// # Examples
+/// A half rounds away from zero, so the result is at most half a step from the exact value.
 ///
 /// ```
 /// use tutti_ump::midi2::ControlValue;

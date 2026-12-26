@@ -1,13 +1,13 @@
-//! Values the specification reserves, kept as the decoder read them.
+//! Numbers the specification has not yet given a meaning, kept as read.
 
-/// A value that the specification marks as reserved, kept exactly as read so a message from
-/// a newer revision can be forwarded unchanged: for example a Flex Data address of 2 or 3, a
-/// key letter of 8 to 15, a Function Block direction of 0, or a controller number Appendix A
-/// leaves open (M2-104 section 2.1.3).
+/// A number the specification marks as reserved, kept as it was read.
 ///
-/// A program cannot construct one; it only comes from decoding (or [`MaybeReserved::from_raw`]). Use
-/// [`get`](Self::get) for the raw number. A message read from the wire keeps its reserved
-/// value and re-encodes exactly.
+/// *Reserved* means that a later revision may give it a meaning. Keeping it lets your program
+/// pass such a message on unchanged. Examples are a Flex Data address of 2 or 3, a key letter
+/// of 8 to 15, a Function Block direction of 0, or a controller number that Appendix A leaves
+/// open (M2-104 section 2.1.3).
+///
+/// There is no constructor. You get one by decoding, or from [`MaybeReserved::from_raw`].
 ///
 /// ```compile_fail,E0423
 /// use tutti_ump::reserved::Reserved;
@@ -24,37 +24,43 @@ impl Reserved {
         Self(raw)
     }
 
-    /// The reserved value as the wire carried it.
+    /// Returns the number as it was sent.
     #[must_use]
     pub const fn get(self) -> u8 {
         self.0
     }
 }
 
-/// A field of a message that has a fixed set of valid values: either a
-/// [`Value`](MaybeReserved::Value) of type `T`, or a [`Reserved`](MaybeReserved::Reserved) number outside the
-/// set, as received.
+/// A field with a fixed set of values: a known one, or a reserved number as received.
 ///
-/// M2-104 section 2.1.3 (Reserved Items).
-///
-/// Only the decoder and [`MaybeReserved::from_raw`] build a `Reserved`, so a message a receiver read
-/// re-encodes exactly.
+/// Decoding does not fail on a number outside the set, and encoding writes it back unchanged.
+/// Only the decoder and [`from_raw`](Self::from_raw) build a `Reserved`.
 ///
 /// # Examples
+///
+/// A Function Block number goes up to 31:
 ///
 /// ```
 /// use tutti_ump::function_block::Number;
 /// use tutti_ump::reserved::MaybeReserved;
 ///
-/// assert!(matches!(MaybeReserved::<Number>::from_raw(5), MaybeReserved::Value(id) if id.get() == 5));
-/// assert!(matches!(MaybeReserved::<Number>::from_raw(40), MaybeReserved::Reserved(r) if r.get() == 40));
+/// let five = MaybeReserved::<Number>::from_raw(5);
+/// assert_eq!(five.value().map(Number::get), Some(5));
+///
+/// let forty = MaybeReserved::<Number>::from_raw(40);
+/// assert!(matches!(forty, MaybeReserved::Reserved(r) if r.get() == 40));
+/// assert_eq!(forty.value(), None);
 /// ```
+///
+/// You cannot make a reserved value yourself:
 ///
 /// ```compile_fail,E0423
 /// use tutti_ump::reserved::MaybeReserved;
 /// use tutti_ump::reserved::Reserved;
 /// let _: MaybeReserved<tutti_ump::function_block::Number> = MaybeReserved::Reserved(Reserved(40));
 /// ```
+///
+/// M2-104 section 2.1.3 (Reserved Items).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(
@@ -65,14 +71,14 @@ impl Reserved {
     )
 )]
 pub enum MaybeReserved<T> {
-    /// A value in range.
+    /// A value the specification defines.
     Value(T),
-    /// A raw outside the range, as read.
+    /// A number with no meaning yet, as read.
     Reserved(Reserved),
 }
 
 impl<T: Copy> MaybeReserved<T> {
-    /// The value, or `None` for a reserved raw.
+    /// Returns the value, or `None` for a reserved number.
     #[must_use]
     pub const fn value(self) -> Option<T> {
         match self {
@@ -99,17 +105,19 @@ impl<T: Copy> MaybeReserved<T> {
 }
 
 impl<T: Copy + TryFrom<u8>> MaybeReserved<T> {
-    /// The field of a raw read from somewhere other than a packet (a number an
-    /// operating system holds, say): the value when it is in range, else the
-    /// [`Reserved`] raw as read. A raw the table does not define is kept as
-    /// [`Reserved`], never refused, so it writes back unchanged.
+    /// Reads a number that did not come from a packet, such as one an operating system gives you.
+    ///
+    /// A number outside the set is kept as [`Reserved`], never refused.
+    ///
+    /// # Examples
     ///
     /// ```
     /// use tutti_ump::reserved::MaybeReserved;
     /// use tutti_ump::stream::Protocol;
     ///
     /// assert_eq!(MaybeReserved::<Protocol>::from_raw(2), MaybeReserved::Value(Protocol::Midi2));
-    /// assert!(matches!(MaybeReserved::<Protocol>::from_raw(0), MaybeReserved::Reserved(r) if r.get() == 0));
+    /// let unknown = MaybeReserved::<Protocol>::from_raw(0);
+    /// assert!(matches!(unknown, MaybeReserved::Reserved(r) if r.get() == 0));
     /// ```
     #[must_use]
     pub fn from_raw(raw: u8) -> Self {
@@ -124,9 +132,11 @@ impl<T: Copy> MaybeReserved<T>
 where
     u8: From<T>,
 {
-    /// The raw byte this field writes: the value's byte, or the [`Reserved`] raw
-    /// as read, so a field read with [`from_raw`](Self::from_raw) writes back
-    /// unchanged.
+    /// Returns the number this field writes into a packet.
+    ///
+    /// # Examples
+    ///
+    /// A reserved number comes out as it went in:
     ///
     /// ```
     /// use tutti_ump::reserved::MaybeReserved;
