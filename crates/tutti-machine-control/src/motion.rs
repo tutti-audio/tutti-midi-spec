@@ -58,6 +58,8 @@ pub(crate) struct Transport {
     /// Where a LOCATE or a STEP goes.
     target: Option<Moment>,
     deferred: Option<Deferred>,
+    /// The play is locked to its frame reference.
+    pub(crate) resolved: bool,
     pub(crate) position: Moment,
     pub(crate) velocity: Speed,
 }
@@ -76,6 +78,7 @@ impl Transport {
             requested_speed: Speed::STOPPED,
             target: None,
             deferred: None,
+            resolved: false,
             position,
             velocity,
         };
@@ -196,6 +199,7 @@ impl Transport {
             Motion::Locate(_) | Motion::Chase => return,
         };
         self.state = state;
+        self.resolved = false;
         self.requested_speed = speed;
         self.state_success = McsSuccess::InTransition;
         self.update_state_success();
@@ -289,7 +293,8 @@ impl Transport {
     }
 
     /// MOTION CONTROL TALLY. `deviation` is LOCK DEVIATION in frames, which CHASE is judged by.
-    pub(crate) fn tally(&self, deviation: f64) -> InformationField {
+    /// With `free_resolve` a PLAY under way is not successful until it is locked (p.57).
+    pub(crate) fn tally(&self, deviation: f64, free_resolve: bool) -> InformationField {
         let chasing = self.process == MotionControlProcess::Chase
             && self.process_success != McpSuccess::Failure;
         let process_success = if chasing {
@@ -307,10 +312,18 @@ impl Transport {
         } else {
             self.process_success
         };
+        let unlocked = free_resolve
+            && !self.resolved
+            && self.state == MotionControlState::Play
+            && self.state_success == McsSuccess::Achieved;
         InformationField::MotionControlTally(MotionControlTally {
             state: self.state,
             process: self.process,
-            state_success: self.state_success,
+            state_success: if unlocked {
+                McsSuccess::NotResolved
+            } else {
+                self.state_success
+            },
             process_success,
         })
     }

@@ -456,6 +456,25 @@ impl ControlledDevice {
         }
     }
 
+    /// Says whether the transport's play is locked to its frame reference. A device whose
+    /// RESOLVED PLAY MODE is free resolve tallies a PLAY as not yet resolved until this says it
+    /// is, and again after each new motion command.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_machine_control::ControlledDevice;
+    /// use tutti_ump::Instant;
+    ///
+    /// # fn locked(device: &mut ControlledDevice, now: Instant) {
+    /// device.set_resolved(true, now);
+    /// # }
+    /// ```
+    pub fn set_resolved(&mut self, resolved: bool, now: Instant) {
+        self.now = now;
+        self.transport.resolved = resolved;
+    }
+
     /// Says that the transport was moved at the device itself, by its own controls.
     ///
     /// # Examples
@@ -888,7 +907,8 @@ impl ControlledDevice {
             }
             InformationFieldName::MOTION_CONTROL_TALLY => {
                 let deviation = self.registers.frames(Register::LOCK_DEVIATION);
-                self.transport.tally(deviation)
+                let free_resolve = self.modes.resolved_play == ResolvedPlayMode::FreeResolve;
+                self.transport.tally(deviation, free_resolve)
             }
             InformationFieldName::VELOCITY_TALLY => {
                 InformationField::VelocityTally(self.transport.velocity)

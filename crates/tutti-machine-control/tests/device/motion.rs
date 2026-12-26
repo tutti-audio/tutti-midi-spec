@@ -491,3 +491,25 @@ fn a_reset_puts_the_modes_back() {
     let _ = run(&mut device, &[0x0D]);
     assert_eq!(read_field(&mut device, 0x4A), [0x4A, 0x01, 0x00]);
 }
+
+/// With RESOLVED PLAY MODE free resolve, a PLAY that runs tallies `101` until the device says it
+/// is locked, and in the normal mode it is successful as it runs. A new PLAY has to lock again.
+///
+/// Spec: rp-013/p.57#2
+#[test]
+fn a_free_resolved_play_is_successful_once_locked() {
+    let mut device = device();
+    run(&mut device, &[PLAY]);
+    device.set_position(moment(0.0), play(), at(1));
+    assert_eq!(tally(&mut device)[2], 1);
+    // WRITE RESOLVED PLAY MODE, free resolve.
+    run(&mut device, &[0x40, 0x03, 0x59, 0x01, 0x01]);
+    assert_eq!(tally(&mut device)[2], 5);
+    device.set_resolved(true, at(2));
+    assert_eq!(tally(&mut device)[2], 1);
+    run(&mut device, &[PLAY]);
+    assert_eq!(tally(&mut device)[2], 5);
+    run(&mut device, &[STOP]);
+    device.set_position(moment(10.0), still(), at(3));
+    assert_eq!(tally(&mut device)[2], 1);
+}

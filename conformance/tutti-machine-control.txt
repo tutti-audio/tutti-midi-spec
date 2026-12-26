@@ -185,7 +185,7 @@ rp-013/p.55#7 | receiver | required | RP-013 p.55 SOURCE note 3 | covered | with
 rp-013/p.56#3 | receiver | required | RP-013 p.56 SELECTED TIME CODE USERBITS | covered | the field gives the user bits last read from the selected time code source |
 rp-013/p.56#4 | receiver | required | RP-013 p.56 MOTION CONTROL TALLY | covered | STOP success is 000 in transition, 001 stopped, 010 failure or 011 deduced motion |
 rp-013/p.57#1 | receiver | required | RP-013 p.57 MOTION CONTROL TALLY | covered | FAST FORWARD, REWIND and unresolved PLAY use 000 transition, 001 achieved, 010 failure and 011 deduced |
-rp-013/p.57#2 | receiver | required | RP-013 p.57 MOTION CONTROL TALLY | missing | resolved PLAY uses 000 transition, 001 playing and locked, 010 failure and 101 playing unresolved |
+rp-013/p.57#2 | receiver | required | RP-013 p.57 MOTION CONTROL TALLY | covered | resolved PLAY uses 000 transition, 001 playing and locked, 010 failure and 101 playing unresolved |
 rp-013/p.57#3 | receiver | required | RP-013 p.57 MOTION CONTROL TALLY | covered | PAUSE and EJECT use 000 transition, 001 stopped or ejected and 010 failure |
 rp-013/p.57#4 | receiver | required | RP-013 p.57 MOTION CONTROL TALLY | covered | VARIABLE PLAY, SEARCH and SHUTTLE use 000 transition, 001 achieved and 010 failure |
 rp-013/p.57#5 | receiver | required | RP-013 p.57 MOTION CONTROL TALLY | covered | STEP uses 000 transition, 001 completed, 010 failure and 100 in progress |
