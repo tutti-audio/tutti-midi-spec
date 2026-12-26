@@ -281,7 +281,7 @@ impl Role for HostRole {
                 });
             }
             Admission::SharedSecret(secret) => {
-                let challenge = Challenge::SharedSecret(Arc::clone(secret));
+                let challenge = Challenge::SharedSecret(secret.clone());
                 self.challenge(core, now, &invitation, challenge);
             }
             Admission::Users(users) => {

@@ -8,7 +8,8 @@
 //! A short secret is easy to find for someone who can see the traffic: read
 //! [what a login protects against](crate#what-a-login-protects-against) before you choose one.
 //!
-//! A Client keeps its [`Credentials`], and a Host's [`Admission`] says what it asks for. The
+//! A Client keeps its [`Credentials`], and a Host's [`Admission`] says what it asks for; both
+//! hold each secret as a [`Secret`], which does not print itself. The
 //! [`State`] in a Host's reply says why it asks again (Tables 15 and 17).
 
 use alloc::string::String;
@@ -221,6 +222,54 @@ pub enum State {
     User(UserState),
 }
 
+/// A shared secret or a password (M2-124 sections 6.9 and 6.10).
+///
+/// Its `Debug` output is `Secret(..)`, so a secret does not reach a log with the settings that
+/// hold it. It has no `Display`; [`as_str`](Self::as_str) gives the text. It is not erased from
+/// memory when dropped.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_network_midi::authentication::Secret;
+///
+/// let secret = Secret::from("1234");
+/// assert_eq!(format!("{secret:?}"), "Secret(..)");
+/// assert_eq!(secret.as_str(), "1234");
+/// ```
+#[derive(Clone, PartialEq, Eq, Hash)]
+pub struct Secret(Arc<str>);
+
+impl Secret {
+    /// Returns the text of the secret.
+    ///
+    /// # Examples
+    ///
+    /// See [`Secret`].
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl From<&str> for Secret {
+    fn from(text: &str) -> Self {
+        Self(text.into())
+    }
+}
+
+impl From<String> for Secret {
+    fn from(text: String) -> Self {
+        Self(text.into())
+    }
+}
+
+impl fmt::Debug for Secret {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("Secret(..)")
+    }
+}
+
 /// The passwords a Client has to answer a Host with (M2-124 sections 6.9 and 6.10).
 ///
 /// A Client with none cannot answer a request, and its invitation says it can send none. The
@@ -237,8 +286,8 @@ pub enum State {
 /// ```
 #[derive(Clone, Default, PartialEq, Eq, Hash)]
 pub struct Credentials {
-    pub(crate) secret: Option<String>,
-    pub(crate) user: Option<(Username, String)>,
+    pub(crate) secret: Option<Secret>,
+    pub(crate) user: Option<(Username, Secret)>,
 }
 
 impl Credentials {
@@ -253,7 +302,7 @@ impl Credentials {
     /// assert!(format!("{credentials:?}").find("1234").is_none());
     /// ```
     #[must_use]
-    pub fn secret(mut self, secret: impl Into<String>) -> Self {
+    pub fn secret(mut self, secret: impl Into<Secret>) -> Self {
         self.secret = Some(secret.into());
         self
     }
@@ -270,7 +319,7 @@ impl Credentials {
     /// assert_eq!(credentials.capabilities(), Capabilities::USER_AUTHENTICATION);
     /// ```
     #[must_use]
-    pub fn user(mut self, username: Username, password: impl Into<String>) -> Self {
+    pub fn user(mut self, username: Username, password: impl Into<Secret>) -> Self {
         self.user = Some((username, password.into()));
         self
     }
@@ -317,10 +366,9 @@ impl fmt::Debug for Credentials {
 /// # Examples
 ///
 /// ```
-/// use std::sync::Arc;
 /// use tutti_network_midi::authentication::Admission;
 ///
-/// let admission = Admission::SharedSecret(Arc::from("1234"));
+/// let admission = Admission::SharedSecret("1234".into());
 /// assert_eq!(format!("{admission:?}"), "SharedSecret(..)");
 /// ```
 #[derive(Clone, PartialEq, Eq, Hash)]
@@ -334,9 +382,9 @@ pub enum Admission {
     /// [`Host::accept`](crate::Host::accept) or [`Host::reject`](crate::Host::reject).
     Invitation,
     /// A Client must know this secret (section 6.9).
-    SharedSecret(Arc<str>),
+    SharedSecret(Secret),
     /// A Client must know the password of one of these users (section 6.10).
-    Users(Arc<[(Username, String)]>),
+    Users(Arc<[(Username, Secret)]>),
 }
 
 impl fmt::Debug for Admission {

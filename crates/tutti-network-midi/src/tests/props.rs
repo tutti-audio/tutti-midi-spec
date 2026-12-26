@@ -351,7 +351,7 @@ proptest! {
             0 => Admission::Open,
             1 => Admission::Invitation,
             2 => Admission::SharedSecret("1234".into()),
-            _ => Admission::Users(vec![(Username::new("Rosa").unwrap(), "pw".to_owned())].into()),
+            _ => Admission::Users(vec![(Username::new("Rosa").unwrap(), "pw".into())].into()),
         });
         let mut host = host_with_fixed_nonce(config);
         let mut now = Instant::from_micros(0);

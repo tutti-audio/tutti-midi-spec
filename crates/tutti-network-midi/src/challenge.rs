@@ -2,11 +2,10 @@
 //! authenticates the Invitation that follows.
 
 use alloc::boxed::Box;
-use alloc::string::String;
 use alloc::sync::Arc;
 use core::fmt;
 
-use crate::authentication::{CryptoNonce, Digest, SecretState, State, UserState, Username};
+use crate::authentication::{CryptoNonce, Digest, Secret, SecretState, State, UserState, Username};
 use crate::invitation::Capabilities;
 use crate::login_guard::Account;
 use crate::{AuthChallenge, Command, EndpointIdentity, UserAuthChallenge, UserAuthentication, bye};
@@ -15,8 +14,8 @@ use crate::{AuthChallenge, Command, EndpointIdentity, UserAuthChallenge, UserAut
 /// shared handle, cloned once when a Host enters the challenged state.
 #[derive(Clone)]
 pub(crate) enum Challenge {
-    SharedSecret(Arc<str>),
-    Users(Arc<[(Username, String)]>),
+    SharedSecret(Secret),
+    Users(Arc<[(Username, Secret)]>),
 }
 
 impl fmt::Debug for Challenge {
@@ -107,7 +106,7 @@ impl Challenge {
     ) -> Authentication {
         match (self, invitation) {
             (Self::SharedSecret(secret), AuthInvitation::WithAuth(digest)) => compare(
-                &nonce.secret_digest(secret),
+                &nonce.secret_digest(secret.as_str()),
                 digest,
                 State::Secret(SecretState::DigestNotCorrect),
             ),
@@ -118,7 +117,7 @@ impl Challenge {
                     Authentication::Failed(State::User(UserState::UsernameNotFound)),
                     |(name, password)| {
                         compare(
-                            &nonce.user_digest(name, password),
+                            &nonce.user_digest(name, password.as_str()),
                             &invitation.digest,
                             State::User(UserState::DigestNotCorrect),
                         )

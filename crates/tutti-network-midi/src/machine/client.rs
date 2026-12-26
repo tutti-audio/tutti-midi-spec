@@ -156,8 +156,8 @@ impl Role for ClientRole {
     ) {
         let digest = self
             .inviting_credentials(core)
-            .and_then(|credentials| credentials.secret.as_deref())
-            .map(|secret| challenge.nonce.secret_digest(secret));
+            .and_then(|credentials| credentials.secret.as_ref())
+            .map(|secret| challenge.nonce.secret_digest(secret.as_str()));
         let Some(digest) = digest else {
             return core.nak(nak::Reason::CommandNotExpected, header);
         };
@@ -184,7 +184,7 @@ impl Role for ClientRole {
             .and_then(|credentials| credentials.user.as_ref())
             .map(|(username, password)| {
                 Box::new(UserAuthentication {
-                    digest: challenge.nonce.user_digest(username, password),
+                    digest: challenge.nonce.user_digest(username, password.as_str()),
                     username: *username,
                 })
             });
