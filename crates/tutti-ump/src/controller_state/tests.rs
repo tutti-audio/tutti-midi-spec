@@ -217,8 +217,7 @@ fn a_fresh_state_chases_nothing() {
     assert_eq!(told(&state()), []);
 }
 
-/// The messages a chase writes make a fresh channel equal to the one chased, and there are at most
-/// [`ControllerState::CHASE_MESSAGES`].
+/// The messages a chase writes make a fresh channel equal to the one chased, and there are at most [`ControllerState::CHASE_MESSAGES`].
 #[test]
 fn a_fresh_state_fed_the_chase_is_equal() {
     let from = touched();

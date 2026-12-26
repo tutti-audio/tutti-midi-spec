@@ -3,11 +3,9 @@ use tutti_ump::midi2;
 
 // ---- the configuration header (M2-116 sections 6 to 6.1.2) ----------------
 
-/// Section 6: Set Profile On messages come first, carry no DCS, and the DCTPQ follows them. Kept in
-/// the header, written back before the DCTPQ. Spec: m2-116/hdr/1, m2-116/hdr/2, m2-116/hdr/3,
-/// m2-116/hdr/4, m2-116/hdr/5, m2-116/hdr/6, m2-116/hdr/7, m2-116/hdr/8, m2-116/5#2, m2-116/5#3,
-/// m2-116/6#1, m2-116/6#3, m2-116/6#4, m2-116/6#5, m2-116/6#6, m2-116/3.2.1#1, m2-116/3.2.1#2,
-/// m2-116/6.2#1
+/// Section 6: Set Profile On messages come first, carry no DCS, and the DCTPQ
+/// follows them. Kept in the header, written back before the DCTPQ.
+/// Spec: m2-116/hdr/1, m2-116/hdr/2, m2-116/hdr/3, m2-116/hdr/4, m2-116/hdr/5, m2-116/hdr/6, m2-116/hdr/7, m2-116/hdr/8, m2-116/5#2, m2-116/5#3, m2-116/6#1, m2-116/6#3, m2-116/6#4, m2-116/6#5, m2-116/6#6, m2-116/3.2.1#1, m2-116/3.2.1#2, m2-116/6.2#1
 #[test]
 fn set_profile_on_before_the_dctpq_is_accepted() {
     let messages = concat(&[&set_profile_on(), &set_profile_on_for(MPE)]);

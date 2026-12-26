@@ -16,9 +16,9 @@ fn setup(flex: Data) -> Ump {
     Ump::from(Message::FlexData(Group::new(2).unwrap(), flex))
 }
 
-/// The three setup messages as written carry Format 0 and Address 1, and are addressed to a Group,
-/// so they ignore the Channel field. Spec: m2-104/7.5.3#5, m2-104/7.5.3#6, m2-104/7.5.4#4,
-/// m2-104/7.5.4#5, m2-104/7.5.5#3, m2-104/7.5.5#4
+/// The three setup messages as written carry Format 0 and Address 1, and are
+/// addressed to a Group, so they ignore the Channel field.
+/// Spec: m2-104/7.5.3#5, m2-104/7.5.3#6, m2-104/7.5.4#4, m2-104/7.5.4#5, m2-104/7.5.5#3, m2-104/7.5.5#4
 #[test]
 fn setup_messages_are_complete_and_group_addressed() {
     let tempo = setup(Data::Setup(Setup::SetTempo(SetTempo::new(0x0262_5A00))));
@@ -47,9 +47,9 @@ fn setup_messages_are_complete_and_group_addressed() {
     );
 }
 
-/// A Start, Continue or End form, or a Channel address, is not a setup message: it does not decode
-/// as one. Spec: m2-104/7.5.3#5, m2-104/7.5.3#6, m2-104/7.5.4#4, m2-104/7.5.4#5, m2-104/7.5.5#3,
-/// m2-104/7.5.5#4
+/// A Start, Continue or End form, or a Channel address, is not a setup
+/// message: it does not decode as one.
+/// Spec: m2-104/7.5.3#5, m2-104/7.5.3#6, m2-104/7.5.4#4, m2-104/7.5.4#5, m2-104/7.5.5#3, m2-104/7.5.5#4
 #[test]
 fn other_formats_and_addresses_are_not_setup_messages() {
     for status in [0x0000, 0x0001, 0x0002] {

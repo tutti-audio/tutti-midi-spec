@@ -1,5 +1,5 @@
-//! The MIDI 2.0 to MIDI 1.0 translation (`Message::to_midi1`) against M2-104 Appendix D.2 and
-//! M2-115, with figures written here from the spec, never read from the code under test.
+//! The MIDI 2.0 to MIDI 1.0 translation (`Message::to_midi1`) against M2-104 Appendix D.2 and M2-115, with figures written
+//! here from the spec, never read from the code under test.
 
 use crate::common::{ADDRESS, control_change};
 use tutti_midi1::{MidiChannel, U7};

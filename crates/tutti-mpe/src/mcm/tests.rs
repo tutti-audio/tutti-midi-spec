@@ -23,8 +23,8 @@ fn midi1(bytes: [u8; 3]) -> Ump {
 }
 
 /// The MCM a sequence of MIDI 1.0 Control Changes ends in, through ump's Default Translation to the
-/// Registered Controller and its triple. The spec's sequence has no CC 38 (the LSB "has no
-/// function"), so the translator is flushed, which sends the Registered Controller at LSB 0.
+/// Registered Controller and its triple. The spec's sequence has no CC 38 (the LSB "has no function"),
+/// so the translator is flushed, which sends the Registered Controller at LSB 0.
 fn read_midi1(messages: &[[u8; 3]]) -> Result<Message, Error> {
     let mut translator = translation::Translator::new();
     let mut translated: Vec<Ump> = messages

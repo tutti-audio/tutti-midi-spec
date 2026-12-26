@@ -38,10 +38,11 @@ proptest! {
     #![proptest_config(common::config(512))]
 
     /// **The MIDI 1.0 to MIDI 2.0 translation sends at most one packet per packet** (a
-    /// `debug_assert` in `translate` fails the case otherwise), nothing it sends from a packet that
-    /// decodes fails to decode, a MIDI 1.0 channel voice message comes out as a MIDI 2.0 one or not
-    /// at all, and every other packet is passed on as it came (M2-104 D.3); a `flush` after it
-    /// leaves nothing waiting. Spec: m2-104/d.3.1#1
+    /// `debug_assert` in `translate` fails the case otherwise), nothing it sends from a packet
+    /// that decodes fails to decode, a MIDI 1.0 channel voice message comes out as a MIDI 2.0 one or not at all, and
+    /// every other packet is passed on as it came (M2-104 D.3); a `flush` after it leaves
+    /// nothing waiting.
+    /// Spec: m2-104/d.3.1#1
     #[test]
     fn the_midi_2_translator_sends_one_decodable_packet_at_most(
         input in prop::collection::vec(packet(), 0..64),

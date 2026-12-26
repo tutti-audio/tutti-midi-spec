@@ -36,8 +36,8 @@ fn record(touched: &mut Touched, device_id: Recipient, message: &Universal) {
     touched.record_universal(DeviceId::DEFAULT, &Addressed { device_id, message });
 }
 
-/// What acts of each Channel, the effects, the Master settings and the tunings: all a receiver
-/// keeps that a chase can set, but for Control Change 3, which has no work whatever routes it.
+/// What acts of each Channel, the effects, the Master settings and the tunings: all a receiver keeps that a chase can set, but for
+/// Control Change 3, which has no work whatever routes it.
 fn acting(receiver: &Receiver<u32>) -> Vec<String> {
     let mut acts = vec![format!(
         "{:?} {:?} {:?}",

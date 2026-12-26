@@ -1,7 +1,7 @@
-//! `tutti_ump::midi2::ChannelVoice::try_from` of a `tutti_midi1::channel_voice::Message` against
-//! figures that do not come from its own code: the tables of M2-115 section 3.3.3, a bit-by-bit
-//! statement of the repeat rule, and the core rules of section 3.2, each over every value (128
-//! seven-bit values and 16,384 fourteen-bit values).
+//! `tutti_ump::midi2::ChannelVoice::try_from` of a `tutti_midi1::channel_voice::Message` against figures that do not come from its own code: the tables of
+//! M2-115 section 3.3.3, a bit-by-bit statement of the repeat rule, and the
+//! core rules of section 3.2, each over every value (128 seven-bit values and
+//! 16,384 fourteen-bit values).
 
 use crate::common::parse_exact;
 use tutti_midi1::system;

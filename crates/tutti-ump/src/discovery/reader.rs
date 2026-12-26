@@ -16,7 +16,7 @@ use crate::{
 };
 use tutti_midi1::device_inquiry::IdentityReply;
 
-/// The reason a [`Reader`](crate::discovery::Reader) cannot yet build an [`Endpoint`].
+/// The reason a [`Reader`] cannot yet build an [`Endpoint`].
 ///
 /// An Endpoint Info and a Stream Configuration message are the least it needs (M2-104
 /// sections 7.1.2 and 7.1.6.3).

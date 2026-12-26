@@ -1,5 +1,5 @@
-//! `tutti_ump::sysex7::Packets` (`tutti_ump::sysex7::Message::packets` and `checked`): one payload
-//! as SysEx7 packets (M2-104 section 7.7), and `tutti_ump::sysex7::Packet::bytes`.
+//! `tutti_ump::sysex7::Packets` (`tutti_ump::sysex7::Message::packets` and `checked`): one payload as SysEx7 packets
+//! (M2-104 section 7.7), and `tutti_ump::sysex7::Packet::bytes`.
 
 use crate::common::payload;
 use tutti_midi1::U7;
@@ -10,8 +10,7 @@ use tutti_ump::sysex8;
 use tutti_ump::{Group, Message, Ump};
 use tutti_units::Losses;
 
-/// The packets of a payload of 7-bit values, checked through
-/// `tutti_ump::sysex7::Payload::try_from`.
+/// The packets of a payload of 7-bit values, checked through `tutti_ump::sysex7::Payload::try_from`.
 fn sysex7_packets(group: Group, payload: &[u8]) -> sysex7::Packets<'_> {
     sysex7::Packets::from_payload(
         group,

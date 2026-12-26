@@ -830,10 +830,10 @@ fn a_velocity_prefix_is_the_low_seven_bits_of_the_next_note_on() {
     assert_ne!(out[1], vec![midi2_note_on(0xFFFF)]);
 }
 
-/// **CA-031: a High Resolution Velocity Prefix affects only the next Note On or Note Off on its
-/// channel, with other messages possibly in between**, and the smallest 14-bit Note On velocity is
-/// `0x0080`, so `Bn 58 00` then `9n kk 01` is the quietest Note On, the one the 7-bit message
-/// already was. A prefix on another channel does not apply.
+/// **CA-031: a High Resolution Velocity Prefix affects only the next Note On or
+/// Note Off on its channel, with other messages possibly in between**, and the smallest 14-bit Note On velocity
+/// is `0x0080`, so `Bn 58 00` then `9n kk 01` is the quietest Note On, the one
+/// the 7-bit message already was. A prefix on another channel does not apply.
 #[test]
 fn a_velocity_prefix_waits_across_other_messages_on_its_channel_only() {
     let note_on = |channel: u8, v: u8| -> Ump {
@@ -883,9 +883,11 @@ fn a_velocity_prefix_waits_across_other_messages_on_its_channel_only() {
     assert_eq!(velocity(&out[3]), Velocity::new(0x0300));
 }
 
-/// **CA-031: `9n kk 00` is still a valid Note Off, and a preceding `Bn 58 xx` has no effect.** The
-/// Note Off is the one `tutti_ump::midi2::ChannelVoice::try_from` makes (release velocity `0x8000`,
-/// M2-104 D.3.1), and the prefix does not carry over to the Note On after it. Spec: m2-104/d.3.1#1
+/// **CA-031: `9n kk 00` is still a valid Note Off, and a preceding `Bn 58 xx`
+/// has no effect.** The Note Off is the one
+/// `tutti_ump::midi2::ChannelVoice::try_from` makes (release velocity `0x8000`, M2-104 D.3.1), and the prefix does
+/// not carry over to the Note On after it.
+/// Spec: m2-104/d.3.1#1
 #[test]
 fn a_velocity_prefix_has_no_effect_on_a_note_on_at_zero() {
     let note = |v: u8| -> Ump {

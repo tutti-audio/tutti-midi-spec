@@ -1,5 +1,4 @@
-//! A peer that goes on talking after a negotiated ending: what the discovery follows and what it
-//! ignores.
+//! A peer that goes on talking after a negotiated ending: what the discovery follows and what it ignores.
 
 use super::*;
 

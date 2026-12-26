@@ -15,8 +15,7 @@ fn all_holds_the_slots_of_the_range_and_no_other_bit() {
     assert_eq!(all.bits(), (1 << 62) - 1);
 }
 
-/// `new` refuses a bit that is no slot, so no set holds a member the range lacks; `masked` drops
-/// it.
+/// `new` refuses a bit that is no slot, so no set holds a member the range lacks; `masked` drops it.
 #[test]
 fn new_refuses_the_bits_past_the_range_and_masked_drops_them() {
     assert_eq!(Set::<Slot62>::new(u64::MAX), None);

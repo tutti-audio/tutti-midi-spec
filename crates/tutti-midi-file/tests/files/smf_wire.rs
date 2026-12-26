@@ -64,9 +64,9 @@ const QUANTITIES: [(u32, &[u8]); 12] = [
     (0x0FFF_FFFF, &[0xFF, 0xFF, 0xFF, 0x7F]),
 ];
 
-/// A delta of each quantity reads to its value, spelled by the spec's bytes and not by the support
-/// encoder. Spec: smf/conventions#1, smf/conventions#2, smf/conventions#3, smf/conventions#4,
-/// smf/conventions#5, smf/conventions#6, smf/track-chunks#3
+/// A delta of each quantity reads to its value, spelled by the spec's bytes
+/// and not by the support encoder.
+/// Spec: smf/conventions#1, smf/conventions#2, smf/conventions#3, smf/conventions#4, smf/conventions#5, smf/conventions#6, smf/track-chunks#3
 #[test]
 fn a_quantity_reads_to_its_value() {
     for (value, bytes) in QUANTITIES {
@@ -76,9 +76,9 @@ fn a_quantity_reads_to_its_value() {
     }
 }
 
-/// A delta of each quantity is written as the spec's bytes: the shortest spelling, no leading zero
-/// groups. Spec: smf/conventions#1, smf/conventions#2, smf/conventions#3, smf/conventions#4,
-/// smf/conventions#5, smf/conventions#6, smf/track-chunks#3
+/// A delta of each quantity is written as the spec's bytes: the shortest
+/// spelling, no leading zero groups.
+/// Spec: smf/conventions#1, smf/conventions#2, smf/conventions#3, smf/conventions#4, smf/conventions#5, smf/conventions#6, smf/track-chunks#3
 #[test]
 fn a_quantity_writes_to_its_bytes() {
     for (value, bytes) in QUANTITIES {
@@ -306,10 +306,10 @@ fn a_longer_header_is_read() {
 
 // ---- meta events bigger than expected (SMF 1.0 section 3.3) ----------------
 
-/// SMF 1.0 section 3.3: a meta event may be bigger than a program expects, and the program ignores
-/// what is past what it knows. A Set Tempo, a Time Signature and a Key Signature with extra data
-/// are read as themselves, from the bytes they define. Spec: smf/time-signature#1,
-/// smf/track-chunks#27, smf/track-chunks#28
+/// SMF 1.0 section 3.3: a meta event may be bigger than a program expects, and
+/// the program ignores what is past what it knows. A Set Tempo, a Time Signature and a Key Signature with extra data
+/// are read as themselves, from the bytes they define.
+/// Spec: smf/time-signature#1, smf/track-chunks#27, smf/track-chunks#28
 #[test]
 fn a_meta_event_longer_than_defined_is_read_for_what_it_defines() {
     let bytes = raw_track(&[
@@ -607,10 +607,10 @@ fn a_format_0_header_with_two_tracks_is_refused_at_the_header() {
     ));
 }
 
-/// The text kinds are the meta types 01 to 09 (SMF 1.0 section 3.3): a read of each gives the kind,
-/// and a write the same bytes; the copyright notice (02) and the Track Name (03) are the track's
-/// fields. Spec: smf/copyright-notice#1, smf/text-event#2, smf/text-event#6, smf/track-chunks#24,
-/// smf/track-chunks#25
+/// The text kinds are the meta types 01 to 09 (SMF 1.0 section 3.3): a read of
+/// each gives the kind, and a write the same bytes; the copyright notice (02)
+/// and the Track Name (03) are the track's fields.
+/// Spec: smf/copyright-notice#1, smf/text-event#2, smf/text-event#6, smf/track-chunks#24, smf/track-chunks#25
 #[test]
 fn every_text_meta_type_reads_and_writes_back() {
     for (meta_type, kind) in [
@@ -795,12 +795,11 @@ fn the_spec_format_1_example_reads_as_four_tracks_and_writes_back_byte_for_byte(
     assert_eq!(encoded(&file), EXAMPLE_FORMAT_1);
 }
 
-/// The spec's SysEx examples: the transmitted message `F0 43 12 00 07 F7` is stored as
-/// `F0 05 43 12 00 07 F7`, and `F0 43 12 00`, 200 ticks (`81 48`), `43 12 00 43 12 00`, 100 ticks
-/// (`64`), `43 12 00 F7` are an `F0` event and two `F7` events. Spec: smf/track-chunks#8,
-/// smf/track-chunks#10, smf/track-chunks#11, smf/track-chunks#13, smf/track-chunks#14,
-/// smf/track-chunks#15, smf/track-chunks#16, smf/track-chunks#17, smf/track-chunks#22,
-/// smf/track-chunks#23
+/// The spec's SysEx examples: the transmitted message `F0 43 12 00 07 F7` is
+/// stored as `F0 05 43 12 00 07 F7`, and `F0 43 12 00`, 200 ticks (`81 48`),
+/// `43 12 00 43 12 00`, 100 ticks (`64`), `43 12 00 F7` are an `F0` event and
+/// two `F7` events.
+/// Spec: smf/track-chunks#8, smf/track-chunks#10, smf/track-chunks#11, smf/track-chunks#13, smf/track-chunks#14, smf/track-chunks#15, smf/track-chunks#16, smf/track-chunks#17, smf/track-chunks#22, smf/track-chunks#23
 #[test]
 fn the_spec_sysex_examples_read_as_their_events_and_write_back() {
     let whole = raw_track(&[

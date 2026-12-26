@@ -813,8 +813,8 @@ mod file_reference_tests {
         );
     }
 
-    /// CA-028: a selection of count `0` followed by `00 01 03 00 <bank> <flags>` maps the whole
-    /// file at a bank offset.
+    /// CA-028: a selection of count `0` followed by `00 01 03 00 <bank> <flags>` maps the whole file at
+    /// a bank offset.
     ///
     /// Spec: ca-028/1#1
     #[test]

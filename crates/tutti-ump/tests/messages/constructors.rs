@@ -1,6 +1,6 @@
 //! The constructors that spell a packet's parts: `Address::first`, the
-//! `tutti_midi1::channel_voice::Message` and `tutti_ump::midi2::ChannelVoice` constructors,
-//! `Message::midi1` and `midi2`, and the Timing Clock rate.
+//! `tutti_midi1::channel_voice::Message` and `tutti_ump::midi2::ChannelVoice` constructors, `Message::midi1` and `midi2`, and the
+//! Timing Clock rate.
 
 use crate::common::parse_exact;
 use tutti_ump::midi2;
@@ -136,9 +136,9 @@ fn an_address_is_a_group_and_a_channel_and_a_bare_channel_is_in_the_first_group(
     }
 }
 
-/// M2-104 section 7.3 (MIDI 1.0 Channel Voice, type 2): each message's words, written from the
-/// figures, for group 0 channel 2 and for group 3 channel 2. Spec: m2-104/msg/2/8, m2-104/msg/2/9,
-/// m2-104/msg/2/a, m2-104/msg/2/b, m2-104/msg/2/c, m2-104/msg/2/d, m2-104/msg/2/e
+/// M2-104 section 7.3 (MIDI 1.0 Channel Voice, type 2): each message's words,
+/// written from the figures, for group 0 channel 2 and for group 3 channel 2.
+/// Spec: m2-104/msg/2/8, m2-104/msg/2/9, m2-104/msg/2/a, m2-104/msg/2/b, m2-104/msg/2/c, m2-104/msg/2/d, m2-104/msg/2/e
 #[test]
 fn the_midi1_constructors_are_the_section_7_3_words() {
     let ch = MidiChannel::new(2).unwrap();
@@ -385,10 +385,9 @@ fn the_midi2_note_constructors_have_the_note_layout_in_any_group() {
     assert_eq!(Velocity::CENTER.get(), 0x8000);
 }
 
-/// M2-104 section 7.4: each MIDI 2.0 voice message is the one whose status nibble the section gives
-/// it, with its fields in the words the figures show. Spec: m2-104/msg/4/0, m2-104/msg/4/2,
-/// m2-104/msg/4/3, m2-104/msg/4/4, m2-104/msg/4/5, m2-104/msg/4/6, m2-104/msg/4/a, m2-104/msg/4/b,
-/// m2-104/msg/4/c
+/// M2-104 section 7.4: each MIDI 2.0 voice message is the one whose status
+/// nibble the section gives it, with its fields in the words the figures show.
+/// Spec: m2-104/msg/4/0, m2-104/msg/4/2, m2-104/msg/4/3, m2-104/msg/4/4, m2-104/msg/4/5, m2-104/msg/4/6, m2-104/msg/4/a, m2-104/msg/4/b, m2-104/msg/4/c
 #[test]
 fn the_midi2_voice_messages_are_the_section_7_4_words_for_every_status() {
     let ch = MidiChannel::new(1).unwrap();

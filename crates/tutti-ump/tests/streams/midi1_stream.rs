@@ -350,9 +350,9 @@ proptest! {
     }
 }
 
-/// `tutti_midi1::channel_voice::Message::data_len` is the MIDI 1.0 table: Program Change and
-/// Channel Pressure take one data byte, the other channel voice statuses two, and nothing else has
-/// a count.
+/// `tutti_midi1::channel_voice::Message::data_len` is the MIDI 1.0 table: Program Change and Channel
+/// Pressure take one data byte, the other channel voice statuses two, and
+/// nothing else has a count.
 #[test]
 fn a_channel_status_says_how_many_data_bytes_follow() {
     for status in 0..=255u8 {

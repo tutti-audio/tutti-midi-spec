@@ -1,5 +1,4 @@
-//! Function Block discovery: what a peer sends of its blocks, read and repaired, and what ends the
-//! step.
+//! Function Block discovery: what a peer sends of its blocks, read and repaired, and what ends the step.
 
 use super::*;
 

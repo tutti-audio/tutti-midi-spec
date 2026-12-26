@@ -1,6 +1,5 @@
-//! The allocation count the docs promise: Mcoded7 into a caller's buffer allocates nothing. A
-//! counting allocator counts what the thread under test allocates, so the tests of this binary do
-//! not disturb one another.
+//! The allocation count the docs promise: Mcoded7 into a caller's buffer allocates nothing. A counting allocator counts what the thread under
+//! test allocates, so the tests of this binary do not disturb one another.
 
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;

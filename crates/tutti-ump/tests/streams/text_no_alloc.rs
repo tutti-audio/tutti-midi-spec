@@ -1,5 +1,5 @@
-//! `TextAssembler`, `tutti_ump::stream::TextAssembler` and `packets` allocate nothing once their
-//! input is built.
+//! `TextAssembler`, `tutti_ump::stream::TextAssembler` and `packets` allocate nothing once their input is
+//! built.
 
 use assert_no_alloc::assert_no_alloc;
 use core::str::FromStr;

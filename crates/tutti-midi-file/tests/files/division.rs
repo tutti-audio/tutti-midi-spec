@@ -40,12 +40,12 @@ fn division_bytes(bytes: &[u8]) -> [u8; 2] {
     [bytes[12], bytes[13]]
 }
 
-/// SMF 1.0 section 2.1: with bit 15 set, bits 14 to 8 are -24, -25, -29 or -30 in two's complement
-/// and the low byte is the resolution in a frame. The specification's own words: 25 frames a second
-/// at 40 a frame is the millisecond file (`E7 28`), and 30 frames at bit resolution (80) is `E250`.
-/// -29 is 30 drop frame, 29.97. Spec: smf/header-chunk#11, smf/header-chunk#12,
-/// smf/header-chunk#14, smf/header-chunk#15, smf/header-chunk#16, smf/header-chunk#17,
-/// smf/header-chunk#18
+/// SMF 1.0 section 2.1: with bit 15 set, bits 14 to 8 are -24, -25, -29 or -30
+/// in two's complement and the low byte is the resolution in a frame. The
+/// specification's own words: 25 frames a second at 40 a frame is the
+/// millisecond file (`E7 28`), and 30 frames at bit resolution (80) is `E250`.
+/// -29 is 30 drop frame, 29.97.
+/// Spec: smf/header-chunk#11, smf/header-chunk#12, smf/header-chunk#14, smf/header-chunk#15, smf/header-chunk#16, smf/header-chunk#17, smf/header-chunk#18
 #[test]
 fn a_division_word_with_its_top_bit_set_is_a_frame_rate_and_ticks_per_frame() {
     for (word, fps, ticks_per_frame) in [

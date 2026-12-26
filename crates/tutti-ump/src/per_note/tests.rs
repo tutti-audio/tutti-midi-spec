@@ -239,9 +239,9 @@ fn a_number_keeps_a_bounded_set_of_live_notes() {
     );
 }
 
-/// M2-104 section 7.4.5: with D and S the Detach is first, so the current note is not reset (it
-/// keeps its values) and the next starts at defaults. Spec: m2-104/7.4.5#2, m2-104/7.4.5#4,
-/// m2-104/7.4.5#5, m2-104/c.3#2, m2-104/rx/per-note-detach-and-reset
+/// M2-104 section 7.4.5: with D and S the Detach is first, so the current
+/// note is not reset (it keeps its values) and the next starts at defaults.
+/// Spec: m2-104/7.4.5#2, m2-104/7.4.5#4, m2-104/7.4.5#5, m2-104/c.3#2, m2-104/rx/per-note-detach-and-reset
 #[test]
 fn detach_and_reset_together_leave_the_note_and_default_the_next() {
     let mut s = state();
