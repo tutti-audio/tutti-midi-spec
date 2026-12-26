@@ -526,22 +526,22 @@ rp-004/ub#1 | both | permitted | RP-004 User Bits, BCD use | informative | user 
 rp-004/ub#2 | sender | permitted | RP-004 User Bits | informative | a User Bits message may be sent at any time, whatever the transport mode | permitted: RP-004 User Bits, the message is not tied to a mode; no present test is of a sender mode
 rp-004/ub#3 | sender | recommended | RP-004 User Bits, device ID | covered | a User Bits message is addressed to 7F, the whole system |
 rp-004/cue#1 | receiver | required | RP-004 set-up types 01-02 | na-app | punch in and punch out turn record on and off on the track the event number names | RP-004 p.9 types 01-02: turning record on or off is what the unit does with the event it is told; type and track number are read (rp-004/mtc#2) and firing at its time is rp-004/cue#8
-rp-004/cue#2 | both | permitted | RP-004 set-up types 01-02, 05-06, 0B | informative | a cue list keeps several points of one type and event number at different times | permitted: RP-004 p.9, one event number may occur several times; no present test is of a cue list
-rp-004/cue#3 | receiver | required | RP-004 set-up types 03, 04, 09, 0A, 0D | missing | a delete removes the point of its type with the same event number and time |
-rp-004/cue#4 | receiver | required | RP-004 set-up types 09, 0A, 0D | missing | a delete removes the point whether or not it has additional information |
-rp-004/cue#5 | both | required | RP-004 Event Number | missing | each event type has its own 16384 event numbers |
-rp-004/cue#6 | receiver | required | RP-004 Special 00 00 | missing | each unit keeps one time code offset from the master time code and applies it | the sign of the offset is not stated
-rp-004/cue#7 | receiver | required | RP-004 Special 01 00 to 04 00 | missing | Enable, Disable, Clear and System Stop ignore the event time field | p.8 also says System Stop refers to a time
-rp-004/cue#8 | receiver | required | RP-004 Special 01 00 | missing | an enabled event list executes each event when MTC or SMPTE time reaches it |
-rp-004/cue#9 | receiver | required | RP-004 Special 02 00 | missing | a disabled event list executes nothing and is not erased |
-rp-004/cue#10 | receiver | required | RP-004 Special 03 00 | missing | Clear Event List erases the whole list |
-rp-004/cue#11 | receiver | permitted | RP-004 Special 04 00 | informative | at the System Stop time a unit may shut down, guarding against starts with no stop | permitted: RP-004 p.8 type 04 00, a unit may shut down at System Stop; no present test is of a unit
-rp-004/cue#12 | receiver | required | RP-004 Special 05 00 | missing | a unit named by an Event List Request sends its whole cue list as Set-Up messages from the requested time |
+rp-004/cue#2 | both | permitted | RP-004 set-up types 01-02, 05-06, 0B | covered | a cue list keeps several points of one type and event number at different times |
+rp-004/cue#3 | receiver | required | RP-004 set-up types 03, 04, 09, 0A, 0D | covered | a delete removes the point of its type with the same event number and time |
+rp-004/cue#4 | receiver | required | RP-004 set-up types 09, 0A, 0D | covered | a delete removes the point whether or not it has additional information |
+rp-004/cue#5 | both | required | RP-004 Event Number | covered | each event type has its own 16384 event numbers |
+rp-004/cue#6 | receiver | required | RP-004 Special 00 00 | covered | each unit keeps one time code offset from the master time code and applies it | the sign is not stated: the offset is added to the event time, round midnight
+rp-004/cue#7 | receiver | required | RP-004 Special 01 00 to 04 00 | covered | Enable, Disable, Clear and System Stop ignore the event time field | p.8 also says System Stop refers to a time; it is handed to the app when received
+rp-004/cue#8 | receiver | required | RP-004 Special 01 00 | covered | an enabled event list executes each event when MTC or SMPTE time reaches it |
+rp-004/cue#9 | receiver | required | RP-004 Special 02 00 | covered | a disabled event list executes nothing and is not erased |
+rp-004/cue#10 | receiver | required | RP-004 Special 03 00 | covered | Clear Event List erases the whole list |
+rp-004/cue#11 | receiver | permitted | RP-004 Special 04 00 | covered | at the System Stop time a unit may shut down, guarding against starts with no stop |
+rp-004/cue#12 | receiver | required | RP-004 Special 05 00 | covered | a unit named by an Event List Request sends its whole cue list as Set-Up messages from the requested time |
 rp-004/cue#13 | receiver | permitted | RP-004 set-up type 0E | covered | an Event Name gives a name to an event number for human logging |
-rp-004/cue#14 | receiver | permitted | RP-004 Event Time | informative | a unit able to resolve parts of a frame acts at the time to a hundredth of a frame | permitted: RP-004 p.9 Event Time, only for units able to resolve parts of a frame; no present test acts at a time
+rp-004/cue#14 | receiver | permitted | RP-004 Event Time | covered | a unit able to resolve parts of a frame acts at the time to a hundredth of a frame |
 rp-004/cue#15 | both | required | RP-004 Additional Information | missing | in an event name CR LF is a new line, CR alone a carriage return and LF alone a line feed |
 rp-004/cue#16 | sender | recommended | RP-004 Additional Information | na-app | device specific data goes as nibblized System Exclusive messages | RP-004 p.9 Additional Information: which data a sender chooses to attach is the app's; nibblizing any bytes is rp-004/mtc#3
-rp-004/cue#17 | receiver | required | RP-004 Real Time MIDI Cueing | missing | a Real Time set-up takes effect as soon as it is received |
+rp-004/cue#17 | receiver | required | RP-004 Real Time MIDI Cueing | covered | a Real Time set-up takes effect as soon as it is received |
 rp-004/id#1 | device | recommended | RP-004 Potential Problems, device ID | na-app | a peripheral powers up with its maker's SysEx ID as its default device ID | p.11: a product's factory setting
 rp-004/id#2 | device | recommended | RP-004 Potential Problems, device ID | na-app | the user can change the device ID, for instance from the front panel | p.11: user interface
 rp-004/id#3 | device | permitted | RP-004 Potential Problems, device ID | na-app | a device may power up in the state it had when powered off | p.11: the product's storage
@@ -976,8 +976,8 @@ rp-013/appendix-b#24 | receiver | required | RP-013 Appendix B p.95 GP0-GP7 | mi
 rp-013/appendix-b#25 | receiver | required | RP-013 Appendix B p.95 GP0-GP7 | missing | a register k clears once loaded by WRITE or math and a WRITE ignores the k of its data |
 rp-013/p.99#1 | receiver | permitted | RP-013 p.99 Appendix D | informative | a device with both can merge MMC events into the MTC cueing event list | p.99: a possibility left to the maker, with no testable rule
 rp-013/p.99#2 | receiver | permitted | RP-013 pp.99-101 Appendix D | informative | the comparison with MTC cueing and the translations of its messages into MMC add no rule | pp.99-101: comparison and examples
-rp-013/p.101#1 | receiver | required | RP-013 p.101 Appendix D | missing | MTC Enable, Disable and Clear Event List act on MTC events only and never on MMC events |
-rp-013/p.101#2 | receiver | required | RP-013 p.101 Appendix D | missing | an MTC Event List Request reports only events defined by MTC messages |
+rp-013/p.101#1 | receiver | required | RP-013 p.101 Appendix D | covered | MTC Enable, Disable and Clear Event List act on MTC events only and never on MMC events |
+rp-013/p.101#2 | receiver | required | RP-013 p.101 Appendix D | covered | an MTC Event List Request reports only events defined by MTC messages |
 rp-013/p.102#1 | both | required | RP-013 pp.102-103 Appendix E | na-adapter | the receive buffer takes all that arrives at full bandwidth between deciding to send WAIT and the stream stopping | RP-013 Appendix E: size and threshold of the MIDI receive buffer, which the driver of the port keeps; sending WAIT is rp-013/p.74#1
 rp-013/p.103#1 | both | recommended | RP-013 p.103 Appendix E | na-adapter | the WAIT threshold is high enough that one MMC sysex does not usually set off a WAIT | RP-013 Appendix E: size and threshold of the MIDI receive buffer, which the driver of the port keeps; sending WAIT is rp-013/p.74#1
 rp-013/p.104#1 | both | recommended | RP-013 pp.103-104 Appendix E | na-adapter | a receive buffer of 256 bytes serves a point to point closed loop | RP-013 Appendix E: size and threshold of the MIDI receive buffer, which the driver of the port keeps; sending WAIT is rp-013/p.74#1

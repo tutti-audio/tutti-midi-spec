@@ -14,6 +14,7 @@
 //!
 //! Specification: the MIDI 1.0 Detailed Specification page 53, table T-9, and RP-004.
 
+mod cue_list;
 pub mod cueing;
 mod follower;
 mod generator;
@@ -22,6 +23,7 @@ mod rate;
 mod time_code;
 pub mod user_bits;
 
+pub use cue_list::{CueList, CueListFull, Fired, Listing, Received};
 pub use follower::{Direction, Event, Follower, FollowerCounts, Moment};
 pub use generator::{Due, Generator};
 pub use quarter_frame::QuarterFrameCycle;

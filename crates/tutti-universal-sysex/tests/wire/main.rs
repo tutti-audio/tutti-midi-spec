@@ -6,6 +6,7 @@
 static ALLOC: assert_no_alloc::AllocDisabler = assert_no_alloc::AllocDisabler;
 
 mod alloc;
+mod cue_list;
 mod drop_frame;
 mod file_dump;
 mod inquiry;
