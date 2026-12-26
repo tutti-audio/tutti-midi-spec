@@ -154,7 +154,8 @@ impl Sender {
         self.enabled.then_some(self.clock_due)
     }
 
-    /// Returns a JR Clock stating `now`, if one is due. Send it at once.
+    /// Returns a JR Clock stating `now`, if one is due. Send it at once. No JR Timestamp goes
+    /// before it: it is independent of any other message (M2-104 section 7.2.2.1).
     ///
     /// # Examples
     ///

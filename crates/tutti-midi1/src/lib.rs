@@ -89,6 +89,7 @@ mod data_bytes;
 pub mod data_format;
 pub mod data_types;
 pub mod device_inquiry;
+mod frame_clock;
 pub mod holds;
 mod instant;
 pub mod merge;
@@ -104,6 +105,7 @@ pub mod system;
 pub mod transport;
 mod values;
 
+pub use frame_clock::FrameClock;
 pub use instant::Instant;
 pub use message::Message;
 pub use midi_channel::MidiChannel;

@@ -144,3 +144,17 @@ fn a_pointer_while_playing_is_counted_and_not_acted_on() {
     assert_eq!(events(&mut f, pointer(8)), []);
     assert_eq!((f.ignored_pointers(), f.position()), (2, clock_beat(3)));
 }
+
+/// MIDI 1.0 p. 28: a Start is as a pointer of 0 and a Continue. So after a Start and a Stop
+/// before its clock, a Continue plays from the beginning.
+///
+/// Spec: m1/rx/start-is-position-zero
+#[test]
+fn a_start_stopped_before_its_clock_has_still_returned_to_zero() {
+    let mut f = Follower::new();
+    events(&mut f, pointer(8));
+    events(&mut f, START);
+    events(&mut f, STOP);
+    events(&mut f, CONTINUE);
+    assert_eq!(clocks(&mut f, 1), [Event::Play(clock_beat(0))]);
+}

@@ -2,7 +2,7 @@
 
 use core::time::Duration;
 
-use tutti_units::{Beat, Bpm};
+use tutti_units::{Beat, BeatDuration, Bpm};
 
 use super::{CLOCKS_PER_QUARTER, SendError, Sequence};
 use crate::system::{Message, RealTime};
@@ -116,7 +116,8 @@ impl Master {
         now: Instant,
         emit: impl FnMut(Message) -> bool,
     ) -> Result<(), SendError> {
-        self.sequence.play(Beat::new(0.0), now, emit)?;
+        self.sequence
+            .play(Beat::new(0.0), BeatDuration::ZERO, now, emit)?;
         self.due = Some(self.sequence.not_before(now));
         Ok(())
     }
@@ -174,7 +175,7 @@ impl Master {
     /// # Examples
     ///
     /// ```
-    /// use tutti_units::{Beat, Bpm};
+    /// use tutti_units::{Beat, BeatDuration, Bpm};
     /// let mut master = tutti_midi1::clock::Master::new(Bpm::new(120.0).unwrap());
     /// assert_eq!(master.locate(Beat::new(4.0), |_| true), Ok(()));
     /// ```
@@ -227,7 +228,7 @@ impl Master {
         }
         if self.sequence.is_playing() {
             let position = self.sequence.position();
-            if let Some(line) = self.sequence.next_line(position) {
+            if let Some(line) = self.sequence.next_line(position, BeatDuration::ZERO) {
                 self.sequence.reach(line, now, &mut emit);
             }
         } else {

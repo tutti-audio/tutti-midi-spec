@@ -4,8 +4,10 @@
 //! Controllers" (MIDI 1.0 Detailed Specification, Channel Mode Messages). M2-104 Appendix B.2
 //! leaves the function as MIDI 1.0 has it.
 //!
-//! It sets Modulation to 0, Expression to 127 and the pedals (64 to 67) to 0 ([`SET`]). It also
-//! sets these:
+//! It sets Modulation to 0, Expression to 127 and the pedals (64 to 67) to 0 ([`SET`]). Hold 2
+//! (69) is not among the pedals RP-015 names: [`SET`] has it under the rule that any other
+//! controller goes to 0 unless the device documents otherwise, so a sender must not count on
+//! a receiver to reset it. It also sets these:
 //!
 //! - channel pressure to 0 ([`CHANNEL_PRESSURE`]);
 //! - every note's polyphonic pressure to 0 ([`POLYPHONIC_PRESSURE`]);

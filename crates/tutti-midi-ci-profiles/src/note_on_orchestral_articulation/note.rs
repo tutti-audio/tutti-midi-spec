@@ -691,7 +691,7 @@ impl NoteOff {
     /// that cannot vary the release time sends (M2-123 section 7.1). The receiver applies the
     /// release time only when it declared Note Off velocity support in its Profile Details
     /// reply.
-    pub const DEFAULT_RELEASE: Velocity = Velocity::CENTER;
+    pub const DEFAULT_RELEASE: Velocity = Velocity::DEFAULT_RELEASE;
 
     /// The release time of `0xFFFF`, an immediate release (M2-123 section 7.1). Every value
     /// between the anchors is a release time the receiver orders.

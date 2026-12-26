@@ -5,6 +5,7 @@ use super::*;
 use crate::Group;
 use crate::midi2::{BendValue, ChannelVoice, Velocity};
 use tutti_midi1::{MidiChannel, U7};
+use tutti_units::Losses;
 
 fn note(n: u8) -> NoteNumber {
     NoteNumber::new(n).unwrap()
@@ -163,7 +164,7 @@ fn a_refused_note_off_waits_and_a_reset_ends_the_notes_of_its_group() {
     assert_eq!(sender.send(off(0, 60), |_| false), Ok(()));
     assert_eq!(
         (sender.pending_offs(), sender.counts().late_note_offs),
-        (1, 1)
+        (1, Losses::late(1))
     );
     // It goes before the next note of the key.
     assert_eq!(sent(&mut sender, on(0, 60)), [0x2080_3C40, 0x2090_3C64]);
@@ -382,6 +383,6 @@ fn what_is_not_sent_is_counted_by_kind() {
             counts.unmatched_note_offs,
             counts.refused_messages,
         ),
-        (1, 1, 1, 1)
+        (1, Losses::refused(1), 1, Losses::refused(1))
     );
 }

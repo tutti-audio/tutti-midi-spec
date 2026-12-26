@@ -41,6 +41,7 @@ use tutti_midi1::system::{self, RealTime};
 
 use crate::midi2::ChannelVoice;
 use crate::{Address, Message, Ump};
+use tutti_units::Losses;
 
 mod controls;
 mod counts;
@@ -578,7 +579,7 @@ impl Sender {
             return Ok(());
         }
         if !emit(packet) {
-            count(&mut self.counts.refused_messages);
+            self.counts.refused_messages += Losses::refused(1);
             return Err(SendError::Refused);
         }
         self.moved.track(packet);
@@ -594,7 +595,7 @@ impl Sender {
         emit: &mut Emit<'_>,
     ) -> Result<(), SendError> {
         if self.notes.len() >= self.capacity {
-            count(&mut self.counts.refused_notes);
+            self.counts.refused_notes += Losses::refused(1);
             return Err(SendError::Full);
         }
         let mapped = map
@@ -619,7 +620,7 @@ impl Sender {
         };
         // A Note Off the output refused for this key goes first.
         if self.notes.iter().any(|e| e.is_due() && e.sends(key)) || !emit(on) {
-            count(&mut self.counts.refused_notes);
+            self.counts.refused_notes += Losses::refused(1);
             self.remember(from, None);
             return Err(SendError::Refused);
         }
@@ -839,7 +840,7 @@ impl Sender {
                 return false;
             }
             if entry.state == State::Due {
-                count(late);
+                *late += Losses::late(1);
                 entry.state = State::Late;
             }
             true

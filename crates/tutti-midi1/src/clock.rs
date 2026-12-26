@@ -20,16 +20,16 @@
 //! use tutti_midi1::clock::Sequence;
 //! use tutti_midi1::system::{Common, Message, RealTime};
 //! use tutti_midi1::{Instant, U14};
-//! use tutti_units::Beat;
+//! use tutti_units::{Beat, BeatDuration};
 //!
 //! let mut sequence = Sequence::new();
 //! let mut sent = Vec::new();
 //! let now = Instant::from_micros(0);
-//! sequence.play(Beat::new(1.0), now, |message| { sent.push(message); true }).unwrap();
+//! sequence.play(Beat::new(1.0), BeatDuration::ZERO, now, |message| { sent.push(message); true }).unwrap();
 //! let pointer = Common::SongPositionPointer(U14::new(4).unwrap());
 //! assert_eq!(sent, [Message::Common(pointer), Message::RealTime(RealTime::Continue)]);
 //! // The first clock is at that beat, at least 1 ms later.
-//! assert_eq!(sequence.next_line(Beat::new(1.0)), Some(Beat::new(1.0)));
+//! assert_eq!(sequence.next_line(Beat::new(1.0), BeatDuration::ZERO), Some(Beat::new(1.0)));
 //! assert_eq!(sequence.not_before(now), Instant::from_micros(1_000));
 //! ```
 
@@ -39,7 +39,7 @@ pub use master::Master;
 
 use core::time::Duration;
 
-use tutti_units::{Beat, Real};
+use tutti_units::{Beat, BeatDuration, Losses, Real};
 
 use crate::system::{Common, Message, RealTime};
 use crate::{Instant, U7, U14};
@@ -84,6 +84,11 @@ enum State {
 ///
 /// # Positions
 ///
+/// Positions that you read on a grid, such as one for each audio frame, seldom fall on a line.
+/// Give [`play`](Self::play) and [`next_line`](Self::next_line) the grid's `step` in beats: a
+/// line less than one step behind the position counts as on it. Give [`BeatDuration::ZERO`]
+/// for exact positions.
+///
 /// Give [`next_line`](Self::next_line) the position of your transport, and
 /// [`reach`](Self::reach) the line it returned once playback is there, no earlier than
 /// [`not_before`](Self::not_before). Clocks are counted from beat 0 of the song, whatever the
@@ -112,8 +117,8 @@ pub struct Sequence {
     earliest: Instant,
     /// A Stop the output refused.
     stop_due: bool,
-    refused: u64,
-    unplaced: u64,
+    refused: Losses,
+    unplaced: Losses,
 }
 
 impl Default for Sequence {
@@ -135,8 +140,8 @@ impl Sequence {
             first: false,
             earliest: Instant::from_micros(0),
             stop_due: false,
-            refused: 0,
-            unplaced: 0,
+            refused: Losses::ZERO,
+            unplaced: Losses::ZERO,
         }
     }
 
@@ -157,10 +162,10 @@ impl Sequence {
     /// # Examples
     ///
     /// ```
-    /// assert_eq!(tutti_midi1::clock::Sequence::new().refused(), 0);
+    /// assert_eq!(tutti_midi1::clock::Sequence::new().refused(), tutti_units::Losses::ZERO);
     /// ```
     #[must_use]
-    pub const fn refused(&self) -> u64 {
+    pub const fn refused(&self) -> Losses {
         self.refused
     }
 
@@ -170,10 +175,10 @@ impl Sequence {
     /// # Examples
     ///
     /// ```
-    /// assert_eq!(tutti_midi1::clock::Sequence::new().unplaced(), 0);
+    /// assert_eq!(tutti_midi1::clock::Sequence::new().unplaced(), tutti_units::Losses::ZERO);
     /// ```
     #[must_use]
-    pub const fn unplaced(&self) -> u64 {
+    pub const fn unplaced(&self) -> Losses {
         self.unplaced
     }
 
@@ -205,19 +210,20 @@ impl Sequence {
     /// ```
     /// use tutti_midi1::Instant;
     /// use tutti_midi1::clock::Sequence;
-    /// use tutti_units::Beat;
+    /// use tutti_units::{Beat, BeatDuration};
     ///
     /// let mut count = 0;
     /// let mut sequence = Sequence::new();
     /// let now = Instant::from_micros(0);
-    /// sequence.play(Beat::new(0.0), now, |_| true).unwrap();
+    /// sequence.play(Beat::new(0.0), BeatDuration::ZERO, now, |_| true).unwrap();
     /// // Stop, Song Position Pointer, Continue.
-    /// sequence.play(Beat::new(8.0), now, |_| { count += 1; true }).unwrap();
+    /// sequence.play(Beat::new(8.0), BeatDuration::ZERO, now, |_| { count += 1; true }).unwrap();
     /// assert_eq!(count, 3);
     /// ```
     pub fn play(
         &mut self,
         from: Beat,
+        step: BeatDuration,
         now: Instant,
         mut emit: impl FnMut(Message) -> bool,
     ) -> Result<(), SendError> {
@@ -225,7 +231,7 @@ impl Sequence {
         if self.stop_due {
             return Err(SendError::Refused);
         }
-        self.locate_and_start(from, now, &mut emit)
+        self.locate_and_start(first_line(from, step), now, &mut emit)
     }
 
     /// Plays on from where [`stop`](Self::stop) left the receivers, with a Continue alone.
@@ -291,11 +297,11 @@ impl Sequence {
     /// ```
     /// use tutti_midi1::Instant;
     /// use tutti_midi1::clock::Sequence;
-    /// use tutti_units::Beat;
+    /// use tutti_units::{Beat, BeatDuration};
     ///
     /// let mut sequence = Sequence::new();
     /// assert_eq!(sequence.final_stop(), None);
-    /// sequence.play(Beat::new(0.0), Instant::from_micros(0), |_| true).unwrap();
+    /// sequence.play(Beat::new(0.0), BeatDuration::ZERO, Instant::from_micros(0), |_| true).unwrap();
     /// assert!(sequence.final_stop().is_some());
     /// ```
     #[must_use]
@@ -335,9 +341,9 @@ impl Sequence {
         if !self.flush(&mut emit) {
             return Err(SendError::Refused);
         }
-        let line = sixteenth_at_or_after(to);
+        let line = next_sixteenth(line_at_or_after(to));
         let Some(pointer) = Message::song_position(beat_of(line)) else {
-            self.unplaced = self.unplaced.saturating_add(1);
+            self.unplaced += Losses::refused(1);
             return Ok(());
         };
         self.say(
@@ -386,10 +392,10 @@ impl Sequence {
     /// ```
     /// use tutti_midi1::clock::Sequence;
     /// use tutti_midi1::Instant;
-    /// use tutti_units::Beat;
+    /// use tutti_units::{Beat, BeatDuration};
     ///
     /// let mut sequence = Sequence::new();
-    /// sequence.play(Beat::new(0.0), Instant::from_micros(0), |_| true).unwrap();
+    /// sequence.play(Beat::new(0.0), BeatDuration::ZERO, Instant::from_micros(0), |_| true).unwrap();
     /// sequence.stop(|_| false);
     /// assert!(!sequence.flush(|_| false));
     /// assert!(sequence.flush(|_| true));
@@ -417,17 +423,17 @@ impl Sequence {
     /// ```
     /// use tutti_midi1::clock::Sequence;
     /// use tutti_midi1::Instant;
-    /// use tutti_units::Beat;
+    /// use tutti_units::{Beat, BeatDuration};
     ///
     /// let mut sequence = Sequence::new();
     /// let now = Instant::from_micros(0);
-    /// sequence.play(Beat::new(0.0), now, |_| true);
-    /// let line = sequence.next_line(Beat::new(0.0)).unwrap();
+    /// sequence.play(Beat::new(0.0), BeatDuration::ZERO, now, |_| true);
+    /// let line = sequence.next_line(Beat::new(0.0), BeatDuration::ZERO).unwrap();
     /// sequence.reach(line, now, |_| true);
     /// // The next line is a 24th of a beat on.
-    /// assert_eq!(sequence.next_line(line), Some(Beat::new(1.0 / 24.0)));
+    /// assert_eq!(sequence.next_line(line, BeatDuration::ZERO), Some(Beat::new(1.0 / 24.0)));
     /// ```
-    pub fn next_line(&mut self, position: Beat) -> Option<Beat> {
+    pub fn next_line(&mut self, position: Beat, step: BeatDuration) -> Option<Beat> {
         if self.state != State::Rolling {
             return None;
         }
@@ -435,7 +441,7 @@ impl Sequence {
         if self.first {
             return Some(beat_of(self.next));
         }
-        let at_or_after = line_at_or_after(position);
+        let at_or_after = first_line(position, step);
         if at_or_after < self.next
             && (self.counted != self.next || self.next - at_or_after > CLOCKS_PER_QUARTER)
         {
@@ -458,7 +464,7 @@ impl Sequence {
         let number = line_at_or_after(line);
         if !self.first && number.is_multiple_of(CLOCKS_PER_QUARTER) && self.counted != number {
             // A refusal is counted, and the next call to play tries again.
-            let _ = self.play(line, now, emit);
+            let _ = self.play(line, BeatDuration::ZERO, now, emit);
             return;
         }
         self.next = number + 1;
@@ -466,7 +472,7 @@ impl Sequence {
         if emit(Message::RealTime(RealTime::TimingClock)) {
             self.counted += 1;
         } else {
-            self.refused = self.refused.saturating_add(1);
+            self.refused += Losses::refused(1);
         }
     }
 
@@ -489,7 +495,7 @@ impl Sequence {
         if emit(message) {
             return Ok(());
         }
-        self.refused = self.refused.saturating_add(1);
+        self.refused += Losses::refused(1);
         Err(SendError::Refused)
     }
 
@@ -508,14 +514,14 @@ impl Sequence {
 
     fn locate_and_start(
         &mut self,
-        from: Beat,
+        first: u64,
         now: Instant,
         emit: &mut dyn FnMut(Message) -> bool,
     ) -> Result<(), SendError> {
-        let line = sixteenth_at_or_after(from);
+        let line = next_sixteenth(first);
         let Some(pointer) = Message::song_position(beat_of(line)) else {
             self.state = State::Unplaced;
-            self.unplaced = self.unplaced.saturating_add(1);
+            self.unplaced += Losses::refused(1);
             return Ok(());
         };
         if line == 0 {
@@ -541,8 +547,22 @@ fn line_at_or_after(beat: Beat) -> u64 {
     Real::ceil(beat.get() * CLOCKS_PER_QUARTER as f64 - 1e-6).max(0.0) as u64
 }
 
-fn sixteenth_at_or_after(beat: Beat) -> u64 {
-    line_at_or_after(beat).div_ceil(CLOCKS_PER_MIDI_BEAT) * CLOCKS_PER_MIDI_BEAT
+/// The first line that is on `position` or after it, for a caller whose positions come `step`
+/// apart: a line less than one step behind the position is on it. A step of zero is for a
+/// position that is exact.
+fn first_line(position: Beat, step: BeatDuration) -> u64 {
+    if step.get() <= 0.0 {
+        return line_at_or_after(position);
+    }
+    let per_beat = CLOCKS_PER_QUARTER as f64;
+    // The millionth of a step is room for a rounding error of a line one whole step behind.
+    let behind = (position.get() - step.get() * (1.0 - 1e-6)) * per_beat;
+    (Real::floor(behind) + 1.0).max(0.0) as u64
+}
+
+/// The first line from `line` on that a Song Position Pointer can name.
+fn next_sixteenth(line: u64) -> u64 {
+    line.div_ceil(CLOCKS_PER_MIDI_BEAT) * CLOCKS_PER_MIDI_BEAT
 }
 
 impl Message {
