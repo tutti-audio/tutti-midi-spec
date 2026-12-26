@@ -10,7 +10,7 @@ use super::*;
 /// M2-104 section 7.4.11: the bend is a channel's 32 bits, and full travel spans the
 /// sensitivity, here 2 semitones.
 ///
-/// Spec: m2-104/rx/pitch-bend
+/// Spec: m2-104/rx/pitch-bend, m1/p.19#5
 #[test]
 fn a_bend_is_the_channels_and_spans_its_sensitivity() {
     let mut rig = Rig::new(POLY);

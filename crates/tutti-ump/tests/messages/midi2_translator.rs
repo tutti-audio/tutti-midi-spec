@@ -232,7 +232,7 @@ fn data_entry_with_nothing_selected_is_dropped() {
     );
 }
 
-/// Spec: m2-104/d.3.3#4
+/// Spec: m2-104/d.3.3#4, m1/p.17#4
 #[test]
 fn a_select_of_one_half_keeps_the_other() {
     let mut t = translation::Translator::new();
@@ -471,7 +471,7 @@ fn groups_keep_their_own_sequences() {
 /// Change before any Bank Select has no bank, bank select then two Program
 /// Changes sends the same bank (B=1) on both, and a lone CC 32 pairs with the
 /// CC 0 last sent.
-/// Spec: m2-104/7.4.6#3, m2-104/7.4.6#4, m2-104/d.3.3#8, m2-115/1.3#1
+/// Spec: m2-104/7.4.6#3, m2-104/7.4.6#4, m2-104/d.3.3#8, m2-115/1.3#1, m1/p.13#8, m1/p.13#10
 #[test]
 fn the_valid_bank_select_rides_on_every_program_change_until_changed() {
     let mut t = translation::Translator::new();

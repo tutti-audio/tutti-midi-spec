@@ -214,3 +214,136 @@ mts/rx/scale-octave-real-time | receiver | recommended | CA-021 and RP-020 | cov
 mts/rx/offsets-from-preset | receiver | required | CA-021 and RP-020 | covered | each scale or octave message offsets the preset, not the last offset |
 mts/rx/offsets-over-program | receiver | required | CA-021 and RP-020 | covered | offsets add to the selected tuning program |
 mts/rx/dumps-stored | receiver | required | CA-020 and CA-021 | covered | key-based and scale or octave dumps are stored |
+m1/device-id/one-per-physical-device | both | recommended | M1 p.35 | na-app | by default a Device ID names one physical device or I/O port, not a channel or a virtual device | M1 p.35: which ID a product takes is its own configuration
+m1/device-id/several-per-device | receiver | permitted | M1 p.35 | missing | a complex device may answer to more than one Device ID | universal::Reader takes one DeviceId
+m1/device-id/explain-several | receiver | recommended | M1 p.35 | na-app | a device with several Device IDs explains them in its manual | M1 p.35: product documentation
+m1/device-id/virtual-devices | both | permitted | M1 p.35 | informative | the channel numbers can reach up to sixteen virtual devices at one Device ID | M1 p.35: describes what a device can offer, depending on its capabilities
+m1/tables/sub-id-00 | both | permitted | Table VIIa (T-9, T-10) | informative | sub-ID#1 00 is unused in both Universal ranges | Table VIIa: an unassigned code
+m1/sample-dump/open-loop | both | permitted | M1 p.35 | missing | a dump can go open loop, with no handshake messages, as well as closed loop |
+m1/sample-dump/ack-packet | receiver | required | M1 p.36 | missing | ACK carries the number of the packet it accepts and asks for the next one |
+m1/sample-dump/nak-packet | receiver | required | M1 p.36 | missing | NAK carries the number of the packet it rejects and asks for it again |
+m1/sample-dump/cancel-packet | both | required | M1 p.36 | missing | CANCEL aborts the dump and carries the number of the packet where it does |
+m1/sample-dump/request-dump | receiver | required | M1 p.37 | missing | a Dump Request for a sample number in the legal range starts a dump of that sample to the requester |
+m1/sample-dump/request-makes-current | receiver | required | M1 p.37 | na-app | the sample a Dump Request names becomes the current sound number | M1 p.37: which sound an instrument has selected is its own state
+m1/sample-dump/request-out-of-range | receiver | required | M1 p.37 | missing | a Dump Request for a sample number out of range is ignored |
+m1/sample-dump/loop-one-per-message | receiver | required | M1 p.38 | missing | a Loop Points Request or Loop Point Transmission affects one loop, unless it names all loops |
+m1/sample-dump/loop-request-all | receiver | required | M1 p.38 | missing | a Loop Points Request with loop number 7F 7F asks for every loop of the sample |
+m1/sample-dump/loop-delete-all | receiver | required | M1 p.38 | missing | a Loop Point Transmission with loop number 7F 7F deletes every loop of the sample |
+m1/sample-dump/loop-replaces | receiver | required | M1 p.38 | missing | a Loop Point Transmission with the number of an existing loop replaces that loop |
+m1/sample-dump/loop-zero-is-sustain | both | required | M1 p.38 | missing | loop number 00 00 and the sustain loop of the Dump Header are one loop |
+m1/sample-dump/header-first | sender | required | M1 p.39 | missing | a dump asked for from the panel or over MIDI starts with the Dump Header |
+m1/sample-dump/header-timeout | sender | required | M1 p.39 | missing | after the Dump Header the sender waits at least two seconds for a reply |
+m1/sample-dump/header-reply | receiver | recommended | M1 p.39 | missing | within that time the receiver decides whether it can take the dump, for example by its free memory, and replies |
+m1/sample-dump/header-cancel | sender | required | M1 p.39 | missing | a CANCEL in reply to the Dump Header aborts the dump at once |
+m1/sample-dump/header-ack | sender | required | M1 p.39 | missing | an ACK in reply to the Dump Header starts the data packets |
+m1/sample-dump/header-wait | sender | required | M1 p.39 | missing | a WAIT in reply to the Dump Header pauses the sender with no time limit until another message comes |
+m1/sample-dump/header-no-reply | sender | required | M1 p.39 | missing | with no reply to the Dump Header in the time-out the sender takes the link as open loop and sends packets |
+m1/sample-dump/packet-count | sender | required | M1 p.39 | missing | packet numbers start at 00, go up by one for each new packet and return to 00 after 7F |
+m1/sample-dump/packet-resent | receiver | required | M1 p.39 | missing | the receiver uses the packet number to tell a new packet from a repeated one |
+m1/sample-dump/offset-binary | both | required | M1 p.39 | missing | a sample word is offset binary: all zeros is full negative and all ones full positive |
+m1/sample-dump/checksum-ack | receiver | required | M1 p.39 | missing | a packet whose checksum matches is answered with ACK and the receiver waits for the next |
+m1/sample-dump/checksum-nak | receiver | required | M1 p.39 | missing | a packet whose checksum differs is answered with NAK and the receiver waits for the next |
+m1/sample-dump/number-mismatch-ignored | receiver | recommended | M1 p.39 | missing | a receiver that cannot take packets out of order ignores a wrong packet number and goes on as if the checksum had matched |
+m1/sample-dump/send-and-listen | sender | required | M1 p.39 | missing | after a packet the sender monitors its input and sends the next packet on an ACK |
+m1/sample-dump/nak-resend | sender | required | M1 p.39 | missing | a NAK whose number is that of the packet just sent makes the sender send it again |
+m1/sample-dump/nak-other-number | sender | recommended | M1 p.39 | missing | a sender that cannot send out of order ignores a NAK for another packet number |
+m1/sample-dump/packet-wait | sender | required | M1 p.39 | missing | on a WAIT the sender waits with no time limit and takes the next message as an ACK, NAK or CANCEL |
+m1/sample-dump/wait-illegal | sender | recommended | M1 p.39 | missing | an illegal message after a WAIT aborts the dump |
+m1/sample-dump/packet-no-reply | sender | permitted | M1 p.39 | missing | with no reply to a packet in 20 ms the sender can take the link as open loop and send the next |
+m1/sample-dump/out-of-order-resend | sender | permitted | M1 p.39 | missing | a handshake packet number lets a capable sender repeat one earlier packet after later ones |
+m1/sample-dump/last-packet-padded | sender | required | M1 p.39 | missing | the last packet still has 120 data bytes, the unused ones zero |
+m1/sample-dump/last-packet-handshake | receiver | recommended | M1 p.39 | missing | the last packet is received and answered like the others |
+m1/sample-dump/memory-full | receiver | recommended | M1 p.39 | missing | a receiver whose memory fills sends CANCEL |
+m1/file-dump/several-files | both | permitted | M1 p.41 | missing | several files can go one after another, each with its own name, with little user action |
+m1/file-dump/destination-all-call | both | permitted | M1 p.41 | covered | the destination of a File Dump message can be the all-call 7F |
+m1/file-dump/reply-to-source | receiver | required | M1 p.41 | missing | every message going back is addressed to the source ID that the Request or Header gave |
+m1/file-dump/send-to-requester | sender | required | M1 pp.41, 44 | missing | the messages of a transfer are addressed to the other end: the requester or receiver by the sender, also for its CANCEL |
+m1/file-dump/request-unsupported-type | receiver | recommended | M1 p.41 | missing | a Request for a type the device does not support is answered with CANCEL |
+m1/file-dump/macbinary | sender | required | M1 p.41 | missing | a file of type MAC is sent as its MacBinary image |
+m1/file-dump/midi-type | sender | required | M1 pp.41-42 | missing | a MIDI File is always sent with type MIDI, also from a Macintosh |
+m1/file-dump/any-name-length | receiver | permitted | M1 p.42 | missing | a file name may be of any length | file_dump::Name stops at 128 bytes, so a longer name is refused
+m1/file-dump/path-characters | sender | recommended | M1 p.42 | missing | a sender keeps colons, backslashes and path information out of a name unless a path is meant |
+m1/file-dump/path-separators | receiver | permitted | M1 p.42 | missing | a receiver may read colons and backslashes in a name as path separators |
+m1/file-dump/no-file-system | sender | recommended | M1 p.42 | missing | a device with no file system answers a Request with what is loaded and an empty name |
+m1/file-dump/request-known-name | receiver | recommended | M1 p.42 | missing | a computer starts the transfer for a name it knows, or for an empty name when a file is loaded |
+m1/file-dump/request-unknown-name | receiver | permitted | M1 p.42 | missing | for a Request it cannot meet, a computer asks the user for a name or sends CANCEL |
+m1/file-dump/request-prompt-wait | receiver | recommended | M1 p.42 | missing | before asking the user about a Request, the device sends WAIT to the requester |
+m1/file-dump/length-unencoded | sender | required | M1 p.42 | missing | the Header length counts the bytes of the file before 7-bit encoding, and is zero when not known |
+m1/file-dump/send-filename | sender | recommended | M1 p.42 | na-app | a computer that has a filename sends it in the Header | M1 p.42: the name of a file is the application's to give
+m1/file-dump/dos-extension | sender | recommended | M1 p.42 | missing | a DOS-like sender puts the extension in the name after a period, with no space before the period |
+m1/file-dump/adapt-name | receiver | recommended | M1 p.42 | na-app | a computer changes a received name where its file system needs it | M1 p.42: the file system is the application's
+m1/file-dump/default-extension | receiver | recommended | M1 pp.41-42 | missing | the extension is what follows the period in the name, and without one the extension recommended for the type |
+m1/file-dump/prompt-name | receiver | recommended | M1 p.42 | na-app | an interactive receiver shows the user the name, to change it or when none or an existing one is given | M1 p.42: user interface
+m1/file-dump/header-prompt-wait | receiver | recommended | M1 p.42 | missing | before asking the user about a Header, the receiver sends WAIT to the sender |
+m1/file-dump/replace-memory | receiver | recommended | M1 p.42 | na-app | a device that only replaces its memory ignores the name and loads a file of a supported type over it | M1 p.42: what is in memory is the application's
+m1/file-dump/packet-count | sender | required | M1 p.43 | missing | packet numbers start at 00, go up by one for each new packet and return to 00 after 7F |
+m1/file-dump/nak-bad-packet | receiver | required | M1 p.44 | missing | a packet of wrong length or checksum is answered with NAK |
+m1/file-dump/nak-expects-same | receiver | required | M1 p.44 | missing | after a NAK the receiver expects the same packet again |
+m1/file-dump/third-error | receiver | recommended | M1 p.44 | missing | the third error in a row on one packet is answered with CANCEL instead of NAK |
+m1/file-dump/unexpected-number | receiver | required | M1 pp.44-45 | missing | a data packet with another number than the one expected is answered with CANCEL and not NAK |
+m1/file-dump/ignore-after-cancel | receiver | required | M1 pp.45-46 | missing | after that CANCEL the receiver ignores data packets until a new Header |
+m1/file-dump/header-ack-number | sender | required | M1 p.44 | missing | the packet number of the ACK to a Header is undefined, so the sender does not check it |
+m1/file-dump/ignored-numbers | receiver | required | M1 pp.44-45 | missing | the packet number of WAIT, CANCEL and EOF is ignored |
+m1/file-dump/wait-after-header | sender | required | M1 p.44 | missing | after a WAIT to a Header no data packet goes until an ACK or CANCEL comes |
+m1/file-dump/wait-after-packet | sender | required | M1 pp.44, 46 | missing | after a WAIT to a packet no further packet goes until an ACK, NAK or CANCEL comes, however long that takes |
+m1/file-dump/wait-after-request | receiver | required | M1 pp.44-45 | missing | after a WAIT to a Request the requester waits for the Header or a CANCEL, which may come at any later time |
+m1/file-dump/slow-device-wait | receiver | permitted | M1 p.45 | missing | a slow device may answer every Request, Header or packet with WAIT first, to take all the time it needs |
+m1/file-dump/cancel-any-time | both | permitted | M1 p.45 | missing | either end may send CANCEL at any time, on an error or when the user stops the dump |
+m1/file-dump/cancel-aborts | both | required | M1 p.45 | missing | a CANCEL received aborts the dump |
+m1/file-dump/eof | sender | required | M1 pp.45-46 | missing | after the last packet is accepted the sender always sends EOF, also when the Header gave the length |
+m1/file-dump/eof-ends-file | receiver | required | M1 p.45 | missing | EOF tells the receiver the whole file has come, which is its only sign when the length is zero |
+m1/file-dump/eof-no-reply | receiver | required | M1 pp.45-46 | missing | EOF is not answered and the sender waits for no reply to it |
+m1/file-dump/without-request | sender | permitted | M1 p.45 | missing | a dump may start with a Header that no Request asked for |
+m1/file-dump/request-deadline | sender | required | M1 p.45 | missing | within 200 ms of the end of a Request the asked device sends a Header, WAIT or CANCEL |
+m1/file-dump/header-deadline | receiver | required | M1 p.45 | missing | within 200 ms of the end of a Header the receiver sends ACK, WAIT or CANCEL |
+m1/file-dump/wait-then-ack | receiver | permitted | M1 p.45 | missing | a receiver that answered a Header with WAIT sends its ACK or CANCEL whenever it is ready |
+m1/file-dump/header-no-reply | sender | required | M1 pp.45-46 | missing | with no reply in 200 ms after a Header the sender goes open loop, as if an ACK had come |
+m1/file-dump/ack-good-packet | receiver | required | M1 p.45 | missing | a packet with matching checksum that can be handled at once is answered with ACK |
+m1/file-dump/store-wait | receiver | required | M1 p.45 | missing | a receiver that needs more than 50 ms to store a packet sends WAIT, then ACK once it has stored it |
+m1/file-dump/memory-full | receiver | recommended | M1 p.46 | missing | a receiver whose memory fills sends CANCEL, also on the last packet |
+m1/file-dump/next-on-ack | sender | required | M1 p.46 | missing | on an ACK the sender sends the next packet at once |
+m1/file-dump/nak-resend | sender | required | M1 pp.44, 46 | missing | on a NAK with the number of the packet just sent the sender sends it again |
+m1/file-dump/reply-number-mismatch | sender | recommended | M1 p.46 | missing | an ACK or NAK with another packet number makes the sender send CANCEL and abort |
+m1/file-dump/wait-illegal | sender | recommended | M1 p.46 | missing | an illegal message after a WAIT aborts the dump |
+m1/file-dump/packet-no-reply | sender | permitted | M1 p.46 | missing | with no reply in 50 ms after a data packet the sender can go open loop and send the next |
+m1/file-dump/any-packet-size | receiver | required | M1 p.46 | covered | the receiver takes packets of any size up to 128 encoded bytes and assumes no size |
+m1/tuning/constant-cents | receiver | recommended | M1 p.47 | instrument | tuning resolution is the same in cents, not in hertz, across the whole range | M1 p.47: how finely the sound engine tunes its pitches
+m1/tuning/full-resolution | receiver | recommended | M1 p.47 | covered | a receiver keeps the full resolution of frequency data, to send it on |
+m1/tuning/stores-every-key | receiver | recommended | M1 p.49 | covered | a receiver keeps the tuning of all 128 keys, also of keys it cannot play |
+m1/tuning/dump-gives-played-pitch | sender | recommended | M1 p.49 | missing | a dump gives for a key in range the pitch a Note On would play |
+m1/tuning/dump-pads-unplayed | sender | permitted | M1 p.49 | missing | a dump may give no change (7F 7F 7F) for keys outside the instrument range | the dump reply has no key range and never sends it
+m1/tuning/unplayable-changes | receiver | recommended | M1 p.49 | instrument | changes for keys the instrument cannot play are ignored | M1 p.49: such a key makes no sound, whatever is kept for it
+m1/tuning/inactive-programs | receiver | permitted | M1 p.50 | missing | a Single Note Tuning Change also changes a tuning program that no channel has selected |
+m1/tuning/bank-apart-from-bank-select | receiver | required | M1 p.50 | missing | the Tuning Bank number is its own: Bank Select (Control Change 0 and 32) does not change it |
+m1/tuning/link-bank-select | receiver | permitted | M1 p.50 | missing | an instrument may offer the user a link from Bank Select to the tuning bank |
+m1/tuning/next-note-option | receiver | permitted | M1 p.51 | missing | an instrument may offer a switch between retuning at once and from the next Note On |
+m1/tuning/explain-shared-table | receiver | recommended | M1 p.51 | na-app | how virtual instruments share tuning tables is explained in the manual | M1 p.51: product documentation
+m1/mtc/full-message-to-locate | sender | recommended | M1 pp.52-53 | missing | a time code generator that winds or locates sends a Full Message, not Quarter Frames at high speed |
+m1/mtc/pause-after-full | sender | permitted | M1 p.53 | missing | after a Full Message the generator may pause while devices locate, then go on with Quarter Frames |
+m1/notation/default-all-call | sender | recommended | M1 pp.54-55 | missing | a Notation message goes to the all-call 7F by default |
+m1/notation/count-past-8k | sender | required | M1 p.54 | missing | a bar number past the largest that can be sent goes as running with the number not known |
+m1/notation/bar-at-next-clock | receiver | required | M1 p.54 | missing | the next MIDI clock after a Bar Marker is the first of that bar |
+m1/notation/bar-at-next-quarter-frame | receiver | required | M1 p.54 | missing | with time code and no MIDI clocks, the Bar Marker takes effect at the next Quarter Frame |
+m1/notation/bar-display-at-once | receiver | permitted | M1 p.54 | missing | a Bar Marker may be shown as soon as it comes, such as after a locate while paused |
+m1/notation/not-a-timing-source | receiver | recommended | M1 p.54 | informative | the Bar Marker is for information and coarse alignment and does not replace timing messages | M1 p.54: states the purpose of the message
+m1/notation/bar-marker-every-bar | sender | recommended | M1 p.54 | missing | a Bar Marker is sent every bar, so a receiver need not count clocks |
+m1/notation/bar-after-last-clock | sender | recommended | M1 p.54 | missing | the Bar Marker goes straight after the last clock or Quarter Frame of the bar before |
+m1/notation/merger-keeps-order | both | permitted | M1 p.54 | missing | a merger does not let a Bar Marker fall behind the next timing clock |
+m1/notation/immediate | receiver | required | M1 p.55 | missing | an immediate Time Signature applies on receipt, or at the next MIDI clock when synchronized by clock |
+m1/notation/delayed | receiver | required | M1 p.55 | missing | a delayed Time Signature applies at the next Bar Marker |
+m1/notation/delayed-display | receiver | permitted | M1 p.55 | missing | a delayed Time Signature may be shown before it applies |
+m1/notation/signature-ahead | sender | required | M1 p.56 | missing | the sender gives the time signature of the next bar ahead of time, so a receiver need not count clocks |
+m1/device-control/volume-zero-is-off | receiver | required | M1 p.57 | covered | Master Volume 00 00 is silence |
+m1/device-control/balance-ends | receiver | required | M1 p.57 | covered | Master Balance 00 00 is hard left and 7F 7F hard right |
+m1/device-control/channel-scalars-apart | receiver | required | M1 p.57 | missing | channel Volume (CC 7) and Balance (CC 8) are kept apart from both master scalars |
+m1/device-control/scalars-combine | receiver | required | M1 p.57 | covered | the own-ID and All Call volumes act together, and so do the two balances, and changing one does not lose the other level |
+m1/device-control/own-volume-power-up | receiver | required | M1 p.57 | covered | the own-ID volume is full at power-up when no knob gives it |
+m1/sample-dump/receiver-wait | receiver | permitted | M1 p.36 | missing | a receiver that needs time during a sample dump sends WAIT, and later ACK to go on or CANCEL to abort |
+m1/file-dump/listed-types | sender | recommended | M1 p.41 | na-app | a type other than the listed ones is asked for only when the other end is known to recognize it | M1 p.41: what the other end recognizes is the application's knowledge
+m1/file-dump/empty-name-is-loaded | both | required | M1 p.42 | missing | an omitted file name stands for whatever is currently loaded |
+m1/tuning/every-key-tunable | receiver | required | M1 p.47 | missing | every MIDI key, or at least every playable one, can be tuned to any frequency in the tuning range |
+m1/tuning/instrument-sends-changes | sender | permitted | M1 p.50 | na-app | an instrument may send Single Note Tuning Changes itself, for example from a front panel button | M1 p.50: when a product sends one is left to its maker
+m1/tuning/selection-per-channel | receiver | permitted | M1 p.50 | covered | with several tunings active, the receiver chooses how a selection applies to them, for example by the channel it came on |
+m1/tuning/one-shared-table | receiver | permitted | M1 p.51 | na-app | a modest instrument may keep one alterable tuning table, for the Basic Channel alone or shared by all its parts | M1 p.51: how many copies a product keeps is its own design
+m1/notation/delayed-sent-early | sender | permitted | M1 p.54 | na-app | a delayed Time Signature can be sent at any time in the bar before the one it is for | M1 p.54: when in the bar to send it is the sender's choice
+m1/notation/click-and-32nds | both | required | M1 p.55 | covered | a Time Signature gives the MIDI clocks in a metronome click and the notated 32nd notes in a MIDI quarter note |

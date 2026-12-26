@@ -7,7 +7,7 @@ const OWN: Recipient = Recipient::Device(DeviceId::new(3).unwrap());
 /// General MIDI 2 section 4.1: the volume is proportional to the square of the value, and 0 is
 /// off.
 ///
-/// Spec: gm2/rx/master-volume
+/// Spec: gm2/rx/master-volume, m1/device-control/volume-zero-is-off
 #[test]
 fn the_master_volume_follows_the_square_law() {
     assert_eq!(volume_gain(U14::MAX), Amplitude::UNITY);
@@ -21,7 +21,7 @@ fn the_master_volume_follows_the_square_law() {
 
 /// M1 p.57: the volume of the device's own ID and the All Call one act together.
 ///
-/// Spec: gm2/rx/master-volume
+/// Spec: gm2/rx/master-volume, m1/device-control/scalars-combine
 #[test]
 fn the_two_master_volumes_multiply() {
     let half = U14::new(8192).unwrap();
@@ -56,6 +56,7 @@ fn a_general_midi_reset_leaves_the_own_scalars() {
 /// M1 p.57, the balance control of a stereo amplifier: the centre leaves both sides alone, one
 /// side gets quieter as the other stays, `00 00` is hard left and `7F 7F` hard right. The
 /// quieter side follows the square of the part of the way still to go.
+/// Spec: m1/device-control/balance-ends
 #[test]
 fn the_master_balance_quiets_the_far_side_alone() {
     let gains = |value: u16| balance_gains(U14::new(value).unwrap()).map(Amplitude::get);
@@ -69,6 +70,7 @@ fn the_master_balance_quiets_the_far_side_alone() {
 }
 
 /// M1 p.57: the balance of the device's own ID and the All Call one act together.
+/// Spec: m1/device-control/scalars-combine
 #[test]
 fn the_two_master_balances_multiply_side_by_side() {
     let mut m = Master::new();

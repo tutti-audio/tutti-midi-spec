@@ -44,6 +44,8 @@ fn system(s: system::Message) -> Message {
 /// messages) gives it, written out by hand: the status nibble, the channel in
 /// the low nibble, and the 14-bit values least significant byte first. The
 /// encoder and the parser are both bound to this one table.
+/// Spec: m1/p.4#2, m1/p.6#5, m1/p.10#7, m1/p.11#2, m1/p.18#2, m1/p.19#3, m1/p.t1#1, m1/p.t2#1,
+/// m1/p.27#1, m1/p.30#1
 #[test]
 fn the_wire_bytes_are_the_spec_tables() {
     let control_change = |c, v| channel_voice::Message::ControlChange {
@@ -163,6 +165,7 @@ fn u14_from_msb_lsb_inverts_msb_and_lsb() {
     );
 }
 
+/// Spec: m1/p.5#11
 #[test]
 fn running_status_repeats_the_status() {
     assert_eq!(
@@ -171,6 +174,7 @@ fn running_status_repeats_the_status() {
     );
 }
 
+/// Spec: m1/p.5#1, m1/p.5#14
 #[test]
 fn real_time_bytes_sit_inside_a_message_and_leave_running_status() {
     let clock = system(system::Message::RealTime(RealTime::TimingClock));
@@ -180,6 +184,7 @@ fn real_time_bytes_sit_inside_a_message_and_leave_running_status() {
     );
 }
 
+/// Spec: m1/p.5#13
 #[test]
 fn system_common_cancels_running_status() {
     assert_eq!(
@@ -216,6 +221,7 @@ fn a_lone_eox_produces_nothing_and_cancels_running_status() {
     assert_eq!(parse(&[0x90, 60, 100, 0xF7, 61, 90]), [note_on(0, 60, 100)]);
 }
 
+/// Spec: m1/p.6#3, m1/p.6#7
 #[test]
 fn stray_data_and_undefined_statuses_produce_nothing() {
     assert!(parse(&[1, 2, 3, 0xF4, 4, 0xF5, 0xF9, 0xFD, 5]).is_empty());
@@ -227,6 +233,7 @@ fn stray_data_and_undefined_statuses_produce_nothing() {
 }
 
 /// A status byte inside a message drops it and starts the next.
+/// Spec: m1/p.5#10
 #[test]
 fn a_status_byte_cuts_a_message_unfinished() {
     assert_eq!(parse(&[0x90, 60, 0x91, 61, 90]), [note_on(1, 61, 90)]);
@@ -239,6 +246,7 @@ fn note_on_with_velocity_zero_stays_a_note_on() {
 }
 
 /// A message is `Start`, a `Data` per byte and `End`, of any length: the reader keeps no sequence.
+/// Spec: m1/p.5#6
 #[test]
 fn sysex_comes_out_a_byte_at_a_time() {
     let message = |n: u8| {
@@ -255,6 +263,7 @@ fn sysex_comes_out_a_byte_at_a_time() {
 
 /// Real-time bytes in a SysEx come out and the message goes on; an undefined
 /// one is dropped and is not payload.
+/// Spec: m1/p.5#4
 #[test]
 fn real_time_inside_sysex_does_not_cut_it() {
     let mut want = vec![
@@ -269,6 +278,7 @@ fn real_time_inside_sysex_does_not_cut_it() {
 
 /// A SysEx in flight survives the parser being fed in pieces, down to a byte
 /// at a time, and two messages in one piece both come out.
+/// Spec: m1/p.6#6
 #[test]
 fn a_sysex_carries_across_calls_and_two_share_a_call() {
     let mut p = Parser::new();
@@ -299,6 +309,7 @@ fn a_sysex_carries_across_calls_and_two_share_a_call() {
 }
 
 /// `end_of_message` ends a short message and running status, not a SysEx.
+/// Spec: m1/p.5#13
 #[test]
 fn end_of_message_keeps_a_sysex_open() {
     let mut p = Parser::new();
@@ -329,6 +340,7 @@ fn a_second_f0_is_another_start() {
 /// A channel or common status inside a SysEx ends it with no `End` byte
 /// (M2-104 section 7.7.1), the late `0xF7` is a lone one, and the next sequence is
 /// clean.
+/// Spec: m1/p.5#3
 #[test]
 fn a_status_byte_ends_a_sysex_without_an_end_byte() {
     assert_eq!(
@@ -436,6 +448,7 @@ fn message_refuses_what_is_not_one() {
 /// `bytes` and `feed` are inverses on every message `bytes` makes: every
 /// channel, every data value of every status (1,560,576 channel messages) and
 /// every system message.
+/// Spec: m1/p.12#5
 #[test]
 fn bytes_round_trip_through_the_parser_for_every_value() {
     fn check(parser: &mut Parser, message: Message, bytes: Bytes) {

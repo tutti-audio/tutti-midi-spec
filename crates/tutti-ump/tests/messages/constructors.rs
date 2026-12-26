@@ -107,6 +107,7 @@ fn attribute_data_that_fits_no_defined_type_is_type_one() {
 }
 
 /// MIDI 1.0 Detailed Specification: 24 Timing Clocks per quarter note.
+/// Spec: m1/timing-clock-rate
 #[test]
 fn a_quarter_note_is_24_timing_clocks() {
     assert_eq!(system::Message::TIMING_CLOCKS_PER_QUARTER_NOTE, 24);

@@ -120,7 +120,7 @@ const DELAYED: Row = notation_information::Message::TimeSignatureDelayed;
 /// the number of data bytes to follow: 4. 6/8 is `nn = 6`, `dd = 3` (2^-3), a click every dotted
 /// quarter (36 clocks) and 8 32nd notes in a quarter note.
 ///
-/// Spec: m1/p.54#2
+/// Spec: m1/p.54#2, m1/notation/click-and-32nds
 #[test]
 fn a_time_signature_is_immediate_or_delayed_by_bit_6_of_the_sub_id() {
     for (sub, row) in [(0x02, IMMEDIATE), (0x42, DELAYED)] {

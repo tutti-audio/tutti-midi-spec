@@ -12,7 +12,7 @@ fn data(semitones: u8, cents: u8) -> DataEntry {
 /// **RPN #00/00's data is whole semitones then cents** (M2-104 section 7.4.7.1,
 /// M2-115 section 4.1): the MSB is the 100-Cent Units and the LSB the cents, so 2
 /// semitones 50 cents is 2.5 semitones.
-/// Spec: m2-104/7.4.7.1#1, m2-115/4.1#1
+/// Spec: m2-104/7.4.7.1#1, m2-115/4.1#1, m1/p.18#1
 #[test]
 fn channel_data_is_semitones_and_cents() {
     let data = data(2, 50);

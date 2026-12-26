@@ -201,6 +201,7 @@ fn a_repeated_sostenuto_value_latches_no_later_note() {
 /// The release carries the Note Off's velocity, also when a pedal lets it through later; a
 /// release with no Note Off carries none. The velocity is the caller's type, so a MIDI 2.0
 /// one is carried whole.
+/// Spec: m1/p.10#7
 #[test]
 fn a_release_carries_its_velocity() {
     let released = |velocity| Event::Release {
@@ -236,7 +237,7 @@ fn a_release_carries_its_velocity() {
 /// M1 p.10: a Note On with velocity 0 is a Note Off, with velocity 64. A wider velocity is a
 /// MIDI 2.0 caller's, for whom 0 is a Note On (M2-104 section 7.4.2).
 ///
-/// Spec: m1/rx/velocity-zero-is-a-note-off
+/// Spec: m1/rx/velocity-zero-is-a-note-off, m1/p.10#5
 #[test]
 fn velocity_zero_is_an_off_in_midi1_and_an_on_in_midi2() {
     let mut rig = Rig::new(POLY);
@@ -296,7 +297,7 @@ fn a_pedal_holds_its_own_channels_notes_only() {
 
 /// M1 p.24: All Notes Off is for the Channel it arrives on.
 ///
-/// Spec: m1/rx/all-notes-off
+/// Spec: m1/rx/all-notes-off, m1/rx/all-notes-off-mode-3
 #[test]
 fn all_notes_off_releases_its_own_channels_notes_only() {
     let mut rig = Rig::new(POLY);

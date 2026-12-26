@@ -19,6 +19,7 @@ fn parse(bytes: &[u8]) -> Vec<Message> {
 // ---- spec-literal wire bytes ----------------------------------------------------
 
 /// M2-104 Appendix D: Bank Select MSB is CC 0 and LSB is CC 32.
+/// Spec: m1/p.13#6
 #[test]
 fn a_bank_is_cc0_msb_then_cc32_lsb() {
     let bank = Bank {
@@ -71,6 +72,7 @@ fn the_group_is_the_parsers() {
 /// MIDI 1.0, System Exclusive: any status byte except a real-time one ends the message. A
 /// message cut by a Note On after eight data bytes is a `Start`, then an `End` holding the
 /// two bytes left, then the Note On.
+/// Spec: m1/p.5#3
 #[test]
 fn a_status_byte_ends_a_sysex_message_with_its_end_packet() {
     let mut wire = vec![0xF0];
@@ -113,6 +115,7 @@ fn a_second_start_ends_the_first_and_real_time_does_not_cut() {
 
 // ---- framing ----------------------------------------------------------------------
 
+/// Spec: m1/p.5#5
 #[test]
 fn framing_adds_the_delimiters_and_knows_its_length() {
     let f = system_exclusive(&[1u8, 2, 3]);
@@ -282,6 +285,7 @@ mod writer {
     }
 
     /// Each message has its status byte, and as many data bytes as its status takes.
+    /// Spec: m1/p.5#5
     #[test]
     fn the_bytes_are_the_midi_1_message() {
         let mut writer = Writer::new(16);

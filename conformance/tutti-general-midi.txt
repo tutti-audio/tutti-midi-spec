@@ -53,3 +53,4 @@ gm2/rx/portamento-mode-4 | receiver | required | GM2 §3.3.3 | missing | Mode 4 
 gm2/rx/rhythm-channel-tuning | receiver | recommended | GM2 §3.4.2, §3.4.3 | covered | rhythm channels ignore fine and coarse tuning |
 gm2/rx/scale-octave-real-time | receiver | recommended | GM2 §4.7 | missing | the real-time 1 byte form is answered, and rhythm channels ignore both forms |
 gm2/rx/master-coarse-range | receiver | required | GM2 §4.3 | missing | master coarse tuning reaches at least 12 semitones either way |
+m1/gm/system-to-all-call | sender | recommended | M1 p.52 | missing | General MIDI System On and Off are sent to the all-call 7F |

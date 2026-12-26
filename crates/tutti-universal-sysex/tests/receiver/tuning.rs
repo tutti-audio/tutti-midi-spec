@@ -282,7 +282,7 @@ fn a_dump_leaves_the_sounding_note() {
 /// once. A sounding note of the channel follows, a note of another channel does not, and a
 /// note struck after is by the new program.
 ///
-/// Spec: mts/rx/program-select, m2-104/rx/tuning-program-and-bank
+/// Spec: mts/rx/program-select, m2-104/rx/tuning-program-and-bank, m1/tuning/selection-per-channel
 #[test]
 fn rpn_3_and_4_select_the_channels_tuning_and_retune_its_sounding_notes() {
     let mut rig = Rig::new(with_room(2, 4));

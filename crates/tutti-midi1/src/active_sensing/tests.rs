@@ -8,7 +8,8 @@ fn instant_at_millis(millis: u64) -> Instant {
 /// input, a silence over 330 ms turns the voices off once, and the input is then as before
 /// its first `FEH`.
 ///
-/// Spec: m1/rx/active-sensing
+/// Spec: m1/rx/active-sensing, m1/rx/active-sensing-absent, m1/rx/active-sensing-any-message,
+/// m1/rx/active-sensing-330, m1/rx/active-sensing-normal
 #[test]
 fn a_silence_over_330_ms_after_active_sensing_times_out_once() {
     let mut monitor = Monitor::new();

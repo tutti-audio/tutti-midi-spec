@@ -32,6 +32,7 @@ fn a_14_bit_value_is_its_value_over_16383() {
     );
 }
 
+/// Spec: m1/p.13#1, m1/p.13#2
 #[test]
 fn the_ends_of_the_wire_are_the_ends_of_the_unit_interval() {
     assert_eq!(Normalized::round_from(U7::MIN).get(), 0.0);

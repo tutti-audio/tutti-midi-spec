@@ -32,7 +32,7 @@ fn a_portamento_control_glides_the_next_note_only() {
 /// M1 p.16, Example 1: #60 on; `B0 54 3C` changes nothing; `90 40 40` re-tunes from #60 to
 /// #64 and assigns no new voice; `80 3C 40` changes nothing; `80 40 40` turns #64 off.
 ///
-/// Spec: m1/rx/portamento-control, m1/rx/portamento-control-note-off
+/// Spec: m1/rx/portamento-control, m1/rx/portamento-control-note-off, m1/p.16#5
 #[test]
 fn a_portamento_control_from_a_sounding_key_retunes_that_voice() {
     let mut rig = Rig::new(POLY);

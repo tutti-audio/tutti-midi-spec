@@ -303,6 +303,7 @@ mod tests {
 
     /// The wire form is one byte for a one-byte id and three for the others, and reads back with
     /// what follows it.
+    /// Spec: m1/sysex/three-byte-id
     #[test]
     fn the_wire_form_is_one_byte_or_three_and_reads_back() {
         for (raw, wire) in [
@@ -394,6 +395,7 @@ mod tests {
 
     /// MIDI 1.0: `00` and `00 00 00` are unusable; Table 20 lists `0x0000` as
     /// Reserved.
+    /// Spec: m1/sysex/zero-ids
     #[test]
     fn the_zero_ids_are_refused() {
         assert_eq!(

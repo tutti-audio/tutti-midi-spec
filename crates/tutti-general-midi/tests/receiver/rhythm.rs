@@ -78,7 +78,7 @@ fn another_channel_switches_only_when_the_configuration_names_it() {
 /// GM2 sections 3.2 and 3.3.1: a Program Change, with its bank or without, releases and mutes
 /// no note and resets no controller, also when it switches the channel's role.
 ///
-/// Spec: gm2/rx/program-change
+/// Spec: gm2/rx/program-change, m1/p.13#11
 #[test]
 fn a_program_change_releases_no_note_and_resets_nothing() {
     let mut rig = Rig::new(config());

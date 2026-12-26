@@ -50,7 +50,7 @@ fn a_midi1_note_is_translated() {
 /// MIDI 1.0 Detailed Specification 4.2.1: a registered parameter acts at its Data Entry MSB,
 /// with the LSB after it, and stays; RP-018: a Data Increment moves it.
 ///
-/// Spec: rp-018/rx/increment-and-decrement
+/// Spec: rp-018/rx/increment-and-decrement, m1/p.17#6, m1/p.19#6
 #[test]
 fn a_registered_parameter_acts_at_its_data_entry_and_steps() {
     let mut rig = Rig::new(POLY);

@@ -98,7 +98,8 @@ fn a_request_with_a_bank_is_answered_with_a_key_based_dump() {
 /// a wrong checksum, which a receiver may ignore in the original bulk dump (p.6), and a word
 /// with its lowest bit set, which is kept.
 ///
-/// Spec: mts/rx/bulk-dump-request, mts/rx/bulk-dump-checksum
+/// Spec: mts/rx/bulk-dump-request, mts/rx/bulk-dump-checksum, m1/tuning/full-resolution,
+/// m1/tuning/stores-every-key
 #[test]
 fn a_stored_dumps_name_and_words_come_back() {
     let mut rig = rig_for_device(0);

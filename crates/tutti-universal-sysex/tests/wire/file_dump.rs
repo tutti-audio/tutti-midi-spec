@@ -72,7 +72,7 @@ fn with_checksum(mut bytes: Vec<u8>) -> Vec<u8> {
 /// A header is `F0 7E <device ID> 07 01 ss <type> <length> <NAME> F7`: the sender `ss`, four type
 /// bytes, the length as four 7-bit bytes least significant first, and the name to `F7`.
 ///
-/// Spec: m1/p.40#10
+/// Spec: m1/p.40#10, m1/file-dump/destination-all-call
 #[test]
 fn a_header_is_source_type_length_and_name() {
     // `MIDI`, 300 bytes (`2C 02 00 00`), `song.mid`.
@@ -528,7 +528,7 @@ mod properties {
         /// What is written reads back as the same message, to every kind of recipient, and a
         /// packet's bytes are 7-bit with the spec's size.
         ///
-        /// Spec: m1/p.34#2
+        /// Spec: m1/p.34#2, m1/file-dump/any-packet-size
         #[test]
         fn a_written_message_reads_back(message in message(), device in 0u8..128) {
             let device_id = Recipient::from(u7(device));

@@ -48,7 +48,7 @@ fn channels_start_at_the_default_bank_and_program_of_their_role() {
 /// GM2 section 3.3.1: a MIDI 1.0 sender's CC 0 (the MSB) and CC 32 (the LSB) change nothing
 /// until the Program Change, which takes both; a later Program Change with neither keeps them.
 ///
-/// Spec: gm2/rx/bank-select, gm2/rx/program-change
+/// Spec: gm2/rx/bank-select, gm2/rx/program-change, m1/p.13#8, m1/p.13#9, m1/p.13#10
 #[test]
 fn a_bank_select_is_taken_with_its_msb_and_lsb_at_the_program_change() {
     let mut rig = Rig::new(config());

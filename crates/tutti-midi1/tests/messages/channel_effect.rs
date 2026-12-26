@@ -116,7 +116,7 @@ fn reset_all_controllers_returns_the_rp015_states_to_their_values() {
 /// "A velocity of 0 = Note Off" (MIDI 1.0 Detailed Specification, Note On): a Note On starts a
 /// note above velocity 0 and ends it at 0, and a Note Off ends it.
 ///
-/// Spec: m1/rx/velocity-zero-is-a-note-off
+/// Spec: m1/rx/velocity-zero-is-a-note-off, m1/p.10#6
 #[test]
 fn a_note_on_at_velocity_zero_ends_its_note() {
     let key = NoteNumber::new(60).unwrap();

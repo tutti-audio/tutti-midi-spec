@@ -269,6 +269,7 @@ mod tests {
     /// The named roster against the MIDI 1.0 Table III. A wrong
     /// number here is silent at runtime — the synth just responds to the wrong
     /// knob — so the table is asserted rather than trusted.
+    /// Spec: m1/p.12#11, m1/p.t3#1
     #[test]
     fn the_named_controllers_have_their_spec_numbers() {
         assert_eq!(ControllerNumber::BANK_SELECT.get(), 0);
@@ -376,6 +377,7 @@ mod tests {
 
     /// Only the continuous controllers 0 to 31 have an LSB, and it is 32
     /// above.
+    /// Spec: m1/p.11#5, m1/p.12#11
     #[test]
     fn the_lsb_of_a_controller_is_32_above_for_0_to_31_only() {
         for raw in 0..=127u8 {

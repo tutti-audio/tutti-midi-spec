@@ -15,7 +15,7 @@ fn one_channel_config(mode: Mode) -> Config {
 /// M1 p.21: with Omni on the receiver reads the voice messages of every channel; with Omni off
 /// those of its Basic Channel.
 ///
-/// Spec: m1/rx/channel-modes
+/// Spec: m1/rx/channel-modes, m1/p.4#1, m1/rx/omni-voice-channels
 #[test]
 fn omni_on_reads_every_channel_as_the_basic_channels() {
     let mut rig = Rig::new(one_channel_config(Mode::OmniOnPoly));
@@ -70,7 +70,7 @@ fn reset_all_controllers_is_ignored_while_omni_is_on() {
 
 /// M1 p.23: with Omni on, M is ignored and the receiver is monophonic.
 ///
-/// Spec: m1/rx/channel-modes
+/// Spec: m1/rx/channel-modes, m1/rx/omni-mono-ignores-m
 #[test]
 fn a_mono_mode_on_with_omni_on_takes_any_channel_count() {
     for count in [0, 2, 100] {

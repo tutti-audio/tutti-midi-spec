@@ -44,7 +44,7 @@ fn sound(rig: &Rig, on: u8, number: u8) -> f64 {
 /// Sound Controllers, CC 70 to 79; System On returns the initial status (section 4.9). A Rhythm
 /// Channel does not respond.
 ///
-/// Spec: gm2/rx/sound-controllers
+/// Spec: gm2/rx/sound-controllers, m1/p.15#5, m1/p.16#1
 #[test]
 fn the_sound_controllers_start_at_no_change_and_only_system_on_returns_them() {
     let mut rig = Rig::new(config());

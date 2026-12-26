@@ -146,7 +146,8 @@ mod tests {
     /// M1 Channel Mode Messages: Omni and Poly or Mono are separate flags, set in any order,
     /// and only on the Basic Channel.
     ///
-    /// Spec: m1/rx/channel-modes
+    /// Spec: m1/rx/channel-modes, m1/p.7#6, m1/rx/mono-mode-m, m1/rx/mode-message-repeated,
+    /// m1/rx/independent-flags
     #[test]
     fn omni_and_mono_are_separate_flags_read_on_the_basic_channel() {
         let basic = MidiChannel::new(3).unwrap();

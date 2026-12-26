@@ -218,6 +218,7 @@ fn a_fresh_state_chases_nothing() {
 }
 
 /// The messages a chase writes make a fresh channel equal to the one chased, and there are at most [`ControllerState::CHASE_MESSAGES`].
+/// Spec: m1/p.t2#2
 #[test]
 fn a_fresh_state_fed_the_chase_is_equal() {
     let from = touched();
@@ -375,7 +376,7 @@ fn every_midi2_control_change_keeps_its_32_bits() {
 /// MIDI 1.0 Detailed Specification 4.2.1 p.11: controllers 0 to 31 are MSBs and 32 to 63
 /// their LSBs, so a pair reads as 14 bits, the MSB on top; a new MSB sets the LSB to zero.
 ///
-/// Spec: m1/rx/msb-zeroes-lsb
+/// Spec: m1/rx/msb-zeroes-lsb, m1/p.12#1
 #[test]
 fn every_pair_reads_as_14_bits() {
     let mut s = state();

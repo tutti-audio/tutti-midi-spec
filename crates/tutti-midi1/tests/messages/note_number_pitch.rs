@@ -3,6 +3,7 @@
 use tutti_midi1::{channel_voice::NoteNumber, channel_voice::NoteNumberError};
 use tutti_music::{Note, PitchClass};
 
+/// Spec: m1/p.10#1
 #[test]
 fn note_number_69_is_a4_and_0_is_c_minus_1_and_127_is_g9() {
     assert_eq!(Note::from(NoteNumber::new(69).unwrap()), Note::A4);

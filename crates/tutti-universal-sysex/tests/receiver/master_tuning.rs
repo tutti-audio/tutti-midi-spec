@@ -138,6 +138,7 @@ fn a_reset_returns_every_master_setting_to_its_default() {
 
 /// M1 p.57: the volume and balance received on the device's own ID and on the All Call ID are
 /// kept apart. They move no pitch.
+/// Spec: m1/device-control/own-volume-power-up
 #[test]
 fn the_master_volume_and_balance_are_kept_by_their_recipient() {
     let mut rig = Rig::new(config(poly(16)));
