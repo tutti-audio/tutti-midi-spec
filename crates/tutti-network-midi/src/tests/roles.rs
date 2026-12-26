@@ -570,3 +570,38 @@ fn a_host_takes_its_peers_in_ascending_address_order() {
         std::iter::from_fn(|| host.next_transmit().map(|t| t.destination)).collect();
     assert_eq!(sent, ascending);
 }
+
+/// A Host going away ends the connection it has and the invitation it holds, each with a Bye for
+/// Power Down, and takes no more.
+///
+/// Spec: m2-124/6.16#1
+#[test]
+fn a_host_powering_down_says_bye_to_every_peer() {
+    let now = Instant::from_micros(0);
+    let mut host = host_taking(4);
+    let mut peers = [
+        peer(50_001, "Laptop", "C-1", now),
+        peer(50_002, "Tablet", "C-2", now),
+    ];
+    for peer in &mut peers {
+        peer.client.connect(now);
+    }
+    pump(&mut host, &mut peers, now);
+    assert_eq!(host.session_count(), 2);
+
+    host.power_down(now);
+    assert_eq!(sent(&mut host), [power_down_bye(), power_down_bye()]);
+    for peer in &peers {
+        assert_eq!(host.state(peer.addr), session::State::PendingBye);
+    }
+    // A later stranger is not taken.
+    let mut late = self::peer(50_003, "Phone", "C-3", now);
+    late.client.connect(now);
+    host.on_udp_packet(
+        late.addr,
+        &late.client.next_transmit().unwrap().udp_packet,
+        now,
+    );
+    assert_eq!(sent(&mut host), []);
+    assert_eq!(host.session_count(), 2);
+}

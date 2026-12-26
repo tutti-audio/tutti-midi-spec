@@ -1189,6 +1189,53 @@ impl Host {
         }
     }
 
+    /// Ends everything, for a Host that is about to go away.
+    ///
+    /// It does what [`stop_inviting`](Self::stop_inviting) does, and then ends each connection
+    /// with a Bye whose reason is [`PowerDown`](bye::Reason::PowerDown) (M2-124 section 6.16).
+    /// Every Bye is repeated until answered, so go on sending what
+    /// [`next_transmit`](Self::next_transmit) gives until
+    /// [`session_count`](Self::session_count) is zero or you stop waiting.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `now` is so close to the largest [`Instant`] that adding a timer to it overflows.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use std::net::SocketAddr;
+    /// # use std::num::{NonZeroU16, NonZeroU8, NonZeroUsize};
+    /// # use std::time::Duration;
+    /// # use tutti_ump::{Instant, Ump};
+    /// # use tutti_network_midi::authentication::{Admission, Credentials, CryptoNonce, CryptoNonceError};
+    /// # use tutti_network_midi::config::{AuthFailureDelay, AuthThrottle, EventCapacity, IdleIntervalLimit, PendingTimeout, PingInterval, PingTimeout, RepeatTimeout};
+    /// # use tutti_network_midi::{Client, EndpointIdentity, Event, Host, HostConfig, SessionConfig, session};
+    /// # let ms = Duration::from_millis;
+    /// # let config = SessionConfig::new(PingInterval::new(ms(2000)).unwrap(), PingTimeout::new(ms(6000)).unwrap(), RepeatTimeout::new(ms(5000)).unwrap(), PendingTimeout::new(ms(60_000)).unwrap(), IdleIntervalLimit::new(ms(2000)).unwrap(), NonZeroU16::new(256).unwrap(), NonZeroUsize::new(8).unwrap());
+    /// # fn nonce() -> Result<CryptoNonce, CryptoNonceError> { Ok(CryptoNonce::new(*b"0123456789abcdef").unwrap()) }
+    /// # let host_addr: SocketAddr = "127.0.0.1:5673".parse().unwrap();
+    /// # let client_addr: SocketAddr = "127.0.0.1:50000".parse().unwrap();
+    /// # let now = Instant::from_micros(0);
+    /// # let throttle = AuthThrottle::new(NonZeroU8::new(5).unwrap(), AuthFailureDelay::EXAMPLE);
+    /// # let events = EventCapacity::new(64).unwrap();
+    /// # let mut host = Host::new(HostConfig::new(EndpointIdentity::new("Studio", "HOST-1").unwrap(), Admission::Open, NonZeroUsize::new(16).unwrap(), events, config, throttle), nonce as fn() -> Result<CryptoNonce, CryptoNonceError>);
+    /// # let mut client = Client::new(EndpointIdentity::new("Laptop", "CLIENT-1").unwrap(), Credentials::default(), config, host_addr, events, now);
+    /// # client.connect(now);
+    /// # while let Some(sent) = client.next_transmit() { host.on_udp_packet(client_addr, &sent.udp_packet, now); }
+    /// # while let Some(sent) = host.next_transmit() { client.on_udp_packet(host_addr, &sent.udp_packet, now); }
+    /// host.power_down(now);
+    /// // The Bye is on its way, and repeated until the Client answers it.
+    /// assert_eq!(host.state(client_addr), session::State::PendingBye);
+    /// ```
+    pub fn power_down(&mut self, now: Instant) {
+        self.stop_inviting(now);
+        let peers: Vec<SocketAddr> = self.sessions().collect();
+        for peer in peers {
+            self.close(now, peer, bye::Reason::PowerDown);
+        }
+    }
+
     /// Asks the Client at `peer` to restart the packet numbering at both ends (M2-124 section
     /// 6.11).
     ///
