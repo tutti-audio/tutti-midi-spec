@@ -43,9 +43,11 @@
 //! The text does not say which byte of a pair is the high one for the sum. This crate takes the
 //! order the checksum itself is sent in, "LSB first".
 //!
-//! A wrong checksum reads as [`Read::BadChecksum`](crate::universal::Read::BadChecksum) with a
-//! [`TwoPhase`](crate::universal::Checksum::TwoPhase) value. A receiver answers it with an
-//! ABORT of status [`StatusCode::CHECKSUM_ERROR`].
+//! A wrong checksum reads as
+//! [`Read::BadShowControlChecksum`](crate::universal::Read::BadShowControlChecksum), which keeps
+//! the message as it arrived: a receiver answers it with an ABORT of status
+//! [`StatusCode::CHECKSUM_ERROR`] and the message's sequence number. That number may itself be the
+//! damaged part.
 //!
 //! # What is not read
 //!
@@ -54,7 +56,12 @@
 //! [`Read::Unrecognized`](crate::universal::Read::Unrecognized).
 
 mod read;
+mod status;
+mod usage;
 mod write;
+
+pub use status::{Disposition, Refusal, StatusRange};
+pub use usage::{GoLevel, LightingFunction, Switch, SwitchAction};
 
 use crate::machine_control;
 use tutti_midi_derive::WireEnum;
@@ -271,6 +278,10 @@ pub enum CueError {
     /// More than [`MAX_CUE_BYTES`] bytes with the delimiters.
     #[error("a cue is at most {MAX_CUE_BYTES} bytes with its delimiters")]
     TooLong,
+    /// Two decimal points with no digit between them, which a sender does not write (section
+    /// 3.1).
+    #[error("a cue number, list or path has a digit between two decimal points")]
+    DoublePoint,
     /// A path without a list: the list is required if the path is sent (section 3.1).
     #[error("a cue path is sent with a cue list")]
     PathWithoutList,
@@ -279,8 +290,9 @@ pub enum CueError {
 /// One part of a cue: its number, list or path.
 ///
 /// It is ASCII digits, with decimal points marking subsections, as in `235.6` (MSC section 3.1).
-/// It has at least one character. Two points together are accepted, as the specification asks
-/// receivers to do. A [`Cue`] shows these in use.
+/// It has at least one character. A field read from a message may have two points together, as
+/// the specification asks receivers to accept; [`new`](Self::new) refuses them, as it asks of a
+/// sender. A [`Cue`] shows these in use.
 ///
 /// # Examples
 ///
@@ -300,9 +312,71 @@ impl CueField {
     ///
     /// # Errors
     ///
-    /// [`CueError::Empty`], [`CueError::NotNumber`] or [`CueError::TooLong`].
+    /// [`CueError::Empty`], [`CueError::NotNumber`], [`CueError::DoublePoint`] or
+    /// [`CueError::TooLong`].
     pub fn new(text: &str) -> Result<Self, CueError> {
-        Self::from_bytes(text.as_bytes())
+        let field = Self::from_bytes(text.as_bytes())?;
+        if text.contains("..") {
+            return Err(CueError::DoublePoint);
+        }
+        Ok(field)
+    }
+
+    /// Compares two fields as the numbers of cues are ordered (MSC section 5, SEQUENCE_+).
+    ///
+    /// The part before the first point is a whole number, and each part after it is compared as a
+    /// decimal fraction, digit by digit: `29.325` comes before `29.4`. A part of no value, such
+    /// as after a last point, changes nothing, so `37.` and `37` are one number. This is a
+    /// reading of the specification, which gives the order by example.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use core::cmp::Ordering;
+    /// use tutti_universal_sysex::show_control::CueField;
+    ///
+    /// let field = |text| CueField::new(text).unwrap();
+    /// assert_eq!(field("29.325").cmp_numbers(&field("29.4")), Ordering::Less);
+    /// assert_eq!(field("29.4").cmp_numbers(&field("29.40")), Ordering::Equal);
+    /// assert_eq!(field("9").cmp_numbers(&field("100")), Ordering::Less);
+    /// ```
+    #[must_use]
+    pub fn cmp_numbers(&self, other: &Self) -> core::cmp::Ordering {
+        let (parent, rest) = self.parts();
+        let (other_parent, other_rest) = other.parts();
+        // Without leading zeros, the longer whole number is the greater.
+        parent
+            .len()
+            .cmp(&other_parent.len())
+            .then_with(|| parent.cmp(other_parent))
+            .then_with(|| rest.cmp(other_rest))
+    }
+
+    /// Returns the whole number before the first point, without leading zeros: the parent of
+    /// SEQUENCE_+ and SEQUENCE_- (MSC section 5).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_universal_sysex::show_control::CueField;
+    ///
+    /// assert_eq!(CueField::new("036.7.832").unwrap().parent(), "36");
+    /// ```
+    #[must_use]
+    pub fn parent(&self) -> &str {
+        let text = self.as_str();
+        let whole = text.split('.').next().unwrap_or("");
+        whole.trim_start_matches('0')
+    }
+
+    /// The parent, and the subsections that have a value, each without trailing zeros.
+    fn parts(&self) -> (&str, impl Iterator<Item = &str>) {
+        let mut sections = self.as_str().split('.');
+        let parent = sections.next().unwrap_or("").trim_start_matches('0');
+        let rest = sections
+            .map(|section| section.trim_end_matches('0'))
+            .filter(|section| !section.is_empty());
+        (parent, rest)
     }
 
     pub(crate) fn from_bytes(bytes: &[u8]) -> Result<Self, CueError> {
@@ -683,15 +757,41 @@ impl Checksum {
     }
 }
 
+/// The number that ties a response to the two-phase commit message it answers, `1` to `16383`
+/// (MSC section 6.6). `0` is reserved and cannot be made; a message that carries it reads as
+/// [`Read::Unrecognized`](crate::universal::Read::Unrecognized).
+///
+/// # Examples
+///
+/// ```
+/// use tutti_universal_sysex::show_control::SequenceNumber;
+///
+/// assert!(SequenceNumber::new(0).is_none());
+/// assert_eq!(SequenceNumber::new(16_383).unwrap().get(), 16_383);
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Unit)]
+#[cfg_attr(feature = "serde", unit(Serde))]
+#[unit(range(
+    what = "a sequence number (1 to 16383)",
+    valid = |raw| raw != 0 && raw <= 0x3FFF
+))]
+pub struct SequenceNumber(u16);
+
+impl SequenceNumber {
+    /// The two bytes of the number on the wire are those of this.
+    pub(crate) const fn to_u14(self) -> U14 {
+        U14::masked(self.get())
+    }
+}
+
 /// What a controller asks a device to do, or what the device answers, with its data (MSC
 /// sections 4.3 to 4.5 and 5).
 ///
 /// Where the specification calls a cue optional, it is an `Option<Cue>`. With `None`, the
 /// command's own rule applies, such as "the next cue goes" or "all running transitions stop".
 ///
-/// `sequence` numbers a two-phase commit exchange (section 6.6). The specification reserves `0`,
-/// which this type does not refuse. The checksum (section 6.5) is added on writing and checked on
-/// reading.
+/// `sequence` numbers a two-phase commit exchange (section 6.6). The checksum (section 6.5) is
+/// added on writing and checked on reading.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Command {
     /// `01` GO: starts a transition or fade to a cue.
@@ -766,7 +866,7 @@ pub enum Command {
     /// `20` STANDBY (two-phase commit, controller to device): places the cue in a ready state.
     Standby {
         /// The sequence number.
-        sequence: U14,
+        sequence: SequenceNumber,
         /// The four cue data values `d1` to `d4` (zeros when unknown).
         data: [U7; 4],
         /// The cue.
@@ -775,7 +875,7 @@ pub enum Command {
     /// `21` STANDING_BY (device to controller): the cue is ready.
     StandingBy {
         /// The sequence number of the STANDBY it answers.
-        sequence: U14,
+        sequence: SequenceNumber,
         /// The most time the cue takes to execute.
         max_time: StandardTimeSpecification,
         /// The cue, optionally.
@@ -784,7 +884,7 @@ pub enum Command {
     /// `22` GO_2PC (controller to device): starts the cue.
     Go2pc {
         /// The sequence number.
-        sequence: U14,
+        sequence: SequenceNumber,
         /// The four cue data values `d1` to `d4`, the STANDBY's.
         data: [U7; 4],
         /// The cue.
@@ -793,14 +893,14 @@ pub enum Command {
     /// `23` COMPLETE (device to controller): the cue has completed.
     Complete {
         /// The sequence number of the GO_2PC it answers.
-        sequence: U14,
+        sequence: SequenceNumber,
         /// The cue, optionally.
         cue: Option<Cue>,
     },
     /// `24` CANCEL (controller to device): the cue operation is to end.
     Cancel {
         /// The sequence number.
-        sequence: U14,
+        sequence: SequenceNumber,
         /// The cue.
         cue: Cue,
     },
@@ -809,14 +909,14 @@ pub enum Command {
         /// What became of the cue.
         status: StatusCode,
         /// The sequence number of the CANCEL it answers.
-        sequence: U14,
+        sequence: SequenceNumber,
     },
     /// `26` ABORT (device to controller): a STANDBY, GO_2PC or CANCEL failed.
     Abort {
         /// Why.
         status: StatusCode,
         /// The sequence number of the message that failed.
-        sequence: U14,
+        sequence: SequenceNumber,
     },
 }
 
@@ -863,6 +963,13 @@ pub enum Error {
         /// The bytes the message takes, `F0` and `F7` included.
         length: usize,
     },
+    /// A status that is not sent in the response given: a CANCELLED carries the six of a
+    /// [`Disposition`], an ABORT those of a [`Refusal`] (sections 5 and 6.7).
+    #[error("the status {status:?} is not sent in this response")]
+    Status {
+        /// The status.
+        status: StatusCode,
+    },
 }
 
 impl Message {
@@ -874,7 +981,8 @@ impl Message {
     ///
     /// # Errors
     ///
-    /// Returns [`Error::TooLong`] if the message takes more than 128 bytes with `F0` and `F7`.
+    /// Returns [`Error::TooLong`] if the message takes more than 128 bytes with `F0` and `F7`,
+    /// and [`Error::Status`] for a CANCELLED or an ABORT whose status it does not carry.
     ///
     /// # Examples
     ///
@@ -883,14 +991,14 @@ impl Message {
     /// ```
     /// use tutti_midi1::{U7, U14};
     /// use tutti_universal_sysex::show_control::{
-    ///     Command, CommandFormat, Cue, Error, MAX_CUE_BYTES, Message,
+    ///     Command, CommandFormat, Cue, Error, MAX_CUE_BYTES, Message, SequenceNumber,
     /// };
     ///
     /// let cue = Cue::new(&"1".repeat(MAX_CUE_BYTES)).unwrap();
     /// assert!(Message::new(CommandFormat::Lighting, Command::Go(Some(cue))).is_ok());
     ///
     /// let standby = Command::Standby {
-    ///     sequence: U14::new(1).unwrap(),
+    ///     sequence: SequenceNumber::new(1).unwrap(),
     ///     data: [U7::MIN; 4],
     ///     cue,
     /// };
@@ -903,6 +1011,15 @@ impl Message {
         let length = Self::FRAMING_BYTES + command.data_len();
         if length > MAX_PAYLOAD + 2 {
             return Err(Error::TooLong { length });
+        }
+        match command {
+            Command::Cancelled { status, .. } if Disposition::try_from(status).is_err() => {
+                return Err(Error::Status { status });
+            }
+            Command::Abort { status, .. } if Refusal::new(status).is_none() => {
+                return Err(Error::Status { status });
+            }
+            _ => {}
         }
         Ok(Self { format, command })
     }

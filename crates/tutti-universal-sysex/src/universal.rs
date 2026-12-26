@@ -370,7 +370,9 @@ impl TryFrom<Read> for Addressed {
                 device_id,
                 commands,
             }),
-            Read::BadChecksum(bad) => Err(Error::BadChecksum(bad)),
+            Read::BadChecksum(bad) | Read::BadShowControlChecksum { bad, .. } => {
+                Err(Error::BadChecksum(bad))
+            }
             Read::Unrecognized => Err(Error::Unrecognized),
             Read::Malformed { device_id, error } => Err(Error::Malformed { device_id, error }),
             Read::HeaderTruncated => Err(Error::HeaderTruncated),
@@ -430,11 +432,20 @@ pub enum Read {
     /// section 6.5).
     ///
     /// What a receiver should do differs. The tuning specification says nothing; a Sample or File
-    /// Dump receiver sends a NAK ("not received", M1 p.39); a Show Control device sends an ABORT
-    /// with [`StatusCode::CHECKSUM_ERROR`](crate::show_control::StatusCode::CHECKSUM_ERROR). An
+    /// Dump receiver sends a NAK ("not received", M1 p.39). An
     /// instrument does not apply the message ([`Reader`] counts it, see
     /// [`losses`](Reader::losses)).
     BadChecksum(BadChecksum),
+    /// A Show Control two-phase commit message (MSC section 6) whose checksum does not hold.
+    ///
+    /// The message is kept as it arrived, since the ABORT that answers it names its sequence
+    /// number (section 6.5). Nothing else of it is to be acted on.
+    BadShowControlChecksum {
+        /// The recipient, and the two checksums.
+        bad: BadChecksum,
+        /// The message as it arrived.
+        message: show_control::Message,
+    },
     /// Universal (`7E` or `7F`) with a sub-ID this crate does not read: MIDI-CI (`0D`), an MSC
     /// command format or command the specification leaves undefined and the rest. A receiver that
     /// does not recognise the ID ignores the message (M1, Universal System Exclusive), so it is no

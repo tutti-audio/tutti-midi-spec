@@ -461,11 +461,19 @@ pub(super) fn parse(payload: &[u8]) -> Read {
             },
         };
         if let Some(expected) = expected.filter(|expected| *expected != found) {
-            return Read::BadChecksum(BadChecksum {
+            let bad = BadChecksum {
                 device_id,
                 expected,
                 found,
-            });
+            };
+            // The answer to a damaged two-phase commit message names its sequence number.
+            return match read {
+                Read::Universal(Addressed {
+                    message: Universal::RealTime(RealTime::ShowControl(message)),
+                    ..
+                }) => Read::BadShowControlChecksum { bad, message },
+                _ => Read::BadChecksum(bad),
+            };
         }
     }
     read

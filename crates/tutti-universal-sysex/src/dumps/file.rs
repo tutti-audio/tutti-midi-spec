@@ -683,8 +683,8 @@ impl<K: Sink<u8>> Receiver<K> {
         self.abort(peer, Failure::Stopped, out);
     }
 
-    /// Tells the receiver that the sink has stored what it was [pending](Stored::Pending) with: adds
-    /// the ACK to `out`.
+    /// Tells the receiver that the sink has stored what it was [pending](Stored::Pending) with:
+    /// adds the ACK to `out`.
     pub fn mark_stored(&mut self, now: Instant, out: &mut impl Extend<Out>) {
         if let Receiving::Storing(progress) = self.state {
             self.state = Receiving::Packets(progress, now + self.idle);

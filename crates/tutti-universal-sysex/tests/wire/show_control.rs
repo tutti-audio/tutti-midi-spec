@@ -1,6 +1,7 @@
 //! MIDI Show Control (MSC 1.1.1): the message `F0 7F <device_ID> 02 <command_format> <command>
 //! <data> F7`, its cue and time data, and the two-phase commit messages.
 
+use tutti_test_support::range_contract::{RangeContract, check_range_contract};
 use tutti_ump::sysex7;
 use tutti_universal_sysex::machine_control;
 use tutti_universal_sysex::mtc;
@@ -45,6 +46,10 @@ fn cue(number: &str) -> show_control::Cue {
 
 fn u14(raw: u16) -> U14 {
     U14::new(raw).unwrap()
+}
+
+fn seq(raw: u16) -> show_control::SequenceNumber {
+    show_control::SequenceNumber::new(raw).unwrap()
 }
 
 fn u7s<const N: usize>(bytes: [u8; N]) -> [U7; N] {
@@ -132,7 +137,10 @@ fn extra_delimiters_and_no_cue_are_accepted() {
     let (_, dots) = message(&[
         0xF0, 0x7F, 0x7F, 0x02, 0x01, 0x01, 0x31, 0x2E, 0x2E, 0x32, 0xF7,
     ]);
-    assert_eq!(dots.command(), show_control::Command::Go(Some(cue("1..2"))));
+    let show_control::Command::Go(Some(dots)) = dots.command() else {
+        panic!("{:?}", dots.command());
+    };
+    assert_eq!(dots.number().as_str(), "1..2");
 }
 
 /// MSC section 3.1: the number is required when the list is sent, and the list when the path is;
@@ -624,7 +632,7 @@ fn the_two_phase_commit_messages_carry_checksum_sequence_and_status() {
         bytes[6..8].copy_from_slice(&sum);
         bytes
     };
-    let sequence = u14(7);
+    let sequence = seq(7);
     let cases: Vec<(u8, Vec<u8>, show_control::Command)> = vec![
         (
             0x20,
@@ -812,7 +820,7 @@ fn a_message_is_at_most_128_bytes_for_every_command() {
             "STANDBY",
             8,
             Box::new(move |n| show_control::Command::Standby {
-                sequence: u14(1),
+                sequence: seq(1),
                 data: u7s([0; 4]),
                 cue: cue_of(n),
             }),
@@ -822,7 +830,7 @@ fn a_message_is_at_most_128_bytes_for_every_command() {
             "STANDING_BY",
             9,
             Box::new(move |n| show_control::Command::StandingBy {
-                sequence: u14(1),
+                sequence: seq(1),
                 max_time: time(),
                 cue: Some(cue_of(n)),
             }),
@@ -831,7 +839,7 @@ fn a_message_is_at_most_128_bytes_for_every_command() {
             "GO_2PC",
             8,
             Box::new(move |n| show_control::Command::Go2pc {
-                sequence: u14(1),
+                sequence: seq(1),
                 data: u7s([0; 4]),
                 cue: cue_of(n),
             }),
@@ -840,7 +848,7 @@ fn a_message_is_at_most_128_bytes_for_every_command() {
             "COMPLETE",
             4,
             Box::new(move |n| show_control::Command::Complete {
-                sequence: u14(1),
+                sequence: seq(1),
                 cue: Some(cue_of(n)),
             }),
         ),
@@ -848,7 +856,7 @@ fn a_message_is_at_most_128_bytes_for_every_command() {
             "CANCEL",
             4,
             Box::new(move |n| show_control::Command::Cancel {
-                sequence: u14(1),
+                sequence: seq(1),
                 cue: cue_of(n),
             }),
         ),
@@ -964,7 +972,7 @@ fn a_standby_checksum_is_the_spec_sum_of_two_byte_values() {
     let message = show_control::Message::new(
         show_control::CommandFormat::AllTypes,
         show_control::Command::Standby {
-            sequence: u14(0x1234),
+            sequence: seq(0x1234),
             data: u7s([0; 4]),
             cue: cue("1"),
         },
@@ -998,11 +1006,15 @@ fn a_corrupted_two_phase_message_reads_as_a_bad_checksum() {
     for (at, changed) in [(8, 0x35), (10, 0x01), (14, 0x32), (4, 0x01), (2, 0x06)] {
         let mut bytes = good;
         bytes[at] = changed;
-        let universal::Read::BadChecksum(BadChecksum {
-            device_id: heard,
-            expected,
-            found,
-        }) = parse(&bytes)
+        let universal::Read::BadShowControlChecksum {
+            bad:
+                BadChecksum {
+                    device_id: heard,
+                    expected,
+                    found,
+                },
+            message: _,
+        } = parse(&bytes)
         else {
             panic!("byte {at}: {:?}", parse(&bytes));
         };
@@ -1022,7 +1034,15 @@ fn a_corrupted_two_phase_message_reads_as_a_bad_checksum() {
     // A corrupted checksum byte is the same.
     let mut bytes = good;
     bytes[6] = 0x6A;
-    assert!(matches!(parse(&bytes), universal::Read::BadChecksum(_)));
+    // The message is kept, for the ABORT that names its sequence number.
+    let universal::Read::BadShowControlChecksum { message: kept, .. } = parse(&bytes) else {
+        panic!("{:?}", parse(&bytes));
+    };
+    assert_eq!(kept.format(), show_control::CommandFormat::AllTypes);
+    assert!(matches!(
+        kept.command(),
+        show_control::Command::Standby { sequence, .. } if sequence == seq(0x1234)
+    ));
     assert_eq!(device_id, Recipient::Device(DeviceId::new(5).unwrap()));
     // A message that is not a two-phase one has no checksum to fail: GO with any bytes.
     assert!(matches!(
@@ -1072,7 +1092,11 @@ mod properties {
     }
 
     fn digits(max: usize) -> impl Strategy<Value = String> {
-        proptest::string::string_regex(&format!("[0-9.]{{1,{max}}}")).unwrap()
+        proptest::string::string_regex(&format!("[0-9.]{{1,{max}}}"))
+            .unwrap()
+            .prop_filter("a sender writes no two points together", |text| {
+                !text.contains("..")
+            })
     }
 
     fn cue_strategy() -> impl Strategy<Value = show_control::Cue> {
@@ -1148,6 +1172,18 @@ mod properties {
         (0u16..0x4000).prop_map(u14)
     }
 
+    fn sequences() -> impl Strategy<Value = show_control::SequenceNumber> {
+        (1u16..0x4000).prop_map(seq)
+    }
+
+    /// Every status an ABORT carries.
+    fn statuses() -> impl Strategy<Value = show_control::StatusCode> {
+        (0u16..0x4000).prop_filter_map("an ABORT status", |number| {
+            let status = show_control::StatusCode::new(number * 4).unwrap();
+            show_control::Refusal::new(status).map(show_control::Refusal::status)
+        })
+    }
+
     fn data() -> impl Strategy<Value = [U7; 4]> {
         prop::array::uniform4(0u8..128).prop_map(u7s)
     }
@@ -1173,27 +1209,22 @@ mod properties {
             (time_strategy(), opt_field())
                 .prop_map(|(time, list)| show_control::Command::SetClock { time, list }),
             field_strategy().prop_map(show_control::Command::OpenCuePath),
-            (u14s(), data(), cue_strategy()).prop_map(|(sequence, data, cue)| {
+            (sequences(), data(), cue_strategy()).prop_map(|(sequence, data, cue)| {
                 show_control::Command::Standby {
                     sequence,
                     data,
                     cue,
                 }
             }),
-            (u14s(), time_strategy(), opt_cue()).prop_map(|(sequence, max_time, cue)| {
+            (sequences(), time_strategy(), opt_cue()).prop_map(|(sequence, max_time, cue)| {
                 show_control::Command::StandingBy {
                     sequence,
                     max_time,
                     cue,
                 }
             }),
-            ((0u8..128, 0u8..128), u14s()).prop_map(|((s1, s2), sequence)| {
-                let [s1, s2] = u7s([s1, s2]);
-                show_control::Command::Abort {
-                    status: show_control::StatusCode::from_bytes(s1, s2),
-                    sequence,
-                }
-            }),
+            (statuses(), sequences())
+                .prop_map(|(status, sequence)| show_control::Command::Abort { status, sequence }),
         ]
     }
 
@@ -1252,7 +1283,7 @@ fn cancelled_has_no_optional_fields() {
         show_control::CommandFormat::new(1).unwrap(),
         show_control::Command::Cancelled {
             status: show_control::StatusCode::COMPLETING,
-            sequence: u14(7),
+            sequence: seq(7),
         },
     )
     .unwrap();
@@ -1274,4 +1305,219 @@ fn cancelled_has_no_optional_fields() {
             "{length}: {read:02X?}"
         );
     }
+}
+
+/// MSC section 3.1: a sender writes a digit between two decimal points, though a receiver takes
+/// the field as it is.
+///
+/// Spec: rp-002/3.1#10
+#[test]
+fn a_cue_field_made_here_has_a_digit_between_two_points() {
+    use show_control::{CueError, CueField};
+    assert_eq!(CueField::new("1..2"), Err(CueError::DoublePoint));
+    assert_eq!(
+        show_control::Cue::new("1").unwrap().with_list("2..3"),
+        Err(CueError::DoublePoint)
+    );
+    assert!(CueField::new("1.2.3.").is_ok());
+}
+
+/// MSC section 5, SEQUENCE_+: the order of the example, whose parent is the number before the
+/// first point.
+///
+/// Spec: rp-002/5.sequence-plus#2
+#[test]
+fn cue_numbers_order_as_the_example_does() {
+    let order = [
+        "29.325", "29.4", "29.7", "29.9.876", "36.7", "36.7.832", "36.8", "37.", "37.1", "100",
+    ];
+    let fields = order.map(|text| show_control::CueField::new(text).unwrap());
+    for pair in fields.windows(2) {
+        assert_eq!(
+            pair[0].cmp_numbers(&pair[1]),
+            core::cmp::Ordering::Less,
+            "{pair:?}"
+        );
+    }
+    assert_eq!(
+        fields.map(|field| field.parent().to_owned())[..3],
+        ["29"; 3]
+    );
+    // Leading zeros add nothing to a whole number.
+    let zeros = show_control::CueField::new("029.4").unwrap();
+    assert_eq!(zeros.cmp_numbers(&fields[1]), core::cmp::Ordering::Equal);
+    assert_eq!(zeros.parent(), "29");
+}
+
+/// MSC section 6.6: `0` is reserved, so no message is written with it, and one that carries it is
+/// not read.
+///
+/// Spec: rp-002/6.6#2
+#[test]
+fn a_sequence_number_is_never_zero() {
+    check_range_contract(&RangeContract {
+        new: show_control::SequenceNumber::new,
+        get: show_control::SequenceNumber::get,
+        valid: &[1, 2, 0x3FFF],
+        invalid: &[0, 0x4000, u16::MAX],
+    });
+    // COMPLETE with sequence 0, its checksum right.
+    let mut bytes = vec![0xF0, 0x7F, 0x7F, 0x02, 0x24, 0x23, 0, 0, 0, 0, 0xF7];
+    let sum = msc_checksum(0x7F, &bytes[4..bytes.len() - 1]);
+    bytes[6..8].copy_from_slice(&sum);
+    assert_eq!(parse(&bytes), universal::Read::Unrecognized);
+}
+
+/// MSC section 6.4.2: timeout (`80 20`) is a controller's own reading and no message carries it;
+/// a CANCELLED carries only its six statuses.
+///
+/// Spec: rp-002/6.4.2#4
+#[test]
+fn a_status_a_response_does_not_carry_is_refused() {
+    use show_control::{Command, CommandFormat, Error, Message, StatusCode};
+    let format = CommandFormat::Lighting;
+    let abort = |status| {
+        Message::new(
+            format,
+            Command::Abort {
+                status,
+                sequence: seq(1),
+            },
+        )
+    };
+    let cancelled = |status| {
+        Message::new(
+            format,
+            Command::Cancelled {
+                status,
+                sequence: seq(1),
+            },
+        )
+    };
+    let timeout = StatusCode::TIMEOUT;
+    assert_eq!(abort(timeout), Err(Error::Status { status: timeout }));
+    assert_eq!(cancelled(timeout), Err(Error::Status { status: timeout }));
+    assert!(abort(StatusCode::UNKNOWN).is_ok());
+    let unknown = StatusCode::UNKNOWN;
+    assert_eq!(cancelled(unknown), Err(Error::Status { status: unknown }));
+    assert!(cancelled(StatusCode::PAUSED).is_ok());
+}
+
+/// MSC section 6.7: the ranges of the status codes, and the names of those that mean the same
+/// for every command format or depend on the format.
+///
+/// Spec: rp-002/6.7#2, rp-002/6.7#3, rp-002/6.7#4
+#[test]
+fn a_status_code_has_a_range_and_a_name() {
+    use show_control::{CommandFormat, StatusCode, StatusRange};
+    let code = |raw| StatusCode::new(raw).unwrap();
+    for (raw, range) in [
+        (0x0000, StatusRange::Unknown),
+        (0x0004, StatusRange::Manufacturer),
+        (0x0FFC, StatusRange::Manufacturer),
+        (0x1000, StatusRange::Format),
+        (0x7FFC, StatusRange::Format),
+        (0x8000, StatusRange::Common),
+        (0xFFFC, StatusRange::Common),
+    ] {
+        assert_eq!(code(raw).range(), range, "{raw:04X}");
+    }
+    assert_eq!(code(0x8050).name(), Some("unknown cue number"));
+    assert_eq!(code(0x1004).name(), None);
+    // `10 04` in each group of formats.
+    for (format, meaning) in [
+        (CommandFormat::Lasers, "position motor failure"),
+        (CommandFormat::CdPlayers, "amplifier failure"),
+        (CommandFormat::Lifts, "motor failure"),
+        (CommandFormat::VideoMonitors, "sync lost"),
+        (CommandFormat::Dissolvers, "film tension lost"),
+        (CommandFormat::Fog, "hydraulic oil low"),
+        (CommandFormat::Flame, "charge not loaded"),
+    ] {
+        assert_eq!(code(0x1004).meaning(format), Some(meaning), "{format:?}");
+    }
+    assert_eq!(code(0x1004).meaning(CommandFormat::AllTypes), None);
+    assert_eq!(code(0x8000).meaning(CommandFormat::Lighting), None);
+}
+
+/// MSC section 5, SET: the standard generic control numbers of lighting.
+///
+/// Spec: rp-002/5.set#3
+#[test]
+fn the_lighting_control_numbers_are_the_table_s() {
+    use show_control::LightingFunction as F;
+    let playback = |playback, master| F::PlaybackMaster { playback, master };
+    let cases = [
+        (0, Some(F::Submaster(0))),
+        (127, Some(F::Submaster(127))),
+        (128, Some(playback(0, 0))),
+        (131, Some(playback(1, 1))),
+        (191, Some(playback(31, 1))),
+        (192, Some(F::PlaybackSpeed(0))),
+        (223, Some(F::PlaybackSpeed(31))),
+        (224, Some(F::ChaseMaster(0))),
+        (256, Some(F::ChaseSpeed(0))),
+        (287, Some(F::ChaseSpeed(31))),
+        (288, None),
+        (509, None),
+        (510, Some(F::GrandMaster)),
+        (511, Some(F::FadeSpeed)),
+        (512, Some(F::Channel(0))),
+        (1023, Some(F::Channel(511))),
+        (1024, None),
+    ];
+    for (number, function) in cases {
+        assert_eq!(F::from_control(u14(number)), function, "{number}");
+        if let Some(function) = function {
+            assert_eq!(function.control(), Some(u14(number)), "{function:?}");
+        }
+    }
+    assert_eq!(F::Submaster(128).control(), None);
+    assert_eq!(playback(32, 0).control(), None);
+}
+
+/// MSC section 6.8.1: a go level is `d1 + 128 d2`, `0` to `255`; over that is invalid d1, and
+/// `d3` and `d4` are not looked at (section 6.8).
+///
+/// Spec: rp-002/6.8.1#2
+#[test]
+fn a_go_level_over_255_is_an_invalid_d1() {
+    use show_control::{GoLevel, StatusCode};
+    let data = |d1, d2| u7s([d1, d2, 99, 99]);
+    assert_eq!(GoLevel::from_data(data(127, 1)), Ok(GoLevel::ON));
+    assert_eq!(GoLevel::from_data(data(0, 0)), Ok(GoLevel::OFF));
+    assert_eq!(
+        GoLevel::from_data(data(0, 2)).map_err(|refusal| refusal.status()),
+        Err(StatusCode::INVALID_D1)
+    );
+    assert_eq!(GoLevel::new(128).to_data(), u7s([0, 1, 0, 0]));
+}
+
+/// MSC section 6.8.2: the switch number is `d1 + 128 d2` and `d3` its action.
+#[test]
+fn a_switch_reads_its_number_and_action() {
+    use show_control::{StatusCode, Switch, SwitchAction};
+    for (code, action, tests) in [
+        (1, SwitchAction::Close, false),
+        (2, SwitchAction::Open, false),
+        (3, SwitchAction::TestClosed, true),
+        (4, SwitchAction::TestOpen, true),
+        (10, SwitchAction::ResetLatch, false),
+        (11, SwitchAction::TestLatch, true),
+        (20, SwitchAction::CueLight, false),
+    ] {
+        let switch = Switch {
+            number: u14(129),
+            action,
+        };
+        assert_eq!(Switch::from_data(u7s([1, 1, code, 5])), Ok(switch));
+        assert_eq!(switch.to_data(), u7s([1, 1, code, 0]));
+        let failed = action.failed_test().map(|refusal| refusal.status());
+        let deadman = StatusCode::DEADMAN_INTERLOCK_NOT_ESTABLISHED;
+        assert_eq!(failed, tests.then_some(deadman), "{action:?}");
+    }
+    assert_eq!(
+        Switch::from_data(u7s([0; 4])).map_err(|refusal| refusal.status()),
+        Err(StatusCode::INVALID_D3)
+    );
 }

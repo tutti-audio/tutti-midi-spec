@@ -26,7 +26,7 @@
 //! when a path is: a cue that sends a list or a path without them does not match.
 
 use super::{
-    Checksum, Command, CommandFormat, Cue, CueField, MAX_PAYLOAD, Message,
+    Checksum, Command, CommandFormat, Cue, CueField, MAX_PAYLOAD, Message, SequenceNumber,
     StandardTimeSpecification, StatusCode,
 };
 
@@ -100,6 +100,11 @@ fn time(input: &mut &[u8]) -> ReadResult<StandardTimeSpecification> {
     StandardTimeSpecification::from_wire(u7s(input)?).ok_or(MalformedError::Field)
 }
 
+/// `nn nn`: the sequence number, `None` for the reserved 0.
+fn sequence(input: &mut &[u8]) -> ReadResult<Option<SequenceNumber>> {
+    Ok(SequenceNumber::new(u14(input)?.get()))
+}
+
 /// `cc cc`: the checksum, the low byte first.
 fn checksum(input: &mut &[u8]) -> ReadResult<Checksum> {
     let [first, second] = u7s(input)?;
@@ -155,37 +160,47 @@ fn command(input: &mut &[u8], code: u8) -> ReadResult<Option<Command>> {
         0x1C => Command::CloseCueList(required_field(input)?),
         0x1D => Command::OpenCuePath(required_field(input)?),
         0x1E => Command::CloseCuePath(required_field(input)?),
-        0x20 => Command::Standby {
-            sequence: u14(input)?,
-            data: u7s(input)?,
-            cue: cue(input)?,
-        },
-        0x21 => Command::StandingBy {
-            sequence: u14(input)?,
-            max_time: time(input)?,
-            cue: optional_cue(input)?,
-        },
-        0x22 => Command::Go2pc {
-            sequence: u14(input)?,
-            data: u7s(input)?,
-            cue: cue(input)?,
-        },
-        0x23 => Command::Complete {
-            sequence: u14(input)?,
-            cue: optional_cue(input)?,
-        },
-        0x24 => Command::Cancel {
-            sequence: u14(input)?,
-            cue: cue(input)?,
-        },
-        0x25 => Command::Cancelled {
-            status: status(input)?,
-            sequence: u14(input)?,
-        },
-        0x26 => Command::Abort {
-            status: status(input)?,
-            sequence: u14(input)?,
-        },
+        0x20..=0x24 => {
+            let Some(sequence) = sequence(input)? else {
+                return Ok(None);
+            };
+            match code {
+                0x20 => Command::Standby {
+                    sequence,
+                    data: u7s(input)?,
+                    cue: cue(input)?,
+                },
+                0x21 => Command::StandingBy {
+                    sequence,
+                    max_time: time(input)?,
+                    cue: optional_cue(input)?,
+                },
+                0x22 => Command::Go2pc {
+                    sequence,
+                    data: u7s(input)?,
+                    cue: cue(input)?,
+                },
+                0x23 => Command::Complete {
+                    sequence,
+                    cue: optional_cue(input)?,
+                },
+                _ => Command::Cancel {
+                    sequence,
+                    cue: cue(input)?,
+                },
+            }
+        }
+        0x25 | 0x26 => {
+            let status = status(input)?;
+            let Some(sequence) = sequence(input)? else {
+                return Ok(None);
+            };
+            if code == 0x25 {
+                Command::Cancelled { status, sequence }
+            } else {
+                Command::Abort { status, sequence }
+            }
+        }
         _ => return Ok(None),
     }))
 }

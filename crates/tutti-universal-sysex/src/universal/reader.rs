@@ -149,6 +149,10 @@ impl Reader {
                 },
             ),
             Read::BadChecksum(BadChecksum { device_id, .. })
+            | Read::BadShowControlChecksum {
+                bad: BadChecksum { device_id, .. },
+                ..
+            }
             | Read::Malformed { device_id, .. } => {
                 self.lose_if_for_us(device_id);
                 return None;
@@ -190,7 +194,8 @@ impl Reader {
     /// - A message dropped whole while being put together: too long, cut off by another message of
     ///   the group, or half received at a [`reset`](Self::reset).
     /// - A complete message for this device or for all that is not returned: its checksum failed
-    ///   ([`Read::BadChecksum`]) or its body does not parse ([`Read::Malformed`]).
+    ///   ([`Read::BadChecksum`], [`Read::BadShowControlChecksum`]) or its body does not parse
+    ///   ([`Read::Malformed`]).
     /// - A message cut before its device ID ([`Read::HeaderTruncated`]), since it may be yours.
     ///
     /// # What is not counted

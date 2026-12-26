@@ -72,7 +72,7 @@ impl universal::Payload {
             } => {
                 self.put_all([0x20]);
                 self.put_u7s([U7::MIN; 2]);
-                self.put_u14_lsb_first(*sequence);
+                self.put_u14_lsb_first(sequence.to_u14());
                 self.put_u7s(*data);
                 self.put_cue(cue);
             }
@@ -83,7 +83,7 @@ impl universal::Payload {
             } => {
                 self.put_all([0x21]);
                 self.put_u7s([U7::MIN; 2]);
-                self.put_u14_lsb_first(*sequence);
+                self.put_u14_lsb_first(sequence.to_u14());
                 self.put_time(max_time.to_wire());
                 self.put_optional_cue(cue.as_ref());
             }
@@ -94,33 +94,33 @@ impl universal::Payload {
             } => {
                 self.put_all([0x22]);
                 self.put_u7s([U7::MIN; 2]);
-                self.put_u14_lsb_first(*sequence);
+                self.put_u14_lsb_first(sequence.to_u14());
                 self.put_u7s(*data);
                 self.put_cue(cue);
             }
             Command::Complete { sequence, cue } => {
                 self.put_all([0x23]);
                 self.put_u7s([U7::MIN; 2]);
-                self.put_u14_lsb_first(*sequence);
+                self.put_u14_lsb_first(sequence.to_u14());
                 self.put_optional_cue(cue.as_ref());
             }
             Command::Cancel { sequence, cue } => {
                 self.put_all([0x24]);
                 self.put_u7s([U7::MIN; 2]);
-                self.put_u14_lsb_first(*sequence);
+                self.put_u14_lsb_first(sequence.to_u14());
                 self.put_cue(cue);
             }
             Command::Cancelled { status, sequence } => {
                 self.put_all([0x25]);
                 self.put_u7s([U7::MIN; 2]);
                 self.put_u7s(status.to_bytes());
-                self.put_u14_lsb_first(*sequence);
+                self.put_u14_lsb_first(sequence.to_u14());
             }
             Command::Abort { status, sequence } => {
                 self.put_all([0x26]);
                 self.put_u7s([U7::MIN; 2]);
                 self.put_u7s(status.to_bytes());
-                self.put_u14_lsb_first(*sequence);
+                self.put_u14_lsb_first(sequence.to_u14());
             }
         }
         if message.command.has_checksum() {
