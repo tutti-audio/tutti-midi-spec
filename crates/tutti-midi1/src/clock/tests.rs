@@ -49,7 +49,9 @@ fn run(sequence: &mut Sequence, mut at: Beat, until: Beat) -> Vec<Message> {
 fn play_from_the_start_is_a_start_and_from_elsewhere_a_pointer_and_continue() {
     let mut sequence = Sequence::new();
     let mut sent = Vec::new();
-    sequence.play(Beat::new(0.0), now(0), record(&mut sent));
+    sequence
+        .play(Beat::new(0.0), now(0), record(&mut sent))
+        .unwrap();
     assert_eq!(sent, [real(RealTime::Start)]);
     assert_eq!(
         run(&mut sequence, Beat::new(0.0), Beat::new(1.0)),
@@ -57,7 +59,9 @@ fn play_from_the_start_is_a_start_and_from_elsewhere_a_pointer_and_continue() {
     );
     sent.clear();
     sequence.stop(record(&mut sent));
-    sequence.play(Beat::new(2.0), now(0), record(&mut sent));
+    sequence
+        .play(Beat::new(2.0), now(0), record(&mut sent))
+        .unwrap();
     assert_eq!(
         sent,
         [real(RealTime::Stop), pointer(8), real(RealTime::Continue)]
@@ -71,7 +75,7 @@ fn play_from_the_start_is_a_start_and_from_elsewhere_a_pointer_and_continue() {
 #[test]
 fn the_first_clock_waits_and_the_position_waits_for_it() {
     let mut sequence = Sequence::new();
-    sequence.play(Beat::new(1.0), now(5_000), |_| true);
+    sequence.play(Beat::new(1.0), now(5_000), |_| true).unwrap();
     assert_eq!(sequence.not_before(now(5_100)), now(6_000));
     assert_eq!(sequence.not_before(now(7_000)), now(7_000));
     assert_eq!(sequence.position(), Beat::new(1.0));
@@ -88,15 +92,15 @@ fn the_first_clock_waits_and_the_position_waits_for_it() {
 #[test]
 fn stop_keeps_the_place_and_start_returns_to_zero() {
     let mut sequence = Sequence::new();
-    sequence.play(Beat::new(0.0), now(0), |_| true);
+    sequence.play(Beat::new(0.0), now(0), |_| true).unwrap();
     run(&mut sequence, Beat::new(0.0), Beat::new(1.125));
     let mut sent = Vec::new();
     sequence.stop(record(&mut sent));
     assert_eq!(sequence.position(), Beat::new(27.0 / 24.0));
-    sequence.resume(now(0), record(&mut sent));
+    sequence.resume(now(0), record(&mut sent)).unwrap();
     assert_eq!(sent, [real(RealTime::Stop), real(RealTime::Continue)]);
     sequence.stop(|_| true);
-    sequence.play(Beat::new(0.0), now(0), |_| true);
+    sequence.play(Beat::new(0.0), now(0), |_| true).unwrap();
     assert_eq!(sequence.position(), Beat::new(0.0));
 }
 
@@ -110,11 +114,14 @@ fn a_pointer_and_a_song_select_are_refused_while_playing() {
     let mut sent = Vec::new();
     assert_eq!(sequence.select(U7::MIN, record(&mut sent)), Ok(()));
     assert_eq!(sequence.locate(Beat::new(0.25), record(&mut sent)), Ok(()));
-    sequence.resume(now(0), record(&mut sent));
-    assert_eq!(sequence.select(U7::MIN, record(&mut sent)), Err(Playing));
+    sequence.resume(now(0), record(&mut sent)).unwrap();
+    assert_eq!(
+        sequence.select(U7::MIN, record(&mut sent)),
+        Err(SendError::Playing)
+    );
     assert_eq!(
         sequence.locate(Beat::new(4.0), record(&mut sent)),
-        Err(Playing)
+        Err(SendError::Playing)
     );
     assert_eq!(
         sent,
@@ -125,7 +132,9 @@ fn a_pointer_and_a_song_select_are_refused_while_playing() {
         ]
     );
     sent.clear();
-    sequence.jump(Beat::new(4.0), now(0), record(&mut sent));
+    sequence
+        .play(Beat::new(4.0), now(0), record(&mut sent))
+        .unwrap();
     assert_eq!(
         sent,
         [real(RealTime::Stop), pointer(16), real(RealTime::Continue)]
@@ -138,7 +147,9 @@ fn a_pointer_and_a_song_select_are_refused_while_playing() {
 fn a_place_between_sixteenths_names_the_next_one() {
     let mut sequence = Sequence::new();
     let mut sent = Vec::new();
-    sequence.play(Beat::new(0.3), now(0), record(&mut sent));
+    sequence
+        .play(Beat::new(0.3), now(0), record(&mut sent))
+        .unwrap();
     assert_eq!(sent, [pointer(2), real(RealTime::Continue)]);
     assert_eq!(sequence.next_line(Beat::new(0.3)), Some(Beat::new(0.5)));
 }
@@ -148,7 +159,7 @@ fn a_place_between_sixteenths_names_the_next_one() {
 #[test]
 fn lines_passed_over_are_pointed_at_on_the_next_quarter() {
     let mut sequence = Sequence::new();
-    sequence.play(Beat::new(0.0), now(0), |_| true);
+    sequence.play(Beat::new(0.0), now(0), |_| true).unwrap();
     run(&mut sequence, Beat::new(0.0), Beat::new(0.5));
     // Playback is found at beat 0.75: nothing to say until beat 1.
     let sent = run(&mut sequence, Beat::new(0.75), Beat::new(1.0 + 0.5 / 24.0));
@@ -162,14 +173,28 @@ fn lines_passed_over_are_pointed_at_on_the_next_quarter() {
     assert_eq!(sent, want);
 }
 
+/// A refused Stop goes before anything else; a refused Start leaves it stopped.
 #[test]
-fn what_the_output_refuses_of_stop_and_start_is_sent_again() {
+fn a_refused_stop_is_kept_and_a_refused_start_is_asked_again() {
     let mut sequence = Sequence::new();
-    sequence.play(Beat::new(2.0), now(0), |_| false);
-    assert_eq!(sequence.refused(), 2);
+    let start = sequence.play(Beat::new(2.0), now(0), |_| false);
+    assert_eq!(
+        (start, sequence.is_playing()),
+        (Err(SendError::Refused), false)
+    );
+    sequence.play(Beat::new(2.0), now(0), |_| true).unwrap();
+    sequence.stop(|_| false);
+    assert_eq!(sequence.final_stop(), Some(real(RealTime::Stop)));
+    let refused = sequence.play(Beat::new(4.0), now(0), |_| false);
+    assert_eq!((refused, sequence.refused()), (Err(SendError::Refused), 3));
     let mut sent = Vec::new();
-    sequence.flush(record(&mut sent));
-    assert_eq!(sent, [pointer(8), real(RealTime::Continue)]);
+    sequence
+        .play(Beat::new(4.0), now(0), record(&mut sent))
+        .unwrap();
+    assert_eq!(
+        sent,
+        [real(RealTime::Stop), pointer(16), real(RealTime::Continue)]
+    );
 }
 
 /// Past 16 383 sixteenths no pointer reaches: nothing is sent, and it is counted.
@@ -177,7 +202,9 @@ fn what_the_output_refuses_of_stop_and_start_is_sent_again() {
 fn a_place_past_the_last_pointer_is_counted() {
     let mut sequence = Sequence::new();
     let mut sent = Vec::new();
-    sequence.play(Beat::new(5_000.0), now(0), record(&mut sent));
+    sequence
+        .play(Beat::new(5_000.0), now(0), record(&mut sent))
+        .unwrap();
     assert_eq!((sent.len(), sequence.unplaced()), (0, 1));
     assert_eq!(sequence.next_line(Beat::new(5_000.0)), None);
 }
@@ -207,7 +234,7 @@ fn a_master_keeps_clocks_at_the_tempo_of_the_time_while_stopped() {
     master.set_tempo(Bpm::new(250.0).unwrap());
     assert_eq!(timeouts(&mut master, 2), [(40_000, CLOCK), (50_000, CLOCK)]);
     let mut sent = Vec::new();
-    master.start(now(55_000), record(&mut sent));
+    master.start(now(55_000), record(&mut sent)).unwrap();
     assert_eq!(timeouts(&mut master, 2), [(56_000, CLOCK), (66_000, CLOCK)]);
     master.stop(now(70_000), record(&mut sent));
     assert_eq!(sent, [real(RealTime::Start), real(RealTime::Stop)]);

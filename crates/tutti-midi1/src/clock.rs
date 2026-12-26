@@ -4,9 +4,9 @@
 //! Start, Stop, Continue and Song Position Pointer to say where in the song it is. A *MIDI
 //! beat*, the unit of a Song Position Pointer, is a sixteenth note: six clocks.
 //!
-//! - [`Sequence`] has the rules, driven by the positions your transport has: play, jump
-//!   (a seek or a loop wrap), stop, and each line as playback reaches it. It never reads a
-//!   clock.
+//! - [`Sequence`] has the rules, driven by the positions your transport has: play, also
+//!   for a seek or a loop wrap, stop, and each line as playback reaches it. It never reads
+//!   a clock.
 //! - [`Master`] is a `Sequence` that keeps its own time at a tempo, for a program that has no
 //!   transport.
 //!
@@ -25,7 +25,7 @@
 //! let mut sequence = Sequence::new();
 //! let mut sent = Vec::new();
 //! let now = Instant::from_micros(0);
-//! sequence.play(Beat::new(1.0), now, |message| { sent.push(message); true });
+//! sequence.play(Beat::new(1.0), now, |message| { sent.push(message); true }).unwrap();
 //! let pointer = Common::SongPositionPointer(U14::new(4).unwrap());
 //! assert_eq!(sent, [Message::Common(pointer), Message::RealTime(RealTime::Continue)]);
 //! // The first clock is at that beat, at least 1 ms later.
@@ -51,11 +51,18 @@ pub const START_GAP: Duration = Duration::from_millis(1);
 const CLOCKS_PER_QUARTER: u64 = Message::TIMING_CLOCKS_PER_QUARTER_NOTE as u64;
 const CLOCKS_PER_MIDI_BEAT: u64 = 6;
 
-/// A message that may only be sent while not playing: a Song Position Pointer or a Song
-/// Select (MIDI 1.0 p. 29).
+/// Why a [`Sequence`] or a [`Master`] did not do what was asked.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
-#[error("not sent while playing")]
-pub struct Playing;
+pub enum SendError {
+    /// A Song Position Pointer or Song Select is only sent while not playing
+    /// (MIDI 1.0 p. 29).
+    #[error("not sent while playing")]
+    Playing,
+    /// The output refused a message. Ask again; a Stop that was refused is kept and goes
+    /// first.
+    #[error("the output refused the message")]
+    Refused,
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum State {
@@ -67,10 +74,13 @@ enum State {
 
 /// What a sending device says about where it plays.
 ///
-/// Every message goes to the `emit` you pass, which returns whether the output took it. A
-/// refused Stop, Start, Continue or Song Position Pointer is sent again by [`flush`](Self::flush)
-/// or the next call; a refused clock is not, and the receivers are set right on the next
-/// quarter note.
+/// Every message goes to the `emit` you pass, which returns whether the output took it.
+///
+/// - A refused Stop is kept, and goes before anything else: at [`flush`](Self::flush) or the
+///   next call.
+/// - A refused Start, Continue or pointer leaves the sequence stopped. Play again, from where
+///   playback is by then.
+/// - A refused clock is lost, and the receivers are set right on the next quarter note.
 ///
 /// # Positions
 ///
@@ -79,9 +89,10 @@ enum State {
 /// [`not_before`](Self::not_before). Clocks are counted from beat 0 of the song, whatever the
 /// meter.
 ///
-/// - Play from beat 0 sends a Start; from anywhere else a Song Position Pointer and a Continue.
-///   A position between sixteenths names the next sixteenth, and clocks start when playback
-///   reaches it, so a receiver stays in phase.
+/// - [`play`](Self::play) from beat 0 sends a Start; from anywhere else a Song Position
+///   Pointer and a Continue. A position between sixteenths names the next sixteenth, and
+///   clocks start when playback reaches it, so a receiver stays in phase.
+/// - While it plays, `play` is a jump: a Stop first.
 /// - A receiver follows by counting clocks, so a clock it does not get leaves it behind. When
 ///   a line is passed over, on the next quarter note the sequence sends Stop, a pointer to
 ///   that line and Continue.
@@ -99,8 +110,8 @@ pub struct Sequence {
     /// Whether the first clock after a Start or Continue is still to come.
     first: bool,
     earliest: Instant,
-    /// A Stop, Start or Continue the output refused, in the order to send.
-    unsent: [Option<Message>; 2],
+    /// A Stop the output refused.
+    stop_due: bool,
     refused: u64,
     unplaced: u64,
 }
@@ -123,7 +134,7 @@ impl Sequence {
             counted: 0,
             first: false,
             earliest: Instant::from_micros(0),
-            unsent: [None; 2],
+            stop_due: false,
             refused: 0,
             unplaced: 0,
         }
@@ -180,19 +191,49 @@ impl Sequence {
         beat_of(self.counted)
     }
 
-    /// Starts playing from `from`, at the instant `now`.
+    /// Plays from `from`, at the instant `now`. While it plays this is a jump, for a seek or a
+    /// loop wrap: Stop, then the new place.
     ///
     /// A position before beat 0 starts from the beginning.
     ///
+    /// # Errors
+    ///
+    /// Returns [`SendError::Refused`] when the output refused a message.
+    ///
     /// # Examples
     ///
-    /// See [the module](self#examples).
-    pub fn play(&mut self, from: Beat, now: Instant, mut emit: impl FnMut(Message) -> bool) {
-        self.flush(&mut emit);
-        self.locate_and_start(from, now, &mut emit);
+    /// ```
+    /// use tutti_midi1::Instant;
+    /// use tutti_midi1::clock::Sequence;
+    /// use tutti_units::Beat;
+    ///
+    /// let mut count = 0;
+    /// let mut sequence = Sequence::new();
+    /// let now = Instant::from_micros(0);
+    /// sequence.play(Beat::new(0.0), now, |_| true).unwrap();
+    /// // Stop, Song Position Pointer, Continue.
+    /// sequence.play(Beat::new(8.0), now, |_| { count += 1; true }).unwrap();
+    /// assert_eq!(count, 3);
+    /// ```
+    pub fn play(
+        &mut self,
+        from: Beat,
+        now: Instant,
+        mut emit: impl FnMut(Message) -> bool,
+    ) -> Result<(), SendError> {
+        self.stop(&mut emit);
+        if self.stop_due {
+            return Err(SendError::Refused);
+        }
+        self.locate_and_start(from, now, &mut emit)
     }
 
     /// Plays on from where [`stop`](Self::stop) left the receivers, with a Continue alone.
+    /// While it plays it does nothing.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`SendError::Refused`] when the output refused a message.
     ///
     /// # Examples
     ///
@@ -203,46 +244,26 @@ impl Sequence {
     ///
     /// let mut sent = Vec::new();
     /// let mut sequence = Sequence::new();
-    /// sequence.resume(Instant::from_micros(0), |message| { sent.push(message); true });
+    /// let now = Instant::from_micros(0);
+    /// sequence.resume(now, |message| { sent.push(message); true }).unwrap();
     /// assert_eq!(sent, [Message::RealTime(RealTime::Continue)]);
     /// ```
-    pub fn resume(&mut self, now: Instant, mut emit: impl FnMut(Message) -> bool) {
-        self.flush(&mut emit);
+    pub fn resume(
+        &mut self,
+        now: Instant,
+        mut emit: impl FnMut(Message) -> bool,
+    ) -> Result<(), SendError> {
         if self.is_playing() {
-            return;
+            return Ok(());
+        }
+        if !self.flush(&mut emit) {
+            return Err(SendError::Refused);
         }
         self.next = self.counted;
-        self.roll(Message::RealTime(RealTime::Continue), now, &mut emit);
+        self.roll(Message::RealTime(RealTime::Continue), now, &mut emit)
     }
 
-    /// Moves to `to` while playing, for a seek or a loop wrap: Stop, then as
-    /// [`play`](Self::play). Stopped, it does nothing; [`locate`](Self::locate) moves a stopped
-    /// receiver.
-    ///
-    /// # Examples
-    ///
-    /// ```
-    /// use tutti_midi1::clock::Sequence;
-    /// use tutti_midi1::Instant;
-    /// use tutti_units::Beat;
-    ///
-    /// let mut count = 0;
-    /// let mut sequence = Sequence::new();
-    /// let now = Instant::from_micros(0);
-    /// sequence.play(Beat::new(0.0), now, |_| true);
-    /// // Stop, Song Position Pointer, Continue.
-    /// sequence.jump(Beat::new(8.0), now, |_| { count += 1; true });
-    /// assert_eq!(count, 3);
-    /// ```
-    pub fn jump(&mut self, to: Beat, now: Instant, mut emit: impl FnMut(Message) -> bool) {
-        self.flush(&mut emit);
-        if self.is_playing() {
-            self.halt(&mut emit);
-            self.locate_and_start(to, now, &mut emit);
-        }
-    }
-
-    /// Stops, sending Stop at once.
+    /// Stops, sending Stop at once if the receivers were told to play.
     ///
     /// # Examples
     ///
@@ -254,8 +275,32 @@ impl Sequence {
     /// assert_eq!(count, 0, "it does not play");
     /// ```
     pub fn stop(&mut self, mut emit: impl FnMut(Message) -> bool) {
+        if self.state == State::Rolling {
+            self.stop_due = true;
+        }
+        self.state = State::Stopped;
+        self.first = false;
         self.flush(&mut emit);
-        self.halt(&mut emit);
+    }
+
+    /// Returns the Stop that the receivers still wait for: one while they were told to play, a
+    /// refused one included. It changes nothing, for a sender that goes away.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi1::Instant;
+    /// use tutti_midi1::clock::Sequence;
+    /// use tutti_units::Beat;
+    ///
+    /// let mut sequence = Sequence::new();
+    /// assert_eq!(sequence.final_stop(), None);
+    /// sequence.play(Beat::new(0.0), Instant::from_micros(0), |_| true).unwrap();
+    /// assert!(sequence.final_stop().is_some());
+    /// ```
+    #[must_use]
+    pub fn final_stop(&self) -> Option<Message> {
+        (self.state == State::Rolling || self.stop_due).then_some(Message::RealTime(RealTime::Stop))
     }
 
     /// Points stopped receivers at the sixteenth at or after `to`, with a Song Position
@@ -263,41 +308,44 @@ impl Sequence {
     ///
     /// # Errors
     ///
-    /// Returns [`Playing`] while playing: a pointer is only sent while stopped.
+    /// Returns [`SendError::Playing`] while playing, and [`SendError::Refused`] when the output
+    /// refused a message.
     ///
     /// # Examples
     ///
     /// ```
-    /// use tutti_midi1::clock::{Playing, Sequence};
+    /// use tutti_midi1::clock::{SendError, Sequence};
     /// use tutti_midi1::Instant;
     /// use tutti_units::Beat;
     ///
     /// let mut sequence = Sequence::new();
     /// assert_eq!(sequence.locate(Beat::new(2.0), |_| true), Ok(()));
     /// assert_eq!(sequence.position(), Beat::new(2.0));
-    /// sequence.resume(Instant::from_micros(0), |_| true);
-    /// assert_eq!(sequence.locate(Beat::new(4.0), |_| true), Err(Playing));
+    /// sequence.resume(Instant::from_micros(0), |_| true).unwrap();
+    /// assert_eq!(sequence.locate(Beat::new(4.0), |_| true), Err(SendError::Playing));
     /// ```
     pub fn locate(
         &mut self,
         to: Beat,
         mut emit: impl FnMut(Message) -> bool,
-    ) -> Result<(), Playing> {
-        self.flush(&mut emit);
+    ) -> Result<(), SendError> {
         if self.is_playing() {
-            return Err(Playing);
+            return Err(SendError::Playing);
+        }
+        if !self.flush(&mut emit) {
+            return Err(SendError::Refused);
         }
         let line = sixteenth_at_or_after(to);
         let Some(pointer) = Message::song_position(beat_of(line)) else {
             self.unplaced = self.unplaced.saturating_add(1);
             return Ok(());
         };
-        self.counted = line;
-        self.next = line;
         self.say(
             Message::Common(Common::SongPositionPointer(pointer)),
             &mut emit,
-        );
+        )?;
+        self.counted = line;
+        self.next = line;
         Ok(())
     }
 
@@ -305,7 +353,8 @@ impl Sequence {
     ///
     /// # Errors
     ///
-    /// Returns [`Playing`] while playing.
+    /// Returns [`SendError::Playing`] while playing, and [`SendError::Refused`] when the output
+    /// refused a message.
     ///
     /// # Examples
     ///
@@ -320,16 +369,17 @@ impl Sequence {
         &mut self,
         song: U7,
         mut emit: impl FnMut(Message) -> bool,
-    ) -> Result<(), Playing> {
-        self.flush(&mut emit);
+    ) -> Result<(), SendError> {
         if self.is_playing() {
-            return Err(Playing);
+            return Err(SendError::Playing);
         }
-        self.say(Message::Common(Common::SongSelect(song)), &mut emit);
-        Ok(())
+        if !self.flush(&mut emit) {
+            return Err(SendError::Refused);
+        }
+        self.say(Message::Common(Common::SongSelect(song)), &mut emit)
     }
 
-    /// Sends what the output refused of a Stop, Start, Continue or pointer.
+    /// Sends a Stop the output refused. Returns `false` while it still waits.
     ///
     /// # Examples
     ///
@@ -339,18 +389,20 @@ impl Sequence {
     /// use tutti_units::Beat;
     ///
     /// let mut sequence = Sequence::new();
-    /// sequence.play(Beat::new(0.0), Instant::from_micros(0), |_| false);
-    /// let mut count = 0;
-    /// sequence.flush(|_| { count += 1; true });
-    /// assert_eq!(count, 1);
+    /// sequence.play(Beat::new(0.0), Instant::from_micros(0), |_| true).unwrap();
+    /// sequence.stop(|_| false);
+    /// assert!(!sequence.flush(|_| false));
+    /// assert!(sequence.flush(|_| true));
     /// ```
-    pub fn flush(&mut self, mut emit: impl FnMut(Message) -> bool) {
-        while let Some(message) = self.unsent[0] {
-            if !emit(message) {
-                return;
-            }
-            self.unsent = [self.unsent[1], None];
+    pub fn flush(&mut self, mut emit: impl FnMut(Message) -> bool) -> bool {
+        if self.stop_due
+            && self
+                .say(Message::RealTime(RealTime::Stop), &mut emit)
+                .is_ok()
+        {
+            self.stop_due = false;
         }
+        !self.stop_due
     }
 
     /// Returns the next line a clock is due at, given that playback is at `position`, or
@@ -400,14 +452,13 @@ impl Sequence {
     ///
     /// See [the module](self#examples).
     pub fn reach(&mut self, line: Beat, now: Instant, mut emit: impl FnMut(Message) -> bool) {
-        self.flush(&mut emit);
         if self.state != State::Rolling {
             return;
         }
         let number = line_at_or_after(line);
         if !self.first && number.is_multiple_of(CLOCKS_PER_QUARTER) && self.counted != number {
-            self.halt(&mut emit);
-            self.locate_and_start(line, now, &mut emit);
+            // A refusal is counted, and the next call to play tries again.
+            let _ = self.play(line, now, emit);
             return;
         }
         self.next = number + 1;
@@ -430,32 +481,29 @@ impl Sequence {
         at.max(self.earliest)
     }
 
-    fn say(&mut self, message: Message, emit: &mut dyn FnMut(Message) -> bool) {
-        // What was refused goes first, in order.
-        if self.unsent[0].is_none() && emit(message) {
-            return;
+    fn say(
+        &mut self,
+        message: Message,
+        emit: &mut dyn FnMut(Message) -> bool,
+    ) -> Result<(), SendError> {
+        if emit(message) {
+            return Ok(());
         }
         self.refused = self.refused.saturating_add(1);
-        match self.unsent.iter_mut().find(|slot| slot.is_none()) {
-            Some(slot) => *slot = Some(message),
-            // The newest word on where the song is replaces the older.
-            None => self.unsent[1] = Some(message),
-        }
+        Err(SendError::Refused)
     }
 
-    fn halt(&mut self, emit: &mut dyn FnMut(Message) -> bool) {
-        if self.state == State::Rolling {
-            self.say(Message::RealTime(RealTime::Stop), emit);
-        }
-        self.state = State::Stopped;
-        self.first = false;
-    }
-
-    fn roll(&mut self, message: Message, now: Instant, emit: &mut dyn FnMut(Message) -> bool) {
-        self.say(message, emit);
+    fn roll(
+        &mut self,
+        message: Message,
+        now: Instant,
+        emit: &mut dyn FnMut(Message) -> bool,
+    ) -> Result<(), SendError> {
+        self.say(message, emit)?;
         self.state = State::Rolling;
         self.first = true;
         self.earliest = now.checked_add(START_GAP).unwrap_or(now);
+        Ok(())
     }
 
     fn locate_and_start(
@@ -463,21 +511,22 @@ impl Sequence {
         from: Beat,
         now: Instant,
         emit: &mut dyn FnMut(Message) -> bool,
-    ) {
+    ) -> Result<(), SendError> {
         let line = sixteenth_at_or_after(from);
         let Some(pointer) = Message::song_position(beat_of(line)) else {
             self.state = State::Unplaced;
             self.unplaced = self.unplaced.saturating_add(1);
-            return;
+            return Ok(());
         };
+        if line == 0 {
+            self.roll(Message::RealTime(RealTime::Start), now, emit)?;
+        } else {
+            self.say(Message::Common(Common::SongPositionPointer(pointer)), emit)?;
+            self.roll(Message::RealTime(RealTime::Continue), now, emit)?;
+        }
         self.next = line;
         self.counted = line;
-        if line == 0 {
-            self.roll(Message::RealTime(RealTime::Start), now, emit);
-        } else {
-            self.say(Message::Common(Common::SongPositionPointer(pointer)), emit);
-            self.roll(Message::RealTime(RealTime::Continue), now, emit);
-        }
+        Ok(())
     }
 }
 
