@@ -1,14 +1,21 @@
 # tutti-midi-derive
 
-[![crates.io](https://img.shields.io/crates/v/tutti-midi-derive.svg)](https://crates.io/crates/tutti-midi-derive)
-[![docs.rs](https://docs.rs/tutti-midi-derive/badge.svg)](https://docs.rs/tutti-midi-derive)
-[![license](https://img.shields.io/crates/l/tutti-midi-derive.svg)](#license)
+![license](https://img.shields.io/badge/license-MIT%2FApache--2.0-blue)
+![rust](https://img.shields.io/badge/rust-1.100%2B-orange)
 
-Derive macros for the MIDI crates: wire-byte and text enums, and checked text.
+Derive macros for the MIDI crates: enums and string types with a fixed set of valid values.
 
-Giving each variant of an enum its number:
+- `WireEnum`: each variant of an enum stands for a number.
+- `TextEnum`: each variant stands for a text.
+- `CheckedText`: a string type that checks its content.
 
-```
+These macros serve the other MIDI crates, so depend on those crates rather than on this one.
+
+## Example
+
+A sign stored as 0 or 1:
+
+```rust
 use tutti_midi_derive::WireEnum;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
@@ -24,9 +31,11 @@ assert_eq!(Sign::Positive.get(), 0);
 assert_eq!(Sign::new(2), None);
 ```
 
-It is an implementation detail of the spec crates that use it (`tutti-universal-sysex`, `-ci`, `-ci-profiles`, `-ci-pe`, `-network` and `-file`): the code it writes names `tutti-units`, so depend on the crates and not on this one.
+It needs Rust 1.100 or later; that minimum is raised only in a minor release.
 
-Part of [tutti-midi-spec](https://github.com/tutti-audio/tutti-midi-spec): the MIDI specification crates for Rust.
+More in the documentation: `cargo doc --open -p tutti-midi-derive`.
+
+Part of [tutti-midi-spec](https://github.com/tutti-audio/tutti-midi-spec), the MIDI specifications for Rust.
 
 ## License
 
