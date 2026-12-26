@@ -20,7 +20,9 @@ use crate::reset_list::ResetLists;
 use crate::settings::{Changed, Channel, ChannelSettings, keeps_no_value};
 use crate::soundfont_selector::Selector;
 use tutti_ump::function_block::GroupsSpanned;
-use tutti_ump::midi2::{Attribute, BendValue, ChannelVoice, ControlValue, Velocity};
+use tutti_ump::midi2::{
+    Attribute, BendValue, ChannelVoice, ControlValue, PerNoteManagement, Velocity,
+};
 use tutti_ump::reserved::MaybeReserved;
 use tutti_ump::soundfont_nrpn;
 use tutti_ump::translation::{Translator, TranslatorChannel};
@@ -2627,29 +2629,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
                 ));
             }
             state.emit(items, 6..=LAST_RANK, &mut send);
-            for (on, controller) in [
-                (
-                    self.notes.is_damper_down(channel),
-                    ControllerNumber::DAMPER_PEDAL,
-                ),
-                (
-                    self.notes.is_portamento_on(channel),
-                    ControllerNumber::PORTAMENTO_ON_OFF,
-                ),
-                (
-                    self.notes.is_sostenuto_down(channel),
-                    ControllerNumber::SOSTENUTO,
-                ),
-                (
-                    self.notes.is_soft_down(channel),
-                    ControllerNumber::SOFT_PEDAL,
-                ),
-                (self.notes.is_hold_2_down(channel), ControllerNumber::HOLD_2),
-                (
-                    self.notes.is_legato_on(channel),
-                    ControllerNumber::LEGATO_FOOTSWITCH,
-                ),
-            ] {
+            for (on, controller) in self.switches(channel) {
                 let current = state.controller(controller);
                 let value = match (on, current.is_on()) {
                     (true, false) => ControlValue::MAX,
@@ -2678,6 +2658,148 @@ impl<Id: Copy + Eq> Receiver<Id> {
                 }
             }
         }
+    }
+
+    /// Writes the messages that put a target back to the start of this receiver's
+    /// configuration, where the target was told what this receiver was told: by the messages as
+    /// they arrived here, or by a [`chase`](Self::chase).
+    ///
+    /// Call it before [`reset`](Self::reset): it reads what is to be returned from here, and after
+    /// the reset nothing is. So the order is this call, then the reset; and a target that is
+    /// behind is brought up with [`chase`](Self::chase) first. It changes nothing here.
+    ///
+    /// - a Mode message for a mode that differs from the start's;
+    /// - the start's value of each [`ChannelSettings`] item that differs from it;
+    /// - a pedal or switch (CC 64 to 69) that is down, or whose value differs;
+    /// - a Per-Note Management with its reset flag for each note that has per-note values.
+    ///
+    /// Only what has a message that returns it is written. A target cannot be made untold, so a
+    /// controller told here at the start's value is not written. A [`Parameter`] starts with no
+    /// value, as the program and the portamento source do where the start names none, and no
+    /// message takes one away: they stay at the target. There are at most
+    /// [`Config::chase_messages`].
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_ump::Group;
+    /// # use tutti_midi_receiver::ChannelSettings;
+    /// # use tutti_midi_receiver::midi1::{MidiChannel, receiver as midi1};
+    /// # use tutti_ump::midi2::{BendValue, ChannelVoice};
+    /// # use tutti_midi_receiver::{Config, Receiver};
+    /// # let config = Config::new(
+    /// #     midi1::Config::new(NonZeroUsize::new(16).unwrap()),
+    /// #     ChannelSettings::DEFAULT,
+    /// # );
+    /// # let mut receiver = Receiver::<u32>::new(Group::MIN, config);
+    /// use tutti_ump::Message;
+    ///
+    /// receiver.receive(MidiChannel::MIN, ChannelVoice::PitchBend(BendValue::MAX), 1, |_| None);
+    /// let mut back = Vec::new();
+    /// receiver.chase_to_start(|packet| back.push(packet.decode()));
+    /// receiver.reset();
+    /// let [Ok(Message::Midi2ChannelVoice(_, voice))] = back[..] else {
+    ///     panic!("one message");
+    /// };
+    /// assert_eq!(voice, ChannelVoice::PitchBend(BendValue::CENTER));
+    /// ```
+    pub fn chase_to_start(&self, mut emit: impl FnMut(Ump)) {
+        for channel in MidiChannel::all() {
+            self.chase_channel_to_start(channel, &mut emit);
+        }
+    }
+
+    /// Writes [`chase_to_start`](Self::chase_to_start)'s messages of one channel, for before a
+    /// [`reset_channel`](Self::reset_channel).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_ump::Group;
+    /// # use tutti_midi_receiver::ChannelSettings;
+    /// # use tutti_midi_receiver::midi1::{MidiChannel, receiver as midi1};
+    /// # use tutti_midi_receiver::{Config, Receiver};
+    /// # let config = Config::new(
+    /// #     midi1::Config::new(NonZeroUsize::new(16).unwrap()),
+    /// #     ChannelSettings::DEFAULT,
+    /// # );
+    /// # let receiver = Receiver::<u32>::new(Group::MIN, config);
+    /// // Nothing was told, so there is nothing to return.
+    /// receiver.chase_channel_to_start(MidiChannel::MIN, |_| panic!("a message"));
+    /// ```
+    pub fn chase_channel_to_start(&self, channel: MidiChannel, mut emit: impl FnMut(Ump)) {
+        let index = channel.index();
+        let state = &self.channels[index];
+        let start = &self.config.start;
+        let address = Address {
+            group: self.group,
+            channel,
+        };
+        let mut send =
+            |voice: ChannelVoice| emit(Message::Midi2ChannelVoice(address, voice).into());
+        if self.is_basic(channel) {
+            let current = self.notes.mode_settings(channel);
+            let from = Channel {
+                settings: *start,
+                mode: self.start_modes[index],
+            };
+            for (differs, value) in [
+                (current.omni != from.mode.omni, ChannelValue::Omni),
+                (current.mono != from.mode.mono, ChannelValue::Mono),
+            ] {
+                if differs && let Some(message) = from.message(ChannelItem::Value(value)) {
+                    send(message);
+                }
+            }
+        }
+        let mut items = ItemSet::EMPTY;
+        start.differences(state, &mut items);
+        for controller in SWITCH_CONTROLLERS {
+            if let Some(controller) = DataController::new(controller) {
+                items.remove(ChannelItem::Controller(controller));
+            }
+        }
+        start.emit(items, 0..=LAST_RANK, &mut send);
+        for (down, controller) in self.switches(channel) {
+            let value = start.controller(controller);
+            if down || state.controller(controller) != value {
+                send(ChannelVoice::control_change(controller, value));
+            }
+        }
+        for note in (0..).map_while(NoteNumber::new) {
+            if self.per_note_values(channel, note).next().is_some() {
+                send(PerNoteManagement::Reset.voice(note));
+            }
+        }
+    }
+
+    /// Returns each pedal and switch of `channel`, with whether the note rules have it down.
+    fn switches(&self, channel: MidiChannel) -> [(bool, ControllerNumber); 6] {
+        [
+            (
+                self.notes.is_damper_down(channel),
+                ControllerNumber::DAMPER_PEDAL,
+            ),
+            (
+                self.notes.is_portamento_on(channel),
+                ControllerNumber::PORTAMENTO_ON_OFF,
+            ),
+            (
+                self.notes.is_sostenuto_down(channel),
+                ControllerNumber::SOSTENUTO,
+            ),
+            (
+                self.notes.is_soft_down(channel),
+                ControllerNumber::SOFT_PEDAL,
+            ),
+            (self.notes.is_hold_2_down(channel), ControllerNumber::HOLD_2),
+            (
+                self.notes.is_legato_on(channel),
+                ControllerNumber::LEGATO_FOOTSWITCH,
+            ),
+        ]
     }
 
     /// Returns how much was lost: the notes [evicted](Losses::evicted) from a full set, the

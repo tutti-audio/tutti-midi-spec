@@ -128,6 +128,7 @@ fn play(receiver: &mut Receiver<u32>, saved: &mut Checkpoint) -> usize {
         let _: Option<Semitones> = receiver.pitch(id);
     }
     receiver.chase(|_| {});
+    receiver.chase_to_start(|_| {});
     receiver.checkpoint_into(saved).unwrap();
     events += {
         receiver.copy_channel(channel(0), channel(1), |_, _| Semitones::new(0.0));

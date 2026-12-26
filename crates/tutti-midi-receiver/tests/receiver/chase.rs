@@ -2,8 +2,9 @@
 
 use tutti_midi_set::Set;
 use tutti_midi1::channel_mode::Mode;
+use tutti_midi1::parameter_number::Nrpn;
 use tutti_ump::Message;
-use tutti_ump::midi2::RegisteredPerNoteController;
+use tutti_ump::midi2::{PerNoteManagement, RegisteredPerNoteController};
 use tutti_ump::reserved::MaybeReserved;
 
 use super::*;
@@ -392,4 +393,103 @@ fn a_chase_carries_the_per_note_values() {
     let values = |rig: &Rig| -> Vec<_> { rig.receiver.per_note_values(channel(0), note).collect() };
     assert_eq!(values(&quiet).len(), 2);
     assert_eq!(values(&successor), values(&quiet));
+}
+
+/// A target that was fed the chase, then what a return to the start writes, has every value of
+/// the start again: the settings, the modes, the pedals and no per-note value. A parameter has
+/// no value at the start and no message takes one away, so the target keeps it.
+#[test]
+fn a_return_to_the_start_puts_a_chased_target_back() {
+    let fresh = Rig::new(POLY);
+    assert_eq!(to_start(&fresh), []);
+
+    let mut source = Rig::new(POLY);
+    for (on, controller, value) in [
+        (0, 7, 33),
+        (0, 39, 5),
+        (0, 64, 127),
+        (0, 65, 127),
+        (4, 126, 1),
+    ] {
+        source.send(on, control_change(controller, value));
+    }
+    source.send(2, registered(0, 7 << 25));
+    source.send(2, registered(2, 70 << 25));
+    source.send(2, bend(0xC000_0000));
+    source.send(2, ChannelVoice::ChannelPressure(ControlValue::MAX));
+    let note = key(60);
+    source.send(
+        3,
+        ChannelVoice::PerNotePitchBend {
+            note,
+            value: BendValue::MAX,
+        },
+    );
+    source.send(
+        3,
+        ChannelVoice::PolyPressure {
+            note,
+            value: ControlValue::MAX,
+        },
+    );
+    source.send(
+        5,
+        ChannelVoice::AssignableController {
+            controller: Nrpn::new(U7::new(1).unwrap(), U7::new(2).unwrap()),
+            value: ControlValue::MAX,
+        },
+    );
+
+    let mut target = Rig::new(POLY);
+    for (on, message) in chase(&source) {
+        target.send(on, message);
+    }
+    for (on, message) in to_start(&source) {
+        target.send(on, message);
+    }
+    for number in 0..16 {
+        let on = channel(number);
+        let mut left = Vec::new();
+        let start = fresh.receiver.channel(on);
+        start.chase(target.receiver.channel(on), |voice| left.push(voice));
+        assert_eq!(left, [], "channel {number}");
+        assert_eq!(
+            target.receiver.items(on).mode,
+            fresh.receiver.items(on).mode,
+            "channel {number}"
+        );
+    }
+    // The damper is up: a note released now does not sustain.
+    target.send(0, note_on(60));
+    let off = target.send(0, note_off(60));
+    assert!(
+        off.iter()
+            .any(|event| matches!(event, Event::Note(midi1::Event::Release { .. }))),
+        "{off:?}"
+    );
+    assert_eq!(target.receiver.per_note_values(channel(3), note).count(), 0);
+    assert_eq!(target.receiver.parameters(channel(5)).count(), 1);
+
+    // One channel's alone, for before a `reset_channel`.
+    let mut one = Vec::new();
+    source.receiver.chase_channel_to_start(channel(3), |ump| {
+        one.push(ump.decode());
+    });
+    let [Ok(Message::Midi2ChannelVoice(address, voice))] = one[..] else {
+        panic!("one message: {one:?}");
+    };
+    assert_eq!(address.channel, channel(3));
+    assert_eq!(voice, PerNoteManagement::Reset.voice(note));
+}
+
+/// The messages a return to the start writes, as their channel and message.
+fn to_start(rig: &Rig) -> Vec<(u8, ChannelVoice)> {
+    let mut messages = Vec::new();
+    rig.receiver.chase_to_start(|ump| match ump.decode() {
+        Ok(Message::Midi2ChannelVoice(address, voice)) => {
+            messages.push((address.channel.get(), voice));
+        }
+        other => panic!("a chase message is MIDI 2.0 channel voice: {other:?}"),
+    });
+    messages
 }
