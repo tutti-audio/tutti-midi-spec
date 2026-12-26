@@ -33,7 +33,7 @@
 //! ```
 //!
 //! [`message_len`] and [`messages`] find where one message ends in a batch of packets, without
-//! joining anything.
+//! joining anything. [`prefix_len`] takes as many whole messages as a limit allows.
 //!
 //! # Room for open messages
 //!
@@ -77,7 +77,7 @@
 
 mod spans;
 
-pub use spans::{message_len, messages};
+pub use spans::{message_len, messages, prefix_len};
 
 use crate::{Group, Ump};
 use tutti_units::Losses;

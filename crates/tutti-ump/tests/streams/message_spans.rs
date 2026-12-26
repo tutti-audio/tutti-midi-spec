@@ -15,6 +15,7 @@ use tutti_midi1::data_types::U4;
 use tutti_ump::Form;
 use tutti_ump::assembler::message_len;
 use tutti_ump::assembler::messages;
+use tutti_ump::assembler::prefix_len;
 use tutti_ump::{Group, Message, Ump};
 
 const GROUP: Group = Group::MIN;
@@ -123,6 +124,26 @@ fn the_messages_iterator_clones_at_its_place() {
     let rest = spans.clone();
     assert_eq!(spans.map(<[Ump]>::len).collect::<Vec<_>>(), [1]);
     assert_eq!(rest.map(<[Ump]>::len).collect::<Vec<_>>(), [1]);
+}
+
+/// A SysEx7 message is taken whole or not at all, and nothing after the first that does not fit.
+#[test]
+fn a_prefix_holds_whole_messages_within_the_budget() {
+    use Form::{End, Start};
+    // A note is two words and each SysEx7 packet two: messages of 2, 4 and 2 words.
+    let batch = [note(), sysex7(Start), sysex7(End), note()];
+    let words = |budget| prefix_len(&batch, |ump| *ump, budget, |ump| ump.words().len());
+    for (budget, packets) in [(0, 0), (1, 0), (2, 1), (5, 1), (6, 3), (7, 3), (8, 4)] {
+        assert_eq!(words(budget), packets, "{budget} words");
+    }
+    // By packets, a cost of one each.
+    assert_eq!(prefix_len(&batch, |ump| *ump, 2, |_| 1), 1);
+    assert_eq!(prefix_len(&batch[1..], |ump| *ump, 1, |_| 1), 0);
+    // A cost that would overflow ends the prefix.
+    assert_eq!(
+        prefix_len(&batch, |ump| *ump, usize::MAX, |_| usize::MAX),
+        1
+    );
 }
 
 /// Spec: m2-104/7.7.1#2

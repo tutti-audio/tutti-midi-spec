@@ -302,3 +302,51 @@ pub fn messages<T>(
         Some(message)
     })
 }
+
+/// Returns how many packets at the start of `items` are whole messages that together cost at
+/// most `budget`.
+///
+/// Use it where one call to a system takes a limited number of packets or words. `cost` says
+/// what one item takes of `budget`, and `ump` picks the packet out of it. A message is taken
+/// whole or not at all, and the first that does not fit ends the answer: nothing after it is
+/// taken.
+///
+/// The answer is 0 if `items` is empty, or if the first message alone costs more than `budget`,
+/// which no call of that size can carry. [`message_len`] says what one message is.
+///
+/// # Examples
+///
+/// Calls of at most four words:
+///
+/// ```
+/// use tutti_ump::assembler::prefix_len;
+/// use tutti_ump::Ump;
+///
+/// // A MIDI 2.0 key press is two words, a clock one.
+/// let note = Ump::masked([0x4090_3C00, 0x8000_0000, 0, 0]);
+/// let clock = Ump::masked([0x10F8_0000, 0, 0, 0]);
+/// let batch = [note, clock, note, clock];
+/// assert_eq!(prefix_len(&batch, |ump| *ump, 4, |ump| ump.words().len()), 2);
+/// assert_eq!(prefix_len(&batch, |ump| *ump, 1, |ump| ump.words().len()), 0);
+/// ```
+pub fn prefix_len<T>(
+    items: &[T],
+    ump: impl Fn(&T) -> Ump + Clone,
+    budget: usize,
+    cost: impl Fn(&T) -> usize,
+) -> usize {
+    let mut left = budget;
+    let mut taken = 0;
+    for message in messages(items, ump) {
+        let spent = message
+            .iter()
+            .map(&cost)
+            .fold(0usize, usize::saturating_add);
+        let Some(rest) = left.checked_sub(spent) else {
+            break;
+        };
+        left = rest;
+        taken += message.len();
+    }
+    taken
+}
