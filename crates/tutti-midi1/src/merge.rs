@@ -73,7 +73,7 @@ pub enum AllNotesOff {
 }
 
 /// The merger had no room for this message.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[error("the merger is full")]
 pub struct Full(
     /// The message, to push again after a [`pop`](Merger::pop).

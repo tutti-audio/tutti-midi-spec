@@ -42,7 +42,7 @@ pub struct NoVoice;
 /// }
 /// assert_eq!(channels, [2, 3]);
 /// ```
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Transmitter {
     basic: MidiChannel,
     mode: Mode,

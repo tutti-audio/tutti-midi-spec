@@ -7,6 +7,7 @@ use tutti_ump::{Group, Ump};
 
 use super::{MemberChoice, Sender, note_off, send_on_group};
 use crate::Layout;
+use crate::zone::MemberCount;
 
 /// How the Member Channels of a zone play.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -84,10 +85,13 @@ impl<L: Layout, C: MemberChoice> Sender<L, C> {
         let lowest = zone.members.into_iter().next().ok_or(ModeError::NoZone)?;
         let (controller, value) = match mode {
             MemberMode::Poly => (ControllerNumber::POLY_MODE_ON, U7::MIN),
-            MemberMode::Mono => (
-                ControllerNumber::MONO_MODE_ON,
-                U7::masked(zone.members.into_iter().count() as u8),
-            ),
+            MemberMode::Mono => {
+                let members = u8::try_from(zone.members.into_iter().count()).ok();
+                let members = members
+                    .and_then(MemberCount::new)
+                    .ok_or(ModeError::NoZone)?;
+                (ControllerNumber::MONO_MODE_ON, U7::from(members))
+            }
         };
         let message = ChannelVoice::control_change(controller, ControlValue::from(value));
         let message = playing

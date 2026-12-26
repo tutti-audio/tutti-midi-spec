@@ -13,7 +13,7 @@ use tutti_units::Losses;
 /// let one = Counts { collisions: 1, ..Counts::default() };
 /// assert_eq!((one + one).collisions, 2);
 /// ```
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Counts {
     /// Note Ons not sent: the sender was full, the output refused the packet, or the output
     /// note still had a Note Off to deliver that the output refused again.
