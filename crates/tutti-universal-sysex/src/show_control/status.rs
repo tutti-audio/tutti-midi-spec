@@ -224,6 +224,42 @@ impl Refusal {
     pub(crate) const INVALID_D1: Self = Self(StatusCode::INVALID_D1);
     pub(crate) const INVALID_D3: Self = Self(StatusCode::INVALID_D3);
 
+    /// Returns whether an ABORT that answers a STANDBY may say this: the status tables of
+    /// section 6.7 name the messages each code answers, and give "manual override in
+    /// progress" to GO_2PC alone, though section 6.4.5 has a device in override send it for
+    /// both.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_universal_sysex::show_control::{Refusal, StatusCode};
+    ///
+    /// let unknown = Refusal::new(StatusCode::UNKNOWN_Q_NUMBER).unwrap();
+    /// assert!(unknown.answers_standby() && !unknown.answers_go());
+    /// ```
+    #[must_use]
+    pub const fn answers_standby(self) -> bool {
+        !matches!(
+            self.0,
+            StatusCode::NOT_STANDING_BY | StatusCode::MANUAL_OVERRIDE_IN_PROGRESS
+        )
+    }
+
+    /// Returns whether an ABORT that answers a GO_2PC may say this (section 6.7).
+    ///
+    /// See [`answers_standby`](Self::answers_standby).
+    #[must_use]
+    pub const fn answers_go(self) -> bool {
+        !matches!(
+            self.0,
+            StatusCode::UNKNOWN_Q_NUMBER
+                | StatusCode::UNKNOWN_Q_LIST
+                | StatusCode::UNKNOWN_Q_PATH
+                | StatusCode::CUE_OUT_OF_SEQUENCE
+                | StatusCode::MANUAL_CUEING_REQUIRED
+        )
+    }
+
     /// The status sent.
     #[must_use]
     pub const fn status(self) -> StatusCode {

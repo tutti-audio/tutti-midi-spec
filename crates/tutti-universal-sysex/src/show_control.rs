@@ -66,6 +66,7 @@ pub use usage::{GoLevel, LightingFunction, Switch, SwitchAction};
 use core::time::Duration;
 
 use crate::machine_control;
+use crate::mtc::{Rate, TimeCode};
 use tutti_midi_derive::WireEnum;
 use tutti_midi1::{U7, U14};
 use tutti_music::SmpteFrameRate;
@@ -648,6 +649,36 @@ impl StandardTimeSpecification {
         Some(Duration::from_nanos(
             hundredths * seconds * 10_000_000 / frames,
         ))
+    }
+
+    /// Returns the shortest time the form can say that is no less than `duration`, as a
+    /// maximum time of STANDING_BY must not be (section 5, STANDING_BY), or `None` if
+    /// `duration` is a day or more. It is written at 25 frames a second, in hundredths of a
+    /// frame.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use core::time::Duration;
+    /// use tutti_universal_sysex::show_control::StandardTimeSpecification;
+    ///
+    /// let time = StandardTimeSpecification::rounded_up(Duration::from_nanos(1)).unwrap();
+    /// assert_eq!(time.duration(), Some(Duration::from_micros(400)));
+    /// ```
+    #[must_use]
+    pub fn rounded_up(duration: Duration) -> Option<Self> {
+        // A hundredth of a frame at 25 a second.
+        const HUNDREDTH: u128 = 400_000;
+        let hundredths = u64::try_from(duration.as_nanos().div_ceil(HUNDREDTH)).ok()?;
+        if hundredths >= 24 * 60 * 60 * 25 * 100 {
+            return None;
+        }
+        let time = TimeCode::from_frame_count(hundredths / 100, Rate::Fps25);
+        let subframes = machine_control::Subframes::new(u8::try_from(hundredths % 100).ok()?)?;
+        Self::new(machine_control::StandardTimeCode {
+            label: machine_control::TimeLabel::new(time),
+            tail: machine_control::TimeTail::Subframes(subframes),
+        })
     }
 
     pub(crate) fn from_wire(bytes: [U7; 5]) -> Option<Self> {

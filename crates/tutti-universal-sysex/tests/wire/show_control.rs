@@ -1,6 +1,8 @@
 //! MIDI Show Control (MSC 1.1.1): the message `F0 7F <device_ID> 02 <command_format> <command>
 //! <data> F7`, its cue and time data, and the two-phase commit messages.
 
+use core::time::Duration;
+
 use tutti_test_support::range_contract::{RangeContract, check_range_contract};
 use tutti_ump::sysex7;
 use tutti_universal_sysex::machine_control;
@@ -1536,7 +1538,6 @@ fn a_zero_subsection_is_not_no_subsection() {
 /// and subframes are hundredths of a frame.
 #[test]
 fn a_standard_time_lasts_as_long_as_its_frames() {
-    use core::time::Duration;
     let time = |rate, (hours, minutes, seconds, frames), subframes, sign| {
         let labels = mtc::Labels {
             hours,
@@ -1566,4 +1567,49 @@ fn a_standard_time_lasts_as_long_as_its_frames() {
     // A moment of MIDI Time Code at the same place lasts the same.
     let moment = mtc::Moment::wrapping(mtc::Rate::Fps30DropFrame, 1800.0);
     assert_eq!(moment.to_duration(), Duration::from_millis(60_060));
+}
+
+/// The status tables of section 6.7: the messages whose ABORT each code may be in.
+#[test]
+fn an_abort_status_answers_the_messages_its_table_row_names() {
+    use show_control::{Refusal, StatusCode};
+    let rows = [
+        (0x0000, true, true),
+        (0x8024, false, true),
+        (0x8028, true, true),
+        (0x8030, false, true),
+        (0x8050, true, false),
+        (0x8054, true, false),
+        (0x8058, true, false),
+        (0x805C, true, true),
+        (0x8060, true, false),
+        (0x8064, true, true),
+        (0x8090, true, false),
+        (0x80B0, true, true),
+    ];
+    for (code, standby, go) in rows {
+        let refusal = Refusal::new(StatusCode::new(code).unwrap()).unwrap();
+        // 80 30 answers STANDBY in no row, though a device in override sends it (6.4.5).
+        assert_eq!(
+            (refusal.answers_standby(), refusal.answers_go()),
+            (standby, go),
+            "{code:04X}"
+        );
+    }
+}
+
+#[test]
+fn a_duration_is_written_no_shorter_than_it_is() {
+    let written =
+        |duration| show_control::StandardTimeSpecification::rounded_up(duration)?.duration();
+    // A hundredth of a frame at 25 a second is 400 us.
+    assert_eq!(written(Duration::ZERO), Some(Duration::ZERO));
+    let odd = Duration::from_nanos(3_600_000_000_001);
+    assert_eq!(written(odd), Some(Duration::from_micros(3_600_000_400)));
+    let day = Duration::from_secs(86_400);
+    assert_eq!(written(day), None);
+    assert_eq!(
+        written(day - Duration::from_micros(400)),
+        Some(day - Duration::from_micros(400))
+    );
 }
