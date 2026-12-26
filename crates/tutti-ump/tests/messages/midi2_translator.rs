@@ -341,22 +341,63 @@ fn a_select_of_one_half_keeps_the_other() {
     assert_eq!(out[6], vec![assignable(6, 4, 7 << 25)]);
 }
 
+/// MIDI 1.0, Registered and Non-Registered Parameter Numbers: a number is acted on once both its
+/// halves have arrived, after which either half alone changes it. The registered and the
+/// assignable numbers are apart: the other's half completes neither.
+///
+/// Spec: m1/rx/parameter-selection
 #[test]
-fn rpn_and_nrpn_keep_their_own_numbers() {
+fn a_number_needs_both_halves_once_and_one_after() {
+    use ControllerNumber as C;
+    for (msb, lsb, sent) in [
+        (
+            C::RPN_MSB,
+            C::RPN_LSB,
+            registered as fn(u8, u8, u32) -> Message,
+        ),
+        (
+            C::NRPN_MSB,
+            C::NRPN_LSB,
+            assignable as fn(u8, u8, u32) -> Message,
+        ),
+    ] {
+        for first in [msb, lsb] {
+            let mut t = translation::Translator::new();
+            let out = run(
+                &mut t,
+                &[
+                    control_change(first, 3),
+                    control_change(C::DATA_ENTRY_MSB, 1),
+                    control_change(C::DATA_ENTRY_LSB, 0),
+                ],
+            );
+            assert!(out.iter().all(Vec::is_empty), "{first:?}: {out:?}");
+        }
+        let mut t = translation::Translator::new();
+        let entry = [
+            control_change(C::DATA_ENTRY_MSB, 1),
+            control_change(C::DATA_ENTRY_LSB, 0),
+        ];
+        run(&mut t, &[control_change(msb, 3), control_change(lsb, 4)]);
+        assert_eq!(run(&mut t, &entry)[1], vec![sent(3, 4, 1 << 25)]);
+        run(&mut t, &[control_change(lsb, 9)]);
+        assert_eq!(run(&mut t, &entry)[1], vec![sent(3, 9, 1 << 25)]);
+        run(&mut t, &[control_change(msb, 5)]);
+        assert_eq!(run(&mut t, &entry)[1], vec![sent(5, 9, 1 << 25)]);
+    }
+    // An NRPN half alone selects nothing, whatever RPN was selected.
     let mut t = translation::Translator::new();
-    // RPN 3/4, then an NRPN select of its LSB alone: the NRPN's MSB is its
-    // own (never selected: 0), not the RPN's 3.
     let out = run(
         &mut t,
         &[
-            control_change(ControllerNumber::RPN_MSB, 3),
-            control_change(ControllerNumber::RPN_LSB, 4),
-            control_change(ControllerNumber::NRPN_LSB, 9),
-            control_change(ControllerNumber::DATA_ENTRY_MSB, 0),
-            control_change(ControllerNumber::DATA_ENTRY_LSB, 0),
+            control_change(C::RPN_MSB, 3),
+            control_change(C::RPN_LSB, 4),
+            control_change(C::NRPN_LSB, 9),
+            control_change(C::DATA_ENTRY_MSB, 0),
+            control_change(C::DATA_ENTRY_LSB, 0),
         ],
     );
-    assert_eq!(out[4], vec![assignable(0, 9, 0)]);
+    assert!(out.iter().all(Vec::is_empty), "{out:?}");
 }
 
 // M2-115 section 4.1: registered controllers whose index is 0 to 31, in any

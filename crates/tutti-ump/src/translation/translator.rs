@@ -16,10 +16,40 @@ use tutti_midi1::{
 /// Which parameter number a channel's Data Entry belongs to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 enum Selected {
-    /// None selected, or the Null Function (D.3.3): Data Entry is not translated.
+    /// None selected, or the Null Function (D.3.3), or one half of a number still to come:
+    /// Data Entry is not translated.
     None,
-    Registered,
-    Assignable,
+    Registered(Rpn),
+    Assignable(Nrpn),
+}
+
+/// The two halves of a parameter number, as far as each has arrived.
+///
+/// A receiver acts on a number once it has both (M1, Registered and Non-Registered Parameter
+/// Numbers); after that either half alone changes it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+struct Halves {
+    msb: Option<U7>,
+    lsb: Option<U7>,
+}
+
+impl Halves {
+    const NONE: Self = Self {
+        msb: None,
+        lsb: None,
+    };
+
+    /// Both halves of the Null Function, as a Reset All Controllers leaves them (RP-015).
+    const NULL: Self = Self {
+        msb: Some(U7::MAX),
+        lsb: Some(U7::MAX),
+    };
+
+    /// The number, bank first, once both halves have arrived and it is not the null one.
+    fn number(self) -> Option<(U7, U7)> {
+        let number = (self.msb?, self.lsb?);
+        (number != (U7::MAX, U7::MAX)).then_some(number)
+    }
 }
 
 /// The Data Entry of a channel's selected parameter, kept until a trigger sends it.
@@ -70,10 +100,10 @@ enum Entry {
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct TranslatorChannel {
-    /// The registered and the assignable number, each kept whole: a select of
-    /// one half keeps the other half as last selected.
-    rpn: Rpn,
-    nrpn: Nrpn,
+    /// The registered and the assignable number: a select of one half keeps the
+    /// other half as last selected.
+    rpn: Halves,
+    nrpn: Halves,
     selected: Selected,
     entry: Entry,
     /// The Bank Select as last sent, once one has arrived: the bank is valid
@@ -92,8 +122,8 @@ impl Default for TranslatorChannel {
 
 impl TranslatorChannel {
     const EMPTY: Self = Self {
-        rpn: Rpn::new(U7::MIN, U7::MIN),
-        nrpn: Nrpn::new(U7::MIN, U7::MIN),
+        rpn: Halves::NONE,
+        nrpn: Halves::NONE,
         selected: Selected::None,
         entry: Entry::Empty,
         bank: None,
@@ -141,25 +171,27 @@ impl TranslatorChannel {
                     controller,
                     ControllerNumber::RPN_MSB | ControllerNumber::NRPN_MSB
                 );
-                let (selected, null) = if matches!(
+                let registered = matches!(
                     controller,
                     ControllerNumber::RPN_MSB | ControllerNumber::RPN_LSB
-                ) {
-                    self.rpn = if is_msb {
-                        self.rpn.with_bank(value)
-                    } else {
-                        self.rpn.with_index(value)
-                    };
-                    (Selected::Registered, self.rpn.is_null())
+                );
+                let halves = if registered {
+                    &mut self.rpn
                 } else {
-                    self.nrpn = if is_msb {
-                        self.nrpn.with_bank(value)
-                    } else {
-                        self.nrpn.with_index(value)
-                    };
-                    (Selected::Assignable, self.nrpn.is_null())
+                    &mut self.nrpn
                 };
-                self.selected = if null { Selected::None } else { selected };
+                if is_msb {
+                    halves.msb = Some(value);
+                } else {
+                    halves.lsb = Some(value);
+                }
+                self.selected = match halves.number() {
+                    Some((bank, index)) if registered => {
+                        Selected::Registered(Rpn::new(bank, index))
+                    }
+                    Some((bank, index)) => Selected::Assignable(Nrpn::new(bank, index)),
+                    None => Selected::None,
+                };
                 sent
             }
             ControllerNumber::DATA_ENTRY_MSB => self.data_msb(value),
@@ -251,8 +283,8 @@ impl TranslatorChannel {
     /// two packets of one), and the count of it lost is returned.
     fn reset_all(&mut self) -> Losses {
         let lost = self.waiting();
-        self.rpn = Rpn::NULL;
-        self.nrpn = Nrpn::NULL;
+        self.rpn = Halves::NULL;
+        self.nrpn = Halves::NULL;
         self.selected = Selected::None;
         self.entry = Entry::Empty;
         lost
@@ -263,12 +295,12 @@ impl TranslatorChannel {
         let data = U14::from_msb_lsb(msb, lsb);
         match self.selected {
             Selected::None => None,
-            Selected::Registered => Some(midi2::ChannelVoice::RegisteredController {
-                controller: self.rpn,
-                value: ControlValue::from_registered(self.rpn.index(), data),
+            Selected::Registered(controller) => Some(midi2::ChannelVoice::RegisteredController {
+                controller,
+                value: ControlValue::from_registered(controller.index(), data),
             }),
-            Selected::Assignable => Some(midi2::ChannelVoice::AssignableController {
-                controller: self.nrpn,
+            Selected::Assignable(controller) => Some(midi2::ChannelVoice::AssignableController {
+                controller,
                 value: ControlValue::from(data),
             }),
         }
@@ -326,7 +358,8 @@ impl TranslatorChannel {
 ///
 /// - **Settings**: a select (CC 101 and 100, or 99 and 98) and its Data Entry (CC 6 and 38) are
 ///   one message. It is sent on a CC 38, a later CC 6 or a new select (D.3.3). The Null Function
-///   is not translated.
+///   is not translated. A number is selected once both its halves have arrived; after that
+///   either half alone changes it (MIDI 1.0, Registered and Non-Registered Parameter Numbers).
 /// - **Program Change** carries the channel's Bank Select, once one has arrived (D.3.4).
 /// - **Note On and Off**: a High Resolution Velocity Prefix (CC 88, CA-031) gives the low 7 bits
 ///   of the velocity (D.2.1).
@@ -547,7 +580,10 @@ impl translation::Translator {
     #[must_use]
     pub fn selected_registered(&self, address: Address) -> Option<Rpn> {
         let channel = &self.channels[address.group.index()][address.channel.index()];
-        (channel.selected == Selected::Registered).then_some(channel.rpn)
+        match channel.selected {
+            Selected::Registered(rpn) => Some(rpn),
+            Selected::None | Selected::Assignable(_) => None,
+        }
     }
 
     /// Returns how many kept-back Data Entry messages were discarded.
