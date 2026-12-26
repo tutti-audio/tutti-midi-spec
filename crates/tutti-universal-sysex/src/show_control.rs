@@ -1113,6 +1113,33 @@ impl Message {
         self.format
     }
 
+    /// Returns the message to `to` as bytes, ready to go between `F0` and `F7`.
+    ///
+    /// It does not allocate.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_universal_sysex::Recipient;
+    /// use tutti_universal_sysex::show_control::{Command, CommandFormat, Message};
+    ///
+    /// let reset = Message::new(CommandFormat::Sound, Command::Reset)?;
+    /// let payload = reset.payload(Recipient::AllCall);
+    /// let bytes: Vec<u8> = payload.as_slice().iter().map(|byte| byte.get()).collect();
+    /// assert_eq!(bytes, [0x7F, 0x7F, 0x02, 0x10, 0x0A]);
+    /// # Ok::<(), tutti_universal_sysex::show_control::Error>(())
+    /// ```
+    #[must_use]
+    pub fn payload(&self, to: crate::Recipient) -> crate::universal::Payload<MAX_PAYLOAD> {
+        // No message is made longer than `MAX_PAYLOAD`.
+        crate::Addressed {
+            device_id: to,
+            message: crate::Universal::RealTime(crate::universal::RealTime::ShowControl(*self)),
+        }
+        .payload()
+        .resized()
+    }
+
     /// The command.
     #[must_use]
     pub const fn command(&self) -> Command {
