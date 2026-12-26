@@ -28,7 +28,7 @@ const ARRIVALS: usize = 64;
 const MOVED: u8 = 3;
 /// The points from which a slope is fitted and not taken as nothing.
 const SLOPE_FROM: usize = 8;
-/// The Quarter Frames since the last start from which the figures are settled.
+/// The Quarter Frames since the last start after which the figures are steady.
 const LOCK_AFTER: u64 = 16;
 /// The periods of silence after which the source is lost.
 const SILENT_PERIODS: f64 = 4.0;
@@ -203,7 +203,7 @@ pub enum Event {
         time: Moment,
         /// The speed, as a factor of the frame rate.
         speed: f64,
-        /// Whether enough has been heard for the figures to have settled.
+        /// Whether enough has been heard for the figures to be steady.
         locked: bool,
     },
     /// The source stopped.
