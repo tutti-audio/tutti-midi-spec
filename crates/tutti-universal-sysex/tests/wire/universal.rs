@@ -459,7 +459,7 @@ fn cycle_of(nibbles: [u8; 8]) -> QuarterFrameCycle {
 /// hours low, hours high over the rate code (`0rrh`), so `19:20:21:22` at 30 fps
 /// is the nibbles `6 1 5 1 4 1 3 7` and the data bytes `0n` through `7n`.
 ///
-/// Spec: m1/p.53#6
+/// Spec: m1/p.53#6, rp-004/qf#6
 #[test]
 fn the_quarter_frame_pieces_of_a_position_are_the_nibbles_of_t9() {
     let at = mtc::TimeCode::new(
@@ -1982,7 +1982,7 @@ mod mmc {
     /// reserved bit, time code, aux A, aux B, tracks 1 and 2, then seven
     /// tracks to a byte.
     ///
-    /// Spec: rp-013/p.11#2
+    /// Spec: rp-013/p.11#2, rp-013/p.11#6
     #[test]
     fn a_track_bitmap_places_each_track() {
         let audio = |n| machine_control::Track::Audio(machine_control::AudioTrack::new(n).unwrap());

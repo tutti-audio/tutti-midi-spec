@@ -294,7 +294,7 @@ mod scalable_polyphony {
 
     /// The MIP message SP-MIDI 1.0b section 2.2.1 builds from its Figure 2 table.
     ///
-    /// Spec: spmidi-1.0b/2.2.1#1
+    /// Spec: spmidi-1.0b/2.2.1#1, spmidi-1.0b/2.1#1
     #[test]
     fn the_section_2_2_1_mip_message_reads_and_writes() {
         let mut bytes = vec![0xF0, 0x7F, 0x7F, 0x0B, 0x01];
