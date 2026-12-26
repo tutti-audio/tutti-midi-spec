@@ -46,6 +46,7 @@ fn a_new_note_is_told_the_bend_its_channel_already_had() {
 
 /// A scale tuning, a Channel Coarse Tuning on the Manager Channel and the Master Coarse Tuning
 /// are under the bends of a zone note as under any note, and moving one tells the note's pitch.
+/// Spec: rp-037/rx/real-time-scale-octave
 #[test]
 fn a_zone_note_is_tuned_as_any_note_and_bent_on_top() {
     let mut offsets = [u7(0x40); 12];
