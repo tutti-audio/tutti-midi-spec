@@ -8,15 +8,18 @@
 //!
 //! [`request_midi_message_report`](Initiator::request_midi_message_report) asks. The device
 //! answers with "here it comes" ([`ReportEvent::Begin`]), then sends ordinary MIDI messages, then
-//! "done" ([`ReportEvent::End`]). The MIDI messages are not CI messages, so they do not pass
-//! through here: read them from the connection.
+//! "done" ([`ReportEvent::End`]). The MIDI messages are not CI messages: read them from the
+//! connection, and show each to [`on_report_data`](Initiator::on_report_data) while the report
+//! is pending.
 //!
 //! Only one report can be in progress, since nothing tells two apart.
 //!
 //! # Waiting
 //!
 //! Each wait is as long as the `reply_timeout` you give. The reply starts the wait again for the
-//! end. A device can ask for more time (Timeout Wait, §5.10).
+//! end, and so does each MIDI message of the report
+//! ([`on_report_data`](Initiator::on_report_data)): a report has no limit on its length. A device
+//! can ask for more time (Timeout Wait, §5.10).
 //!
 //! A refusal (NAK) ends either question at once, even with no end received: a device that
 //! aborts sends one with status `0x20` or `0x40` (§9.8.1).
@@ -36,7 +39,8 @@ use crate::{Action, ack, nak, process_inquiry};
 use core::iter;
 use core::time::Duration;
 use tutti_midi1::U7;
-use tutti_ump::Instant;
+use tutti_midi1::system::{self, Common};
+use tutti_ump::{Instant, Message, Ump};
 
 /// What to ask for in a report: how much, and of what (M2-101 §9.5).
 ///
@@ -450,6 +454,52 @@ impl Initiator {
                 nak, ..
             })) => self.on_nak(address, nak, out),
             _ => {}
+        }
+    }
+
+    /// Starts the wait for the End again, at `now`, if `ump` can be a message of the pending
+    /// report.
+    ///
+    /// Call it for each message that arrives from the device while a report is pending. A
+    /// Responder sends no CI message between its Reply and its End (§9.4), so without this a
+    /// report that takes longer than the wait times out, however steadily it arrives.
+    ///
+    /// A report is made of channel voice messages, in either protocol, and, when the Function
+    /// Block was asked, MTC Quarter Frame, Song Position and Song Select (§9.5, §9.7). A report
+    /// of one Channel has messages of that Channel only. Anything else, such as a clock or
+    /// Active Sensing, leaves the wait as it is, as does any message before the Reply. A message
+    /// the device plays during the report looks the same as one of the report and counts too.
+    ///
+    /// The wait is never shortened: one the device asked to extend (§5.10) stays.
+    pub fn on_report_data(&mut self, ump: Ump, now: Instant) {
+        let Some(report) = self.report.as_mut() else {
+            return;
+        };
+        let address = report.request.scope.device_id();
+        let of_the_report = match ump.decode() {
+            Ok(Message::Midi1ChannelVoice(from, _) | Message::Midi2ChannelVoice(from, _)) => {
+                match address {
+                    DeviceId::Channel(channel) => from.channel == channel,
+                    DeviceId::Group | DeviceId::FunctionBlock => true,
+                }
+            }
+            Ok(Message::System(_, system::Message::Common(common))) => {
+                address == DeviceId::FunctionBlock
+                    && matches!(
+                        common,
+                        Common::QuarterFrame(_)
+                            | Common::SongPositionPointer(_)
+                            | Common::SongSelect(_)
+                    )
+            }
+            _ => false,
+        };
+        if of_the_report && matches!(report.stage, Stage::Reporting) {
+            // `None` never ends.
+            report.wait = report
+                .wait
+                .zip(now.checked_add(self.reply_timeout))
+                .map(|(wait, again)| wait.max(again));
         }
     }
 

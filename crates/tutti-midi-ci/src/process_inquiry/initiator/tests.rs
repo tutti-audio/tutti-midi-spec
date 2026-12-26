@@ -19,6 +19,7 @@ use tutti_midi_testing::collected;
 use tutti_ump::Instant;
 
 use tutti_midi1::MidiChannel;
+use tutti_ump::Ump;
 
 use super::*;
 use crate::testing::{OTHER, OURS, PEER, REPLY_TIMEOUT, header_from, nak, sent, wait};
@@ -582,4 +583,139 @@ fn asking_again_for_the_capabilities_starts_the_wait_over_and_keeps_the_features
     // The new inquiry timing out drops what the old one said.
     collected(|out| initiator.on_timeout(later + REPLY_TIMEOUT, out));
     assert_eq!(initiator.supported_features(), None);
+}
+
+/// A packet of message type `kind` on Group 0 with `status` and two data bytes, as M2-104
+/// section 7 lays out the types of one word.
+fn word(kind: u32, status: u32, data: [u32; 2]) -> Ump {
+    Ump::masked([kind << 28 | status << 16 | data[0] << 8 | data[1], 0, 0, 0])
+}
+
+/// A MIDI 1.0 Control Change of Volume on `channel`.
+fn volume(channel: u32) -> Ump {
+    word(0x2, 0xB0 | channel, [7, 100])
+}
+
+/// An Initiator with a report of `address` begun at `now`.
+fn reporting(address: DeviceId) -> (process_inquiry::Initiator, Instant) {
+    let (mut initiator, now) = initiator_with_capabilities(SupportedFeatures::MIDI_MESSAGE_REPORT);
+    let request = ReportRequest::new(MessageDataControl::Full, everything(address));
+    collected(|out| initiator.request_midi_message_report(request, now, out))
+        .map(|((), v)| v)
+        .unwrap();
+    collected(|out| initiator.on_message(&begin(everything(address)), now, out));
+    (initiator, now)
+}
+
+/// §9.4: the report's messages come between the Reply and the End, and no CI message does. One
+/// that takes five waits to arrive finishes if its messages are shown, and times out if not.
+#[test]
+fn a_report_longer_than_the_wait_finishes_while_its_messages_arrive() {
+    let step = REPLY_TIMEOUT - Duration::from_millis(1);
+    let finished = [Action::Event(process_inquiry::Event::Report(Ok(
+        ReportEvent::End,
+    )))];
+    let timed_out = [Action::Event(process_inquiry::Event::Report(Err(
+        InquiryError::Timeout,
+    )))];
+    let address = DeviceId::FunctionBlock;
+    for shown in [true, false] {
+        let (mut initiator, mut now) = reporting(address);
+        let mut events = Vec::new();
+        for _ in 0..5 {
+            now += step;
+            events.extend(collected(|out| initiator.on_timeout(now, out)));
+            if shown {
+                initiator.on_report_data(volume(3), now);
+            }
+        }
+        events.extend(collected(|out| {
+            initiator.on_message(&end_of_report(address), now, out)
+        }));
+        if shown {
+            assert_eq!(events, finished);
+        } else {
+            assert_eq!(events, timed_out);
+        }
+    }
+}
+
+/// §9.5, §9.7: channel voice messages, and for the Function Block the three System Common
+/// messages of the bitmap; for one Channel, that Channel's. A clock (status F8), Active Sensing
+/// (FE), a Tune Request (F6) and a utility message are none of a report.
+#[test]
+fn only_a_message_a_report_can_hold_starts_the_wait_again() {
+    let channel = DeviceId::Channel(MidiChannel::new(3).unwrap());
+    let midi2 = Ump::masked([0x40B3_0700, 0x8000_0000, 0, 0]);
+    let system = [
+        word(0x1, 0xF1, [0x21, 0]),
+        word(0x1, 0xF2, [1, 2]),
+        word(0x1, 0xF3, [4, 0]),
+    ];
+    let never = [
+        word(0x1, 0xF8, [0, 0]),
+        word(0x1, 0xFE, [0, 0]),
+        word(0x1, 0xF6, [0, 0]),
+        word(0x0, 0, [0, 0]),
+    ];
+    let restarts = |address: DeviceId, ump: Ump| {
+        let (mut initiator, now) = reporting(address);
+        let later = now + Duration::from_millis(1);
+        initiator.on_report_data(ump, later);
+        match initiator.deadline() {
+            Some(at) if at == later + REPLY_TIMEOUT => true,
+            Some(at) if at == now + REPLY_TIMEOUT => false,
+            other => panic!("neither wait: {other:?}"),
+        }
+    };
+    for address in [DeviceId::FunctionBlock, DeviceId::Group, channel] {
+        assert!(restarts(address, volume(3)), "{address:?}");
+        assert!(restarts(address, midi2), "{address:?}");
+        assert_eq!(restarts(address, volume(4)), address != channel);
+        for ump in system {
+            assert_eq!(
+                restarts(address, ump),
+                address == DeviceId::FunctionBlock,
+                "{address:?} {ump:?}"
+            );
+        }
+        for ump in never {
+            assert!(!restarts(address, ump), "{address:?} {ump:?}");
+        }
+    }
+}
+
+#[test]
+fn report_data_before_the_reply_or_with_no_report_changes_no_wait() {
+    let (mut initiator, now) = initiator_with_capabilities(SupportedFeatures::MIDI_MESSAGE_REPORT);
+    let later = now + Duration::from_millis(1);
+    initiator.on_report_data(volume(0), later);
+    assert_eq!(initiator.deadline(), None);
+    collected(|out| initiator.request_midi_message_report(function_block(), now, out))
+        .map(|((), v)| v)
+        .unwrap();
+    initiator.on_report_data(volume(0), later);
+    assert_eq!(initiator.deadline(), Some(now + REPLY_TIMEOUT));
+}
+
+/// §5.10: the time a device asked for is not cut short by the data that follows.
+#[test]
+fn report_data_does_not_shorten_a_wait_the_device_extended() {
+    let (mut initiator, now) = reporting(DeviceId::FunctionBlock);
+    collected(|out| {
+        initiator.on_message(
+            &wait(
+                DeviceId::FunctionBlock,
+                process_inquiry::MidiMessageReportInquiry::SUB_ID_2,
+                100,
+            ),
+            now,
+            out,
+        )
+    });
+    initiator.on_report_data(volume(0), now + Duration::from_millis(1));
+    assert_eq!(
+        initiator.deadline(),
+        Some(now + REPLY_TIMEOUT + Duration::from_secs(10))
+    );
 }
