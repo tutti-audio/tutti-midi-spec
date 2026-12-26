@@ -1,0 +1,29 @@
+[package]
+name = "tutti-machine-control"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+description = "Make your app a device that MIDI Machine Control can run: it takes the commands, keeps the information fields and answers."
+license.workspace = true
+repository.workspace = true
+readme = "README.md"
+keywords = ["midi", "mmc", "audio", "transport"]
+categories = ["multimedia::audio", "no-std"]
+exclude = ["tests/"]
+
+[lints]
+workspace = true
+
+[dependencies]
+tutti-midi1 = { workspace = true }
+tutti-ump = { workspace = true }
+tutti-universal-sysex = { workspace = true }
+arrayvec = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+assert_no_alloc = { workspace = true }
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]

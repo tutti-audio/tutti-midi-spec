@@ -41,6 +41,7 @@ fn main() {
 | A pitch bend and pressure of its own for each note (MPE) | [`tutti-mpe`](crates/tutti-mpe) |
 | How a General MIDI synthesizer starts up and answers its controllers | [`tutti-general-midi`](crates/tutti-general-midi) |
 | Standard messages of no one maker: time code, tape control, tuning, sample transfer | [`tutti-universal-sysex`](crates/tutti-universal-sysex) |
+| Letting a desk or a sequencer run your transport (MIDI Machine Control) | [`tutti-machine-control`](crates/tutti-machine-control) |
 
 ### Files
 

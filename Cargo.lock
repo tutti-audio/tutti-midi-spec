@@ -39,6 +39,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6c7a9e344b352bef7873e51ff425c2f90d5aa2a252db2b84289c93ff30beb3d7"
 
 [[package]]
+name = "arrayvec"
+version = "0.7.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "47a64a0fd06e123e9e3cf3ad01432af17dcab8185e8023edcf184fe696f9675d"
+
+[[package]]
 name = "assert_no_alloc"
 version = "1.1.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -930,6 +936,18 @@ dependencies = [
  "tutti-mpe",
  "tutti-ump",
  "tutti-units",
+ "tutti-universal-sysex",
+]
+
+[[package]]
+name = "tutti-machine-control"
+version = "0.1.0"
+dependencies = [
+ "arrayvec",
+ "assert_no_alloc",
+ "thiserror",
+ "tutti-midi1",
+ "tutti-ump",
  "tutti-universal-sysex",
 ]
 

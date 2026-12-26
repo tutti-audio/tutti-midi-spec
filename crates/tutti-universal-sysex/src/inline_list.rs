@@ -46,6 +46,11 @@ impl<T: Copy, const N: usize> InlineList<T, N> {
         Ok(())
     }
 
+    /// The items, in order, to change.
+    pub(crate) fn as_mut_slice(&mut self) -> &mut [T] {
+        &mut self.items[..usize::from(self.len)]
+    }
+
     /// The items, in order.
     pub(crate) fn as_slice(&self) -> &[T] {
         &self.items[..usize::from(self.len)]

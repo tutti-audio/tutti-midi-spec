@@ -901,6 +901,9 @@ pub struct ErrorReport {
 pub struct SupportBitmap(InlineList<U7, { SupportBitmap::MAX }>);
 
 impl SupportBitmap {
+    /// The bitmap that supports nothing: no bytes.
+    pub const NONE: Self = Self(InlineList::with_filler(U7::MIN));
+
     /// The most bytes a bitmap holds: 20 for the base set and 20 for each extension set
     /// (RP-013 p.49).
     pub const MAX: usize = 60;
@@ -938,6 +941,40 @@ impl SupportBitmap {
     /// A name past the bytes sent is not supported. The [type's example](Self#examples) shows this.
     #[must_use]
     pub fn supports(&self, name: InformationFieldName) -> bool {
+        let (byte, bit) = Self::place(name);
+        self.as_slice()
+            .get(byte)
+            .is_some_and(|&b| Bits::new(b).is_set(bit))
+    }
+
+    /// Returns this bitmap with the bit for `name` set, and as long as that takes.
+    ///
+    /// # Examples
+    ///
+    /// Name 32 is the first bit of the sixth byte, since 32 names take five:
+    ///
+    /// ```
+    /// use tutti_midi1::U7;
+    /// use tutti_universal_sysex::machine_control::{InformationFieldName, SupportBitmap};
+    ///
+    /// let name = InformationFieldName::base(U7::new(32).unwrap()).unwrap();
+    /// let bitmap = SupportBitmap::NONE.with(name);
+    /// assert!(bitmap.supports(name));
+    /// assert_eq!(bitmap.as_slice().len(), 6);
+    /// ```
+    #[must_use]
+    pub fn with(mut self, name: InformationFieldName) -> Self {
+        let (byte, bit) = Self::place(name);
+        // A byte index is below `MAX`, so no push is refused.
+        while self.0.as_slice().len() <= byte && self.0.push_within_capacity(U7::MIN).is_ok() {}
+        if let Some(slot) = self.0.as_mut_slice().get_mut(byte) {
+            *slot = Bits::new(*slot).with_flag(bit, true).byte();
+        }
+        self
+    }
+
+    /// The byte and the bit of `name`.
+    fn place(name: InformationFieldName) -> (usize, u8) {
         let set = match name.extension() {
             super::values::Extension::Base => 0,
             super::values::Extension::First => 20,
@@ -946,9 +983,9 @@ impl SupportBitmap {
         // Each sequence of 32 codes is five bytes: four of seven bits and one of four.
         let code = usize::from(name.code().get());
         let (run, within) = (code / 32, code % 32);
-        self.as_slice()
-            .get(set + run * 5 + within / 7)
-            .is_some_and(|&b| u8::try_from(within % 7).is_ok_and(|bit| Bits::new(b).is_set(bit)))
+        // Below 7, so it fits.
+        let bit = u8::try_from(within % 7).unwrap_or(0);
+        (set + run * 5 + within / 7, bit)
     }
 }
 

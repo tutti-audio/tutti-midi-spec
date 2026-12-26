@@ -1,0 +1,28 @@
+//! Taking and answering commands allocates nothing, run under `assert_no_alloc`, which aborts the
+//! test on an allocation.
+
+use assert_no_alloc::assert_no_alloc;
+
+use crate::rig::{ID, device, message_to};
+
+#[test]
+fn a_device_takes_and_answers_commands_allocating_nothing() {
+    let mut device = device();
+    let messages = [
+        message_to(ID, &[0x52, 0x03, 0x00, 0x70, ID]),
+        message_to(ID, &[0x42, 0x04, 0x40, 0x43, 0x44, 0x01]),
+        message_to(ID, &[0x40, 0x03, 0x44, 0x01, 0x7E]),
+        message_to(ID, &[0x7D]),
+        message_to(ID, &[0x0D]),
+    ];
+    let mut outputs = 0;
+    assert_no_alloc(|| {
+        for message in &messages {
+            device.receive(message).unwrap();
+            while device.poll().is_some() {
+                outputs += 1;
+            }
+        }
+    });
+    assert!(outputs >= 3);
+}

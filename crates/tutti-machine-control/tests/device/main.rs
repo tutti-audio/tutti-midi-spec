@@ -1,0 +1,11 @@
+//! The Controlled Device, driven with the bytes of RP-013.
+
+mod alloc;
+mod errors;
+mod groups;
+mod handshake;
+mod identity;
+mod rig;
+
+#[global_allocator]
+static ALLOCATOR: assert_no_alloc::AllocDisabler = assert_no_alloc::AllocDisabler;

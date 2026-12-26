@@ -1,0 +1,50 @@
+//! The Controlled Device of MIDI Machine Control: the end that is told to play, stop and locate.
+//!
+//! A *controller* (a desk, a sequencer) sends commands and reads back *information fields*; a
+//! [`ControlledDevice`] takes the commands, keeps the fields and answers. The application moves
+//! its transport and says what the transport does.
+//!
+//! The specification is RP-013. The messages themselves are read and written by
+//! `tutti-universal-sysex`.
+//!
+//! # Using it
+//!
+//! Give the device each received message, then take its [`Output`]s until there are none:
+//!
+//! ```
+//! use tutti_machine_control::{Config, ControlledDevice, Output};
+//! use tutti_ump::sysex7;
+//! use tutti_universal_sysex::{DeviceId, read};
+//!
+//! let mut device = ControlledDevice::new(Config::new(DeviceId::new(5).unwrap()));
+//! // READ of the COMMAND ERROR LEVEL.
+//! let bytes = [0xF0, 0x7F, 0x05, 0x06, 0x42, 0x01, 0x44, 0xF7];
+//! let message = read(sysex7::Message::try_from(&bytes[..])?);
+//! device.receive(&message)?;
+//! let Some(Output::Send(response)) = device.poll() else {
+//!     panic!("a response");
+//! };
+//! assert_eq!(response.as_bytes(), [0x7F, 0x05, 0x07, 0x44, 0x01, 0x00]);
+//! assert_eq!(device.poll(), None);
+//! # Ok::<(), Box<dyn std::error::Error>>(())
+//! ```
+//!
+//! # Order, and what is never lost
+//!
+//! Commands wait in the order they arrived, and [`poll`](ControlledDevice::poll) carries the next
+//! one out when what the one before asked has been taken. So a command is never lost inside the
+//! device. A message there is no room for is refused whole, by
+//! [`receive`](ControlledDevice::receive).
+
+#![no_std]
+
+extern crate alloc;
+
+mod config;
+mod device;
+mod errors;
+mod groups;
+mod support;
+
+pub use config::Config;
+pub use device::{ControlledDevice, Output, QueueFull};
