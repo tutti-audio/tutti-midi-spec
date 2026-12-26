@@ -62,6 +62,11 @@ impl Updates {
         }
     }
 
+    /// The name listed at `place`.
+    pub(crate) fn name(&self, place: usize) -> Option<InformationFieldName> {
+        self.list.get(place).map(|listed| listed.name)
+    }
+
     /// The places of the list.
     pub(crate) fn len(&self) -> usize {
         self.list.len()

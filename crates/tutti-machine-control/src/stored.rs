@@ -101,6 +101,10 @@ impl<T: Named> Store<T> {
         }
     }
 
+    pub(crate) fn items(&self) -> &[T] {
+        &self.items
+    }
+
     pub(crate) fn get(&self, name: Slot) -> Option<&T> {
         self.items.iter().find(|item| item.name() == name)
     }

@@ -17,7 +17,7 @@ impl Register {
     pub(crate) const REQUESTED_OFFSET: Self = Self(TimeCodeName::RequestedOffset);
     const ACTUAL_OFFSET: Self = Self(TimeCodeName::ActualOffset);
     pub(crate) const LOCK_DEVIATION: Self = Self(TimeCodeName::LockDeviation);
-    const GENERATOR: Self = Self(TimeCodeName::GeneratorTimeCode);
+    pub(crate) const GENERATOR: Self = Self(TimeCodeName::GeneratorTimeCode);
     pub(crate) const INPUT: Self = Self(TimeCodeName::MidiTimeCodeInput);
 
     /// The field `name`, if it is one of `01` to `0F`.
@@ -93,6 +93,16 @@ impl Registers {
             label,
             tail: TimeTail::Status(status(no_time_code)),
         });
+    }
+
+    /// Sets what a field the device itself works out now shows.
+    pub(crate) fn show(&mut self, register: Register, code: StandardTimeCode) {
+        let tail = if register.has_subframes() {
+            code.tail
+        } else {
+            TimeTail::Status(status(false))
+        };
+        self.loaded[register.place()] = Some(StandardTimeCode { tail, ..code });
     }
 
     /// The field as it reads now.

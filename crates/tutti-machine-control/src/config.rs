@@ -1,6 +1,7 @@
 //! What a device is made with: [`Config`].
 
 use tutti_midi1::device_inquiry::IdentityReply;
+use tutti_ump::Group;
 use tutti_universal_sysex::DeviceId;
 use tutti_universal_sysex::machine_control::StandardTrackBitmap;
 use tutti_universal_sysex::mtc::Rate;
@@ -53,6 +54,8 @@ pub struct Config {
     pub(crate) repro_playback: bool,
     pub(crate) procedures: usize,
     pub(crate) events: usize,
+    pub(crate) generator: bool,
+    pub(crate) time_code_output: Option<Group>,
 }
 
 impl Config {
@@ -75,6 +78,8 @@ impl Config {
             repro_playback: false,
             procedures: 0,
             events: 0,
+            generator: false,
+            time_code_output: None,
         }
     }
 
@@ -221,6 +226,40 @@ impl Config {
     #[must_use]
     pub const fn with_events(mut self, events: usize) -> Self {
         self.events = events;
+        self
+    }
+
+    /// Gives the device a time code generator: GENERATOR COMMAND and the generator's fields.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_machine_control::Config;
+    /// use tutti_universal_sysex::DeviceId;
+    ///
+    /// let config = Config::new(DeviceId::new(1).unwrap()).with_generator();
+    /// ```
+    #[must_use]
+    pub const fn with_generator(mut self) -> Self {
+        self.generator = true;
+        self
+    }
+
+    /// Lets the controller turn on MIDI Time Code, which the device then asks to send on `group`
+    /// with [`Output::TimeCode`](crate::Output::TimeCode).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_machine_control::Config;
+    /// use tutti_ump::Group;
+    /// use tutti_universal_sysex::DeviceId;
+    ///
+    /// let config = Config::new(DeviceId::new(1).unwrap()).with_time_code_output(Group::MIN);
+    /// ```
+    #[must_use]
+    pub const fn with_time_code_output(mut self, group: Group) -> Self {
+        self.time_code_output = Some(group);
         self
     }
 

@@ -97,9 +97,9 @@ rp-013/p.30#3 | receiver | required | RP-013 p.30 STEP | covered | STEP moves th
 rp-013/p.30#4 | receiver | required | RP-013 p.30 STEP | covered | successive STEPs add up until another motion command |
 rp-013/p.30#12 | receiver | recommended | RP-013 pp.30-31 ASSIGN SYSTEM MASTER | covered | a device that receives the time code of the master loads it into SELECTED MASTER CODE |
 rp-013/p.31#1 | receiver | required | RP-013 p.31 ASSIGN SYSTEM MASTER | covered | a device whose ID is named becomes master or stays it, and one whose ID is not named releases the status if it had it |
-rp-013/p.31#6 | receiver | required | RP-013 p.31 GENERATOR COMMAND | missing | action 00 stops the generator and 01 starts it, frame locked as GENERATOR SET UP asks |
-rp-013/p.31#7 | receiver | required | RP-013 p.31 GENERATOR COMMAND | missing | copy/jam moves the source time code into GENERATOR TIME CODE while generating, as GENERATOR SET UP says |
-rp-013/p.31#9 | receiver | required | RP-013 p.31 MIDI TIME CODE COMMAND | missing | off stops MIDI time code and follow produces it from the source of MIDI TIME CODE SET UP |
+rp-013/p.31#6 | receiver | required | RP-013 p.31 GENERATOR COMMAND | covered | action 00 stops the generator and 01 starts it, frame locked as GENERATOR SET UP asks |
+rp-013/p.31#7 | receiver | required | RP-013 p.31 GENERATOR COMMAND | covered | copy/jam moves the source time code into GENERATOR TIME CODE while generating, as GENERATOR SET UP says |
+rp-013/p.31#9 | receiver | required | RP-013 p.31 MIDI TIME CODE COMMAND | covered | off stops MIDI time code and follow produces it from the source of MIDI TIME CODE SET UP |
 rp-013/p.32#2 | receiver | required | RP-013 p.32 MOVE | covered | MOVE copies the source to the destination, from any field 01 to 1F into a read/write one of them |
 rp-013/p.32#3 | receiver | required | RP-013 pp.32-33 MOVE, ADD | covered | subframes count as zero in a source that has none and are lost in a destination that has none |
 rp-013/p.32#4 | receiver | required | RP-013 p.32 MOVE | covered | MOVE copies the status flags of the source to the destination |
@@ -166,7 +166,7 @@ rp-013/p.45#1 | receiver | required | RP-013 p.45 REQUESTED OFFSET | covered | a
 rp-013/p.45#2 | receiver | required | RP-013 p.45 ACTUAL OFFSET | covered | ACTUAL OFFSET is SELECTED TIME CODE minus SELECTED MASTER CODE at present |
 rp-013/p.45#3 | receiver | required | RP-013 p.45 ACTUAL OFFSET | covered | ACTUAL OFFSET is given within plus or minus 12 hours |
 rp-013/p.46#1 | receiver | required | RP-013 p.46 LOCK DEVIATION | covered | LOCK DEVIATION is ACTUAL OFFSET minus REQUESTED OFFSET, always a non-drop-frame number, within plus or minus 12 hours |
-rp-013/p.46#2 | receiver | required | RP-013 p.46 GENERATOR TIME CODE | missing | GENERATOR TIME CODE is the present value of the generator |
+rp-013/p.46#2 | receiver | required | RP-013 p.46 GENERATOR TIME CODE | covered | GENERATOR TIME CODE is the present value of the generator |
 rp-013/p.46#3 | receiver | required | RP-013 p.46 MIDI TIME CODE INPUT | covered | MIDI TIME CODE INPUT is the latest MIDI time code received |
 rp-013/p.48#1 | receiver | required | RP-013 p.48 SIGNATURE | covered | a bit of the SIGNATURE is set for a function supported wholly or in part |
 rp-013/p.48#2 | receiver | required | RP-013 p.48 SIGNATURE | covered | the version bytes are 01 00 for this version and the two extension bytes are 00 |
@@ -221,23 +221,23 @@ rp-013/p.66#5 | both | required | RP-013 p.66 CONTROL DISABLE | covered | CONTRO
 rp-013/p.66#6 | receiver | required | RP-013 p.66 CONTROL DISABLE | covered | while disabled, commands and WRITEs of the transport control and synchronization types are ignored, also from a procedure or event |
 rp-013/p.66#7 | receiver | required | RP-013 p.66 CONTROL DISABLE | covered | while disabled all other message types work and every field can still be read |
 rp-013/p.66#8 | receiver | required | RP-013 p.66 note 2 | covered | the CONTROL DISABLE field itself is never disabled |
-rp-013/p.68#2 | receiver | required | RP-013 p.68 GENERATOR COMMAND TALLY | missing | the tally reports the state and success, 000 transition, 001 successful or 010 failure |
-rp-013/p.68#3 | receiver | required | RP-013 p.68 GENERATOR COMMAND TALLY | missing | the status flags report loss of the source time code during copy/jam and of the external frame reference |
-rp-013/p.68#5 | receiver | required | RP-013 p.68 GENERATOR SET UP | missing | nnn sets the frame reference while generating: internal standard, external, drop A or drop B; 111 is local |
-rp-013/p.68#6 | receiver | required | RP-013 p.68 GENERATOR SET UP | missing | yyy sets the frame reference for copy/jam: source frame edges or external; 111 is local |
-rp-013/p.68#7 | receiver | required | RP-013 p.68 GENERATOR SET UP | missing | the copy/jam source is 01 selected time code (default), 02 master code or 7F local |
-rp-013/p.68#8 | receiver | required | RP-013 p.68 GENERATOR SET UP | missing | copy/jam mode 00 stops the generator when the source stops or disappears |
-rp-013/p.68#9 | receiver | required | RP-013 p.68 GENERATOR SET UP | missing | copy/jam mode 01 goes on with no break in the numbers when the source stops |
-rp-013/p.69#3 | receiver | required | RP-013 p.69 GENERATOR USERBITS | missing | the field gives the user bits the generator is producing |
-rp-013/p.70#2 | receiver | required | RP-013 p.70 MIDI TIME CODE SET UP | missing | flag a clear stops MTC when the source is seen to stop and set goes on with the type b picks |
-rp-013/p.70#3 | receiver | required | RP-013 p.70 MIDI TIME CODE SET UP | missing | stopped with b clear sends quarter frames with no frame increment and b set Full Messages at intervals |
-rp-013/p.70#4 | receiver | required | RP-013 p.70 MIDI TIME CODE SET UP | missing | flag c clear stops MTC when the source moves at more than twice its frame rate and set goes on with the type d picks |
-rp-013/p.70#5 | receiver | required | RP-013 p.70 MIDI TIME CODE SET UP | missing | fast with d clear sends quarter frames and d set Full Messages at intervals |
-rp-013/p.70#6 | receiver | required | RP-013 p.70 MIDI TIME CODE SET UP | missing | flag e makes the userbits message go out on change or at intervals and otherwise not at all |
-rp-013/p.70#7 | receiver | required | RP-013 p.70 MIDI TIME CODE SET UP | missing | flag f keeps MTC off the MMC response cable, which otherwise carries it |
-rp-013/p.70#8 | receiver | required | RP-013 p.70 MIDI TIME CODE SET UP | missing | source 07 passes the MIDI time code input through |
-rp-013/p.71#2 | receiver | recommended | RP-013 pp.70-71 note 1 | missing | fast quarter frames go at the nominal frame rate in bursts of consecutive frames |
-rp-013/p.71#3 | receiver | required | RP-013 p.71 note 2 | missing | the time type of the MTC sent is that of its source |
+rp-013/p.68#2 | receiver | required | RP-013 p.68 GENERATOR COMMAND TALLY | covered | the tally reports the state and success, 000 transition, 001 successful or 010 failure | no command of this generator can fail, so 010 is never sent
+rp-013/p.68#3 | receiver | required | RP-013 p.68 GENERATOR COMMAND TALLY | covered | the status flags report loss of the source time code during copy/jam and of the external frame reference | the application says when the external reference is lost (set_frame_reference_lost)
+rp-013/p.68#5 | receiver | required | RP-013 p.68 GENERATOR SET UP | covered | nnn sets the frame reference while generating: internal standard, external, drop A or drop B; 111 is local | an external reference counts at the nominal rate of the time code (the machine has no sync input)
+rp-013/p.68#6 | receiver | required | RP-013 p.68 GENERATOR SET UP | covered | yyy sets the frame reference for copy/jam: source frame edges or external; 111 is local | the choice is kept; frame edges are the application's reading of its source
+rp-013/p.68#7 | receiver | required | RP-013 p.68 GENERATOR SET UP | covered | the copy/jam source is 01 selected time code (default), 02 master code or 7F local |
+rp-013/p.68#8 | receiver | required | RP-013 p.68 GENERATOR SET UP | covered | copy/jam mode 00 stops the generator when the source stops or disappears |
+rp-013/p.68#9 | receiver | required | RP-013 p.68 GENERATOR SET UP | covered | copy/jam mode 01 goes on with no break in the numbers when the source stops |
+rp-013/p.69#3 | receiver | required | RP-013 p.69 GENERATOR USERBITS | covered | the field gives the user bits the generator is producing |
+rp-013/p.70#2 | receiver | required | RP-013 p.70 MIDI TIME CODE SET UP | covered | flag a clear stops MTC when the source is seen to stop and set goes on with the type b picks |
+rp-013/p.70#3 | receiver | required | RP-013 p.70 MIDI TIME CODE SET UP | covered | stopped with b clear sends quarter frames with no frame increment and b set Full Messages at intervals |
+rp-013/p.70#4 | receiver | required | RP-013 p.70 MIDI TIME CODE SET UP | covered | flag c clear stops MTC when the source moves at more than twice its frame rate and set goes on with the type d picks |
+rp-013/p.70#5 | receiver | required | RP-013 p.70 MIDI TIME CODE SET UP | covered | fast with d clear sends quarter frames and d set Full Messages at intervals |
+rp-013/p.70#6 | receiver | required | RP-013 p.70 MIDI TIME CODE SET UP | covered | flag e makes the userbits message go out on change or at intervals and otherwise not at all |
+rp-013/p.70#7 | receiver | required | RP-013 p.70 MIDI TIME CODE SET UP | na-adapter | flag f keeps MTC off the MMC response cable, which otherwise carries it | the flag is kept; which cable a packet goes out on is the adapter's
+rp-013/p.70#8 | receiver | required | RP-013 p.70 MIDI TIME CODE SET UP | covered | source 07 passes the MIDI time code input through |
+rp-013/p.71#2 | receiver | recommended | RP-013 pp.70-71 note 1 | covered | fast quarter frames go at the nominal frame rate in bursts of consecutive frames |
+rp-013/p.71#3 | receiver | required | RP-013 p.71 note 2 | covered | the time type of the MTC sent is that of its source |
 rp-013/p.71#4 | receiver | required | RP-013 p.71 PROCEDURE RESPONSE | covered | the response reads back the procedure that PROCEDURE SET chose, one response each for set all |
 rp-013/p.71#5 | receiver | required | RP-013 p.71 PROCEDURE RESPONSE | covered | 7F is answered when SET was never sent, named an undefined procedure or none is defined |
 rp-013/p.71#6 | receiver | required | RP-013 p.71 EVENT RESPONSE | covered | the response reads back the event that EVENT SET chose, one response each for set all |
@@ -257,7 +257,7 @@ rp-013/appendix-b#13 | receiver | required | RP-013 Appendix B pp.91-92 offsets 
 rp-013/appendix-b#14 | receiver | required | RP-013 Appendix B p.91 REQUESTED OFFSET | covered | REQUESTED OFFSET k clears once loaded by WRITE or math, g is as required, and a WRITE ignores c and k and loads g |
 rp-013/appendix-b#16 | receiver | required | RP-013 Appendix B p.92 ACTUAL OFFSET, LOCK DEVIATION | covered | ACTUAL OFFSET and LOCK DEVIATION have c, k and i 0 with g 0 at power up and as required after |
 rp-013/appendix-b#17 | receiver | required | RP-013 Appendix B p.93 GENERATOR TIME CODE | covered | at power up GENERATOR TIME CODE has i 1, k, c, g, e, v, n 0 and tt from TIME STANDARD or a default |
-rp-013/appendix-b#18 | receiver | required | RP-013 Appendix B p.93 GENERATOR TIME CODE | missing | generator tt can be written and sets the counting mode, and Copy/Jam loads it from its source |
+rp-013/appendix-b#18 | receiver | required | RP-013 Appendix B p.93 GENERATOR TIME CODE | covered | generator tt can be written and sets the counting mode, and Copy/Jam loads it from its source |
 rp-013/appendix-b#20 | receiver | required | RP-013 Appendix B p.93 GENERATOR TIME CODE | covered | generator c, k, g, e, v and n stay 0 and d is set as required where implemented |
 rp-013/appendix-b#21 | receiver | required | RP-013 Appendix B p.94 MIDI TIME CODE INPUT | covered | at power up MIDI TIME CODE INPUT has k 1, i 1, n 1 and tt from TIME STANDARD or a default |
 rp-013/appendix-b#22 | receiver | required | RP-013 Appendix B p.94 MIDI TIME CODE INPUT | covered | once MTC is received, k and n clear together and tt is that of the MTC |

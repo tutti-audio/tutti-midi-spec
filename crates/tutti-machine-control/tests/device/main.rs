@@ -2,6 +2,7 @@
 
 mod alloc;
 mod errors;
+mod generator;
 mod groups;
 mod handshake;
 mod identity;

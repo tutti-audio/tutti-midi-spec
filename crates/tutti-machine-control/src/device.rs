@@ -1,12 +1,13 @@
 //! The device: [`ControlledDevice`], what it takes and what it asks.
 
 use alloc::collections::VecDeque;
+use core::time::Duration;
 
 use arrayvec::ArrayVec;
 use tutti_midi1::U7;
 use tutti_midi1::data_types::U4;
 use tutti_midi1::device_inquiry::IdentityReply;
-use tutti_ump::Instant;
+use tutti_ump::{Group, Instant, Ump};
 use tutti_universal_sysex::general_information;
 use tutti_universal_sysex::machine_control::{
     Arithmetic, ChaseMode, Command, CommandName, CommandString, ControlDisable, Direction,
@@ -15,16 +16,17 @@ use tutti_universal_sysex::machine_control::{
     MotionControlState, Move, Payload, PlaySpeedReference, Position, Procedure, ProcedureResponse,
     Reassembler, RecordMode, RecordMonitor, Register as TimeRegister, ResolvedPlayMode, Selection,
     Sequence, Slot, Speed, StandardTrackBitmap, Step, StopMode, Subframes, SupportBitmap,
-    SystemMaster, TimeCodeName, TimeCodeSource, TimeLabel, TimeTail, TriggerSource, Update,
-    UserBitFlags, UserBits,
+    SystemMaster, TimeCodeName, TimeCodeSource, TimeTail, TriggerSource, Update, UserBitFlags,
+    UserBits, generator, mtc,
 };
-use tutti_universal_sysex::mtc::Moment;
+use tutti_universal_sysex::mtc::{Moment, Rate};
 use tutti_universal_sysex::tutti_units::Losses;
 use tutti_universal_sysex::universal::{NonRealTime, RealTime};
 use tutti_universal_sysex::{Addressed, DeviceId, Read, Recipient, Universal};
 
 use crate::config::{Config, Record, TimeCodeReader};
 use crate::errors::{Errors, Fault};
+use crate::generate::{self, CodeGenerator, SOURCE_TIMEOUT, Source, TimeCodeOut};
 use crate::groups::Groups;
 use crate::motion::{Motion, Transport};
 use crate::record::{RecordCommand, Recorder, Recording};
@@ -136,11 +138,45 @@ const TRACK_FIELDS: [InformationFieldName; 9] = [
 /// procedures and events: what ends procedures that execute each other.
 const EXPANSION: usize = 256;
 
+/// The commands of a device with a generator, and of one that sends MIDI Time Code.
+const GENERATOR_COMMANDS: [CommandName; 1] = [CommandName::GENERATOR_COMMAND];
+const TIME_CODE_COMMANDS: [CommandName; 1] = [CommandName::MIDI_TIME_CODE_COMMAND];
+
+/// The fields of a device with a generator.
+const GENERATOR_FIELDS: [InformationFieldName; 3] = [
+    InformationFieldName::GENERATOR_COMMAND_TALLY,
+    InformationFieldName::GENERATOR_SET_UP,
+    InformationFieldName::GENERATOR_USERBITS,
+];
+
+/// The fields of a device that sends MIDI Time Code.
+const TIME_CODE_FIELDS: [InformationFieldName; 2] = [
+    InformationFieldName::MIDI_TIME_CODE_COMMAND_TALLY,
+    InformationFieldName::MIDI_TIME_CODE_SET_UP,
+];
+
+/// What a stream of time code was last told to be.
+#[derive(Clone, Copy, Debug)]
+struct Heard {
+    at: Instant,
+    moving: bool,
+    /// The time in hundredths of a frame of `rate`.
+    hundredths: i64,
+    rate: Rate,
+}
+
+/// The streams of time code an application tells of: the position, the master and the MIDI Time
+/// Code input.
+const POSITION: usize = 0;
+const MASTER: usize = 1;
+const INPUT: usize = 2;
+
 /// The settings one command can change that the application must hear of: SELECTED TIME CODE,
 /// TIME STANDARD, SELECTED TIME CODE SOURCE, STOP MODE, FAST MODE, PLAY SPEED REFERENCE, FIXED
 /// SPEED, LIFTER DEFEAT, RESOLVED PLAY MODE, CHASE MODE, TRACK RECORD READY, GLOBAL MONITOR,
-/// RECORD MONITOR, TRACK SYNC MONITOR, TRACK INPUT MONITOR and TRACK MUTE.
-const OUTPUTS: usize = 16;
+/// RECORD MONITOR, TRACK SYNC MONITOR, TRACK INPUT MONITOR, TRACK MUTE, GENERATOR SET UP and
+/// MIDI TIME CODE SET UP.
+const OUTPUTS: usize = 18;
 
 /// Room for those, and for a change of what records that arrives while they wait.
 const OUTPUT_PLACES: usize = OUTPUTS + 1;
@@ -153,7 +189,12 @@ const STANDARD_SPEED: U7 = U7::masked(0x40);
 
 /// The fields that can wait to be sent: every one.
 /// PROCEDURE RESPONSE and EVENT RESPONSE are the last two.
-const ANSWERS: usize = 2 * TIME_CODES.len() + FIELDS.len() + TRACK_FIELDS.len() + 2;
+const ANSWERS: usize = 2 * TIME_CODES.len()
+    + FIELDS.len()
+    + TRACK_FIELDS.len()
+    + GENERATOR_FIELDS.len()
+    + TIME_CODE_FIELDS.len()
+    + 2;
 
 /// Something the application must do, from [`ControlledDevice::poll`].
 ///
@@ -169,8 +210,17 @@ pub enum Output {
     /// the position counter to it), TIME STANDARD, SELECTED TIME CODE SOURCE, STOP MODE (whether
     /// to monitor after a STOP), FAST MODE, PLAY SPEED REFERENCE, FIXED SPEED, LIFTER DEFEAT,
     /// RESOLVED PLAY MODE, CHASE MODE, or, with tracks, TRACK RECORD READY, GLOBAL MONITOR,
-    /// RECORD MONITOR, TRACK SYNC MONITOR, TRACK INPUT MONITOR or TRACK MUTE.
+    /// RECORD MONITOR, TRACK SYNC MONITOR, TRACK INPUT MONITOR or TRACK MUTE; or GENERATOR SET
+    /// UP (whose frame references are the machine's to lock to) or MIDI TIME CODE SET UP (whose
+    /// mute flag says which outputs leave the time code out).
     Setting(InformationField),
+    /// With [a time code output](Config::with_time_code_output): send this packet at `at`.
+    TimeCode {
+        /// When it is due.
+        at: Instant,
+        /// The packet: part of a Quarter Frame set, or of a System Exclusive message.
+        packet: Ump,
+    },
     /// With [tracks](Config::with_tracks): what records, rehearses or waits in record-pause has
     /// changed. Punch in and out to match.
     Record(Recording),
@@ -317,6 +367,10 @@ pub struct ControlledDevice {
     modes: Modes,
     /// The tracks, for a device that keeps the record rules.
     recorder: Option<Recorder>,
+    generator: Option<CodeGenerator>,
+    time_code: Option<TimeCodeOut>,
+    /// Each stream of time code, by `POSITION`, `MASTER` and `INPUT`.
+    heard: [Option<Heard>; 3],
     disabled: bool,
     /// The latest instant given.
     now: Instant,
@@ -356,6 +410,20 @@ impl ControlledDevice {
                     .filter(|(room, _)| *room > 0)
                     .map(|(_, name)| name),
             )
+            .chain(
+                config
+                    .generator
+                    .then_some(GENERATOR_COMMANDS)
+                    .iter()
+                    .flatten(),
+            )
+            .chain(
+                config
+                    .time_code_output
+                    .and(Some(TIME_CODE_COMMANDS.iter()))
+                    .into_iter()
+                    .flatten(),
+            )
             .fold(support::commands(&COMMANDS), |bitmap, &name| {
                 bitmap.with_command(name)
             });
@@ -373,7 +441,21 @@ impl ControlledDevice {
                     .chain(
                         (config.procedures > 0).then_some(InformationFieldName::PROCEDURE_RESPONSE),
                     )
-                    .chain((config.events > 0).then_some(InformationFieldName::EVENT_RESPONSE)),
+                    .chain((config.events > 0).then_some(InformationFieldName::EVENT_RESPONSE))
+                    .chain(
+                        config
+                            .generator
+                            .then_some(GENERATOR_FIELDS)
+                            .into_iter()
+                            .flatten(),
+                    )
+                    .chain(
+                        config
+                            .time_code_output
+                            .and(Some(TIME_CODE_FIELDS))
+                            .into_iter()
+                            .flatten(),
+                    ),
             ),
             queue: VecDeque::with_capacity(config.command_capacity.saturating_add(1)),
             run: VecDeque::with_capacity(EXPANSION),
@@ -402,6 +484,9 @@ impl ControlledDevice {
             lifter: LifterDefeat::NoDefeat,
             modes: Modes::AT_POWER_UP,
             recorder: recorder(config),
+            generator: config.generator.then(CodeGenerator::new),
+            time_code: config.time_code_output.map(TimeCodeOut::new),
+            heard: [None; 3],
             disabled: false,
             now: Instant::from_micros(0),
             identity_asked: false,
@@ -447,27 +532,49 @@ impl ControlledDevice {
         self.losses
     }
 
+    /// Whether `position` is another time than the stream was last told to be at.
+    fn has_moved(&self, stream: usize, position: Moment) -> bool {
+        self.heard[stream].is_some_and(|heard| heard.hundredths != hundredths_of(position))
+    }
+
     /// Loads the time a stream of time code has reached, and runs the events it passes. A stream
     /// with no `playing` of its own plays when it moves a second or less at once.
     fn load_stream(
         &mut self,
+        stream: usize,
         source: TriggerSource,
-        register: Register,
-        label: TimeLabel,
+        position: Moment,
         no_time_code: bool,
+        moving: bool,
         playing: Option<bool>,
     ) {
-        let before = self.registers.get(register);
-        self.registers.load_position(register, label, no_time_code);
-        let after = self.registers.get(register);
-        let rate = after.label.time_code().rate();
-        let to = after.to_hundredths();
-        // A first reading reaches its own time alone.
-        let from = if before.label.is_blank() {
-            to - 1
-        } else {
-            before.to_hundredths()
+        let register = match stream {
+            POSITION => Register::SELECTED,
+            MASTER => Register::MASTER,
+            _ => Register::INPUT,
         };
+        let label = position.position().label;
+        self.registers.load_position(register, label, no_time_code);
+        let to = hundredths_of(position);
+        // A first reading reaches its own time alone.
+        let from = self.heard[stream].map_or(to - 1, |heard| heard.hundredths);
+        self.heard[stream] = Some(Heard {
+            at: self.now,
+            moving,
+            hundredths: to,
+            rate: position.rate,
+        });
+        self.trigger(source, (from, to), position.rate, playing);
+    }
+
+    /// Runs the events of `source` that its time, gone from `from` to `to`, has now reached.
+    fn trigger(
+        &mut self,
+        source: TriggerSource,
+        (from, to): (i64, i64),
+        rate: Rate,
+        playing: Option<bool>,
+    ) {
         let day = i64::from(rate.frames_per_day()) * 100;
         let ahead = (to - from).rem_euclid(day);
         let second = i64::from(rate.labels_per_second()) * 100;
@@ -515,19 +622,14 @@ impl ControlledDevice {
     /// ```
     pub fn set_position(&mut self, position: Moment, velocity: Speed, now: Instant) {
         self.now = now;
-        let label = position.position().label;
         let tape = self.config.time_code.is_none();
         let playing = matches!(
             self.transport.state(),
             MotionControlState::Play | MotionControlState::VariablePlay
         ) && !velocity.is_stopped();
-        self.load_stream(
-            TriggerSource::SelectedTimeCode,
-            Register::SELECTED,
-            label,
-            tape,
-            Some(playing),
-        );
+        let source = TriggerSource::SelectedTimeCode;
+        let moving = !velocity.is_stopped();
+        self.load_stream(POSITION, source, position, tape, moving, Some(playing));
         // A deferred play behind the LOCATE in the queue was received during it, so it waits for
         // the arrival whether or not `poll` has come to it.
         if self.transport.is_locating() && !self.errors.is_halted() {
@@ -557,6 +659,8 @@ impl ControlledDevice {
             self.change_record(|recorder| recorder.follow(motion));
             self.issued = Some(motion);
         }
+        self.jam_from(InformationFieldName::SELECTED_TIME_CODE);
+        self.advance();
     }
 
     /// Says whether the transport's play is locked to its frame reference. A device whose
@@ -576,6 +680,26 @@ impl ControlledDevice {
     pub fn set_resolved(&mut self, resolved: bool, now: Instant) {
         self.now = now;
         self.transport.resolved = resolved;
+    }
+
+    /// Says whether the generator's external frame reference is gone, which its command tally
+    /// flags.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_machine_control::ControlledDevice;
+    /// use tutti_ump::Instant;
+    ///
+    /// # fn sync_lost(device: &mut ControlledDevice, now: Instant) {
+    /// device.set_frame_reference_lost(true, now);
+    /// # }
+    /// ```
+    pub fn set_frame_reference_lost(&mut self, lost: bool, now: Instant) {
+        self.now = now;
+        if let Some(generator) = &mut self.generator {
+            generator.frame_sync_lost = lost;
+        }
     }
 
     /// Says that the transport was moved at the device itself, by its own controls.
@@ -631,9 +755,11 @@ impl ControlledDevice {
     /// ```
     pub fn set_master(&mut self, position: Moment, now: Instant) {
         self.now = now;
-        let label = position.position().label;
         let source = TriggerSource::SelectedMasterCode;
-        self.load_stream(source, Register::MASTER, label, false, None);
+        let moving = self.has_moved(MASTER, position);
+        self.load_stream(MASTER, source, position, false, moving, None);
+        self.jam_from(InformationFieldName::SELECTED_MASTER_CODE);
+        self.advance();
     }
 
     /// Sets the latest MIDI Time Code received: MIDI TIME CODE INPUT.
@@ -651,9 +777,10 @@ impl ControlledDevice {
     /// ```
     pub fn set_time_code_input(&mut self, position: Moment, now: Instant) {
         self.now = now;
-        let label = position.position().label;
         let source = TriggerSource::MidiTimeCodeInput;
-        self.load_stream(source, Register::INPUT, label, false, None);
+        let moving = self.has_moved(INPUT, position);
+        self.load_stream(INPUT, source, position, false, moving, None);
+        self.advance();
     }
 
     /// Sets the user bits last read from the selected time code source.
@@ -672,10 +799,13 @@ impl ControlledDevice {
     pub fn set_user_bits(&mut self, user_bits: UserBits, now: Instant) {
         self.now = now;
         self.user_bits = user_bits;
+        self.advance();
     }
 
     /// Returns when [`on_timeout`](Self::on_timeout) must be called: a field in the UPDATE list
-    /// has changed and waits for the UPDATE RATE. `None` when nothing waits for time.
+    /// has changed and waits for the UPDATE RATE, more MIDI Time Code is due, the generator
+    /// reaches an event, or a time code source has said nothing for so long that it counts as
+    /// stopped. `None` when nothing waits for time.
     ///
     /// # Examples
     ///
@@ -688,14 +818,226 @@ impl ControlledDevice {
     /// ```
     #[must_use]
     pub fn deadline(&self) -> Option<Instant> {
+        let time_code = self.time_code.as_ref().and_then(TimeCodeOut::deadline);
+        [
+            self.update_deadline(),
+            time_code,
+            self.source_deadline(),
+            self.event_deadline(),
+        ]
+        .into_iter()
+        .flatten()
+        .min()
+    }
+
+    fn update_deadline(&self) -> Option<Instant> {
         let due = self.updates.due_at()?;
+        let running = self
+            .generator
+            .is_some_and(|generator| generator.is_running());
         let waits = !self.updates.is_due(self.now)
             && (0..self.updates.len()).any(|place| {
-                self.updates
-                    .changed(place, |name| self.current_field(name))
-                    .is_some()
+                (running
+                    && self.updates.name(place) == Some(InformationFieldName::GENERATOR_TIME_CODE))
+                    || self
+                        .updates
+                        .changed(place, |name| self.current_field(name))
+                        .is_some()
             });
         waits.then_some(due)
+    }
+
+    /// When the source that copy/jam or the MIDI Time Code follows counts as gone.
+    fn source_deadline(&self) -> Option<Instant> {
+        let jamming = self
+            .generator
+            .filter(CodeGenerator::awaits_source)
+            .map(|generator| generator.set_up.source);
+        let following = self
+            .time_code
+            .as_ref()
+            .filter(|out| out.is_following())
+            .map(|out| out.set_up.source);
+        let master = InformationFieldName::SELECTED_MASTER_CODE;
+        let input = InformationFieldName::MIDI_TIME_CODE_INPUT;
+        [
+            (jamming, MASTER, master),
+            (following, MASTER, master),
+            (following, INPUT, input),
+        ]
+        .into_iter()
+        .filter(|&(source, _, stream_of)| source == Some(stream_of))
+        .filter_map(|(_, stream, _)| {
+            let heard = self.heard[stream].filter(|heard| heard.moving)?;
+            heard.at.checked_add(SOURCE_TIMEOUT)
+        })
+        .min()
+    }
+
+    /// When the running generator reaches the next of the events set on its time.
+    fn event_deadline(&self) -> Option<Instant> {
+        let generator = self.generator.filter(CodeGenerator::is_running)?;
+        let rate = self
+            .registers
+            .get(Register::GENERATOR)
+            .label
+            .time_code()
+            .rate();
+        let now = generator.position(rate, self.now)?;
+        let day = i64::from(rate.frames_per_day()) * 100;
+        let ahead = self
+            .events
+            .items()
+            .iter()
+            .filter(|event| event.source == TriggerSource::GeneratorTimeCode)
+            .map(|event| (event.time.to_hundredths() - now).rem_euclid(day))
+            .filter(|&ahead| ahead > 0)
+            .min()?;
+        let seconds = ahead as f64 / 100.0 / generator.speed(rate);
+        // A microsecond past, so that the time has been reached.
+        self.now
+            .checked_add(Duration::from_secs_f64(seconds) + Duration::from_micros(1))
+    }
+
+    /// Takes the time of `source`, if it is what copy/jam copies.
+    fn jam_from(&mut self, source: InformationFieldName) {
+        let stream = if source == InformationFieldName::SELECTED_MASTER_CODE {
+            MASTER
+        } else {
+            POSITION
+        };
+        let now = self.now;
+        let Some(heard) = self.heard[stream] else {
+            return;
+        };
+        let Some(generator) = &mut self.generator else {
+            return;
+        };
+        if !generator.is_jamming() || generator.set_up.source != source {
+            return;
+        }
+        if heard.moving && now.saturating_duration_since(heard.at) < SOURCE_TIMEOUT {
+            generator.jam(heard.hundredths, now);
+            self.show_generator();
+        } else {
+            self.lose_source(now);
+        }
+    }
+
+    /// The copy/jam source stopped or went at `when`.
+    fn lose_source(&mut self, when: Instant) {
+        let rate = self
+            .registers
+            .get(Register::GENERATOR)
+            .label
+            .time_code()
+            .rate();
+        let shown = self
+            .generator
+            .as_mut()
+            .and_then(|generator| generator.lose_source(rate, when));
+        if let Some(hundredths) = shown {
+            let position = Position::from_hundredths(hundredths, rate);
+            self.registers.show(Register::GENERATOR, position.into());
+        }
+    }
+
+    /// Brings the generator and the MIDI Time Code up to now.
+    fn advance(&mut self) {
+        let now = self.now;
+        // A master that says nothing is gone. The position is told when it changes.
+        let master = InformationFieldName::SELECTED_MASTER_CODE;
+        let gone = self
+            .generator
+            .filter(|generator| generator.awaits_source() && generator.set_up.source == master)
+            .and_then(|_| self.heard[MASTER])
+            .and_then(|heard| heard.at.checked_add(SOURCE_TIMEOUT))
+            .filter(|&gone| gone <= now);
+        if let Some(gone) = gone {
+            self.lose_source(gone);
+        }
+        // A source that has said nothing for so long stands.
+        for heard in self.heard.iter_mut().skip(MASTER).flatten() {
+            if now.saturating_duration_since(heard.at) >= SOURCE_TIMEOUT {
+                heard.moving = false;
+            }
+        }
+        self.show_generator();
+        let Some(out) = &self.time_code else {
+            return;
+        };
+        let Some(source) = self.time_code_source(out.set_up.source) else {
+            return;
+        };
+        let user_bits = match (&self.generator, out.set_up.source) {
+            (Some(generator), InformationFieldName::GENERATOR_TIME_CODE) => generator.user_bits,
+            _ => self.user_bits,
+        };
+        if let Some(out) = &mut self.time_code {
+            out.advance(source, user_bits, now);
+        }
+    }
+
+    /// GENERATOR TIME CODE is what the generator shows now (p.46), and passes the events set
+    /// on it.
+    fn show_generator(&mut self) {
+        let rate = self
+            .registers
+            .get(Register::GENERATOR)
+            .label
+            .time_code()
+            .rate();
+        let now = self.now;
+        let Some(hundredths) = self
+            .generator
+            .and_then(|generator| generator.position(rate, now))
+        else {
+            return;
+        };
+        let position = Position::from_hundredths(hundredths, rate);
+        self.registers.show(Register::GENERATOR, position.into());
+        let Some(generator) = &mut self.generator else {
+            return;
+        };
+        let from = core::mem::replace(&mut generator.shown, hundredths);
+        let source = TriggerSource::GeneratorTimeCode;
+        self.trigger(source, (from, hundredths), rate, Some(true));
+    }
+
+    /// Where the source of the MIDI Time Code is, or `None` while it has no time.
+    fn time_code_source(&self, source: InformationFieldName) -> Option<Source> {
+        let register = Register::new(source)?;
+        let code = self.registers.get(register);
+        let stream = match source {
+            InformationFieldName::SELECTED_TIME_CODE => POSITION,
+            InformationFieldName::SELECTED_MASTER_CODE => MASTER,
+            InformationFieldName::MIDI_TIME_CODE_INPUT => INPUT,
+            _ => {
+                let generator = self.generator?;
+                let rate = code.label.time_code().rate();
+                let ratio = if generator.is_running() { 1.0 } else { 0.0 };
+                return Some(Source {
+                    seconds: seconds_of(generator.shown, rate),
+                    rate,
+                    ratio,
+                });
+            }
+        };
+        let heard = self.heard[stream]?;
+        let since = self.now.saturating_duration_since(heard.at);
+        let ratio = if stream == POSITION {
+            self.transport.velocity.to_ratio()
+        } else if heard.moving && since < SOURCE_TIMEOUT {
+            1.0
+        } else {
+            0.0
+        };
+        let seconds = seconds_of(heard.hundredths, heard.rate) + ratio * since.as_secs_f64();
+        Some(Source {
+            seconds: seconds.max(0.0),
+            rate: heard.rate,
+            ratio,
+        })
     }
 
     /// Says that the time is `now`. Then [`poll`](Self::poll).
@@ -715,6 +1057,7 @@ impl ControlledDevice {
     /// ```
     pub fn on_timeout(&mut self, now: Instant) {
         self.now = now;
+        self.advance();
     }
 
     /// Takes a message received at `now`. A message that is not for this device changes nothing.
@@ -747,6 +1090,7 @@ impl ControlledDevice {
     /// ```
     pub fn receive(&mut self, message: &Read, now: Instant) -> Result<(), QueueFull> {
         self.now = now;
+        self.advance();
         if let Read::Universal(Addressed {
             device_id,
             message:
@@ -873,6 +1217,9 @@ impl ControlledDevice {
             }
             if let Some(output) = self.next_send() {
                 return Some(output);
+            }
+            if let Some((at, packet)) = self.time_code.as_mut().and_then(TimeCodeOut::poll) {
+                return Some(Output::TimeCode { at, packet });
             }
             if let Some(command) = self.run.pop_front() {
                 if self.is_discarded(&Item::Command(command)) {
@@ -1093,6 +1440,21 @@ impl ControlledDevice {
             InformationFieldName::PROCEDURE_RESPONSE | InformationFieldName::EVENT_RESPONSE => {
                 return self.field_at(name, 0);
             }
+            InformationFieldName::GENERATOR_COMMAND_TALLY => {
+                InformationField::GeneratorCommandTally(self.generator?.tally())
+            }
+            InformationFieldName::GENERATOR_SET_UP => {
+                InformationField::GeneratorSetUp(self.generator?.set_up)
+            }
+            InformationFieldName::GENERATOR_USERBITS => {
+                InformationField::GeneratorUserBits(self.generator?.user_bits)
+            }
+            InformationFieldName::MIDI_TIME_CODE_COMMAND_TALLY => {
+                InformationField::MtcCommandTally(self.time_code.as_ref()?.tally())
+            }
+            InformationFieldName::MIDI_TIME_CODE_SET_UP => {
+                InformationField::MtcSetUp(self.time_code.as_ref()?.set_up)
+            }
             _ => return self.track_field(name),
         })
     }
@@ -1232,6 +1594,16 @@ impl ControlledDevice {
                 self.system_master = master == SystemMaster::Device(self.config.id);
             }
             Command::Group(_) => self.apply_group(&command),
+            Command::GeneratorCommand(action) => self.generator_command(action),
+            Command::MidiTimeCodeCommand(action) => {
+                if let Some(out) = &mut self.time_code {
+                    match action {
+                        mtc::Action::Off => out.off(),
+                        mtc::Action::Follow => out.follow(),
+                    }
+                    self.advance();
+                }
+            }
             Command::Procedure(procedure) => self.procedure(&command, procedure),
             Command::Event(event) => self.event(&command, event),
             // WAIT, RESUME and COMMAND SEGMENT are taken in as they arrive.
@@ -1260,6 +1632,32 @@ impl ControlledDevice {
             }),
             _ => None,
         }
+    }
+
+    fn generator_command(&mut self, action: generator::Action) {
+        self.show_generator();
+        let now = self.now;
+        let Some(generator) = &mut self.generator else {
+            return;
+        };
+        match action {
+            generator::Action::Stop => generator.stop(),
+            generator::Action::Run => generator.run(now),
+            generator::Action::CopyJam => {
+                generator.copy_jam(now);
+                let source = generator.set_up.source;
+                // A source that is moving is taken at once.
+                let stream = if source == InformationFieldName::SELECTED_MASTER_CODE {
+                    MASTER
+                } else {
+                    POSITION
+                };
+                if self.heard[stream].is_some_and(|heard| heard.moving) {
+                    self.jam_from(source);
+                }
+            }
+        }
+        self.advance();
     }
 
     fn undefined_procedure(&mut self, command: &Command) {
@@ -1368,7 +1766,7 @@ impl ControlledDevice {
                 return;
             }
         }
-        if source == TriggerSource::GeneratorTimeCode {
+        if source == TriggerSource::GeneratorTimeCode && self.generator.is_none() {
             let error = ErrorKind::EventTriggerUnavailable;
             self.refuse_command(Fault::new(error, command, 0));
             return;
@@ -1636,6 +2034,12 @@ impl ControlledDevice {
 
     /// Tells the application that `register` changed, if it acts on it.
     fn notify_setting(&mut self, register: Register) {
+        if register == Register::GENERATOR {
+            let written = self.registers.get(register).to_hundredths();
+            if let Some(generator) = &mut self.generator {
+                generator.written(written, self.now);
+            }
+        }
         if register == Register::SELECTED {
             let code = self.registers.get(register);
             self.setting(InformationField::TimeCode(
@@ -1669,6 +2073,8 @@ impl ControlledDevice {
                 Some(ErrorKind::WriteToUnsupportedField)
             } else if !name.is_writable() {
                 Some(ErrorKind::WriteToReadOnlyField)
+            } else if !has_source(&field) {
+                Some(ErrorKind::UnsupportedFieldInFieldData)
             } else {
                 None
             };
@@ -1758,6 +2164,27 @@ impl ControlledDevice {
             | InformationField::TrackSyncMonitor(_)
             | InformationField::TrackInputMonitor(_)
             | InformationField::TrackMute(_) => self.load_tracks(field),
+            InformationField::GeneratorSetUp(set_up) => {
+                let chosen = CodeGenerator::chosen(set_up);
+                if let (Some(generator), Some(set_up)) = (&mut self.generator, chosen) {
+                    generator.set_up = set_up;
+                    self.setting(InformationField::GeneratorSetUp(set_up));
+                }
+            }
+            InformationField::GeneratorUserBits(user_bits) => {
+                if let Some(generator) = &mut self.generator {
+                    generator.user_bits = user_bits;
+                    self.advance();
+                }
+            }
+            InformationField::MtcSetUp(set_up) => {
+                let chosen = TimeCodeOut::chosen(set_up);
+                if let (Some(out), Some(set_up)) = (&mut self.time_code, chosen) {
+                    out.set_up = set_up;
+                    self.setting(InformationField::MtcSetUp(set_up));
+                    self.advance();
+                }
+            }
             InformationField::ControlDisable(control) => {
                 self.disabled = control == ControlDisable::Disable;
             }
@@ -1781,6 +2208,9 @@ impl ControlledDevice {
             InformationField::TimeCode(name, code) => {
                 let register = Register::new(InformationFieldName::from(name));
                 if let Some(register) = register {
+                    // What a running generator shows is brought up first, and it counts on
+                    // from what was written.
+                    self.show_generator();
                     self.registers.write(register, code);
                     self.notify_setting(register);
                 }
@@ -1860,6 +2290,11 @@ impl ControlledDevice {
         self.lifter = LifterDefeat::NoDefeat;
         self.modes = Modes::AT_POWER_UP;
         self.recorder = recorder(self.config);
+        self.generator = self.config.generator.then(CodeGenerator::new);
+        if let Some(out) = &mut self.time_code {
+            out.off();
+            out.set_up = TimeCodeOut::new(Group::MIN).set_up;
+        }
         self.disabled = false;
         self.controller_waiting = false;
         let pushed = self.outputs.try_push(Output::Reset);
@@ -1903,6 +2338,26 @@ fn recorder(config: Config) -> Option<Recorder> {
         Record::Tracks(tracks) => Some(Recorder::new(tracks)),
         Record::None | Record::Commands => None,
     }
+}
+
+/// Whether the time code source a set up field names is one.
+fn has_source(field: &InformationField) -> bool {
+    match *field {
+        InformationField::GeneratorSetUp(set_up) => CodeGenerator::chosen(set_up).is_some(),
+        InformationField::MtcSetUp(set_up) => TimeCodeOut::chosen(set_up).is_some(),
+        _ => true,
+    }
+}
+
+/// The time of `position` in hundredths of a frame, to the nearest.
+fn hundredths_of(position: Moment) -> i64 {
+    // The cast truncates a count of 0 or more.
+    (position.frames * 100.0 + 0.5) as i64
+}
+
+/// The seconds of time code that `hundredths` of a frame of `rate` are.
+fn seconds_of(hundredths: i64, rate: Rate) -> f64 {
+    hundredths as f64 / 100.0 / generate::frames_per_second(rate)
 }
 
 /// Whether CONTROL DISABLE turns off what has this type (p.66).

@@ -43,6 +43,15 @@
 //! time code the application reports reaches its time. Their commands are carried out by
 //! [`poll`](ControlledDevice::poll) as any other, ahead of those waiting.
 //!
+//! # Time code generator and MIDI Time Code
+//!
+//! A device [with a generator](Config::with_generator) counts time code of its own: run, stop and
+//! copy/jam from the selected time code or the master code. One
+//! [with a time code output](Config::with_time_code_output) sends MIDI Time Code of the source the
+//! controller chooses, handing each packet over as an [`Output::TimeCode`] with the instant it is
+//! due. Both need [`on_timeout`](ControlledDevice::on_timeout) to be called at each
+//! [`deadline`](ControlledDevice::deadline).
+//!
 //! # Order, and what is never lost
 //!
 //! Commands wait in the order they arrived, and [`poll`](ControlledDevice::poll) carries the next
@@ -57,6 +66,7 @@ extern crate alloc;
 mod config;
 mod device;
 mod errors;
+mod generate;
 mod groups;
 mod motion;
 mod record;
