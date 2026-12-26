@@ -221,3 +221,41 @@ fn a_reply_to_discovery_names_the_function_block_of_the_device() {
     }
 }
 mod identity;
+
+/// A device started on `entropy` that gives only `word`, however often it is asked.
+fn device_stuck_at(word: u32) -> Device<impl FnMut() -> u32> {
+    let mut calls = 0;
+    let entropy = move || {
+        calls += 1;
+        assert!(calls <= 100, "the draw does not end");
+        word
+    };
+    Device::builder(
+        identity(),
+        ReceivableMaximumSysExMessageSize::new(512).unwrap(),
+        MAX_PEERS,
+    )
+    .start(entropy, Instant::from_micros(0), &mut Vec::new())
+}
+
+/// An entropy source that repeats one unusable word still gives a MUID: the first one past it
+/// that the specification does not reserve (M2-101 section 3.3.3).
+#[test]
+fn a_stuck_entropy_source_still_gives_a_muid() {
+    for word in [0x0FFF_FFFF, 0x0FFF_FF00] {
+        assert_eq!(device_stuck_at(word).muid().get(), 0, "{word:#x}");
+    }
+}
+
+/// A collision with a source stuck at a usable word gives the next MUID, not the one in use.
+#[test]
+fn a_collision_with_a_stuck_entropy_source_gives_another_muid() {
+    let mut device = device_stuck_at(0x1234);
+    assert_eq!(device.muid().get(), 0x1234);
+    device.on_message(
+        &discovery(0x1234, 0),
+        Instant::from_micros(0),
+        &mut Vec::new(),
+    );
+    assert_eq!(device.muid().get(), 0x1235);
+}

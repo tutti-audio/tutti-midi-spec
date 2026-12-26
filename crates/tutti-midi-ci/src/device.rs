@@ -615,13 +615,10 @@ impl Builder {
     /// The message to send is pushed into `out`.
     ///
     /// `entropy` returns random 32-bit numbers, from which the device makes its MUID. A number that
-    /// cannot be a MUID, or is already in use, is thrown away and `entropy` is called again.
-    ///
-    /// # Hangs
-    ///
-    /// This call never returns if `entropy` stops giving usable numbers, for example if it returns
-    /// the same value every time. The device draws new MUIDs the same way later, in
-    /// [`on_message`](Device::on_message), so the closure must keep giving fresh numbers.
+    /// cannot be a MUID, or is already in use, is thrown away and `entropy` is called again. After
+    /// 16 such numbers in a row the device takes the next free MUID after the last one, so a broken
+    /// source gives predictable MUIDs, never a hang. The device draws new MUIDs the same way later,
+    /// in [`on_message`](Device::on_message).
     ///
     /// # Examples
     ///
@@ -1558,12 +1555,27 @@ fn is_property_inquiry(message: &property_exchange::Message) -> bool {
     )
 }
 
+/// The random words tried for a MUID before the search stops asking. A working source gives an
+/// unusable word about once in a million draws.
+const DRAWS: usize = 16;
+
 /// A MUID from `entropy` that `taken` does not refuse.
+///
+/// After [`DRAWS`] unusable words it counts up from the last one, so a source that has stopped
+/// being random cannot keep the call from ending. `taken` refuses finitely many, far fewer than
+/// there are MUIDs.
 fn draw_muid(entropy: &mut impl FnMut() -> u32, taken: impl Fn(Muid) -> bool) -> Muid {
+    let free = |word| Muid::from_entropy(word).filter(|&muid| !taken(muid));
+    let mut word = 0;
+    for _ in 0..DRAWS {
+        word = entropy();
+        if let Some(muid) = free(word) {
+            return muid;
+        }
+    }
     loop {
-        if let Some(muid) = Muid::from_entropy(entropy())
-            && !taken(muid)
-        {
+        word = word.wrapping_add(1);
+        if let Some(muid) = free(word) {
             return muid;
         }
     }
