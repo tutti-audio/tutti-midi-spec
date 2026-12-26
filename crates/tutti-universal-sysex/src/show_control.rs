@@ -325,9 +325,9 @@ impl CueField {
     /// Compares two fields as the numbers of cues are ordered (MSC section 5, SEQUENCE_+).
     ///
     /// The part before the first point is a whole number, and each part after it is compared as a
-    /// decimal fraction, digit by digit: `29.325` comes before `29.4`. A part of no value, such
-    /// as after a last point, changes nothing, so `37.` and `37` are one number. This is a
-    /// reading of the specification, which gives the order by example.
+    /// decimal fraction, digit by digit: `29.325` comes before `29.4`. Two points together count
+    /// as one, and what only adds zeros at the end changes nothing, so `37.`, `37.0` and `37` are
+    /// one number. This is a reading of the specification, which gives the order by example.
     ///
     /// # Examples
     ///
@@ -369,14 +369,20 @@ impl CueField {
         whole.trim_start_matches('0')
     }
 
-    /// The parent, and the subsections that have a value, each without trailing zeros.
+    /// The parent, and the subsections up to the last with a value, each without trailing zeros.
     fn parts(&self) -> (&str, impl Iterator<Item = &str>) {
         let mut sections = self.as_str().split('.');
         let parent = sections.next().unwrap_or("").trim_start_matches('0');
         let rest = sections
-            .map(|section| section.trim_end_matches('0'))
-            .filter(|section| !section.is_empty());
-        (parent, rest)
+            .filter(|section| !section.is_empty())
+            .map(|section| section.trim_end_matches('0'));
+        let kept = rest
+            .clone()
+            .enumerate()
+            .filter(|(_, section)| !section.is_empty())
+            .last()
+            .map_or(0, |(at, _)| at + 1);
+        (parent, rest.take(kept))
     }
 
     pub(crate) fn from_bytes(bytes: &[u8]) -> Result<Self, CueError> {

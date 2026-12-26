@@ -1521,3 +1521,13 @@ fn a_switch_reads_its_number_and_action() {
         Err(StatusCode::INVALID_D3)
     );
 }
+
+/// A subsection of zero is a subsection, though zeros at the end add nothing.
+#[test]
+fn a_zero_subsection_is_not_no_subsection() {
+    use core::cmp::Ordering;
+    let field = |text| show_control::CueField::new(text).unwrap();
+    assert_eq!(field("1.0.2").cmp_numbers(&field("1.2")), Ordering::Less);
+    assert_eq!(field("1.0").cmp_numbers(&field("1")), Ordering::Equal);
+    assert_eq!(field("1.0.0").cmp_numbers(&field("1.")), Ordering::Equal);
+}
