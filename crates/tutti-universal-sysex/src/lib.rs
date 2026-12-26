@@ -69,6 +69,7 @@
 //!
 //! - [`sample_dump`]: send a sampler's recorded sound.
 //! - [`file_dump`] and [`file_reference`]: send a file, or point to one.
+//! - [`dumps`]: run the whole handshake of a sample or file dump, at either end.
 //!
 //! With the `receiver` feature, `receiver::Receiver` applies tuning messages to the notes that are
 //! playing.
@@ -109,6 +110,7 @@ pub mod controller_destination_setting;
 pub mod device_control;
 mod device_id;
 pub mod dls;
+pub mod dumps;
 pub mod file_dump;
 pub mod file_reference;
 pub mod general_information;
