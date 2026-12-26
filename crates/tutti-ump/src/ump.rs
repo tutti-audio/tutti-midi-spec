@@ -2,9 +2,11 @@
 
 use bytemuck::{NoUninit, Zeroable};
 
+use crate::midi2::{ChannelVoice, Velocity};
 use crate::reserved::Reserved;
-use crate::{Address, Group};
+use crate::{Address, Group, Message};
 use tutti_midi1::MidiChannel;
+use tutti_midi1::channel_voice::NoteNumber;
 
 /// The kind of a packet, from the top four bits of its first word (M2-104 Table 4).
 ///
@@ -143,6 +145,51 @@ pub enum WordsError {
 }
 
 impl Ump {
+    /// Creates a MIDI 2.0 Note On: a key pressed at `address`.
+    ///
+    /// A bare [`MidiChannel`] means that channel of the first Group. A velocity of 0 is still a
+    /// Note On, unlike in MIDI 1.0. For a note with an attribute, such as its own tuning, or for a
+    /// MIDI 1.0 note, start from [`Message`].
+    ///
+    /// # Examples
+    ///
+    /// Middle C, half as hard as it can be pressed:
+    ///
+    /// ```
+    /// use tutti_ump::Ump;
+    /// use tutti_ump::midi1::{MidiChannel, channel_voice::NoteNumber};
+    /// use tutti_ump::midi2::Velocity;
+    ///
+    /// let c4 = NoteNumber::new(60).unwrap();
+    /// let press = Ump::note_on(MidiChannel::MIN, c4, Velocity::new(0x8000));
+    /// assert_eq!(press.words(), [0x4090_3C00, 0x8000_0000]);
+    /// ```
+    #[must_use]
+    pub fn note_on(address: impl Into<Address>, note: NoteNumber, velocity: Velocity) -> Self {
+        Message::midi2(address, ChannelVoice::note_on(note, velocity)).into()
+    }
+
+    /// Creates a MIDI 2.0 Note Off: a key let go at `address`.
+    ///
+    /// `velocity` is how fast it was let go. It takes the same arguments as
+    /// [`note_on`](Self::note_on).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_ump::Ump;
+    /// use tutti_ump::midi1::{MidiChannel, channel_voice::NoteNumber};
+    /// use tutti_ump::midi2::Velocity;
+    ///
+    /// let c4 = NoteNumber::new(60).unwrap();
+    /// let release = Ump::note_off(MidiChannel::MIN, c4, Velocity::MIN);
+    /// assert_eq!(release.words(), [0x4080_3C00, 0]);
+    /// ```
+    #[must_use]
+    pub fn note_off(address: impl Into<Address>, note: NoteNumber, velocity: Velocity) -> Self {
+        Message::midi2(address, ChannelVoice::note_off(note, velocity)).into()
+    }
+
     /// Returns the words in use: one to four, by the message type (M2-104 Table 4).
     ///
     /// | Message type | Words |
@@ -524,7 +571,6 @@ impl core::fmt::UpperHex for Ump {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::Message;
     use crate::utility::Utility;
 
     /// UMP Stream is message type `0xF` and nothing else (M2-104 Table 4).
