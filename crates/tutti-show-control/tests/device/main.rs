@@ -4,3 +4,4 @@ mod addressing;
 mod alloc;
 mod go;
 mod rig;
+mod standby;

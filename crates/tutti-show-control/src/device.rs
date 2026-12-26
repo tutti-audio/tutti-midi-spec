@@ -116,6 +116,9 @@ struct List {
     path: Option<CueField>,
     list: Option<CueField>,
     standby: Standby,
+    /// The list, or the path, has been closed: no command reaches its cues.
+    list_closed: bool,
+    path_closed: bool,
     /// The number of the cue that was started last and has not been taken off.
     current: Option<CueField>,
 }
@@ -125,6 +128,67 @@ struct List {
 struct Active {
     cue: Cue,
     stopped: bool,
+}
+
+/// Where a STANDBY or SEQUENCE command moves the standby of a list.
+#[derive(Clone, Copy, Debug)]
+enum Step {
+    NextCue,
+    PreviousCue,
+    NextParent,
+    PreviousParent,
+}
+
+impl Step {
+    /// The cue of `cues` to move to from the one at `from`, `cues.len()` for past the last.
+    fn target(self, cues: &[Cue], from: usize) -> Option<Cue> {
+        let parent = |cue: &Cue| cue.number().parent().len();
+        let parents = |one: &Cue, other: &Cue| {
+            parent(one)
+                .cmp(&parent(other))
+                .then_with(|| one.number().parent().cmp(other.number().parent()))
+        };
+        match self {
+            Self::NextCue => cues.get(from + 1),
+            Self::PreviousCue => cues.get(from.checked_sub(1)?),
+            Self::NextParent => {
+                let at = cues.get(from)?;
+                cues[from..]
+                    .iter()
+                    .find(|cue| parents(cue, at) == Ordering::Greater)
+            }
+            Self::PreviousParent => {
+                let before = match cues.get(from) {
+                    Some(at) => cues[..from]
+                        .iter()
+                        .rfind(|cue| parents(cue, at) == Ordering::Less)?,
+                    None => cues.last()?,
+                };
+                cues.iter()
+                    .find(|cue| parents(cue, before) == Ordering::Equal)
+            }
+        }
+        .copied()
+    }
+
+    /// Whether the move to `one` comes before the move to `other`, when the lists are not all at
+    /// the same place: the closest one, in the direction of the step.
+    fn closest(self, one: &Cue, other: &Cue) -> Ordering {
+        let numbers = one.number().cmp_numbers(other.number());
+        match self {
+            Self::NextCue | Self::NextParent => numbers,
+            Self::PreviousCue => numbers.reverse(),
+            // The greatest parent, and in it the lowest cue.
+            Self::PreviousParent => {
+                let (one, other) = (one.number().parent(), other.number().parent());
+                other
+                    .len()
+                    .cmp(&one.len())
+                    .then_with(|| other.cmp(one))
+                    .then(numbers)
+            }
+        }
+    }
 }
 
 /// The cue, list and path a command names, as far as the device supports them.
@@ -292,6 +356,15 @@ impl CueDevice {
                 path: cue.path().copied(),
                 list: cue.list().copied(),
                 standby: Standby::Top,
+                // A list or path that is closed stays so for its new cues.
+                list_closed: self
+                    .lists
+                    .iter()
+                    .any(|entry| entry.list_closed && same(entry.list.as_ref(), cue.list())),
+                path_closed: self
+                    .lists
+                    .iter()
+                    .any(|entry| entry.path_closed && same(entry.path.as_ref(), cue.path())),
                 current: None,
             };
             self.lists.push(list).map_err(|_| AddCueError::ListsFull)?;
@@ -340,6 +413,14 @@ impl CueDevice {
                 | Command::Restore
                 | Command::Reset
                 | Command::GoOff(_)
+                | Command::StandbyPlus(_)
+                | Command::StandbyMinus(_)
+                | Command::SequencePlus(_)
+                | Command::SequenceMinus(_)
+                | Command::OpenCueList(_)
+                | Command::CloseCueList(_)
+                | Command::OpenCuePath(_)
+                | Command::CloseCuePath(_)
         ) {
             return Ok(());
         }
@@ -373,6 +454,30 @@ impl CueDevice {
             self.carry_out(command);
         }
         self.outputs.pop()
+    }
+
+    /// Returns the cue in standby in `list` on the base path, the one the next GO would start,
+    /// or `None` if the last has gone or there is no such list.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_show_control::{Config, CueDevice};
+    /// use tutti_universal_sysex::DeviceId;
+    /// use tutti_universal_sysex::show_control::{CommandFormat, Cue};
+    ///
+    /// let mut device = CueDevice::new(Config::new(DeviceId::DEFAULT, CommandFormat::Sound));
+    /// device.add_cue(Cue::new("1")?)?;
+    /// assert_eq!(device.standby_cue(None), Some(Cue::new("1")?));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    #[must_use]
+    pub fn standby_cue(&self, list: Option<&CueField>) -> Option<Cue> {
+        let path = self.base_path();
+        let at = self.lists.iter().position(|entry| {
+            same(entry.path.as_ref(), path.as_ref()) && same(entry.list.as_ref(), list)
+        })?;
+        self.standby_of(at)
     }
 
     /// Says that the change of `cue` has ended: it can no longer be stopped. A cue that went to
@@ -465,6 +570,14 @@ impl CueDevice {
             Command::Stop(cue) => self.stop_or_resume(cue, true),
             Command::Resume(cue) => self.stop_or_resume(cue, false),
             Command::GoOff(cue) => self.go_off(cue),
+            Command::StandbyPlus(list) => self.step(Step::NextCue, list),
+            Command::StandbyMinus(list) => self.step(Step::PreviousCue, list),
+            Command::SequencePlus(list) => self.step(Step::NextParent, list),
+            Command::SequenceMinus(list) => self.step(Step::PreviousParent, list),
+            Command::OpenCueList(list) => self.close_list(list, false),
+            Command::CloseCueList(list) => self.close_list(list, true),
+            Command::OpenCuePath(path) => self.close_path(path, false),
+            Command::CloseCuePath(path) => self.close_path(path, true),
             Command::Set {
                 control,
                 value,
@@ -573,20 +686,35 @@ impl CueDevice {
     /// The cue in standby in the list at `list`.
     fn standby_of(&self, list: usize) -> Option<Cue> {
         let cues = &self.cues[self.cues_of(list)];
-        let at = match self.lists[list].standby {
+        cues.get(self.standby_at(list)).copied()
+    }
+
+    /// Where the standby of the list at `list` is among its cues, their number for past them.
+    fn standby_at(&self, list: usize) -> usize {
+        let cues = &self.cues[self.cues_of(list)];
+        match self.lists[list].standby {
             Standby::Top => 0,
             Standby::At(number) => {
                 cues.partition_point(|cue| cue.number().cmp_numbers(&number) == Ordering::Less)
             }
             Standby::Past => cues.len(),
-        };
-        cues.get(at).copied()
+        }
+    }
+
+    fn is_open(&self, list: usize) -> bool {
+        !self.lists[list].list_closed && !self.lists[list].path_closed
+    }
+
+    /// Whether commands reach `cue`: its list and path are open.
+    fn is_cue_open(&self, cue: &Cue) -> bool {
+        self.list_of(cue).is_some_and(|list| self.is_open(list))
     }
 
     /// Whether the list at `list` is one a command meaning `path` and `list_named` reaches.
     fn reaches(&self, list: usize, path: Option<&CueField>, named: Option<&CueField>) -> bool {
         let entry = &self.lists[list];
-        same(entry.path.as_ref(), path)
+        self.is_open(list)
+            && same(entry.path.as_ref(), path)
             && named.is_none_or(|named| same(entry.list.as_ref(), Some(named)))
     }
 
@@ -704,7 +832,8 @@ impl CueDevice {
         let mut done = false;
         for at in 0..self.active.len() {
             let Active { cue, stopped } = self.active[at];
-            let meant = named.as_ref().is_none_or(|named| is_named(&cue, named));
+            let meant =
+                self.is_cue_open(&cue) && named.as_ref().is_none_or(|named| is_named(&cue, named));
             if meant && stopped != stop {
                 self.active[at].stopped = stop;
                 self.ask(if stop {
@@ -741,12 +870,15 @@ impl CueDevice {
             None => {
                 for at in 0..self.active.len() {
                     let cue = self.active[at].cue;
-                    if let Some(list) = self.list_of(&cue) {
+                    if let Some(list) = self.list_of(&cue)
+                        && self.is_open(list)
+                    {
                         self.take_off(list, cue);
                     }
                 }
                 for list in 0..self.lists.len() {
-                    if let Some(current) = self.lists[list].current
+                    if self.is_open(list)
+                        && let Some(current) = self.lists[list].current
                         && let Some(cue) = self.find(list, &current)
                     {
                         self.take_off(list, cue);
@@ -780,6 +912,10 @@ impl CueDevice {
         self.ask(Output::Reset);
         let path = self.base_path();
         for at in 0..self.lists.len() {
+            // A closed list keeps its place.
+            if !self.is_open(at) {
+                continue;
+            }
             self.lists[at].current = None;
             self.lists[at].standby = Standby::Top;
             if self.reaches(at, path.as_ref(), None)
@@ -788,6 +924,85 @@ impl CueDevice {
                 self.ask(Output::Load { cue });
             }
         }
+    }
+
+    /// STANDBY_+, STANDBY_-, SEQUENCE_+ and SEQUENCE_-: the standby moves in the list named, or
+    /// in every list whose move is the closest one.
+    fn step(&mut self, step: Step, list: Option<CueField>) -> bool {
+        let list = match list.filter(|_| self.config.cue_lists) {
+            Some(list) => match self.field(&list) {
+                Some(list) => Some(list),
+                None => return false,
+            },
+            None => None,
+        };
+        let path = self.base_path();
+        let target = |device: &Self, at: usize| {
+            if !device.reaches(at, path.as_ref(), list.as_ref()) {
+                return None;
+            }
+            step.target(&device.cues[device.cues_of(at)], device.standby_at(at))
+        };
+        let Some(closest) = (0..self.lists.len())
+            .filter_map(|at| target(self, at))
+            .min_by(|one, other| step.closest(one, other))
+        else {
+            return false;
+        };
+        for at in 0..self.lists.len() {
+            if let Some(cue) = target(self, at)
+                && cue.number().cmp_numbers(closest.number()) == Ordering::Equal
+            {
+                self.lists[at].standby = Standby::At(*cue.number());
+                self.ask(Output::Load { cue });
+            }
+        }
+        true
+    }
+
+    /// OPEN_CUE_LIST, or CLOSE_CUE_LIST when `closed`: `false` if there is no such list.
+    fn close_list(&mut self, list: CueField, closed: bool) -> bool {
+        if !self.config.cue_lists {
+            return false;
+        }
+        let Some(list) = self.field(&list) else {
+            return false;
+        };
+        let mut found = false;
+        for entry in self.lists.iter_mut() {
+            if same(entry.list.as_ref(), Some(&list)) {
+                entry.list_closed = closed;
+                found = true;
+            }
+        }
+        found
+    }
+
+    /// OPEN_CUE_PATH, or CLOSE_CUE_PATH when `closed`: `false` if there is no such path.
+    fn close_path(&mut self, path: CueField, closed: bool) -> bool {
+        if !self.config.cue_lists || self.config.paths == Paths::Unsupported {
+            return false;
+        }
+        let Some(path) = self.field(&path) else {
+            return false;
+        };
+        let mut found = false;
+        for entry in self.lists.iter_mut() {
+            if same(entry.path.as_ref(), Some(&path)) {
+                entry.path_closed = closed;
+                found = true;
+            }
+        }
+        found
+    }
+
+    /// A list or path a command names, with the subsections the device takes.
+    fn field(&mut self, field: &CueField) -> Option<CueField> {
+        let short = cut(field, self.config.max_subsections);
+        if short != Some(*field) {
+            self.cut_fields = self.cut_fields.saturating_add(1);
+        }
+        short
     }
 
     /// Adds `output` to what the app is asked.

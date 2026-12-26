@@ -53,6 +53,20 @@
 //! that names no path means the base path: the cues with no path, or the one the [`Config`]
 //! names. A command that names no list means every list that is open.
 //!
+//! # Standby
+//!
+//! Each list has one cue in standby, at first its first. A GO with no number starts it, and the
+//! standby moves on; with several lists, the lowest number in standby goes, in every list where
+//! it is that. STANDBY_+ and its kin move the standby, and ask for the cue to be loaded.
+//!
+//! Cues are in the order of
+//! [`CueField::cmp_numbers`](tutti_universal_sysex::show_control::CueField::cmp_numbers).
+//!
+//! # Commands the device does not act on
+//!
+//! The clock commands, GO/JAM_CLOCK among them, and the two-phase commit commands change
+//! nothing. RESET leaves a closed list or path closed, which RP-002 leaves to the maker.
+//!
 //! What the device does not support it drops from a command (RP-002 section 3.1): the list and
 //! path of a device without cue lists, the path of one without cue paths, and the subsections of a
 //! number past the most it takes.

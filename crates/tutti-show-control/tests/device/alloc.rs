@@ -18,6 +18,11 @@ fn a_device_takes_and_carries_out_commands_allocating_nothing() {
         message(0x05, &names(&["3"])),
         message(0x0B, &[]),
         message(0x0A, &[]),
+        // STANDBY_+, SEQUENCE_-, CLOSE and OPEN of list 2.
+        message(0x11, &[]),
+        message(0x14, &[]),
+        message(0x1C, b"2"),
+        message(0x1B, b"2"),
     ];
     let mut outputs = 0;
     assert_no_alloc(|| {

@@ -396,14 +396,14 @@ rp-002/5.go-off#4 | controller | permitted | RP-002 §5 GO_OFF | na-app | a cont
 rp-002/5.go-jam#1 | device | required | RP-002 §5 GO/JAM_CLOCK | missing | GO/JAM_CLOCK starts an Auto Follow cue and sets its cue list's clock to the cue's Go Time |
 rp-002/5.go-jam#2 | device | required | RP-002 §5 GO/JAM_CLOCK | missing | GO/JAM_CLOCK with no number is ignored when the next cue is Manual |
 rp-002/5.go-jam#3 | device | required | RP-002 §5 GO/JAM_CLOCK | missing | GO/JAM_CLOCK naming a Manual cue leaves the clock unchanged | the text says "no change occurs"; whether the named cue still goes is not clear
-rp-002/5.standby-plus#1 | device | required | RP-002 §5 STANDBY_+ | missing | STANDBY_+ puts into standby the next cue in numerical order after the one in standby |
-rp-002/5.standby-minus#1 | device | required | RP-002 §5 STANDBY_- | missing | STANDBY_- puts into standby the previous cue in numerical order |
-rp-002/5.standby#1 | device | required | RP-002 §5 STANDBY_+, STANDBY_- | missing | without a list, the open list with the neighbouring cue is used, and identically numbered cues in several lists all move |
-rp-002/5.standby#2 | device | required | RP-002 §5 STANDBY_+ to SEQUENCE_- | missing | with a list, only the standby position of that list moves |
-rp-002/5.sequence-plus#1 | device | required | RP-002 §5 SEQUENCE_+ | missing | SEQUENCE_+ puts into standby the first cue of the next parent number, the parent being the digits before the first point |
+rp-002/5.standby-plus#1 | device | required | RP-002 §5 STANDBY_+ | covered | STANDBY_+ puts into standby the next cue in numerical order after the one in standby |
+rp-002/5.standby-minus#1 | device | required | RP-002 §5 STANDBY_- | covered | STANDBY_- puts into standby the previous cue in numerical order |
+rp-002/5.standby#1 | device | required | RP-002 §5 STANDBY_+, STANDBY_- | covered | without a list, the open list with the neighbouring cue is used, and identically numbered cues in several lists all move |
+rp-002/5.standby#2 | device | required | RP-002 §5 STANDBY_+ to SEQUENCE_- | covered | with a list, only the standby position of that list moves |
+rp-002/5.sequence-plus#1 | device | required | RP-002 §5 SEQUENCE_+ | covered | SEQUENCE_+ puts into standby the first cue of the next parent number, the parent being the digits before the first point |
 rp-002/5.sequence-plus#2 | device | required | RP-002 §5 SEQUENCE_+, SEQUENCE_- examples | covered | cues order by parent number then subsection by subsection as in 29.325, 29.4, 29.7, 29.9.876, 36.7, 36.7.832, 36.8, 37., 37.1 | order taken from the example; the text only says numerical order
-rp-002/5.sequence-minus#1 | device | required | RP-002 §5 SEQUENCE_- | missing | SEQUENCE_- puts into standby the lowest numbered cue of the previous parent number |
-rp-002/5.sequence#1 | device | required | RP-002 §5 SEQUENCE_+, SEQUENCE_- | missing | without a list, the open list with the neighbouring parent is used, and identically numbered cues in several lists all move |
+rp-002/5.sequence-minus#1 | device | required | RP-002 §5 SEQUENCE_- | covered | SEQUENCE_- puts into standby the lowest numbered cue of the previous parent number |
+rp-002/5.sequence#1 | device | required | RP-002 §5 SEQUENCE_+, SEQUENCE_- | covered | without a list, the open list with the neighbouring parent is used, and identically numbered cues in several lists all move |
 rp-002/5.clock#1 | device | required | RP-002 §5 START_CLOCK to MTC_CHASE_OFF | missing | a clock command with no list acts on the clocks of all open cue lists, and with a list on that clock only |
 rp-002/5.start-clock#1 | device | required | RP-002 §5 START_CLOCK | missing | START_CLOCK counts on from the value kept while stopped, and changes nothing when already counting |
 rp-002/5.stop-clock#1 | device | required | RP-002 §5 STOP_CLOCK | missing | STOP_CLOCK keeps the time of the instant it was received, and changes nothing when already stopped |
@@ -414,11 +414,11 @@ rp-002/5.mtc-chase-on#2 | device | required | RP-002 §5 MTC_CHASE_ON | missing 
 rp-002/5.mtc-chase-on#3 | device | required | RP-002 §5 MTC_CHASE_ON | missing | when MTC becomes discontinuous the clock shows the last valid MTC time |
 rp-002/5.mtc-chase-off#1 | device | required | RP-002 §5 MTC_CHASE_OFF | missing | MTC_CHASE_OFF returns the clock to the counting or stopped status it had when chase began |
 rp-002/5.mtc-chase-off#2 | device | required | RP-002 §5 MTC_CHASE_OFF | missing | MTC_CHASE_OFF keeps the time value: a stopped clock keeps it, a counting one counts on from it |
-rp-002/5.open-list#1 | device | required | RP-002 §5 OPEN_CUE_LIST | missing | an opened cue list is available to all commands and its cues are part of the show |
-rp-002/5.close-list#1 | device | required | RP-002 §5 CLOSE_CUE_LIST | missing | a closed cue list is unavailable to all commands and its cues keep their status |
-rp-002/5.open-path#1 | device | required | RP-002 §5 OPEN_CUE_PATH | missing | an opened cue path is available to commands and to normal cue path access |
-rp-002/5.close-path#1 | device | required | RP-002 §5 CLOSE_CUE_PATH | missing | cues in a closed cue path cannot be accessed by the device |
-rp-002/5.open-close#1 | device | required | RP-002 §5 commands 1B-1E | missing | opening or closing a list or path that is already so, or does not exist, changes nothing |
+rp-002/5.open-list#1 | device | required | RP-002 §5 OPEN_CUE_LIST | covered | an opened cue list is available to all commands and its cues are part of the show |
+rp-002/5.close-list#1 | device | required | RP-002 §5 CLOSE_CUE_LIST | covered | a closed cue list is unavailable to all commands and its cues keep their status |
+rp-002/5.open-path#1 | device | required | RP-002 §5 OPEN_CUE_PATH | covered | an opened cue path is available to commands and to normal cue path access |
+rp-002/5.close-path#1 | device | required | RP-002 §5 CLOSE_CUE_PATH | covered | cues in a closed cue path cannot be accessed by the device |
+rp-002/5.open-close#1 | device | required | RP-002 §5 commands 1B-1E | covered | opening or closing a list or path that is already so, or does not exist, changes nothing |
 rp-002/5.standby-2pc#1 | device | required | RP-002 §5 STANDBY, §6.4.1 | missing | a device answers STANDBY with STANDING_BY, or with ABORT when it cannot ready the cue |
 rp-002/5.standby-2pc#2 | device | permitted | RP-002 §5 STANDBY, GO_2PC, §6.8 | covered | a device may use d1 to d4 as extra information on how to execute the cue |
 rp-002/5.standby-2pc#3 | controller | required | RP-002 §5 STANDBY, GO_2PC, §6.8 | missing | a controller sends zeros for d values it does not know |
