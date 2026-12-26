@@ -189,7 +189,7 @@ pub struct SystemExclusive<'a, B> {
 ///
 /// # Examples
 ///
-/// The bytes of "General MIDI System On", without its device id:
+/// The bytes of the General MIDI System On message, without its device id:
 ///
 /// ```
 /// use tutti_midi1::{U7, data_format::system_exclusive};

@@ -47,7 +47,7 @@ fn all_notes_off_respects_the_pedal_and_all_sound_off_does_not() {
     assert_eq!(rig.control_change(0, 123, 0), [release_without_note_off(1)]);
 }
 
-/// M1 p.20: Control Changes 124 to 127 also function as All Notes Off.
+/// M1 p.20: Control Changes 124 to 127 end the notes as All Notes Off does.
 ///
 /// Spec: m1/rx/mode-messages-end-notes, m1/channel-mode-messages
 #[test]

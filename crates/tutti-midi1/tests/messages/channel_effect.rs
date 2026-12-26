@@ -113,8 +113,8 @@ fn reset_all_controllers_returns_the_rp015_states_to_their_values() {
     assert_eq!(ChannelState::RESET_ALL_CONTROLLERS.len(), 11);
 }
 
-/// "A velocity of 0 = Note Off" (MIDI 1.0 Detailed Specification, Note On): a Note On starts a
-/// note above velocity 0 and ends it at 0, and a Note Off ends it.
+/// Velocity 0 means Note Off (MIDI 1.0 Detailed Specification, Note On): a Note On starts a note
+/// above velocity 0 and ends it at 0, and a Note Off ends it.
 ///
 /// Spec: m1/rx/velocity-zero-is-a-note-off, m1/p.10#6
 #[test]
@@ -145,7 +145,7 @@ fn a_note_on_at_velocity_zero_ends_its_note() {
     );
 }
 
-/// The mode messages (124 to 127) also function as All Notes Off.
+/// The mode messages (124 to 127) end the notes as All Notes Off does.
 /// Spec: m1/rx/mode-messages-end-notes
 #[test]
 fn the_mode_messages_release_like_all_notes_off() {

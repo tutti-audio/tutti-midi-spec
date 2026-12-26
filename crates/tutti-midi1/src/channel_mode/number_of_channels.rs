@@ -7,8 +7,8 @@ use crate::U7;
 /// How many channels a Mono Mode On message asks a device to use, 0 to 16.
 ///
 /// The channels count up from the *Basic Channel*, the one the device is set to. 0 means one
-/// channel per voice, as many as the device has, up to Channel 16 (Table IV, "M, where M is the
-/// number of channels"). The message is controller 126,
+/// channel per voice, as many as the device has, up to Channel 16 (Table IV, where it is the value
+/// M). The message is controller 126,
 /// [`ControllerNumber::MONO_MODE_ON`](crate::control_change::ControllerNumber::MONO_MODE_ON).
 ///
 /// # Examples
@@ -28,7 +28,7 @@ use crate::U7;
 pub struct NumberOfChannels(u8);
 
 impl NumberOfChannels {
-    /// 0: "the number of channels equals the number of voices in the receiver" (Table IV).
+    /// 0: as many channels as the receiver has voices (Table IV).
     pub const NUMBER_OF_VOICES: Self = Self(0);
 
     /// Returns the count in the data byte of a Control Change 126, or `None` above 16.

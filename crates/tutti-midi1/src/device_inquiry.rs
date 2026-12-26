@@ -177,8 +177,8 @@ impl IdentityReply {
 
 /// A device's software revision: four 7-bit bytes whose meaning its maker chooses.
 ///
-/// The specification says "Format device specific", "typically the version of software or firmware
-/// but may also be the version of hardware" (Device Inquiry; M2-104 section 7.1.3).
+/// The specification leaves its format to the device and expects a software or firmware version in
+/// most cases, a hardware one in some (Device Inquiry; M2-104 section 7.1.3).
 ///
 /// # Examples
 ///

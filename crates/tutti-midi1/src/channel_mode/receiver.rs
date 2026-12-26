@@ -7,9 +7,9 @@ use super::{Mode, NumberOfChannels};
 
 /// The Omni and Poly or Mono switches of a device on one Basic Channel.
 ///
-/// The *Basic Channel* is the channel a device takes mode messages on. MIDI says "a receiver should
-/// set individual flags indicating Omni On/Off and Poly/Mono" (Channel Mode Messages). It also
-/// keeps the channel count of the last Mono Mode On.
+/// The *Basic Channel* is the channel a device takes mode messages on. This type keeps Omni and
+/// Poly/Mono as two separate flags, as MIDI advises (Channel Mode Messages). It also keeps the
+/// channel count of the last Mono Mode On.
 ///
 /// An instrument that is several devices keeps one per Basic Channel. Every Channel Mode message
 /// also turns notes off

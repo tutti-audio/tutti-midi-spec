@@ -37,14 +37,14 @@ use crate::{U7, U14};
 /// What a channel does with one controller on Reset All Controllers (RP-015, "Details").
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Reset {
-    /// The controller is set to this value ("Set Expression (#11) to 127").
+    /// The controller is set to this value, as RP-015 has Expression set to 127.
     Set(U7),
-    /// The controller is kept (a "Do NOT reset" line of RP-015).
+    /// The controller is kept (RP-015 lists it among those a reset leaves alone).
     NotReset,
     /// RP-015 names it in no line, so the device decides.
     ///
-    /// "Any other controllers that a device can respond to should be set to 0, or the behavior
-    /// should be specified and/or documented".
+    /// A controller no line of RP-015 names: the recommendation has a device set it to 0 or
+    /// document what it does instead.
     Other,
 }
 
@@ -97,7 +97,7 @@ pub const NAMED: [ControllerNumber; 8] = {
     named
 };
 
-/// Every controller RP-015 says to keep ("Do NOT reset").
+/// Every controller RP-015 says to keep (its lines on what stays).
 ///
 /// They are Bank Select (0 and 32), Volume (7), Pan (10), the Sound Controllers (70 to 79), the
 /// Effect Controllers (91 to 95) and the Channel Mode messages (120 to 127). The program and the
@@ -212,8 +212,9 @@ mod tests {
         }
     }
 
-    /// RP-015 Details: "Do NOT reset" Bank Select (0/32), Volume (7), Pan (10), Effect
-    /// Controllers (91-95), Sound Controllers (70-79), other channel mode messages (120-127).
+    /// RP-015 Details: a reset leaves Bank Select (0/32), Volume (7), Pan (10), the Effect
+    /// Controllers (91-95), the Sound Controllers (70-79) and the other channel mode messages
+    /// (120-127) as they are.
     ///
     /// Spec: rp-015/details#1, rp-015/rx/keeps
     #[test]
@@ -228,9 +229,9 @@ mod tests {
         assert_eq!(keeps, want);
     }
 
-    /// RP-015 Details, every "Do NOT reset" line that names controllers: Bank Select (0
-    /// and 32), Volume (7), Pan (10), Sound Controllers 1 to 10 (70 to 79), Effect Controllers
-    /// 1 to 5 (91 to 95) and the other Channel Mode messages (120 to 127).
+    /// RP-015 Details, every line on what stays that names controllers: Bank Select (0 and 32),
+    /// Volume (7), Pan (10), Sound Controllers 1 to 10 (70 to 79), Effect Controllers 1 to 5 (91 to
+    /// 95) and the other Channel Mode messages (120 to 127).
     ///
     /// Spec: rp-015/details#1
     #[test]
@@ -255,8 +256,8 @@ mod tests {
         }
     }
 
-    /// RP-015 Details: the selected RPN and NRPN go to the null function (127), which makes
-    /// CC 98 to 101 resets, not "Do NOT reset" entries.
+    /// RP-015 Details: the selected RPN and NRPN go to the null function (127), which makes CC 98
+    /// to 101 resets, not ones a reset leaves alone.
     ///
     /// Spec: rp-015/details#1
     #[test]
@@ -279,8 +280,8 @@ mod tests {
         assert!(NRPN.is_null());
     }
 
-    /// RP-015 Details: a controller no line names is the device's ("set to 0, or the
-    /// behavior should be specified").
+    /// RP-015 Details: a controller no line names is the device's (to be set to 0 or else
+    /// documented).
     ///
     /// Spec: rp-015/details#1
     #[test]

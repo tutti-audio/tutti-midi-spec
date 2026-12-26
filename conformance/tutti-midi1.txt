@@ -46,7 +46,7 @@ m1/p.42#1 | both | required | M1 p.43 | covered | short 7-bit group with sign bi
 m1/p.42#2 | both | required | M1 p.43 | covered | seven stored bytes are sent as a sign byte then seven low parts |
 m1/p.42#3 | both | required | M1 p.43 | covered | a File Dump data packet is at most 137 bytes |
 m1/p.42#4 | both | required | M1 p.43 | covered | the checksum is the XOR of all bytes after F0 |
-m1/p.42#5 | both | required | M1 p.43 | covered | the byte count is the number of encoded data bytes minus one |
+m1/p.42#5 | both | required | M1 p.43 | covered | the count sent is one less than the number of encoded data bytes |
 m1/p.52#1 | both | required | M1 p.52 | covered | 09 01 turns General MIDI on and 09 02 off |
 m1/p.53#1 | both | required | RP-004 p.2 | covered | the two-bit type names 24, 25, 30 drop and 30 non-drop frames |
 m1/p.53#2 | both | required | RP-004 p.5 | covered | Full Message carries the type bits above the hour bits |
@@ -74,7 +74,7 @@ rp-015/details#1 | receiver | recommended | RP-015 Details | covered | Reset All
 # Receiver behaviour: what a receiver does, where the clauses above name a message or its form.
 # The citation of a missing row here is unverified: it comes from a coverage map of the receiver rules,
 # and at most its section heading was checked against the text.
-m1/rx/velocity-zero-is-a-note-off | receiver | required | M1 Note On | covered | a MIDI 1.0 Note On with velocity 0 is a Note Off |
+m1/rx/velocity-zero-is-a-note-off | receiver | required | M1 Note On | covered | velocity 0 turns a MIDI 1.0 Note On into a Note Off |
 m1/rx/msb-zeroes-lsb | receiver | recommended | M1 Control Changes | covered | receiving an MSB sets its LSB to zero |
 m1/rx/switches | receiver | recommended | M1 Control Changes | covered | a switch is off from 0 to 63 and on from 64 to 127 |
 m1/rx/damper-pedal | receiver | required | M1 Damper Pedal | covered | the damper pedal keeps released notes sounding |
@@ -99,7 +99,7 @@ m1/rx/system-reset-parameters | receiver | recommended | M1 System Real Time, Sy
 m1/rx/all-sound-off | receiver | required | M1 All Sound Off | covered | All Sound Off silences at once |
 m1/rx/local-control | receiver | required | M1 Local Control | instrument | Local Control cuts the local controller from the sound generator | M1 p.26: the path from a product's own keyboard to its sound generator; reading the value is m1/local-control-values
 m1/rx/all-notes-off | receiver | recommended | M1 All Notes Off | covered | All Notes Off releases MIDI notes and respects the damper |
-m1/rx/all-notes-off-omni-on | receiver | recommended | M1 All Notes Off | covered | All Notes Off is ignored while Omni is on |
+m1/rx/all-notes-off-omni-on | receiver | recommended | M1 All Notes Off | covered | with Omni on, an All Notes Off does nothing |
 m1/rx/mode-messages-end-notes | receiver | recommended | M1 Channel Mode Messages | covered | Control Changes 124 to 127 also act as All Notes Off |
 m1/rx/channel-modes | receiver | required | M1 Channel Modes | covered | Omni and Mono or Poly switch on the Basic Channel, with a defined handling of an unimplemented mode |
 m1/rx/mono-mode | receiver | required | M1 Mono Mode | covered | in Mono a channel sounds one note, legato on overlap |
@@ -135,17 +135,17 @@ m1/p.6#6 | receiver | recommended | M1 p.6 Data Bytes | covered | a message is a
 m1/p.6#7 | receiver | recommended | M1 p.6 Data Bytes | covered | data bytes with no valid status before them are ignored |
 m1/p.7#3 | sender | recommended | M1 p.7 Channel Modes | na-app | a transmitter with no channel selection uses Basic Channel 1 | M1 p.7: the default channel of a product with no channel selection; every writer here takes the channel from its caller
 m1/p.7#4 | sender | required | M1 p.7 Channel Modes | covered | a transmitter in Mode 1 or 3 sends all Voice messages on channel N, and in Mode 2 sends those of one voice on N |
-m1/p.7#6 | both | required | M1 p.7 Channel Modes | covered | a receiver or transmitter is in one Channel Mode at a time |
+m1/p.7#6 | both | required | M1 p.7 Channel Modes | covered | one Channel Mode applies to a receiver or transmitter at any moment |
 m1/p.7#7 | receiver | permitted | M1 p.4, 7 Basic Channel and Multi Mode | covered | one instrument can receive on several channels as several receivers, each with its own Basic Channel and mode |
 m1/p.8#1 | receiver | recommended | M1 p.8 Power-up Default Conditions | informative | the Basic Channel is 1 at power-up | M1 p.8: power-up recommendation for a hardware module; here a Config value (BasicChannels), by default every Channel its own Basic Channel
-m1/p.8#2 | receiver | recommended | M1 p.8 Power-up Default Conditions | informative | the mode at power-up is Omni On, Poly (Mode 1) | M1 p.8: power-up recommendation for a hardware module; here a Config value defaulting to Mode 3
+m1/p.8#2 | receiver | recommended | M1 p.8 Power-up Default Conditions | informative | Mode 1 (Omni On, Poly) is the mode to start in | M1 p.8: power-up recommendation for a hardware module; here a Config value defaulting to Mode 3
 m1/p.8#3 | receiver | recommended | M1 p.8 Power-up Default Conditions | na-app | power-up conditions are kept, powered off included, until the panel or MIDI changes them; the designer decides | M1 p.8: keeping settings while powered off, left to the designer; what a product stores is the app's
 m1/p.10#1 | both | required | M1 p.10 Note Number | covered | note numbers run 0 to 127 and middle C is 60 |
 m1/p.10#2 | receiver | permitted | M1 p.10 Velocity | instrument | how velocity is read is the instrument's choice, generally a larger value giving a stronger effect, with its own mapping tables | M1 p.10: a property of the sound
 m1/p.10#3 | receiver | recommended | M1 p.10 Velocity | instrument | velocity applied to volume follows an exponential curve | M1 p.10: the curve from velocity to loudness
 m1/p.10#4 | sender | recommended | M1 p.10 Velocity | covered | a source without velocity sensitivity sends Note On velocity 64 |
 m1/p.10#5 | receiver | required | M1 p.10 Velocity | covered | a Note On at velocity 0 is a Note Off with release velocity 64 |
-m1/p.10#6 | sender | permitted | M1 p.10 Note-Off | covered | a note is turned off by a Note Off or by a Note On of velocity 0 |
+m1/p.10#6 | sender | permitted | M1 p.10 Note-Off | covered | either a Note Off or a Note On at velocity 0 ends a note |
 m1/p.10#7 | both | permitted | M1 p.10 Note-Off | covered | a Note Off can carry a release velocity |
 m1/p.10#8 | sender | recommended | M1 p.10-11 Note-Off | covered | a keyboard without release velocity sends 64 in a Note Off |
 m1/p.11#1 | sender | recommended | M1 p.11 Control Change | na-app | controllers are not used to set sound parameters such as cutoff or envelope times, Bank Select and RPN or NRPN apart | M1 pp.9, 11: the choice of what a product puts on a controller
@@ -188,13 +188,13 @@ m1/p.15#4 | receiver | recommended | M1 p.15 Timbre Controllers | instrument | H
 m1/p.15#5 | receiver | recommended | M1 p.15 Timbre Controllers | covered | Brightness is relative: 64 is no change, lower less bright and higher brighter |
 m1/p.15#6 | receiver | recommended | M1 p.15-16 Sound Controllers | instrument | the timbre and envelope time controllers are for performance and do not change a preset's stored data | M1 pp.15-16: the product's stored sounds
 m1/p.15#7 | receiver | recommended | M1 p.15-16 Sound Controllers | instrument | timbre and envelope time controllers act on sustaining notes with no retrigger | M1 p.15-16: how a sustaining voice follows a controller
-m1/p.15#8 | receiver | permitted | M1 p.15-16 Sound Controllers | instrument | the effective range of these controllers can be set per preset | M1 pp.15-16: a property of the sound
+m1/p.15#8 | receiver | permitted | M1 p.15-16 Sound Controllers | instrument | how far these controllers reach may differ from preset to preset | M1 pp.15-16: a property of the sound
 m1/p.16#1 | receiver | required | M1 p.16 Envelope Time Controllers | covered | Release Time (72) and Attack Time (73) are relative to the preset: below 64 shorter, 64 no change, above longer |
 m1/p.16#2 | receiver | recommended | M1 p.16 Envelope Time Controllers | instrument | the time controllers affect by default every envelope about to enter its release or attack, with started phases as an option | M1 p.16: a property of the envelope generator
 m1/p.16#3 | receiver | recommended | M1 p.16 Envelope Time Controllers | instrument | the time controllers interact predictably with attack and release velocity | M1 p.16: a property of the envelope generator
 m1/p.16#4 | receiver | required | M1 p.16 Portamento Controller | instrument | the glide of a Portamento Control goes at the rate the portamento time controller sets | M1 p.16: the pitch motion of the voice; the library names the source note
 m1/p.16#5 | receiver | required | M1 p.16-17 Portamento Controller | covered | receiving a Portamento Control changes no sounding or releasing note by itself |
-m1/p.16#6 | receiver | required | M1 p.16 Portamento Controller | instrument | Pitch Bend offsets both the glide source pitch and the target note | M1 p.16: the pitch path of a voice's glide; the receiver reports the source key and the channel bend apart
+m1/p.16#6 | receiver | required | M1 p.16 Portamento Controller | instrument | a bend moves the start of a glide as well as its target | M1 p.16: the pitch path of a voice's glide; the receiver reports the source key and the channel bend apart
 m1/p.17#1 | sender | required | M1 p.17 Registered and Non-Registered Parameter Numbers | covered | a sender selects the parameter number first and then sends Data Entry, Increment or Decrement |
 m1/p.17#2 | sender | recommended | M1 p.17 Registered and Non-Registered Parameter Numbers | na-app | a maker publishes the list of its Non-Registered Parameter assignments in the manual | M1 p.17 rule 1: product documentation
 m1/p.17#3 | receiver | recommended | M1 p.17 Registered and Non-Registered Parameter Numbers | covered | once reception is enabled a receiver waits for both the MSB and LSB of a number before acting on a value | the translator acts once both halves of a number have arrived
@@ -244,7 +244,7 @@ m1/rx/omni-mono-ignores-m | receiver | required | M1 p.23 Omni-On/Mono | covered
 m1/tx/omni-mono-m | sender | recommended | M1 p.23 Omni-On/Mono | covered | Mono Mode On with M above 1 is not sent to a receiver in Omni on |
 m1/rx/unimplemented-mode-fallback | receiver | recommended | M1 p.23 Modes Not Implemented in a Receiver | missing | asked for Mode 4 it lacks, a receiver changes to Omni On Poly, or Omni On Mono when M is 1, rather than ignore the message | also pp.23-24 and the chart on p.23; the receiver ignores M other than 1
 m1/rx/fallback-ignores-continuous | receiver | recommended | M1 p.23 Modes Not Implemented in a Receiver | missing | a receiver that fell back from Mode 4 ignores continuous controllers where it can, so one voice's bend or modulation does not reach all |
-m1/rx/fallback-keeps-omni | receiver | recommended | M1 p.23 Modes Not Implemented in a Receiver | missing | after falling back to Omni On Poly, an Omni Off leaves Omni on unless a Poly message is also received |
+m1/rx/fallback-keeps-omni | receiver | recommended | M1 p.23 Modes Not Implemented in a Receiver | missing | once a receiver has fallen back to Omni On, Poly, Omni stays on through an Omni Off until a Poly message arrives |
 m1/rx/mode-message-repeated | receiver | required | M1 p.23 Modes Not Implemented in a Receiver | covered | a repeated Omni or Poly or Mono message changes no mode and causes no fault |
 m1/rx/local-notes-apart | receiver | recommended | M1 p.24 All Notes Off | na-app | notes from the local keyboard are kept apart from MIDI notes: All Notes Off and Note Off end only MIDI notes, and a local key release ends no MIDI note | M1 p.24-25: a product's own keyboard; the receiver keeps only what it is given, so the app keeps local keys out of it
 m1/tx/mode-messages-not-as-all-notes-off | sender | recommended | M1 p.25 All Notes Off | na-app | Omni and Mono or Poly messages are not sent in place of All Notes Off | p.25: which message to send is the choice of the app
@@ -260,10 +260,10 @@ m1/tx/local-off-still-sends | sender | recommended | M1 p.26 Local Control | na-
 m1/p.27#1 | both | required | M1 p.27 System Common Messages | covered | the System Common status bytes are F1, F2, F3, F6 and F7, with their data bytes |
 m1/rx/song-position-count | both | required | M1 p.27 Song Position Pointer | covered | Song Position goes up by one every sixth clock from Start or Continue until Stop | the pointer as a unit of time is m1/song-position-pointer
 m1/rx/song-position-pointer-moves | receiver | required | M1 p.27 Song Position Pointer | covered | a received Song Position Pointer moves a source that does not play to that many times 6 clocks, ready to play from there; one that arrives while it plays is out of place (p.29) and is not acted on | also p.31 Stop Message
-m1/rx/song-position-needs-sync | receiver | recommended | M1 p.27 Song Position Pointer | covered | Song Position Pointer is ignored unless the receiver is set to MIDI sync | also p.28
+m1/rx/song-position-needs-sync | receiver | recommended | M1 p.27 Song Position Pointer | covered | a receiver that is not set to MIDI sync disregards Song Position Pointer | also p.28
 m1/rx/start-is-position-zero | receiver | required | M1 p.28 Song Position Pointer | covered | a synced receiver reads Start as position 0 followed by Continue, and so plays from the beginning | also p.30 Start
 m1/rx/start-quickly | receiver | recommended | M1 p.28 Song Position Pointer | instrument | a stopped sequencer can start quickly on Start even from mid-song | p.28: the speed of the product
-m1/rx/song-position-counts-while-locating | receiver | required | M1 p.28 Recommended Use of Song Position Pointer | covered | while locating after a pointer, a receiver accepts Start or Continue and counts the clocks that follow | also p.29 Reception of Song Position and Song Select
+m1/rx/song-position-counts-while-locating | receiver | required | M1 p.28 Recommended Use of Song Position Pointer | covered | after a pointer, Start or Continue is taken during the locate and the clocks from then on are counted | also p.29 Reception of Song Position and Song Select
 m1/rx/song-position-joins-in-sync | receiver | required | M1 p.28 Recommended Use of Song Position Pointer | covered | once located, playback joins at the pointer position plus the clocks counted meanwhile |
 m1/rx/song-select | receiver | required | M1 p.29 Song Select | covered | Song Select chooses the song or sequence that the next Start plays |
 m1/rx/song-select-needs-sync | receiver | recommended | M1 p.29 Song Select | covered | Song Select is ignored unless the receiver follows incoming Real Time |
@@ -271,7 +271,7 @@ m1/tx/song-messages-while-stopped | sender | required | M1 p.29 Reception of Son
 m1/rx/tune-request | receiver | required | M1 p.29 Tune Request | instrument | Tune Request asks analog oscillators to tune | p.29: an act on the sound hardware; the byte is m1/p.27#1
 m1/p.30#1 | both | required | M1 p.30 System Real Time Messages | covered | the Real Time status bytes are F8, FA, FB, FC, FE and FF, with no channel and no data |
 m1/rx/real-time-unused | receiver | recommended | M1 p.30 System Real Time Messages | na-app | an instrument with no use for Real Time messages ignores them | M1 p.30: what an instrument does with a message it was told and has no use for
-m1/timing-clock-rate | both | required | M1 p.30 Timing Clock | covered | Timing Clock is sent 24 times a quarter note |
+m1/timing-clock-rate | both | required | M1 p.30 Timing Clock | covered | there are 24 Timing Clocks to the quarter note |
 m1/tx/clock-while-stopped | sender | recommended | M1 p.30 Timing Clock | covered | clocks sent while not playing go at the tempo set at the time | also p.32: a sequencer may go on sending them while stopped
 m1/rx/clock-while-stopped | receiver | permitted | M1 p.30 Timing Clock | informative | a synced receiver can lock to the clock tempo before Start or Continue | M1 p.30: permitted by the clause and not used here: there is no clock follower
 m1/tx/start | sender | required | M1 p.30 Start | covered | a clock master sends Start when play begins from the beginning |
@@ -327,9 +327,9 @@ m1/sysex/reuse-codes | both | permitted | M1 p.34 | informative | another maker 
 m1/sysex/no-conflicting-extension | both | required | M1 p.34 | na-app | a maker that uses another's format does not change or extend it in conflict with the published one | M1 p.34: a duty of the product maker
 m1/sysex/published-format-stays | both | recommended | M1 p.34 | na-app | a published format changes only to fix errors, and a new format is published like the first | M1 p.34: a duty of the manufacturer
 m1/sysex/id-groups | both | permitted | M1 p.34 | informative | one-byte and three-byte manufacturer IDs are given out in American, European, Japanese, other and special ranges | M1 p.34 Distribution of ID Numbers: allocation by the registry
-m1/sysex/zero-ids | both | required | M1 p.34 | covered | the IDs 00 and 00 00 00 are not used |
+m1/sysex/zero-ids | both | required | M1 p.34 | covered | neither 00 nor 00 00 00 is anyone's ID |
 m1/sysex/three-byte-id | both | required | M1 p.34; Table VII note 1 (T-8) | covered | an ID whose first byte is 00 has two more ID bytes |
-m1/sysex/non-commercial-id | sender | required | M1 p.34; Table VII note 1 (T-8) | na-app | the ID 7D is for non-commercial use and is in no product released to the public | M1 p.34: whether a product is released to the public is the maker's
+m1/sysex/non-commercial-id | sender | required | M1 p.34; Table VII note 1 (T-8) | na-app | ID 7D is set aside for non-commercial work and stays out of released products | M1 p.34: whether a product is released to the public is the maker's
 m1/sysex/obtain-id | both | permitted | Table VII note 1 (T-8) | na-app | a manufacturer obtains its ID from the MIDI association | T-8: a step the manufacturer takes with the registry
 m1/tables/manufacturer-ids | both | permitted | Table VIIb (T-11 to T-13) | informative | a table lists the manufacturer IDs assigned when the text was printed | Table VIIb: a registry snapshot
 m1/p.8#4 | both | permitted | M1 p.8 Channel Modes | informative | an instrument's transmitter and receiver can each use its own Channel Mode and channel | M1 p.8: permitted; a receiver is configured apart from any sender, and no test is about it
@@ -348,7 +348,7 @@ m1/rx/independent-flags | receiver | recommended | M1 p.23 Modes Not Implemented
 m1/rx/panel-mode-caution | receiver | recommended | M1 p.21 Receiver's Mode | na-app | a mode set on the panel is chosen with care, since it can leave the receiver not answering a transmitter as expected | M1 p.21: a caution to whoever designs and uses the panel
 m1/p.19#9 | receiver | permitted | M1 p.19 Program Change | instrument | a Program Change need not change a tone: it can pick a drum pattern or an effect preset | M1 p.19: what a program is belongs to the instrument
 m1/p.19#10 | receiver | permitted | M1 p.19 Aftertouch | instrument | the receiver chooses what pressure modifies, such as volume, timbre or vibrato | M1 p.19: what the sound does
-m1/tx/mono-mode-request | sender | permitted | M1 p.22 Omni-On/Mono | covered | a transmitter can send Mono Mode On to put a receiver into Mono mode |
+m1/tx/mono-mode-request | sender | permitted | M1 p.22 Omni-On/Mono | covered | Mono Mode On is how a transmitter asks a receiver for Mono mode |
 m1/rx/all-notes-off-undifferentiated | receiver | recommended | M1 p.25 All Notes Off | na-app | an instrument that cannot tell its local keys from MIDI notes ignores All Notes Off | M1 p.25: a product whose own keys reach the same notes; the app keeps them out of the receiver or does not pass All Notes Off
 m1/tx/all-sound-off-not-a-replacement | sender | recommended | M1 p.25 All Sound Off | na-app | All Sound Off is not sent in place of releasing the hold pedal or turning Master Volume down | M1 p.25: which message the application sends for a purpose is its choice
 m1/tx/start-resets-position | sender | recommended | M1 p.27 Song Position Pointer | covered | a sequencer sets its Song Position to 0 when Start begins play from the beginning |
@@ -356,7 +356,7 @@ m1/tx/no-advance-before-first-clock | sender | required | M1 p.31 Start or Conti
 m1/rx/stop-completes-clock-interval | receiver | permitted | M1 p.31 Stop Message | informative | on Stop a synced sequencer finishes the internal ticks of the current MIDI clock, so Continue resumes on a clock boundary | M1 p.31 figure: permitted by the clause and not used here: there is no internal tick clock
 m1/p.A5#1 | sender | permitted | M1 p.A-5 Further Description of Hold Pedal | instrument | a second release switch also uses controller 64 | p.A-5: what that switch does is the instrument's
 m1/chart-sysex-pages | both | recommended | M1 p.A-8 MIDI Implementation Chart Instructions item 9 | na-app | a product's manual describes its System Exclusive implementation in full on pages apart from the chart | p.A-8: a duty of the product's manual
-m1/tables/mode-value-zero | sender | required | Table IV (T-5) | covered | All Sound Off, Reset All Controllers, All Notes Off, Omni Off, Omni On and Poly are sent with a value of 0 |
+m1/tables/mode-value-zero | sender | required | Table IV (T-5) | covered | the value byte is 0 for All Sound Off, Reset All Controllers, All Notes Off and the four Omni, Mono and Poly messages |
 rp-049/p.1#1 | both | permitted | RP-049 p.1 | informative | 3D positioning is wanted for interactive audio and multichannel production, on large and small synthesizers | RP-049 p.1 Background: motivation only
 rp-049/p.2#1 | both | permitted | RP-049 p.2 | informative | objects are positioned by azimuth, elevation and distance from the listener and not by X, Y, Z coordinates | RP-049 p.2: rationale for the parameters that p.4-6 define
 rp-049/p.2#2 | receiver | required | RP-049 p.2 | missing | a 3D Sound Controller works relative to the like setting from other MIDI controls or the preset and does not replace it |
@@ -399,7 +399,7 @@ rp-049/p.7#2 | receiver | required | RP-049 p.7 | missing | pan spread angle def
 rp-049/p.7#3 | both | required | RP-049 p.7 | covered | parameter 08H is roll angle, with the azimuth value mapping |
 rp-049/p.7#4 | receiver | required | RP-049 p.7 | missing | roll angle defaults to 40/00, which is 0 degrees |
 rp-049/p.7#5 | receiver | required | RP-049 p.7 | covered | Pan places a sound inside the stereo field whose centre and edges the 3D controllers set |
-rp-049/p.8#1 | receiver | required | RP-049 p.8 | covered | azimuth and elevation give the direction from the listener to the centre of the stereo field |
+rp-049/p.8#1 | receiver | required | RP-049 p.8 | covered | azimuth and elevation point from the listener to where the stereo field is centred |
 rp-049/p.8#2 | receiver | required | RP-049 p.8 | covered | the stereo field spans twice the pan spread angle, from a single line at 0 to all around the listener |
 rp-049/p.8#3 | receiver | required | RP-049 p.8 | covered | roll rotates the stereo field about the line from the listener to the field centre |
 rp-049/p.8#4 | receiver | required | RP-049 p.8 | covered | Pan 0 is the left edge of the stereo field, 64 its centre and 127 the right edge |
@@ -417,15 +417,15 @@ rp-049/p.10#4 | receiver | required | RP-049 p.10 | covered | with a reference r
 rp-049/p.10#5 | both | permitted | RP-049 p.10 | informative | another attenuation law with an exponent, and future selectable models, are mentioned; the default is the model above | RP-049 p.10: reference material and possible future extensions
 ca-033/p.1#1 | both | permitted | CA-033 p.1 | informative | the document adds 3.3 V signaling and optional RF grounding and replaces the Hardware section of MIDI 1.0 4.2 | CA-033 p.1 Abstract and Background
 ca-033/p.2#1 | both | required | CA-033 p.2 | na-adapter | the serial line is asynchronous at 31.25 kbaud within 1 percent | CA-033 p.2 Hardware: the port rate is set by whatever opens the UART
-ca-033/p.2#2 | both | required | CA-033 p.2 | na-adapter | a byte is one start bit, 8 data bits and one stop bit, with no parity | CA-033 p.2 Hardware and Figure 1: UART framing is set by the port
+ca-033/p.2#2 | both | required | CA-033 p.2 | na-adapter | on the wire each byte has a start bit, eight data bits, a stop bit and no parity | CA-033 p.2 Hardware and Figure 1: UART framing is set by the port
 ca-033/p.2#3 | both | required | CA-033 p.2 | na-adapter | a byte takes 10 bit times, 320 microseconds, which bounds how fast bytes go out | CA-033 p.2: the port driver's byte time
-ca-033/p.2#4 | both | required | CA-033 p.2 | instrument | the start bit is logical 0 with current on and the stop bit logical 1 with current off | CA-033 p.2: a property of the circuit, connector or cable
+ca-033/p.2#4 | both | required | CA-033 p.2 | instrument | current flows for the start bit, a logical 0, and not for the stop bit, a logical 1 | CA-033 p.2: a property of the circuit, connector or cable
 ca-033/p.2#5 | both | required | CA-033 p.2 | na-adapter | a byte is sent least significant bit first | CA-033 p.2 Hardware: the UART orders the bits
 ca-033/p.2#6 | both | required | CA-033 p.2 | instrument | the interface is a 5 mA current loop in which logical 0 is current on | CA-033 p.2: a property of the circuit, connector or cable
 ca-033/p.2#7 | both | required | CA-033 p.2 | instrument | one output drives only one input | CA-033 p.2: a property of the circuit, connector or cable
 ca-033/p.2#8 | both | required | CA-033 p.2 | instrument | an opto-isolator separates transmitter and receiver circuits | CA-033 p.2: a property of the circuit, connector or cable
 ca-033/p.2#9 | both | required | CA-033 p.2 | instrument | the receiver turns on with less than 5 mA | CA-033 p.2: a property of the circuit, connector or cable
-ca-033/p.2#10 | both | recommended | CA-033 p.2 | instrument | rise and fall times are under 2 microseconds | CA-033 p.2: a property of the circuit, connector or cable
+ca-033/p.2#10 | both | recommended | CA-033 p.2 | instrument | edges take less than 2 microseconds, rising or falling | CA-033 p.2: a property of the circuit, connector or cable
 ca-033/p.2#11 | both | permitted | CA-033 p.2 | informative | an optional Thru output gives an unaltered copy of the data arriving at In | CA-033 p.2: optional Thru circuit of a hardware port; no code here
 ca-033/p.2#12 | both | permitted | CA-033 p.2 | informative | opto-isolator response time adds timing error along a Thru chain, which limits its length | CA-033 p.2: explains the cause of errors
 ca-033/p.2#13 | both | recommended | CA-033 p.2 | instrument | chains of more than three devices use faster opto-isolators | CA-033 p.2: a property of the circuit, connector or cable
@@ -434,17 +434,17 @@ ca-033/p.2#15 | both | required | CA-033 p.2 | instrument | the output resistors
 ca-033/p.2#16 | both | permitted | CA-033 p.2 | instrument | a buffer between the UART and the output resistor is optional | CA-033 p.2: a property of the circuit, connector or cable
 ca-033/p.3#1 | both | required | CA-033 p.3 | instrument | the input has a series resistor, a reverse protection diode and an opto-isolator, its pull-up chosen for the isolator | CA-033 p.3: a property of the circuit, connector or cable
 ca-033/p.3#2 | both | required | CA-033 p.3 | instrument | the Thru output resistors follow the same voltage choice as those of Out | CA-033 p.3: a property of the circuit, connector or cable
-ca-033/p.3#3 | both | required | CA-033 p.3 | instrument | Out, In and Thru jacks are 5-pin 180 degree DIN female panel receptacles | CA-033 p.3: a property of the circuit, connector or cable
-ca-033/p.3#4 | both | required | CA-033 p.3 | instrument | the jacks are labeled MIDI OUT, MIDI IN and MIDI THRU | CA-033 p.3: a property of the circuit, connector or cable
-ca-033/p.3#5 | both | recommended | CA-033 p.3 | instrument | pins 1 and 3 are left unconnected in receiver and transmitter | CA-033 p.3: a property of the circuit, connector or cable
+ca-033/p.3#3 | both | required | CA-033 p.3 | instrument | the three jacks are female 5-pin 180 degree DIN sockets on the panel | CA-033 p.3: a property of the circuit, connector or cable
+ca-033/p.3#4 | both | required | CA-033 p.3 | instrument | the panel marks them MIDI IN, MIDI OUT and MIDI THRU | CA-033 p.3: a property of the circuit, connector or cable
+ca-033/p.3#5 | both | recommended | CA-033 p.3 | instrument | neither the receiver nor the transmitter wires pins 1 and 3 | CA-033 p.3: a property of the circuit, connector or cable
 ca-033/p.3#6 | both | required | CA-033 p.3 | instrument | pin 2 of the In jack has no DC path to receiver ground | CA-033 p.3: a property of the circuit, connector or cable
 ca-033/p.3#7 | both | permitted | CA-033 p.3 | instrument | pin 2 of the In jack may connect to ground through a small capacitor, typically 0.1 uF | CA-033 p.3: a property of the circuit, connector or cable
 ca-033/p.3#8 | both | required | CA-033 p.3 | instrument | the shield of the In jack has no DC path to receiver ground | CA-033 p.3: a property of the circuit, connector or cable
-ca-033/p.3#9 | both | permitted | CA-033 p.3 | instrument | the shield of the In jack may connect to ground through a small capacitor | CA-033 p.3: a property of the circuit, connector or cable
+ca-033/p.3#9 | both | permitted | CA-033 p.3 | instrument | a small capacitor may tie the shield of the In jack to ground | CA-033 p.3: a property of the circuit, connector or cable
 ca-033/p.3#10 | both | permitted | CA-033 p.3 | instrument | the shields of the Out and Thru jacks may be unconnected or grounded | CA-033 p.3: a property of the circuit, connector or cable
 ca-033/p.3#11 | both | required | CA-033 p.3 | instrument | a cable is at most 15 m (50 ft) long | CA-033 p.3: a property of the circuit, connector or cable
 ca-033/p.3#12 | both | required | CA-033 p.3 | instrument | each cable end has a 5-pin DIN male plug | CA-033 p.3: a property of the circuit, connector or cable
-ca-033/p.3#13 | both | required | CA-033 p.3 | instrument | the cable is a shielded twisted pair with the shield on pin 2 at both ends | CA-033 p.3: a property of the circuit, connector or cable
+ca-033/p.3#13 | both | required | CA-033 p.3 | instrument | pin 2 carries the shield of the twisted pair at each end of a cable | CA-033 p.3: a property of the circuit, connector or cable
 ca-033/p.4#1 | both | required | CA-033 p.4 | instrument | the cable shield is not connected to the plug shell | CA-033 p.4: a property of the circuit, connector or cable
 ca-033/p.4#2 | both | permitted | CA-033 p.4 | instrument | the cable may connect pins 1 and 3 | CA-033 p.4: a property of the circuit, connector or cable
 ca-033/p.4#3 | both | permitted | CA-033 p.4 | informative | the derivation gives 3.3 V as the lowest transmitter voltage and works out resistor values and currents | CA-033 pp.4-5 Low-Voltage Technical Notes: explains the values on p.2
@@ -454,7 +454,7 @@ ca-033/p.5#2 | both | permitted | CA-033 p.5 | informative | 3.3 V output works 
 ca-033/p.6#1 | both | permitted | CA-033 p.6 | instrument | ferrite beads on the jack pins and shields are optional RF filters | CA-033 p.6: a property of the circuit, connector or cable
 ca-033/p.6#2 | both | recommended | CA-033 p.6 | instrument | ferrite beads, when fitted, sit close to the jacks | CA-033 p.6: a property of the circuit, connector or cable
 rp-028/p.1#1 | both | recommended | RP-028 p.1 | na-app | a maker ships a chart with the device or puts it online | RP-028 p.1 Introduction: publishing a document with a product
-rp-028/p.1#2 | both | recommended | RP-028 p.1 | na-app | the version 2 chart has 3 pages and is the preferred format | RP-028 p.1: the Implementation Chart, a printed form a maker fills in
+rp-028/p.1#2 | both | recommended | RP-028 p.1 | na-app | the chart of choice is the three-page version 2 | RP-028 p.1: the Implementation Chart, a printed form a maker fills in
 rp-028/p.1#3 | both | permitted | RP-028 p.1 | informative | a maker may use the original 1-page chart of the MIDI 1.0 specification, and using version 2 is optional | RP-028 p.1: permission; the 1-page layout is defined elsewhere
 rp-028/p.1#4 | both | recommended | RP-028 p.1 | na-app | every chart has the same size and lines, so one Transmit column compares with another Recognize column | RP-028 p.1: the Implementation Chart, a printed form a maker fills in
 rp-028/p.1#5 | both | recommended | RP-028 p.1 | na-app | the chart fits A4 and letter paper, with page breaks for smaller pages and the row height kept | RP-028 p.1: page layout of the printed document
@@ -483,13 +483,13 @@ rp-028/p.2#12 | both | required | RP-028 p.2 | na-app | System Reset is marked Y
 rp-028/p.2#13 | both | required | RP-028 p.2 | na-app | Tune Request is marked Yes or No in each direction | RP-028 p.2: the Implementation Chart, a printed form a maker fills in
 rp-028/p.2#14 | both | required | RP-028 p.2 | na-app | each listed Universal System Exclusive message, from Sample Dump to Master Fine/Coarse Tune, is marked Yes or No | RP-028 p.2: the Implementation Chart, a printed form a maker fills in
 rp-028/p.2#15 | both | required | RP-028 p.2 | na-app | further Universal messages go under Other, with their names in Remarks | RP-028 p.2: the Implementation Chart, a printed form a maker fills in
-rp-028/p.2#16 | both | required | RP-028 p.2 | na-app | Manufacturer or Non-Commercial System Exclusive is marked Yes or No | RP-028 p.2: the Implementation Chart, a printed form a maker fills in
+rp-028/p.2#16 | both | required | RP-028 p.2 | na-app | the chart answers Yes or No for Manufacturer and for Non-Commercial System Exclusive | RP-028 p.2: the Implementation Chart, a printed form a maker fills in
 rp-028/p.2#17 | both | required | RP-028 p.2 | na-app | Remarks names each such message and either Non-Commercial or the maker's name and Manufacturer ID | RP-028 p.2: the Implementation Chart, a printed form a maker fills in
 rp-028/p.2#18 | both | required | RP-028 p.2 | na-app | NRPNs are marked Yes or No | RP-028 p.2: the Implementation Chart, a printed form a maker fills in
 rp-028/p.2#19 | both | permitted | RP-028 p.2 | informative | Remarks may list the NRPNs used | RP-028 p.2: permitted entry of the Implementation Chart, a printed form
 rp-028/p.2#20 | both | required | RP-028 p.2 | na-app | each RPN, 00 to 05, is marked Yes or No | RP-028 p.2: the Implementation Chart, a printed form a maker fills in
 rp-028/p.3#1 | both | required | RP-028 p.3 | na-app | MIDI Clock is marked Yes or No | RP-028 p.3: the Implementation Chart, a printed form a maker fills in
-rp-028/p.3#2 | both | required | RP-028 p.3 | na-app | Song Position Pointer is marked Yes or No | RP-028 p.3: the Implementation Chart, a printed form a maker fills in
+rp-028/p.3#2 | both | required | RP-028 p.3 | na-app | the chart answers Yes or No for Song Position Pointer | RP-028 p.3: the Implementation Chart, a printed form a maker fills in
 rp-028/p.3#3 | both | required | RP-028 p.3 | na-app | Song Select is marked Yes or No | RP-028 p.3: the Implementation Chart, a printed form a maker fills in
 rp-028/p.3#4 | both | required | RP-028 p.3 | na-app | Start, Continue and Stop, a line each in the template, are each marked Yes or No | RP-028 p.3: the Implementation Chart, a printed form a maker fills in
 rp-028/p.3#5 | both | required | RP-028 p.3 | na-app | MIDI Time Code is marked Yes or No | RP-028 p.3: the Implementation Chart, a printed form a maker fills in

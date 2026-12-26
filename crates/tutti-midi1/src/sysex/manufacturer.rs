@@ -36,8 +36,8 @@ use crate::U7;
 )]
 pub struct ManufacturerId([U7; 3]);
 
-/// Why three bytes are no [`ManufacturerId`] ("00 and 00 00 00 are not to be used", Distribution of
-/// ID Numbers).
+/// Why three bytes are no [`ManufacturerId`] (both forms of zero are excluded, Distribution of ID
+/// Numbers).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
 pub enum ManufacturerIdError {
@@ -373,8 +373,7 @@ mod tests {
         );
     }
 
-    /// "System Exclusive ID numbers 7E (Non-Real Time) and 7F (Real Time) are Universal
-    /// Exclusive IDs".
+    /// The IDs 7E (Non-Real Time) and 7F (Real Time) are Universal and no manufacturer's.
     #[test]
     fn the_universal_ids_are_seven_e_and_seven_f() {
         assert_eq!(

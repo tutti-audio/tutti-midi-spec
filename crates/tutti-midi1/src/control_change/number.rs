@@ -119,16 +119,16 @@ impl ControllerNumber {
     /// High Resolution Velocity Prefix (CA-031, not in Table III): the low 7 bits of the velocity
     /// of the next Note On or Note Off, controller 88.
     pub const HIGH_RESOLUTION_VELOCITY_PREFIX: ControllerNumber = ControllerNumber(88);
-    /// Effects 1 Depth (formerly External Effects Depth; default: Reverb Send Level, RP-023),
+    /// Effects 1 Depth (once External Effects Depth; the Reverb Send Level by default, RP-023),
     /// controller 91.
     pub const EFFECTS_1_DEPTH: ControllerNumber = ControllerNumber(91);
-    /// Effects 2 Depth (formerly Tremolo Depth), controller 92.
+    /// Effects 2 Depth (once Tremolo Depth), controller 92.
     pub const EFFECTS_2_DEPTH: ControllerNumber = ControllerNumber(92);
     /// Effects 3 Depth (formerly Chorus Depth; default: Chorus Send Level, RP-023), controller 93.
     pub const EFFECTS_3_DEPTH: ControllerNumber = ControllerNumber(93);
-    /// Effects 4 Depth (formerly Celeste (Detune) Depth), controller 94.
+    /// Effects 4 Depth (once Celeste (Detune) Depth), controller 94.
     pub const EFFECTS_4_DEPTH: ControllerNumber = ControllerNumber(94);
-    /// Effects 5 Depth (formerly Phaser Depth), controller 95.
+    /// Effects 5 Depth (once Phaser Depth), controller 95.
     pub const EFFECTS_5_DEPTH: ControllerNumber = ControllerNumber(95);
     /// Data increment (an event, not a value), controller 96.
     pub const DATA_INCREMENT: ControllerNumber = ControllerNumber(96);
@@ -204,10 +204,10 @@ impl ControllerNumber {
 
     /// Returns how this message turns off the channel's notes, or `None` if it does not.
     ///
-    /// All Sound Off (120) cuts them. All Notes Off (123) releases them, and so do the messages
-    /// that "also function as All Notes Off": Omni Off, Omni On, Mono Mode On and Poly Mode On (124
-    /// to 127). Reset All Controllers (121) and Local Control (122) end no note (MIDI 1.0 Detailed
-    /// Specification, All Sound Off and Mode Messages as All Notes Off Messages).
+    /// All Sound Off (120) cuts them. All Notes Off (123) releases them, and so do Omni Off, Omni
+    /// On, Mono Mode On and Poly Mode On (124 to 127), each of which does its work too. Reset All
+    /// Controllers (121) and Local Control (122) end no note (MIDI 1.0 Detailed Specification, All
+    /// Sound Off and Mode Messages as All Notes Off Messages).
     ///
     /// # Examples
     ///

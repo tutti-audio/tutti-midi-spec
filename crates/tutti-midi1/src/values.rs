@@ -336,8 +336,7 @@ impl U21 {
 impl U7 {
     /// Returns `true` from 64 up: how a switch controller such as a pedal is read.
     ///
-    /// The specification says to "recognize 0-63 as OFF and 64-127 as ON" (MIDI 1.0, Control
-    /// Change).
+    /// The specification reads 0 to 63 as off and 64 to 127 as on (MIDI 1.0, Control Change).
     ///
     /// # Examples
     ///

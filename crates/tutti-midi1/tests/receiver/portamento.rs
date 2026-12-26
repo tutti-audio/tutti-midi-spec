@@ -43,8 +43,8 @@ fn a_portamento_control_from_a_sounding_key_retunes_that_voice() {
     assert_eq!(rig.note_off(0, 64), [release(2)]);
 }
 
-/// M1 p.16: in Mono mode, a new overlapped note makes an immediate pitch jump to the key the
-/// Portamento Control names, then a glide: the move leaves that key, not the sounding one.
+/// M1 p.16: in Mono mode, a new overlapped note jumps at once to the key the Portamento Control
+/// names and glides from there: the move leaves that key, not the sounding one.
 ///
 /// Spec: m1/rx/portamento-control
 #[test]
@@ -76,9 +76,9 @@ fn portamento_on_glides_from_the_previous_key() {
     assert_eq!(rig.note_off(0, 67), [glide_to(2, 1, 60, 67)]);
 }
 
-/// M1 p.16: "In all modes, the note is turned off by a note that matches the Note-On key
-/// number". A note the damper keeps, moved by a Portamento Control, is the new key's: the
-/// damper coming up leaves it, and the new key's Note Off releases it.
+/// M1 p.16: in every mode, the Note Off that ends a note is the one with its key number. A note the
+/// damper keeps, moved by a Portamento Control, is the new key's: the damper coming up leaves it,
+/// and the new key's Note Off releases it.
 ///
 /// Spec: m1/rx/portamento-control, m1/rx/portamento-control-note-off
 #[test]

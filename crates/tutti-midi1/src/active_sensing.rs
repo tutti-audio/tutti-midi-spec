@@ -5,9 +5,9 @@
 //! Specification, p. 32: transmitters leave at most 300 ms between messages, receivers judge at
 //! over 330 ms.
 //!
-//! [`Monitor`] is that rule for one input. It reads no clock: you give it each message's time.
-//! When it answers `true`, turn off all voices and return to normal operation
-//! (`turn_voices_off` of the `receiver` feature's receiver).
+//! [`Monitor`] is that rule for one input. It reads no clock: you give it each message's time. When
+//! it answers `true`, silence the voices and go on as before (`turn_voices_off` of the `receiver`
+//! feature's receiver).
 //!
 //! # Examples
 //!

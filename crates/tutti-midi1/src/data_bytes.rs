@@ -5,8 +5,8 @@ use crate::U7;
 /// A number stored in one to five data bytes, each holding 7 bits.
 ///
 /// System Exclusive messages store numbers this way, because a data byte's top bit is always 0
-/// (MIDI 1.0 Data Bytes: "the Most Significant Bit (MSB) is always set to binary 0"). The width is
-/// part of the value, so a number too big for its width is refused, never cut off.
+/// (MIDI 1.0, Data Bytes). The width is part of the value, so a number too big for its width is
+/// refused, never cut off.
 ///
 /// In method names, `le_bytes` means least significant byte first, and `be_bytes` most significant
 /// first. Sample Dump numbers are least significant first. A sample word sits left-justified, most

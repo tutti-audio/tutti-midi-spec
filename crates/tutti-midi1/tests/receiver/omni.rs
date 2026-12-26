@@ -68,7 +68,7 @@ fn reset_all_controllers_is_ignored_while_omni_is_on() {
     assert!(rig.receiver.is_damper_down(channel(2)));
 }
 
-/// M1 p.23: with Omni on, M is ignored and the receiver is monophonic.
+/// M1 p.23: with Omni on, the receiver plays one voice whatever M says.
 ///
 /// Spec: m1/rx/channel-modes, m1/rx/omni-mono-ignores-m
 #[test]

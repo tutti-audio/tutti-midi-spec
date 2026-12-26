@@ -67,8 +67,8 @@
 //! A Mono channel (Mode 2 or 4, or any channel while the Legato Footswitch is down) sounds one note
 //! at a time. A new Note On takes the sound over:
 //!
-//! - [`Event::Retarget`], with no new attack, if a key was still down (p. 22: "change pitch to the
-//!   new note, but not restart the envelopes");
+//! - [`Event::Retarget`], with no new attack, if a key was still down (p. 22: the pitch moves and
+//!   the envelopes run on);
 //! - else [`Event::Retrigger`].
 //!
 //! [`Overlap::Retrigger`] makes overlapped notes attack anew, but not while the footswitch is down.
