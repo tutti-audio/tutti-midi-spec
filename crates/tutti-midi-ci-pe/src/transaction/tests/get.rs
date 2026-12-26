@@ -213,9 +213,10 @@ fn a_request_times_out_at_three_seconds_and_its_id_is_free() {
     };
     assert_eq!(nak.original_transaction_sub_id2.get(), 0x34);
     assert_eq!(nak.status, nak::Status::Timeout);
-    assert!(
-        chunks(&actions).is_empty(),
-        "no Notify message: {actions:?}"
+    assert_eq!(
+        sent(&actions).len(),
+        1,
+        "the NAK and no Notify: {actions:?}"
     );
     assert_eq!(detail_bytes(&nak.details)[0], request.get());
     assert_eq!(
@@ -261,10 +262,7 @@ fn a_get_the_initiator_terminates_is_concluded_without_a_reply() {
         nak.status,
         nak::Status::TerminatesTransaction(Role::Initiator)
     );
-    assert!(
-        super::chunks(&ended).is_empty(),
-        "no Notify message: {ended:?}"
-    );
+    assert_eq!(sent(&ended).len(), 1, "the NAK and no Notify: {ended:?}");
     assert!(matches!(
         one_finished(&ended).1,
         Err(TransactionError::TooLarge(_))
