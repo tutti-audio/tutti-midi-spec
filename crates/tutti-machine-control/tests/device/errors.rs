@@ -1,8 +1,11 @@
 //! The COMMAND ERROR field, the error level and the error halt.
 
-use tutti_machine_control::Output;
+use tutti_machine_control::{ControlledDevice, Output};
+use tutti_universal_sysex::tutti_units::Losses;
 
-use crate::rig::{ask, device, error_code, outputs, read_field, send, set_level};
+use crate::rig::{
+    ask, at, config, device, error_code, message_to, outputs, read_field, send, set_level,
+};
 
 /// Spec: rp-013/p.54#3
 #[test]
@@ -118,4 +121,26 @@ fn a_read_of_an_unsupported_field_names_it_in_a_response_error() {
         ask(&mut device, &[0x42, 0x04, 0x1F, 0x44, 0x1F, 0x4A]),
         [vec![0x42, 0x02, 0x1F, 0x4A], vec![0x44, 0x01, 0x00]]
     );
+}
+
+/// Each command not carried out for an error is counted, as is each thrown away in a halt and
+/// each of a message there is no room for. A command for another device or one CONTROL DISABLE
+/// ignores is not.
+#[test]
+fn what_is_not_carried_out_is_counted() {
+    let mut device = ControlledDevice::new(config().with_command_capacity(3));
+    // Unsupported, then a WRITE to a read only field: two, errors disabled.
+    send(&mut device, &[0x06, 0x40, 0x03, 0x48, 0x01, 0x00]).unwrap();
+    let _ = outputs(&mut device);
+    assert_eq!(device.losses(), Losses::refused(2));
+
+    device.receive(&message_to(9, &[0x06]), at(0)).unwrap();
+    send(&mut device, &[0x40, 0x03, 0x58, 0x01, 0x01, 0x02]).unwrap();
+    let _ = outputs(&mut device);
+    assert_eq!(device.losses(), Losses::refused(2));
+
+    // Four commands for three places.
+    assert!(send(&mut device, &[0x01, 0x01, 0x01, 0x01]).is_err());
+    let _ = outputs(&mut device);
+    assert_eq!(device.losses(), Losses::refused(6));
 }

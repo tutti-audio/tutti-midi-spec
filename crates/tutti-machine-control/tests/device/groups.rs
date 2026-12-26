@@ -1,6 +1,7 @@
 //! The groups and the system master.
 
 use tutti_machine_control::{ControlledDevice, Output};
+use tutti_universal_sysex::tutti_units::Losses;
 
 use crate::rig::at;
 use crate::rig::{
@@ -116,6 +117,7 @@ fn a_waiting_reset_that_will_be_ignored_takes_no_message_away() {
     device.receive(&message_to(GROUP, &write), at(0)).unwrap();
     assert!(outputs(&mut device).is_empty());
     assert_eq!(read_field(&mut device, 0x44), [0x44, 0x01, 0x11]);
+    assert_eq!(device.losses(), Losses::ZERO);
 }
 
 /// A GROUP ASSIGN thrown away in an error halt puts the device in no group, so the COMMAND
@@ -127,10 +129,13 @@ fn a_group_command_thrown_away_gives_the_device_no_message() {
     // RECORD STROBE is not supported, which halts.
     send(&mut device, &[0x06]).unwrap();
     let _ = outputs(&mut device);
+    assert_eq!(device.losses(), Losses::refused(1));
 
     send(&mut device, &assign(GROUP, &[ID])).unwrap();
     device.receive(&message_to(GROUP, &[0x0C]), at(0)).unwrap();
     let _ = outputs(&mut device);
     send(&mut device, &[0x02]).unwrap();
     assert!(outputs(&mut device).is_empty(), "still halted");
+    // The ASSIGN and the PLAY. The reset was another device's.
+    assert_eq!(device.losses(), Losses::refused(3));
 }

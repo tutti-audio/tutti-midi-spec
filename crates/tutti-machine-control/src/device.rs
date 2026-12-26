@@ -15,6 +15,7 @@ use tutti_universal_sysex::machine_control::{
     SystemMaster, TimeCodeName, TimeCodeSource, Update, UserBitFlags, UserBits,
 };
 use tutti_universal_sysex::mtc::Moment;
+use tutti_universal_sysex::tutti_units::Losses;
 use tutti_universal_sysex::universal::{NonRealTime, RealTime};
 use tutti_universal_sysex::{Addressed, DeviceId, Read, Recipient, Universal};
 
@@ -150,7 +151,7 @@ enum Item {
     Command(Command),
     /// A command in error.
     Bad(Fault),
-    /// An error that stands for no command waiting.
+    /// An error that stands for no command waiting: the commands it lost are already counted.
     Lost(ErrorKind),
 }
 
@@ -233,6 +234,8 @@ pub struct ControlledDevice {
     /// The controller was asked to wait and not yet to resume.
     wait_sent: bool,
     system_master: bool,
+    /// The commands not carried out.
+    losses: Losses,
 }
 
 impl ControlledDevice {
@@ -280,6 +283,7 @@ impl ControlledDevice {
             handshake: None,
             wait_sent: false,
             system_master: false,
+            losses: Losses::ZERO,
             config,
         }
     }
@@ -294,6 +298,31 @@ impl ControlledDevice {
     #[must_use]
     pub const fn is_system_master(&self) -> bool {
         self.system_master
+    }
+
+    /// Returns how many commands were not carried out, since [`new`](Self::new): each one in
+    /// error (unsupported, bad data, a blank time code, a group past the capacity), each thrown
+    /// away in an error halt, and those of a message refused with [`QueueFull`]. They are
+    /// counted as [`refused`](Losses::refused).
+    ///
+    /// Commands for other devices and those CONTROL DISABLE ignores are not losses.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_machine_control::{Config, ControlledDevice};
+    /// use tutti_universal_sysex::DeviceId;
+    ///
+    /// let device = ControlledDevice::new(Config::new(DeviceId::new(1).unwrap()));
+    /// assert_eq!(device.losses().refused, 0);
+    /// ```
+    #[must_use]
+    pub const fn losses(&self) -> Losses {
+        self.losses
+    }
+
+    fn count_refused(&mut self, commands: usize) {
+        self.losses += Losses::refused(u64::try_from(commands).unwrap_or(u64::MAX));
     }
 
     /// Says where the transport is and how fast it moves: SELECTED TIME CODE, VELOCITY TALLY and
@@ -563,6 +592,8 @@ impl ControlledDevice {
                         };
                         self.queue.push_back(Waiting { to, item });
                     }
+                } else {
+                    self.count_refused(incoming);
                 }
             }
             Err(_) => segment_lost = true,
@@ -571,6 +602,7 @@ impl ControlledDevice {
             self.queue_fault(to, ErrorKind::ReceiveBufferOverflow);
         }
         if segment_lost {
+            self.count_refused(1);
             self.queue_fault(to, ErrorKind::Segmentation);
         }
         // More than half full: ask the controller to hold on until the queue is empty.
@@ -638,11 +670,14 @@ impl ControlledDevice {
                 Item::Command(Command::CommandErrorReset | Command::MmcReset)
             );
             if self.errors.is_halted() && !resets {
+                if !matches!(item, Item::Lost(_)) {
+                    self.count_refused(1);
+                }
                 continue;
             }
             match item {
                 Item::Command(command) => self.carry_out(command),
-                Item::Bad(fault) => self.raise(fault),
+                Item::Bad(fault) => self.refuse(fault),
                 Item::Lost(error) => self.raise(Fault::without_command(error)),
             }
         }
@@ -795,10 +830,16 @@ impl ControlledDevice {
         }
     }
 
+    /// A command that is not carried out for `fault`.
+    fn refuse(&mut self, fault: Fault) {
+        self.count_refused(1);
+        self.raise(fault);
+    }
+
     fn carry_out(&mut self, command: Command) {
         let name = command.name();
         if !self.commands.supports_command(name) {
-            self.raise(Fault::new(ErrorKind::UnsupportedCommand, &command, 0));
+            self.refuse(Fault::new(ErrorKind::UnsupportedCommand, &command, 0));
             return;
         }
         if self.disabled && is_control(name.message_type()) {
@@ -874,7 +915,7 @@ impl ControlledDevice {
         {
             Some(groups) => self.groups = groups,
             // No byte of the command is at fault (RP-013 p.52).
-            None => self.raise(Fault::new(
+            None => self.refuse(Fault::new(
                 ErrorKind::GroupBufferOverflow,
                 command,
                 U7::MAX.get(),
@@ -912,7 +953,7 @@ impl ControlledDevice {
                 let Some(register) = register else {
                     // The name follows the command code, the count and the sub-command.
                     let error = ErrorKind::UnsupportedFieldInCommandData;
-                    self.raise(Fault::new(error, command, 3));
+                    self.refuse(Fault::new(error, command, 3));
                     return;
                 };
                 let label = self.registers.get(register).label;
@@ -930,7 +971,7 @@ impl ControlledDevice {
         };
         if blank {
             self.transport.refuse(MotionControlProcess::Locate);
-            self.raise(Fault::new(ErrorKind::BlankTimeCode, command, 0));
+            self.refuse(Fault::new(ErrorKind::BlankTimeCode, command, 0));
             return;
         }
         let motion = Motion::Locate(Moment::wrapping(rate, frames));
@@ -950,7 +991,7 @@ impl ControlledDevice {
             .any(|register| self.registers.is_blank(register))
         {
             self.transport.refuse(MotionControlProcess::Chase);
-            self.raise(Fault::new(ErrorKind::BlankTimeCode, command, 0));
+            self.refuse(Fault::new(ErrorKind::BlankTimeCode, command, 0));
             return;
         }
         self.transport.start(Motion::Chase);
@@ -1003,7 +1044,7 @@ impl ControlledDevice {
                 Some(found) if offset > 2 || name.is_writable() => *register = found,
                 _ => {
                     let error = ErrorKind::UnsupportedFieldInCommandData;
-                    self.raise(Fault::new(error, command, offset));
+                    self.refuse(Fault::new(error, command, offset));
                     return None;
                 }
             }
@@ -1059,7 +1100,7 @@ impl ControlledDevice {
             };
             if let Some(error) = error {
                 let offset = u8::try_from(2 + before.as_slice().len()).unwrap_or(U7::MAX.get());
-                self.raise(Fault::new(error, command, offset));
+                self.refuse(Fault::new(error, command, offset));
                 return;
             }
             let _ = before.push(&field);
