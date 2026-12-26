@@ -16,6 +16,7 @@ use tutti_ump::flex::{ChordType, KeySharpsFlats};
 use tutti_ump::function_block;
 use tutti_ump::function_block::GroupsSpanned;
 use tutti_ump::function_block::MidiCiVersion;
+use tutti_ump::midi2::StepCount;
 use tutti_ump::mixed_data_set::MfrId;
 use tutti_ump::mixed_data_set::{ChunkUmps, ValidBytes};
 use tutti_ump::utility::{Ticks, TicksPerQuarterNote};
@@ -111,6 +112,12 @@ fn each_bounded_field_holds_its_stated_range() {
     bounded!(ChordType, u8, 0..=0x1B);
     bounded!(function_block::Count, u8, 0..=32);
     bounded!(KeySharpsFlats, i8, -7..=7);
+    check_range_contract(&RangeContract {
+        new: StepCount::new,
+        get: StepCount::get,
+        valid: &[1, 2, u32::MAX],
+        invalid: &[0],
+    });
     check_range_contract(&RangeContract {
         new: MidiCiVersion::new,
         get: MidiCiVersion::get,

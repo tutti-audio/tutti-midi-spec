@@ -4,11 +4,12 @@ use tutti_units::Unit;
 
 use super::ControlValue;
 
-/// How many steps a stepped value or enumeration has: 2 or more.
+/// How many steps a stepped value or enumeration has: 1 or more.
 ///
 /// A filter with five modes is a stepped value of 5 steps. MIDI 2.0 spreads the steps over the
 /// whole 32 bits, so that a knob sweeps through all of them (M2-115 section 5). Use it with
-/// [`ControlValue::from_step`] and [`ControlValue::to_step`].
+/// [`ControlValue::from_step`] and [`ControlValue::to_step`]. One step is no choice to make, but a
+/// device may declare it, and it has a value: the middle of the range.
 ///
 /// A count of 32 or less survives translation to 7 bits best (M2-115 section 5.1).
 ///
@@ -18,11 +19,11 @@ use super::ControlValue;
 /// use tutti_ump::midi2::StepCount;
 ///
 /// assert_eq!(StepCount::new(5).map(StepCount::get), Some(5));
-/// assert_eq!(StepCount::new(1), None);
+/// assert_eq!(StepCount::new(0), None);
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Unit)]
 #[cfg_attr(feature = "serde", unit(Serde))]
-#[unit(range(what = "2 or more", valid = |raw| raw >= 2))]
+#[unit(range(what = "a step count (at least 1)", valid = |raw| raw >= 1))]
 pub struct StepCount(u32);
 
 /// The number of values of 32 bits.
@@ -127,7 +128,12 @@ mod tests {
     /// Spec: m2-115/5#1
     #[test]
     fn a_step_reads_back_through_seven_bits_up_to_32_steps() {
-        for n in 2..=32 {
+        // One step has the whole range as its share, and the centre as its middle.
+        assert_eq!(
+            ControlValue::from_step(0, count(1)),
+            Some(ControlValue::new(0x8000_0000))
+        );
+        for n in 1..=32 {
             for step in 0..n {
                 let value = ControlValue::from_step(step, count(n)).unwrap();
                 assert_eq!(value.to_step(count(n)), step, "{step} of {n}");

@@ -4,10 +4,9 @@ use crate::resource::controllers::ActiveControllerMessage;
 use crate::resource::controllers::CtrlMapEntry;
 use crate::resource::controllers::CtrlRange;
 use crate::resource::controllers::CtrlValueKind;
-use crate::resource::controllers::StepCount;
 use crate::resource::controllers::TypeHint;
 use crate::resource::list::EntryList;
-use tutti_ump::midi2::ControlValue;
+use tutti_ump::midi2::{ControlValue, StepCount};
 
 /// The error of [`ActiveControllerMessage::control`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
@@ -173,9 +172,9 @@ impl Stepped {
     /// ```
     /// # use tutti_midi_ci_pe::property::Text;
     /// # use tutti_midi_ci_pe::resource::controllers::{
-    /// #     ActiveControllerMessage, Control, Controller, CtrlRange, StepCount,
+    /// #     ActiveControllerMessage, Control, Controller, CtrlRange,
     /// # };
-    /// # use tutti_ump::midi2::ControlValue;
+    /// # use tutti_ump::midi2::{ControlValue, StepCount};
     /// # let title = Text::new("Octave").unwrap();
     /// # let mut octave = ActiveControllerMessage::new(title, Controller::PitchBend);
     /// octave.range = CtrlRange::Steps(StepCount::new(4).unwrap());
@@ -187,12 +186,7 @@ impl Stepped {
     /// ```
     #[must_use]
     pub fn value(self, step: u32) -> Option<ControlValue> {
-        match tutti_ump::midi2::StepCount::new(self.count.get()) {
-            Some(count) => ControlValue::from_step(step, count),
-            // M2-117 allows a count of 1, which is no choice to make: its one step has the
-            // whole range as its share, and the centre as its middle.
-            None => (step == 0).then_some(ControlValue::CENTER),
-        }
+        ControlValue::from_step(step, self.count)
     }
 }
 

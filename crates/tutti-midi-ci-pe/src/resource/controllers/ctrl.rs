@@ -11,8 +11,8 @@ use tutti_midi1::{
 };
 use tutti_ump::Message;
 use tutti_ump::midi2;
-use tutti_ump::midi2::ControlValue;
 use tutti_ump::midi2::RegisteredPerNoteController;
+use tutti_ump::midi2::{ControlValue, StepCount};
 use tutti_ump::reserved::MaybeReserved;
 
 use crate::header;
@@ -34,7 +34,6 @@ use crate::resource::controllers::CtrlValueKind;
 use crate::resource::controllers::NumSigBits;
 use crate::resource::controllers::ParamPath;
 use crate::resource::controllers::Priority;
-use crate::resource::controllers::StepCount;
 use crate::resource::controllers::TypeHint;
 
 /// Which controller an entry is about: its kind, and the number it needs (M2-117 Table 5).
@@ -301,7 +300,8 @@ pub enum ControllerIndexError {
 /// use tutti_midi_ci_pe::header::Json;
 /// use tutti_midi_ci_pe::property::Data;
 /// use tutti_midi_ci_pe::resource::Defined;
-/// use tutti_midi_ci_pe::resource::controllers::{CtrlRange, StepCount};
+/// use tutti_midi_ci_pe::resource::controllers::CtrlRange;
+/// use tutti_midi_ci_pe::tutti_ump::midi2::StepCount;
 ///
 /// let text = br#"[{"title":"Sync","ctrlType":"cc","ctrlIndex":[80],"stepCount":2}]"#;
 /// let json = Json::try_from(text.as_slice()).unwrap();

@@ -29,6 +29,7 @@ use core::num::TryFromIntError;
 use tutti_midi1::MidiChannel;
 use tutti_midi1::channel_mode;
 use tutti_midi1::sysex::ManufacturerIdError;
+use tutti_ump::midi2::StepCount;
 use tutti_units::OutOfRange;
 
 use crate::encoding::MutualError;
@@ -38,8 +39,7 @@ use crate::resource::Other;
 use crate::resource::channels::{self, Channel, ClusterTypeError, ModeError};
 use crate::resource::controllers::{
     AllCtrlEntry, ChCtrlEntry, ControllerIndexError, ControllerListError, CtrlMapEntry,
-    CtrlTypeError, CtrlValueKindError, NumSigBits, ParamPathError, Priority, StepCount,
-    TypeHintError,
+    CtrlTypeError, CtrlValueKindError, NumSigBits, ParamPathError, Priority, TypeHintError,
 };
 use crate::resource::device_info;
 use crate::resource::json_schema::Schema;

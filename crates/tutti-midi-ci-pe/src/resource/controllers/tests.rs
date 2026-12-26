@@ -19,7 +19,6 @@ use crate::resource::controllers::CtrlType;
 use crate::resource::controllers::CtrlValueKind;
 use crate::resource::controllers::ParamPathError;
 use crate::resource::controllers::Priority;
-use crate::resource::controllers::StepCount;
 use crate::resource::controllers::TypeHint;
 use crate::resource::list::EntryList;
 use crate::testing::*;
@@ -31,6 +30,7 @@ use tutti_midi1::parameter_number::Rpn;
 use tutti_ump::midi2;
 use tutti_ump::midi2::ControlValue;
 use tutti_ump::midi2::RegisteredPerNoteController;
+use tutti_ump::midi2::StepCount;
 use tutti_ump::reserved::MaybeReserved;
 use tutti_units::OutOfRange;
 
@@ -783,8 +783,6 @@ fn a_continuous_controller_stays_within_min_max() {
         };
         (0..=n).map(|i| stepped.value(i)).collect::<Vec<_>>()
     };
-    // One step is all of the range.
-    assert_eq!(steps(1), [Some(value(0x8000_0000)), None]);
     assert_eq!(steps(2), [Some(value(0)), Some(value(u32::MAX)), None]);
     // Thirds of 2^32, rounded up, plus half a third rounded down.
     assert_eq!(

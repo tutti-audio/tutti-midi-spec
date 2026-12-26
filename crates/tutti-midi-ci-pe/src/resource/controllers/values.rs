@@ -34,20 +34,6 @@ pub struct Priority(u8);
 ))]
 pub struct NumSigBits(u8);
 
-/// How many steps a stepped controller has, at least 1 (M2-117 Table 5).
-///
-/// # Examples
-///
-/// ```
-/// use tutti_midi_ci_pe::resource::controllers::StepCount;
-///
-/// assert_eq!(StepCount::new(2).unwrap().get(), 2);
-/// assert_eq!(StepCount::new(0), None);
-/// ```
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Unit)]
-#[unit(range(what = "a step count (at least 1)", valid = |raw| raw >= 1))]
-pub struct StepCount(u32);
-
 /// A path naming a parameter in a tree, at most 256 bytes (M2-117 Table 5).
 ///
 /// It is a JSON Pointer: names separated by `/`.
