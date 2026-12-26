@@ -91,6 +91,7 @@ pub mod data_types;
 pub mod device_inquiry;
 pub mod holds;
 mod instant;
+pub mod merge;
 mod message;
 mod midi_channel;
 pub mod parameter_number;

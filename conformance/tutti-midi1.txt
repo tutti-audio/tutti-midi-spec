@@ -288,9 +288,9 @@ m1/rx/stop-freezes-position | receiver | recommended | M1 p.31 Stop Message | co
 m1/tx/stop-note-offs | sender | recommended | M1 p.31 Stop Message | covered | on stopping, a transmitter sends the Note Off of every note still on |
 m1/tx/stop-restores-controllers | sender | recommended | M1 p.31 Stop Message | covered | on stopping, controllers away from their normal position, such as bend and sustain, are returned to it |
 m1/merge/echo | sender | permitted | M1 p.32 Relationship Between Clocks and Commands | informative | a sequencer may echo incoming clock and voice messages to its output while it plays | p.32: a permission about product routing
-m1/merge/real-time-priority | sender | recommended | M1 p.32 Relationship Between Clocks and Commands | missing | a merger gives Real Time bytes priority, and may move them ahead of or into other messages |
-m1/merge/real-time-order | sender | required | M1 p.32 Relationship Between Clocks and Commands | missing | Timing Clock, Start, Continue and Stop leave in the order they were received |
-m1/merge/nothing-dropped | sender | required | M1 p.32 Relationship Between Clocks and Commands | missing | a merger drops no clock byte and no voice message |
+m1/merge/real-time-priority | sender | recommended | M1 p.32 Relationship Between Clocks and Commands | covered | a merger gives Real Time bytes priority, and may move them ahead of or into other messages |
+m1/merge/real-time-order | sender | required | M1 p.32 Relationship Between Clocks and Commands | covered | Timing Clock, Start, Continue and Stop leave in the order they were received |
+m1/merge/nothing-dropped | sender | required | M1 p.32 Relationship Between Clocks and Commands | covered | a merger drops no clock byte and no voice message |
 m1/rx/redundant-commands | receiver | recommended | M1 p.32 Priority of Commands | covered | Stop while stopped, and Start or Continue while playing, are ignored |
 m1/rx/latest-command-wins | receiver | recommended | M1 p.32 Priority of Commands | na-app | with commands from both panel and MIDI In, the most recent one applies | M1 p.32: ordering a user's panel against MIDI In; the app gives commands to a transport in the order they happen
 m1/rx/sync-mode-command-source | receiver | permitted | M1 p.32 Priority of Commands | informative | a receiver set to follow MIDI clock may ignore panel commands | M1 p.32: permitted; panel commands are the app's
@@ -310,9 +310,9 @@ m1/rx/system-reset-stops-playback | receiver | recommended | M1 p.33 System Rese
 m1/rx/system-reset-running-status | receiver | recommended | M1 p.33 System Reset | missing | System Reset clears running status | the byte parser keeps running status over FF
 m1/tx/redundant-note-off | sender | recommended | M1 p.A-4 Assignment of Note On/Off Commands | covered | a transmitter sends one Note Off for each Note On, repeated for a key struck twice |
 m1/rx/panel-mode-switch-ends-notes | receiver | recommended | M1 p.A-4 All Notes Off Function When Switching Modes | missing | switching Omni or Poly and Mono by any means turns the MIDI notes off | mode messages are m1/rx/mode-messages-end-notes; the direct mode setter ends no note
-m1/merge/sequencer-checks-all-notes-off | receiver | recommended | M1 p.A-4 MIDI Merging and All Notes Off | missing | a sequencer receiving All Notes Off checks that it does not end notes now being played |
-m1/merge/sequencer-withholds-all-notes-off | sender | recommended | M1 p.A-4 MIDI Merging and All Notes Off | missing | a sequencer does not send a recorded All Notes Off while Note Ons for that channel are coming in |
-m1/merge/filters-all-notes-off | sender | recommended | M1 p.A-4 MIDI Merging and All Notes Off | missing | a merger can filter out All Notes Off, and the mode messages 124 to 127 with it |
+m1/merge/sequencer-checks-all-notes-off | receiver | recommended | M1 p.A-4 MIDI Merging and All Notes Off | covered | a sequencer receiving All Notes Off checks that it does not end notes now being played |
+m1/merge/sequencer-withholds-all-notes-off | sender | recommended | M1 p.A-4 MIDI Merging and All Notes Off | covered | a sequencer does not send a recorded All Notes Off while Note Ons for that channel are coming in |
+m1/merge/filters-all-notes-off | sender | recommended | M1 p.A-4 MIDI Merging and All Notes Off | covered | a merger can filter out All Notes Off, and the mode messages 124 to 127 with it |
 m1/rx/hold-pedal-sustain-level | receiver | recommended | M1 p.A-5 Further Description of Hold Pedal | instrument | the hold pedal keeps the envelope at its sustain level | p.A-5: what the sound does
 m1/rx/midi-in-priority | receiver | required | M1 p.A-5 Priority of MIDI Receiving | na-app | MIDI In has priority over local work such as the panel and keyboard | p.A-5: how a product schedules its work
 m1/rx/no-input-lost | receiver | required | M1 p.A-5 Priority of MIDI Receiving | na-adapter | incoming data is not lost or mishandled because the processor is busy, as by buffering it | p.A-5: reading and buffering the port is the transport adapter's
