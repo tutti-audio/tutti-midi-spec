@@ -1,4 +1,4 @@
-//! What decoding a payload gives: a message, or an NotUnderstood the NAK can be addressed from.
+//! What reading bytes can give: a message, or why it was not one.
 
 use super::{MESSAGE_FORMAT_VERSION, Message};
 use crate::header::{Destination, DeviceId, Header, Muid};
@@ -7,46 +7,54 @@ use crate::nak;
 use crate::profile_configuration::id;
 use tutti_midi1::U7;
 
-/// What [`Message::decode`] made of a payload.
+/// What [`Message::decode`] made of some bytes.
 ///
 /// See M2-101 §5.3 (Message Format) and §5.11 (NAK).
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 #[must_use]
 pub enum Decoded {
-    /// A message this codec models.
+    /// A message.
     Message(Message),
-    /// A MIDI-CI message that could not be read, with what its header said.
+    /// A MIDI-CI message that could not be read.
     NotUnderstood(NotUnderstood),
-    /// Not a MIDI-CI message (not `7E <id> 0D`), or too short to hold the 13-byte
-    /// preamble.
+    /// Not a MIDI-CI message (no `7E <id> 0D`), or shorter than the 13-byte header.
     NotCi,
 }
 
-/// A MIDI-CI message that could not be read. It keeps the fields of the header that
-/// were there, so you can answer with a NAK (M2-101 §5.3, §5.11).
+/// A MIDI-CI message that could not be read, with whatever its header said, so you can refuse it
+/// (M2-101 §5.3, §5.11).
 ///
-/// A message is unread when its sub-ID#2 is not one this crate models, its version or
-/// format is not supported, its Message Format Version has reserved bits set, or it
-/// is malformed.
+/// The fields are raw bytes, because one of them may be the problem.
 ///
-/// The fields are the raw bytes, because the reason may be that one of them was
-/// not valid: the Device ID may be reserved, the version may be 0, the source may
-/// be a MUID nobody can own (`None`, and then there is nobody to answer).
+/// # Examples
+///
+/// ```
+/// use tutti_midi_ci::Muid;
+/// use tutti_midi_ci::message::{Decoded, Message, Reason};
+/// use tutti_ump::sysex7::Payload;
+///
+/// // A MIDI-CI message with a sub-ID#2 of `0x60`, which means nothing.
+/// let mut bytes = vec![0x7E, 0x7F, 0x0D, 0x60, 0x02];
+/// bytes.extend([0x42, 0, 0, 0]); // from MUID 0x42
+/// bytes.extend([0x7F, 0x7F, 0x7F, 0x7F]); // to everybody
+/// let decoded = Message::decode(Payload::try_from(&bytes[..]).unwrap());
+/// let Decoded::NotUnderstood(unread) = decoded else { panic!() };
+/// assert_eq!(unread.reason, Reason::MessageNotSupported);
+/// assert!(unread.nak(Muid::new(0x43).unwrap()).is_some());
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct NotUnderstood {
     /// The Device ID byte as sent.
     pub device_id: u8,
-    /// The sub-ID#2 byte as sent.
+    /// The sub-ID#2 byte as sent: the kind of message.
     pub sub_id2: U7,
-    /// The Message Format Version byte as sent.
+    /// The version byte as sent.
     pub message_format_version: u8,
-    /// The sender's MUID, or `None` when the four bytes are not one a device can
-    /// own.
+    /// The sender, or `None` if the bytes are not an address a device can own.
     pub source: Option<Muid>,
-    /// The Destination MUID, or `None` when it is not a MUID or the Broadcast
-    /// MUID.
+    /// Who it was for, or `None` if the bytes are not a valid address.
     pub destination: Option<Destination>,
-    /// Why it was not read.
+    /// Why it could not be read.
     pub reason: Reason,
 }
 
@@ -56,31 +64,24 @@ pub struct NotUnderstood {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum Reason {
-    /// A reserved bit (7 to 5) of the Message Format Version is set (§5.3).
+    /// A reserved bit (7 to 5) of the version is set (§5.3).
     ReservedVersionBits,
-    /// Message Format Version `0x00`, which is deprecated (§5.4).
+    /// Version `0x00`, which is no longer used (§5.4).
     DeprecatedVersion,
     /// The Device ID is in the reserved range `0x10..=0x7D` (Table 5).
     ReservedDeviceId,
-    /// The source MUID is reserved or the Broadcast MUID: a device cannot own
-    /// either (§3.3).
+    /// The sender's MUID is one no device can own (§3.3).
     InvalidSourceMuid,
     /// The destination MUID is reserved (§3.3).
     InvalidDestinationMuid,
-    /// A sub-ID#2 this codec does not model.
+    /// A kind of message this crate does not know.
     MessageNotSupported,
-    /// An Inquiry: Endpoint or its reply with a Status that is reserved
-    /// (`0x01..=0x7F`, Table 10): the Device cannot give that information.
+    /// An Endpoint question or answer with a reserved Status (`0x01..=0x7F`, Table 10).
     ReservedStatus,
-    /// A message of a kind it models, sent to the wrong kind of destination
-    /// (§3.3.3): Discovery, Invalidate MUID or a Profile report to one device, or a
-    /// reply, an Endpoint message, a Profile inquiry or Set, ACK or NAK to the
-    /// Broadcast MUID.
+    /// The message went to the wrong kind of address (§3.3.3): a broadcast one sent to one device, or
+    /// the reverse.
     WrongDestination,
-    /// The body is malformed: too short, a byte with its top bit set, or a field
-    /// out of range (a Receivable Maximum SysEx Message Size under 128, a
-    /// Function Block that is not 0 to 31 or `0x7F`, a text that runs past the
-    /// message).
+    /// The body is broken: too short, a byte of 128 or more, or a field out of range.
     Malformed,
 }
 
@@ -103,17 +104,15 @@ impl Reason {
 }
 
 impl NotUnderstood {
-    /// Returns the NAK that answers this message from the device `own`, or `None` if
-    /// the sender is unknown (its source was not a valid MUID) or the message is itself
-    /// an ACK or NAK.
+    /// Returns the refusal to send back from your address `own`.
     ///
-    /// The NAK goes to the sender on the Device ID it used (the Function Block when that
-    /// was reserved), in this crate's [`MESSAGE_FORMAT_VERSION`] (M2-101 §5.4). Its Status Code
-    /// follows [`reason`](Self::reason) and its Original Transaction is the sub-ID#2
-    /// that failed.
+    /// Returns `None` if the sender is unknown, or if the message is itself an ACK or a NAK. Without
+    /// that rule two devices could refuse each other forever. The spec does not say so.
     ///
-    /// This crate never NAKs an ACK or a NAK, so two devices cannot answer each other
-    /// forever. The spec does not say so; it is this crate's rule.
+    /// The NAK goes to the sender on the Device ID it used, or the Function Block if that was
+    /// reserved. It is written in [`MESSAGE_FORMAT_VERSION`] (M2-101 §5.4). Its status follows
+    /// [`reason`](Self::reason), and it names the sub-ID#2 that failed. See the
+    /// [type page](NotUnderstood) for an example.
     #[must_use]
     pub fn nak(&self, own: Muid) -> Option<Message> {
         if matches!(

@@ -1,38 +1,30 @@
-//! [`SupportedProfiles`], the Profiles a device offers, and the Responder that answers
-//! Profile Configuration from it (M2-101 §7, M2-102 §2.4 to §2.7).
+//! [`SupportedProfiles`]: the Profiles your device offers to others.
 //!
-//! The Responder answers a peer's Profile Configuration messages from the Profiles the
-//! device offers. It sends no bytes and keeps no clock: each step puts the [`Action`]s to
-//! carry out in the collection it is given. A [`Device`](crate::device::Device) holds one and
-//! passes it the Profile messages addressed to the device.
+//! List each Profile and where it is (a Channel, the Group or the Function Block), then give the
+//! list to [`Device::set_supported_profiles`](crate::device::Device::set_supported_profiles). The
+//! device answers the other side's questions from it (M2-101 §7, M2-102 §2.4 to §2.7):
 //!
-//! # Behavior
+//! - "Which Profiles do you have?" gets your list.
+//! - "Turn it on" or "off" switches the Profile and tells everybody.
+//! - A Profile that is not offered at that address is refused with a NAK, status `0x04`.
+//! - A Profile that may not be switched is answered with the state it keeps.
 //!
-//! - Profile Inquiry (§2.4): on a Channel or the Group, one Reply for that address; on the
-//!   Function Block, a Reply for each Channel with Profiles, in Channel order, then the
-//!   Group's if it has any, then the Function Block's, which comes last whether or not it lists
-//!   any and so shows that no further Replies follow.
-//! - Set Profile On and Off (§2.6, §2.7): the Profile at that address is switched and the
-//!   Enabled or Disabled Report goes to the Broadcast MUID. A Profile that is not offered at the
-//!   address is a NAK, Status `0x04`. A Profile that cannot be switched is answered with the
-//!   Report of the state it keeps: an entry that is [`fixed`](SupportedProfile::fixed), a Set On
-//!   for more NumberOfChannels than the entry's maximum (§2.5.1), and a Profile its [`profile_configuration::rule::Rule`] does
-//!   not admit (the MPE Profile's zones share no Channel, M2-120 §3.4).
-//!   A switch that changed the Profile is a [`Event::SetProfile`].
-//! - Profile Details Inquiry (§2.5.1): the Registered Target Data `Number of MIDI
-//!   NumberOfChannels` is the NumberOfChannels in use and the entry's maximum. Any other target
-//!   the Profile's specification defines is answered with the data the offer has for it
-//!   ([`SupportedProfiles::with_details`]). M2-102 says nothing of a target not defined: it is
-//!   answered with a generic NAK (Status `0x00`) carrying the Profile Id.
-//! - A new offer replaces the old one. Each entry that differs from the previous offer is
-//!   reported to peers: a new entry is reported Added (§7.4), and also Enabled if it is
-//!   enabled; an entry that is gone is reported Disabled if it was enabled, then Removed
-//!   (§7.5); an entry whose state or NumberOfChannels changed is reported Enabled or Disabled. An
-//!   entry that changed takes the app's value and drops any switch a peer made; an
-//!   unchanged entry keeps the switch. An entry the app disables keeps the NumberOfChannels it last
-//!   used (at most its maximum), as a peer's Set Profile Off does.
-//! - An offer cannot hold an invalid entry ([`SupportedProfiles::try_from`]): a count above the maximum;
-//!   [`SupportedProfiles::admitted`] holds it to a [`profile_configuration::rule::Rule`] too.
+//! A Profile may not be switched when its entry is [`fixed`](SupportedProfile::fixed), when too
+//! many Channels are asked for, or when your [`Rule`](crate::profile_configuration::rule::Rule)
+//! says no.
+//!
+//! # Details
+//!
+//! A question on the Function Block gets one Reply for each Channel with Profiles, then the
+//! Group's, then the Function Block's, which comes last even when empty (§2.4).
+//!
+//! A question about the number of Channels is answered from the entry. Any other defined detail
+//! is answered with what you gave [`SupportedProfiles::with_details`]. M2-102 says nothing of
+//! a detail that is not defined: it gets a plain NAK (status `0x00`) naming the Profile.
+//!
+//! A new offer replaces the old one, and each change is reported to peers. A changed entry takes
+//! your value and drops a switch a peer made. An unchanged one keeps it. An entry you turn off
+//! keeps the Channel count it last used.
 
 use super::details::{self, InquiryTarget};
 use super::rule::AdmitAll;
@@ -57,24 +49,27 @@ pub(crate) enum PeerSwitching {
     Fixed,
 }
 
-/// A Profile a device offers at one Channel, Group or Function Block, and whether it is
-/// enabled.
+/// One Profile your device offers at one address: whether it is on, and what peers may do.
+///
+/// Put it in a [`SupportedProfiles`].
+///
+/// See M2-101 §7.3 (Reply to Profile Inquiry).
 ///
 /// # Examples
+///
+/// A Profile that can use up to 4 Channels, on with 2 of them, which peers may not switch:
 ///
 /// ```
 /// use tutti_midi_ci::profile_configuration::NumberOfChannels;
 /// use tutti_midi_ci::profile_configuration::responder::SupportedProfile;
 ///
-/// // A Profile that can use up to 4 NumberOfChannels, enabled on 2 of them, which peers may not switch.
-/// let entry = SupportedProfile::new(NumberOfChannels::new(4).unwrap())
+/// let four = NumberOfChannels::new(4).unwrap();
+/// let entry = SupportedProfile::new(four)
 ///     .enabled(NumberOfChannels::new(2).unwrap())
 ///     .fixed();
-/// // The entry differs from the same Profile left disabled.
-/// assert_ne!(entry, SupportedProfile::new(NumberOfChannels::new(4).unwrap()));
+/// // Not the same as the Profile left off.
+/// assert_ne!(entry, SupportedProfile::new(four));
 /// ```
-///
-/// See M2-101 §7.3 (Reply to Profile Inquiry).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct SupportedProfile {
     enabled: Option<profile_configuration::NumberOfChannels>,
@@ -83,14 +78,10 @@ pub struct SupportedProfile {
 }
 
 impl SupportedProfile {
-    /// Creates a disabled entry for a Profile that can use at most `max` NumberOfChannels.
-    /// Peers may switch it until [`fixed`](Self::fixed) is called.
+    /// Creates an entry that is off and can use at most `max` Channels.
     ///
-    /// Use 1 for a Profile at a single Channel address. At a Group or Function Block
-    /// address use `NumberOfChannels::new(0)`: the count is then the width of that address
-    /// (M2-102 §2.5.1).
-    ///
-    /// [`NumberOfChannels::new(0)`]: profile_configuration::NumberOfChannels::new
+    /// Use 1 for a Profile on one Channel. For a Group or Function Block the count means nothing: use
+    /// 0 (M2-102 §2.5.1). Peers may switch the Profile until you call [`fixed`](Self::fixed).
     #[must_use]
     pub const fn new(max: profile_configuration::NumberOfChannels) -> Self {
         Self {
@@ -100,7 +91,7 @@ impl SupportedProfile {
         }
     }
 
-    /// Returns this entry enabled, using `channels` NumberOfChannels.
+    /// Returns this entry turned on, using `channels` Channels.
     #[must_use]
     pub const fn enabled(self, channels: profile_configuration::NumberOfChannels) -> Self {
         Self {
@@ -109,8 +100,9 @@ impl SupportedProfile {
         }
     }
 
-    /// Returns this entry with peers forbidden to switch the Profile. A peer's Set Profile On
-    /// or Off is answered with the state the entry keeps.
+    /// Returns this entry with peers forbidden to switch it.
+    ///
+    /// A peer's request is answered with the state the entry keeps.
     #[must_use]
     pub const fn fixed(self) -> Self {
         Self {
@@ -129,7 +121,7 @@ impl SupportedProfile {
         }
     }
 
-    /// The table entry of this entry; `idle` is the NumberOfChannels a disabled entry last
+    /// The table entry of this entry; `idle` is the Channel count a disabled entry last
     /// used, if it had been enabled.
     fn applied(
         &self,
@@ -150,7 +142,7 @@ impl SupportedProfile {
     }
 }
 
-/// `count` as the Number of NumberOfChannels of `address`: 0 for a Group or Function Block.
+/// `count` as the Number of Channels of `address`: 0 for a Group or Function Block.
 const fn channels_at(
     address: DeviceId,
     count: profile_configuration::NumberOfChannels,
@@ -163,29 +155,25 @@ const fn channels_at(
     }
 }
 
-/// Why an entry cannot be part of a [`SupportedProfiles`].
+/// Why a list of offered Profiles cannot be built.
 ///
 /// See M2-101 §7.3 and M2-102 §2.5.1.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error, Hash)]
 #[non_exhaustive]
 pub enum SupportedProfilesError {
-    /// The entry is enabled with more NumberOfChannels than its maximum: a Responder never
-    /// reports a count above its declared maximum (M2-102 §2.5.1).
+    /// An entry is on with more Channels than its maximum (M2-102 §2.5.1).
     #[error("{} Channels in use, past the declared maximum {}", .enabled.get(), .max.get())]
     OverMaximum {
-        /// The NumberOfChannels the entry is enabled with.
+        /// The count it is on with.
         enabled: profile_configuration::NumberOfChannels,
         /// Its maximum.
         max: profile_configuration::NumberOfChannels,
     },
-    /// A Channel entry has a maximum of no NumberOfChannels, or is enabled with none. On a
-    /// Channel the count includes the Manager and all Members, so it is at least 1. A
-    /// count of 0 is only valid for a Group or Function Block (M2-101 §7.8, §7.10).
+    /// A Channel entry uses no Channels. On a Channel the count includes that Channel, so it is at
+    /// least 1. Only a Group or Function Block may count 0 (M2-101 §7.8, §7.10).
     #[error("a Profile on a Channel uses at least 1 Channel")]
     NoChannels,
-    /// More Profiles at one address than a Reply to Profile Inquiry lists: each of its two lists
-    /// counts its Ids in two 7-bit bytes ([`profile_configuration::List::MAX_LEN`], M2-102 §2.4), and an address
-    /// whose Profiles are all enabled, or all disabled, fills one list.
+    /// One address has more Profiles than a reply can list: 16383 (M2-102 §2.4).
     #[error(
         "more than {} Profiles at one address",
         profile_configuration::List::MAX_LEN
@@ -194,16 +182,15 @@ pub enum SupportedProfilesError {
         /// The address.
         address: DeviceId,
     },
-    /// The rule given to [`SupportedProfiles::admitted`] refuses the entry: it enables a Profile the
-    /// rule does not admit alongside the entries of the offer before it.
+    /// Your [`Rule`](profile_configuration::rule::Rule) refused an entry.
     #[error("the Profile rule refuses to enable the Profile at that address")]
     NotAdmitted {
-        /// The address of the entry.
+        /// Its address.
         address: DeviceId,
         /// Its Profile.
         profile: id::Id,
     },
-    /// Details were given for a Profile the offer has no entry for at the address.
+    /// You gave details for a Profile the list does not have at that address.
     #[error("no entry for the Profile at that address")]
     NotOffered {
         /// The address.
@@ -211,29 +198,28 @@ pub enum SupportedProfilesError {
         /// The Profile.
         profile: id::Id,
     },
-    /// Details were given for [`InquiryTarget::NUMBER_OF_CHANNELS`], which the Responder answers
-    /// from the entry.
+    /// You gave details for [`InquiryTarget::NUMBER_OF_CHANNELS`], which is answered from the entry.
     #[error("the Number of MIDI Channels is answered from the entry")]
     NumberOfChannelsDetails,
 }
 
-/// The Profiles a device offers, keyed by address (a Channel, the Group or the Function
-/// Block, a [`DeviceId`]) and Profile Id. Two offers are equal when they hold the same
-/// entries.
+/// All the Profiles your device offers, keyed by address and Profile Id.
 ///
-/// Build one with [`SupportedProfiles::try_from`] and give it to
-/// [`Device::set_supported_profiles`](crate::device::Device::set_supported_profiles).
+/// Build one with `try_from` and give it to
+/// [`Device::set_supported_profiles`](crate::device::Device::set_supported_profiles). Two lists
+/// are equal when their entries are.
+///
+/// See M2-101 §7.3 (Reply to Profile Inquiry).
 ///
 /// # Examples
 ///
 /// ```
 /// use tutti_midi_ci::header::DeviceId;
-/// use tutti_midi_ci::profile_configuration::NumberOfChannels;
-/// use tutti_midi_ci::profile_configuration::responder::{SupportedProfiles, SupportedProfile};
-/// use tutti_midi_ci::profile_configuration::id;
+/// use tutti_midi_ci::profile_configuration::{id::Id, NumberOfChannels};
+/// use tutti_midi_ci::profile_configuration::responder::{SupportedProfile, SupportedProfiles};
 /// use tutti_midi1::MidiChannel;
 ///
-/// let id = id::Id::from_bytes([0x7E, 0x31, 0x00, 0x01, 0x01]).unwrap();
+/// let id = Id::from_bytes([0x7E, 0x31, 0x00, 0x01, 0x01]).unwrap();
 /// let one = NumberOfChannels::new(1).unwrap();
 /// let offer = SupportedProfiles::try_from(vec![(
 ///     DeviceId::Channel(MidiChannel::MIN),
@@ -243,8 +229,6 @@ pub enum SupportedProfilesError {
 /// .unwrap();
 /// assert!(!offer.is_empty());
 /// ```
-///
-/// See M2-101 §7.3 (Reply to Profile Inquiry).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub struct SupportedProfiles {
     entries: BTreeMap<(DeviceId, id::Id), SupportedProfile>,
@@ -309,40 +293,35 @@ impl SupportedProfiles {
             .unwrap_or(requested)
     }
 
-    /// Returns this offer answering a Profile Details Inquiry for `target` of `profile` at
-    /// `address` with `data`, in place of any data it had for that target. The format of the
-    /// data is the Profile specification's to say (M2-102 §2.5 and §3.3).
+    /// Returns this list, also answering the detail question `target` about `profile` with `data`.
+    ///
+    /// It replaces any data given for that detail before. The Profile's specification says what the
+    /// bytes mean (M2-102 §2.5, §3.3).
     ///
     /// # Errors
     ///
-    /// [`SupportedProfilesError::NotOffered`] if there is no entry for `profile` at `address`,
-    /// and [`SupportedProfilesError::NumberOfChannelsDetails`] for
-    /// [`InquiryTarget::NUMBER_OF_CHANNELS`], which the Responder answers itself (§2.5.1).
+    /// Returns [`SupportedProfilesError::NotOffered`] if the list has no `profile` at `address`.
+    /// Returns [`SupportedProfilesError::NumberOfChannelsDetails`] for
+    /// [`InquiryTarget::NUMBER_OF_CHANNELS`], which is answered from the entry (§2.5.1).
     ///
     /// # Examples
     ///
     /// ```
     /// use tutti_midi_ci::header::DeviceId;
-    /// use tutti_midi_ci::profile_configuration::NumberOfChannels;
+    /// use tutti_midi_ci::profile_configuration::{id::Id, NumberOfChannels};
     /// use tutti_midi_ci::profile_configuration::details::InquiryTarget;
-    /// use tutti_midi_ci::profile_configuration::id;
     /// use tutti_midi_ci::profile_configuration::responder::{SupportedProfile, SupportedProfiles};
     /// use tutti_midi_ci::seven_bit::SevenBitData;
     /// use tutti_midi1::{MidiChannel, U7, U14};
     ///
-    /// let id = id::Id::from_bytes([0x7E, 0x31, 0x00, 0x01, 0x01]).unwrap();
+    /// let id = Id::from_bytes([0x7E, 0x31, 0x00, 0x01, 0x01]).unwrap();
     /// let at = DeviceId::Channel(MidiChannel::MIN);
-    /// let offer = SupportedProfiles::try_from(vec![(
-    ///     at,
-    ///     id,
-    ///     SupportedProfile::new(NumberOfChannels::new(1).unwrap()),
-    /// )])?
-    /// .with_details(
-    ///     at,
-    ///     id,
-    ///     InquiryTarget::new(U7::new(0x01).unwrap()),
-    ///     SevenBitData::<U14>::try_from(vec![0x01]).unwrap(),
-    /// )?;
+    /// let entry = SupportedProfile::new(NumberOfChannels::new(1).unwrap());
+    /// let target = InquiryTarget::new(U7::new(0x01).unwrap());
+    /// let data = SevenBitData::<U14>::try_from(vec![0x01]).unwrap();
+    ///
+    /// let offer = SupportedProfiles::try_from(vec![(at, id, entry)])?
+    ///     .with_details(at, id, target, data)?;
     /// assert!(!offer.is_empty());
     /// # Ok::<(), tutti_midi_ci::profile_configuration::responder::SupportedProfilesError>(())
     /// ```
@@ -369,12 +348,31 @@ impl SupportedProfiles {
         self.entries.is_empty()
     }
 
-    /// Returns this offer if `rule` admits each of its enabled entries alongside the enabled
-    /// entries before it, in order of address and Profile.
+    /// Returns this list if `rule` allows every Profile that is on, checked in order of address and
+    /// Profile.
     ///
     /// # Errors
     ///
-    /// [`SupportedProfilesError::NotAdmitted`] for the first enabled entry the rule refuses.
+    /// Returns [`SupportedProfilesError::NotAdmitted`] for the first one the rule refuses.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci::header::DeviceId;
+    /// use tutti_midi_ci::profile_configuration::{id::Id, NumberOfChannels};
+    /// use tutti_midi_ci::profile_configuration::responder::{SupportedProfile, SupportedProfiles};
+    /// use tutti_midi_ci::profile_configuration::rule::AdmitAll;
+    ///
+    /// let id = Id::from_bytes([0x7E, 0x31, 0x00, 0x01, 0x01]).unwrap();
+    /// let zero = NumberOfChannels::new(0).unwrap();
+    /// let offer = SupportedProfiles::try_from(vec![(
+    ///     DeviceId::Group,
+    ///     id,
+    ///     SupportedProfile::new(zero).enabled(zero),
+    /// )])?;
+    /// assert_eq!(offer.clone().admitted(&AdmitAll), Ok(offer));
+    /// # Ok::<(), tutti_midi_ci::profile_configuration::responder::SupportedProfilesError>(())
+    /// ```
     pub fn admitted(
         self,
         rule: &dyn profile_configuration::rule::Rule,
@@ -404,16 +402,15 @@ impl SupportedProfiles {
 impl TryFrom<Vec<(DeviceId, id::Id, SupportedProfile)>> for SupportedProfiles {
     type Error = SupportedProfilesError;
 
-    /// Creates the offer of `entries`, each an entry for a Profile at an address. A later
-    /// entry replaces an earlier one for the same Profile and address. A Group or Function
-    /// Block has no Channel count: its entry's maximum and count become 0, the width of the
-    /// address, so entries that differ only in a count that means nothing there are equal.
+    /// Creates the list from `entries`. A later entry replaces an earlier one for the same Profile and
+    /// address.
+    ///
+    /// A Group or Function Block has no Channel count, so its entry's counts become 0.
     ///
     /// # Errors
     ///
-    /// [`SupportedProfilesError::NoChannels`] for a Channel entry with no NumberOfChannels as its maximum
-    /// or enabled count; [`SupportedProfilesError::OverMaximum`] for an entry enabled with more NumberOfChannels than its
-    /// maximum (M2-102 §2.5.1).
+    /// Returns [`SupportedProfilesError::NoChannels`] for a Channel entry with no Channels, and
+    /// [`SupportedProfilesError::OverMaximum`] for one on with more than its maximum (M2-102 §2.5.1).
     fn try_from(
         entries: Vec<(DeviceId, id::Id, SupportedProfile)>,
     ) -> Result<Self, SupportedProfilesError> {

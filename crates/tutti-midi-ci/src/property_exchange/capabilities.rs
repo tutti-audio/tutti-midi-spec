@@ -1,21 +1,24 @@
-//! The Property Exchange Capabilities exchange (M2-101 §8.5, §8.6) and the
-//! sub-ID#2 messages Property Exchange travels in (M2-101 §8.1).
-//!
-//! The two devices report how many requests each takes at once and which
-//! version of the Common Rules for Property Exchange it follows. The reply
-//! to the Inquiry holds the same two fields as the Inquiry.
+//! What two devices tell each other before Property Exchange (M2-101 §8.5, §8.6).
 
 use core::fmt;
 use tutti_units::Unit;
 
 use tutti_midi1::U7;
 
-/// The Number of Simultaneous Property Exchange Requests Supported: 1 to 127.
+/// How many requests a device takes at once: 1 to 127 (M2-101 Tables 30 and 32, M2-103 §5.3).
 ///
-/// The field is one 7-bit byte, so the count stops at 127 although there are 128
-/// Request IDs (M2-101 Tables 30 and 32, M2-103 §5.3); a device that supports one
-/// request, the default (§8.4), reports 1. A device uses no more requests than
-/// the other reports (M2-103 §5.3).
+/// A device that takes one, the default (§8.4), says 1. The other side asks no more than that
+/// many at once (M2-103 §5.3). There are 128 Request IDs, but this field stops at 127.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi_ci::property_exchange::SimultaneousRequests;
+///
+/// assert_eq!(SimultaneousRequests::ONE.get(), 1);
+/// assert!(SimultaneousRequests::new(0).is_none());
+/// assert!(SimultaneousRequests::new(128).is_none());
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Unit)]
 #[unit(range(
     what = "a simultaneous request count (1 to 127)",
@@ -26,9 +29,9 @@ pub struct SimultaneousRequests(u8);
 impl SimultaneousRequests {
     /// The fewest, 1.
     pub const MIN: u8 = 1;
-    /// The most a 7-bit field reports, 127.
+    /// The most, 127.
     pub const MAX: u8 = 127;
-    /// One request at a time, the default of a device (M2-101 §8.4).
+    /// One at a time, the default (M2-101 §8.4).
     pub const ONE: Self = Self::new(1).unwrap();
 }
 
@@ -38,9 +41,7 @@ impl fmt::Display for SimultaneousRequests {
     }
 }
 
-/// The version of the Common Rules for MIDI-CI Property Exchange a device
-/// follows: the Property Exchange Major and Minor Version fields (M2-101 §8.5,
-/// Table 31). Both are 7-bit bytes.
+/// The version of the Property Exchange rules a device follows (M2-101 §8.5, Table 31).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Version {
     /// The Major Version.
@@ -50,31 +51,35 @@ pub struct Version {
 }
 
 impl Version {
-    /// Common Rules versions 1.0 and 1.1, which Table 31 gives `0x00` and `0x00`.
+    /// Versions 1.0 and 1.1 of the Common Rules, both sent as `0x00`, `0x00` (Table 31).
     pub const COMMON_RULES_1_1: Self = Self {
         major: U7::MIN,
         minor: U7::MIN,
     };
 }
 
-/// The fields of a Property Exchange Capabilities message, an Inquiry or its
-/// Reply (M2-101 Tables 30 and 32).
+/// The fields of a Property Exchange Capabilities message (M2-101 Tables 30 and 32).
 ///
-/// A device whose Message Format Version is 1 stops after the request count: the
-/// version fields were added in Message Format Version 2, so `version` is
-/// `None` for such a device, and a device writes the fields it has.
+/// A device on Message Format Version 1 stops after the request count, so `version` is `None`.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi_ci::property_exchange::{Capabilities, SimultaneousRequests, Version};
+///
+/// let ours = Capabilities::new(SimultaneousRequests::new(4).unwrap());
+/// assert_eq!(ours.version, Some(Version::COMMON_RULES_1_1));
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Capabilities {
     /// How many requests the sender takes at once.
     pub simultaneous_requests: SimultaneousRequests,
-    /// The Property Exchange version the sender follows, absent from a Message
-    /// Format Version 1 message.
+    /// The rules version, `None` from a Message Format Version 1 device.
     pub version: Option<Version>,
 }
 
 impl Capabilities {
-    /// A device that takes `requests` at once and follows Common Rules 1.1,
-    /// in the form of Message Format Version 2.
+    /// Creates the capabilities of a device that takes `requests` at once and follows Common Rules 1.1.
     #[must_use]
     pub const fn new(requests: SimultaneousRequests) -> Self {
         Self {

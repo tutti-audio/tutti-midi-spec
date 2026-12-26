@@ -1,4 +1,4 @@
-//! The preamble every MIDI-CI message starts with (M2-101 §5.2.1): its sub-ID#1, its Message Format Version and the reading of its first bytes.
+//! The first bytes every MIDI-CI message has (M2-101 §5.2.1).
 
 use tutti_midi1::U7;
 use tutti_midi1::sysex::ManufacturerId;
@@ -8,15 +8,24 @@ use tutti_ump::sysex7;
 use crate::header::{Destination, DeviceId};
 use crate::{profile_configuration, property_exchange};
 
-/// Sub-ID#1 identifying a MIDI-CI message (M2-101 §5.2.1).
+/// The byte that marks a System Exclusive message as MIDI-CI, `0x0D` (M2-101 §5.2.1).
 pub const SUB_ID_1: U7 = U7::new(0x0D).unwrap();
 
-/// Returns `true` if the SysEx7 `payload` (the bytes after `F0`, or the data of the
-/// first packet of a message) begins a Property Exchange message: Universal
-/// Non-Real Time, any Device ID, Sub-ID#1 `0D`, and a Sub-ID#2 in the Property
-/// Exchange range `30` to `3F` (M2-101 Appendix E). It reads only that
-/// preamble, so it answers for the first packet of a divided message and for
-/// a message of a Version this codec does not decode.
+/// Returns `true` if these bytes begin a Property Exchange message (M2-101 Appendix E).
+///
+/// Only the start is read, so the first packet of a long message is enough, and so is a version
+/// this crate does not know.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi_ci::message::is_property_exchange;
+/// use tutti_ump::sysex7::Payload;
+///
+/// // Sub-ID#2 0x34 is a Get Property Data question.
+/// let payload = Payload::try_from(&[0x7E, 0x7F, 0x0D, 0x34][..]).unwrap();
+/// assert!(is_property_exchange(payload));
+/// ```
 #[must_use]
 pub fn is_property_exchange(payload: sysex7::Payload<'_>) -> bool {
     matches!(
@@ -38,9 +47,19 @@ pub(crate) fn is_universal_non_real_time(class: ManufacturerId) -> bool {
     class == ManufacturerId::UNIVERSAL_NON_REAL_TIME
 }
 
-/// Returns `true` if the SysEx7 `payload` begins a Set Profile On message: Universal
-/// Non-Real Time, any Device ID, Sub-ID#1 `0D`, Sub-ID#2 `22` (M2-101 Appendix E).
-/// Like [`is_property_exchange`] it reads only the preamble.
+/// Returns `true` if these bytes begin a Set Profile On (M2-101 Appendix E).
+///
+/// Only the start is read, as with [`is_property_exchange`].
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi_ci::message::is_set_profile_on;
+/// use tutti_ump::sysex7::Payload;
+///
+/// let payload = Payload::try_from(&[0x7E, 0x00, 0x0D, 0x22][..]).unwrap();
+/// assert!(is_set_profile_on(payload));
+/// ```
 #[must_use]
 pub fn is_set_profile_on(payload: sysex7::Payload<'_>) -> bool {
     matches!(
@@ -52,22 +71,13 @@ pub fn is_set_profile_on(payload: sysex7::Payload<'_>) -> bool {
     )
 }
 
-/// The MIDI-CI Message Format Version this crate sends, `0x02` (MIDI-CI 1.2).
+/// The version of the MIDI-CI messages this crate sends, `0x02` (MIDI-CI 1.2).
 ///
-/// Messages from devices that use version 1 are still read: their version 2 fields are
-/// `None` or take a default.
+/// Messages from devices on version 1 are still read, with the version 2 fields `None` or a
+/// default. A device that changes the version it sends must give up its MUID and start a new
+/// Discovery (M2-101 §5.3).
 ///
-/// # Compatibility
-///
-/// M2-101 §5.3 gives version 1.2 the number `0x02` and requires a device to always use its
-/// own Message Format Version. The messages here carry every version 2 field: Discovery's
-/// Output Path ID (Table 6), the reply's Output Path Instance ID and Function Block
-/// (Table 8), and a NAK's details, message length and text (Table 15). A receiver
-/// processes only the fields, values and bits of the version it received when that is
-/// lower than its own, so older peers still work.
-///
-/// A device that changes the version it sends must invalidate its MUID and start a new
-/// Discovery transaction (§5.3).
+/// A receiver on a newer version reads only the fields of the older version it got (§5.3).
 pub const MESSAGE_FORMAT_VERSION: MidiCiVersion = MidiCiVersion::new(0x02).unwrap();
 
 /// Appends the preamble (§5.2.1): `7E device_id 0D sub_id2 version`, the Source

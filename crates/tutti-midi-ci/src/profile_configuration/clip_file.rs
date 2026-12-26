@@ -1,4 +1,4 @@
-//! The Set Profile On message as a MIDI Clip File stores it (M2-116 §6.2).
+//! The "turn this Profile on" request as a MIDI Clip File stores it (M2-116 §6.2).
 
 use alloc::vec::Vec;
 use tutti_ump::function_block::MidiCiVersion;
@@ -10,20 +10,19 @@ use crate::header::{self, DeviceId};
 use crate::message::{MESSAGE_FORMAT_VERSION, Payload, encode_preamble};
 use crate::read;
 
-/// A Set Profile On message without MUIDs, as stored in a MIDI Clip File (M2-116 §6.2):
-/// its Source and Destination MUIDs are both Broadcast.
+/// "Turn this Profile on", as stored in a MIDI Clip File, with no device addresses (M2-116 §6.2).
 ///
-/// This is not [`profile_configuration::SetProfileOn`](super::SetProfileOn), the message
-/// sent between two MUIDs on a connection: that one holds a [`Muid`](crate::Muid) as its
-/// source, which cannot be the Broadcast MUID. The [`Destination`] holds the Device ID and the
-/// Number Channels Requested together as §7.8's note asks: a Group or Function Block address
-/// asks for 0 Channels, so only a Channel carries a count.
+/// Both its MUIDs are the broadcast one. The message sent between two devices is
+/// [`profile_configuration::SetProfileOn`](super::SetProfileOn).
+///
+/// # Examples
 ///
 /// ```
 /// use tutti_midi_ci::profile_configuration::clip_file::SetProfileOn;
 /// use tutti_midi_ci::profile_configuration::id::Id;
 /// use tutti_midi_ci::profile_configuration::{Destination, NumberOfChannels};
 /// use tutti_midi1::MidiChannel;
+///
 /// let on = SetProfileOn {
 ///     destination: Destination::Channel {
 ///         channel: MidiChannel::MIN,
@@ -31,13 +30,14 @@ use crate::read;
 ///     },
 ///     profile: Id::from_bytes([0x7E, 0x31, 0x00, 0x01, 0x01]).unwrap(),
 /// };
+/// // Write it and read it back.
 /// assert_eq!(SetProfileOn::try_from(on.encode().payload()), Ok(on));
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct SetProfileOn {
-    /// Where the Profile is enabled, and how many Channels are requested.
+    /// Where to turn it on, and on how many Channels.
     pub destination: Destination,
-    /// The Profile to enable.
+    /// The Profile.
     pub profile: id::Id,
 }
 
@@ -47,22 +47,19 @@ pub struct SetProfileOn {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
 pub enum Error {
-    /// The payload is not a Set Profile On message: the bytes are not `7E <device> 0D 22`
-    /// and a preamble, or are too short for one.
+    /// Not a Set Profile On message, or too short for one.
     #[error("not a MIDI-CI Set Profile On")]
     NotSetProfileOn,
-    /// The Message Format Version byte is 0 or has a reserved bit set.
+    /// The Message Format Version is 0 or has a reserved bit set.
     #[error("{0:#04x} is not a MIDI-CI Message Format Version")]
     Version(u8),
     /// The Device ID is a reserved value (`10` to `7D`).
     #[error("{0:#04x} is not a MIDI-CI Device ID (reserved)")]
     DeviceId(u8),
-    /// The Profile Id or the Number Channels Requested is not one (a byte
-    /// with its top bit set, or a manufacturer id that is not one).
+    /// The Profile Id or Channel count cannot be read.
     #[error("the Profile Id or Number Channels Requested of a Set Profile On is not one")]
     Body,
-    /// A Group or Function Block address with a Number Channels Requested other than 0
-    /// (§7.8's note).
+    /// A Group or Function Block address asks for Channels, which must be 0 (M2-101 §7.8's note).
     #[error("a Set Profile On to the Group or Function Block asks for {0} Channels, not 0")]
     ChannelsForBlock(u16),
 }
@@ -70,15 +67,12 @@ pub enum Error {
 impl TryFrom<sysex7::Payload<'_>> for SetProfileOn {
     type Error = Error;
 
-    /// Reads a Set Profile On from a MIDI-CI payload. The MUIDs are not read: whatever they
-    /// are, the message is a request for the Profile. A Message Format Version 1 message has
-    /// no Number Channels Requested field and asks for 0.
+    /// Reads the message from a MIDI-CI payload. The MUIDs are ignored. A Message Format Version 1
+    /// message has no Channel count and asks for 0.
     ///
     /// # Errors
     ///
-    /// Returns a [`Error`] naming the first thing that is wrong: the payload is
-    /// not a Set Profile On, its version or Device ID is invalid, its body cannot be read,
-    /// or a Group or Function Block address asks for a Channel count other than 0.
+    /// Returns an [`Error`] naming the first thing wrong.
     fn try_from(payload: sysex7::Payload<'_>) -> Result<Self, Error> {
         let Some((preamble, body)) = read::preamble(payload) else {
             return Err(Error::NotSetProfileOn);
@@ -100,8 +94,8 @@ impl TryFrom<sysex7::Payload<'_>> for SetProfileOn {
 }
 
 impl SetProfileOn {
-    /// The CI payload, as [`message::Message::encode`](crate::message::Message::encode)
-    /// gives one: Message Format Version [`MESSAGE_FORMAT_VERSION`], both MUIDs Broadcast.
+    /// Returns the message as bytes, with both MUIDs set to broadcast and Message Format Version
+    /// [`MESSAGE_FORMAT_VERSION`].
     #[must_use]
     pub fn encode(self) -> Payload {
         let mut out = Vec::new();

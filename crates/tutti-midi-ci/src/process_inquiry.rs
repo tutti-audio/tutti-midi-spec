@@ -1,5 +1,10 @@
-//! The Process Inquiry messages (M2-101 Table 4): one struct for each row of its table, and the
-//! [`Message`] that holds them.
+//! Process Inquiry: asking a device for its current state, such as which controllers are set.
+//!
+//! A keyboard connects to a synthesizer that already has knobs turned. It can ask for a *MIDI
+//! Message Report*, and the synthesizer sends that state back as ordinary MIDI messages.
+//!
+//! To have this conversation, use [`Initiator`]. The structs here are the messages of M2-101
+//! Table 4, one for each row, and [`Message`] holds any of them.
 
 use crate::header::{Header, Muid};
 use tutti_midi1::U7;
@@ -14,9 +19,8 @@ pub use values::{
     SupportedFeatures, SystemMessages,
 };
 
-/// An Inquiry: Process Inquiry Capabilities message, which asks which Process Inquiry
-/// features a device supports (M2-101 §9.2). It goes to one device, on the Function Block
-/// (Device ID `0x7F`).
+/// "Which parts of Process Inquiry do you support?" (M2-101 §9.2). Goes to one device, on the
+/// Function Block (Device ID `0x7F`).
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct CapabilitiesInquiry {
     /// The sender, Device ID and Message Format Version of the message.
@@ -31,8 +35,7 @@ impl CapabilitiesInquiry {
     pub const SUB_ID_2: U7 = U7::new(0x40).unwrap();
 }
 
-/// A Reply to Process Inquiry Capabilities, which lists the features the sender supports
-/// (M2-101 §9.3). It is sent on the Function Block.
+/// The answer: the features the sender supports (M2-101 §9.3).
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct CapabilitiesReply {
     /// The sender, Device ID and Message Format Version of the message.
@@ -40,7 +43,7 @@ pub struct CapabilitiesReply {
     pub header: Header,
     /// The MUID of the receiving device, the one that asked.
     pub destination: Muid,
-    /// The features supported.
+    /// What is supported.
     pub supported_features: SupportedFeatures,
 }
 
@@ -49,19 +52,18 @@ impl CapabilitiesReply {
     pub const SUB_ID_2: U7 = U7::new(0x41).unwrap();
 }
 
-/// An Inquiry: MIDI Message Report message, which asks a device to report the state of its
-/// parameters as MIDI messages (M2-101 §9.5). Its Device ID is the address of the scope.
+/// "Send me your state as MIDI messages" (M2-101 §9.5). Its Device ID is the address asked.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct MidiMessageReportInquiry {
-    /// The Message Format Version of the message.
+    /// The message's Message Format Version.
     pub message_format_version: MidiCiVersion,
-    /// The MUID of the sending device.
+    /// The sender.
     pub source: Muid,
-    /// The MUID of the receiving device, the one asked.
+    /// The device asked.
     pub destination: Muid,
     /// How much to report.
     pub message_data_control: MessageDataControl,
-    /// The address to report on, and which kinds of message to report.
+    /// Which Channels, and which kinds of message.
     pub scope: ReportScope,
 }
 
@@ -70,18 +72,17 @@ impl MidiMessageReportInquiry {
     pub const SUB_ID_2: U7 = U7::new(0x42).unwrap();
 }
 
-/// A Reply to MIDI Message Report, which begins the report and declares the kinds of message
-/// the Responder is about to send (M2-101 §9.6). Its Device ID is the address of the scope,
-/// which is the Inquiry's.
+/// "Here comes the report", listing the kinds of message to be sent (M2-101 §9.6). Its Device ID
+/// is the Inquiry's.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct MidiMessageReportReply {
-    /// The Message Format Version of the message.
+    /// The message's Message Format Version.
     pub message_format_version: MidiCiVersion,
-    /// The MUID of the sending device.
+    /// The sender.
     pub source: Muid,
-    /// The MUID of the receiving device, the one that asked.
+    /// The device that asked.
     pub destination: Muid,
-    /// What the Responder will report.
+    /// What will be reported.
     pub scope: ReportScope,
 }
 
@@ -90,8 +91,7 @@ impl MidiMessageReportReply {
     pub const SUB_ID_2: U7 = U7::new(0x43).unwrap();
 }
 
-/// An End of MIDI Message Report message, which says the report is complete (M2-101 §9.8).
-/// Its Device ID is the Inquiry's.
+/// "The report is complete" (M2-101 §9.8). Its Device ID is the Inquiry's.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct EndOfMidiMessageReport {
     /// The sender, Device ID and Message Format Version of the message.
@@ -106,7 +106,7 @@ impl EndOfMidiMessageReport {
 }
 
 impl MidiMessageReportInquiry {
-    /// The header of the message. Its Device ID is the address of `scope`.
+    /// Returns the header, whose Device ID is the address of the `scope`.
     #[must_use]
     pub const fn header(&self) -> Header {
         Header {
@@ -118,7 +118,7 @@ impl MidiMessageReportInquiry {
 }
 
 impl MidiMessageReportReply {
-    /// The header of the message. Its Device ID is the address of `scope`.
+    /// Returns the header, whose Device ID is the address of the `scope`.
     #[must_use]
     pub const fn header(&self) -> Header {
         Header {
@@ -129,9 +129,23 @@ impl MidiMessageReportReply {
     }
 }
 
-/// A message of this category: one variant for each row of its table.
+/// Any Process Inquiry message.
 ///
 /// See M2-101 §9 (Process Inquiry).
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi_ci::Muid;
+/// use tutti_midi_ci::header::Header;
+/// use tutti_midi_ci::process_inquiry::{CapabilitiesInquiry, Message};
+///
+/// let inquiry = CapabilitiesInquiry {
+///     header: Header::new(Muid::new(0x42).unwrap()),
+///     destination: Muid::new(0x43).unwrap(),
+/// };
+/// assert_eq!(Message::from(inquiry.clone()), Message::CapabilitiesInquiry(inquiry));
+/// ```
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Message {
     /// An Inquiry: Process Inquiry Capabilities message.

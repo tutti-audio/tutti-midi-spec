@@ -1,23 +1,34 @@
-//! [`Action`]: what a MIDI-CI device or initiator asks your code to do.
+//! [`Action`]: what a device or initiator asks your code to do.
 
 use crate::message;
 
-/// An effect a [`Device`](crate::device::Device) or an initiator asks your code to carry
-/// out: send a message, or note an event `E` (a [`device::Event`](crate::device::Event), a
-/// [`profile_configuration::initiator::Event`](crate::profile_configuration::initiator::Event), a
-/// [`process_inquiry::Event`](crate::process_inquiry::Event) or a Property Exchange event).
+/// Something a [`Device`](crate::device::Device) or an initiator asks your code to do: send a
+/// message, or note that something happened.
 ///
-/// Each [`Action::Send`] is a message of M2-101 §5 to §9 or M2-103 §5 to §12.
+/// `E` is the event type, such as [`device::Event`](crate::device::Event). Handle every action in
+/// the list.
+///
+/// Each message is one of M2-101 §5 to §9 or M2-103 §5 to §12.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi_ci::Action;
+/// use tutti_midi_ci::device::Event;
+///
+/// let actions: [Action<Event>; 1] = [Action::Event(Event::DiscoveryTimeout)];
+/// assert!(actions[0].message().is_none());
+/// ```
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Action<E> {
-    /// Send this message to the peer(s) on the connection.
+    /// Send this message on the connection.
     Send(message::Message),
-    /// A fact the machine reports.
+    /// Something happened.
     Event(E),
 }
 
 impl<E> Action<E> {
-    /// The message to send, or `None` for an event.
+    /// Returns the message to send, or `None` for an event.
     #[must_use]
     pub fn message(&self) -> Option<&message::Message> {
         match self {

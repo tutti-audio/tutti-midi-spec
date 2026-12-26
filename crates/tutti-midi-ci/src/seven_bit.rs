@@ -1,5 +1,4 @@
-//! 7-bit data behind a length field: the data of the Profile Details and Profile
-//! Specific Data messages.
+//! Data of 7-bit bytes behind a length field, as Profile messages carry it.
 
 use alloc::vec::Vec;
 use tutti_midi1::data_types::U28;
@@ -7,16 +6,14 @@ use tutti_midi1::{U7, U14};
 
 use tutti_midi1::data_format::first_non_seven_bit;
 
-/// Why bytes are not Profile data.
-///
-/// See M2-101 §7.7.3 and §7.12 (Profile Specific Data).
+/// Why bytes cannot be Profile data (M2-101 §7.7.3, §7.12).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
 pub enum DataError {
-    /// A byte has its top bit set: System Exclusive carries 7-bit data.
+    /// A byte is 128 or more, which System Exclusive cannot carry.
     #[error("a data byte has its top bit set")]
     NotSevenBit,
-    /// More bytes than the message's length field holds.
+    /// More bytes than the length field can count.
     #[error("more data than the length field holds")]
     TooLong,
 }
@@ -27,13 +24,11 @@ mod sealed {
     pub trait Sealed {}
 }
 
-/// The wire field that counts the bytes of a [`SevenBitData`]: [`U14`] or [`U28`].
+/// The field that counts the bytes of a [`SevenBitData`]: [`U14`] or [`U28`]. Sealed.
 ///
-/// This trait is sealed: only those two types implement it.
-///
-/// See M2-101 §7.6 and §7.12 (Inquiry Target Data Length, Length of Following Profile Specific Data).
+/// See M2-101 §7.6 and §7.12.
 pub trait LengthField: sealed::Sealed + Copy {
-    /// The most bytes the field holds.
+    /// The most bytes the field can count.
     const MAX_LEN: usize;
 
     /// Returns the field for `len` bytes, or `None` if `len` is more than the field holds.
@@ -60,12 +55,22 @@ impl LengthField for U28 {
     }
 }
 
-/// Bytes that each fit in 7 bits, as carried in System Exclusive.
+/// Bytes each below 128, with a limit set by the length field `L`.
 ///
-/// `L` is the length field that precedes the data on the wire: [`U14`] for the
-/// Inquiry Target Data of a Reply to Profile Details Inquiry (at most 16383 bytes,
-/// M2-101 §7.7.3), or [`U28`] for the data of a Profile Specific Data message (at
-/// most 2^28 - 1 bytes, §7.12).
+/// [`U14`] is the reply to a detail question (at most 16383 bytes, M2-101 §7.7.3), and [`U28`]
+/// the data of a Profile Specific Data message (at most 2^28 - 1, §7.12).
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi_ci::seven_bit::{DataError, SevenBitData};
+/// use tutti_midi1::U14;
+///
+/// let data = SevenBitData::<U14>::try_from(vec![1, 2, 3]).unwrap();
+/// assert_eq!(data.as_bytes(), [1, 2, 3]);
+/// let bad = SevenBitData::<U14>::try_from(vec![0x80]);
+/// assert_eq!(bad, Err(DataError::NotSevenBit));
+/// ```
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct SevenBitData<L: LengthField>(Vec<u8>, PhantomData<L>);
 
@@ -83,8 +88,7 @@ impl<L: LengthField> TryFrom<Vec<u8>> for SevenBitData<L> {
     ///
     /// # Errors
     ///
-    /// [`DataError`] for a byte with its top bit set, or more than
-    /// [`MAX_LEN`](Self::MAX_LEN) bytes.
+    /// Returns [`DataError`] for a byte of 128 or more, or more than [`MAX_LEN`](Self::MAX_LEN) bytes.
     fn try_from(bytes: Vec<u8>) -> Result<Self, DataError> {
         L::from_len(bytes.len()).ok_or(DataError::TooLong)?;
         if first_non_seven_bit(&bytes).is_some() {
@@ -95,7 +99,7 @@ impl<L: LengthField> TryFrom<Vec<u8>> for SevenBitData<L> {
 }
 
 impl<L: LengthField> SevenBitData<L> {
-    /// The most bytes the length field `L` holds.
+    /// The most bytes the field `L` counts.
     pub const MAX_LEN: usize = L::MAX_LEN;
 
     /// Returns the bytes.

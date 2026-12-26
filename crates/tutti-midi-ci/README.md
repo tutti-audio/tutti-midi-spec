@@ -4,83 +4,75 @@
 [![docs.rs](https://docs.rs/tutti-midi-ci/badge.svg)](https://docs.rs/tutti-midi-ci)
 [![license](https://img.shields.io/crates/l/tutti-midi-ci.svg)](#license)
 
-This crate holds MIDI-CI, the MIDI 2.0 way for devices to discover each other, agree on profiles and exchange properties.
+Lets two connected MIDI instruments introduce themselves and ask what the other can do.
 
-It is the message codec, the state machines for both ends of a conversation (Discovery, Profile Configuration, Process Inquiry and Property Exchange). The individual Profiles are [`tutti-midi-ci-profiles`](https://docs.rs/tutti-midi-ci-profiles)' and the standard Property Exchange Resources [`tutti-midi-ci-pe`](https://docs.rs/tutti-midi-ci-pe)'. It does no input or output: you hand it the bytes you received and the current time, and it says what to send and when it next needs to hear from you. It builds on [`tutti-ump`](https://docs.rs/tutti-ump) and [`tutti-units`](https://docs.rs/tutti-units), so you can use it on its own. `no_std` with `alloc`.
+- Find the other devices on a connection, and tell them who you are.
+- List the Profiles (agreed ways of behaving) a device supports, and switch them on or off.
+- Ask a device for its current controller and note state.
+- Build and read the messages of Property Exchange, which reads and changes settings.
+
+This is MIDI-CI, part of MIDI 2.0. The crate sends nothing and reads no clock: you carry
+each message to the other device, and you pass in the time.
 
 ## Example
 
-Two devices find each other with Discovery, then one asks the other which Profiles it
-has. The program carries each message between them: here it is encoded to SysEx payload
-bytes and decoded again, as a transport would.
-
+```toml
+[dependencies]
+tutti-midi-ci = { git = "https://github.com/tutti-audio/tutti-midi-spec" }
+tutti-midi1 = { git = "https://github.com/tutti-audio/tutti-midi-spec" }
+tutti-ump = { git = "https://github.com/tutti-audio/tutti-midi-spec" }
 ```
+
+A keyboard announces itself (MIDI-CI calls this *Discovery*), and a synthesizer answers:
+
+```rust
 use tutti_midi_ci::Action;
 use tutti_midi_ci::device::{Device, Event};
-use tutti_midi_ci::message::Message;
-use tutti_midi_ci::profile_configuration::{self, initiator::{self, Initiator}};
 use tutti_midi_ci::discovery::ReceivableMaximumSysExMessageSize;
+use tutti_midi_ci::message::Message;
 use tutti_midi1::device_inquiry::{IdentityReply, SoftwareRevisionLevel};
 use tutti_midi1::sysex::ManufacturerId;
 use tutti_midi1::{U7, U14};
 use tutti_ump::Instant;
-use std::time::Duration;
 
-fn u7(n: u8) -> U7 {
-    U7::new(n).unwrap()
-}
+// Who each device is. `7D` is the manufacturer id set aside for tests.
+let zero = U7::MIN;
 let identity = IdentityReply {
-    manufacturer: ManufacturerId::try_from([u7(0), u7(0x21), u7(0x09)]).unwrap(),
-    family_code: U14::from_le_bytes([1, 2]).unwrap(),
-    family_member_code: U14::from_le_bytes([3, 4]).unwrap(),
-    software_revision_level: SoftwareRevisionLevel::from([u7(5), u7(6), u7(7), u7(8)]),
+    manufacturer: ManufacturerId::try_from([U7::new(0x7D).unwrap(), zero, zero]).unwrap(),
+    family_code: U14::MIN,
+    family_member_code: U14::MIN,
+    software_revision_level: SoftwareRevisionLevel::from([zero; 4]),
 };
-let builder = Device::builder(identity, ReceivableMaximumSysExMessageSize::new(512).unwrap(), 8);
-// Each device draws its MUID from the numbers its closure returns.
-let random = |mut seed: u32| {
-    move || {
-        seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
-        seed
-    }
-};
+let size = ReceivableMaximumSysExMessageSize::new(512).unwrap();
+let builder = Device::builder(identity, size, 8);
 
+// Each device picks a random address, its MUID. Use a real random source;
+// counting is only good enough for an example.
+let numbers = |mut n: u32| move || { n += 1; n };
 let now = Instant::from_micros(0);
-let mut a_out = Vec::new();
-let mut a = builder.clone().start(random(1), now, &mut a_out);
-let mut b_out = Vec::new();
-let mut b = builder.start(random(2), now, &mut b_out);
 
-// Carries one message across: to bytes and back.
-let across = |message: &Message| {
-    let bytes = message.encode();
-    Message::decode(bytes.payload())
-};
+let mut from_keyboard = Vec::new();
+let mut keyboard = builder.clone().start(numbers(100), now, &mut from_keyboard);
+let mut synth = builder.start(numbers(200), now, &mut Vec::new());
 
-// `a` sent a Discovery; `b` answers it.
-let discovery = a_out.iter().find_map(Action::message).unwrap();
-let mut reply = Vec::new();
-b.on_message(&across(discovery), now, &mut reply);
-assert_eq!(reply.len(), 1);
+// Carry a message across: to bytes, as a cable would, and back.
+let carry = |message: &Message| Message::decode(message.encode().payload());
 
-// The Reply tells `a` that `b` exists.
-let mut found = Vec::new();
-a.on_message(&across(reply[0].message().unwrap()), now, &mut found);
-assert_eq!(found, [Action::Event(Event::Discovered(b.muid()))]);
+let hello = from_keyboard.iter().find_map(Action::message).unwrap();
+let mut from_synth = Vec::new();
+synth.on_message(&carry(hello), now, &mut from_synth);
 
-// `a` asks `b` for its Profiles. `b` offered none, so it answers with empty lists.
-let mut out = Vec::new();
-let mut initiator = Initiator::new(a.muid(), b.muid(), Duration::from_secs(1), now, &mut out);
-let mut answer = Vec::new();
-b.on_message(&across(out[0].message().unwrap()), now, &mut answer);
-for action in &answer {
-    let mut events: Vec<Action<profile_configuration::initiator::Event>> = Vec::new();
-    initiator.on_message(&across(action.message().unwrap()), now, &mut events);
-}
-assert!(initiator.has_reply_to_profile_inquiry());
-assert!(initiator.table().is_empty());
+let reply = from_synth.iter().find_map(Action::message).unwrap();
+let mut events = Vec::new();
+keyboard.on_message(&carry(reply), now, &mut events);
+assert_eq!(events, [Action::Event(Event::Discovered(synth.muid()))]);
 ```
 
-Part of [tutti-midi-spec](https://github.com/tutti-audio/tutti-midi-spec): the MIDI specification crates for Rust.
+The [documentation of the crate](https://docs.rs/tutti-midi-ci) says which type to use for what.
+
+The crate is `no_std` with `alloc`. It needs Rust 1.100 or later. It is part of
+[tutti-midi-spec](https://github.com/tutti-audio/tutti-midi-spec): the MIDI specification
+crates for Rust.
 
 ## License
 

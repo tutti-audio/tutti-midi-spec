@@ -1,21 +1,36 @@
-//! [`Payload`]: the bytes of one encoded CI message, seven-bit by construction.
+//! [`Payload`]: the bytes of one encoded message.
 
 use alloc::vec::Vec;
 use tutti_ump::sysex7;
 
 use tutti_ump::Group;
 
-/// The payload of one CI message: the bytes between `F0` and `F7`, starting at `7E`, each below
-/// 128. [`message::Message::encode`](crate::message::Message::encode) and
-/// [`SetProfileOn::encode`](crate::profile_configuration::clip_file::SetProfileOn::encode) make one, from fields that are
-/// seven-bit by type, so it is never short and never refused.
+/// The bytes of one MIDI-CI message, from `7E` to the end, each below 128.
 ///
-/// [`payload`](Self::payload) is the `tutti_ump` type the codec's other edge takes
-/// ([`message::Message::decode`](crate::message::Message::decode)), and [`packets`](Self::packets) cuts it
-/// into SysEx7 packets without allocating; a MIDI 1.0 byte stream frames
-/// its bytes ([`as_bytes`](Self::as_bytes)) with `tutti_midi1::data_format::system_exclusive`.
+/// [`message::Message::encode`](crate::message::Message::encode) makes one. It does not hold the
+/// `F0` and `F7` of a System Exclusive message.
 ///
 /// See M2-101 §5.2.1 (Universal System Exclusive format).
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi_ci::Muid;
+/// use tutti_midi_ci::header::Header;
+/// use tutti_midi_ci::management::InvalidateMuid;
+/// use tutti_midi_ci::message::Message;
+/// use tutti_ump::Group;
+///
+/// let me = Muid::new(0x42).unwrap();
+/// let payload = Message::Management(
+///     InvalidateMuid { header: Header::new(me), target: me }.into(),
+/// )
+/// .encode();
+/// assert_eq!(payload.as_bytes()[0], 0x7E);
+/// assert_eq!(payload.as_bytes(), payload.payload().bytes());
+/// // Cut into packets for Group 1.
+/// assert!(payload.packets(Group::new(0).unwrap()).count() > 1);
+/// ```
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Payload(Vec<u8>);
 
@@ -34,24 +49,24 @@ impl Payload {
         Self(bytes)
     }
 
-    /// Returns the bytes, each below 128.
+    /// Returns the bytes. See the [type page](Payload) for an example.
     #[must_use]
     pub fn as_bytes(&self) -> &[u8] {
         &self.0
     }
 
-    /// Returns the bytes as a SysEx7 payload, the type [`Message::decode`](crate::message::Message::decode) takes.
+    /// Returns the bytes as the type [`Message::decode`](crate::message::Message::decode) takes.
     ///
     /// # Panics
     ///
-    /// Never: `new` refused any byte of 128 or more.
+    /// Never: the bytes were checked when this value was made.
     #[must_use]
     pub fn payload(&self) -> sysex7::Payload<'_> {
         sysex7::Payload::try_from(&self.0[..]).expect("`new` checked the bytes are seven-bit")
     }
 
-    /// Returns the payload as SysEx7 packets on `group` (M2-104 section 7.7): one `Complete`
-    /// packet, or a `Start`, any number of `Continue`s and an `End`. Nothing is allocated.
+    /// Returns the message as MIDI 2.0 packets on `group` (M2-104 §7.7): one packet, or a start, some
+    /// middle ones and an end. Nothing is allocated.
     #[must_use]
     pub fn packets(&self, group: Group) -> sysex7::Packets<'_> {
         sysex7::Packets::from_payload(group, self.payload())

@@ -1,46 +1,29 @@
-//! [`Initiator`]: asks one peer for its Process Inquiry capabilities and for MIDI
-//! Message Reports (M2-101 §9).
+//! [`Initiator`]: asks one device for its current state (M2-101 §9).
 //!
-//! It works like [`profile_configuration::initiator::Initiator`](crate::profile_configuration::initiator::Initiator): each
-//! call puts the [`Action`]s to carry out in the collection you pass, and the current time is
-//! an [`Instant`] argument. Make one for each peer that declared Process Inquiry in Discovery
-//! (Table 7, bit D4), pass it every decoded message of that Group, send each
-//! [`Action::Send`] on that Group, and drop it when the peer is lost.
+//! Make one for each device that says it supports Process Inquiry in Discovery (Table 7, bit D4).
+//! Pass it every message that arrives, send every [`Action::Send`] it gives, and drop it when the
+//! device is lost. It sends nothing and reads no clock.
 //!
-//! # Behavior
+//! # A report
 //!
-//! - Capabilities (§9.2, §9.3): [`new`](Initiator::new) sends an Inquiry:
-//!   Process Inquiry Capabilities, to the Function Block, the only address it may
-//!   use. The reply's features ([`Event::Capabilities`]) say whether the
-//!   peer supports MIDI Message Report; [`report`](Initiator::report)
-//!   refuses a request once the peer has said it does not.
-//! - A MIDI Message Report (§9.4 to §9.8): [`report`](Initiator::report)
-//!   sends the Inquiry; the peer answers with a Reply (the Begin), the MIDI
-//!   messages themselves, and an End. The Reply must be on the Device ID the
-//!   Inquiry used (§9.6) and is handed out as [`ReportEvent::Begin`],
-//!   holding the kinds the peer will send cut to the kinds asked, since it may
-//!   not set another bit. The End, on that Device ID too, ends the transaction
-//!   ([`ReportEvent::End`]). The messages between them are
-//!   not CI and do not pass through here: they arrive on the connection as MIDI,
-//!   and are the report. One report is in flight at a time, since the MIDI
-//!   messages carry nothing to tell two apart.
-//! - A NAK of either inquiry, from the peer to this device, ends it, even with no
-//!   End received (§9.8.1: a Responder that aborts or errs sends a NAK with
-//!   Status `0x20` or `0x40`, and the Initiator assumes the transaction ended).
-//!   [`Event::Report`] and [`Event::Capabilities`]
-//!   hand it out.
-//! - Timeout Wait (§5.10, Table 14): an ACK with Status Code `0x10` from the
-//!   peer, to this device, names the transaction by its Original Transaction
-//!   Sub-ID#2 and the Device ID it is on, and adds the wait to its deadline.
+//! [`request_midi_message_report`](Initiator::request_midi_message_report) asks. The device
+//! answers with "here it comes" ([`ReportEvent::Begin`]), then sends ordinary MIDI messages, then
+//! "done" ([`ReportEvent::End`]). The MIDI messages are not CI messages, so they do not pass
+//! through here: read them from the connection.
 //!
-//! A message from another source, or one not addressed to this device, is not
-//! this peer's and changes nothing.
+//! Only one report can be in progress, since nothing tells two apart.
 //!
-//! # The timeout
+//! # Waiting
 //!
-//! The capabilities inquiry waits the reply timeout for its reply. A report waits that long for the Reply, and the Reply
-//! starts the wait again, for the End; so the time a report takes is bounded by
-//! the peer's silence, not by how much it has to say.
+//! Each wait is as long as the `reply_timeout` you give. The reply starts the wait again for the
+//! end. A device can ask for more time (Timeout Wait, §5.10).
+//!
+//! A refusal (NAK) ends either question at once, even with no end received: a device that
+//! aborts sends one with status `0x20` or `0x40` (§9.8.1).
+//!
+//! The reply and the end must come on the Device ID the question used (§9.6). A device asking
+//! for more time names the question by its sub-ID#2 and Device ID. Messages from another device,
+//! or addressed to another, are ignored.
 
 use super::{MessageDataControl, ReportScope, SupportedFeatures};
 use crate::handshake::Handshake;
@@ -55,67 +38,74 @@ use core::time::Duration;
 use tutti_midi1::U7;
 use tutti_ump::Instant;
 
-/// What a MIDI Message Report asks for (M2-101 §9.5): how much to report, and of what.
+/// What to ask for in a report: how much, and of what (M2-101 §9.5).
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi_ci::header::DeviceId;
+/// use tutti_midi_ci::process_inquiry::{MessageDataControl, ReportRequest, ReportScope};
+///
+/// // Only values that differ from the defaults, for the whole Group.
+/// let scope = ReportScope::empty(DeviceId::Group);
+/// let request = ReportRequest::new(MessageDataControl::NonDefault, scope);
+/// assert_eq!(request.control, MessageDataControl::NonDefault);
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct ReportRequest {
-    /// How much the peer reports.
+    /// How much the device reports.
     pub control: MessageDataControl,
-    /// The address to report on, and which kinds of message to report.
+    /// Which Channels, and which kinds of message.
     pub scope: ReportScope,
 }
 
 impl ReportRequest {
-    /// Creates a request for the messages in `scope`, as much as `control` says.
+    /// Creates a request for the kinds in `scope`, as much as `control` says.
     #[must_use]
     pub const fn new(control: MessageDataControl, scope: ReportScope) -> Self {
         Self { control, scope }
     }
 }
 
-/// Something that happened to a [`Initiator`]: the capabilities inquiry ended, or a
-/// MIDI Message Report began or ended.
+/// Something that happened to a [`Initiator`].
 ///
 /// See M2-101 §9.3 (Reply to Process Inquiry Capabilities).
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum Event {
-    /// The capabilities inquiry ended: the peer's Reply to Process Inquiry Capabilities
-    /// arrived; the peer NAKed it, having no Process Inquiry to ask about; or
-    /// the reply timeout passed with no reply.
+    /// The question about support ended: an answer, a refusal (no Process Inquiry there) or no reply
+    /// in time.
     Capabilities(Result<SupportedFeatures, InquiryError>),
-    /// The report moved on: it began, or it ended with an [`InquiryError`]: the peer NAKed it,
-    /// which ends it with whatever it had sent, or the reply timeout passed with no Reply,
-    /// or after the Reply with no End, and the report is over, complete or not.
+    /// The report moved on. An error ends it, complete or not: the device refused, or no reply or end
+    /// came in time.
     Report(Result<ReportEvent, InquiryError>),
 }
 
-/// How a MIDI Message Report moves on.
+/// How a report moves on.
 ///
 /// See M2-101 §9.6 and §9.8 (Reply to MIDI Message Report, End of MIDI Message Report).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum ReportEvent {
-    /// The peer's Reply to MIDI Message Report arrived: it is about to send the
-    /// kinds of message in `scope`, which are the kinds it was asked for that
-    /// it supports.
+    /// The device is about to send its state.
     Begin {
-        /// What the peer will report.
+        /// The kinds it will send: the ones you asked for that it supports.
         scope: ReportScope,
     },
-    /// The End of MIDI Message Report arrived: the report is complete.
+    /// The report is complete.
     End,
 }
 
-/// A report that cannot be asked for.
+/// Why a report was not asked for.
 ///
-/// See M2-101 §9.2 and §9.5 (the inquiries refused).
+/// See M2-101 §9.2 and §9.5.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
 pub enum Error {
-    /// A report is still waiting for its Reply or its End.
+    /// A report is already in progress.
     #[error("a MIDI Message Report is already pending")]
     AlreadyPending,
-    /// The peer's capabilities say it does not support MIDI Message Report.
+    /// The device said it does not support MIDI Message Report.
     #[error("the peer does not support MIDI Message Report")]
     NotSupported,
 }
@@ -135,41 +125,40 @@ struct Report {
     wait: Option<Instant>,
 }
 
-/// Asks one peer for its Process Inquiry capabilities and starts MIDI Message Reports. Create
-/// one for each peer that declared Process Inquiry.
+/// Asks one device which state it can report, and asks for the report.
+///
+/// Make one for each device that supports Process Inquiry.
 ///
 /// # Examples
 ///
 /// ```
 /// use std::time::Duration;
 /// use tutti_midi_ci::Action;
-/// use tutti_midi_ci::header::{DeviceId, Muid};
+/// use tutti_midi_ci::Muid;
 /// use tutti_midi_ci::process_inquiry::{
 ///     ChannelControllerMessages, Event, Initiator, MessageDataControl, NoteDataMessages,
 ///     ReportRequest, ReportScope, SystemMessages,
 /// };
 /// use tutti_ump::Instant;
 ///
-/// let own = Muid::new(0x0123_4567).unwrap();
-/// let peer = Muid::new(0x0765_4321).unwrap();
+/// let own = Muid::new(0x42).unwrap();
+/// let synth = Muid::new(0x43).unwrap();
 /// let now = Instant::from_micros(0);
 /// let mut out: Vec<Action<Event>> = Vec::new();
-/// let mut initiator = Initiator::new(own, peer, Duration::from_secs(1), now, &mut out);
-/// // The Inquiry: Process Inquiry Capabilities to send.
+/// let mut initiator = Initiator::new(own, synth, Duration::from_secs(1), now, &mut out);
+/// // It starts by asking what the synth supports.
 /// assert_eq!(out.len(), 1);
 ///
-/// // Ask for the Channel controllers of the whole Function Block.
+/// // Ask for every Control Change on the whole Function Block.
 /// let scope = ReportScope::FunctionBlock {
 ///     system: SystemMessages::empty(),
 ///     controllers: ChannelControllerMessages::CONTROL_CHANGE,
 ///     notes: NoteDataMessages::empty(),
 /// };
 /// out.clear();
-/// initiator
-///     .request_midi_message_report(ReportRequest::new(MessageDataControl::Full, scope), now, &mut out)
-///     .unwrap();
+/// let request = ReportRequest::new(MessageDataControl::Full, scope);
+/// initiator.request_midi_message_report(request, now, &mut out).unwrap();
 /// assert_eq!(out.len(), 1);
-/// // Only one report may be pending at a time.
 /// assert!(initiator.is_pending());
 /// ```
 ///
@@ -183,11 +172,12 @@ pub struct Initiator {
 }
 
 impl Initiator {
-    /// Creates an Initiator for `peer`, from this device's MUID `own`, and puts in `out` the
-    /// Inquiry: Process Inquiry Capabilities that starts it at `now`.
+    /// Creates an Initiator for the device `peer`, and asks it what it supports.
     ///
-    /// `reply_timeout` is how long to wait for each reply. M2-101 gives no value for Process
-    /// Inquiry, so you choose one.
+    /// `own` is your MUID. The question is pushed into `out`. M2-101 gives no time limit for Process
+    /// Inquiry, so you choose `reply_timeout`.
+    ///
+    /// The [type page](Initiator) has an example.
     pub fn new(
         own: Muid,
         peer: Muid,
@@ -205,21 +195,42 @@ impl Initiator {
         initiator
     }
 
-    /// The peer's MUID.
+    /// Returns the other device's MUID.
     #[must_use]
     pub fn peer(&self) -> Muid {
         self.link.peer
     }
 
-    /// The features the peer's reply declared, `None` before one arrived; a new
-    /// inquiry keeps them until its reply, and a timeout or refusal drops them.
+    /// Returns what the device said it supports, or `None` if it has not answered.
+    ///
+    /// Asking again keeps the old answer until the new one arrives. A refusal or timeout drops it.
     #[must_use]
     pub fn supported_features(&self) -> Option<SupportedFeatures> {
         self.capabilities.reply().copied()
     }
 
-    /// Asks for the capabilities again, putting the Inquiry to send in `out`. A wait already
-    /// running starts over.
+    /// Asks again what the device supports. The question is pushed into `out`, and a running wait
+    /// starts over.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use std::time::Duration;
+    /// # use tutti_midi_ci::Action;
+    /// # use tutti_midi_ci::Muid;
+    /// # use tutti_midi_ci::process_inquiry::{Event, Initiator};
+    /// # use tutti_ump::Instant;
+    /// #
+    /// # let own = Muid::new(0x42).unwrap();
+    /// # let synth = Muid::new(0x43).unwrap();
+    /// # let now = Instant::from_micros(0);
+    /// # let mut out: Vec<Action<Event>> = Vec::new();
+    /// # let mut initiator = Initiator::new(own, synth, Duration::from_secs(1), now, &mut out);
+    /// out.clear();
+    /// initiator.inquire_capabilities(now, &mut out);
+    /// assert_eq!(out.len(), 1);
+    /// assert_eq!(initiator.supported_features(), None);
+    /// ```
     pub fn inquire_capabilities(&mut self, now: Instant, out: &mut impl Extend<Action<Event>>) {
         self.capabilities.inquire(now, self.reply_timeout, ());
         out.extend([self.send(DeviceId::FunctionBlock, |header, destination| {
@@ -232,15 +243,40 @@ impl Initiator {
         })]);
     }
 
-    /// Asks the peer for a MIDI Message Report, putting the Inquiry to send in `out`. The
-    /// peer's Reply, End or refusal arrives later as a [`Event`].
+    /// Asks the device for a report of its state. The question is pushed into `out`, and the answers
+    /// arrive as [`Event`]s.
+    ///
+    /// A request made before the device has said what it supports is sent anyway, since the spec does
+    /// not require asking first.
     ///
     /// # Errors
     ///
-    /// [`Error::AlreadyPending`] while a report is waiting, and
-    /// [`Error::NotSupported`] once the peer's capabilities lack MIDI
-    /// Message Report. A request made before the capabilities are known is sent:
-    /// the spec does not require the inquiry first.
+    /// Returns [`Error::AlreadyPending`] while a report is in progress, and [`Error::NotSupported`]
+    /// once the device has said it cannot report.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use std::time::Duration;
+    /// # use tutti_midi_ci::Action;
+    /// # use tutti_midi_ci::Muid;
+    /// # use tutti_midi_ci::process_inquiry::{Event, Initiator};
+    /// # use tutti_ump::Instant;
+    /// #
+    /// # let own = Muid::new(0x42).unwrap();
+    /// # let synth = Muid::new(0x43).unwrap();
+    /// # let now = Instant::from_micros(0);
+    /// # let mut out: Vec<Action<Event>> = Vec::new();
+    /// # let mut initiator = Initiator::new(own, synth, Duration::from_secs(1), now, &mut out);
+    /// use tutti_midi_ci::header::DeviceId;
+    /// use tutti_midi_ci::process_inquiry::{Error, MessageDataControl, ReportRequest, ReportScope};
+    ///
+    /// let scope = ReportScope::empty(DeviceId::FunctionBlock);
+    /// let request = ReportRequest::new(MessageDataControl::Full, scope);
+    /// initiator.request_midi_message_report(request, now, &mut out).unwrap();
+    /// let again = initiator.request_midi_message_report(request, now, &mut out);
+    /// assert_eq!(again, Err(Error::AlreadyPending));
+    /// ```
     pub fn request_midi_message_report(
         &mut self,
         request: ReportRequest,
@@ -276,7 +312,7 @@ impl Initiator {
         Ok(())
     }
 
-    /// Whether a report is waiting for its Reply or its End.
+    /// Returns `true` while a report is in progress.
     #[must_use]
     pub fn is_pending(&self) -> bool {
         self.report.is_some()
@@ -342,7 +378,7 @@ impl Initiator {
 }
 
 impl Initiator {
-    /// When [`on_timeout`](Self::on_timeout) is next needed: `None` while nothing waits.
+    /// Returns when to call [`on_timeout`](Self::on_timeout), or `None` if nothing is waiting.
     #[must_use]
     pub fn deadline(&self) -> Option<Instant> {
         iter::once(self.capabilities.deadline())
@@ -350,8 +386,9 @@ impl Initiator {
             .fold(None, earlier)
     }
 
-    /// A CI message of the connection's Group arrived: kept, or ignored when it is not this
-    /// peer's.
+    /// Handles a message that arrived on this connection, and pushes what follows into `out`.
+    ///
+    /// A message from another device is ignored.
     pub fn on_message(
         &mut self,
         decoded: &Decoded,
@@ -414,8 +451,28 @@ impl Initiator {
         }
     }
 
-    /// Time has passed: every wait that has run out ends as an action of its own. Calling it
-    /// early is harmless: a wait that has not run out is kept.
+    /// Ends every wait that has run out at `now`, and reports each one.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use std::time::Duration;
+    /// # use tutti_midi_ci::Action;
+    /// # use tutti_midi_ci::Muid;
+    /// # use tutti_midi_ci::process_inquiry::{Event, Initiator};
+    /// # use tutti_ump::Instant;
+    /// #
+    /// # let own = Muid::new(0x42).unwrap();
+    /// # let synth = Muid::new(0x43).unwrap();
+    /// # let now = Instant::from_micros(0);
+    /// # let mut out: Vec<Action<Event>> = Vec::new();
+    /// # let mut initiator = Initiator::new(own, synth, Duration::from_secs(1), now, &mut out);
+    /// out.clear();
+    /// // Nothing arrived in the second.
+    /// initiator.on_timeout(Instant::from_micros(1_000_000), &mut out);
+    /// assert_eq!(out.len(), 1);
+    /// assert_eq!(initiator.deadline(), None);
+    /// ```
     pub fn on_timeout(&mut self, now: Instant, out: &mut impl Extend<Action<Event>>) {
         if self.capabilities.on_timeout(now) {
             out.extend([Action::Event(Event::Capabilities(Err(

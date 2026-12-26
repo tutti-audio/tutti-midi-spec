@@ -1,24 +1,43 @@
-//! Helpers for the `\uXXXX` escape used in MIDI-CI Message Text (M2-101 §5.10.4) and in
-//! Property Exchange JSON strings (M2-103 §6.1.1).
+//! Writing text that is not plain ASCII as `\uXXXX`, as JSON does (M2-101 §5.10.4, M2-103 §6.1.1).
 //!
-//! Both specifications send a character that is not 7-bit ASCII as UTF-16, each unit
-//! written as `\uXXXX`, as in JSON. The rest of each dialect differs: Message Text is
-//! not a JSON document (a quote is plain text, a line feed is allowed and every other
-//! control character is ignored), while a Property Exchange string value is one (a
-//! quote, a backslash and every control character are escaped).
+//! Both MIDI-CI's message text and Property Exchange's JSON send such characters this way. The two
+//! differ otherwise: message text is not JSON, so a quote stays as it is.
 
 use alloc::string::String;
 use core::fmt::Write as _;
 
-/// Returns `true` if `c` is 7-bit ASCII from space to DEL (`0x20..=0x7F`), which both
-/// dialects send as it is. A dialect may still escape some of these itself, such as a
-/// quote or a backslash.
+/// Returns `true` if `c` can be sent as it is: ASCII from space to DEL (`0x20..=0x7F`).
+///
+/// A dialect may still escape a quote or a backslash itself.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi_ci::escape::is_plain;
+///
+/// assert!(is_plain('A'));
+/// assert!(!is_plain('é'));
+/// assert!(!is_plain('\n'));
+/// ```
 pub fn is_plain(c: char) -> bool {
     matches!(c, ' '..='\u{7f}')
 }
 
-/// Appends `c` to `out` as one `\uXXXX` per UTF-16 unit, in lowercase hex. A character
-/// past the Basic Multilingual Plane is written as a surrogate pair.
+/// Appends `c` to `out` as `\uXXXX`, in lowercase hex. A character past the Basic Multilingual
+/// Plane takes two.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi_ci::escape::push_utf16_escapes;
+///
+/// let mut out = String::new();
+/// push_utf16_escapes(&mut out, '♪');
+/// assert_eq!(out, "\\u266a");
+/// out.clear();
+/// push_utf16_escapes(&mut out, '𝄞'); // two UTF-16 units
+/// assert_eq!(out, "\\ud834\\udd1e");
+/// ```
 pub fn push_utf16_escapes(out: &mut String, c: char) {
     let mut units = [0u16; 2];
     for unit in c.encode_utf16(&mut units) {
@@ -27,9 +46,17 @@ pub fn push_utf16_escapes(out: &mut String, c: char) {
     }
 }
 
-/// Returns the character that the one-letter escape `\letter` stands for, or `None`
-/// if `letter` is not one of `"`, `\`, `/`, `b`, `f`, `n`, `r` and `t` (M2-101 §5.10.4,
-/// M2-103 §6.1.1, RFC 8259 §7).
+/// Returns the character `\letter` stands for, or `None` if it is not one of `"`, `\`, `/`, `b`,
+/// `f`, `n`, `r` and `t` (M2-101 §5.10.4, M2-103 §6.1.1, RFC 8259 §7).
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi_ci::escape::simple_escape;
+///
+/// assert_eq!(simple_escape(b'n'), Some('\n'));
+/// assert_eq!(simple_escape(b'x'), None);
+/// ```
 pub fn simple_escape(letter: u8) -> Option<char> {
     Some(match letter {
         b'"' => '"',
@@ -44,8 +71,16 @@ pub fn simple_escape(letter: u8) -> Option<char> {
     })
 }
 
-/// Returns the UTF-16 unit spelled by four ASCII hex digits of either case, or `None`
-/// if `digits` is not exactly four hex digits.
+/// Returns the number written by exactly four hex digits, in either case.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi_ci::escape::hex_digits;
+///
+/// assert_eq!(hex_digits(b"266a"), Some(0x266A));
+/// assert_eq!(hex_digits(b"26"), None);
+/// ```
 pub fn hex_digits(digits: &[u8]) -> Option<u16> {
     if digits.len() != 4 || !digits.iter().all(u8::is_ascii_hexdigit) {
         return None;

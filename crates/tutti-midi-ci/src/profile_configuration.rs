@@ -1,5 +1,13 @@
-//! The Profile Configuration messages (M2-101 Table 4): one struct for each row of its table, and the
-//! [`Message`] that holds them.
+//! The messages that list a device's Profiles and turn them on and off.
+//!
+//! A *Profile* is an agreed way of behaving, such as "I act as a drawbar organ". There is one
+//! struct here for each of these messages (M2-101 Table 4), and [`Message`] holds any of them.
+//!
+//! To have a conversation rather than build messages, use
+//! [`initiator::Initiator`] on the asking side and [`responder`] on the answering side.
+//!
+//! The *address* of a message is in its header: one Channel, the whole Group, or the whole
+//! Function Block.
 
 use tutti_midi1::U14;
 
@@ -19,8 +27,7 @@ use details::InquiryTarget;
 pub use values::{Destination, List, ListError, Lists, NumberOfChannels, SpecificData, State};
 pub(crate) use values::{encode_counted_body, has_channels};
 
-/// A Profile Inquiry, which asks which Profiles a device supports at the address in the
-/// header (M2-101 §7.2). It goes to one device.
+/// "Which Profiles do you have?", at the address in the header (M2-101 §7.2). Goes to one device.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Inquiry {
     /// The sender, Device ID and Message Format Version of the message.
@@ -35,8 +42,7 @@ impl Inquiry {
     pub const SUB_ID_2: U7 = U7::new(0x20).unwrap();
 }
 
-/// A Reply to Profile Inquiry, which lists the Profiles enabled and disabled at the address
-/// in the header (M2-101 §7.3).
+/// The answer: the Profiles that are on and off at the address in the header (M2-101 §7.3).
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Reply {
     /// The sender, Device ID and Message Format Version of the message.
@@ -53,20 +59,21 @@ impl Reply {
     pub const SUB_ID_2: U7 = U7::new(0x21).unwrap();
 }
 
-/// A Set Profile On message, which asks a device to enable a Profile at the address in the
-/// header (M2-101 §7.8). This is not the same type as [`clip_file::SetProfileOn`], which is the
-/// message stored without MUIDs.
+/// "Turn this Profile on", at the address in the header (M2-101 §7.8).
+///
+/// [`clip_file::SetProfileOn`] is a different type: the same request as stored in a file, with no
+/// addresses.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct SetProfileOn {
-    /// The sender, Device ID and Message Format Version of the message. The Device ID is the address, and the Message
-    /// Format Version decides whether the Channel count is sent.
+    /// The sender, Device ID and Message Format Version of the message. The Device ID is the
+    /// address. The version decides whether the Channel count is sent.
     pub header: Header,
     /// The MUID of the receiving device, the one asked.
     pub destination: Muid,
     /// The Profile to enable.
     pub profile: id::Id,
-    /// The number of Channels the Profile uses. `None` if the sender uses Message Format
-    /// Version 1, which has no such field. Use 0 for a Group or Function Block address.
+    /// How many Channels the Profile should use, 0 for a Group or Function Block. `None` from a
+    /// sender on the older Message Format Version 1, which has no such field.
     pub channels: Option<NumberOfChannels>,
 }
 
@@ -75,8 +82,7 @@ impl SetProfileOn {
     pub const SUB_ID_2: U7 = U7::new(0x22).unwrap();
 }
 
-/// A Set Profile Off message, which asks a device to disable a Profile at the address in
-/// the header (M2-101 §7.9).
+/// "Turn this Profile off", at the address in the header (M2-101 §7.9).
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct SetProfileOff {
     /// The sender, Device ID and Message Format Version of the message.
@@ -93,18 +99,16 @@ impl SetProfileOff {
     pub const SUB_ID_2: U7 = U7::new(0x23).unwrap();
 }
 
-/// A Profile Enabled Report, which says a Profile is now enabled (M2-101 §7.10). It is
-/// always sent to the Broadcast MUID.
+/// "This Profile is now on." Always sent to everybody (M2-101 §7.10).
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct EnabledReport {
-    /// The sender, Device ID and Message Format Version of the message. The Device ID is the address, and the Message
-    /// Format Version decides whether the Channel count is sent.
+    /// The sender, Device ID and Message Format Version of the message. The Device ID is the
+    /// address. The version decides whether the Channel count is sent.
     pub header: Header,
     /// The Profile.
     pub profile: id::Id,
-    /// The number of Channels the Profile is now enabled on. `None` if the sender uses
-    /// Message Format Version 1, which has no such field; 0 for a Group or Function Block
-    /// address.
+    /// How many Channels it is on, 0 for a Group or Function Block. `None` from a sender on Message
+    /// Format Version 1.
     pub channels: Option<NumberOfChannels>,
 }
 
@@ -113,18 +117,16 @@ impl EnabledReport {
     pub const SUB_ID_2: U7 = U7::new(0x24).unwrap();
 }
 
-/// A Profile Disabled Report, which says a Profile is now disabled (M2-101 §7.11). It is
-/// always sent to the Broadcast MUID.
+/// "This Profile is now off." Always sent to everybody (M2-101 §7.11).
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct DisabledReport {
-    /// The sender, Device ID and Message Format Version of the message. The Device ID is the address, and the Message
-    /// Format Version decides whether the Channel count is sent.
+    /// The sender, Device ID and Message Format Version of the message. The Device ID is the
+    /// address. The version decides whether the Channel count is sent.
     pub header: Header,
     /// The Profile.
     pub profile: id::Id,
-    /// The number of Channels the Profile is now disabled on. `None` if the sender uses
-    /// Message Format Version 1, which has no such field; 0 for a Group or Function Block
-    /// address.
+    /// How many Channels it is on, 0 for a Group or Function Block. `None` from a sender on Message
+    /// Format Version 1.
     pub channels: Option<NumberOfChannels>,
 }
 
@@ -133,8 +135,7 @@ impl DisabledReport {
     pub const SUB_ID_2: U7 = U7::new(0x25).unwrap();
 }
 
-/// A Profile Added Report, which says a Profile is newly supported (M2-101 §7.4). It is sent
-/// to the Broadcast MUID.
+/// "I now support this Profile." Sent to everybody (M2-101 §7.4).
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct AddedReport {
     /// The sender, Device ID and Message Format Version of the message.
@@ -149,8 +150,7 @@ impl AddedReport {
     pub const SUB_ID_2: U7 = U7::new(0x26).unwrap();
 }
 
-/// A Profile Removed Report, which says a Profile is no longer supported (M2-101 §7.5). It
-/// is sent to the Broadcast MUID.
+/// "I no longer support this Profile." Sent to everybody (M2-101 §7.5).
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct RemovedReport {
     /// The sender, Device ID and Message Format Version of the message.
@@ -165,8 +165,7 @@ impl RemovedReport {
     pub const SUB_ID_2: U7 = U7::new(0x27).unwrap();
 }
 
-/// A Profile Details Inquiry, which asks for one detail of how a device implements a Profile
-/// (M2-101 §7.6).
+/// "Tell me one detail of how you do this Profile" (M2-101 §7.6).
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct DetailsInquiry {
     /// The sender, Device ID and Message Format Version of the message.
@@ -176,7 +175,7 @@ pub struct DetailsInquiry {
     pub destination: Muid,
     /// The Profile.
     pub profile: id::Id,
-    /// The Inquiry Target, which says which detail is asked for.
+    /// Which detail is asked for.
     pub target: InquiryTarget,
 }
 
@@ -185,7 +184,7 @@ impl DetailsInquiry {
     pub const SUB_ID_2: U7 = U7::new(0x28).unwrap();
 }
 
-/// A Reply to Profile Details Inquiry, which carries the detail asked for (M2-101 §7.7).
+/// The detail asked for (M2-101 §7.7).
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct DetailsReply {
     /// The sender, Device ID and Message Format Version of the message.
@@ -195,9 +194,9 @@ pub struct DetailsReply {
     pub destination: Muid,
     /// The Profile.
     pub profile: id::Id,
-    /// The target answered, as it was in the Profile Details Inquiry.
+    /// The detail answered, as asked.
     pub target: InquiryTarget,
-    /// The data of that target.
+    /// The detail, as bytes.
     pub data: SevenBitData<U14>,
 }
 
@@ -206,9 +205,26 @@ impl DetailsReply {
     pub const SUB_ID_2: U7 = U7::new(0x29).unwrap();
 }
 
-/// A message of this category: one variant for each row of its table.
+/// Any Profile Configuration message.
+///
+/// Each struct converts into it with `into()`.
 ///
 /// See M2-101 §7 (Profile Configuration).
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi_ci::Muid;
+/// use tutti_midi_ci::header::Header;
+/// use tutti_midi_ci::profile_configuration::{Inquiry, Message};
+///
+/// let inquiry = Inquiry {
+///     header: Header::new(Muid::new(0x42).unwrap()),
+///     destination: Muid::new(0x43).unwrap(),
+/// };
+/// let message: Message = inquiry.clone().into();
+/// assert_eq!(message, Message::Inquiry(inquiry));
+/// ```
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Message {
     /// A Profile Inquiry.
@@ -231,8 +247,8 @@ pub enum Message {
     DetailsInquiry(DetailsInquiry),
     /// A Reply to Profile Details Inquiry.
     DetailsReply(DetailsReply),
-    /// A Profile Specific Data message, which carries data a Profile's specification
-    /// defines. It goes to one device or, when the Profile says so, to the Broadcast MUID.
+    /// Data that a Profile's own specification defines. It goes to one device, or to everybody when
+    /// the Profile says so (M2-101 §7.12).
     SpecificData(SpecificData),
 }
 

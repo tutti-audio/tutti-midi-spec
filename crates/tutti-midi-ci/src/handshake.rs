@@ -1,38 +1,52 @@
-//! [`Handshake`]: the state of the first inquiry an initiator sends to a peer.
+//! [`Handshake`]: waiting for the answer to a first question.
 
 use core::time::Duration;
 
 use crate::timeout::{self, has_passed};
 use tutti_ump::Instant;
 
-/// The state of the first inquiry sent to a peer (a Profile Inquiry, a Process Inquiry
-/// Capabilities or a Property Exchange Capabilities): not yet sent, waiting for a
-/// reply, or answered.
+/// Where a first question to a device stands: not asked, waiting, or answered.
 ///
-/// `K` is the type of the answer. `A` is data collected while waiting, such as the
-/// replies received so far. Asking again keeps the earlier answer until the new one
-/// arrives; a refusal or a timeout of the new inquiry discards it.
+/// Each initiator uses one for its opening question (M2-101 §7.2, §9.2; M2-103 §8.5). `K` is the
+/// answer. `A` is what arrives while waiting.
 ///
-/// See M2-101 §7.2, §9.2 and M2-103 §8.5, the first inquiries of each Transaction.
+/// Asking again keeps the old answer until the new one comes. A refusal or timeout drops it.
+///
+/// # Examples
+///
+/// ```
+/// use std::time::Duration;
+/// use tutti_midi_ci::handshake::Handshake;
+/// use tutti_ump::Instant;
+///
+/// let mut asked: Handshake<u8> = Handshake::Idle;
+/// asked.inquire(Instant::from_micros(0), Duration::from_secs(1), ());
+/// assert!(asked.is_pending());
+/// assert_eq!(asked.deadline(), Some(Instant::from_micros(1_000_000)));
+/// // No answer in time.
+/// assert!(asked.on_timeout(Instant::from_micros(1_000_000)));
+/// assert!(!asked.is_pending());
+/// assert_eq!(asked.reply(), None);
+/// ```
 #[derive(Clone, Copy, Debug)]
 pub enum Handshake<K, A = ()> {
-    /// Not asked, or the wait ended with a refusal or a timeout.
+    /// Not asked, or the wait ended with no answer.
     Idle,
-    /// The inquiry is out; the answer is not in.
+    /// Waiting for the answer.
     Inquiring {
         /// When the wait ends.
         wait: Option<Instant>,
-        /// What the wait has collected.
+        /// What has arrived while waiting.
         progress: A,
-        /// The answer the peer gave before this inquiry, if it did.
+        /// The answer from before, if any.
         previous: Option<K>,
     },
-    /// The peer answered.
+    /// The device answered.
     Reply(K),
 }
 
 impl<K, A> Handshake<K, A> {
-    /// Starts an inquiry sent at `now` that waits `wait` for its answer.
+    /// Starts waiting, from `now`, for `wait`. See the [type page](Handshake).
     pub fn inquire(&mut self, now: Instant, wait: Duration, progress: A) {
         let previous = match core::mem::replace(self, Self::Idle) {
             Self::Reply(reply) => Some(reply),
@@ -46,7 +60,7 @@ impl<K, A> Handshake<K, A> {
         };
     }
 
-    /// The answer, once it has come: while a new inquiry waits, the one before.
+    /// Returns the answer, or the previous one while a new question waits.
     pub fn reply(&self) -> Option<&K> {
         match self {
             Self::Reply(reply) => Some(reply),
@@ -55,7 +69,7 @@ impl<K, A> Handshake<K, A> {
         }
     }
 
-    /// When the wait ends, or `None` with no wait and with a wait that never ends.
+    /// Returns when the wait ends, or `None` with no wait or one that never ends.
     pub fn deadline(&self) -> Option<Instant> {
         match self {
             Self::Inquiring { wait, .. } => *wait,
@@ -63,14 +77,14 @@ impl<K, A> Handshake<K, A> {
         }
     }
 
-    /// Adds `wait` to the deadline of the wait, while there is one.
+    /// Moves the end of the wait later by `wait`, if one is running.
     pub fn extend(&mut self, wait: timeout::Wait) {
         if let Self::Inquiring { wait: deadline, .. } = self {
             *deadline = wait.extended(*deadline);
         }
     }
 
-    /// What the wait has collected, while there is one.
+    /// Returns what has arrived while waiting, if a wait is running.
     pub fn progress_mut(&mut self) -> Option<&mut A> {
         match self {
             Self::Inquiring { progress, .. } => Some(progress),
@@ -78,13 +92,12 @@ impl<K, A> Handshake<K, A> {
         }
     }
 
-    /// Returns `true` while the inquiry waits for its answer.
+    /// Returns `true` while waiting for the answer.
     pub fn is_pending(&self) -> bool {
         matches!(self, Self::Inquiring { .. })
     }
 
-    /// Ends the wait without an answer if `now` has reached its deadline. Returns
-    /// `true` if it did.
+    /// Ends the wait if `now` has reached its end. Returns `true` if it did.
     pub fn on_timeout(&mut self, now: Instant) -> bool {
         if matches!(self, Self::Inquiring { wait, .. } if has_passed(*wait, now)) {
             *self = Self::Idle;
@@ -94,7 +107,7 @@ impl<K, A> Handshake<K, A> {
         }
     }
 
-    /// Ends the wait because the peer refused. Returns `true` if a wait was running.
+    /// Ends the wait because the device refused. Returns `true` if a wait was running.
     pub fn nak(&mut self) -> bool {
         let was = self.is_pending();
         if was {

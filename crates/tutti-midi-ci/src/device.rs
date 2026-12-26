@@ -1,102 +1,78 @@
-//! [`Device`]: a MIDI-CI device that finds other devices with Discovery, answers their
-//! Discovery, and handles collisions of its MUID (M2-101 §3.3, §4, §5.5 to §5.9, Appendix E).
+//! A [`Device`] announces itself, finds the other devices, and answers when they ask.
 //!
-//! A [`Device`] sends nothing and reads no clock. Give it every MIDI-CI message that
-//! arrives on one Group of one connection (a [`Decoded`] from [`message::Message::decode`])
-//! with [`on_message`](Device::on_message), and the current time when
-//! [`deadline`](Device::deadline) comes with [`on_timeout`](Device::on_timeout). Each call
-//! pushes [`Action`]s into the collection you pass: send every [`Action::Send`], and take
-//! note of every [`Action::Event`].
+//! Finding devices is called *Discovery*. A device sends a Discovery to everybody. Each device
+//! that hears it sends back a Reply to Discovery, which names it.
 //!
-//! The device is not associated with a Function Block (§5.6.2): it speaks with Device ID
-//! `0x7F` and answers Discovery with Function Block `0x7F`. A device with Function Blocks
-//! must send a Function Block Info Notification (M2-104 §7.1.8) whenever its MUID changes
-//! (§3.3.1). This one has none to notify, and [`Event::MuidChanged`] is how you
-//! learn of the change.
+//! A [`Device`] sends nothing and reads no clock. You give it each MIDI-CI message that arrives
+//! with [`on_message`](Device::on_message), and it tells you what to do in return, as a list of
+//! [`Action`]s. Use one [`Device`] per Group of one connection (a Group is one of the 16 MIDI
+//! cables a UMP connection carries).
 //!
-//! Every new MUID is drawn from the `entropy` closure you gave, and drawn again while the
-//! MUID is reserved, the device's own or a found peer's. See [`Builder::start`] for what
-//! happens if the closure keeps returning unusable numbers.
+//! The rules it follows are in M2-101 §3.3, §4, §5.5 to §5.9 and Appendix E.
 //!
-//! # Behavior
+//! # Addresses
 //!
-//! Each rule starts with the situation, and the specification section follows it.
+//! Each device has a *MUID*, a random 28-bit address it gives itself. Two devices can pick the
+//! same one by chance. The device then picks a new one and tells the others, and reports
+//! [`Event::MuidChanged`].
 //!
-//! - **Starting.** [`Builder::start`], and every new MUID, begin a Discovery round: the
-//!   device sends a Discovery from its MUID to the Broadcast MUID with Output Path ID 0,
-//!   because it has one MIDI Out (§4.1, §5.5, §5.5.4). The round lasts [`discovery::TIMEOUT`]
-//!   (§5.5.5), and [`Event::DiscoveryTimeout`] is reported once when it ends.
-//! - **Discovering again.** [`Device::discover`] begins a new round under the same MUID, for
-//!   when the user selects MIDI-CI Start or the application has another reason to look for
-//!   devices (§5.5). The peers already found are kept, and one that answers again is
-//!   reported as [`Event::Discovered`] again, with its entry made anew from that Reply. One
-//!   that does not answer stays until something else drops it. The `max_peers` bound counts
-//!   the kept peers. While a round's window is open the call is refused.
-//! - **A Reply to its Discovery arrives.** A Reply addressed to the device records the
-//!   peer and reports [`Event::Discovered`] (§5.6). Replies for another MUID are
-//!   ignored. The device holds at most the `max_peers` of [`Device::builder`]: a Reply past
-//!   that is refused and counted in [`Device::losses`].
-//! - **Two Replies share a source MUID.** Two responders in one round have the same MUID
-//!   (§5.9.2). The device sends an Invalidate MUID for it and forgets it, reporting
-//!   [`Event::Invalidated`] if it had been found. Replies are counted for the whole
-//!   round, not only inside the window.
-//! - **Another device sends Discovery.** The device answers it, echoing its Output Path ID
-//!   (§5.6.1), with Function Block `0x7F` (§4.1, §5.6).
-//! - **Another device uses the device's own MUID** (§5.9.1). This is a Discovery whose
-//!   source MUID is the device's own and whose body is not the one it sent, or a Reply from
-//!   the device's MUID addressed to it (an answer from a device that drew the same MUID).
-//!   The spec offers two ways out: Option A needs a MUID not yet used in any transaction,
-//!   and the device's MUID always is one (its own Discovery), so the device takes Option B.
-//!   It changes its MUID, sends an Invalidate MUID targeting the duplicated one, and starts
-//!   a new round. The Invalidate MUID goes from the new MUID, because a source equal to the
-//!   target would not tell the other device from this one.
-//! - **A MIDI Thru or merge echoes the device's own messages** (Appendix A.1.1). Its
-//!   Discovery returns with its MUID and its own body and is ignored. Its Reply to another
-//!   device returns addressed to that device and is ignored. A device of the same model
-//!   that drew the same MUID sends the same Discovery body and is not seen there, but it
-//!   answers this device's Discovery from that MUID to it, which is seen. Treating an echo
-//!   as a collision would change the MUID on every round, for ever.
-//! - **An Invalidate MUID arrives** (§5.9). If it targets the device's MUID, every
-//!   transaction ends and the device starts over under a new MUID. If it targets a peer's
-//!   MUID, the peer is discarded and [`Event::Invalidated`] is reported. It is never
+//! Every new MUID comes from the `entropy` closure you give to [`Builder::start`].
+//!
+//! # Searching
+//!
+//! [`Builder::start`], and every new MUID, begin a Discovery: the message goes to everybody,
+//! with Output Path ID 0, because the device has one output (§4.1, §5.5, §5.5.4). Replies are
+//! awaited for [`discovery::TIMEOUT`] (§5.5.5), then [`Event::DiscoveryTimeout`] is reported
+//! once.
+//!
+//! Each Reply addressed to the device records a peer (§5.6). A peer that answers again is
+//! reported again, and its details are replaced. One that does not answer stays. The limit
+//! `max_peers` counts those kept.
+//!
+//! # Two devices with one MUID
+//!
+//! - **Two peers use one MUID** (§5.9.2). Two Replies in one Discovery share a sender. The
+//!   device sends an Invalidate MUID for it and forgets it, even if the second Reply is late.
+//! - **A peer uses this device's MUID** (§5.9.1). The device sees a Discovery from its own
+//!   MUID that it did not send, or a Reply from its MUID to its MUID. It takes a new MUID,
+//!   sends an Invalidate MUID for the old one and searches again.
+//! - **Its own messages come back** through a MIDI Thru or a merge (Appendix A.1.1). They are
+//!   ignored.
+//! - **An Invalidate MUID arrives** (§5.9). If it names this device, all its requests end and
+//!   it starts again with a new MUID. If it names a peer, the peer is dropped. It is never
 //!   answered.
-//! - **A message the device cannot handle is addressed to it** (§5.3, §5.11, Appendix E).
-//!   This is a message the codec could not read, or a Property Exchange inquiry when the
-//!   device does not declare [`Categories::PROPERTY_EXCHANGE`]. The device answers with a
-//!   NAK carrying the status of Table 16. A device that declares Property Exchange leaves
-//!   those inquiries to its Property Exchange Responder, and
-//!   [`Device::nak_property_exchange_inquiry`] is the NAK for the ones the Responder did not
-//!   accept. A message for another MUID, one to the Broadcast MUID, an ACK and a NAK are
-//!   never NAK'd.
-//! - **A peer asks about Profiles** (§7, M2-102 §2.4 to §2.7). The device answers a Profile
-//!   Inquiry, Set Profile On, Set Profile Off and Profile Details Inquiry from the Profiles
-//!   you offered with [`Device::set_supported_profiles`]. With none offered it answers an Inquiry on
-//!   the address it used with both lists empty (§7.13), and NAKs the rest with Status
-//!   `0x04`, whose details are the Profile Id (M2-101 §5.11.3). Declaring the category is up
-//!   to you. A Reply, Report, Details Reply or Profile Specific Data is for the initiator to
-//!   read ([`profile_configuration::initiator::Initiator`]) and is ignored here. Profile Specific Data sent
-//!   to a device with no Profiles is not answered, because nothing requires it and a NAK of
-//!   data would invite one back.
-//! - **A peer asks about Process Inquiry** (§9). A device that declares
-//!   [`Categories::PROCESS_INQUIRY`] answers an Inquiry: Process Inquiry Capabilities with
-//!   MIDI Message Report supported (§9.3, Table 42). It does not answer an Inquiry: MIDI
-//!   Message Report, because it holds no MIDI state: [`Event::MidiMessageReportInquiry`] hands you
-//!   the asker, the Message Data Control and the scope, and you send the report. The device
-//!   also does not know which Channels are in use on its Function Block, so whether a
-//!   Channel Device ID names one in use (§9.5: otherwise the Responder shall NAK it) is for
-//!   you to say, and [`Device::nak_message_report_inquiry`] is that NAK, with Status `0x03`. A device that
-//!   does not declare the category NAKs both inquiries with Status `0x01`, message not
-//!   supported. A Reply or an End is for the initiator to read
-//!   ([`process_inquiry::Initiator`]) and is ignored here.
-//! - **The device asks a found peer about its Endpoint** (§5.7). It does this once for each
-//!   found peer that declared a Function Block, with status `0x00`. The reply sets the
-//!   peer's Product Instance Id and reports [`Event::EndpointInformation`]; a NAK leaves it
-//!   `None`. There is no retry and no timeout, because §5.7 and §5.8 give none, the id is a
-//!   convenience (Appendix A.1.1), and a peer that never answers is just one with no id.
-//! - **A peer asks about the device's Endpoint** (§5.8). A device given the Product Instance
-//!   Id of its UMP Endpoint ([`Builder::product_instance_id`]) replies with it (§5.8.3.1). One
-//!   given none replies with a NAK of status `0x00`, as §5.8 has a device that cannot provide
-//!   the requested information do.
+//!
+//! # What it answers
+//!
+//! - **Profiles** (§7, M2-102 §2.4 to §2.7). Questions and requests are answered from
+//!   [`Device::set_supported_profiles`]. With none offered, a Profile Inquiry gets two empty
+//!   lists (§7.13) and the rest a NAK with status `0x04` naming the Profile (M2-101 §5.11.3).
+//!   Saying the device supports Profiles is up to you, with
+//!   [`Categories::PROFILE_CONFIGURATION`](crate::discovery::Categories::PROFILE_CONFIGURATION).
+//!   Replies and reports are for the asking side, and are ignored. So is Profile Specific Data
+//!   sent to a device with no Profiles.
+//! - **Process Inquiry** (§9). A device that declares it answers the capabilities question with
+//!   MIDI Message Report supported (§9.3, Table 42). A request for the report itself becomes
+//!   [`Event::MidiMessageReportInquiry`]. A device that does not declare it refuses both with
+//!   status `0x01`. A Channel you do not use is refused with
+//!   [`Device::nak_message_report_inquiry`] (§9.5).
+//! - **Messages it cannot handle** (§5.3, §5.11, Appendix E). A message addressed to it that it
+//!   cannot read gets a NAK with the status of Table 16. So does a Property Exchange question
+//!   when the device does not declare Property Exchange. One that does declare it leaves those
+//!   to your Responder. Messages to everybody, an ACK and a NAK are never refused.
+//! - **The Endpoint question** (§5.8). A device with a Product Instance Id
+//!   ([`Builder::product_instance_id`]) gives it (§5.8.3.1). One without answers with a NAK of
+//!   status `0x00`.
+//!
+//! It also asks each new peer that has a Function Block for its Product Instance Id, once
+//! (§5.7). There is no retry or time limit, since the spec gives none. A peer that refuses or
+//! never answers has no id.
+//!
+//! # Function Blocks
+//!
+//! The device speaks for no Function Block (a part of a device with its own MIDI ports): it uses
+//! Device ID `0x7F`. A device with Function Blocks must send a Function Block Info Notification
+//! (M2-104 §7.1.8) when its MUID changes (§3.3.1). Do that on [`Event::MuidChanged`].
 
 use crate::discovery::{Categories, DiscoveryData, ReceivableMaximumSysExMessageSize, ReplyData};
 use crate::header::{Destination, DeviceId, Header, Muid};
@@ -116,67 +92,111 @@ use tutti_ump::function_block;
 use tutti_ump::stream::ProductInstanceId;
 use tutti_units::Losses;
 
-/// The refusal of [`Device::discover`] while the Discovery already sent is still waiting for
-/// its Replies (M2-101 §5.5.5). A Reply does not say which Discovery it answers, so a second
-/// round inside the first would read two Replies of one device as two devices with one MUID
-/// (§5.9.2).
+/// The error of [`Device::discover`] while the last Discovery still waits for replies.
+///
+/// A Reply does not say which Discovery it answers. A second round inside the first would make
+/// two Replies of one device look like two devices with one MUID (M2-101 §5.5.5, §5.9.2).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[error("a Discovery is still waiting for its replies")]
 pub struct DiscoveryPendingError;
 
-/// Something that happened to a [`Device`], such as a peer being
-/// found or lost.
+/// Something that happened to a [`Device`], such as another device being found or lost.
 ///
-/// See M2-101 §5.5.5 (Timeout for Discovery), §5.9 (Invalidate MUID) and §9.5 (Inquiry: MIDI Message Report).
+/// You get these as [`Action::Event`]. The other devices are called *peers*.
+///
+/// See M2-101 §5.5.5 (Timeout for Discovery), §5.9 (Invalidate MUID) and §9.5 (Inquiry: MIDI
+/// Message Report).
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum Event {
-    /// A peer answered the Discovery: [`Device::peer`] has it.
+    /// A peer answered the Discovery. [`Device::peer`] has its details.
     Discovered(Muid),
-    /// What a peer's entry holds changed (its Product Instance Id arrived).
+    /// More is known about a peer: its Product Instance Id arrived.
     EndpointInformation(Muid),
-    /// A peer is no longer usable: it invalidated its MUID, it collided with another
-    /// device, or the device changed its own MUID. Discard anything you stored for it.
+    /// A peer is gone or can no longer be trusted. Drop what you stored for it.
+    ///
+    /// It gave up its MUID, two devices were found using it, or this device changed its own.
     Invalidated(Muid),
-    /// The device changed its MUID after a collision (M2-101 §5.9, §3.3.1). Pending
-    /// requests under the old MUID are cancelled and a new Discovery round has started.
+    /// This device changed its MUID after another device used the same one (M2-101 §5.9, §3.3.1).
+    ///
+    /// Requests made under the old MUID are cancelled, and a new Discovery has started.
     MuidChanged {
-        /// The MUID that is no longer the device's.
+        /// The address the device no longer has.
         old: Muid,
-        /// The device's MUID now.
+        /// The address it has now.
         new: Muid,
     },
-    /// The Discovery round's window ([`discovery::TIMEOUT`]) has ended.
+    /// The time to reply to a Discovery ([`discovery::TIMEOUT`]) has passed.
     DiscoveryTimeout,
-    /// A peer's Set Profile On or Off changed a Profile the device offers
-    /// ([`Device::set_supported_profiles`]); the Report was sent with it.
+    /// A peer turned on or off one of the Profiles this device offers
+    /// ([`Device::set_supported_profiles`]).
+    ///
+    /// The device has already sent the Report that confirms it.
     SetProfile {
         /// The peer that asked.
         peer: Muid,
         /// The Profile.
         profile: id::Id,
-        /// Where, and the Channels it uses there.
+        /// The part of the device it applies to, and how many Channels it uses there.
         destination: profile_configuration::Destination,
-        /// What the Profile is now.
+        /// Whether the Profile is now on or off.
         state: profile_configuration::State,
     },
-    /// A peer asked for a MIDI Message Report of a device that declares Process Inquiry
-    /// (M2-101 §9.5). This crate holds no MIDI state to report, so you must send the
-    /// Reply to MIDI Message Report, the messages and the End of MIDI Message Report
-    /// yourself, in that order, on the scope's Device ID (§9.6 to §9.8).
+    /// A peer asked for the current controller and note state (M2-101 §9.5).
+    ///
+    /// This crate keeps no MIDI state, so you send the answer: the Reply to MIDI Message Report, the
+    /// messages, then the End of MIDI Message Report, in that order, on the scope's Device ID (§9.6
+    /// to §9.8). Only a device that declares Process Inquiry gets this event.
     MidiMessageReportInquiry {
-        /// The peer that asked, the one the report goes to.
+        /// The peer that asked, and the one to send the report to.
         peer: Muid,
         /// How much to report.
         message_data_control: MessageDataControl,
-        /// Where, and which kinds of message.
+        /// Which Channels, and which kinds of message.
         scope: ReportScope,
     },
 }
 
-/// What Discovery told about a peer, and what was learned since.
+/// What is known about another device that was found.
 ///
 /// See M2-101 §5.6 (Reply to Discovery) and §5.8 (Reply to Endpoint Information).
+///
+/// # Examples
+///
+/// After the other device's Reply arrives, ask for it by MUID:
+///
+/// ```
+/// # use tutti_midi_ci::Action;
+/// # use tutti_midi_ci::device::{Device, Event};
+/// # use tutti_midi_ci::message::Message;
+/// # use tutti_ump::Instant;
+/// # use tutti_midi1::device_inquiry::{IdentityReply, SoftwareRevisionLevel};
+/// # use tutti_midi1::sysex::ManufacturerId;
+/// # use tutti_midi1::{U7, U14};
+/// # use tutti_midi_ci::discovery::ReceivableMaximumSysExMessageSize;
+/// # let zero = U7::MIN;
+/// # let identity = IdentityReply {
+/// #     manufacturer: ManufacturerId::try_from([U7::new(0x7D).unwrap(), zero, zero]).unwrap(),
+/// #     family_code: U14::MIN,
+/// #     family_member_code: U14::MIN,
+/// #     software_revision_level: SoftwareRevisionLevel::from([zero; 4]),
+/// # };
+/// # let size = ReceivableMaximumSysExMessageSize::new(512).unwrap();
+/// # let builder = Device::builder(identity, size, 8);
+/// # let numbers = |mut n: u32| move || { n += 1; n };
+/// # let now = Instant::from_micros(0);
+/// # let mut from_keyboard = Vec::new();
+/// # let mut keyboard = builder.clone().start(numbers(100), now, &mut from_keyboard);
+/// # let mut synth = builder.start(numbers(200), now, &mut Vec::new());
+/// # let carry = |message: &Message| Message::decode(message.encode().payload());
+/// # let mut replies = Vec::new();
+/// # synth.on_message(&carry(from_keyboard[0].message().unwrap()), now, &mut replies);
+/// # keyboard.on_message(&carry(replies[0].message().unwrap()), now, &mut Vec::new());
+/// let peer = keyboard.peer(synth.muid()).unwrap();
+/// assert_eq!(peer.discovery().receivable_maximum_sysex_message_size.get(), 512);
+/// // Known only after the peer answers a second question, about its Endpoint.
+/// assert!(peer.product_instance_id().is_none());
+/// ```
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Peer {
     data: ReplyData,
@@ -185,14 +205,15 @@ pub struct Peer {
 }
 
 impl Peer {
-    /// What its Reply to Discovery declared: identity, categories, receivable
-    /// size, and the Output Path ID and Function Block of the reply.
+    /// Returns what the peer's Reply to Discovery said: identity, categories and message size.
     #[must_use]
     pub fn discovery(&self) -> &ReplyData {
         &self.data
     }
 
-    /// Its Endpoint's Product Instance Id, once an Endpoint Inquiry was answered.
+    /// Returns the Product Instance Id of the peer's UMP Endpoint, if it has sent one.
+    ///
+    /// This is text such as a serial number.
     #[must_use]
     pub fn product_instance_id(&self) -> Option<&ProductInstanceId> {
         self.instance_id.as_ref()
@@ -209,62 +230,49 @@ struct Round {
     replied: BTreeSet<Muid>,
 }
 
-/// A MIDI-CI device: it finds other devices with Discovery, answers their Discovery,
-/// and handles collisions of its MUID. It serves one Group of one connection.
+/// A MIDI-CI device: it finds other devices and answers them.
 ///
-/// Create it with [`Device::builder`] and [`Builder::start`]. Feed it every MIDI-CI message
-/// you receive with [`on_message`](Self::on_message), and send every [`Action::Send`] it
-/// returns. The [module documentation](self) lists what it does in each situation.
+/// Create one with [`Device::builder`] and [`Builder::start`]. Pass it every MIDI-CI message that
+/// arrives, and send every [`Action::Send`] it gives back. It serves one Group of one connection.
+///
+/// `R` is the type of your random number closure.
 ///
 /// # Examples
 ///
+/// A new device announces itself at once:
+///
 /// ```
-/// use tutti_midi_ci::Action;
-/// use tutti_midi_ci::device::{Device, Event};
-/// use tutti_midi_ci::message::Message;
-/// use tutti_midi_ci::discovery::ReceivableMaximumSysExMessageSize;
-/// use tutti_midi1::device_inquiry::{IdentityReply, SoftwareRevisionLevel};
-/// use tutti_midi1::sysex::ManufacturerId;
-/// use tutti_midi1::{U7, U14};
-/// use tutti_ump::Instant;
-///
-/// fn u7(n: u8) -> U7 {
-///     U7::new(n).unwrap()
-/// }
-/// let identity = IdentityReply {
-///     manufacturer: ManufacturerId::try_from([u7(0), u7(0x21), u7(0x09)]).unwrap(),
-///     family_code: U14::from_le_bytes([1, 2]).unwrap(),
-///     family_member_code: U14::from_le_bytes([3, 4]).unwrap(),
-///     software_revision_level: SoftwareRevisionLevel::from([u7(5), u7(6), u7(7), u7(8)]),
-/// };
-/// let builder = Device::builder(identity, ReceivableMaximumSysExMessageSize::new(512).unwrap(), 8);
-///
-/// // Each device draws its MUID from the numbers its closure returns.
-/// let random = |mut seed: u32| {
-///     move || {
-///         seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
-///         seed
-///     }
-/// };
+/// # use tutti_midi_ci::device::{Device, Event};
+/// # use tutti_midi_ci::Action;
+/// # use tutti_ump::Instant;
+/// # use tutti_midi1::device_inquiry::{IdentityReply, SoftwareRevisionLevel};
+/// # use tutti_midi1::sysex::ManufacturerId;
+/// # use tutti_midi1::{U7, U14};
+/// # use tutti_midi_ci::discovery::ReceivableMaximumSysExMessageSize;
+/// # let zero = U7::MIN;
+/// # let identity = IdentityReply {
+/// #     manufacturer: ManufacturerId::try_from([U7::new(0x7D).unwrap(), zero, zero]).unwrap(),
+/// #     family_code: U14::MIN,
+/// #     family_member_code: U14::MIN,
+/// #     software_revision_level: SoftwareRevisionLevel::from([zero; 4]),
+/// # };
+/// # let size = ReceivableMaximumSysExMessageSize::new(512).unwrap();
+/// # let builder = Device::builder(identity, size, 8);
+/// let mut n = 100;
+/// let mut out = Vec::new();
 /// let now = Instant::from_micros(0);
-/// let mut sent = Vec::new();
-/// let mut first = builder.clone().start(random(1), now, &mut sent);
-/// let mut second = builder.start(random(2), now, &mut Vec::new());
-///
-/// // Starting sends a Discovery. The second device answers it...
-/// let discovery = sent.iter().find_map(Action::message).unwrap();
-/// let mut replies = Vec::new();
-/// second.on_message(&Message::decode(discovery.encode().payload()), now, &mut replies);
-///
-/// // ...and the Reply tells the first device that the second exists.
-/// let reply = replies.iter().find_map(Action::message).unwrap();
-/// let mut events = Vec::new();
-/// first.on_message(&Message::decode(reply.encode().payload()), now, &mut events);
-/// assert_eq!(events, [Action::Event(Event::Discovered(second.muid()))]);
-/// assert!(first.peer(second.muid()).is_some());
+/// let mut device = builder.start(move || { n += 1; n }, now, &mut out);
+/// // One message to send: the Discovery.
+/// assert_eq!(out.len(), 1);
+/// // And no peers yet.
+/// assert_eq!(device.peers().count(), 0);
 /// ```
 ///
-/// See M2-101 §4.1 (Discovery) and §5.5 to §5.9.
+/// The [crate page](crate#quick-start) shows two devices finding each other.
+///
+/// The [module documentation](self) says what it does in each case.
+///
+/// See M2-101 §4.1 and §5.5 to §5.9.
 pub struct Device<R> {
     muid: Muid,
     own: DiscoveryData,
@@ -289,10 +297,36 @@ impl<R> core::fmt::Debug for Device<R> {
     }
 }
 
-/// The options of a [`Device`]. Create one with [`Device::builder`], set the options you
-/// want, then call [`start`](Self::start) to create the device.
+/// The settings of a [`Device`] before it starts.
 ///
-/// See M2-101 §5.5 (Discovery), whose fields it holds.
+/// Create one with [`Device::builder`], change the settings you need, then call
+/// [`start`](Self::start).
+///
+/// See M2-101 §5.5 (Discovery).
+///
+/// # Examples
+///
+/// A device that offers Profiles, so it says so in its Discovery:
+///
+/// ```
+/// # use tutti_midi_ci::device::Device;
+/// # use tutti_midi1::device_inquiry::{IdentityReply, SoftwareRevisionLevel};
+/// # use tutti_midi1::sysex::ManufacturerId;
+/// # use tutti_midi1::{U7, U14};
+/// # use tutti_midi_ci::discovery::ReceivableMaximumSysExMessageSize;
+/// # let zero = U7::MIN;
+/// # let identity = IdentityReply {
+/// #     manufacturer: ManufacturerId::try_from([U7::new(0x7D).unwrap(), zero, zero]).unwrap(),
+/// #     family_code: U14::MIN,
+/// #     family_member_code: U14::MIN,
+/// #     software_revision_level: SoftwareRevisionLevel::from([zero; 4]),
+/// # };
+/// # let size = ReceivableMaximumSysExMessageSize::new(512).unwrap();
+/// # let builder = Device::builder(identity, size, 8);
+/// use tutti_midi_ci::discovery::Categories;
+///
+/// let builder = builder.categories(Categories::PROFILE_CONFIGURATION);
+/// ```
 #[derive(Clone)]
 pub struct Builder {
     identity: IdentityReply,
@@ -319,11 +353,15 @@ impl core::fmt::Debug for Builder {
 }
 
 impl Device<()> {
-    /// The builder of a device that answers as `identity`, receives SysEx messages of up
-    /// to `receivable_maximum_sysex_message_size` bytes (§5.5.3: 128 or more, which the type holds; the spec gives
-    /// no default) and holds at most `max_peers` peers, taking at most that many Replies a
-    /// round: a Reply past it is refused and counted ([`losses`](Device::losses)). The spec
-    /// gives no limit.
+    /// Creates the settings of a device with an `identity`.
+    ///
+    /// `receivable_maximum_sysex_message_size` is the longest message the device can take in, at
+    /// least 128 bytes (M2-101 §5.5.3). The spec gives no default.
+    ///
+    /// The device keeps at most `max_peers` peers. A Reply past that is refused and counted by
+    /// [`losses`](Device::losses). The spec gives no limit.
+    ///
+    /// The [crate page](crate#quick-start) has an example.
     #[must_use]
     pub fn builder(
         identity: IdentityReply,
@@ -343,52 +381,84 @@ impl Device<()> {
 }
 
 impl Builder {
-    /// The Function Block the device represents, which its Reply to Discovery names (M2-101
-    /// §5.6.2); none unless set.
+    /// Sets the Function Block this device speaks for, named in its Reply to Discovery (M2-101
+    /// §5.6.2). None unless set.
     #[must_use]
     pub fn function_block(mut self, number: function_block::Number) -> Self {
         self.function_block = Some(number);
         self
     }
 
-    /// What the device supports, [`Categories::empty`] (Management alone) unless set.
+    /// Sets what the device supports: Profiles, Property Exchange, Process Inquiry.
+    ///
+    /// None unless set, which leaves only Discovery and the other management messages.
     #[must_use]
     pub fn categories(mut self, categories: Categories) -> Self {
         self.categories = categories;
         self
     }
 
-    /// The Product Instance Id of the UMP Endpoint the device belongs to, which
-    /// it answers an Inquiry: Endpoint with (§5.8.3.1: it shall match the one the
-    /// Endpoint's Product Instance Id Notification carries). Without it the
-    /// Inquiry is NAK'd.
+    /// Sets the Product Instance Id of the UMP Endpoint this device belongs to.
+    ///
+    /// The device gives it to a peer that asks (M2-101 §5.8.3.1). It must be the one the Endpoint
+    /// reports itself. Without it the device answers the question with a NAK.
     #[must_use]
     pub fn product_instance_id(mut self, id: ProductInstanceId) -> Self {
         self.instance_id = Some(id);
         self
     }
 
-    /// What the device inquires before it enables a Profile a peer's Set Profile On
-    /// names (the default admits every Profile).
+    /// Sets a check made before a peer turns a Profile on.
+    ///
+    /// Every Profile is allowed unless set. See [`Rule`](profile_configuration::rule::Rule) for an
+    /// example.
     #[must_use]
     pub fn profile_rule(mut self, rule: impl profile_configuration::rule::Rule + 'static) -> Self {
         self.rule = Some(Arc::new(rule));
         self
     }
 
-    /// The device with a MUID drawn from `entropy`, and, in `out`, the actions that start its
-    /// first round at `now`: the Discovery to send. The Output Path ID and Function Block of
-    /// its Discovery data are the device's, not a caller's: 0 and none.
+    /// Creates the device and begins the first Discovery at `now`.
     ///
-    /// `entropy` returns 32-bit random numbers. A number that is not a valid MUID, or whose
-    /// MUID is already in use, is discarded and `entropy` is called again.
+    /// The message to send is pushed into `out`.
+    ///
+    /// `entropy` returns random 32-bit numbers, from which the device makes its MUID. A number that
+    /// cannot be a MUID, or is already in use, is thrown away and `entropy` is called again.
     ///
     /// # Hangs
     ///
-    /// This call never returns if `entropy` stops giving usable numbers, for example by
-    /// returning the same value every time. The device draws a new MUID the same way when
-    /// it answers a collision in [`on_message`](Device::on_message), so the same closure
-    /// must keep giving fresh numbers for the life of the device.
+    /// This call never returns if `entropy` stops giving usable numbers, for example if it returns the
+    /// same value every time. The device draws new MUIDs the same way later, in
+    /// [`on_message`](Device::on_message), so the closure must keep giving fresh numbers.
+    ///
+    /// # Examples
+    ///
+    /// Numbers that are not MUIDs are skipped. Here the first is the broadcast value:
+    ///
+    /// ```
+    /// # use tutti_midi_ci::device::Device;
+    /// # use tutti_ump::Instant;
+    /// # use tutti_midi1::device_inquiry::{IdentityReply, SoftwareRevisionLevel};
+    /// # use tutti_midi1::sysex::ManufacturerId;
+    /// # use tutti_midi1::{U7, U14};
+    /// # use tutti_midi_ci::discovery::ReceivableMaximumSysExMessageSize;
+    /// # let zero = U7::MIN;
+    /// # let identity = IdentityReply {
+    /// #     manufacturer: ManufacturerId::try_from([U7::new(0x7D).unwrap(), zero, zero]).unwrap(),
+    /// #     family_code: U14::MIN,
+    /// #     family_member_code: U14::MIN,
+    /// #     software_revision_level: SoftwareRevisionLevel::from([zero; 4]),
+    /// # };
+    /// # let size = ReceivableMaximumSysExMessageSize::new(512).unwrap();
+    /// # let builder = Device::builder(identity, size, 8);
+    /// let mut draws = [0x0FFF_FFFF, 0x1234].into_iter();
+    /// let device = builder.start(
+    ///     move || draws.next().unwrap(),
+    ///     Instant::from_micros(0),
+    ///     &mut Vec::new(),
+    /// );
+    /// assert_eq!(device.muid().get(), 0x1234);
+    /// ```
     pub fn start<R: FnMut() -> u32>(
         self,
         mut entropy: R,
@@ -426,17 +496,52 @@ impl Builder {
 }
 
 impl<R: FnMut() -> u32> Device<R> {
-    /// The Replies to Discovery refused because the device already had
-    /// `max_peers` (of [`Device::builder`]) already, each [lost](Losses::lost) once.
+    /// Returns how many Replies were refused because the device already had `max_peers` peers.
+    ///
+    /// The count only goes up.
     #[must_use]
     pub fn losses(&self) -> Losses {
         self.refused
     }
 
-    /// The NAK that answers a [`Event::MidiMessageReportInquiry`] for a Channel the caller
-    /// does not use on the device's Function Block (M2-101 §9.5: Status `0x03`,
-    /// Table 16), on the Device ID of `scope`, from `peer`'s Inquiry: MIDI Message
-    /// Report.
+    /// Returns the refusal to a [`Event::MidiMessageReportInquiry`] about a Channel you do not use.
+    ///
+    /// The NAK has status `0x03`, not in use (M2-101 §9.5, Table 16). The device cannot know which
+    /// Channels you use, so this is yours to send.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use tutti_midi_ci::device::{Device, Event};
+    /// # use tutti_midi_ci::Action;
+    /// # use tutti_ump::Instant;
+    /// # use tutti_midi1::device_inquiry::{IdentityReply, SoftwareRevisionLevel};
+    /// # use tutti_midi1::sysex::ManufacturerId;
+    /// # use tutti_midi1::{U7, U14};
+    /// # use tutti_midi_ci::discovery::ReceivableMaximumSysExMessageSize;
+    /// # let zero = U7::MIN;
+    /// # let identity = IdentityReply {
+    /// #     manufacturer: ManufacturerId::try_from([U7::new(0x7D).unwrap(), zero, zero]).unwrap(),
+    /// #     family_code: U14::MIN,
+    /// #     family_member_code: U14::MIN,
+    /// #     software_revision_level: SoftwareRevisionLevel::from([zero; 4]),
+    /// # };
+    /// # let size = ReceivableMaximumSysExMessageSize::new(512).unwrap();
+    /// # let builder = Device::builder(identity, size, 8);
+    /// # let mut n = 100;
+    /// # let mut out = Vec::new();
+    /// # let now = Instant::from_micros(0);
+    /// # let mut device = builder.start(move || { n += 1; n }, now, &mut out);
+    /// use tutti_midi_ci::Muid;
+    /// use tutti_midi_ci::header::DeviceId;
+    /// use tutti_midi_ci::process_inquiry::ReportScope;
+    ///
+    /// let peer = Muid::new(0x42).unwrap();
+    /// let scope = ReportScope::empty(DeviceId::Group);
+    /// let nak = device.nak_message_report_inquiry(peer, scope);
+    /// assert_eq!(nak.header().device_id, DeviceId::Group);
+    /// assert_eq!(nak.sub_id2().get(), 0x7F); // a NAK
+    /// ```
     #[must_use]
     pub fn nak_message_report_inquiry(&self, peer: Muid, scope: ReportScope) -> message::Message {
         nak_message(
@@ -448,16 +553,62 @@ impl<R: FnMut() -> u32> Device<R> {
         )
     }
 
-    /// The device's MUID.
+    /// Returns the device's own address. It changes after a collision.
     #[must_use]
     pub fn muid(&self) -> Muid {
         self.muid
     }
 
-    /// Makes the device offer `offer` as its Profiles (M2-101 §7, M2-102 §2.4): each
-    /// entry that differs from the one offered before is Report (Added, then
-    /// Enabled; Disabled, then Removed), and an entry left equal keeps what a
-    /// peer switched. An offer equal to the last one does nothing.
+    /// Sets the Profiles this device offers (M2-101 §7, M2-102 §2.4).
+    ///
+    /// Peers are told what changed, with Reports pushed into `out`. A new entry is reported Added,
+    /// then Enabled if it is on. A removed one is reported Disabled if it was on, then Removed.
+    ///
+    /// An entry that did not change keeps the on or off state a peer gave it. An offer equal to the
+    /// last one does nothing.
+    ///
+    /// # Examples
+    ///
+    /// Offer one Profile, switched off, on Channel 1:
+    ///
+    /// ```
+    /// # use tutti_midi_ci::device::{Device, Event};
+    /// # use tutti_midi_ci::Action;
+    /// # use tutti_ump::Instant;
+    /// # use tutti_midi1::device_inquiry::{IdentityReply, SoftwareRevisionLevel};
+    /// # use tutti_midi1::sysex::ManufacturerId;
+    /// # use tutti_midi1::{U7, U14};
+    /// # use tutti_midi_ci::discovery::ReceivableMaximumSysExMessageSize;
+    /// # let zero = U7::MIN;
+    /// # let identity = IdentityReply {
+    /// #     manufacturer: ManufacturerId::try_from([U7::new(0x7D).unwrap(), zero, zero]).unwrap(),
+    /// #     family_code: U14::MIN,
+    /// #     family_member_code: U14::MIN,
+    /// #     software_revision_level: SoftwareRevisionLevel::from([zero; 4]),
+    /// # };
+    /// # let size = ReceivableMaximumSysExMessageSize::new(512).unwrap();
+    /// # let builder = Device::builder(identity, size, 8);
+    /// # let mut n = 100;
+    /// # let mut out = Vec::new();
+    /// # let now = Instant::from_micros(0);
+    /// # let mut device = builder.start(move || { n += 1; n }, now, &mut out);
+    /// use tutti_midi_ci::header::DeviceId;
+    /// use tutti_midi_ci::profile_configuration::{id::Id, NumberOfChannels};
+    /// use tutti_midi_ci::profile_configuration::responder::{SupportedProfile, SupportedProfiles};
+    /// use tutti_midi1::MidiChannel;
+    ///
+    /// let id = Id::from_bytes([0x7E, 0x31, 0x00, 0x01, 0x01]).unwrap();
+    /// let at = DeviceId::Channel(MidiChannel::MIN);
+    /// let entry = SupportedProfile::new(NumberOfChannels::new(1).unwrap());
+    /// let offer = SupportedProfiles::try_from(vec![(at, id, entry)]).unwrap();
+    ///
+    /// out.clear();
+    /// device.set_supported_profiles(&offer, &mut out);
+    /// assert_eq!(out.len(), 1); // the Added Report
+    /// out.clear();
+    /// device.set_supported_profiles(&offer, &mut out);
+    /// assert!(out.is_empty()); // nothing changed
+    /// ```
     pub fn set_supported_profiles(
         &mut self,
         offer: &profile_configuration::responder::SupportedProfiles,
@@ -466,26 +617,52 @@ impl<R: FnMut() -> u32> Device<R> {
         self.profiles.offer(self.muid, offer, out);
     }
 
-    /// The Profiles enabled and offered on the device, whether the app or a peer's Set Profile On
-    /// enabled them.
+    /// Returns the Profiles this device offers, each on or off.
     #[must_use]
     pub const fn profiles(&self) -> &profile_configuration::initiator::Table {
         self.profiles.table()
     }
 
-    /// The peers found, in MUID order.
+    /// Returns the peers found, in MUID order.
     pub fn peers(&self) -> impl Iterator<Item = (Muid, &Peer)> {
         self.peers.iter().map(|(muid, peer)| (*muid, peer))
     }
 
-    /// One found peer.
+    /// Returns the peer with the address `muid`, if it has been found. See [`Peer`].
     #[must_use]
     pub fn peer(&self, muid: Muid) -> Option<&Peer> {
         self.peers.get(&muid)
     }
 
-    /// Returns the time at which to call [`on_timeout`](Self::on_timeout): the end of the
-    /// Discovery round's window, or `None` once the window has closed and nothing is waiting.
+    /// Returns when to call [`on_timeout`](Self::on_timeout), or `None` if nothing is waiting.
+    ///
+    /// # Examples
+    ///
+    /// A new Discovery waits three seconds for replies:
+    ///
+    /// ```
+    /// # use tutti_midi_ci::device::{Device, Event};
+    /// # use tutti_midi_ci::Action;
+    /// # use tutti_ump::Instant;
+    /// # use tutti_midi1::device_inquiry::{IdentityReply, SoftwareRevisionLevel};
+    /// # use tutti_midi1::sysex::ManufacturerId;
+    /// # use tutti_midi1::{U7, U14};
+    /// # use tutti_midi_ci::discovery::ReceivableMaximumSysExMessageSize;
+    /// # let zero = U7::MIN;
+    /// # let identity = IdentityReply {
+    /// #     manufacturer: ManufacturerId::try_from([U7::new(0x7D).unwrap(), zero, zero]).unwrap(),
+    /// #     family_code: U14::MIN,
+    /// #     family_member_code: U14::MIN,
+    /// #     software_revision_level: SoftwareRevisionLevel::from([zero; 4]),
+    /// # };
+    /// # let size = ReceivableMaximumSysExMessageSize::new(512).unwrap();
+    /// # let builder = Device::builder(identity, size, 8);
+    /// # let mut n = 100;
+    /// # let mut out = Vec::new();
+    /// # let now = Instant::from_micros(0);
+    /// # let mut device = builder.start(move || { n += 1; n }, now, &mut out);
+    /// assert_eq!(device.deadline(), Some(Instant::from_micros(3_000_000)));
+    /// ```
     #[must_use]
     pub fn deadline(&self) -> Option<Instant> {
         if self.round.closed {
@@ -495,18 +672,49 @@ impl<R: FnMut() -> u32> Device<R> {
         }
     }
 
-    /// Sends Discovery again, from the same MUID, and begins a new round at `now`: what a
-    /// device does when the user selects MIDI-CI Start or a similar button, or on any other
-    /// event of the application's (M2-101 §5.5). [`Builder::start`] sends the first one.
+    /// Looks for devices again, with the same MUID.
     ///
-    /// The peers already found are kept (see the [module documentation](self)). A round
-    /// whose window has passed at `now` with no [`on_timeout`](Self::on_timeout) call is
-    /// ended first, and reports its [`Event::DiscoveryTimeout`].
+    /// Call it when the user asks to search, or for any reason of your own (M2-101 §5.5). The peers
+    /// already found are kept. One that answers again is reported [`Event::Discovered`] again. One
+    /// that does not stays.
+    ///
+    /// If the last round's time has passed, it is ended first and reports
+    /// [`Event::DiscoveryTimeout`].
     ///
     /// # Errors
     ///
-    /// [`DiscoveryPendingError`] while the window of the round in progress is open: nothing
-    /// is pushed into `out`, and [`deadline`](Self::deadline) says when to call again.
+    /// Returns [`DiscoveryPendingError`] while the last Discovery still waits for replies. Nothing is
+    /// pushed into `out`; [`deadline`](Self::deadline) says when to try again.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use tutti_midi_ci::device::{Device, Event};
+    /// # use tutti_midi_ci::Action;
+    /// # use tutti_ump::Instant;
+    /// # use tutti_midi1::device_inquiry::{IdentityReply, SoftwareRevisionLevel};
+    /// # use tutti_midi1::sysex::ManufacturerId;
+    /// # use tutti_midi1::{U7, U14};
+    /// # use tutti_midi_ci::discovery::ReceivableMaximumSysExMessageSize;
+    /// # let zero = U7::MIN;
+    /// # let identity = IdentityReply {
+    /// #     manufacturer: ManufacturerId::try_from([U7::new(0x7D).unwrap(), zero, zero]).unwrap(),
+    /// #     family_code: U14::MIN,
+    /// #     family_member_code: U14::MIN,
+    /// #     software_revision_level: SoftwareRevisionLevel::from([zero; 4]),
+    /// # };
+    /// # let size = ReceivableMaximumSysExMessageSize::new(512).unwrap();
+    /// # let builder = Device::builder(identity, size, 8);
+    /// # let mut n = 100;
+    /// # let mut out = Vec::new();
+    /// # let now = Instant::from_micros(0);
+    /// # let mut device = builder.start(move || { n += 1; n }, now, &mut out);
+    /// // The first Discovery is still waiting.
+    /// assert!(device.discover(now, &mut out).is_err());
+    /// // Three seconds later it is over.
+    /// let later = device.deadline().unwrap();
+    /// assert!(device.discover(later, &mut out).is_ok());
+    /// ```
     pub fn discover(
         &mut self,
         now: Instant,
@@ -520,9 +728,40 @@ impl<R: FnMut() -> u32> Device<R> {
         Ok(())
     }
 
-    /// Call this when the time returned by [`deadline`](Self::deadline) is reached. It
-    /// ends the Discovery round, and reports [`Event::DiscoveryTimeout`], once
-    /// [`discovery::TIMEOUT`] has passed. Calling it earlier does nothing.
+    /// Ends the current Discovery if its time has passed at `now`.
+    ///
+    /// It then reports [`Event::DiscoveryTimeout`]. Calling it early does nothing.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use tutti_midi_ci::device::{Device, Event};
+    /// # use tutti_midi_ci::Action;
+    /// # use tutti_ump::Instant;
+    /// # use tutti_midi1::device_inquiry::{IdentityReply, SoftwareRevisionLevel};
+    /// # use tutti_midi1::sysex::ManufacturerId;
+    /// # use tutti_midi1::{U7, U14};
+    /// # use tutti_midi_ci::discovery::ReceivableMaximumSysExMessageSize;
+    /// # let zero = U7::MIN;
+    /// # let identity = IdentityReply {
+    /// #     manufacturer: ManufacturerId::try_from([U7::new(0x7D).unwrap(), zero, zero]).unwrap(),
+    /// #     family_code: U14::MIN,
+    /// #     family_member_code: U14::MIN,
+    /// #     software_revision_level: SoftwareRevisionLevel::from([zero; 4]),
+    /// # };
+    /// # let size = ReceivableMaximumSysExMessageSize::new(512).unwrap();
+    /// # let builder = Device::builder(identity, size, 8);
+    /// # let mut n = 100;
+    /// # let mut out = Vec::new();
+    /// # let now = Instant::from_micros(0);
+    /// # let mut device = builder.start(move || { n += 1; n }, now, &mut out);
+    /// out.clear();
+    /// device.on_timeout(Instant::from_micros(1_000_000), &mut out);
+    /// assert!(out.is_empty());
+    /// device.on_timeout(Instant::from_micros(3_000_000), &mut out);
+    /// assert_eq!(out, [Action::Event(Event::DiscoveryTimeout)]);
+    /// assert_eq!(device.deadline(), None);
+    /// ```
     pub fn on_timeout(&mut self, now: Instant, out: &mut impl Extend<Action<Event>>) {
         if !self.round.closed && has_passed(self.round.window_end, now) {
             self.round.closed = true;
@@ -530,11 +769,10 @@ impl<R: FnMut() -> u32> Device<R> {
         }
     }
 
-    /// Handles a decoded MIDI-CI message received on this device's Group, and pushes the
-    /// actions it causes into `out`.
+    /// Handles one MIDI-CI message that arrived, and pushes what to do into `out`.
     ///
-    /// Messages for another MUID are ignored, except where the module documentation says
-    /// otherwise (for example a collision on the device's own MUID).
+    /// A message for another device is ignored. The exception is one that shows somebody else is using
+    /// this device's MUID. See the [crate page](crate#quick-start) for a whole exchange.
     pub fn on_message(
         &mut self,
         decoded: &Decoded,
@@ -857,6 +1095,9 @@ impl<R: FnMut() -> u32> Device<R> {
     }
 
     /// §5.9.1 Option B: a Discovery or Reply carried our own MUID.
+    // Option A needs a MUID unused in any transaction, and ours never is one (our own
+    // Discovery). The Invalidate MUID goes from the new MUID: a source equal to the target
+    // would not tell the other device from this one.
     fn collide(&mut self, now: Instant, out: &mut impl Extend<Action<Event>>) {
         let duplicated = self.muid;
         self.renew(Some(duplicated), now, out);
@@ -935,11 +1176,10 @@ impl<R: FnMut() -> u32> Device<R> {
         }
     }
 
-    /// The NAK a Property Exchange inquiry to this device is answered with when
-    /// the caller's Responder does not serve its sender (M2-101 §5.11, Table 16),
-    /// or `None` for any other message. A device that declares Property
-    /// Exchange leaves its inquiries to a Responder: the caller sends this for
-    /// the ones the Responder did not accept, a Subscription Start among them.
+    /// Returns the NAK for a Property Exchange message your Responder did not accept.
+    ///
+    /// A device that declares Property Exchange leaves those messages to your Responder. Send this for
+    /// a sender it turns away (M2-101 §5.11, Table 16). Returns `None` for any other message.
     #[must_use]
     pub fn nak_property_exchange_inquiry(&self, decoded: &Decoded) -> Option<message::Message> {
         let Decoded::Message(message::Message::PropertyExchange(message)) = decoded else {

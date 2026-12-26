@@ -1,4 +1,4 @@
-//! The MUID, the Destination and the header of a MIDI-CI message (M2-101 §3.3, §5.2).
+//! The addresses and the header of a MIDI-CI message (M2-101 §3.3, §5.2).
 
 use crate::message::{MESSAGE_FORMAT_VERSION, encode_preamble};
 use tutti_midi1::U7;
@@ -10,14 +10,21 @@ mod device_id;
 
 pub use device_id::{DeviceId, DeviceIdError};
 
-/// A 28-bit **MIDI Unique Identifier** (M2-101 §3.3): the random address a CI
-/// device gives itself. Four 7-bit bytes, least significant first, on the wire.
+/// A device's address: a random 28-bit number it gives itself (M2-101 §3.3).
 ///
-/// It holds a MUID a device can *own*: the reserved range `0x0FFF_FF00` to
-/// `0x0FFF_FFFE` and the broadcast
-/// value `0x0FFF_FFFF` are refused. The broadcast
-/// address is a [`Destination`], not a `Muid`. A MUID is drawn from an OS random
-/// source by whoever owns the device; this type only checks one.
+/// A MUID can never be the reserved range `0x0FFF_FF00` to `0x0FFF_FFFE`, nor `0x0FFF_FFFF`, which
+/// means everybody. That one is [`Destination::Broadcast`]. On the wire it is four 7-bit bytes,
+/// lowest first. Draw it from your system's random source: this type only checks it.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi_ci::Muid;
+///
+/// let me = Muid::new(0x0012_3456).unwrap();
+/// assert_eq!(Muid::from_le_bytes(me.to_le_bytes()), Some(me));
+/// assert!(Muid::new(0x0FFF_FFFF).is_none());
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Unit)]
 #[unit(range(
     what = "a MUID (past 28 bits, reserved, or broadcast)",
@@ -51,25 +58,26 @@ impl Muid {
         Self::new(word & U28::MAX.get())
     }
 
-    /// The four 7-bit data bytes, least significant first.
+    /// Returns the four 7-bit bytes, lowest first. See the [type page](Muid).
     #[must_use]
     pub const fn to_le_bytes(self) -> [u8; 4] {
         // The range holds 28 bits, so nothing is masked off.
         U28::masked(self.get()).to_le_bytes()
     }
 
-    /// The MUID of four 7-bit data bytes, least significant first, or `None` for a byte
-    /// with its top bit set, a reserved value or the broadcast value.
+    /// Returns the MUID of four 7-bit bytes, lowest first.
+    ///
+    /// Returns `None` for a byte of 128 or more, a reserved value or the broadcast value.
     #[must_use]
     pub fn from_le_bytes(b: [u8; 4]) -> Option<Self> {
         Self::new(U28::from_le_bytes(b)?.get())
     }
 }
 
-/// Who a CI message is for: one device, or all of them (M2-101 §3.3.3).
+/// Who a message is for: one device, or all of them (M2-101 §3.3.3).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Destination {
-    /// The broadcast MUID, `0x0FFF_FFFF`.
+    /// Every device (MUID `0x0FFF_FFFF`).
     Broadcast,
     /// One device.
     Muid(Muid),
@@ -93,41 +101,45 @@ impl Destination {
     }
 }
 
-/// The fixed MIDI-CI preamble shared by every message (M2-101 §3.3 and §5.2.1):
-/// the Device ID, the CI version and the sender's MUID. The sub-ID#2 (message
-/// type) is **not** stored here: the [`message::Message`](crate::message::Message) variant determines it, and so
-/// it determines the destination MUID too, which is why neither is a field.
+// M2-101 §3.3.3 limits the Broadcast MUID to Discovery, Invalidate MUID, the Profile Added,
+// Removed, Enabled and Disabled Reports, and Profile Specific Data. A broadcast message variant
+// has no destination field, and every other one has a `Muid`.
+/// The fields every message starts with: which address, which version, and who sent it (M2-101
+/// §3.3, §5.2.1).
 ///
-/// M2-101 §3.3.3 limits the Broadcast MUID to Discovery, Invalidate MUID,
-/// the Profile Added, Removed, Enabled and Disabled Reports, and Profile
-/// Specific Data. Discovery and Invalidate MUID are defined with the Broadcast
-/// MUID as destination (Tables 6 and 12); Discovery Reply, ACK and NAK are not
-/// on the list, so they go to one device. A [`message::Message`](crate::message::Message) holds exactly that
-/// and no other: a variant that is broadcast has no destination field, and one
-/// that is not has a [`Muid`].
+/// The kind of message and the destination are not here: the message type says both.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi_ci::Muid;
+/// use tutti_midi_ci::header::{DeviceId, Header};
+///
+/// let header = Header::new(Muid::new(0x42).unwrap());
+/// assert_eq!(header.device_id, DeviceId::FunctionBlock);
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Header {
-    /// The Device ID: a Channel, the Group, or the Function Block.
+    /// Which address: a Channel, the Group or the Function Block.
     pub device_id: DeviceId,
-    /// CI message version (normally [`MESSAGE_FORMAT_VERSION`]).
+    /// The message version, normally [`MESSAGE_FORMAT_VERSION`].
     pub message_format_version: MidiCiVersion,
-    /// MUID of the sender.
+    /// The sender's MUID.
     pub source: Muid,
 }
 
 impl Header {
-    /// Creates a header from `source` to the whole Function Block, at [`MESSAGE_FORMAT_VERSION`]:
-    /// the default of an inquiry and its reply (M2-101 §5.2.1).
+    /// Creates a header from `source` to the whole Function Block at [`MESSAGE_FORMAT_VERSION`], the
+    /// usual one for a question and its answer (M2-101 §5.2.1).
     ///
     /// # Examples
     ///
     /// ```
-    /// use tutti_midi_ci::header::{DeviceId, Header};
     /// use tutti_midi_ci::Muid;
+    /// use tutti_midi_ci::header::Header;
     /// use tutti_midi_ci::message::MESSAGE_FORMAT_VERSION;
     ///
     /// let header = Header::new(Muid::new(0x1234).unwrap());
-    /// assert_eq!(header.device_id, DeviceId::FunctionBlock);
     /// assert_eq!(header.message_format_version, MESSAGE_FORMAT_VERSION);
     /// ```
     #[must_use]

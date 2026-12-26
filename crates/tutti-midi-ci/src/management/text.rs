@@ -1,5 +1,4 @@
-//! The Message Text of an ACK or a NAK (M2-101 §5.10.4, §5.11.4): ASCII on the
-//! wire, with everything else a JSON `\u` escape.
+//! The text of an ACK or a NAK (M2-101 §5.10.4, §5.11.4): ASCII, with anything else as `\uXXXX`.
 
 use alloc::borrow::ToOwned;
 use alloc::string::String;
@@ -10,41 +9,39 @@ use core::str::FromStr;
 use crate::escape::{hex_digits, is_plain, push_utf16_escapes, simple_escape};
 use tutti_ump::unicode::BoundedTextError;
 
-/// The human-readable text of an ACK or NAK, at most 103 bytes once escaped.
+/// The readable text of an ACK or NAK, at most 103 bytes once written.
 ///
-/// Characters outside ASCII are sent as `\uXXXX` escapes and read back
-/// (M2-101 §5.10.4). The value holds the text itself; it is escaped only when written.
+/// Characters outside ASCII are sent as `\uXXXX` and read back (M2-101 §5.10.4). The value holds
+/// the plain text.
 ///
 /// # Encoding
 ///
 /// M2-101 §5.10.4 (7-Bit Encoding of Message Text) has three rules:
 ///
-/// 1. 7-bit ASCII is supported, with the backslash given the special meaning it
-///    has in JSON.
-/// 2. A character that is not 7-bit ASCII is converted to UTF-16 and escaped
-///    as `\u`, as in JSON.
-/// 3. A message should not use ASCII below 0x20 except 0x0A (line feed); other
-///    such characters, tab and carriage return among them, should be ignored.
+/// 1. 7-bit ASCII is allowed, with the backslash meaning what it does in JSON.
+/// 2. Other characters are converted to UTF-16 and escaped as `\u`, as in JSON.
+/// 3. ASCII below 0x20, other than 0x0A (line feed), should not be used and should be ignored.
 ///
-/// So the writer escapes `\` as `\\`, every character outside `0x20..=0x7F`
-/// other than a line feed as one `\uXXXX` per UTF-16 unit (a character past the
-/// Basic Multilingual Plane is a surrogate pair, as in JSON), and the reader
-/// undoes both and drops a raw control character that rule 3 says to ignore.
-///
-/// This differs from the Property Exchange JSON writer in two ways: the text is
-/// not a JSON document, so a quote stays as it is; and a line feed is written raw
-/// where JSON escapes it. The reader is lenient: a lone surrogate or a malformed
-/// escape is kept or replaced, never refused.
+/// So `\` is written `\\`, and a character past the Basic Multilingual Plane as two escapes. A
+/// line feed is written as it is, and a quote too, since this text is not JSON. Reading drops
+/// other control characters, and keeps or replaces a bad escape, never refusing.
 ///
 /// # Length
 ///
-/// A NAK may not exceed the responder's Receivable Maximum SysEx Message Size from
-/// Discovery, so the spec calls up to 103 bytes of Message Text safe to send
-/// (§5.10.4). 103 is what the smallest receivable size, 128 bytes, leaves after the
-/// 25 bytes the rest of the message takes (`F0`, the 13-byte preamble, 10 bytes of
-/// status fields, `F7`). The 103 counts the escaped bytes, the ones on the wire.
-/// [`new`](Self::new) holds a text to that limit; a text a peer sent longer (because
-/// it declared a larger receive size) is read whole.
+/// A refusal must not be longer than the other device can take in. So the spec calls 103 bytes of
+/// text safe (§5.10.4). That is what the smallest size, 128 bytes, leaves after the other 25.
+/// [`new`](Self::new) keeps to it. A longer text received from a device is read whole.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi_ci::management::MessageText;
+///
+/// let text = MessageText::new("café").unwrap();
+/// assert_eq!(text.as_str(), "café");
+/// assert_eq!(text.to_string(), "café");
+/// assert!("x".repeat(200).parse::<MessageText>().is_err());
+/// ```
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub struct MessageText(String);
 
@@ -52,25 +49,23 @@ impl MessageText {
     /// The most escaped bytes the spec calls safe to send, 103.
     pub(crate) const MAX_ENCODED: usize = 103;
 
-    /// Creates the text, or returns `None` if its escaped form is longer than 103 bytes.
+    /// Creates the text, or returns `None` if it is longer than 103 bytes once written.
     ///
     /// # Examples
     ///
     /// ```
     /// use tutti_midi_ci::management::MessageText;
     ///
-    /// let text = MessageText::new("caf\u{e9}").unwrap();
-    /// assert_eq!(text.as_str(), "caf\u{e9}");
-    /// // Each non-ASCII character takes six bytes once escaped (`\u00e9`).
-    /// assert!(MessageText::new(&"\u{e9}".repeat(18)).is_none());
-    /// assert!(MessageText::new(&"\u{e9}".repeat(17)).is_some());
+    /// // Each `é` takes six bytes once written (`\u00e9`).
+    /// assert!(MessageText::new(&"é".repeat(18)).is_none());
+    /// assert!(MessageText::new(&"é".repeat(17)).is_some());
     /// ```
     #[must_use]
     pub fn new(text: &str) -> Option<Self> {
         Self::try_from(text).ok()
     }
 
-    /// Returns the text, unescaped.
+    /// Returns the text.
     #[must_use]
     pub fn as_str(&self) -> &str {
         &self.0

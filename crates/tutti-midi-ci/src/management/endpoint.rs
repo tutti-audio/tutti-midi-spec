@@ -1,37 +1,40 @@
-//! Inquiry: Endpoint and Reply to Endpoint (M2-101 §5.7 and §5.8, Tables 9 to 11):
-//! a device asks the UMP Endpoint behind a Function Block for one piece of
-//! information, selected by a Status.
+//! Asking a device about its MIDI 2.0 port, and the answer (M2-101 §5.7 and §5.8, Tables 9 to 11).
 //!
-//! In v1.2 the only Status is `0x00`, the Endpoint's Product Instance Id; `0x01` to
-//! `0x7F` are reserved (Table 10). The reply's Information Data depends on the
-//! Status it echoes (§5.8.1), so the two are one value, [`Information`]: a reply
-//! cannot carry data that disagrees with its status.
+//! The only thing to ask for today is the port's Product Instance Id, a text such as a serial
+//! number.
 
 use tutti_midi_derive::WireEnum;
 use tutti_midi1::U14;
 
 use tutti_ump::stream::ProductInstanceId;
 
-/// What an Inquiry: Endpoint asks for (§5.7.1, Table 10).
+/// What an Inquiry: Endpoint asks for (M2-101 §5.7.1, Table 10).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
 pub enum Status {
-    /// `0x00`: the Product Instance ID of the UMP Endpoint the Responder
-    /// belongs to.
+    /// The Product Instance Id of the UMP Endpoint the device belongs to (`0x00`).
     #[wire(0x00)]
     ProductInstanceId,
 }
 
-/// The Status and Information Data of a Reply to Endpoint (§5.8): the data is
-/// the kind the status names.
+/// The answer to an Inquiry: Endpoint: the data is the kind the question asked for (M2-101 §5.8).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Information {
-    /// Status `0x00` with the Endpoint Product Instance Id (§5.8.3.1): ASCII
-    /// text of at most 42 bytes, the length of the UMP Stream's.
+    /// The Product Instance Id (§5.8.3.1): ASCII text of at most 42 bytes.
     ProductInstanceId(ProductInstanceId),
 }
 
 impl Information {
-    /// The status this information answers.
+    /// Returns the question this answers.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci::management::endpoint::{Information, Status};
+    /// use tutti_ump::stream::ProductInstanceId;
+    ///
+    /// let id = ProductInstanceId::new("SN-0042").unwrap();
+    /// assert_eq!(Information::ProductInstanceId(id).status(), Status::ProductInstanceId);
+    /// ```
     #[must_use]
     pub fn status(&self) -> Status {
         match self {

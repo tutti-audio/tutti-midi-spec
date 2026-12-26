@@ -1,4 +1,4 @@
-//! The Profile ID (M2-101 §7.3.1, Table 19; M2-102 §2.2).
+//! The name of a Profile, its five-byte Profile ID (M2-101 §7.3.1, Table 19; M2-102 §2.2).
 
 use tutti_midi1::U7;
 use tutti_midi1::sysex::ManufacturerId;
@@ -6,8 +6,8 @@ use tutti_midi1::sysex::ManufacturerId;
 /// The first Profile Id byte of a Standard Defined Profile (§7.3.1).
 const STANDARD_BYTE: u8 = 0x7E;
 
-/// A Standard Defined Profile's Id (M2-102 §2.2, Table 5): the Profile Number
-/// Bank, Profile Number, Profile Version and Profile Level.
+/// The Id of a Profile defined by the MIDI organizations: bank, number, version and level
+/// (M2-102 §2.2, Table 5).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct StandardDefined {
     bank: U7,
@@ -17,9 +17,8 @@ pub struct StandardDefined {
 }
 
 impl StandardDefined {
-    /// Creates a Standard Defined Profile Id from its four bytes. Every combination is
-    /// accepted; what each means is defined by the Profile's own specification. `level` is
-    /// the Profile Level defined by that specification (M2-102 §3.2).
+    /// Creates the Id from its four bytes. Any values are accepted: each Profile's specification says
+    /// what they mean, and `level` is its Profile Level (M2-102 §3.2).
     #[must_use]
     pub const fn new(bank: U7, number: U7, version: U7, level: U7) -> Self {
         Self {
@@ -30,36 +29,46 @@ impl StandardDefined {
         }
     }
 
-    /// The Profile Number Bank (byte 2).
+    /// Returns the Profile Number Bank (byte 2).
     #[must_use]
     pub const fn bank(self) -> U7 {
         self.bank
     }
 
-    /// The Profile Number (byte 3).
+    /// Returns the Profile Number (byte 3).
     #[must_use]
     pub const fn number(self) -> U7 {
         self.number
     }
 
-    /// The Profile Version (byte 4).
+    /// Returns the Profile Version (byte 4).
     #[must_use]
     pub const fn version(self) -> U7 {
         self.version
     }
 
-    /// The Profile Level (byte 5).
+    /// Returns the Profile Level (byte 5).
     #[must_use]
     pub const fn level(self) -> U7 {
         self.level
     }
 
-    /// The Level a Set Profile On names to ask for the highest one the receiver
-    /// offers: `0x7F`, "Highest Possible" (M2-102 §3.2, Table 13).
+    /// The Level that asks for the best the receiver has: `0x7F`, "Highest Possible" (M2-102 §3.2, Table 13).
     pub const HIGHEST_POSSIBLE_LEVEL: U7 = U7::new(0x7F).unwrap();
 
-    /// Returns this Profile with its Level set to [`HIGHEST_POSSIBLE_LEVEL`](Self::HIGHEST_POSSIBLE_LEVEL), so
-    /// that a Set Profile On naming it asks for the highest Level the receiver supports.
+    /// Returns this Profile asking for the highest Level the receiver has.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci::profile_configuration::id::StandardDefined;
+    /// use tutti_midi1::U7;
+    ///
+    /// let one = U7::new(1).unwrap();
+    /// let level_one = StandardDefined::new(U7::MIN, U7::MIN, one, one);
+    /// assert!(!level_one.is_highest_possible_level());
+    /// assert!(level_one.with_highest_possible_level().is_highest_possible_level());
+    /// ```
     #[must_use]
     pub const fn with_highest_possible_level(self) -> Self {
         Self::new(
@@ -70,15 +79,15 @@ impl StandardDefined {
         )
     }
 
-    /// Returns `true` if this names "Highest Possible" (Level `0x7F`) and not one Level.
+    /// Returns `true` if this asks for the highest Level, not one Level.
     #[must_use]
     pub const fn is_highest_possible_level(self) -> bool {
         self.level.get() == Self::HIGHEST_POSSIBLE_LEVEL.get()
     }
 }
 
-/// A manufacturer's own Profile (M2-101 §7.3.1, Table 19): its System Exclusive
-/// id in bytes 1 to 3 and `Manufacturer Specific Info` in bytes 4 and 5.
+/// A manufacturer's own Profile: its System Exclusive id and two bytes of its own (M2-101 §7.3.1,
+/// Table 19).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct ManufacturerSpecific {
     manufacturer: ManufacturerId,
@@ -86,44 +95,65 @@ pub struct ManufacturerSpecific {
 }
 
 impl ManufacturerSpecific {
-    /// A manufacturer's Profile, or `None` for the id `7E`: a first byte of `0x7E`
-    /// is a Standard Defined Profile, so a manufacturer with that id could not be
-    /// read back.
+    /// Creates a manufacturer's Profile Id, or returns `None` for the manufacturer id `7E`.
+    ///
+    /// A first byte of `0x7E` means a Standard Defined Profile, so it could not be read back.
     #[must_use]
     pub fn new(manufacturer: ManufacturerId, info: [U7; 2]) -> Option<Self> {
         (manufacturer != ManufacturerId::UNIVERSAL_NON_REAL_TIME)
             .then_some(Self { manufacturer, info })
     }
 
-    /// The manufacturer's System Exclusive id.
+    /// Returns the manufacturer's System Exclusive id.
     #[must_use]
     pub const fn manufacturer(self) -> ManufacturerId {
         self.manufacturer
     }
 
-    /// The two bytes of `Manufacturer Specific Info`: up to 16384 different
-    /// Manufacturer Profile numbers.
+    /// Returns the two bytes the manufacturer chose.
     #[must_use]
     pub const fn info(self) -> [U7; 2] {
         self.info
     }
 }
 
-/// A Profile Id, five bytes (M2-101 §7.3.1): a Standard Defined Profile (first
-/// byte `0x7E`) or a manufacturer's own.
+/// The name of a Profile: five bytes, either a standard one or a manufacturer's (M2-101 §7.3.1).
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi_ci::profile_configuration::id::Id;
+///
+/// let bytes = [0x7E, 0x31, 0x00, 0x01, 0x01];
+/// let id = Id::from_bytes(bytes).unwrap();
+/// // A first byte of 0x7E is a standard Profile.
+/// assert!(matches!(id, Id::Standard(_)));
+/// assert_eq!(id.to_bytes(), bytes);
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Id {
-    /// Adopted by AMEI and MA.
+    /// Adopted by AMEI and MA, the MIDI organizations.
     Standard(StandardDefined),
     /// A manufacturer's own.
     Manufacturer(ManufacturerSpecific),
 }
 
 impl Id {
-    /// Returns `true` if a Set Profile On naming `self` is satisfied by enabling `other`: `other` is
-    /// `self`, or `self` asks for the highest Level (Level `0x7F`, M2-102 Table
-    /// 13) and `other` is a Level of the same Standard Defined Profile (bank,
-    /// number and version).
+    /// Returns `true` if turning on `other` satisfies a request for `self`.
+    ///
+    /// It does if they are equal, or if `self` asks for the highest Level (M2-102 Table 13) and
+    /// `other` is some Level of the same standard Profile.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci::profile_configuration::id::Id;
+    ///
+    /// let level_1 = Id::from_bytes([0x7E, 0x31, 0x00, 0x01, 0x01]).unwrap();
+    /// let highest = Id::from_bytes([0x7E, 0x31, 0x00, 0x01, 0x7F]).unwrap();
+    /// assert!(highest.is_met_by(level_1));
+    /// assert!(!level_1.is_met_by(highest));
+    /// ```
     #[must_use]
     pub fn is_met_by(self, other: Self) -> bool {
         match (self, other) {
@@ -138,7 +168,7 @@ impl Id {
         }
     }
 
-    /// The five wire bytes.
+    /// Returns the five bytes as they are sent.
     #[must_use]
     pub fn to_bytes(self) -> [u8; 5] {
         match self {
@@ -156,9 +186,8 @@ impl Id {
         }
     }
 
-    /// The Profile Id of five wire bytes, or `None` for a byte with its top bit
-    /// set, or a manufacturer id that is not one (a one-byte id is followed by
-    /// two zeroes, §7.3.1).
+    /// Returns the Id of five bytes, or `None` for a byte of 128 or more, or a bad manufacturer id (a
+    /// one-byte id is followed by two zeroes, §7.3.1).
     #[must_use]
     pub fn from_bytes(bytes: [u8; 5]) -> Option<Self> {
         let [a, b, c, d, e] = bytes.map(U7::new);

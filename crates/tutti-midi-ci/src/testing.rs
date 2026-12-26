@@ -1,8 +1,6 @@
-//! Helpers for testing code that uses this crate: fixed MUIDs and headers, and functions
-//! that build the messages a test feeds a [`Device`](crate::device::Device) or an
-//! initiator.
+//! Fixed addresses and message builders for tests of code that uses this crate.
 //!
-//! This module exists only under the `testing` feature, which a dev-dependency turns on.
+//! Only present with the `testing` feature, which a dev-dependency turns on.
 
 #![allow(
     clippy::missing_panics_doc,

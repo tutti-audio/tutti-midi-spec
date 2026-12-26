@@ -1,15 +1,10 @@
-//! The Process Inquiry messages, which ask a device for the MIDI state it is holding
-//! (M2-101 §9, Tables 40 to 46): the capabilities inquiry and its reply, and the three
-//! messages of a MIDI Message Report.
-//!
-//! The three bitmaps that choose which messages to report are flag sets
-//! ([`SystemMessages`], [`ChannelControllerMessages`], [`NoteDataMessages`]). They hold no reserved bit:
-//! `from_bits` refuses one, and a message read from the wire drops any bit a later revision
-//! may define. [`MessageDataControl`] is how much to report. System Messages may be requested of
-//! the Function Block alone (M2-101 §9.5), so the Device ID and the bitmaps are one value,
-//! [`ReportScope`], and a System Messages bitmap on a Channel or a Group cannot be built.
-//! A message that breaks the rule is decoded as an [`NotUnderstood`](crate::message::NotUnderstood), so it can be
-//! answered with a NAK.
+//! What a MIDI Message Report can cover: features, kinds of message, amount and address (M2-101 §9,
+//! Tables 40 to 46).
+
+// The three bitmaps hold no reserved bit: `from_bits` refuses one, and a message read from the
+// wire drops any bit a later revision may define. System Messages may be requested of the
+// Function Block alone (M2-101 §9.5), so the Device ID and the bitmaps are one value,
+// `ReportScope`. A message that breaks the rule decodes as NotUnderstood, so it can be NAK'd.
 
 use bitflags::bitflags;
 use tutti_midi_derive::WireEnum;
@@ -18,10 +13,17 @@ use tutti_midi1::MidiChannel;
 use crate::header::DeviceId;
 
 bitflags! {
-    /// The Process Inquiry features a Responder supports (Table 42, the Supported
-    /// Features bitmap of the reply to the capabilities inquiry).
+    /// The parts of Process Inquiry a device supports (M2-101 Table 42). Bits D1 to D6 are reserved.
     ///
-    /// Bits D1 to D6 are reserved.
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci::process_inquiry::SupportedFeatures;
+    ///
+    /// let features = SupportedFeatures::MIDI_MESSAGE_REPORT;
+    /// assert!(features.contains(SupportedFeatures::MIDI_MESSAGE_REPORT));
+    /// assert!(!SupportedFeatures::default().contains(features));
+    /// ```
     #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
     pub struct SupportedFeatures: u8 {
         /// MIDI Message Report (§9.4 to §9.8).
@@ -30,13 +32,8 @@ bitflags! {
 }
 
 bitflags! {
-    /// The System Messages of a MIDI Message Report (Tables 43 and 45, the first
-    /// bitmap).
-    ///
-    /// Bits D3 to D7 are reserved, and so is the byte after the bitmap, which
-    /// is always 0.
-    ///
-    /// See M2-101 §9.5, Table 43 (Bitmap of requested System Messages).
+    /// Which System Messages (those not on any Channel) a report covers (M2-101 §9.5, Table 43).
+    /// Bits D3 to D7 and the byte after the bitmap are reserved.
     #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
     pub struct SystemMessages: u8 {
         /// MTC Quarter Frame.
@@ -49,12 +46,7 @@ bitflags! {
 }
 
 bitflags! {
-    /// The Channel Controller Messages of a MIDI Message Report (the second
-    /// bitmap).
-    ///
-    /// Bits D6 and D7 are reserved.
-    ///
-    /// See M2-101 §9.5, Table 43 (Bitmap of requested Channel Controller Messages).
+    /// Which controllers of a Channel a report covers (M2-101 §9.5, Table 43). Bits D6 and D7 are reserved.
     #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
     pub struct ChannelControllerMessages: u8 {
         /// Pitch Bend.
@@ -73,10 +65,8 @@ bitflags! {
 }
 
 bitflags! {
-    /// The Note Data Messages of a MIDI Message Report (the third bitmap).
-    ///
-    /// Bits D5 to D7 are reserved. Asking for the notes that are playing is for
-    /// compliance testing only (§9.5).
+    /// Which note messages a report covers. Bits D5 to D7 are reserved. Asking for the notes that are
+    /// playing is for compliance testing only (§9.5).
     #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
     pub struct NoteDataMessages: u8 {
         /// Notes: Note On and Note Off.
@@ -92,65 +82,67 @@ bitflags! {
     }
 }
 
-/// How much a Responder reports: the Message Data Control of an Inquiry: MIDI Message Report
-/// (M2-101 §9.5.1, Table 44).
-///
-/// `0x02` to `0x7E` are reserved and a message carrying one is not read.
+/// How much a device reports (M2-101 §9.5.1, Table 44). `0x02` to `0x7E` are reserved, and a
+/// message carrying one is not read.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, WireEnum)]
 pub enum MessageDataControl {
-    /// `0x00`: report no data. Only the Reply and the End are sent, which shows which
-    /// messages the Responder can report.
+    /// Report no data: only the reply and the end, which show what the device can report.
     #[wire(0x00)]
     NoData,
-    /// `0x01`: only the controllers with non-default values, the notes that are
-    /// active and the per-note controllers with non-default values.
+    /// Only controllers with non-default values, playing notes and changed per-note controllers.
     #[wire(0x01)]
     NonDefault,
-    /// `0x7F`: everything requested and supported.
+    /// Everything asked for that is supported.
     #[wire(0x7F)]
     Full,
 }
 
-/// The address a MIDI Message Report is about, and which kinds of message it covers: the
-/// Device ID and the three bitmaps of an Inquiry: MIDI Message Report or of its Reply
-/// (M2-101 §9.5, §9.6).
+/// Where a report looks, and which kinds of message it covers (M2-101 §9.5, §9.6).
 ///
-/// System Messages are requested of the Function Block alone: only that variant
-/// has the bitmap. Asked of the Function Block, the channelized bitmaps cover
-/// every Group and Channel of it; asked of a Group, every Channel of the Group;
-/// asked of a Channel, that Channel.
+/// Only the Function Block can be asked for System Messages, so only that variant has them.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi_ci::header::DeviceId;
+/// use tutti_midi_ci::process_inquiry::{ReportScope, SystemMessages};
+///
+/// let scope = ReportScope::empty(DeviceId::Group);
+/// assert!(scope.is_empty());
+/// assert_eq!(scope.device_id(), DeviceId::Group);
+/// assert_eq!(scope.system(), SystemMessages::empty());
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum ReportScope {
-    /// The Function Block (`0x7F`).
+    /// The Function Block (`0x7F`): every Group and Channel of it.
     FunctionBlock {
         /// The System Messages.
         system: SystemMessages,
-        /// The Channel Controller Messages of every Channel.
+        /// Controllers of every Channel.
         controllers: ChannelControllerMessages,
-        /// The Note Data Messages of every Channel.
+        /// Note messages of every Channel.
         notes: NoteDataMessages,
     },
-    /// The Group (`0x7E`).
+    /// The Group (`0x7E`): every Channel of it.
     Group {
-        /// The Channel Controller Messages of every Channel of the Group.
+        /// Controllers of every Channel of the Group.
         controllers: ChannelControllerMessages,
-        /// The Note Data Messages of every Channel of the Group.
+        /// Note messages of every Channel of the Group.
         notes: NoteDataMessages,
     },
     /// One Channel (`0x00` to `0x0F`).
     Channel {
         /// The Channel.
         channel: MidiChannel,
-        /// Its Channel Controller Messages.
+        /// Its controllers.
         controllers: ChannelControllerMessages,
-        /// Its Note Data Messages.
+        /// Its note messages.
         notes: NoteDataMessages,
     },
 }
 
 impl ReportScope {
-    /// Creates a scope at `address` that covers no kind of message. A Responder with nothing
-    /// to report declares it.
+    /// Returns a scope at `address` covering nothing. A device with nothing to report answers with it.
     #[must_use]
     pub const fn empty(address: DeviceId) -> Self {
         let (controllers, notes) = (
@@ -172,10 +164,21 @@ impl ReportScope {
         }
     }
 
-    /// Creates the scope that a message's Device ID and three bitmap bytes describe.
+    /// Creates the scope from a message's Device ID and three bitmap bytes.
     ///
-    /// Returns `None` if System Messages are set at a Device ID other than the Function
-    /// Block's. A bit this revision reserves is dropped (M2-101 §5.3).
+    /// Returns `None` for System Messages at a Device ID other than the Function Block's. A reserved
+    /// bit is dropped (M2-101 §5.3).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci::header::DeviceId;
+    /// use tutti_midi_ci::process_inquiry::ReportScope;
+    ///
+    /// // Song Position (bit 1) is a System Message: only the Function Block may ask.
+    /// assert!(ReportScope::from_wire(DeviceId::FunctionBlock, 0b10, 0, 0).is_some());
+    /// assert!(ReportScope::from_wire(DeviceId::Group, 0b10, 0, 0).is_none());
+    /// ```
     #[must_use]
     pub const fn from_wire(
         address: DeviceId,
@@ -202,7 +205,7 @@ impl ReportScope {
         }
     }
 
-    /// The Device ID of the scope: the Function Block, the Group or one Channel.
+    /// Returns the Device ID of the scope.
     #[must_use]
     pub const fn device_id(&self) -> DeviceId {
         match self {
@@ -212,7 +215,7 @@ impl ReportScope {
         }
     }
 
-    /// The System Messages; empty away from the Function Block.
+    /// Returns the System Messages, empty away from the Function Block.
     #[must_use]
     pub const fn system(&self) -> SystemMessages {
         match self {
@@ -221,7 +224,7 @@ impl ReportScope {
         }
     }
 
-    /// The Channel Controller Messages.
+    /// Returns the controller kinds.
     #[must_use]
     pub const fn controllers(&self) -> ChannelControllerMessages {
         match self {
@@ -231,7 +234,7 @@ impl ReportScope {
         }
     }
 
-    /// The Note Data Messages.
+    /// Returns the note message kinds.
     #[must_use]
     pub const fn notes(&self) -> NoteDataMessages {
         match self {
@@ -247,9 +250,21 @@ impl ReportScope {
         self.system().is_empty() && self.controllers().is_empty() && self.notes().is_empty()
     }
 
-    /// Returns this scope reduced to the kinds of message that `requested` also asks for.
-    /// A Reply to a MIDI Message Report may not report kinds the Inquiry did not ask for
-    /// (M2-101 §9.6).
+    /// Returns this scope cut down to the kinds `requested` also asks for. A reply may not report
+    /// kinds the question did not ask for (M2-101 §9.6).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci::process_inquiry::{
+    ///     ChannelControllerMessages as C, NoteDataMessages, ReportScope,
+    /// };
+    ///
+    /// let group = |controllers| ReportScope::Group { controllers, notes: NoteDataMessages::empty() };
+    /// let can = group(C::CONTROL_CHANGE | C::PITCHBEND);
+    /// let asked = group(C::CONTROL_CHANGE);
+    /// assert_eq!(can.intersection(&asked), asked);
+    /// ```
     #[must_use]
     pub fn intersection(&self, requested: &Self) -> Self {
         let (system, controllers, notes) = (

@@ -1,25 +1,34 @@
-//! The status codes of the MIDI-CI ACK message (M2-101 §5.10, Table 14).
+//! The status codes of the "yes" message, ACK (M2-101 §5.10, Table 14).
 
 use tutti_midi1::U7;
 
 use crate::management::{StatusCode, sealed};
 use crate::timeout;
 
-/// An ACK's status code and status data (M2-101 §5.10.2, Table 14).
+/// Why a device says "yes": the status code and data of an ACK (M2-101 §5.10.2, Table 14).
 ///
-/// A pair the table names is its variant; any other pair is
-/// [`Other`](Self::Other), which holds it as it came, so every status read
-/// writes back as it was.
+/// A pair the table does not name is [`Other`](Self::Other), so whatever was read can be written
+/// back.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi_ci::ack::Status;
+/// use tutti_midi_ci::management::StatusCode;
+///
+/// assert_eq!(Status::default(), Status::Ack);
+/// assert_eq!(Status::Ack.code().get(), 0x00);
+/// ```
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum Status {
-    /// `0x00`: success, do not retry.
+    /// Success; do not retry (`0x00`).
     #[default]
     Ack,
-    /// `0x10`: Timeout Wait. The status data is the time to wait.
+    /// Wait longer, by this much (`0x10`).
     TimeoutWait(timeout::Wait),
-    /// `0x11`: Flow Control, send the next Chunks (Property Exchange).
+    /// Send the next chunks of a Property Exchange message (`0x11`).
     FlowControlSendNextChunks,
-    /// A status code and data the table does not name.
+    /// A code the table does not name.
     Other {
         /// The status code.
         code: U7,

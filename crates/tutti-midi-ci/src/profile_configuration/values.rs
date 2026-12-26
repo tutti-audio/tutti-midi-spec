@@ -1,26 +1,19 @@
-//! The values of Profile Configuration (M2-101 §7, M2-102 §2): a Profile Id, the
-//! number of Channels a Profile uses, the two lists of a Reply to Profile Inquiry,
-//! and the Inquiry Target and data of the Details messages.
+//! The small values inside Profile messages: Channel counts, on or off, and lists of Profiles.
 //!
-//! The messages themselves are [`message::Message`](crate::message::Message)'s variants; the
-//! Initiator's state over them is [`profile_configuration::initiator::Initiator`](crate::profile_configuration::initiator::Initiator).
-//!
-//! Each message's destination follows its table in M2-101 §7. The four reports
-//! (Added, Removed, Enabled, Disabled) always go to the Broadcast MUID and carry
-//! no `destination`; the Inquiry, the Reply, Set On, Set Off and the two Details messages
-//! go to one MUID; Profile Specific Data carries a [`header::Destination`],
-//! since §7.12 allows the Broadcast MUID only where the Profile defines it. A
-//! message of the wrong kind decodes to an [`NotUnderstood`](crate::message::NotUnderstood) with
-//! [`WrongDestination`](crate::message::Reason::WrongDestination). A device using Message Format
-//! Version 1 sends no Number of Channels field, so `channels` is `None` for its messages
-//! (M2-101 §5.3).
-//!
-//! [`id::Id::from_bytes`] refuses what [`id::Id::to_bytes`] could not give
-//! back, a one-byte id followed by a non-zero byte (§7.3.1 fills the rest
-//! with zeroes), and a manufacturer Profile cannot carry the id `7E`, which would
-//! read back as a Standard Profile. [`List`] holds at most 16383 Profiles
-//! per list, the most two 7-bit bytes can count, so a Reply it builds is always
-//! writable.
+//! Messages are in [`message::Message`](crate::message::Message). The conversation is in
+//! [`profile_configuration::initiator::Initiator`](crate::profile_configuration::initiator::Initiator).
+
+// Destinations follow each message's table in M2-101 §7: the four reports always go to the
+// Broadcast MUID, the rest to one MUID, and Profile Specific Data to either (§7.12). A message
+// with the wrong kind of destination decodes as NotUnderstood (WrongDestination). A Message
+// Format Version 1 device sends no Number of Channels field, so `channels` is None (§5.3).
+// `Id::from_bytes` refuses what `to_bytes` could not give back (§7.3.1).
+
+// Destinations follow each message's table in M2-101 §7: the four reports always go to the
+// Broadcast MUID, the rest to one MUID, and Profile Specific Data to either (§7.12). A message
+// with the wrong kind of destination decodes as NotUnderstood (WrongDestination). A Message
+// Format Version 1 device sends no Number of Channels field, so `channels` is None (§5.3).
+// `Id::from_bytes` refuses what `to_bytes` could not give back (§7.3.1).
 
 use alloc::vec::Vec;
 use tutti_units::Unit;
@@ -33,12 +26,19 @@ use super::id;
 use crate::header::{self, DeviceId, Header};
 use crate::seven_bit::SevenBitData;
 
-/// The number of Channels a Profile uses or is requested to use (§7.8, §7.10,
-/// §7.11): the Manager plus Member Channels, 14 bits.
+/// How many Channels a Profile uses, or is asked to use: 0 to 16383 (M2-101 §7.8, §7.10, §7.11).
 ///
-/// Zero is a value the spec gives a meaning: when the Profile Destination is a
-/// Group (address `0x7E`) or a Function Block (`0x7F`), the number of Channels is
-/// the width of that Group or Function Block, and the field is sent as 0.
+/// The count includes the first Channel, the Manager. 0 means "as wide as the Group or Function
+/// Block addressed".
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi_ci::profile_configuration::NumberOfChannels;
+///
+/// assert_eq!(NumberOfChannels::new(4).unwrap().get(), 4);
+/// assert!(NumberOfChannels::new(16_384).is_none());
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Default, Eq, PartialOrd, Ord, Hash, Unit)]
 #[unit(range(what = "a 14-bit Channel count", valid = |raw| raw <= 0x3FFF))]
 pub struct NumberOfChannels(u16);
@@ -70,41 +70,51 @@ impl From<NumberOfChannels> for U14 {
     }
 }
 
-/// Whether a Profile is active (§7.3.2, §7.3.3).
+/// Whether a Profile is on (M2-101 §7.3.2, §7.3.3).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum State {
-    /// Supported and currently enabled.
+    /// Supported and on.
     Enabled,
-    /// Supported but currently disabled.
+    /// Supported but off.
     Disabled,
 }
 
-/// A list the wire cannot hold: a count is 14 bits (§7.3).
+/// A list of Profiles too long to send: the count has 14 bits (M2-101 §7.3).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error, Hash)]
 #[error("{} Profile Ids do not fit a 14-bit count (at most {})", .len, List::MAX_LEN)]
 pub struct ListError {
-    /// The length refused.
+    /// How long the list was.
     pub len: usize,
 }
 
-/// A list of Profile Ids of at most `MAX_LEN` Ids, the largest count a Reply to
-/// Profile Inquiry carries.
+/// A list of at most 16383 Profile Ids, the most a reply can carry.
 ///
 /// See M2-101 §7.3, Table 18 (the lists of Profile IDs).
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi_ci::profile_configuration::{id::Id, List};
+///
+/// let id = Id::from_bytes([0x7E, 0x31, 0x00, 0x01, 0x01]).unwrap();
+/// let list = List::try_from(vec![id]).unwrap();
+/// assert_eq!(list.as_slice(), [id]);
+/// assert!(List::try_from(vec![id; List::MAX_LEN + 1]).is_err());
+/// ```
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub struct List(Vec<id::Id>);
 
 impl List {
-    /// The longest list: the count is two 7-bit bytes.
+    /// The longest list, 16383.
     pub const MAX_LEN: usize = 0x3FFF;
 
-    /// The list of `ids`, or `None` when it is longer than `MAX_LEN`.
+    /// Returns the list of `ids`, or `None` if there are more than [`MAX_LEN`](Self::MAX_LEN).
     #[must_use]
     pub fn new(ids: Vec<id::Id>) -> Option<Self> {
         Self::try_from(ids).ok()
     }
 
-    /// The Ids.
+    /// Returns the Ids.
     #[must_use]
     pub fn as_slice(&self) -> &[id::Id] {
         &self.0
@@ -131,8 +141,19 @@ impl TryFrom<Vec<id::Id>> for List {
     }
 }
 
-/// The two lists of a Reply to Profile Inquiry (§7.3): the Profiles supported and
-/// currently enabled, and those supported but currently disabled.
+/// The two lists of a reply about Profiles: those on and those off (M2-101 §7.3).
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi_ci::profile_configuration::{id::Id, List, Lists};
+///
+/// let id = Id::from_bytes([0x7E, 0x31, 0x00, 0x01, 0x01]).unwrap();
+/// let lists = Lists::new(List::new(vec![id]).unwrap(), List::default());
+/// assert_eq!(lists.enabled(), [id]);
+/// assert!(lists.disabled().is_empty());
+/// assert!(Lists::none().enabled().is_empty());
+/// ```
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Lists {
     enabled: List,
@@ -140,25 +161,25 @@ pub struct Lists {
 }
 
 impl Lists {
-    /// The lists of the Profiles enabled and of those disabled.
+    /// Creates the lists of the Profiles that are on and those that are off.
     #[must_use]
     pub fn new(enabled: List, disabled: List) -> Self {
         Self { enabled, disabled }
     }
 
-    /// Both lists empty: no Profiles reported (§7.13).
+    /// Returns two empty lists: no Profiles (M2-101 §7.13).
     #[must_use]
     pub fn none() -> Self {
         Self::default()
     }
 
-    /// The Profiles currently enabled.
+    /// Returns the Profiles that are on.
     #[must_use]
     pub fn enabled(&self) -> &[id::Id] {
         self.enabled.as_slice()
     }
 
-    /// The Profiles supported and currently disabled.
+    /// Returns the Profiles that are off.
     #[must_use]
     pub fn disabled(&self) -> &[id::Id] {
         self.disabled.as_slice()
@@ -179,15 +200,29 @@ impl Lists {
     }
 }
 
-/// A Profile Specific Data message (§7.12, Table 28): the addressing, the
-/// Profile and the data the Profile's specification defines.
+/// Data that a Profile's own specification defines (M2-101 §7.12, Table 28).
 ///
-/// A message to the Broadcast MUID is at most 512 bytes, `F0` and `F7`
-/// included, so the buffers of every receiver on the connection hold it
-/// (§7.12; §3.3.3). The message has no chunking of its own (a Profile that
-/// defines one cuts its data into several messages), so [`new`](Self::new)
-/// refuses a larger one. A receiver reads the message whatever its size, as a
-/// sender's mistake is not a reason to drop data.
+/// It carries an address, a Profile and the bytes. A message to everybody is at most 512 bytes in
+/// all, so every receiver can take it in (§7.12, §3.3.3). This message is not split: a Profile
+/// that needs more sends several.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi_ci::Muid;
+/// use tutti_midi_ci::header::{Destination, Header};
+/// use tutti_midi_ci::profile_configuration::{id::Id, SpecificData};
+/// use tutti_midi_ci::seven_bit::SevenBitData;
+/// use tutti_midi1::data_types::U28;
+///
+/// let id = Id::from_bytes([0x7E, 0x31, 0x00, 0x01, 0x01]).unwrap();
+/// let header = Header::new(Muid::new(0x42).unwrap());
+/// let small = SevenBitData::<U28>::try_from(vec![1, 2, 3]).unwrap();
+/// assert!(SpecificData::new(header, Destination::Broadcast, id, small).is_some());
+///
+/// let big = SevenBitData::<U28>::try_from(vec![0; 600]).unwrap();
+/// assert!(SpecificData::new(header, Destination::Broadcast, id, big).is_none());
+/// ```
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct SpecificData {
     header: Header,
@@ -202,15 +237,13 @@ impl SpecificData {
 }
 
 impl SpecificData {
-    /// The most bytes of data a message to the Broadcast MUID carries: 512 less
-    /// the 24 that are not data (`F0`, the 13-byte preamble, the Profile Id, the
-    /// 4-byte length and `F7`).
+    /// The most data bytes a message to everybody carries, 488 (512 less the rest of the message).
     pub const BROADCAST_MAX_DATA: usize = 512 - 24;
 
     /// Creates the message that sends `data` for `profile` from `header` to `destination`.
     ///
-    /// Returns `None` if `destination` is the Broadcast MUID and `data` is longer than
-    /// [`BROADCAST_MAX_DATA`](Self::BROADCAST_MAX_DATA) bytes.
+    /// Returns `None` for a broadcast of more than [`BROADCAST_MAX_DATA`](Self::BROADCAST_MAX_DATA)
+    /// bytes. A message that is received is read whatever its size.
     pub fn new(
         header: Header,
         destination: header::Destination,
@@ -240,57 +273,68 @@ impl SpecificData {
         }
     }
 
-    /// The addressing preamble; its Device ID is the address.
+    /// Returns the sender and address.
     #[must_use]
     pub fn header(&self) -> Header {
         self.header
     }
 
-    /// To one device, or to all.
+    /// Returns who it is for: one device, or everybody.
     #[must_use]
     pub fn destination(&self) -> header::Destination {
         self.destination
     }
 
-    /// The Profile.
+    /// Returns the Profile.
     #[must_use]
     pub fn profile(&self) -> id::Id {
         self.profile
     }
 
-    /// The data.
+    /// Returns the bytes.
     #[must_use]
     pub fn data(&self) -> &SevenBitData<U28> {
         &self.data
     }
 }
 
-/// Where a Set Profile On, Profile Enabled or Profile Disabled is aimed, and how
-/// many Channels it names (§7.8, §7.10, §7.11).
+/// Where to turn a Profile on or off, and on how many Channels.
 ///
-/// For a Profile Destination of address 0x7E or 0x7F the number of Channels is
-/// the width of the Group or Function Block, and the Number of Channels field
-/// is 0x0000: so only a Channel has a count to give, and a Group or Function
-/// Block has none to get wrong.
+/// Only a Channel has a count. A Group or Function Block has none to get wrong (M2-101 §7.8,
+/// §7.10, §7.11).
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi_ci::header::DeviceId;
+/// use tutti_midi_ci::profile_configuration::{Destination, NumberOfChannels};
+/// use tutti_midi1::MidiChannel;
+///
+/// let on = Destination::Channel {
+///     channel: MidiChannel::MIN,
+///     channels: NumberOfChannels::new(2).unwrap(),
+/// };
+/// assert_eq!(on.address(), DeviceId::Channel(MidiChannel::MIN));
+/// assert_eq!(on.channels().get(), 2);
+/// assert_eq!(Destination::Group.channels().get(), 0);
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Destination {
-    /// A Channel, the Manager Channel of a multi-Channel Profile, and the total
-    /// number of Channels: requested by a Set Profile On (M2-102 §2.5.1: no
-    /// more than the peer's declared maximum), enabled or disabled by a report.
+    /// One Channel, the first of the Channels the Profile uses.
     Channel {
         /// The Channel.
         channel: MidiChannel,
-        /// The Manager plus Member Channels.
+        /// How many Channels, counting that one. Not more than the peer's maximum (M2-102 §2.5.1).
         channels: NumberOfChannels,
     },
-    /// The whole Group (`0x7E`).
+    /// The whole Group.
     Group,
-    /// The whole Function Block (`0x7F`).
+    /// The whole Function Block.
     FunctionBlock,
 }
 
 impl Destination {
-    /// The Device ID the message goes to.
+    /// Returns the Device ID the message goes to.
     #[must_use]
     pub const fn address(self) -> DeviceId {
         match self {
@@ -328,7 +372,7 @@ impl Destination {
         }
     }
 
-    /// The Number of Channels field.
+    /// Returns the Number of Channels field: 0 for a Group or Function Block.
     #[must_use]
     pub const fn channels(self) -> NumberOfChannels {
         match self {

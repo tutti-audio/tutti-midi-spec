@@ -1,67 +1,47 @@
-//! [`Initiator`]: asks one peer which Profiles it supports and turns them on or off
-//! (M2-101 §7, M2-102 §2).
+//! [`Initiator`]: asks another device which Profiles it has, and turns them on or off.
 //!
-//! An [`Initiator`] sends no bytes and keeps no clock. Each call puts the [`Action`]s to
-//! carry out in the collection you pass, and the current time is an [`Instant`] argument.
-//! Make one for each peer a [`Device`](crate::device::Device) finds
-//! ([`device::Event::Discovered`](crate::device::Event::Discovered)), pass it every decoded message of
-//! that Group, send each [`Action::Send`] on that Group, and drop it when the peer is
-//! [`Lost`](crate::device::Event::Invalidated) or the device's MUID changes. A CI message carries no
-//! Group, so you track the Group yourself.
+//! A *Profile* is an agreed way of behaving, such as "I act as a drawbar organ", with a meaning
+//! for each controller. A *Channel* is one of the 16 separate streams on a MIDI connection, and a Profile can
+//! be on at one Channel, a whole Group or the whole Function Block.
 //!
-//! # Behavior
+//! Make one [`Initiator`] for each device that Discovery finds
+//! ([`device::Event::Discovered`](crate::device::Event::Discovered)). Pass it every message that
+//! arrives on that connection, and send every [`Action::Send`] it gives. It sends nothing and
+//! reads no clock. Drop it when the device is
+//! [lost](crate::device::Event::Invalidated) or your own MUID changes.
 //!
-//! - The inquiry (M2-102 §2.4, the `0x21` Reply to Profile Inquiry): [`new`](Initiator::new)
-//!   sends a Profile Inquiry to the Function Block (`0x7F`), which asks for every Profile
-//!   whatever the MIDI Channel structure. The peer answers with one Reply per address that
-//!   has Profiles, in the order Channels, then Groups (`0x7E`), and then a final Reply on
-//!   `0x7F`, reporting no Profiles to show that no further replies will follow,
-//!   when it has none. That last Reply is the rule for the set being complete
-//!   ([`Event::Inquiry`]); an address that replied is replaced by its Reply, and
-//!   an address that did not is dropped from the table then. Neither spec gives a time limit,
-//!   so a peer that never sends the final Reply is given up on after the reply timeout
-//!   ([`Event::Inquiry`]): the table keeps what it heard, and nothing is
-//!   pruned, since the set is not known to be complete. A NAK of the Inquiry
-//!   ([`Event::Inquiry`]) ends it too: the peer has no Profile Configuration.
-//! - The table ([`Table`]): per address (a Channel, the Group, the Function Block),
-//!   the Profiles the peer supports, each enabled or disabled, and the number of Channels it
-//!   reported while enabled. The reports update it at any time after, from the peer only:
-//!   Added (§7.4, disabled), Removed (§7.5), Enabled (§7.10) and Disabled (§7.11), each a
-//!   [`Event::Changed`] when it changed something. An Enabled or Disabled Report for a
-//!   Profile the table lacks adds it: the peer supports it, since it says so.
-//! - Set On and Set Off ([`set_profile_on`](Initiator::set_profile_on),
-//!   [`set_profile_off`](Initiator::set_profile_off)): the Enabled Report acknowledges a Set
-//!   Profile On (§7.10), so the request resolves on the Enabled or Disabled Report of
-//!   that Profile at that address, whichever state it reports (M2-102 §2.6 and §2.7: a peer that
-//!   cannot comply reports the state it kept), on a NAK of that message for that Profile
-//!   (Status `0x04`, Profile not supported on the requested Channel, Group, or Function Block,
-//!   or any other; the NAK's five detail bytes are the Profile Id, §5.11.3), or on
-//!   the reply timeout. A Report of another Profile (M2-102 §2.8: a Profile Disabled
-//!   Report for the Profile it replaced) is a change and resolves nothing.
-//! - Details ([`inquire_profile_details`](Initiator::inquire_profile_details)): the Reply that echoes the Profile
-//!   and Inquiry Target at that address resolves it; so does a NAK or the timeout.
-//! - Profile Specific Data from the peer, to this device or to the Broadcast MUID, is
-//!   handed out as it is ([`Event::SpecificData`]).
+//! A message carries no Group, so note which Group each device is on yourself.
 //!
-//! - Timeout Wait (M2-101 §5.10, Table 14): an ACK with Status Code `0x10` from the peer, to
-//!   this device, says to wait for Status Data times 100 ms (0 to 12.7 s). It names its transaction
-//!   by the Original Transaction Sub-ID#2 and the address it is on (§5.10.1, along with other
-//!   fields), and for a Set or a Details request by the Profile Id in its five detail bytes
-//!   (§5.10.3; zeroes from a peer with none to give, as for a NAK). A Profile Inquiry names no
-//!   Profile, so its details are not read; it is matched on the Function Block address it was sent
-//!   to. The wait is added to the transaction's current deadline (M2-103 §12.2.1): a wait of 0
-//!   leaves the deadline where it is, and each new wait adds again. An ACK for nothing in flight, and an ACK with any other status, resolve and extend
-//!   nothing: a success ACK (`0x00`) does not end a Set, because the answer to a Set is the
-//!   Enabled or Disabled Report (the Enabled Report is the acknowledgement of a Set Profile On,
-//!   §7.10; M2-102 §2.6, §2.7), and §5.10 reserves the ACK for new mechanisms that other
-//!   specifications describe, none of which M2-102 does for Profiles.
+//! # Which Profiles it has
 //!
-//! A message from another source, or a Reply, Details Reply, ACK or NAK not addressed to this device,
-//! is not this peer's and changes nothing.
+//! The question goes to the Function Block (`0x7F`) and asks for every Profile. The device
+//! sends one Reply for each address with Profiles: Channels first, then the Group (`0x7E`). It
+//! ends with a Reply on `0x7F`, which may be empty, to say there is no more (M2-102 §2.4).
 //!
-//! # The timeout
+//! Only then is the [`Table`] complete, and addresses that did not answer are dropped from it.
+//! No spec gives a time limit. After `reply_timeout` the table keeps what arrived and drops
+//! nothing, since the list may not be whole.
 //!
-//! An inquiry waits the reply timeout for its reply.
+//! The device may report changes at any time: added (§7.4), removed (§7.5), turned on (§7.10)
+//! or off (§7.11). A report about a Profile the table lacks adds it.
+//!
+//! # Turning a Profile on or off
+//!
+//! A request ends on the Enabled or Disabled report for that Profile at that address, whatever
+//! state it gives: a device that cannot comply reports the state it kept (M2-102 §2.6, §2.7). It
+//! also ends on a NAK naming that Profile (§5.11.3) or on the time limit. A report about another
+//! Profile (M2-102 §2.8) changes the table but ends nothing. A question about a detail ends on
+//! the reply for that Profile and detail, on a NAK or on the time limit.
+//!
+//! A device may ask for more time with an ACK of status `0x10`, worth 0 to 12.7 s (§5.10).
+//! It is matched by its kind of question and address. For a request about one Profile it is
+//! matched by the Profile Id in its detail bytes (§5.10.3), or zeroes. Each one adds to the time
+//! left (M2-103 §12.2.1). Any other ACK, `0x00` included, ends nothing.
+//!
+//! Replies, refusals and ACKs from another device, or addressed to another, are ignored.
+//! Profile Specific Data is handed to you as [`Event::SpecificData`].
+//!
+//! See M2-101 §7 and M2-102 §2.
 
 use super::details::InquiryTarget;
 use super::{Lists, id};
@@ -81,32 +61,32 @@ use tutti_midi1::data_types::U28;
 use tutti_midi1::{U7, U14};
 use tutti_ump::Instant;
 
-/// A request in flight: what [`Event::Resolved`] names.
+/// A request that is waiting for its answer. [`Event::Resolved`] names it.
 ///
 /// See M2-101 §7.8, §7.9 and §7.6 (Set Profile On, Set Profile Off, Profile Details Inquiry).
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Request {
-    /// A Set Profile On.
+    /// Turn a Profile on.
     SetProfileOn {
-        /// The address to enable the Profile at, and the number of Channels to give it.
+        /// Where, and how many Channels to give it.
         destination: profile_configuration::Destination,
-        /// The Profile to enable.
+        /// Which Profile.
         profile: id::Id,
     },
-    /// A Set Profile Off.
+    /// Turn a Profile off.
     SetProfileOff {
-        /// The Channel, Group or Function Block to disable the Profile at.
+        /// The Channel, Group or Function Block.
         device_id: DeviceId,
-        /// The Profile to disable.
+        /// Which Profile.
         profile: id::Id,
     },
-    /// A Profile Details Inquiry.
+    /// Ask for one detail of a Profile.
     ProfileDetailsInquiry {
-        /// The Channel, Group or Function Block the inquiry was sent to.
+        /// The Channel, Group or Function Block asked.
         device_id: DeviceId,
-        /// The Profile the inquiry is about.
+        /// Which Profile.
         profile: id::Id,
-        /// The Inquiry Target, which says what kind of detail was asked for.
+        /// Which detail.
         target: InquiryTarget,
     },
 }
@@ -141,108 +121,112 @@ impl Request {
     }
 }
 
-/// How a [`Request`] ended with an answer; one that got none ended with an
-/// [`InquiryError`] ([`nak::Status::ProfileNotSupported`] says the peer lacks the Profile).
+/// The answer to a [`Request`].
 ///
-/// See M2-101 §7.10, §7.11 and §7.7 (Profile Enabled and Disabled Report, Reply to Profile Details Inquiry).
+/// A request with no answer ends with an [`InquiryError`] in place of a `Reply`.
+/// [`nak::Status::ProfileNotSupported`] in it means the peer does not have the Profile.
+///
+/// See M2-101 §7.10, §7.11 and §7.7 (Profile Enabled and Disabled Report, Reply to Profile Details
+/// Inquiry).
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum Reply {
-    /// A Set Profile On or Off was answered by a Report: the state the peer says
-    /// the Profile is in now (it is the state asked for unless the peer could not
-    /// comply) and its Channel count: 0 for a Group or Function Block address,
-    /// none from a Version 1 peer, whose Report has no such field.
+    /// The peer reported the state of the Profile after a Set Profile On or Off.
+    ///
+    /// It is the state asked for, unless the peer could not do it.
     Report {
-        /// Enabled or disabled.
+        /// On or off.
         state: profile_configuration::State,
-        /// The Number Channels field of the Report.
+        /// The Number of Channels of the Report: 0 for a Group or Function Block, `None` from a device
+        /// that uses the older Message Format Version 1.
         channels: Option<profile_configuration::NumberOfChannels>,
     },
-    /// A Details Inquiry was answered with this data.
+    /// The detail asked for, as bytes.
     DetailsReply(SevenBitData<U14>),
 }
 
-/// What a Report changed ([`Event::Changed`]).
+/// What a message from the peer changed in the [`Table`], reported by [`Event::Changed`].
 ///
 /// See M2-101 §7.4, §7.5, §7.10, §7.11 and M2-102 §2.5.1.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum Change {
-    /// Profile Added Report: newly supported, disabled.
+    /// The peer now supports the Profile (Profile Added Report). It is off.
     Added,
-    /// Profile Removed Report: no longer supported.
+    /// The peer no longer supports it (Profile Removed Report).
     Removed,
-    /// Profile Enabled Report.
+    /// It was turned on (Profile Enabled Report).
     Enabled,
-    /// Profile Disabled Report.
+    /// It was turned off (Profile Disabled Report).
     Disabled,
-    /// A reply to the inquiry for the Registered Target Data `Number of MIDI
-    /// Channels` declared the Profile's maximum ([`Entry::max`]).
+    /// The peer said how many Channels it can use ([`Entry::max`]).
     MaximumNumberOfChannels,
 }
 
-/// Something that happened to an [`Initiator`]: an inquiry ended, a peer's Report changed
-/// its table, a request was answered, or Profile Specific Data arrived.
+/// Something that happened to an [`Initiator`].
 ///
 /// See M2-101 §7.3 to §7.12.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum Event {
-    /// The Profile Inquiry ended: `Ok` when the final Reply (address `0x7F`) arrived and the
-    /// table holds every Profile the peer declared; [`InquiryError::Timeout`] when
-    /// the reply timeout passed before it and the table holds what was heard;
-    /// [`InquiryError::Nak`] when the peer NAKed it.
+    /// The question "which Profiles do you have?" ended.
+    ///
+    /// `Ok` means the peer sent its last Reply, so the [`Table`] is complete.
+    /// [`InquiryError::Timeout`] means the time ran out first, and the table holds what arrived.
+    /// [`InquiryError::Nak`] means the peer refused: it has no Profiles to configure.
     Inquiry(Result<(), InquiryError>),
-    /// A Report changed the table.
+    /// The peer changed what the [`Table`] holds.
     Changed {
-        /// The Channel, Group or Function Block the Report was about.
+        /// The Channel, Group or Function Block it was about.
         address: DeviceId,
-        /// The Profile the Report was about.
+        /// Which Profile.
         profile: id::Id,
-        /// What the Report did to the table.
+        /// What happened to it.
         change: Change,
     },
     /// A request ended.
     Resolved {
-        /// The request that ended.
+        /// The request.
         request: Request,
-        /// The peer's answer, or why none came.
+        /// The answer, or why none came.
         result: Result<Reply, InquiryError>,
     },
-    /// Profile Specific Data arrived (§7.12), uninterpreted.
+    /// The peer sent data that a Profile's own specification defines (§7.12).
     SpecificData {
-        /// The Device ID it came on.
+        /// The Channel, Group or Function Block it came on.
         address: DeviceId,
         /// The Profile it belongs to.
         profile: id::Id,
-        /// The data.
+        /// The bytes, passed on unread.
         data: SevenBitData<U28>,
     },
 }
 
-/// A request that cannot be made.
+/// Why a request was not sent.
 ///
 /// See M2-101 §7.8 and M2-102 §2.5.1 (Maximum Number of Channels).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
 pub enum RequestError {
-    /// The same request, or a Set On or Off of the same Profile at the same
-    /// address, is still waiting for its answer.
+    /// A request for that Profile at that address is still waiting. A Set Profile On and Off of one
+    /// Profile count as the same request.
     #[error("a request for that Profile at that address is already pending")]
     AlreadyPending,
-    /// A Set Profile On asks for more Channels than the peer declared as the
-    /// Profile's maximum (M2-102 §2.5.1; M2-120 §3.1, §A.3).
+    /// You asked for more Channels than the peer said the Profile can use (M2-102 §2.5.1; M2-120 §3.1,
+    /// §A.3).
     #[error("{} Channels requested, past the declared maximum {}", .requested.get(), .max.get())]
     OverMaximum {
-        /// The count asked.
+        /// How many you asked for.
         requested: profile_configuration::NumberOfChannels,
-        /// The count the peer declared.
+        /// The most the peer allows.
         max: profile_configuration::NumberOfChannels,
     },
 }
 
-/// What the table holds about one Profile of a peer at one address: whether it is enabled,
-/// with how many Channels, and the most Channels it can use.
+/// What is known about one Profile of a peer at one address.
+///
+/// It says whether the Profile is on, on how many Channels, and the most it can use. Read it
+/// from a [`Table`].
 ///
 /// See M2-101 §7.3 (Reply to Profile Inquiry) and §7.10.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -265,52 +249,169 @@ impl Entry {
         }
     }
 
-    /// The most Channels the Profile can use, as declared by the Registered Target
-    /// Data `Number of MIDI Channels` (M2-102 §2.5.1): `None` while none was read
-    /// or declared.
+    /// Returns the most Channels the Profile can use, or `None` if the peer has not said.
+    ///
+    /// The peer says so in answer to [`Initiator::inquire_number_of_channels`] (M2-102 §2.5.1).
     #[must_use]
     pub const fn max(&self) -> Option<profile_configuration::NumberOfChannels> {
         self.max
     }
 
-    /// Returns `true` if `channels` is within the declared maximum. Any count is allowed
-    /// while the maximum is unknown.
+    /// Returns `true` if `channels` is within the maximum. Any count is allowed while it is unknown.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use std::time::Duration;
+    /// # use tutti_midi1::device_inquiry::{IdentityReply, SoftwareRevisionLevel};
+    /// # use tutti_midi1::sysex::ManufacturerId;
+    /// # use tutti_midi1::{MidiChannel, U7, U14};
+    /// # use tutti_midi_ci::Action;
+    /// # use tutti_midi_ci::device::Device;
+    /// # use tutti_midi_ci::discovery::ReceivableMaximumSysExMessageSize;
+    /// # use tutti_midi_ci::header::DeviceId;
+    /// # use tutti_midi_ci::message::Message;
+    /// # use tutti_midi_ci::profile_configuration::{Destination, NumberOfChannels, State, id::Id};
+    /// # use tutti_midi_ci::profile_configuration::initiator::{Event, Initiator};
+    /// # use tutti_midi_ci::profile_configuration::responder::{SupportedProfile, SupportedProfiles};
+    /// # use tutti_ump::Instant;
+    /// # let zero = U7::MIN;
+    /// # let identity = IdentityReply {
+    /// #     manufacturer: ManufacturerId::try_from([U7::new(0x7D).unwrap(), zero, zero]).unwrap(),
+    /// #     family_code: U14::MIN,
+    /// #     family_member_code: U14::MIN,
+    /// #     software_revision_level: SoftwareRevisionLevel::from([zero; 4]),
+    /// # };
+    /// # let size = ReceivableMaximumSysExMessageSize::new(512).unwrap();
+    /// # let now = Instant::from_micros(0);
+    /// # let mut n = 200;
+    /// # let mut synth = Device::builder(identity, size, 8)
+    /// #     .start(move || { n += 1; n }, now, &mut Vec::new());
+    /// # // The synth offers one Profile, switched off, on Channel 1.
+    /// # let id = Id::from_bytes([0x7E, 0x31, 0x00, 0x01, 0x01]).unwrap();
+    /// # let channel = MidiChannel::MIN;
+    /// # let at = DeviceId::Channel(channel);
+    /// # let one = NumberOfChannels::new(1).unwrap();
+    /// # let offer = SupportedProfiles::try_from(vec![(at, id, SupportedProfile::new(one))]).unwrap();
+    /// # synth.set_supported_profiles(&offer, &mut Vec::new());
+    /// # let synth_muid = synth.muid();
+    /// # let carry = |message: &Message| Message::decode(message.encode().payload());
+    /// # // Carry what the keyboard sends to the synth, and the answers back.
+    /// # let mut exchange = |out: &mut Vec<Action<Event>>, keyboard: &mut Initiator| {
+    /// #     let mut answers = Vec::new();
+    /// #     for message in out.drain(..).filter_map(|a| a.message().cloned()) {
+    /// #         synth.on_message(&carry(&message), now, &mut answers);
+    /// #     }
+    /// #     for message in answers.iter().filter_map(Action::message) {
+    /// #         keyboard.on_message(&carry(message), now, out);
+    /// #     }
+    /// # };
+    /// # let mut out = Vec::new();
+    /// # let keyboard_muid = tutti_midi_ci::Muid::new(0x42).unwrap();
+    /// # let mut keyboard =
+    /// #     Initiator::new(keyboard_muid, synth_muid, Duration::from_secs(1), now, &mut out);
+    /// # exchange(&mut out, &mut keyboard);
+    /// let entry = keyboard.table().get(at, id).unwrap();
+    /// assert_eq!(entry.max(), None);
+    /// assert!(entry.allows(NumberOfChannels::new(16).unwrap()));
+    /// ```
     #[must_use]
     pub fn allows(&self, channels: profile_configuration::NumberOfChannels) -> bool {
         self.max.is_none_or(|max| channels <= max)
     }
 
-    /// Enabled or disabled.
+    /// Returns whether the Profile is on or off.
     #[must_use]
     pub const fn state(&self) -> profile_configuration::State {
         self.state
     }
 
-    /// The Number Channels of the last Enabled or Disabled Report of a Version 2
-    /// peer, `None` while none arrived (a Reply to Profile Inquiry carries no count).
+    /// Returns the Channel count from the last Report that turned it on or off.
+    ///
+    /// `None` until one arrives, since the reply to "which Profiles do you have?" carries no count.
     #[must_use]
     pub const fn channels(&self) -> Option<profile_configuration::NumberOfChannels> {
         self.channels
     }
 }
 
-/// The Profiles a peer supports, by address (a Channel, the Group or the Function Block) and
-/// Profile Id.
+/// The Profiles a peer supports, listed by address and Profile Id.
 ///
 /// See M2-101 §7.3 (Reply to Profile Inquiry).
+///
+/// # Examples
+///
+/// After the synth answers, its one Profile is in the table, switched off:
+///
+/// ```
+/// # use std::time::Duration;
+/// # use tutti_midi1::device_inquiry::{IdentityReply, SoftwareRevisionLevel};
+/// # use tutti_midi1::sysex::ManufacturerId;
+/// # use tutti_midi1::{MidiChannel, U7, U14};
+/// # use tutti_midi_ci::Action;
+/// # use tutti_midi_ci::device::Device;
+/// # use tutti_midi_ci::discovery::ReceivableMaximumSysExMessageSize;
+/// # use tutti_midi_ci::header::DeviceId;
+/// # use tutti_midi_ci::message::Message;
+/// # use tutti_midi_ci::profile_configuration::{Destination, NumberOfChannels, State, id::Id};
+/// # use tutti_midi_ci::profile_configuration::initiator::{Event, Initiator};
+/// # use tutti_midi_ci::profile_configuration::responder::{SupportedProfile, SupportedProfiles};
+/// # use tutti_ump::Instant;
+/// # let zero = U7::MIN;
+/// # let identity = IdentityReply {
+/// #     manufacturer: ManufacturerId::try_from([U7::new(0x7D).unwrap(), zero, zero]).unwrap(),
+/// #     family_code: U14::MIN,
+/// #     family_member_code: U14::MIN,
+/// #     software_revision_level: SoftwareRevisionLevel::from([zero; 4]),
+/// # };
+/// # let size = ReceivableMaximumSysExMessageSize::new(512).unwrap();
+/// # let now = Instant::from_micros(0);
+/// # let mut n = 200;
+/// # let mut synth = Device::builder(identity, size, 8)
+/// #     .start(move || { n += 1; n }, now, &mut Vec::new());
+/// # // The synth offers one Profile, switched off, on Channel 1.
+/// # let id = Id::from_bytes([0x7E, 0x31, 0x00, 0x01, 0x01]).unwrap();
+/// # let channel = MidiChannel::MIN;
+/// # let at = DeviceId::Channel(channel);
+/// # let one = NumberOfChannels::new(1).unwrap();
+/// # let offer = SupportedProfiles::try_from(vec![(at, id, SupportedProfile::new(one))]).unwrap();
+/// # synth.set_supported_profiles(&offer, &mut Vec::new());
+/// # let synth_muid = synth.muid();
+/// # let carry = |message: &Message| Message::decode(message.encode().payload());
+/// # // Carry what the keyboard sends to the synth, and the answers back.
+/// # let mut exchange = |out: &mut Vec<Action<Event>>, keyboard: &mut Initiator| {
+/// #     let mut answers = Vec::new();
+/// #     for message in out.drain(..).filter_map(|a| a.message().cloned()) {
+/// #         synth.on_message(&carry(&message), now, &mut answers);
+/// #     }
+/// #     for message in answers.iter().filter_map(Action::message) {
+/// #         keyboard.on_message(&carry(message), now, out);
+/// #     }
+/// # };
+/// # let mut out = Vec::new();
+/// # let keyboard_muid = tutti_midi_ci::Muid::new(0x42).unwrap();
+/// # let mut keyboard =
+/// #     Initiator::new(keyboard_muid, synth_muid, Duration::from_secs(1), now, &mut out);
+/// # exchange(&mut out, &mut keyboard);
+/// let table = keyboard.table();
+/// assert_eq!(table.addresses().collect::<Vec<_>>(), [at]);
+/// assert_eq!(table.profiles(at).count(), 1);
+/// assert_eq!(table.get(at, id).unwrap().state(), State::Disabled);
+/// // Nothing on the other addresses.
+/// assert_eq!(table.profiles(DeviceId::Group).count(), 0);
+/// ```
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Table {
     addresses: BTreeMap<DeviceId, BTreeMap<id::Id, Entry>>,
 }
 
 impl Table {
-    /// The addresses with at least one Profile, Channels first, then the Group,
-    /// then the Function Block.
+    /// Returns the addresses that have a Profile: Channels first, then the Group, then the Function Block.
     pub fn addresses(&self) -> impl Iterator<Item = DeviceId> + '_ {
         self.addresses.keys().copied()
     }
 
-    /// The Profiles at one address, by Profile Id; none for an address with none.
+    /// Returns the Profiles at `address`, in Id order. An address with none gives none.
     pub fn profiles(&self, address: DeviceId) -> impl Iterator<Item = (id::Id, &Entry)> + '_ {
         self.addresses
             .get(&address)
@@ -318,13 +419,13 @@ impl Table {
             .flat_map(|profiles| profiles.iter().map(|(id, entry)| (*id, entry)))
     }
 
-    /// One Profile at one address.
+    /// Returns what is known about `profile` at `address`, or `None` if the peer does not list it.
     #[must_use]
     pub fn get(&self, address: DeviceId, profile: id::Id) -> Option<&Entry> {
         self.addresses.get(&address)?.get(&profile)
     }
 
-    /// Whether the table has no Profile.
+    /// Returns `true` if no Profile is listed.
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.addresses.is_empty()
@@ -406,31 +507,76 @@ struct InFlight {
     wait: Option<Instant>,
 }
 
-/// Asks one peer which Profiles it supports, and turns them on or off. Create one for each
-/// peer a [`Device`](crate::device::Device) finds.
+/// Asks one device which Profiles it has, and turns them on or off.
 ///
-/// [`new`](Self::new) sends the first Profile Inquiry. The peer's answers, passed to
-/// [`on_message`](Self::on_message), fill [`table`](Self::table).
+/// [`new`](Self::new) sends the first question. Pass the answers to
+/// [`on_message`](Self::on_message) and they fill [`table`](Self::table).
 ///
 /// # Examples
 ///
+/// The keyboard asks the synth which Profiles it has, then turns one on. The helper `exchange`
+/// plays the cable:
+///
 /// ```
-/// use std::time::Duration;
-/// use tutti_midi_ci::action::Action;
-/// use tutti_midi_ci::profile_configuration::initiator::{Event, Initiator};
-/// use tutti_midi_ci::Muid;
-/// use tutti_ump::Instant;
+/// # use std::time::Duration;
+/// # use tutti_midi1::device_inquiry::{IdentityReply, SoftwareRevisionLevel};
+/// # use tutti_midi1::sysex::ManufacturerId;
+/// # use tutti_midi1::{MidiChannel, U7, U14};
+/// # use tutti_midi_ci::Action;
+/// # use tutti_midi_ci::device::Device;
+/// # use tutti_midi_ci::discovery::ReceivableMaximumSysExMessageSize;
+/// # use tutti_midi_ci::header::DeviceId;
+/// # use tutti_midi_ci::message::Message;
+/// # use tutti_midi_ci::profile_configuration::{Destination, NumberOfChannels, State, id::Id};
+/// # use tutti_midi_ci::profile_configuration::initiator::{Event, Initiator};
+/// # use tutti_midi_ci::profile_configuration::responder::{SupportedProfile, SupportedProfiles};
+/// # use tutti_ump::Instant;
+/// # let zero = U7::MIN;
+/// # let identity = IdentityReply {
+/// #     manufacturer: ManufacturerId::try_from([U7::new(0x7D).unwrap(), zero, zero]).unwrap(),
+/// #     family_code: U14::MIN,
+/// #     family_member_code: U14::MIN,
+/// #     software_revision_level: SoftwareRevisionLevel::from([zero; 4]),
+/// # };
+/// # let size = ReceivableMaximumSysExMessageSize::new(512).unwrap();
+/// # let now = Instant::from_micros(0);
+/// # let mut n = 200;
+/// # let mut synth = Device::builder(identity, size, 8)
+/// #     .start(move || { n += 1; n }, now, &mut Vec::new());
+/// # // The synth offers one Profile, switched off, on Channel 1.
+/// # let id = Id::from_bytes([0x7E, 0x31, 0x00, 0x01, 0x01]).unwrap();
+/// # let channel = MidiChannel::MIN;
+/// # let at = DeviceId::Channel(channel);
+/// # let one = NumberOfChannels::new(1).unwrap();
+/// # let offer = SupportedProfiles::try_from(vec![(at, id, SupportedProfile::new(one))]).unwrap();
+/// # synth.set_supported_profiles(&offer, &mut Vec::new());
+/// # let synth_muid = synth.muid();
+/// # let carry = |message: &Message| Message::decode(message.encode().payload());
+/// # // Carry what the keyboard sends to the synth, and the answers back.
+/// # let mut exchange = |out: &mut Vec<Action<Event>>, keyboard: &mut Initiator| {
+/// #     let mut answers = Vec::new();
+/// #     for message in out.drain(..).filter_map(|a| a.message().cloned()) {
+/// #         synth.on_message(&carry(&message), now, &mut answers);
+/// #     }
+/// #     for message in answers.iter().filter_map(Action::message) {
+/// #         keyboard.on_message(&carry(message), now, out);
+/// #     }
+/// # };
+/// let mut out = Vec::new();
+/// let keyboard_muid = tutti_midi_ci::Muid::new(0x42).unwrap();
+/// let mut keyboard =
+///     Initiator::new(keyboard_muid, synth_muid, Duration::from_secs(1), now, &mut out);
 ///
-/// let own = Muid::new(0x0123_4567).unwrap();
-/// let peer = Muid::new(0x0765_4321).unwrap();
-/// let mut out: Vec<Action<Event>> = Vec::new();
-/// let initiator = Initiator::new(own, peer, Duration::from_secs(1), Instant::from_micros(0), &mut out);
+/// // "Which Profiles do you have?" The synth answers, with its one Profile off.
+/// exchange(&mut out, &mut keyboard);
+/// assert!(keyboard.has_reply_to_profile_inquiry());
+/// assert_eq!(keyboard.table().get(at, id).unwrap().state(), State::Disabled);
 ///
-/// // The Profile Inquiry to send to the peer.
-/// assert_eq!(out.len(), 1);
-/// assert!(out[0].message().is_some());
-/// // Nothing is known until the peer's final Reply arrives.
-/// assert!(!initiator.has_reply_to_profile_inquiry());
+/// // "Turn it on." The synth confirms with a report.
+/// let on = Destination::Channel { channel, channels: one };
+/// keyboard.set_profile_on(on, id, now, &mut out).unwrap();
+/// exchange(&mut out, &mut keyboard);
+/// assert_eq!(keyboard.table().get(at, id).unwrap().state(), State::Enabled);
 /// ```
 ///
 /// See M2-101 §7.2 to §7.12.
@@ -446,11 +592,13 @@ pub struct Initiator {
 }
 
 impl Initiator {
-    /// Creates an Initiator for `peer`, from this device's MUID `own`, and puts in `out` the
-    /// Profile Inquiry to the Function Block that starts it at `now`.
+    /// Creates an Initiator for the device `peer`, and asks it which Profiles it has.
     ///
-    /// `reply_timeout` is how long to wait for each reply. M2-101 gives no value for Profile
-    /// Configuration, so you choose one.
+    /// `own` is your MUID. The question to send is pushed into `out`.
+    ///
+    /// `reply_timeout` is how long to wait for each reply. M2-101 gives no value, so you choose it.
+    ///
+    /// The [type page](Initiator) has an example.
     pub fn new(
         own: Muid,
         peer: Muid,
@@ -469,30 +617,88 @@ impl Initiator {
         initiator
     }
 
-    /// The peer's MUID.
+    /// Returns the peer's MUID.
     #[must_use]
     pub fn peer(&self) -> Muid {
         self.link.peer
     }
 
-    /// The Profiles the peer is known to support.
+    /// Returns the Profiles the peer is known to have. See [`Table`].
     #[must_use]
     pub fn table(&self) -> &Table {
         &self.table
     }
 
-    /// Returns `true` once the peer has sent its last Reply to the Profile Inquiry, so
-    /// [`table`](Self::table) lists all of its Profiles. While a new inquiry is waiting, the
-    /// table mixes old and new data, because each Reply replaces the table one address at a
-    /// time.
+    /// Returns `true` once the peer has sent its last Reply, so the [`table`](Self::table) is complete.
+    ///
+    /// While a new question is waiting, the table mixes old and new data, because each Reply replaces
+    /// one address at a time.
     #[must_use]
     pub fn has_reply_to_profile_inquiry(&self) -> bool {
         matches!(self.inquiry, Handshake::Reply(()))
     }
 
-    /// Sends a new Profile Inquiry to the Function Block, replacing one that is still
-    /// waiting. The action to send is put in `out`. The table is kept until the final Reply
-    /// replaces it.
+    /// Asks again which Profiles the peer has, replacing a question still waiting.
+    ///
+    /// The message is pushed into `out`. The table is kept until the last Reply replaces it.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use std::time::Duration;
+    /// # use tutti_midi1::device_inquiry::{IdentityReply, SoftwareRevisionLevel};
+    /// # use tutti_midi1::sysex::ManufacturerId;
+    /// # use tutti_midi1::{MidiChannel, U7, U14};
+    /// # use tutti_midi_ci::Action;
+    /// # use tutti_midi_ci::device::Device;
+    /// # use tutti_midi_ci::discovery::ReceivableMaximumSysExMessageSize;
+    /// # use tutti_midi_ci::header::DeviceId;
+    /// # use tutti_midi_ci::message::Message;
+    /// # use tutti_midi_ci::profile_configuration::{Destination, NumberOfChannels, State, id::Id};
+    /// # use tutti_midi_ci::profile_configuration::initiator::{Event, Initiator};
+    /// # use tutti_midi_ci::profile_configuration::responder::{SupportedProfile, SupportedProfiles};
+    /// # use tutti_ump::Instant;
+    /// # let zero = U7::MIN;
+    /// # let identity = IdentityReply {
+    /// #     manufacturer: ManufacturerId::try_from([U7::new(0x7D).unwrap(), zero, zero]).unwrap(),
+    /// #     family_code: U14::MIN,
+    /// #     family_member_code: U14::MIN,
+    /// #     software_revision_level: SoftwareRevisionLevel::from([zero; 4]),
+    /// # };
+    /// # let size = ReceivableMaximumSysExMessageSize::new(512).unwrap();
+    /// # let now = Instant::from_micros(0);
+    /// # let mut n = 200;
+    /// # let mut synth = Device::builder(identity, size, 8)
+    /// #     .start(move || { n += 1; n }, now, &mut Vec::new());
+    /// # // The synth offers one Profile, switched off, on Channel 1.
+    /// # let id = Id::from_bytes([0x7E, 0x31, 0x00, 0x01, 0x01]).unwrap();
+    /// # let channel = MidiChannel::MIN;
+    /// # let at = DeviceId::Channel(channel);
+    /// # let one = NumberOfChannels::new(1).unwrap();
+    /// # let offer = SupportedProfiles::try_from(vec![(at, id, SupportedProfile::new(one))]).unwrap();
+    /// # synth.set_supported_profiles(&offer, &mut Vec::new());
+    /// # let synth_muid = synth.muid();
+    /// # let carry = |message: &Message| Message::decode(message.encode().payload());
+    /// # // Carry what the keyboard sends to the synth, and the answers back.
+    /// # let mut exchange = |out: &mut Vec<Action<Event>>, keyboard: &mut Initiator| {
+    /// #     let mut answers = Vec::new();
+    /// #     for message in out.drain(..).filter_map(|a| a.message().cloned()) {
+    /// #         synth.on_message(&carry(&message), now, &mut answers);
+    /// #     }
+    /// #     for message in answers.iter().filter_map(Action::message) {
+    /// #         keyboard.on_message(&carry(message), now, out);
+    /// #     }
+    /// # };
+    /// # let mut out = Vec::new();
+    /// # let keyboard_muid = tutti_midi_ci::Muid::new(0x42).unwrap();
+    /// # let mut keyboard =
+    /// #     Initiator::new(keyboard_muid, synth_muid, Duration::from_secs(1), now, &mut out);
+    /// # exchange(&mut out, &mut keyboard);
+    /// keyboard.inquire_profiles(now, &mut out);
+    /// assert!(!keyboard.has_reply_to_profile_inquiry());
+    /// exchange(&mut out, &mut keyboard);
+    /// assert!(keyboard.has_reply_to_profile_inquiry());
+    /// ```
     pub fn inquire_profiles(&mut self, now: Instant, out: &mut impl Extend<Action<Event>>) {
         self.inquiry
             .inquire(now, self.reply_timeout, BTreeSet::new());
@@ -506,16 +712,73 @@ impl Initiator {
         })]);
     }
 
-    /// Asks the peer to enable `profile` at `target`. The Set Profile On to send is put in
-    /// `out`, and the answer arrives as an [`Event::Resolved`].
+    /// Asks the peer to turn `profile` on at `target`.
+    ///
+    /// The message is pushed into `out`. The answer comes later as [`Event::Resolved`].
     ///
     /// # Errors
     ///
-    /// [`RequestError::AlreadyPending`] when a Set On or Off of that Profile at
-    /// that address is waiting; [`RequestError::OverMaximum`] when `target`
-    /// names more Channels than the peer declared for the Profile
-    /// ([`Entry::max`]): nothing is sent, and a maximum not yet known
-    /// refuses nothing.
+    /// Returns [`RequestError::AlreadyPending`] while a request for that Profile at that address is
+    /// waiting. Returns [`RequestError::OverMaximum`] if `target` asks for more Channels than the peer
+    /// allows ([`Entry::max`]). Nothing is sent either way. An unknown maximum refuses nothing.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use std::time::Duration;
+    /// # use tutti_midi1::device_inquiry::{IdentityReply, SoftwareRevisionLevel};
+    /// # use tutti_midi1::sysex::ManufacturerId;
+    /// # use tutti_midi1::{MidiChannel, U7, U14};
+    /// # use tutti_midi_ci::Action;
+    /// # use tutti_midi_ci::device::Device;
+    /// # use tutti_midi_ci::discovery::ReceivableMaximumSysExMessageSize;
+    /// # use tutti_midi_ci::header::DeviceId;
+    /// # use tutti_midi_ci::message::Message;
+    /// # use tutti_midi_ci::profile_configuration::{Destination, NumberOfChannels, State, id::Id};
+    /// # use tutti_midi_ci::profile_configuration::initiator::{Event, Initiator};
+    /// # use tutti_midi_ci::profile_configuration::responder::{SupportedProfile, SupportedProfiles};
+    /// # use tutti_ump::Instant;
+    /// # let zero = U7::MIN;
+    /// # let identity = IdentityReply {
+    /// #     manufacturer: ManufacturerId::try_from([U7::new(0x7D).unwrap(), zero, zero]).unwrap(),
+    /// #     family_code: U14::MIN,
+    /// #     family_member_code: U14::MIN,
+    /// #     software_revision_level: SoftwareRevisionLevel::from([zero; 4]),
+    /// # };
+    /// # let size = ReceivableMaximumSysExMessageSize::new(512).unwrap();
+    /// # let now = Instant::from_micros(0);
+    /// # let mut n = 200;
+    /// # let mut synth = Device::builder(identity, size, 8)
+    /// #     .start(move || { n += 1; n }, now, &mut Vec::new());
+    /// # // The synth offers one Profile, switched off, on Channel 1.
+    /// # let id = Id::from_bytes([0x7E, 0x31, 0x00, 0x01, 0x01]).unwrap();
+    /// # let channel = MidiChannel::MIN;
+    /// # let at = DeviceId::Channel(channel);
+    /// # let one = NumberOfChannels::new(1).unwrap();
+    /// # let offer = SupportedProfiles::try_from(vec![(at, id, SupportedProfile::new(one))]).unwrap();
+    /// # synth.set_supported_profiles(&offer, &mut Vec::new());
+    /// # let synth_muid = synth.muid();
+    /// # let carry = |message: &Message| Message::decode(message.encode().payload());
+    /// # // Carry what the keyboard sends to the synth, and the answers back.
+    /// # let mut exchange = |out: &mut Vec<Action<Event>>, keyboard: &mut Initiator| {
+    /// #     let mut answers = Vec::new();
+    /// #     for message in out.drain(..).filter_map(|a| a.message().cloned()) {
+    /// #         synth.on_message(&carry(&message), now, &mut answers);
+    /// #     }
+    /// #     for message in answers.iter().filter_map(Action::message) {
+    /// #         keyboard.on_message(&carry(message), now, out);
+    /// #     }
+    /// # };
+    /// # let mut out = Vec::new();
+    /// # let keyboard_muid = tutti_midi_ci::Muid::new(0x42).unwrap();
+    /// # let mut keyboard =
+    /// #     Initiator::new(keyboard_muid, synth_muid, Duration::from_secs(1), now, &mut out);
+    /// # exchange(&mut out, &mut keyboard);
+    /// let on = Destination::Channel { channel, channels: one };
+    /// keyboard.set_profile_on(on, id, now, &mut out).unwrap();
+    /// // The first one is still waiting.
+    /// assert!(keyboard.set_profile_on(on, id, now, &mut out).is_err());
+    /// ```
     pub fn set_profile_on(
         &mut self,
         target: profile_configuration::Destination,
@@ -553,12 +816,70 @@ impl Initiator {
         Ok(())
     }
 
-    /// Asks the peer to disable `profile` at `address`. The Set Profile Off to send is put in
-    /// `out`, and the answer arrives as an [`Event::Resolved`].
+    /// Asks the peer to turn `profile` off at `address`.
+    ///
+    /// The message is pushed into `out`. The answer comes later as [`Event::Resolved`].
     ///
     /// # Errors
     ///
-    /// [`RequestError::AlreadyPending`] as for [`set_profile_on`](Self::set_profile_on).
+    /// Returns [`RequestError::AlreadyPending`], as [`set_profile_on`](Self::set_profile_on) does.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use std::time::Duration;
+    /// # use tutti_midi1::device_inquiry::{IdentityReply, SoftwareRevisionLevel};
+    /// # use tutti_midi1::sysex::ManufacturerId;
+    /// # use tutti_midi1::{MidiChannel, U7, U14};
+    /// # use tutti_midi_ci::Action;
+    /// # use tutti_midi_ci::device::Device;
+    /// # use tutti_midi_ci::discovery::ReceivableMaximumSysExMessageSize;
+    /// # use tutti_midi_ci::header::DeviceId;
+    /// # use tutti_midi_ci::message::Message;
+    /// # use tutti_midi_ci::profile_configuration::{Destination, NumberOfChannels, State, id::Id};
+    /// # use tutti_midi_ci::profile_configuration::initiator::{Event, Initiator};
+    /// # use tutti_midi_ci::profile_configuration::responder::{SupportedProfile, SupportedProfiles};
+    /// # use tutti_ump::Instant;
+    /// # let zero = U7::MIN;
+    /// # let identity = IdentityReply {
+    /// #     manufacturer: ManufacturerId::try_from([U7::new(0x7D).unwrap(), zero, zero]).unwrap(),
+    /// #     family_code: U14::MIN,
+    /// #     family_member_code: U14::MIN,
+    /// #     software_revision_level: SoftwareRevisionLevel::from([zero; 4]),
+    /// # };
+    /// # let size = ReceivableMaximumSysExMessageSize::new(512).unwrap();
+    /// # let now = Instant::from_micros(0);
+    /// # let mut n = 200;
+    /// # let mut synth = Device::builder(identity, size, 8)
+    /// #     .start(move || { n += 1; n }, now, &mut Vec::new());
+    /// # // The synth offers one Profile, switched off, on Channel 1.
+    /// # let id = Id::from_bytes([0x7E, 0x31, 0x00, 0x01, 0x01]).unwrap();
+    /// # let channel = MidiChannel::MIN;
+    /// # let at = DeviceId::Channel(channel);
+    /// # let one = NumberOfChannels::new(1).unwrap();
+    /// # let offer = SupportedProfiles::try_from(vec![(at, id, SupportedProfile::new(one))]).unwrap();
+    /// # synth.set_supported_profiles(&offer, &mut Vec::new());
+    /// # let synth_muid = synth.muid();
+    /// # let carry = |message: &Message| Message::decode(message.encode().payload());
+    /// # // Carry what the keyboard sends to the synth, and the answers back.
+    /// # let mut exchange = |out: &mut Vec<Action<Event>>, keyboard: &mut Initiator| {
+    /// #     let mut answers = Vec::new();
+    /// #     for message in out.drain(..).filter_map(|a| a.message().cloned()) {
+    /// #         synth.on_message(&carry(&message), now, &mut answers);
+    /// #     }
+    /// #     for message in answers.iter().filter_map(Action::message) {
+    /// #         keyboard.on_message(&carry(message), now, out);
+    /// #     }
+    /// # };
+    /// # let mut out = Vec::new();
+    /// # let keyboard_muid = tutti_midi_ci::Muid::new(0x42).unwrap();
+    /// # let mut keyboard =
+    /// #     Initiator::new(keyboard_muid, synth_muid, Duration::from_secs(1), now, &mut out);
+    /// # exchange(&mut out, &mut keyboard);
+    /// keyboard.set_profile_off(at, id, now, &mut out).unwrap();
+    /// exchange(&mut out, &mut keyboard);
+    /// assert_eq!(keyboard.table().get(at, id).unwrap().state(), State::Disabled);
+    /// ```
     pub fn set_profile_off(
         &mut self,
         address: DeviceId,
@@ -585,13 +906,76 @@ impl Initiator {
         Ok(())
     }
 
-    /// Asks the peer for the detail of `profile` at `address` that `target` names. The
-    /// Profile Details Inquiry to send is put in `out`, and the answer arrives as an
-    /// [`Event::Resolved`] with a [`Reply::DetailsReply`].
+    /// Asks the peer for one detail of `profile` at `address`.
+    ///
+    /// The [`InquiryTarget`] says which. The answer comes as [`Event::Resolved`] with a
+    /// [`Reply::DetailsReply`].
     ///
     /// # Errors
     ///
-    /// [`RequestError::AlreadyPending`] when the same inquiry is waiting.
+    /// Returns [`RequestError::AlreadyPending`] while the same question is waiting.
+    ///
+    /// # Examples
+    ///
+    /// The one detail every Profile has is how many Channels it uses:
+    ///
+    /// ```
+    /// # use std::time::Duration;
+    /// # use tutti_midi1::device_inquiry::{IdentityReply, SoftwareRevisionLevel};
+    /// # use tutti_midi1::sysex::ManufacturerId;
+    /// # use tutti_midi1::{MidiChannel, U7, U14};
+    /// # use tutti_midi_ci::Action;
+    /// # use tutti_midi_ci::device::Device;
+    /// # use tutti_midi_ci::discovery::ReceivableMaximumSysExMessageSize;
+    /// # use tutti_midi_ci::header::DeviceId;
+    /// # use tutti_midi_ci::message::Message;
+    /// # use tutti_midi_ci::profile_configuration::{Destination, NumberOfChannels, State, id::Id};
+    /// # use tutti_midi_ci::profile_configuration::initiator::{Event, Initiator};
+    /// # use tutti_midi_ci::profile_configuration::responder::{SupportedProfile, SupportedProfiles};
+    /// # use tutti_ump::Instant;
+    /// # let zero = U7::MIN;
+    /// # let identity = IdentityReply {
+    /// #     manufacturer: ManufacturerId::try_from([U7::new(0x7D).unwrap(), zero, zero]).unwrap(),
+    /// #     family_code: U14::MIN,
+    /// #     family_member_code: U14::MIN,
+    /// #     software_revision_level: SoftwareRevisionLevel::from([zero; 4]),
+    /// # };
+    /// # let size = ReceivableMaximumSysExMessageSize::new(512).unwrap();
+    /// # let now = Instant::from_micros(0);
+    /// # let mut n = 200;
+    /// # let mut synth = Device::builder(identity, size, 8)
+    /// #     .start(move || { n += 1; n }, now, &mut Vec::new());
+    /// # // The synth offers one Profile, switched off, on Channel 1.
+    /// # let id = Id::from_bytes([0x7E, 0x31, 0x00, 0x01, 0x01]).unwrap();
+    /// # let channel = MidiChannel::MIN;
+    /// # let at = DeviceId::Channel(channel);
+    /// # let one = NumberOfChannels::new(1).unwrap();
+    /// # let offer = SupportedProfiles::try_from(vec![(at, id, SupportedProfile::new(one))]).unwrap();
+    /// # synth.set_supported_profiles(&offer, &mut Vec::new());
+    /// # let synth_muid = synth.muid();
+    /// # let carry = |message: &Message| Message::decode(message.encode().payload());
+    /// # // Carry what the keyboard sends to the synth, and the answers back.
+    /// # let mut exchange = |out: &mut Vec<Action<Event>>, keyboard: &mut Initiator| {
+    /// #     let mut answers = Vec::new();
+    /// #     for message in out.drain(..).filter_map(|a| a.message().cloned()) {
+    /// #         synth.on_message(&carry(&message), now, &mut answers);
+    /// #     }
+    /// #     for message in answers.iter().filter_map(Action::message) {
+    /// #         keyboard.on_message(&carry(message), now, out);
+    /// #     }
+    /// # };
+    /// # let mut out = Vec::new();
+    /// # let keyboard_muid = tutti_midi_ci::Muid::new(0x42).unwrap();
+    /// # let mut keyboard =
+    /// #     Initiator::new(keyboard_muid, synth_muid, Duration::from_secs(1), now, &mut out);
+    /// # exchange(&mut out, &mut keyboard);
+    /// use tutti_midi_ci::profile_configuration::details::InquiryTarget;
+    ///
+    /// let target = InquiryTarget::NUMBER_OF_CHANNELS;
+    /// keyboard.inquire_profile_details(at, id, target, now, &mut out).unwrap();
+    /// exchange(&mut out, &mut keyboard);
+    /// assert_eq!(keyboard.table().get(at, id).unwrap().max(), Some(one));
+    /// ```
     pub fn inquire_profile_details(
         &mut self,
         address: DeviceId,
@@ -621,11 +1005,69 @@ impl Initiator {
         Ok(())
     }
 
-    /// Asks for the Registered Target Data `Number of MIDI Channels` (M2-102 §2.5.1)
-    /// of every Profile the peer lists on a Channel without a declared maximum, so
-    /// that [`set_profile_on`](Self::set_profile_on) can refuse a request over it. An inquiry already
-    /// waiting for the same answer is not asked again. Nothing is sent, and `out` is left
-    /// unchanged, when every Profile on a Channel already has a declared maximum.
+    /// Asks how many Channels each Profile on a Channel can use, where you do not know yet.
+    ///
+    /// [`set_profile_on`](Self::set_profile_on) then refuses a request that is too large. A question
+    /// already waiting is not repeated. Nothing is sent when every maximum is known.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use std::time::Duration;
+    /// # use tutti_midi1::device_inquiry::{IdentityReply, SoftwareRevisionLevel};
+    /// # use tutti_midi1::sysex::ManufacturerId;
+    /// # use tutti_midi1::{MidiChannel, U7, U14};
+    /// # use tutti_midi_ci::Action;
+    /// # use tutti_midi_ci::device::Device;
+    /// # use tutti_midi_ci::discovery::ReceivableMaximumSysExMessageSize;
+    /// # use tutti_midi_ci::header::DeviceId;
+    /// # use tutti_midi_ci::message::Message;
+    /// # use tutti_midi_ci::profile_configuration::{Destination, NumberOfChannels, State, id::Id};
+    /// # use tutti_midi_ci::profile_configuration::initiator::{Event, Initiator};
+    /// # use tutti_midi_ci::profile_configuration::responder::{SupportedProfile, SupportedProfiles};
+    /// # use tutti_ump::Instant;
+    /// # let zero = U7::MIN;
+    /// # let identity = IdentityReply {
+    /// #     manufacturer: ManufacturerId::try_from([U7::new(0x7D).unwrap(), zero, zero]).unwrap(),
+    /// #     family_code: U14::MIN,
+    /// #     family_member_code: U14::MIN,
+    /// #     software_revision_level: SoftwareRevisionLevel::from([zero; 4]),
+    /// # };
+    /// # let size = ReceivableMaximumSysExMessageSize::new(512).unwrap();
+    /// # let now = Instant::from_micros(0);
+    /// # let mut n = 200;
+    /// # let mut synth = Device::builder(identity, size, 8)
+    /// #     .start(move || { n += 1; n }, now, &mut Vec::new());
+    /// # // The synth offers one Profile, switched off, on Channel 1.
+    /// # let id = Id::from_bytes([0x7E, 0x31, 0x00, 0x01, 0x01]).unwrap();
+    /// # let channel = MidiChannel::MIN;
+    /// # let at = DeviceId::Channel(channel);
+    /// # let one = NumberOfChannels::new(1).unwrap();
+    /// # let offer = SupportedProfiles::try_from(vec![(at, id, SupportedProfile::new(one))]).unwrap();
+    /// # synth.set_supported_profiles(&offer, &mut Vec::new());
+    /// # let synth_muid = synth.muid();
+    /// # let carry = |message: &Message| Message::decode(message.encode().payload());
+    /// # // Carry what the keyboard sends to the synth, and the answers back.
+    /// # let mut exchange = |out: &mut Vec<Action<Event>>, keyboard: &mut Initiator| {
+    /// #     let mut answers = Vec::new();
+    /// #     for message in out.drain(..).filter_map(|a| a.message().cloned()) {
+    /// #         synth.on_message(&carry(&message), now, &mut answers);
+    /// #     }
+    /// #     for message in answers.iter().filter_map(Action::message) {
+    /// #         keyboard.on_message(&carry(message), now, out);
+    /// #     }
+    /// # };
+    /// # let mut out = Vec::new();
+    /// # let keyboard_muid = tutti_midi_ci::Muid::new(0x42).unwrap();
+    /// # let mut keyboard =
+    /// #     Initiator::new(keyboard_muid, synth_muid, Duration::from_secs(1), now, &mut out);
+    /// # exchange(&mut out, &mut keyboard);
+    /// keyboard.inquire_number_of_channels(now, &mut out);
+    /// exchange(&mut out, &mut keyboard);
+    /// assert_eq!(keyboard.table().get(at, id).unwrap().max(), Some(one));
+    /// let too_many = Destination::Channel { channel, channels: NumberOfChannels::new(2).unwrap() };
+    /// assert!(keyboard.set_profile_on(too_many, id, now, &mut out).is_err());
+    /// ```
     pub fn inquire_number_of_channels(
         &mut self,
         now: Instant,
@@ -792,7 +1234,7 @@ impl Initiator {
 }
 
 impl Initiator {
-    /// When [`on_timeout`](Self::on_timeout) is next needed: `None` while nothing waits.
+    /// Returns when to call [`on_timeout`](Self::on_timeout), or `None` if nothing is waiting.
     #[must_use]
     pub fn deadline(&self) -> Option<Instant> {
         iter::once(self.inquiry.deadline())
@@ -800,8 +1242,9 @@ impl Initiator {
             .fold(None, earlier)
     }
 
-    /// A CI message of the connection's Group arrived: kept, or ignored when it is not this
-    /// peer's.
+    /// Handles a message that arrived on this connection, and pushes what follows into `out`.
+    ///
+    /// A message from another device is ignored. So is a reply or refusal meant for somebody else.
     pub fn on_message(
         &mut self,
         decoded: &Decoded,
@@ -946,8 +1389,66 @@ impl Initiator {
         }
     }
 
-    /// Time has passed: every wait that has run out ends as an action of its own. Calling it
-    /// early is harmless: a wait that has not run out is kept.
+    /// Ends every wait that has run out at `now`, and reports each one.
+    ///
+    /// Calling it early does nothing.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use std::time::Duration;
+    /// # use tutti_midi1::device_inquiry::{IdentityReply, SoftwareRevisionLevel};
+    /// # use tutti_midi1::sysex::ManufacturerId;
+    /// # use tutti_midi1::{MidiChannel, U7, U14};
+    /// # use tutti_midi_ci::Action;
+    /// # use tutti_midi_ci::device::Device;
+    /// # use tutti_midi_ci::discovery::ReceivableMaximumSysExMessageSize;
+    /// # use tutti_midi_ci::header::DeviceId;
+    /// # use tutti_midi_ci::message::Message;
+    /// # use tutti_midi_ci::profile_configuration::{Destination, NumberOfChannels, State, id::Id};
+    /// # use tutti_midi_ci::profile_configuration::initiator::{Event, Initiator};
+    /// # use tutti_midi_ci::profile_configuration::responder::{SupportedProfile, SupportedProfiles};
+    /// # use tutti_ump::Instant;
+    /// # let zero = U7::MIN;
+    /// # let identity = IdentityReply {
+    /// #     manufacturer: ManufacturerId::try_from([U7::new(0x7D).unwrap(), zero, zero]).unwrap(),
+    /// #     family_code: U14::MIN,
+    /// #     family_member_code: U14::MIN,
+    /// #     software_revision_level: SoftwareRevisionLevel::from([zero; 4]),
+    /// # };
+    /// # let size = ReceivableMaximumSysExMessageSize::new(512).unwrap();
+    /// # let now = Instant::from_micros(0);
+    /// # let mut n = 200;
+    /// # let mut synth = Device::builder(identity, size, 8)
+    /// #     .start(move || { n += 1; n }, now, &mut Vec::new());
+    /// # // The synth offers one Profile, switched off, on Channel 1.
+    /// # let id = Id::from_bytes([0x7E, 0x31, 0x00, 0x01, 0x01]).unwrap();
+    /// # let channel = MidiChannel::MIN;
+    /// # let at = DeviceId::Channel(channel);
+    /// # let one = NumberOfChannels::new(1).unwrap();
+    /// # let offer = SupportedProfiles::try_from(vec![(at, id, SupportedProfile::new(one))]).unwrap();
+    /// # synth.set_supported_profiles(&offer, &mut Vec::new());
+    /// # let synth_muid = synth.muid();
+    /// # let carry = |message: &Message| Message::decode(message.encode().payload());
+    /// # // Carry what the keyboard sends to the synth, and the answers back.
+    /// # let mut exchange = |out: &mut Vec<Action<Event>>, keyboard: &mut Initiator| {
+    /// #     let mut answers = Vec::new();
+    /// #     for message in out.drain(..).filter_map(|a| a.message().cloned()) {
+    /// #         synth.on_message(&carry(&message), now, &mut answers);
+    /// #     }
+    /// #     for message in answers.iter().filter_map(Action::message) {
+    /// #         keyboard.on_message(&carry(message), now, out);
+    /// #     }
+    /// # };
+    /// # let mut out = Vec::new();
+    /// # let keyboard_muid = tutti_midi_ci::Muid::new(0x42).unwrap();
+    /// # let mut keyboard =
+    /// #     Initiator::new(keyboard_muid, synth_muid, Duration::from_secs(1), now, &mut out);
+    /// out.clear();
+    /// keyboard.on_timeout(Instant::from_micros(1_000_000), &mut out);
+    /// // The synth never answered: the question is given up.
+    /// assert_eq!(out.len(), 1);
+    /// ```
     pub fn on_timeout(&mut self, now: Instant, out: &mut impl Extend<Action<Event>>) {
         if self.inquiry.on_timeout(now) {
             out.extend([Action::Event(Event::Inquiry(Err(InquiryError::Timeout)))]);

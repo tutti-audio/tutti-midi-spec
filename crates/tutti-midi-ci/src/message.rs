@@ -1,4 +1,7 @@
-//! The MIDI-CI message and its codec (M2-101 §5).
+//! [`Message`]: any MIDI-CI message, and turning it into bytes and back.
+//!
+//! [`Message::encode`] makes the bytes and [`Message::decode`] reads them. The type keeps no state
+//! and sends nothing.
 
 use crate::discovery::{DiscoveryData, ReplyData};
 use crate::header::{Destination, DeviceId, Header};
@@ -21,26 +24,58 @@ pub use payload::Payload;
 pub use preamble::{MESSAGE_FORMAT_VERSION, SUB_ID_1, is_property_exchange, is_set_profile_on};
 pub(crate) use preamble::{class_of, encode_preamble, is_universal_non_real_time};
 
-/// A decoded MIDI-CI message: one of the four categories of M2-101 Table 4, each
-/// holding a struct for every row of its table. Non-exhaustive: a message kind this
-/// codec does not model decodes to an [`NotUnderstood`] with
-/// [`Reason::MessageNotSupported`], and one may be added.
+/// Any MIDI-CI message, in one of four groups (M2-101 Table 4).
+///
+/// A message kind this crate does not know decodes to a [`NotUnderstood`] with
+/// [`Reason::MessageNotSupported`]. More kinds may be added.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi_ci::Muid;
+/// use tutti_midi_ci::header::Header;
+/// use tutti_midi_ci::management::InvalidateMuid;
+/// use tutti_midi_ci::message::{Decoded, Message};
+///
+/// let gone = InvalidateMuid {
+///     header: Header::new(Muid::new(0x42).unwrap()),
+///     target: Muid::new(0x43).unwrap(),
+/// };
+/// let message = Message::Management(gone.into());
+/// assert_eq!(Message::decode(message.encode().payload()), Decoded::Message(message));
+/// ```
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Message {
-    /// Management Messages, `0x70` to `0x7F`: Discovery, Invalidate MUID, Endpoint, ACK
-    /// and NAK.
+    /// Discovery, Invalidate MUID, Endpoint, ACK and NAK (sub-ID#2 `0x70` to `0x7F`).
     Management(management::Message),
-    /// Profile Configuration Messages, `0x20` to `0x2F`.
+    /// Listing and switching Profiles (`0x20` to `0x2F`).
     ProfileConfiguration(profile_configuration::Message),
-    /// A Property Exchange message, `0x30` to `0x3F` (M2-101 §8): the Capabilities pair,
-    /// or a chunk of Get, Set or Subscription or of its reply. To one device.
+    /// Reading and changing settings (`0x30` to `0x3F`, M2-101 §8). Goes to one device.
     PropertyExchange(property_exchange::Message),
-    /// Process Inquiry Messages, `0x40` to `0x4F`.
+    /// Asking for the current state (`0x40` to `0x4F`).
     ProcessInquiry(process_inquiry::Message),
 }
 
 impl Message {
-    /// The message's preamble.
+    /// Returns the sender's details: Device ID, version and MUID.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci::Muid;
+    /// use tutti_midi_ci::header::{Destination, Header};
+    /// use tutti_midi_ci::management::InvalidateMuid;
+    /// use tutti_midi_ci::message::Message;
+    ///
+    /// let me = Muid::new(0x42).unwrap();
+    /// let message = Message::Management(
+    ///     InvalidateMuid { header: Header::new(me), target: me }.into(),
+    /// );
+    /// assert_eq!(message.header().source, me);
+    /// // Invalidate MUID goes to everybody.
+    /// assert_eq!(message.destination(), Destination::Broadcast);
+    /// assert_eq!(message.sub_id2().get(), 0x7E);
+    /// ```
     #[must_use]
     pub fn header(&self) -> Header {
         match self {
@@ -114,9 +149,10 @@ impl Message {
         }
     }
 
-    /// The Destination MUID: the Broadcast MUID for Discovery, Invalidate MUID and
-    /// the Profile reports, the one device for the rest (Profile Specific Data
-    /// either).
+    /// Returns who the message is for: everybody for Discovery, Invalidate MUID and the Profile
+    /// reports, one device for the rest.
+    ///
+    /// See [`header`](Self::header) for an example.
     #[must_use]
     pub fn destination(&self) -> Destination {
         match self {
@@ -193,7 +229,7 @@ impl Message {
         }
     }
 
-    /// The message's sub-ID#2.
+    /// Returns the message's sub-ID#2, the byte that says which kind of message it is.
     #[must_use]
     pub fn sub_id2(&self) -> U7 {
         match self {
@@ -270,23 +306,22 @@ impl Message {
         }
     }
 
-    /// Encodes the message as the bytes carried inside a System Exclusive message:
-    /// they start at `0x7E` and leave out the `0xF0` and `0xF7` delimiters.
+    /// Returns the message as bytes, to carry inside a System Exclusive message. They start at `0x7E`
+    /// and leave out the `0xF0` and `0xF7` around it.
     ///
-    /// [`Payload::packets`] cuts the bytes into UMP packets without allocating, and
+    /// [`Payload::packets`] cuts the bytes into MIDI 2.0 packets.
     /// [`encode_into`](Self::encode_into) writes them into a buffer of your own.
-    /// [`decode`](Self::decode) reads them back.
     ///
     /// # Examples
     ///
+    /// A refusal, written and read back:
+    ///
     /// ```
-    /// use tutti_midi_ci::header::Header;
-    /// use tutti_midi_ci::management::{Message as Management, Nak};
-    /// use tutti_midi_ci::message::Message;
-    /// use tutti_midi_ci::management::{MessageText, StatusMessage};
-    /// use tutti_midi_ci::message::Decoded;
-    /// use tutti_midi_ci::nak;
     /// use tutti_midi_ci::Muid;
+    /// use tutti_midi_ci::header::Header;
+    /// use tutti_midi_ci::management::{Message as Management, Nak, StatusMessage};
+    /// use tutti_midi_ci::message::{Decoded, Message};
+    /// use tutti_midi_ci::nak;
     /// use tutti_midi1::U7;
     ///
     /// let message = Message::Management(Management::Nak(Nak {
@@ -296,10 +331,8 @@ impl Message {
     /// }));
     ///
     /// let bytes = message.encode();
-    /// // A MIDI-CI payload starts with Universal Non-Real Time (`7E`), a Device ID and
-    /// // sub-ID#1 `0D`, then the sub-ID#2 of a NAK, `7F`.
+    /// // `7E`, the Device ID, `0D` (MIDI-CI), then `7F`, which means NAK.
     /// assert_eq!(bytes.as_bytes()[..4], [0x7E, 0x7F, 0x0D, 0x7F]);
-    /// // Decoding the payload gives the message back.
     /// assert_eq!(Message::decode(bytes.payload()), Decoded::Message(message));
     /// ```
     #[must_use]
@@ -309,9 +342,26 @@ impl Message {
         Payload::new(out)
     }
 
-    /// Appends the bytes of the CI payload (what [`encode`](Self::encode) holds, each below 128)
-    /// to `out`: a `Vec<u8>`, a `VecDeque`, any collection of bytes. It allocates
-    /// nothing itself: into a collection with the room, no allocation is made.
+    /// Appends the bytes of [`encode`](Self::encode) to `out`, any collection of bytes.
+    ///
+    /// It allocates nothing itself, so a collection with room to spare is never grown.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci::Muid;
+    /// use tutti_midi_ci::header::Header;
+    /// use tutti_midi_ci::management::InvalidateMuid;
+    /// use tutti_midi_ci::message::Message;
+    ///
+    /// let me = Muid::new(0x42).unwrap();
+    /// let message = Message::Management(
+    ///     InvalidateMuid { header: Header::new(me), target: me }.into(),
+    /// );
+    /// let mut buffer = Vec::with_capacity(64);
+    /// message.encode_into(&mut buffer);
+    /// assert_eq!(buffer, message.encode().as_bytes());
+    /// ```
     pub fn encode_into(&self, out: &mut impl Extend<u8>) {
         self.header()
             .encode(self.sub_id2(), self.destination(), out);
@@ -456,22 +506,22 @@ impl Message {
         }
     }
 
-    /// Decodes the payload of a System Exclusive message into a MIDI-CI message.
+    /// Reads the bytes of one System Exclusive message.
     ///
-    /// `payload` is what [`encode`](Self::encode) produces, or what a
-    /// `tutti_ump::sysex7::Assembler` completed. Returns [`Decoded::NotCi`] if the
-    /// payload is not a MIDI-CI message, and [`Decoded::NotUnderstood`] if it is one this crate
-    /// cannot read; the [`NotUnderstood`] keeps the sender and the reason, so you can
-    /// reply with a NAK ([`NotUnderstood::nak`](NotUnderstood::nak)). It never panics.
+    /// `payload` is what [`encode`](Self::encode) makes, or what
+    /// `tutti_ump::sysex7::Assembler` has collected. It never panics.
+    ///
+    /// A message that is not MIDI-CI gives [`Decoded::NotCi`]. One this crate cannot read gives
+    /// [`Decoded::NotUnderstood`], which says why and lets you send a refusal
+    /// ([`NotUnderstood::nak`](NotUnderstood::nak)).
     ///
     /// # Examples
     ///
     /// ```
-    /// use tutti_midi_ci::message::Decoded;
-    /// use tutti_midi_ci::message::Message;
+    /// use tutti_midi_ci::message::{Decoded, Message};
     /// use tutti_ump::sysex7::Payload;
     ///
-    /// // Bytes that do not start with `7E <id> 0D` are not MIDI-CI.
+    /// // An identity request is System Exclusive, but not MIDI-CI.
     /// let payload = Payload::try_from(&[0x7E, 0x7F, 0x06, 0x01][..]).unwrap();
     /// assert_eq!(Message::decode(payload), Decoded::NotCi);
     /// ```

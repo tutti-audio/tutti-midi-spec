@@ -1,10 +1,11 @@
-//! The fields of Discovery and the Reply to Discovery (M2-101 §5.5 and §5.6): the CI
-//! categories, the Receivable Maximum SysEx Message Size, the Version 2 fields and the
-//! Timeout for Discovery (§5.5.5).
+//! The fields of Discovery and its Reply (M2-101 §5.5 and §5.6).
 //!
-//! Discovery is the opening transaction: an Initiator broadcasts its identity and the CI
-//! categories it supports, and each Responder replies in kind. The messages are
-//! [`crate::management::Discovery`] and [`crate::management::ReplyToDiscovery`].
+//! *Discovery* is how two connected devices introduce themselves. One sends a Discovery to
+//! everybody, saying who it is and what it supports. Each device that hears it replies with the
+//! same facts about itself. The messages are [`crate::management::Discovery`] and
+//! [`crate::management::ReplyToDiscovery`].
+//!
+//! A [`Device`](crate::device::Device) does all of this for you.
 
 use core::time::Duration;
 
@@ -17,36 +18,48 @@ use tutti_units::Unit;
 
 use crate::read::NO_FUNCTION_BLOCK_WIRE;
 
-/// How long a Discovery round waits for replies before it times out: 3 seconds (M2-101
-/// §5.5.5, "Timeout for Discovery").
+/// How long a Discovery waits for replies: 3 seconds (M2-101 §5.5.5, "Timeout for Discovery").
 pub const TIMEOUT: Duration = Duration::from_secs(3);
 
 bitflags! {
-    /// The CI capability categories a device advertises in Discovery
-    /// (M2-101 §5.5.2, the CI Category Supported bitmap).
+    /// What a device supports, told to others in Discovery (M2-101 §5.5.2).
     ///
-    /// Bit D1, Protocol Negotiation, is deprecated (Table 7) and has no flag:
-    /// a device built from this type cannot advertise it, and a peer's D1 is
-    /// dropped when its bitmap is read.
+    /// Bit D1, Protocol Negotiation, is deprecated (Table 7) and has no flag. A device cannot
+    /// advertise it, and a peer's bit is dropped when read.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci::discovery::Categories;
+    ///
+    /// let both = Categories::PROFILE_CONFIGURATION | Categories::PROPERTY_EXCHANGE;
+    /// assert!(both.contains(Categories::PROFILE_CONFIGURATION));
+    /// assert!(!both.contains(Categories::PROCESS_INQUIRY));
+    /// ```
     #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
     pub struct Categories: u8 {
-        /// Supports Profile Configuration.
+        /// Profiles: agreed ways of behaving.
         const PROFILE_CONFIGURATION = 1 << 2;
-        /// Supports Property Exchange.
+        /// Reading and changing settings.
         const PROPERTY_EXCHANGE = 1 << 3;
-        /// Supports Process Inquiry.
+        /// Reporting its current state.
         const PROCESS_INQUIRY = 1 << 4;
     }
 }
 
-/// The Receivable Maximum SysEx Message Size (M2-101 §5.5.3): 28 bits, and at
-/// least 128.
+/// The longest message a device can take in, in bytes: 128 to 2^28 - 1 (M2-101 §5.5.3).
 ///
-/// Every device must support System Exclusive messages of at least 128 bytes,
-/// so 128 is the smallest value. A device that can initiate Profile Configuration
-/// or Property Exchange must support at least [`INITIATOR_MIN`](Self::INITIATOR_MIN)
-/// (512) bytes. This type does not check that, because it cannot tell whether a device
-/// starts those transactions.
+/// A device that starts Profile or Property Exchange conversations must take at least
+/// [`INITIATOR_MIN`](Self::INITIATOR_MIN) (512) bytes. This type cannot tell whether yours does.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi_ci::discovery::ReceivableMaximumSysExMessageSize as Size;
+///
+/// assert!(Size::new(127).is_none()); // every device takes 128
+/// assert_eq!(Size::new(512).unwrap().get(), Size::INITIATOR_MIN);
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Unit)]
 #[unit(range(
     what = "a receivable SysEx size (128 to 2^28 - 1)",
@@ -55,12 +68,11 @@ bitflags! {
 pub struct ReceivableMaximumSysExMessageSize(u32);
 
 impl ReceivableMaximumSysExMessageSize {
-    /// The smallest size, 128 bytes (§5.5.3).
+    /// The smallest size, 128 bytes (M2-101 §5.5.3).
     pub const MIN: u32 = 128;
-    /// The smallest size of a device that initiates Profile Configuration or
-    /// Property Exchange transactions, 512 bytes (§5.5.3).
+    /// The smallest for a device that starts Profile or Property Exchange conversations, 512 (§5.5.3).
     pub const INITIATOR_MIN: u32 = 512;
-    /// The largest, 28 bits: four 7-bit bytes.
+    /// The largest, 28 bits.
     pub const MAX: u32 = U28::MAX.get();
 
     /// The four 7-bit data bytes, least significant first (§5.5.3). The size
@@ -72,32 +84,46 @@ impl ReceivableMaximumSysExMessageSize {
     }
 }
 
-/// The fields of a Discovery message (M2-101 Table 6): the sending device's identity, the CI
-/// categories it supports, its Receivable Maximum SysEx Message Size and, in Message Format
-/// Version 2, the Initiator's Output Path ID.
+/// What a device says about itself in a Discovery (M2-101 Table 6).
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi_ci::discovery::{Categories, DiscoveryData, ReceivableMaximumSysExMessageSize};
+/// use tutti_midi1::device_inquiry::{IdentityReply, SoftwareRevisionLevel};
+/// use tutti_midi1::sysex::ManufacturerId;
+/// use tutti_midi1::{U7, U14};
+///
+/// let zero = U7::MIN;
+/// let identity = IdentityReply {
+///     manufacturer: ManufacturerId::try_from([U7::new(0x7D).unwrap(), zero, zero]).unwrap(),
+///     family_code: U14::MIN,
+///     family_member_code: U14::MIN,
+///     software_revision_level: SoftwareRevisionLevel::from([zero; 4]),
+/// };
+/// let size = ReceivableMaximumSysExMessageSize::new(512).unwrap();
+/// let data = DiscoveryData::new(identity, Categories::PROPERTY_EXCHANGE, size);
+/// assert_eq!(data.output_path_id, Some(zero));
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct DiscoveryData {
-    /// The device's SysEx identity: the 3-byte manufacturer id, the family and
-    /// model (each a little-endian pair of 7-bit bytes) and the 4-byte software
-    /// revision, the same ones a Device Inquiry reply carries (M2-101 §5.5.1).
+    /// Who the device is: the manufacturer, family, model and software revision, the same as in a
+    /// MIDI 1.0 identity reply (M2-101 §5.5.1).
     pub identity: IdentityReply,
-    /// The CI categories this device supports (§5.5.2).
+    /// What it supports (§5.5.2).
     pub categories: Categories,
-    /// Maximum SysEx message size the device can receive (§5.5.3).
+    /// The longest message it can take in (§5.5.3).
     pub receivable_maximum_sysex_message_size: ReceivableMaximumSysExMessageSize,
-    /// **Initiator's Output Path ID** (Message Format Version 2): §5.5.4 has an initiator with
-    /// several MIDI Out connections use a unique Output Path ID for each.
+    /// Which of the sender's outputs this went out of. A device with several uses a different number
+    /// for each (M2-101 §5.5.4).
     ///
-    /// `None` is a Message Format Version 1 body, which ends before the field:
-    /// the peer sent no path id, which is not path 0.
+    /// `None` is a Message Format Version 1 message, which has no such field. It is not path 0.
     pub output_path_id: Option<U7>,
 }
 
 impl DiscoveryData {
-    /// Creates the fields of a Message Format Version 2 Discovery of a device with `identity`,
-    /// supporting `categories`, that can receive SysEx messages of up to
-    /// `receivable_maximum_sysex_message_size` bytes, for an initiator with a single output,
-    /// which uses Output Path ID 0 (§5.5.4).
+    /// Creates the fields for a device with one output, which uses Output Path ID 0 (§5.5.4), in
+    /// Message Format Version 2. See the [type page](DiscoveryData).
     #[must_use]
     pub fn new(
         identity: IdentityReply,
@@ -137,40 +163,32 @@ impl DiscoveryData {
     }
 }
 
-/// The fields of a Reply to Discovery message (M2-101 Table 8): the replying device's
-/// identity, categories and Receivable Maximum SysEx Message Size and, in Message Format
-/// Version 2, [`ReplyVersion2`].
+/// What a device says about itself when it replies to a Discovery (M2-101 Table 8).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct ReplyData {
-    /// The device's SysEx identity (§5.5.1).
+    /// Who the device is (§5.5.1).
     pub identity: IdentityReply,
-    /// The CI categories this device supports (§5.5.2).
+    /// What it supports (§5.5.2).
     pub categories: Categories,
-    /// Maximum SysEx message size the device can receive (§5.5.3).
+    /// The longest message it can take in (§5.5.3).
     pub receivable_maximum_sysex_message_size: ReceivableMaximumSysExMessageSize,
-    /// The Version 2 fields, or `None` for a Message Format Version 1 body,
-    /// which ends before them.
+    /// The Version 2 fields, or `None` from a Message Format Version 1 device, whose message ends first.
     pub version_2: Option<ReplyVersion2>,
 }
 
-/// The Message Format Version 2 fields of a Reply to Discovery (Table 8).
+/// The fields a Version 2 reply adds (M2-101 Table 8).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct ReplyVersion2 {
-    /// The **Initiator's Output Path Instance ID** (from the Discovery message
-    /// received), the Output Path ID of the Discovery being answered
-    /// (§5.6.1 makes echoing it mandatory).
+    /// The Output Path ID of the Discovery being answered, sent back (§5.6.1 requires it). The spec
+    /// calls it the Initiator's Output Path Instance ID.
     pub output_path_id: U7,
-    /// The **Function Block** this responder represents, or `None` (wire `0x7F`)
-    /// if it represents none (§5.6.2). A number the spec does not give a
-    /// Function Block (32 to 126) is malformed.
+    /// The part of the device replying (its Function Block), or `None` (`0x7F`) if none (§5.6.2).
+    /// Numbers 32 to 126 are malformed.
     pub function_block: Option<function_block::Number>,
 }
 
 impl ReplyData {
-    /// A Version 2 Reply of a device with `identity`, supporting `categories`, that can
-    /// receive SysEx messages of up to `receivable_maximum_sysex_message_size` bytes, to the
-    /// Discovery of an initiator with a single output (Output Path ID 0, §5.5.4),
-    /// representing no Function Block.
+    /// Creates a reply for a device with one output (Output Path ID 0, §5.5.4) and no Function Block.
     #[must_use]
     pub fn new(
         identity: IdentityReply,
@@ -188,9 +206,36 @@ impl ReplyData {
         }
     }
 
-    /// The Reply to `discovery` of the device whose fields are `own` (`own`'s Version 2 field
-    /// is ignored): §5.6.1 returns its Output Path ID, which a Version 1 Discovery lacks and an
-    /// initiator with a single output sets to 0 (§5.5.4). It represents no Function Block.
+    /// Creates the reply to `discovery` from the device whose facts are `own`.
+    ///
+    /// It sends back the Discovery's Output Path ID (§5.6.1), or 0 if it had none (§5.5.4). It names no
+    /// Function Block. `own`'s path ID is ignored.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci::discovery::{Categories, DiscoveryData, ReplyData};
+    /// use tutti_midi_ci::discovery::ReceivableMaximumSysExMessageSize;
+    /// use tutti_midi1::device_inquiry::{IdentityReply, SoftwareRevisionLevel};
+    /// use tutti_midi1::sysex::ManufacturerId;
+    /// use tutti_midi1::{U7, U14};
+    ///
+    /// let zero = U7::MIN;
+    /// # let identity = IdentityReply {
+    /// #     manufacturer: ManufacturerId::try_from([U7::new(0x7D).unwrap(), zero, zero]).unwrap(),
+    /// #     family_code: U14::MIN,
+    /// #     family_member_code: U14::MIN,
+    /// #     software_revision_level: SoftwareRevisionLevel::from([zero; 4]),
+    /// # };
+    /// let size = ReceivableMaximumSysExMessageSize::new(512).unwrap();
+    /// let own = DiscoveryData::new(identity, Categories::empty(), size);
+    /// let mut asked = own;
+    /// asked.output_path_id = Some(U7::new(2).unwrap());
+    ///
+    /// let reply = ReplyData::reply_to(&asked, &own);
+    /// assert_eq!(reply.version_2.unwrap().output_path_id.get(), 2);
+    /// assert_eq!(reply.function_block(), None);
+    /// ```
     #[must_use]
     pub fn reply_to(discovery: &DiscoveryData, own: &DiscoveryData) -> Self {
         Self {
@@ -204,8 +249,7 @@ impl ReplyData {
         }
     }
 
-    /// The Function Block the responder represents, `None` for none (`0x7F`) or
-    /// from a Version 1 body.
+    /// Returns the Function Block replying, or `None` for none or a Version 1 message.
     #[must_use]
     pub fn function_block(&self) -> Option<function_block::Number> {
         self.version_2.and_then(|v2| v2.function_block)

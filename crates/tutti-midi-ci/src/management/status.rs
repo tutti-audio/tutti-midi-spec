@@ -1,6 +1,5 @@
-//! ACK and NAK (M2-101 §5.10 and §5.11, Tables 13 to 16): the two share one
-//! body, an original sub-ID#2, a status code and data, five bytes of detail and
-//! a text.
+//! The body that "yes" (ACK) and "no" (NAK) messages share (M2-101 §5.10 and §5.11, Tables 13 to
+//! 16): which message is answered, a status code, five bytes of detail and a text.
 
 use alloc::vec::Vec;
 use tutti_midi1::{U7, U14};
@@ -13,15 +12,15 @@ pub(crate) mod sealed {
     pub trait Sealed {}
 }
 
-/// The status of a [`StatusMessage`]: [`crate::ack::Status`] for an ACK (Table 14), or
-/// [`crate::nak::Status`] for a NAK (Table 16).
+/// The kind of status a [`StatusMessage`] carries: [`crate::ack::Status`] for "yes" or
+/// [`crate::nak::Status`] for "no".
 ///
-/// This trait is sealed: only those two types implement it.
+/// Sealed: only those two implement it.
 pub trait StatusCode: sealed::Sealed + Copy + Default {
-    /// The name of the message, `"Ack"` or `"Nak"`, used in error text.
+    /// `"Ack"` or `"Nak"`, used in error text.
     const NAME: &'static str;
 
-    /// Returns the status that a status code and status data from the wire stand for.
+    /// Returns the status a code byte and a data byte stand for.
     fn from_wire(code: U7, data: U7) -> Self;
 
     /// Returns the status code byte.
@@ -31,36 +30,53 @@ pub trait StatusCode: sealed::Sealed + Copy + Default {
     fn data(self) -> U7;
 }
 
-/// An ACK or a NAK (M2-101 §5.10 and §5.11, Tables 13 to 16): the spec lays the
-/// two bodies out field for field alike, and what differs is the codes and the
-/// sub-ID#2. [`StatusMessage<ack::Status>`] is the positive answer or the notice
-/// of an activity under way, such as a Timeout Wait, and its message is defined
-/// for mechanisms published elsewhere, whose own specifications explain its use.
-/// [`StatusMessage<nak::Status>`] is the answer to a message a device does not
-/// understand: everything past its first byte was added in Message Format
-/// Version 2, an older device sent an empty NAK, and each absent field reads as
-/// zero or empty.
+/// The body of an ACK or a NAK (M2-101 §5.10 and §5.11, Tables 13 to 16).
+///
+/// The two are laid out the same and differ only in their codes. A NAK from an older device
+/// (Message Format Version 1) has nothing past its first byte: the missing fields read as zero or
+/// empty.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi_ci::management::{MessageText, StatusMessage};
+/// use tutti_midi_ci::nak;
+/// use tutti_midi1::U7;
+///
+/// let refusal = StatusMessage::new(U7::new(0x34).unwrap(), nak::Status::NotInUse)
+///     .message_text(MessageText::new("no such channel").unwrap());
+/// assert_eq!(refusal.status, nak::Status::NotInUse);
+/// assert_eq!(refusal.message_text.as_str(), "no such channel");
+/// ```
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct StatusMessage<S: StatusCode> {
-    /// `Original Transaction Sub-ID#2 Classification`: the sub-ID#2 of the
-    /// message this answers (ACK, §5.10.1), or of the message being NAK'd, 0 if
-    /// unknown, which with the other fields links the NAK to the original
-    /// Transaction (NAK, §5.11.1).
+    /// The sub-ID#2 of the message being answered (§5.10.1, §5.11.1). 0 in a NAK if unknown.
     pub original_transaction_sub_id2: U7,
-    /// The status code and its data: why.
+    /// Why.
     pub status: S,
-    /// The details for each Sub ID Classification: zero when a transaction has no
-    /// detail to add.
+    /// Extra bytes whose meaning depends on the message answered. Zero if none.
     pub details: StatusDetails,
-    /// The human-readable reason (Message Length and Message Text).
+    /// A reason for a person to read.
     pub message_text: MessageText,
 }
 
-/// The five Details bytes of an ACK or a NAK (M2-101 §5.10.3, §5.11.3): their
-/// meaning depends on the original sub-ID#2. A Profile message has the Profile Id;
-/// a Property Exchange message has its Request ID and Chunk number (M2-103 §12);
-/// Process Inquiry's are reserved. The five bytes are kept exactly as received, so a
-/// decoded message encodes back to the same bytes.
+/// The five detail bytes of an ACK or NAK (M2-101 §5.10.3, §5.11.3).
+///
+/// What they mean depends on the message answered: a Profile message puts the Profile Id there, and
+/// a Property Exchange message its Request ID and Chunk number (M2-103 §12). They are kept
+/// exactly as received.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi_ci::management::StatusDetails;
+/// use tutti_midi_ci::property_exchange::{ChunkNumber, RequestId};
+///
+/// let id = RequestId::new(3).unwrap();
+/// let details = StatusDetails::property_exchange(id, Some(ChunkNumber::FIRST));
+/// assert_eq!(details.as_property_exchange(), Some((id, Some(ChunkNumber::FIRST))));
+/// assert_eq!(StatusDetails::default().get().map(|b| b.get()), [0; 5]);
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct StatusDetails([U7; 5]);
 
@@ -72,14 +88,24 @@ impl Default for StatusDetails {
 }
 
 impl StatusDetails {
-    /// Creates Details that name `profile`.
+    /// Creates details naming `profile`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci::management::StatusDetails;
+    /// use tutti_midi_ci::profile_configuration::id::Id;
+    ///
+    /// let id = Id::from_bytes([0x7E, 0x31, 0x00, 0x01, 0x01]).unwrap();
+    /// assert_eq!(StatusDetails::profile(id).get()[0].get(), 0x7E);
+    /// ```
     #[must_use]
     pub fn profile(profile: id::Id) -> Self {
         Self(profile.to_bytes().map(U7::masked))
     }
 
-    /// The Details of a Property Exchange transaction: its Request ID, the 14-bit
-    /// number of the Chunk the message is about (0 for none), and two reserved bytes.
+    /// Creates the details of a Property Exchange message: its Request ID and the Chunk number (none
+    /// is 0). See the [type page](StatusDetails).
     #[must_use]
     pub fn property_exchange(request_id: RequestId, chunk: Option<ChunkNumber>) -> Self {
         let chunk = chunk.map_or(U14::MIN, U14::from);
@@ -92,15 +118,13 @@ impl StatusDetails {
         ])
     }
 
-    /// Returns the five bytes as they go on the wire.
+    /// Returns the five bytes as sent.
     #[must_use]
     pub const fn get(self) -> [U7; 5] {
         self.0
     }
 
-    /// Returns the Request ID and Chunk number of a Property Exchange transaction, or
-    /// `None` if the first byte is not a Request ID or the Chunk number is not a 14-bit
-    /// value.
+    /// Returns the Request ID and Chunk number, or `None` if the bytes do not hold them.
     #[must_use]
     pub fn as_property_exchange(self) -> Option<(RequestId, Option<ChunkNumber>)> {
         let [request_id, lsb, msb, ..] = self.0;
@@ -135,8 +159,7 @@ impl<S: StatusCode> ::core::fmt::Display for StatusMessage<S> {
 }
 
 impl<S: StatusCode> StatusMessage<S> {
-    /// A message for the original sub-ID#2 `sub_id2` with a status,
-    /// no details and no text.
+    /// Creates a message answering `sub_id2` with `status`, with no details or text.
     #[must_use]
     pub fn new(sub_id2: U7, status: S) -> Self {
         Self {
@@ -147,14 +170,14 @@ impl<S: StatusCode> StatusMessage<S> {
         }
     }
 
-    /// With the 5-byte detail block.
+    /// Returns this message with the five detail bytes set.
     #[must_use]
     pub fn details(mut self, details: StatusDetails) -> Self {
         self.details = details;
         self
     }
 
-    /// With a text.
+    /// Returns this message with a text. See the [type page](StatusMessage).
     #[must_use]
     pub fn message_text(mut self, message: MessageText) -> Self {
         self.message_text = message;

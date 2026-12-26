@@ -1,6 +1,12 @@
-//! The Property Exchange messages (M2-101 Table 11): one struct for each row of its table, and the
-//! [`Message`] that holds them. The Header Data and the Property Data are bytes in a [`Chunk`];
-//! what they say is M2-103's, in `tutti-midi-ci-pe`.
+//! The Property Exchange messages: reading and changing a device's settings (M2-101 Table 11).
+//!
+//! A keyboard asks a synthesizer "what is your list of sounds?" and gets the answer as JSON text.
+//! These messages carry that text in pieces called *chunks*. What the text says is defined in
+//! M2-103, and the [`tutti-midi-ci-pe`](https://docs.rs/tutti-midi-ci-pe) crate reads it and runs
+//! the conversation.
+//!
+//! The one asking is the *Initiator*; the one answering is the *Responder*. There is a struct for
+//! each message, and [`Message`] holds any of them.
 
 use tutti_midi_derive::TextEnum;
 use tutti_midi1::U7;
@@ -20,27 +26,34 @@ pub use chunk::{
 pub use flow::{MessageKind, Transaction};
 pub use request_ids::RequestIds;
 
-/// One of the two devices of a Property Exchange transaction: the Initiator asks, the Responder
-/// answers. It names who ends a Subscription (`endedBy`, M2-103 §11.1, Table 39) and who a Terminate
-/// NAK says ends a transaction (M2-103 §12.1: status data 0 is the Responder, 1 the Initiator).
+/// Which side of an exchange: the Initiator asks, the Responder answers.
+///
+/// It names who ends a Subscription (`endedBy`, M2-103 §11.1, Table 39) and who a Terminate NAK says
+/// ends an exchange (M2-103 §12.1: status data 0 is the Responder, 1 the Initiator).
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi_ci::property_exchange::Role;
+///
+/// assert_eq!("initiator".parse::<Role>().ok(), Some(Role::Initiator));
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, TextEnum)]
 pub enum Role {
-    /// The Initiator.
+    /// The device that asks.
     #[text("initiator")]
     Initiator,
-    /// The Responder.
+    /// The device that answers.
     #[text("responder")]
     Responder,
 }
 
-/// An Inquiry: Property Exchange Capabilities message, which tells a peer what Property
-/// Exchange features the sender supports (sub-ID#2 `0x30`, M2-101 §8.5).
+/// "What Property Exchange do you support? This is what I support." (sub-ID#2 `0x30`, M2-101 §8.5).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct CapabilitiesInquiry {
-    /// The sender, Device ID and Message Format Version of the message.
-    /// The Device ID is the Function Block (`0x7F`) (M2-101 §8.2).
+    /// The sender and version. The Device ID is the Function Block (`0x7F`) (M2-101 §8.2).
     pub header: Header,
-    /// The MUID of the receiving device.
+    /// The device it is for.
     pub destination: Muid,
     /// What the sender supports.
     pub capabilities: Capabilities,
@@ -51,14 +64,12 @@ impl CapabilitiesInquiry {
     pub const SUB_ID_2: U7 = U7::new(0x30).unwrap();
 }
 
-/// A Reply to Property Exchange Capabilities, which tells the asker what the sender
-/// supports (sub-ID#2 `0x31`, M2-101 §8.6).
+/// The answer to it (sub-ID#2 `0x31`, M2-101 §8.6).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct CapabilitiesReply {
-    /// The sender, Device ID and Message Format Version of the message.
-    /// The Device ID is the Function Block (`0x7F`) (M2-101 §8.2).
+    /// The sender and version. The Device ID is the Function Block (`0x7F`) (M2-101 §8.2).
     pub header: Header,
-    /// The MUID of the receiving device.
+    /// The device it is for.
     pub destination: Muid,
     /// What the sender supports.
     pub capabilities: Capabilities,
@@ -69,92 +80,90 @@ impl CapabilitiesReply {
     pub const SUB_ID_2: U7 = U7::new(0x31).unwrap();
 }
 
-/// A Get Property Data inquiry, which asks for the value of a property (sub-ID#2 `0x34`,
-/// M2-101 §8). Carries one chunk of the message.
+/// "Send me this setting" (sub-ID#2 `0x34`, M2-101 §8).
+///
+/// It carries one chunk of the message.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct GetPropertyDataInquiry {
-    /// The sender, Device ID and Message Format Version of the message.
-    /// The Device ID is the Function Block (`0x7F`) (M2-101 §8.2).
+    /// The sender and version. The Device ID is the Function Block (`0x7F`) (M2-101 §8.2).
     pub header: Header,
-    /// The MUID of the receiving device.
+    /// The device it is for.
     pub destination: Muid,
-    /// The chunk: the Request ID, the chunk numbers, the Header Data and the Property Data.
+    /// The chunk: the Request ID, chunk numbers, header text and data.
     pub chunk: Chunk,
 }
 
-/// A Reply to Get Property Data, which carries the value asked for (sub-ID#2 `0x35`,
-/// M2-101 §8). Carries one chunk of the message.
+/// The setting asked for (sub-ID#2 `0x35`, M2-101 §8).
+///
+/// It carries one chunk of the message.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct GetPropertyDataReply {
-    /// The sender, Device ID and Message Format Version of the message.
-    /// The Device ID is the Function Block (`0x7F`) (M2-101 §8.2).
+    /// The sender and version. The Device ID is the Function Block (`0x7F`) (M2-101 §8.2).
     pub header: Header,
-    /// The MUID of the receiving device.
+    /// The device it is for.
     pub destination: Muid,
-    /// The chunk: the Request ID, the chunk numbers, the Header Data and the Property Data.
+    /// The chunk: the Request ID, chunk numbers, header text and data.
     pub chunk: Chunk,
 }
 
-/// A Set Property Data inquiry, which asks the receiver to change a property (sub-ID#2
-/// `0x36`, M2-101 §8). Carries one chunk of the message.
+/// "Change this setting" (sub-ID#2 `0x36`, M2-101 §8).
+///
+/// It carries one chunk of the message.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct SetPropertyDataInquiry {
-    /// The sender, Device ID and Message Format Version of the message.
-    /// The Device ID is the Function Block (`0x7F`) (M2-101 §8.2).
+    /// The sender and version. The Device ID is the Function Block (`0x7F`) (M2-101 §8.2).
     pub header: Header,
-    /// The MUID of the receiving device.
+    /// The device it is for.
     pub destination: Muid,
-    /// The chunk: the Request ID, the chunk numbers, the Header Data and the Property Data.
+    /// The chunk: the Request ID, chunk numbers, header text and data.
     pub chunk: Chunk,
 }
 
-/// A Reply to Set Property Data, which says whether the change was made (sub-ID#2 `0x37`,
-/// M2-101 §8). Carries one chunk of the message.
+/// Whether it was changed (sub-ID#2 `0x37`, M2-101 §8).
+///
+/// It carries one chunk of the message.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct SetPropertyDataReply {
-    /// The sender, Device ID and Message Format Version of the message.
-    /// The Device ID is the Function Block (`0x7F`) (M2-101 §8.2).
+    /// The sender and version. The Device ID is the Function Block (`0x7F`) (M2-101 §8.2).
     pub header: Header,
-    /// The MUID of the receiving device.
+    /// The device it is for.
     pub destination: Muid,
-    /// The chunk: the Request ID, the chunk numbers, the Header Data and the Property Data.
+    /// The chunk: the Request ID, chunk numbers, header text and data.
     pub chunk: Chunk,
 }
 
-/// A Subscription inquiry, which asks to be told when a property changes, or to stop
-/// (sub-ID#2 `0x38`, M2-101 §8). Carries one chunk of the message.
+/// "Tell me when this changes", or stop (sub-ID#2 `0x38`, M2-101 §8).
+///
+/// It carries one chunk of the message.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Subscription {
-    /// The sender, Device ID and Message Format Version of the message.
-    /// The Device ID is the Function Block (`0x7F`) (M2-101 §8.2).
+    /// The sender and version. The Device ID is the Function Block (`0x7F`) (M2-101 §8.2).
     pub header: Header,
-    /// The MUID of the receiving device.
+    /// The device it is for.
     pub destination: Muid,
-    /// The chunk: the Request ID, the chunk numbers, the Header Data and the Property Data.
+    /// The chunk: the Request ID, chunk numbers, header text and data.
     pub chunk: Chunk,
 }
 
-/// A Reply to Subscription (sub-ID#2 `0x39`, M2-101 §8). Carries one chunk of the message.
+/// The answer to a Subscription (sub-ID#2 `0x39`, M2-101 §8).
+///
+/// It carries one chunk of the message.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct SubscriptionReply {
-    /// The sender, Device ID and Message Format Version of the message.
-    /// The Device ID is the Function Block (`0x7F`) (M2-101 §8.2).
+    /// The sender and version. The Device ID is the Function Block (`0x7F`) (M2-101 §8.2).
     pub header: Header,
-    /// The MUID of the receiving device.
+    /// The device it is for.
     pub destination: Muid,
-    /// The chunk: the Request ID, the chunk numbers, the Header Data and the Property Data.
+    /// The chunk: the Request ID, chunk numbers, header text and data.
     pub chunk: Chunk,
 }
 
-/// A Notify message, which reports the status of a transaction by its Request ID, in the
-/// fields of a chunk (sub-ID#2 `0x3F`, M2-101 §8.13, Table 39). A device should not send one; one received is read as M2-103 §12
-/// says, with its status in the Header Data.
+/// A status report for a request (sub-ID#2 `0x3F`, M2-101 §8.13, Table 39). A device should not send one. One that arrives is read as M2-103 §12 says.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Notify {
-    /// The sender, Device ID and Message Format Version of the message.
-    /// The Device ID is the Function Block (`0x7F`) (M2-101 §8.2).
+    /// The sender and version. The Device ID is the Function Block (`0x7F`) (M2-101 §8.2).
     pub header: Header,
-    /// The MUID of the receiving device.
+    /// The device it is for.
     pub destination: Muid,
     /// The chunk that carries the status.
     pub chunk: Chunk,
@@ -165,34 +174,56 @@ impl Notify {
     pub const SUB_ID_2: U7 = U7::new(0x3F).unwrap();
 }
 
-/// A Property Exchange message (M2-101 Table 4, §8): the two Capabilities messages, the six
-/// that carry a chunk (the Get, Set and Subscription transactions' Inquiries and Replies), and
-/// Notify.
+/// Any Property Exchange message (M2-101 Table 4, §8).
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi_ci::Muid;
+/// use tutti_midi_ci::header::Header;
+/// use tutti_midi_ci::property_exchange::{
+///     Chunk, ChunkNumber, Message, MessageKind, NumberOfThisChunk, RequestId,
+/// };
+///
+/// let chunk = Chunk::new(
+///     RequestId::new(1).unwrap(),
+///     Some(ChunkNumber::FIRST),
+///     NumberOfThisChunk::Number(ChunkNumber::FIRST),
+///     br#"{"resource":"DeviceInfo"}"#.to_vec(),
+///     Vec::new(),
+/// )
+/// .unwrap();
+/// let header = Header::new(Muid::new(0x42).unwrap());
+/// let question = Message::from_kind(
+///     MessageKind::GET_INQUIRY, header, Muid::new(0x43).unwrap(), chunk,
+/// );
+/// assert!(matches!(question, Message::GetPropertyDataInquiry(_)));
+/// assert_eq!(question.kind(), Some(MessageKind::GET_INQUIRY));
+/// ```
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Message {
-    /// An Inquiry: Property Exchange Capabilities.
+    /// What do you support?
     CapabilitiesInquiry(CapabilitiesInquiry),
-    /// A Reply to Property Exchange Capabilities.
+    /// This is what I support.
     CapabilitiesReply(CapabilitiesReply),
-    /// An Inquiry: Get Property Data.
+    /// Get.
     GetPropertyDataInquiry(GetPropertyDataInquiry),
-    /// A Reply to Get Property Data.
+    /// The answer to a Get.
     GetPropertyDataReply(GetPropertyDataReply),
-    /// An Inquiry: Set Property Data.
+    /// Set.
     SetPropertyDataInquiry(SetPropertyDataInquiry),
-    /// A Reply to Set Property Data.
+    /// The answer to a Set.
     SetPropertyDataReply(SetPropertyDataReply),
-    /// A Subscription.
+    /// Start or stop a Subscription.
     Subscription(Subscription),
-    /// A Reply to Subscription.
+    /// The answer to a Subscription.
     SubscriptionReply(SubscriptionReply),
-    /// A Notify message.
+    /// A status report.
     Notify(Notify),
 }
 
 impl Message {
-    /// Creates the Get, Set or Subscription message of `kind` from `header`, `destination` and
-    /// `chunk`.
+    /// Creates the Get, Set or Subscription message of `kind` from its parts. See the [type page](Message).
     #[must_use]
     pub fn from_kind(kind: MessageKind, header: Header, destination: Muid, chunk: Chunk) -> Self {
         match kind {
@@ -229,7 +260,7 @@ impl Message {
         }
     }
 
-    /// The sender, Device ID and Message Format Version of the message.
+    /// Returns the sender and version.
     #[must_use]
     pub fn header(&self) -> Header {
         match self {
@@ -245,7 +276,7 @@ impl Message {
         }
     }
 
-    /// The Destination MUID.
+    /// Returns the device it is for.
     #[must_use]
     pub fn destination(&self) -> Muid {
         match self {
@@ -261,8 +292,7 @@ impl Message {
         }
     }
 
-    /// Which of the six messages that carry a chunk this is, or `None` for the Capabilities
-    /// messages and Notify.
+    /// Returns which of the six chunked messages this is, or `None` for the Capabilities messages and Notify.
     #[must_use]
     pub const fn kind(&self) -> Option<MessageKind> {
         match self {
@@ -276,8 +306,7 @@ impl Message {
         }
     }
 
-    /// The chunk of one of the six messages that carry a chunk, or `None` for the Capabilities
-    /// messages and Notify.
+    /// Returns the chunk of one of the six chunked messages, or `None` for the others.
     #[must_use]
     pub fn chunk(&self) -> Option<&Chunk> {
         match self {
@@ -291,7 +320,7 @@ impl Message {
         }
     }
 
-    /// The message's Sub-ID#2.
+    /// Returns the sub-ID#2.
     #[must_use]
     pub const fn sub_id2(&self) -> U7 {
         match self {

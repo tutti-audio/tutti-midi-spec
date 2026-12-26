@@ -1,4 +1,4 @@
-//! The status codes of the MIDI-CI NAK message (M2-101 §5.11, Table 16).
+//! The status codes of the "no" message, NAK (M2-101 §5.11, Table 16).
 
 use tutti_midi1::U7;
 
@@ -6,42 +6,48 @@ use crate::management::{StatusCode, sealed};
 use crate::property_exchange::Role;
 use crate::timeout;
 
-/// A NAK's status code and status data (M2-101 §5.11.2, Table 16).
+/// Why a device says "no": the status code and data of a NAK (M2-101 §5.11.2, Table 16).
 ///
-/// A pair the table names is its variant; any other pair (including the
-/// reserved codes `0x60` to `0x7F`) is [`Other`](Self::Other), which holds it
-/// as it came, so every status read writes back as it was.
+/// A pair the table does not name, including the reserved `0x60` to `0x7F`, is
+/// [`Other`](Self::Other), so whatever was read can be written back.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi_ci::management::StatusCode;
+/// use tutti_midi_ci::nak::Status;
+///
+/// assert_eq!(Status::default(), Status::Nak);
+/// assert_eq!(Status::MessageNotSupported.code().get(), 0x01);
+/// ```
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum Status {
-    /// `0x00`: generic failure, do not retry.
+    /// No, and do not retry (`0x00`).
     #[default]
     Nak,
-    /// `0x01`: the MIDI-CI message is not supported.
+    /// The message is not supported (`0x01`).
     MessageNotSupported,
-    /// `0x02`: the MIDI-CI version is not supported.
+    /// The MIDI-CI version is not supported (`0x02`).
     VersionNotSupported,
-    /// `0x03`: the Channel, Group or Function Block is not in use.
+    /// The Channel, Group or Function Block is not in use (`0x03`).
     NotInUse,
-    /// `0x04`: the Profile is not supported on the requested Channel, Group
-    /// or Function Block.
+    /// The Profile is not supported there (`0x04`).
     ProfileNotSupported,
-    /// `0x12`: Flow Control, resend the most recent Chunk.
+    /// Send the last chunk again (`0x12`).
     FlowControlResendMostRecentChunk,
-    /// `0x20`: the responder (status data 0) or the initiator (status data 1)
-    /// terminates the transaction.
+    /// The Responder or the Initiator ends the exchange (`0x20`).
     TerminatesTransaction(Role),
-    /// `0x21`: Property Exchange Chunks are out of sequence and cannot be
-    /// recovered.
+    /// Chunks arrived out of order and cannot be recovered (`0x21`).
     ChunksOutOfSequence,
-    /// `0x40`: an error occurred and a retry is recommended.
+    /// Something went wrong; try again (`0x40`).
     Error,
-    /// `0x41`: the message was malformed.
+    /// The message was broken (`0x41`).
     Malformed,
-    /// `0x42`: a timeout has occurred.
+    /// A wait ran out (`0x42`).
     Timeout,
-    /// `0x43`: busy, try again after the status data's time.
+    /// Busy; try again after this long (`0x43`).
     Busy(timeout::Wait),
-    /// A status code and data the table does not name.
+    /// A code the table does not name.
     Other {
         /// The status code.
         code: U7,

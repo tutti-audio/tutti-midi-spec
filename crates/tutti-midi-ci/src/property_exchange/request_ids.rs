@@ -1,4 +1,4 @@
-//! The Request IDs one device has in use toward one peer (M2-103 §5.3).
+//! The Request IDs one device has in use with another (M2-103 §5.3).
 
 use tutti_midi_set::{Set, Slot};
 
@@ -19,9 +19,25 @@ impl Slot for RequestId {
     }
 }
 
-/// Tracks which of the 128 Property Exchange Request IDs are in use with one peer.
+/// Keeps track of which of the 128 Request IDs are in use with one other device (M2-103 §5.3).
 ///
-/// See M2-103 §5.3 (Request ID).
+/// # Examples
+///
+/// With room for two requests at once, a third is refused:
+///
+/// ```
+/// use tutti_midi_ci::property_exchange::{RequestIds, SimultaneousRequests};
+///
+/// let mut ids = RequestIds::default();
+/// let two = SimultaneousRequests::new(2).unwrap();
+/// let first = ids.allocate(two).unwrap();
+/// let second = ids.allocate(two).unwrap();
+/// assert_ne!(first, second);
+/// assert_eq!(ids.allocate(two), None);
+///
+/// ids.release(first);
+/// assert!(ids.allocate(two).is_some());
+/// ```
 #[derive(Clone, Debug, Default)]
 pub struct RequestIds {
     used: Set<RequestId>,
@@ -29,9 +45,9 @@ pub struct RequestIds {
 }
 
 impl RequestIds {
-    /// Returns an unused Request ID and marks it in use, or `None` if `limit` IDs are
-    /// already in use (no free ID is allowed). It tries the IDs in order, starting after the
-    /// one it gave last.
+    /// Returns a free Request ID and marks it used, or `None` if `limit` are in use already.
+    ///
+    /// IDs are tried in order, after the last one given. See the [type page](RequestIds).
     pub fn allocate(&mut self, limit: SimultaneousRequests) -> Option<RequestId> {
         if self.used.len() >= usize::from(limit.get()) {
             return None;
@@ -45,7 +61,7 @@ impl RequestIds {
             })
     }
 
-    /// Gives `id` back, so it can be allocated again.
+    /// Frees `id` so it can be given out again.
     pub fn release(&mut self, id: RequestId) {
         self.used.remove(id);
     }

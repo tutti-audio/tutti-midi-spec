@@ -1,26 +1,34 @@
-//! The Device ID byte of a MIDI-CI message (M2-101 §3.2).
+//! The Device ID byte of a message (M2-101 §3.2).
 
 use tutti_midi1::MidiChannel;
 
-/// The Device ID byte of a message (M2-101 §3.2 and Table 5): which Channel,
-/// Group or Function Block it is to or from.
+/// Which part of a device a message is about: one Channel, the Group or the Function Block
+/// (M2-101 §3.2, Table 5).
 ///
-/// `00` to `0F` address MIDI Channels 1 to 16, `7E` the Group and `7F` the
-/// Function Block; `10` to `7D` are reserved, and a reserved value is not one.
+/// `0x10` to `0x7D` are reserved.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi_ci::header::DeviceId;
+///
+/// assert_eq!(DeviceId::new(0x7F), Some(DeviceId::FunctionBlock));
+/// assert_eq!(DeviceId::Group.get(), 0x7E);
+/// assert_eq!(DeviceId::new(0x10), None);
+/// assert!(DeviceId::try_from(0x10).is_err());
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum DeviceId {
-    /// One MIDI Channel of the Group (`0x00..=0x0F`).
+    /// One Channel of the Group (`0x00..=0x0F`).
     Channel(MidiChannel),
-    /// The whole Group, not channelized (`0x7E`).
+    /// The whole Group (`0x7E`).
     Group,
-    /// The whole Function Block, not channelized (`0x7F`), the default of an
-    /// inquiry and its reply.
+    /// The whole Function Block (`0x7F`), the usual address.
     FunctionBlock,
 }
 
 impl DeviceId {
-    /// The Device ID, or `None` for a reserved value (`0x10..=0x7D`) or one with
-    /// the top bit set.
+    /// Returns the Device ID of a byte, or `None` for a reserved or too large one.
     #[must_use]
     pub const fn new(raw: u8) -> Option<Self> {
         match raw {
@@ -33,7 +41,7 @@ impl DeviceId {
         }
     }
 
-    /// The Device ID byte.
+    /// Returns the byte.
     #[must_use]
     pub const fn get(self) -> u8 {
         match self {
@@ -44,9 +52,7 @@ impl DeviceId {
     }
 }
 
-/// A raw value that is not a Device ID.
-///
-/// See M2-101 §3.2 (Device ID).
+/// A byte that is not a Device ID (M2-101 §3.2).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error, Hash)]
 #[error("{0} ({0:#04x}) is not a MIDI-CI Device ID (reserved)")]
 pub struct DeviceIdError(pub u8);
