@@ -24,17 +24,19 @@ use tutti_midi_file::smf::header::{Division, FirstTrack, Format};
 use tutti_midi_file::smf::track::Track;
 use tutti_midi1::{MidiChannel, U7, channel_voice::NoteNumber};
 
-// Middle C (60) for one quarter note, at 480 ticks to the quarter note.
-let middle_c = NoteNumber::new(60).unwrap();
-let loud = U7::new(100).unwrap();
-let track = Track::new().note(Tick::new(0), Tick::new(480), MidiChannel::MIN, middle_c, loud);
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    // Middle C (60) for one quarter note, at 480 ticks to the quarter note.
+    let middle_c = NoteNumber::new(60).unwrap();
+    let loud = U7::new(100).unwrap();
+    let track = Track::new().note(Tick::new(0), Tick::new(480), MidiChannel::MIN, middle_c, loud);
 
-let song = Smf::new(Division::per_quarter_note(480), Format::Format0(FirstTrack::new(track)))?;
-let read = Smf::from_bytes(&song.to_bytes())?;
+    let song = Smf::new(Division::per_quarter_note(480), Format::Format0(FirstTrack::new(track)))?;
+    let read = Smf::from_bytes(&song.to_bytes())?;
 
-let note = read.tracks()[0].notes().next().unwrap();
-assert_eq!((note.note, note.end), (middle_c, Tick::new(480)));
-# Ok::<(), Box<dyn std::error::Error>>(())
+    let note = read.tracks()[0].notes().next().unwrap();
+    assert_eq!((note.note, note.end), (middle_c, Tick::new(480)));
+    Ok(())
+}
 ```
 
 More in the documentation: `cargo doc --open -p tutti-midi-file`.

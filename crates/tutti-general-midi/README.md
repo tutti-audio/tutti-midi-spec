@@ -34,14 +34,16 @@ use tutti_midi1::MidiChannel;
 use tutti_ump::controller_state::ControllerState;
 use tutti_units::Amplitude;
 
-// Channel 10 plays drums from the start. Code counts channels from 0.
-let tenth = MidiChannel::new(9).unwrap();
-assert_eq!(channel::default_role(tenth), channel::Role::Rhythm);
+fn main() {
+    // Channel 10 plays drums from the start. Code counts channels from 0.
+    let tenth = MidiChannel::new(9).unwrap();
+    assert_eq!(channel::default_role(tenth), channel::Role::Rhythm);
 
-// A channel that nothing has changed yet is a little below full volume.
-let state = ControllerState::new(INITIAL_VALUES);
-let level = channel_volume::gain(state.volume(), state.expression());
-assert!(level < Amplitude::UNITY);
+    // A channel that nothing has changed yet is a little below full volume.
+    let state = ControllerState::new(INITIAL_VALUES);
+    let level = channel_volume::gain(state.volume(), state.expression());
+    assert!(level < Amplitude::UNITY);
+}
 ```
 
 The [documentation of the crate](https://github.com/tutti-audio/tutti-midi-spec/blob/main/crates/tutti-general-midi/src/lib.rs) says which part to use for what.

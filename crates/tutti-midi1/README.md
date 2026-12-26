@@ -22,11 +22,13 @@ A key press on the second channel, middle C (60) at velocity 100:
 ```rust
 use tutti_midi1::{Message, data_format::Parser};
 
-let mut parser = Parser::new();
-let mut messages = parser.push_all(&[0x91, 60, 100]);
-let Some(Message::ChannelVoice(channel, voice)) = messages.next() else { panic!() };
-assert_eq!(channel.one_based(), 2);
-assert_eq!(voice.to_bytes(channel).as_slice(), [0x91, 60, 100]);
+fn main() {
+    let mut parser = Parser::new();
+    let mut messages = parser.push_all(&[0x91, 60, 100]);
+    let Some(Message::ChannelVoice(channel, voice)) = messages.next() else { panic!() };
+    assert_eq!(channel.one_based(), 2);
+    assert_eq!(voice.to_bytes(channel).as_slice(), [0x91, 60, 100]);
+}
 ```
 
 ## Features

@@ -34,37 +34,39 @@ use tutti_midi1::sysex::ManufacturerId;
 use tutti_midi1::{U7, U14};
 use tutti_ump::Instant;
 
-// Who each device is. `7D` is the manufacturer id set aside for tests.
-let zero = U7::MIN;
-let identity = IdentityReply {
-    manufacturer: ManufacturerId::try_from([U7::new(0x7D).unwrap(), zero, zero]).unwrap(),
-    family_code: U14::MIN,
-    family_member_code: U14::MIN,
-    software_revision_level: SoftwareRevisionLevel::from([zero; 4]),
-};
-let size = ReceivableMaximumSysExMessageSize::new(512).unwrap();
-let builder = Device::builder(identity, size, 8);
+fn main() {
+    // Who each device is. `7D` is the manufacturer id set aside for tests.
+    let zero = U7::MIN;
+    let identity = IdentityReply {
+        manufacturer: ManufacturerId::try_from([U7::new(0x7D).unwrap(), zero, zero]).unwrap(),
+        family_code: U14::MIN,
+        family_member_code: U14::MIN,
+        software_revision_level: SoftwareRevisionLevel::from([zero; 4]),
+    };
+    let size = ReceivableMaximumSysExMessageSize::new(512).unwrap();
+    let builder = Device::builder(identity, size, 8);
 
-// Each device picks a random address, its MUID. Use a real random source;
-// counting is only good enough for an example.
-let numbers = |mut n: u32| move || { n += 1; n };
-let now = Instant::from_micros(0);
+    // Each device picks a random address, its MUID. Use a real random source;
+    // counting is only good enough for an example.
+    let numbers = |mut n: u32| move || { n += 1; n };
+    let now = Instant::from_micros(0);
 
-let mut from_keyboard = Vec::new();
-let mut keyboard = builder.clone().start(numbers(100), now, &mut from_keyboard);
-let mut synth = builder.start(numbers(200), now, &mut Vec::new());
+    let mut from_keyboard = Vec::new();
+    let mut keyboard = builder.clone().start(numbers(100), now, &mut from_keyboard);
+    let mut synth = builder.start(numbers(200), now, &mut Vec::new());
 
-// Carry a message across: to bytes, as a cable would, and back.
-let carry = |message: &Message| Message::decode(message.encode().payload());
+    // Carry a message across: to bytes, as a cable would, and back.
+    let carry = |message: &Message| Message::decode(message.encode().payload());
 
-let hello = from_keyboard.iter().find_map(Action::message).unwrap();
-let mut from_synth = Vec::new();
-synth.on_message(&carry(hello), now, &mut from_synth);
+    let hello = from_keyboard.iter().find_map(Action::message).unwrap();
+    let mut from_synth = Vec::new();
+    synth.on_message(&carry(hello), now, &mut from_synth);
 
-let reply = from_synth.iter().find_map(Action::message).unwrap();
-let mut events = Vec::new();
-keyboard.on_message(&carry(reply), now, &mut events);
-assert_eq!(events, [Action::Event(Event::Discovered(synth.muid()))]);
+    let reply = from_synth.iter().find_map(Action::message).unwrap();
+    let mut events = Vec::new();
+    keyboard.on_message(&carry(reply), now, &mut events);
+    assert_eq!(events, [Action::Event(Event::Discovered(synth.muid()))]);
+}
 ```
 
 The crate page says which type to use for what. Build it with `cargo doc --open -p tutti-midi-ci`.

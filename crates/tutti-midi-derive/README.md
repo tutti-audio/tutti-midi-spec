@@ -26,9 +26,11 @@ enum Sign {
     Negative,
 }
 
-assert_eq!(Sign::new(1), Some(Sign::Negative));
-assert_eq!(Sign::Positive.get(), 0);
-assert_eq!(Sign::new(2), None);
+fn main() {
+    assert_eq!(Sign::new(1), Some(Sign::Negative));
+    assert_eq!(Sign::Positive.get(), 0);
+    assert_eq!(Sign::new(2), None);
+}
 ```
 
 It needs Rust 1.100 or later; that minimum is raised only in a minor release.

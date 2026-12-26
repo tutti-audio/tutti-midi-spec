@@ -52,55 +52,58 @@ use tutti_ump::Instant;
 fn u7(n: u8) -> U7 {
     U7::new(n).unwrap()
 }
-let identity = IdentityReply {
-    manufacturer: ManufacturerId::try_from([u7(0), u7(0x21), u7(0x09)]).unwrap(),
-    family_code: U14::from_le_bytes([1, 2]).unwrap(),
-    family_member_code: U14::from_le_bytes([3, 4]).unwrap(),
-    software_revision_level: SoftwareRevisionLevel::from([u7(5), u7(6), u7(7), u7(8)]),
-};
-let builder = Device::builder(identity, ReceivableMaximumSysExMessageSize::new(512).unwrap(), 8)
-    .categories(Categories::PROFILE_CONFIGURATION);
-let random = |mut seed: u32| {
-    move || {
-        seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
-        seed
+
+fn main() {
+    let identity = IdentityReply {
+        manufacturer: ManufacturerId::try_from([u7(0), u7(0x21), u7(0x09)]).unwrap(),
+        family_code: U14::from_le_bytes([1, 2]).unwrap(),
+        family_member_code: U14::from_le_bytes([3, 4]).unwrap(),
+        software_revision_level: SoftwareRevisionLevel::from([u7(5), u7(6), u7(7), u7(8)]),
+    };
+    let builder = Device::builder(identity, ReceivableMaximumSysExMessageSize::new(512).unwrap(), 8)
+        .categories(Categories::PROFILE_CONFIGURATION);
+    let random = |mut seed: u32| {
+        move || {
+            seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            seed
+        }
+    };
+    let across = |message: &Message| Message::decode(message.encode().payload());
+    let now = Instant::from_micros(0);
+
+    // The responding device offers the Profile, enabled, on Channel 1.
+    let channel = MidiChannel::new(0).unwrap();
+    let one = NumberOfChannels::new(1).unwrap();
+    let offer = SupportedProfiles::try_from(vec![(
+        DeviceId::Channel(channel),
+        rotary_speaker::Profile::PROFILE_ID,
+        SupportedProfile::new(one).enabled(one),
+    )])
+    .unwrap();
+    let mut sink = Vec::new();
+    let mut responder = builder.clone().start(random(2), now, &mut sink);
+    responder.set_supported_profiles(&offer, &mut sink);
+
+    // The asking device is any other MUID; it asks which Profiles the responder has.
+    let mut out = Vec::new();
+    let mut initiator = Initiator::new(
+        builder.start(random(1), now, &mut sink).muid(),
+        responder.muid(),
+        Duration::from_secs(1),
+        now,
+        &mut out,
+    );
+    let mut answers = Vec::new();
+    responder.on_message(&across(out[0].message().unwrap()), now, &mut answers);
+    for answer in answers.iter().filter_map(Action::message) {
+        let mut events: Vec<Action<initiator::Event>> = Vec::new();
+        initiator.on_message(&across(answer), now, &mut events);
     }
-};
-let across = |message: &Message| Message::decode(message.encode().payload());
-let now = Instant::from_micros(0);
 
-// The responding device offers the Profile, enabled, on Channel 1.
-let channel = MidiChannel::new(0).unwrap();
-let one = NumberOfChannels::new(1).unwrap();
-let offer = SupportedProfiles::try_from(vec![(
-    DeviceId::Channel(channel),
-    rotary_speaker::Profile::PROFILE_ID,
-    SupportedProfile::new(one).enabled(one),
-)])
-.unwrap();
-let mut sink = Vec::new();
-let mut responder = builder.clone().start(random(2), now, &mut sink);
-responder.set_supported_profiles(&offer, &mut sink);
-
-// The asking device is any other MUID; it asks which Profiles the responder has.
-let mut out = Vec::new();
-let mut initiator = Initiator::new(
-    builder.start(random(1), now, &mut sink).muid(),
-    responder.muid(),
-    Duration::from_secs(1),
-    now,
-    &mut out,
-);
-let mut answers = Vec::new();
-responder.on_message(&across(out[0].message().unwrap()), now, &mut answers);
-for answer in answers.iter().filter_map(Action::message) {
-    let mut events: Vec<Action<initiator::Event>> = Vec::new();
-    initiator.on_message(&across(answer), now, &mut events);
+    let table = initiator.table();
+    assert!(rotary_speaker::Profile::is_enabled_on(table, channel));
+    assert!(!rotary_speaker::Profile::is_enabled_on(table, MidiChannel::new(1).unwrap()));
 }
-
-let table = initiator.table();
-assert!(rotary_speaker::Profile::is_enabled_on(table, channel));
-assert!(!rotary_speaker::Profile::is_enabled_on(table, MidiChannel::new(1).unwrap()));
 ```
 
 The [documentation of the crate](https://github.com/tutti-audio/tutti-midi-spec/blob/main/crates/tutti-midi-ci-profiles/src/lib.rs)

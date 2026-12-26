@@ -29,18 +29,20 @@ use tutti_ump::midi1::{MidiChannel, channel_voice::NoteNumber};
 use tutti_ump::midi2::{ChannelVoice, Velocity};
 use tutti_ump::{Message, Ump};
 
-let middle_c = NoteNumber::new(60).unwrap();
-let pressed = Message::midi2(
-    MidiChannel::MIN, // the first channel
-    ChannelVoice::note_on(middle_c, Velocity::new(0x8000)), // half of the top velocity
-);
+fn main() {
+    let middle_c = NoteNumber::new(60).unwrap();
+    let pressed = Message::midi2(
+        MidiChannel::MIN, // the first channel
+        ChannelVoice::note_on(middle_c, Velocity::new(0x8000)), // half of the top velocity
+    );
 
-// The sender turns the message into words.
-let packet = Ump::from(pressed);
-assert_eq!(packet.words(), [0x4090_3C00, 0x8000_0000]);
+    // The sender turns the message into words.
+    let packet = Ump::from(pressed);
+    assert_eq!(packet.words(), [0x4090_3C00, 0x8000_0000]);
 
-// The receiver turns the words back into the message.
-assert_eq!(packet.decode(), Ok(pressed));
+    // The receiver turns the words back into the message.
+    assert_eq!(packet.decode(), Ok(pressed));
+}
 ```
 
 `cargo doc --open -p tutti-ump` builds the documentation, which says which type to use for what.

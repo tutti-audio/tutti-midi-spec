@@ -31,22 +31,24 @@ use tutti_mpe::zone::{Configuration, Kind, MemberCount};
 use tutti_ump::Group;
 use tutti_ump::midi2::{Attribute, BendValue, ChannelVoice};
 
-// One zone: Channel 1 manages, Channels 2 to 8 take the notes.
-let mut receiver = Receiver::<u32, Zones>::new(Group::MIN, NonZeroUsize::new(16).unwrap());
-let lower = Configuration::new(Kind::Lower, MemberCount::new(7).unwrap());
-receiver.set_layout(Some(Zones::from_zone(lower.into())));
+fn main() {
+    // One zone: Channel 1 manages, Channels 2 to 8 take the notes.
+    let mut receiver = Receiver::<u32, Zones>::new(Group::MIN, NonZeroUsize::new(16).unwrap());
+    let lower = Configuration::new(Kind::Lower, MemberCount::new(7).unwrap());
+    receiver.set_layout(Some(Zones::from_zone(lower.into())));
 
-// Two notes, each on its own channel. Channels count from 0 here.
-let (first, second) = (MidiChannel::new(1).unwrap(), MidiChannel::new(2).unwrap());
-receiver.start(first, NoteNumber::new(60).unwrap(), Attribute::NoAttributeData, 1);
-receiver.start(second, NoteNumber::new(64).unwrap(), Attribute::NoAttributeData, 2);
+    // Two notes, each on its own channel. Channels count from 0 here.
+    let (first, second) = (MidiChannel::new(1).unwrap(), MidiChannel::new(2).unwrap());
+    receiver.start(first, NoteNumber::new(60).unwrap(), Attribute::NoAttributeData, 1);
+    receiver.start(second, NoteNumber::new(64).unwrap(), Attribute::NoAttributeData, 2);
 
-// Bend the first note's channel all the way up: 48 semitones by default.
-receiver.receive(first, ChannelVoice::PitchBend(BendValue::MAX));
+    // Bend the first note's channel all the way up: 48 semitones by default.
+    receiver.receive(first, ChannelVoice::PitchBend(BendValue::MAX));
 
-let pitch = |id| receiver.expression(id).unwrap().pitch.to_semitones().get();
-assert_eq!(pitch(1), 108.0);
-assert_eq!(pitch(2), 64.0);
+    let pitch = |id| receiver.expression(id).unwrap().pitch.to_semitones().get();
+    assert_eq!(pitch(1), 108.0);
+    assert_eq!(pitch(2), 64.0);
+}
 ```
 
 The [documentation of the crate](https://github.com/tutti-audio/tutti-midi-spec/blob/main/crates/tutti-mpe/src/lib.rs) says which type to use for what. Build it with `cargo doc --open -p tutti-mpe --all-features`.

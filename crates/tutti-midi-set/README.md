@@ -37,10 +37,12 @@ impl Slot for Pad {
     }
 }
 
-let mut hit = Set::<Pad>::EMPTY;
-hit.insert(Pad(3));
-hit.insert(Pad(1));
-assert_eq!(hit.iter().collect::<Vec<_>>(), [Pad(1), Pad(3)]);
+fn main() {
+    let mut hit = Set::<Pad>::EMPTY;
+    hit.insert(Pad(3));
+    hit.insert(Pad(1));
+    assert_eq!(hit.iter().collect::<Vec<_>>(), [Pad(1), Pad(3)]);
+}
 ```
 
 The optional `serde` feature saves and loads a set. It needs Rust 1.100 or later; that minimum is raised only in a minor release.

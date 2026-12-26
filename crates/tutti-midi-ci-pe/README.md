@@ -65,63 +65,65 @@ fn talk(
     heard
 }
 
-// The synth has one setting: whether its own keys play its own sounds.
-let mut store = Store::new();
-store.declare(resource_list::Entry::standard(Defined::LocalOn).build().unwrap());
-store.put(None, Data::LocalOn(true)).unwrap();
+fn main() {
+    // The synth has one setting: whether its own keys play its own sounds.
+    let mut store = Store::new();
+    store.declare(resource_list::Entry::standard(Defined::LocalOn).build().unwrap());
+    store.put(None, Data::LocalOn(true)).unwrap();
 
-// Each device picked a random address, its MUID.
-let (keyboard_muid, synth_muid) = (Muid::new(1).unwrap(), Muid::new(2).unwrap());
-let size = ReceivableMaximumSysExMessageSize::new(512).unwrap();
-let capabilities = Capabilities::new(SimultaneousRequests::new(4).unwrap());
-let reassembly = ReassemblyLimits {
-    streams: MessageLimit::new(8).unwrap(),
-    bytes: BufferLimit::new(1 << 16).unwrap(),
-};
-let body_limit = BodyLimit::new(1 << 16).unwrap();
+    // Each device picked a random address, its MUID.
+    let (keyboard_muid, synth_muid) = (Muid::new(1).unwrap(), Muid::new(2).unwrap());
+    let size = ReceivableMaximumSysExMessageSize::new(512).unwrap();
+    let capabilities = Capabilities::new(SimultaneousRequests::new(4).unwrap());
+    let reassembly = ReassemblyLimits {
+        streams: MessageLimit::new(8).unwrap(),
+        bytes: BufferLimit::new(1 << 16).unwrap(),
+    };
+    let body_limit = BodyLimit::new(1 << 16).unwrap();
 
-let mut synth = Responder::new(
-    synth_muid,
-    responder::Settings { capabilities, reassembly, body_limit, max_subscriptions: 16 },
-);
-// MIDI-CI Discovery told the synth who the keyboard is.
-synth.add_peer(keyboard_muid, size);
+    let mut synth = Responder::new(
+        synth_muid,
+        responder::Settings { capabilities, reassembly, body_limit, max_subscriptions: 16 },
+    );
+    // MIDI-CI Discovery told the synth who the keyboard is.
+    synth.add_peer(keyboard_muid, size);
 
-// The keyboard introduces itself and asks what the synth has.
-let now = Instant::from_micros(0);
-let mut out = Vec::new();
-let mut keyboard = Initiator::new(
-    keyboard_muid,
-    synth_muid,
-    transaction::Settings {
-        capabilities,
-        receivable_maximum_sysex_message_size: size,
-        reassembly,
-        body_limit,
-    },
-    now,
-    &mut out,
-);
-talk(&mut keyboard, &mut synth, &mut store, out);
-let list = keyboard.resource_list().expect("the synth sent its list");
-assert!(list.entry(&Defined::LocalOn).is_some());
+    // The keyboard introduces itself and asks what the synth has.
+    let now = Instant::from_micros(0);
+    let mut out = Vec::new();
+    let mut keyboard = Initiator::new(
+        keyboard_muid,
+        synth_muid,
+        transaction::Settings {
+            capabilities,
+            receivable_maximum_sysex_message_size: size,
+            reassembly,
+            body_limit,
+        },
+        now,
+        &mut out,
+    );
+    talk(&mut keyboard, &mut synth, &mut store, out);
+    let list = keyboard.resource_list().expect("the synth sent its list");
+    assert!(list.entry(&Defined::LocalOn).is_some());
 
-// "Is local control on?"
-let target = inquiry::Target::try_from(Defined::LocalOn).unwrap();
-let mut out = Vec::new();
-keyboard.get(&inquiry::Get::new(target.clone()), now, &mut out).unwrap();
-let heard = talk(&mut keyboard, &mut synth, &mut store, out);
-assert!(matches!(
-    &heard[..],
-    [initiator::Event::Get { result: Ok(Data::LocalOn(true)), .. }]
-));
+    // "Is local control on?"
+    let target = inquiry::Target::try_from(Defined::LocalOn).unwrap();
+    let mut out = Vec::new();
+    keyboard.get(&inquiry::Get::new(target.clone()), now, &mut out).unwrap();
+    let heard = talk(&mut keyboard, &mut synth, &mut store, out);
+    assert!(matches!(
+        &heard[..],
+        [initiator::Event::Get { result: Ok(Data::LocalOn(true)), .. }]
+    ));
 
-// "Turn it off."
-let mut out = Vec::new();
-let off = inquiry::Set::full(target.clone(), Data::LocalOn(false)).unwrap();
-keyboard.set(&off, now, &mut out).unwrap();
-talk(&mut keyboard, &mut synth, &mut store, out);
-assert_eq!(store.get(&target), Some(&Data::LocalOn(false)));
+    // "Turn it off."
+    let mut out = Vec::new();
+    let off = inquiry::Set::full(target.clone(), Data::LocalOn(false)).unwrap();
+    keyboard.set(&off, now, &mut out).unwrap();
+    talk(&mut keyboard, &mut synth, &mut store, out);
+    assert_eq!(store.get(&target), Some(&Data::LocalOn(false)));
+}
 ```
 
 The crate page says which type to use for what. Build it with `cargo doc --open -p tutti-midi-ci-pe`.
