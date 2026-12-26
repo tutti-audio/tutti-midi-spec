@@ -29,6 +29,8 @@ pub(crate) struct Pool {
     entries: Box<[Entry]>,
     heads: Box<[u16]>,
     free: u16,
+    /// How many values there are.
+    len: u16,
 }
 
 /// The entries of one owner, in the order of their ids.
@@ -57,6 +59,7 @@ impl Pool {
             entries: vec![UNUSED; usize::from(capacity)].into_boxed_slice(),
             heads: vec![NONE; owners].into_boxed_slice(),
             free: NONE,
+            len: 0,
         };
         pool.clear_all();
         pool
@@ -110,6 +113,7 @@ impl Pool {
             return false;
         };
         self.free = entry.next;
+        self.len = self.len.saturating_add(1);
         *entry = Entry {
             id,
             next: at,
@@ -131,6 +135,7 @@ impl Pool {
         self.link(owner, before, entry.next);
         self.entries[usize::from(at)].next = self.free;
         self.free = at;
+        self.len = self.len.saturating_sub(1);
         true
     }
 
@@ -143,6 +148,7 @@ impl Pool {
             };
             let next = core::mem::replace(&mut entry.next, self.free);
             self.free = at;
+            self.len = self.len.saturating_sub(1);
             at = next;
         }
     }
@@ -159,6 +165,12 @@ impl Pool {
                 .unwrap_or(NONE);
         }
         self.free = if count == 0 { NONE } else { 0 };
+        self.len = 0;
+    }
+
+    /// Whether no owner has a value.
+    pub(crate) fn is_empty(&self) -> bool {
+        self.len == 0
     }
 
     /// Makes the values of `to` those of `from`. Returns how many there was no room for.
@@ -187,6 +199,7 @@ impl Pool {
         self.entries.copy_from_slice(&from.entries);
         self.heads.copy_from_slice(&from.heads);
         self.free = from.free;
+        self.len = from.len;
         true
     }
 }

@@ -185,7 +185,20 @@ impl ChannelItem {
         values.chain(controllers).chain(generators)
     }
 
-    fn bit(self) -> usize {
+    /// The item of `bit`, the reverse of [`bit`](Self::bit).
+    fn from_bit(bit: usize) -> Option<Self> {
+        if let Some(number) = bit.checked_sub(GENERATOR_BITS) {
+            let number = u8::try_from(number).ok()?;
+            Generator::new(number).map(Self::Generator)
+        } else if let Some(number) = bit.checked_sub(CONTROLLER_BITS) {
+            let number = ControllerNumber::new(u8::try_from(number).ok()?)?;
+            DataController::new(number).map(Self::Controller)
+        } else {
+            ChannelValue::ALL.get(bit).copied().map(Self::Value)
+        }
+    }
+
+    pub(crate) fn bit(self) -> usize {
         match self {
             Self::Value(channel_value) => channel_value as usize,
             Self::Controller(controller) => CONTROLLER_BITS + usize::from(controller.get().get()),
@@ -248,8 +261,20 @@ impl ItemSet {
     ///
     /// See the example on [`ItemSet`].
     pub fn iter(&self) -> impl Iterator<Item = ChannelItem> {
-        let set = *self;
-        ChannelItem::all().filter(move |&item| set.contains(item))
+        // The set bits alone, each word's from its lowest: a chase goes through a set often.
+        self.0
+            .into_iter()
+            .zip((0..).step_by(64))
+            .flat_map(|(word, first)| {
+                core::iter::successors((word != 0).then_some(word), |&left| {
+                    let rest = left & (left - 1);
+                    (rest != 0).then_some(rest)
+                })
+                .filter_map(move |left| {
+                    let at = usize::try_from(left.trailing_zeros()).ok()?;
+                    ChannelItem::from_bit(first + at)
+                })
+            })
     }
 }
 

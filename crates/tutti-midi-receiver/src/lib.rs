@@ -197,8 +197,8 @@ pub use per_note::{
     PerNoteCapacity, PerNoteState, sensitivity_data,
 };
 pub use receiver::{
-    CapacityMismatch, Changes, Checkpoint, Config, Event, NoteData, NotePitch, NoteStart,
-    ParserState, Receiver,
+    CapacityMismatch, Changes, ChaseCursor, Checkpoint, Config, Event, NoteData, NotePitch,
+    NoteStart, ParserState, Receiver,
 };
 pub use reset_list::{Reset, ResetList, ResetLists, ResetValues, Unlisted};
 pub use settings::{Changed, Channel, ChannelSettings, Program};

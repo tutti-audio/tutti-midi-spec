@@ -129,6 +129,12 @@ fn play(receiver: &mut Receiver<u32>, saved: &mut Checkpoint) -> usize {
     }
     receiver.chase(|_| {});
     receiver.chase_to_start(|_| {});
+    let _ = receiver.chase_paced(saved, &mut Default::default(), |_| {
+        core::ops::ControlFlow::Continue(())
+    });
+    let _ = receiver.chase_to_start_paced(saved, &mut Default::default(), |_| {
+        core::ops::ControlFlow::Continue(())
+    });
     receiver.checkpoint_into(saved).unwrap();
     events += {
         receiver.copy_channel(channel(0), channel(1), |_, _| Semitones::new(0.0));

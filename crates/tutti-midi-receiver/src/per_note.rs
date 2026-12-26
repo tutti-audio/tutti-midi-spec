@@ -273,7 +273,7 @@ const ASSIGNABLE_ID: u16 = REGISTERED_ID + 256;
 
 impl PerNote {
     /// Its place in a Note Number's list of values: the order of the variants, then of numbers.
-    fn id(self) -> u16 {
+    pub(crate) fn id(self) -> u16 {
         match self {
             Self::Bend => BEND_ID,
             Self::Pressure => PRESSURE_ID,
@@ -282,7 +282,7 @@ impl PerNote {
         }
     }
 
-    fn from_id(id: u16) -> Option<Self> {
+    pub(crate) fn from_id(id: u16) -> Option<Self> {
         match id {
             BEND_ID => Some(Self::Bend),
             PRESSURE_ID => Some(Self::Pressure),
@@ -690,6 +690,20 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
         self.losses
     }
 
+    /// The state of one Group that keeps every value and tracks no note: a record of what was
+    /// sent.
+    pub(crate) fn without_notes(default_range: Semitones, capacity: PerNoteCapacity) -> Self {
+        Self {
+            groups: 1,
+            default_range,
+            values: Pool::new(CHANNELS * KEYS, capacity.get()),
+            live: Vec::new(),
+            ranges: vec![default_range; CHANNELS],
+            losses: Losses::ZERO,
+            out: Vec::with_capacity(MAX_EVENTS),
+        }
+    }
+
     /// Drops everything stored: values, notes and sensitivities (back to the default).
     ///
     /// # Examples
@@ -880,13 +894,15 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
             .pitch()
             .or(stored.map(|value| Pitch::from_q7_25(value.get())));
         let bend = self.slot_bend(at, address);
-        let dropped = self.live[at].push(Entry {
-            id,
-            own_pitch,
-            tuning,
-            bend,
-            released: false,
-            detached: false,
+        let dropped = self.live.get_mut(at).and_then(|live| {
+            live.push(Entry {
+                id,
+                own_pitch,
+                tuning,
+                bend,
+                released: false,
+                detached: false,
+            })
         });
         if let Some((id, released)) = dropped {
             self.losses += Losses::evicted(u64::from(!released));
@@ -944,7 +960,7 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
         let Some(at) = self.slot(address, note) else {
             return &self.out;
         };
-        if let Some(entry) = self.live[at].note_mut(id)
+        if let Some(entry) = self.live.get_mut(at).and_then(|live| live.note_mut(id))
             && entry.tuning != tuning
         {
             entry.tuning = tuning;
@@ -983,7 +999,7 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
     /// ```
     pub fn receive_note_off(&mut self, address: Address, note: NoteNumber) -> Option<Id> {
         let at = self.slot(address, note)?;
-        self.live[at].take_note_off()
+        self.live.get_mut(at)?.take_note_off()
     }
 
     /// The number's stored Per-Note Pitch Bend over the channel's sensitivity.
@@ -1021,13 +1037,15 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
         }
         match which.note_control(value) {
             Some(control) => {
-                for id in self.live[at].responding() {
+                for id in self.live.get(at).into_iter().flat_map(Live::responding) {
                     self.out.push(NoteEvent::Control { id, note, control });
                 }
             }
             None => {
-                if which != PerNote::Bend {
-                    self.live[at].set_pitch_of_all(Pitch::from_q7_25(value.get()));
+                if which != PerNote::Bend
+                    && let Some(live) = self.live.get_mut(at)
+                {
+                    live.set_pitch_of_all(Pitch::from_q7_25(value.get()));
                 }
                 self.send_pitches(at, address);
             }
@@ -1038,7 +1056,12 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
     fn send_pitches(&mut self, at: usize, address: Address) {
         let note = Self::key(at);
         let bend = self.slot_bend(at, address);
-        for entry in self.live[at].responding_mut() {
+        for entry in self
+            .live
+            .get_mut(at)
+            .into_iter()
+            .flat_map(Live::responding_mut)
+        {
             entry.bend = bend;
             let control = pitch_control(note, entry.own_pitch, entry.tuning, bend);
             let id = entry.id;
@@ -1055,12 +1078,19 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
         let Some(at) = self.slot(address, note) else {
             return;
         };
-        if management.detaches() {
-            self.live[at].detach();
+        if management.detaches()
+            && let Some(live) = self.live.get_mut(at)
+        {
+            live.detach();
         }
         if management.resets() {
             let note = Self::key(at);
-            for entry in self.live[at].responding_mut() {
+            for entry in self
+                .live
+                .get_mut(at)
+                .into_iter()
+                .flat_map(Live::responding_mut)
+            {
                 let id = entry.id;
                 if entry.own_pitch.is_some() || entry.bend.is_some() {
                     let control = pitch_control(note, None, entry.tuning, None);
@@ -1072,7 +1102,9 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
                 }
             }
             self.values.clear(at);
-            self.live[at].reset();
+            if let Some(live) = self.live.get_mut(at) {
+                live.reset();
+            }
         }
     }
 
@@ -1126,7 +1158,7 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
             let at = channel * KEYS + key;
             if self.values.remove(at, PRESSURE_ID) {
                 let control = NoteControl::Pressure(ControlValue::MIN);
-                for id in self.live[at].responding() {
+                for id in self.live.get(at).into_iter().flat_map(Live::responding) {
                     self.out.push(NoteEvent::Cleared { id, note, control });
                 }
             }
@@ -1164,7 +1196,8 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
             return &self.out;
         };
         for at in channel * KEYS..(channel + 1) * KEYS {
-            for entry in self.live[at].notes.iter_mut().flatten() {
+            let notes = self.live.get_mut(at).into_iter();
+            for entry in notes.flat_map(|live| live.notes.iter_mut().flatten()) {
                 if !entry.released {
                     entry.released = true;
                     let (id, note) = (entry.id, Self::key(at));
@@ -1209,8 +1242,10 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
     /// assert_eq!(notes.receive(address, press).len(), 1);
     /// ```
     pub fn end(&mut self, address: Address, note: NoteNumber, id: Id) {
-        if let Some(at) = self.slot(address, note) {
-            self.live[at].remove(id);
+        if let Some(at) = self.slot(address, note)
+            && let Some(live) = self.live.get_mut(at)
+        {
+            live.remove(id);
         }
     }
 }
@@ -1279,7 +1314,10 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
     /// The numbers of `address`'s channel, or none for a Group the state is not sized for.
     fn channel_slots_mut(&mut self, address: Address) -> &mut [Live<Id>] {
         match self.channel_index(address) {
-            Some(channel) => &mut self.live[channel * KEYS..(channel + 1) * KEYS],
+            Some(channel) => self
+                .live
+                .get_mut(channel * KEYS..(channel + 1) * KEYS)
+                .unwrap_or_default(),
             None => &mut [],
         }
     }
@@ -1289,11 +1327,9 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
         let channel = self.channel_index(address)?;
         (channel * KEYS..(channel + 1) * KEYS)
             .find(|&at| {
-                self.live[at]
-                    .notes
-                    .iter()
-                    .flatten()
-                    .any(|stored| stored.id == id)
+                self.live
+                    .get(at)
+                    .is_some_and(|live| live.notes.iter().flatten().any(|stored| stored.id == id))
             })
             .map(Self::key)
     }
@@ -1336,7 +1372,8 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
 
     fn live_note(&self, address: Address, note: NoteNumber, id: Id) -> Option<&Entry<Id>> {
         let at = self.slot(address, note)?;
-        self.live[at]
+        self.live
+            .get(at)?
             .notes
             .iter()
             .flatten()

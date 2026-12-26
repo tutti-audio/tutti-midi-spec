@@ -286,18 +286,6 @@ fn channel_pressure_is_per_channel() {
 }
 
 /// SplitMix64 from a fixed seed.
-struct SplitMix64(u64);
-
-impl SplitMix64 {
-    fn below(&mut self, bound: u64) -> u64 {
-        self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
-        let mut bits = self.0;
-        bits = (bits ^ (bits >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-        bits = (bits ^ (bits >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-        (bits ^ (bits >> 31)) % bound
-    }
-}
-
 /// Random bends, ranges and resets against a model of each channel's Pitch Bend and sensitivity:
 /// every message moves its own channel's pitch to the model's figure.
 #[test]

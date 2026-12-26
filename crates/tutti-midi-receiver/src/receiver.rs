@@ -1,7 +1,8 @@
 use alloc::vec::Vec;
 
+use alloc::boxed::Box;
+use core::num::NonZeroUsize;
 use tutti_midi_set::Set;
-use tutti_midi1::channel_mode::Mode;
 use tutti_midi1::channel_voice::{self, NoteNumber};
 use tutti_midi1::control_change::{ControllerNumber, Stop};
 use tutti_midi1::parameter_number::{DataEntry, DataStep, Nrpn, Rpn};
@@ -10,7 +11,7 @@ use tutti_midi1::receiver::{ModeSettings, SWITCH_CONTROLLERS};
 use tutti_midi1::{MidiChannel, U7};
 use tutti_units::{Bipolar, Losses, Normalized, RoundFrom, Semitones};
 
-use crate::items::{ChannelItem, ChannelValue, DataController, Generator, ItemSet, LAST_RANK};
+use crate::items::{ChannelItem, ChannelValue, DataController, Generator, ItemSet};
 use crate::parameter::{Item, Parameter, ParameterCapacity};
 use crate::per_note::{
     MAX_EVENTS, NoteControl, NoteEvent, PerNote, PerNoteCapacity, PerNoteState, sensitivity_data,
@@ -20,13 +21,14 @@ use crate::reset_list::ResetLists;
 use crate::settings::{Changed, Channel, ChannelSettings, keeps_no_value};
 use crate::soundfont_selector::Selector;
 use tutti_ump::function_block::GroupsSpanned;
-use tutti_ump::midi2::{
-    Attribute, BendValue, ChannelVoice, ControlValue, PerNoteManagement, Velocity,
-};
-use tutti_ump::reserved::MaybeReserved;
+use tutti_ump::midi2::{Attribute, ChannelVoice, ControlValue, Velocity};
 use tutti_ump::soundfont_nrpn;
 use tutti_ump::translation::{Translator, TranslatorChannel};
 use tutti_ump::{Address, Group, Message, Ump};
+
+mod chase;
+
+pub use chase::ChaseCursor;
 
 const SELECTS: [ControllerNumber; 4] = [
     ControllerNumber::NRPN_LSB,
@@ -377,51 +379,43 @@ fn with_start<Id: Copy>(
 }
 
 /// The message that gives Note Number `note` the value `value` of `which`.
-fn per_note_message(note: NoteNumber, which: PerNote, value: ControlValue) -> ChannelVoice {
-    match which {
-        PerNote::Bend => ChannelVoice::PerNotePitchBend {
-            note,
-            value: BendValue::new(value.get()),
-        },
-        PerNote::Pressure => ChannelVoice::PolyPressure { note, value },
-        PerNote::Registered(controller) => ChannelVoice::RegisteredPerNoteController {
-            note,
-            controller: MaybeReserved::Value(controller),
-            value,
-        },
-        PerNote::Assignable(controller) => ChannelVoice::AssignablePerNoteController {
-            note,
-            controller,
-            value,
-        },
-    }
-}
-
-/// A snapshot of everything a [`Receiver`] has been told apart from its notes, from
-/// [`Receiver::checkpoint`].
+/// Everything a [`Receiver`] has been told apart from its notes: a snapshot of one, from
+/// [`Receiver::checkpoint`], or the record of what a target was sent.
 ///
 /// It has each channel's [`ChannelSettings`], pedals, switches, mode and Per-Note Pitch Bend
 /// Sensitivity, the parameters, the per-note values of each Note Number, the Master Tuning, the
 /// Pitch Control, and where the MIDI 1.0 input stands ([`ParserState`]). Its size depends on the
-/// receiver's [`Config::parameters`] and [`Config::per_note_values`]. The [`ResetLists`] are no
-/// part of it: which Profiles are on is set by the caller, as the [`Config`] is, and a restore
-/// leaves them as they are.
+/// receiver's [`Config::parameters`] and [`Config::per_note_values`].
+///
+/// As a record it follows what you send a target: give each message to
+/// [`record_sent`](Self::record_sent), and let [`Receiver::chase_paced`] write what it lacks. It
+/// reads a message as a receiver does, without the notes. The [`ResetLists`] are no part of a
+/// snapshot: which Profiles are on is set by the caller, as the [`Config`] is, so a record is
+/// given its target's with [`set_reset_lists`](Self::set_reset_lists).
 ///
 /// Where it must be taken without allocating, make one first with [`new`](Self::new) and write
 /// into it with [`Receiver::checkpoint_into`].
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug)]
 pub struct Checkpoint {
-    notes: midi1::Checkpoint,
-    channels: [ChannelSettings; 16],
-    moved: [ItemSet; 16],
-    master_tuning: Semitones,
-    master_tuned: Set<MidiChannel>,
-    pitch_control: [Semitones; 16],
-    parser: ParserState,
-    parameters: Pool,
-    per_note: Pool,
-    parameter_capacity: ParameterCapacity,
-    per_note_capacity: PerNoteCapacity,
+    /// A receiver that keeps no note, so that a message is read in one place.
+    record: Box<Receiver<u8>>,
+}
+
+impl PartialEq for Checkpoint {
+    fn eq(&self, other: &Self) -> bool {
+        let [this, other] = [&*self.record, &*other.record];
+        this.notes.checkpoint() == other.notes.checkpoint()
+            && this.channels == other.channels
+            && this.moved == other.moved
+            && this.master_tuning == other.master_tuning
+            && this.master_tuned == other.master_tuned
+            && this.pitch_control == other.pitch_control
+            && this.parser_state() == other.parser_state()
+            && this.parameters == other.parameters
+            && this.output.per_note.stored() == other.output.per_note.stored()
+            && this.config.parameters == other.config.parameters
+            && this.config.per_note_values == other.config.per_note_values
+    }
 }
 
 impl Checkpoint {
@@ -447,7 +441,85 @@ impl Checkpoint {
     /// ```
     #[must_use]
     pub fn new(config: Config) -> Self {
-        Receiver::<u8>::new(Group::MIN, config).checkpoint()
+        let channel_notes = midi1::Config {
+            notes: NonZeroUsize::MIN,
+            ..config.channel_notes
+        };
+        let mut record = Receiver::new(
+            Group::MIN,
+            Config {
+                channel_notes,
+                ..config
+            },
+        );
+        record.output.per_note = PerNoteState::without_notes(
+            config.start.per_note_pitch_bend_sensitivity(),
+            config.per_note_values,
+        );
+        Self {
+            record: Box::new(record),
+        }
+    }
+
+    /// Takes a message you sent the target of this record, on `channel`: the record then has what
+    /// the target has. Note messages change what a note starts with, and no note is kept.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_ump::Group;
+    /// # use tutti_midi_receiver::ChannelSettings;
+    /// # use tutti_midi_receiver::midi1::{MidiChannel, receiver as midi1};
+    /// # use tutti_ump::midi2::{BendValue, ChannelVoice};
+    /// # use tutti_midi_receiver::{Checkpoint, Config, Receiver};
+    /// # let config = Config::new(
+    /// #     midi1::Config::new(NonZeroUsize::new(16).unwrap()),
+    /// #     ChannelSettings::DEFAULT,
+    /// # );
+    /// let bend = ChannelVoice::PitchBend(BendValue::MAX);
+    /// let mut receiver = Receiver::<u32>::new(Group::MIN, config);
+    /// receiver.receive(MidiChannel::MIN, bend, 1, |_| None);
+    /// let mut sent = Checkpoint::new(config);
+    /// sent.record_sent(MidiChannel::MIN, bend);
+    /// assert_eq!(sent, receiver.checkpoint());
+    /// ```
+    pub fn record_sent(&mut self, channel: MidiChannel, message: ChannelVoice) {
+        self.record.receive(channel, message, 0, |_| None);
+    }
+
+    /// Sets the Reset All Controllers lists of the target's `channel`, as
+    /// [`Receiver::set_reset_lists`] does.
+    ///
+    /// # Examples
+    ///
+    /// See the example on [`record_sent`](Self::record_sent) for a record;
+    /// [`Receiver::set_reset_lists`] for the lists.
+    pub fn set_reset_lists(&mut self, channel: MidiChannel, lists: ResetLists) {
+        self.record.set_reset_lists(channel, lists);
+    }
+
+    /// Returns the values [`record_sent`](Self::record_sent) and a chase found no room for.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_midi_receiver::ChannelSettings;
+    /// # use tutti_midi_receiver::midi1::receiver as midi1;
+    /// # use tutti_midi_receiver::{Checkpoint, Config};
+    /// # use tutti_units::Losses;
+    /// # let config = Config::new(
+    /// #     midi1::Config::new(NonZeroUsize::new(16).unwrap()),
+    /// #     ChannelSettings::DEFAULT,
+    /// # );
+    /// assert_eq!(Checkpoint::new(config).losses(), Losses::ZERO);
+    /// ```
+    #[must_use]
+    pub fn losses(&self) -> Losses {
+        let mut losses = self.record.refused;
+        losses += self.record.output.per_note.losses();
+        losses
     }
 }
 
@@ -2151,8 +2223,15 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// [`restore`](Self::restore).
     #[must_use]
     pub fn checkpoint(&self) -> Checkpoint {
+        let mut checkpoint = Checkpoint::new(self.config);
+        self.write_checkpoint(&mut checkpoint);
+        checkpoint
+    }
+
+    /// Writes what a checkpoint keeps into `checkpoint`, which has this receiver's room.
+    fn write_checkpoint(&self, checkpoint: &mut Checkpoint) {
         let Self {
-            group,
+            group: _,
             config: _,
             notes,
             channels,
@@ -2161,29 +2240,27 @@ impl<Id: Copy + Eq> Receiver<Id> {
             master_tuning,
             master_tuned,
             pitch_control,
-            translator,
-            soundfont,
+            translator: _,
+            soundfont: _,
             reset_lists: _,
             parameters,
             refused: _,
-            output: _,
+            output,
         } = self;
-        Checkpoint {
-            notes: notes.checkpoint(),
-            channels: *channels,
-            moved: *moved,
-            master_tuning: *master_tuning,
-            master_tuned: *master_tuned,
-            pitch_control: *pitch_control,
-            parser: ParserState {
-                translator: translator.group_channels(*group),
-                soundfont: *soundfont,
-            },
-            parameters: parameters.clone(),
-            per_note: self.output.per_note.stored().clone(),
-            parameter_capacity: self.config.parameters,
-            per_note_capacity: self.config.per_note_values,
-        }
+        let record = &mut *checkpoint.record;
+        // The capacities are equal, so both copies are taken.
+        record.parameters.copy_from(parameters);
+        record.output.per_note.restore(
+            output.per_note.stored(),
+            channels.map(|settings| settings.per_note_pitch_bend_sensitivity()),
+        );
+        record.notes.restore(&notes.checkpoint());
+        record.channels = *channels;
+        record.moved = *moved;
+        record.master_tuning = *master_tuning;
+        record.master_tuned = *master_tuned;
+        record.pitch_control = *pitch_control;
+        record.restore_parser_state(&self.parser_state());
     }
 
     /// Returns whether `checkpoint` has the room of this receiver, without which neither
@@ -2200,15 +2277,16 @@ impl<Id: Copy + Eq> Receiver<Id> {
     ///
     /// [`CapacityMismatch`], naming the room that differs.
     pub fn check_capacity(&self, checkpoint: &Checkpoint) -> Result<(), CapacityMismatch> {
-        if checkpoint.parameter_capacity != self.config.parameters {
+        let room = &checkpoint.record.config;
+        if room.parameters != self.config.parameters {
             return Err(CapacityMismatch::Parameters {
-                checkpoint: checkpoint.parameter_capacity,
+                checkpoint: room.parameters,
                 receiver: self.config.parameters,
             });
         }
-        if checkpoint.per_note_capacity != self.config.per_note_values {
+        if room.per_note_values != self.config.per_note_values {
             return Err(CapacityMismatch::PerNoteValues {
-                checkpoint: checkpoint.per_note_capacity,
+                checkpoint: room.per_note_values,
                 receiver: self.config.per_note_values,
             });
         }
@@ -2225,16 +2303,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// [`CapacityMismatch`] if `checkpoint` has other room. It is then as it was.
     pub fn checkpoint_into(&self, checkpoint: &mut Checkpoint) -> Result<(), CapacityMismatch> {
         self.check_capacity(checkpoint)?;
-        // The capacities are equal, so both copies are taken.
-        checkpoint.parameters.copy_from(&self.parameters);
-        checkpoint.per_note.copy_from(self.output.per_note.stored());
-        checkpoint.notes = self.notes.checkpoint();
-        checkpoint.channels = self.channels;
-        checkpoint.moved = self.moved;
-        checkpoint.master_tuning = self.master_tuning;
-        checkpoint.master_tuned = self.master_tuned;
-        checkpoint.pitch_control = self.pitch_control;
-        checkpoint.parser = self.parser_state();
+        self.write_checkpoint(checkpoint);
         Ok(())
     }
 
@@ -2286,36 +2355,24 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// [`CapacityMismatch`] if `checkpoint` has other room. Nothing is then changed.
     pub fn restore(&mut self, checkpoint: &Checkpoint) -> Result<(), CapacityMismatch> {
         self.check_capacity(checkpoint)?;
-        let Checkpoint {
-            notes,
-            channels,
-            master_tuning,
-            master_tuned,
-            pitch_control,
-            parser,
-            moved,
-            parameters,
-            per_note,
-            parameter_capacity: _,
-            per_note_capacity: _,
-        } = checkpoint;
-        self.parameters.copy_from(parameters);
+        let record = &*checkpoint.record;
+        self.parameters.copy_from(&record.parameters);
         self.output.begin();
-        let stops = self.notes.restore(notes);
+        let stops = self.notes.restore(&record.notes.checkpoint());
         self.output
             .out
             .extend(stops.iter().filter_map(|&event| match event {
                 midi1::Event::Stop(id) => Some(Event::Note(midi1::Event::Stop(id))),
                 _ => None,
             }));
-        self.channels = *channels;
-        self.moved = *moved;
-        self.master_tuning = *master_tuning;
-        self.master_tuned = *master_tuned;
-        self.pitch_control = *pitch_control;
-        self.restore_parser_state(parser);
+        self.channels = record.channels;
+        self.moved = record.moved;
+        self.master_tuning = record.master_tuning;
+        self.master_tuned = record.master_tuned;
+        self.pitch_control = record.pitch_control;
+        self.restore_parser_state(&record.parser_state());
         self.output.per_note.restore(
-            per_note,
+            record.output.per_note.stored(),
             self.channels
                 .map(|settings| settings.per_note_pitch_bend_sensitivity()),
         );
@@ -2515,293 +2572,6 @@ impl<Id: Copy + Eq> Receiver<Id> {
             .filter_map(|(which, value)| which.note_control(value))
     }
 
-    /// Writes the messages that bring a fresh receiver of the same configuration to where the
-    /// channels are.
-    ///
-    /// Use it to bring a new listener up to date. It writes what differs from the start, so a value
-    /// that was moved and put back is not written:
-    ///
-    /// - a Mode message for a mode that changed;
-    /// - each [`ChannelSettings`]'s messages ([`ChannelSettings::chase`]);
-    /// - a Per-Note Pitch Bend Sensitivity (RPN 00/07) that differs from the configured one;
-    /// - a waiting Portamento Control;
-    /// - each [`Parameter`] and each per-note value ([`PerNote`]).
-    ///
-    /// A pedal or switch (CC 64 to 69) is written as the position the note rules have it in, with
-    /// the value the channel was told where that says the same. There are at most
-    /// [`Config::chase_messages`].
-    ///
-    /// Not carried: the notes, the keys Sostenuto caught, the controllers that are events, the
-    /// key a portamento glides from, and the Master Tuning and Pitch Control, which are no
-    /// channel messages.
-    ///
-    /// A controller number told here and nothing to the fresh receiver is written, also at the
-    /// value it starts with; [`ChannelSettings::chase`] says what a chase writes of one, and the
-    /// one difference it leaves in a target that was told more than this receiver.
-    ///
-    /// # Examples
-    ///
-    /// A second receiver catches up with Pitch Bend:
-    ///
-    /// ```
-    /// # use core::num::NonZeroUsize;
-    /// # use tutti_ump::Group;
-    /// # use tutti_midi_receiver::ChannelSettings;
-    /// # use tutti_midi_receiver::midi1::channel_voice::NoteNumber;
-    /// # use tutti_midi_receiver::midi1::{MidiChannel, U7, receiver as midi1};
-    /// # use tutti_ump::midi2::{BendValue, ChannelVoice, Velocity};
-    /// # use tutti_midi_receiver::{Config, Receiver};
-    /// # use tutti_units::{Cents, Semitones};
-    /// # let config = Config::new(
-    /// #     midi1::Config::new(NonZeroUsize::new(16).unwrap()),
-    /// #     ChannelSettings::DEFAULT,
-    /// # );
-    /// # let mut receiver = Receiver::<u32>::new(Group::MIN, config);
-    /// # let channel = MidiChannel::MIN;
-    /// # let key = NoteNumber::new(60).unwrap();
-    /// # let on = ChannelVoice::note_on(key, Velocity::new(0x8000));
-    /// use tutti_ump::Message;
-    ///
-    /// receiver.receive(channel, ChannelVoice::PitchBend(BendValue::MAX), 1, |_| None);
-    /// let mut late = Receiver::<u32>::new(Group::MIN, config);
-    /// receiver.chase(|packet| {
-    ///     if let Ok(Message::Midi2ChannelVoice(address, message)) = packet.decode() {
-    ///         late.receive(address.channel, message, 2, |_| None);
-    ///     }
-    /// });
-    /// assert_eq!(late.channel_pitch(channel), Semitones::new(2.0));
-    /// ```
-    pub fn chase(&self, emit: impl FnMut(Ump)) {
-        let mono = match self.config.channel_notes.basic_channels {
-            midi1::BasicChannels::Each { mono: true } => MidiChannel::all().collect(),
-            midi1::BasicChannels::One {
-                channel,
-                mode: Mode::OmniOnMono | Mode::OmniOffMono,
-            } => Set::from([channel]),
-            midi1::BasicChannels::Each { mono: false } | midi1::BasicChannels::One { .. } => {
-                Set::EMPTY
-            }
-        };
-        self.chase_from(&self.config.start, mono, emit);
-    }
-
-    /// Like [`chase`](Self::chase), for a receiver whose channels do not start as
-    /// [`new`](Self::new) leaves them.
-    ///
-    /// There each channel starts with `start`, what differs from it is written, and the Basic
-    /// Channels in `mono` are in Mono, the others in Poly. Omni is as configured. It is for a
-    /// layer that puts a device in a status of its own with
-    /// [`reset_channel`](Self::reset_channel) and [`set_mono`](Self::set_mono).
-    pub fn chase_from(
-        &self,
-        start: &ChannelSettings,
-        mono: Set<MidiChannel>,
-        mut emit: impl FnMut(Ump),
-    ) {
-        for (state, channel) in self.channels.iter().zip(MidiChannel::all()) {
-            let address = Address {
-                group: self.group,
-                channel,
-            };
-            let mut send =
-                |voice: ChannelVoice| emit(Message::Midi2ChannelVoice(address, voice).into());
-            if self.is_basic(channel) {
-                let mode = |controller: ControllerNumber, value: U7| {
-                    send(ChannelVoice::control_change(controller, value.into()));
-                };
-                self.chase_mode(channel, mono.contains(channel), mode);
-            }
-            let mut items = ItemSet::EMPTY;
-            state.differences(start, &mut items);
-            // The pedals and switches go by the position the notes have them in, last.
-            for controller in SWITCH_CONTROLLERS {
-                if let Some(controller) = DataController::new(controller) {
-                    items.remove(ChannelItem::Controller(controller));
-                }
-            }
-            // Up to the controllers; the glide source; then Pitch Bend and pressure.
-            state.emit(items, 1..=4, &mut send);
-            if let Some(key) = self.notes.portamento_source(channel) {
-                let value = U7::masked(key.get()).into();
-                send(ChannelVoice::control_change(
-                    ControllerNumber::PORTAMENTO_CONTROL,
-                    value,
-                ));
-            }
-            state.emit(items, 6..=LAST_RANK, &mut send);
-            for (on, controller) in self.switches(channel) {
-                let current = state.controller(controller);
-                let value = match (on, current.is_on()) {
-                    (true, false) => ControlValue::MAX,
-                    (false, false)
-                        if current == start.controller(controller)
-                            && !state.newly_told(start, controller) =>
-                    {
-                        continue;
-                    }
-                    (false, true) => continue,
-                    _ => current,
-                };
-                send(ChannelVoice::control_change(controller, value));
-            }
-            for (parameter, value) in self.parameters(channel) {
-                if let Some(controller) = parameter.rpn() {
-                    send(ChannelVoice::RegisteredController { controller, value });
-                }
-                if let Some(controller) = parameter.nrpn() {
-                    send(ChannelVoice::AssignableController { controller, value });
-                }
-            }
-            for note in (0..).map_while(NoteNumber::new) {
-                for (which, value) in self.per_note_values(channel, note) {
-                    send(per_note_message(note, which, value));
-                }
-            }
-        }
-    }
-
-    /// Writes the messages that put a target back to the start of this receiver's
-    /// configuration, where the target was told what this receiver was told: by the messages as
-    /// they arrived here, or by a [`chase`](Self::chase).
-    ///
-    /// Call it before [`reset`](Self::reset): it reads what is to be returned from here, and after
-    /// the reset nothing is. So the order is this call, then the reset; and a target that is
-    /// behind is brought up with [`chase`](Self::chase) first. It changes nothing here.
-    ///
-    /// - a Mode message for a mode that differs from the start's;
-    /// - the start's value of each [`ChannelSettings`] item that differs from it;
-    /// - a pedal or switch (CC 64 to 69) that is down, or whose value differs;
-    /// - a Per-Note Management with its reset flag for each note that has per-note values.
-    ///
-    /// Only what has a message that returns it is written. A target cannot be made untold, so a
-    /// controller told here at the start's value is not written. A [`Parameter`] starts with no
-    /// value, as the program and the portamento source do where the start names none, and no
-    /// message takes one away: they stay at the target. There are at most
-    /// [`Config::chase_messages`].
-    ///
-    /// # Examples
-    ///
-    /// ```
-    /// # use core::num::NonZeroUsize;
-    /// # use tutti_ump::Group;
-    /// # use tutti_midi_receiver::ChannelSettings;
-    /// # use tutti_midi_receiver::midi1::{MidiChannel, receiver as midi1};
-    /// # use tutti_ump::midi2::{BendValue, ChannelVoice};
-    /// # use tutti_midi_receiver::{Config, Receiver};
-    /// # let config = Config::new(
-    /// #     midi1::Config::new(NonZeroUsize::new(16).unwrap()),
-    /// #     ChannelSettings::DEFAULT,
-    /// # );
-    /// # let mut receiver = Receiver::<u32>::new(Group::MIN, config);
-    /// use tutti_ump::Message;
-    ///
-    /// receiver.receive(MidiChannel::MIN, ChannelVoice::PitchBend(BendValue::MAX), 1, |_| None);
-    /// let mut back = Vec::new();
-    /// receiver.chase_to_start(|packet| back.push(packet.decode()));
-    /// receiver.reset();
-    /// let [Ok(Message::Midi2ChannelVoice(_, voice))] = back[..] else {
-    ///     panic!("one message");
-    /// };
-    /// assert_eq!(voice, ChannelVoice::PitchBend(BendValue::CENTER));
-    /// ```
-    pub fn chase_to_start(&self, mut emit: impl FnMut(Ump)) {
-        for channel in MidiChannel::all() {
-            self.chase_channel_to_start(channel, &mut emit);
-        }
-    }
-
-    /// Writes [`chase_to_start`](Self::chase_to_start)'s messages of one channel, for before a
-    /// [`reset_channel`](Self::reset_channel).
-    ///
-    /// # Examples
-    ///
-    /// ```
-    /// # use core::num::NonZeroUsize;
-    /// # use tutti_ump::Group;
-    /// # use tutti_midi_receiver::ChannelSettings;
-    /// # use tutti_midi_receiver::midi1::{MidiChannel, receiver as midi1};
-    /// # use tutti_midi_receiver::{Config, Receiver};
-    /// # let config = Config::new(
-    /// #     midi1::Config::new(NonZeroUsize::new(16).unwrap()),
-    /// #     ChannelSettings::DEFAULT,
-    /// # );
-    /// # let receiver = Receiver::<u32>::new(Group::MIN, config);
-    /// // Nothing was told, so there is nothing to return.
-    /// receiver.chase_channel_to_start(MidiChannel::MIN, |_| panic!("a message"));
-    /// ```
-    pub fn chase_channel_to_start(&self, channel: MidiChannel, mut emit: impl FnMut(Ump)) {
-        let index = channel.index();
-        let state = &self.channels[index];
-        let start = &self.config.start;
-        let address = Address {
-            group: self.group,
-            channel,
-        };
-        let mut send =
-            |voice: ChannelVoice| emit(Message::Midi2ChannelVoice(address, voice).into());
-        if self.is_basic(channel) {
-            let current = self.notes.mode_settings(channel);
-            let from = Channel {
-                settings: *start,
-                mode: self.start_modes[index],
-            };
-            for (differs, value) in [
-                (current.omni != from.mode.omni, ChannelValue::Omni),
-                (current.mono != from.mode.mono, ChannelValue::Mono),
-            ] {
-                if differs && let Some(message) = from.message(ChannelItem::Value(value)) {
-                    send(message);
-                }
-            }
-        }
-        let mut items = ItemSet::EMPTY;
-        start.differences(state, &mut items);
-        for controller in SWITCH_CONTROLLERS {
-            if let Some(controller) = DataController::new(controller) {
-                items.remove(ChannelItem::Controller(controller));
-            }
-        }
-        start.emit(items, 0..=LAST_RANK, &mut send);
-        for (down, controller) in self.switches(channel) {
-            let value = start.controller(controller);
-            if down || state.controller(controller) != value {
-                send(ChannelVoice::control_change(controller, value));
-            }
-        }
-        for note in (0..).map_while(NoteNumber::new) {
-            if self.per_note_values(channel, note).next().is_some() {
-                send(PerNoteManagement::Reset.voice(note));
-            }
-        }
-    }
-
-    /// Returns each pedal and switch of `channel`, with whether the note rules have it down.
-    fn switches(&self, channel: MidiChannel) -> [(bool, ControllerNumber); 6] {
-        [
-            (
-                self.notes.is_damper_down(channel),
-                ControllerNumber::DAMPER_PEDAL,
-            ),
-            (
-                self.notes.is_portamento_on(channel),
-                ControllerNumber::PORTAMENTO_ON_OFF,
-            ),
-            (
-                self.notes.is_sostenuto_down(channel),
-                ControllerNumber::SOSTENUTO,
-            ),
-            (
-                self.notes.is_soft_down(channel),
-                ControllerNumber::SOFT_PEDAL,
-            ),
-            (self.notes.is_hold_2_down(channel), ControllerNumber::HOLD_2),
-            (
-                self.notes.is_legato_on(channel),
-                ControllerNumber::LEGATO_FOOTSWITCH,
-            ),
-        ]
-    }
-
     /// Returns how much was lost: the notes [evicted](Losses::evicted) from a full set, the
     /// parameters and per-note values [refused](Losses::refused) for want of room, and the Data
     /// Entry messages of MIDI 1.0 input that were dropped.
@@ -2816,38 +2586,6 @@ impl<Id: Copy + Eq> Receiver<Id> {
 
     /// The Mode messages that move a successor's `channel`, in Mono when `was_mono`, to this
     /// one's mode.
-    fn chase_mode(
-        &self,
-        channel: MidiChannel,
-        was_mono: bool,
-        mut send: impl FnMut(ControllerNumber, U7),
-    ) {
-        let omni = match self.config.channel_notes.basic_channels {
-            midi1::BasicChannels::Each { .. } => false,
-            midi1::BasicChannels::One { mode, .. } => mode.is_omni_on(),
-        };
-        let mode = self.notes.mode(channel);
-        if mode.is_omni_on() != omni {
-            let controller = if mode.is_omni_on() {
-                ControllerNumber::OMNI_MODE_ON
-            } else {
-                ControllerNumber::OMNI_MODE_OFF
-            };
-            send(controller, U7::MIN);
-        }
-        let is_mono = matches!(mode, Mode::OmniOnMono | Mode::OmniOffMono);
-        if is_mono != was_mono {
-            if is_mono {
-                send(
-                    ControllerNumber::MONO_MODE_ON,
-                    const { U7::new(1).unwrap() },
-                );
-            } else {
-                send(ControllerNumber::POLY_MODE_ON, U7::MIN);
-            }
-        }
-    }
-
     fn is_basic(&self, channel: MidiChannel) -> bool {
         match self.config.channel_notes.basic_channels {
             midi1::BasicChannels::Each { .. } => true,

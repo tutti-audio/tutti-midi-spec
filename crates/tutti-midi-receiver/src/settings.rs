@@ -1122,39 +1122,44 @@ impl ChannelSettings {
         ranks: core::ops::RangeInclusive<u8>,
         mut emit: impl FnMut(ChannelVoice),
     ) {
-        let mut send = |item| {
-            if let Some(message) = self.message(item) {
-                emit(message);
-            }
-        };
         for now in ranks {
             for item in items.iter().filter(|&item| item.rank() == now) {
-                let ChannelItem::Controller(controller) = item else {
-                    send(item);
-                    continue;
-                };
-                let number = controller.get().get();
-                if let Some(lsb) = controller.get().lsb().and_then(DataController::new) {
-                    let lsb = ChannelItem::Controller(lsb);
-                    if self.is_pair(number) {
-                        // The LSB goes even when zero: an MSB alone is read as a scaled 7-bit
-                        // value.
-                        send(item);
-                        send(lsb);
-                    } else {
-                        // An LSB after the word would make a pair of it.
-                        if items.contains(lsb) {
-                            send(lsb);
-                        }
-                        send(item);
-                    }
-                } else if controller
-                    .paired_msb()
-                    .is_none_or(|msb| !items.contains(ChannelItem::Controller(msb)))
-                {
-                    send(item);
+                for message in self.messages_of(items, item).into_iter().flatten() {
+                    emit(message);
                 }
             }
+        }
+    }
+
+    /// Returns the messages [`emit`](Self::emit) writes where it comes to `item` of `items`: two
+    /// for a controller's MSB and the LSB that goes with it, none for that LSB.
+    pub(crate) fn messages_of(
+        &self,
+        items: ItemSet,
+        item: ChannelItem,
+    ) -> [Option<ChannelVoice>; 2] {
+        let ChannelItem::Controller(controller) = item else {
+            return [self.message(item), None];
+        };
+        let number = controller.get().get();
+        if let Some(lsb) = controller.get().lsb().and_then(DataController::new) {
+            let lsb = ChannelItem::Controller(lsb);
+            if self.is_pair(number) {
+                // The LSB goes even when zero: an MSB alone is read as a scaled 7-bit value.
+                [self.message(item), self.message(lsb)]
+            } else if items.contains(lsb) {
+                // An LSB after the word would make a pair of it.
+                [self.message(lsb), self.message(item)]
+            } else {
+                [self.message(item), None]
+            }
+        } else if controller
+            .paired_msb()
+            .is_none_or(|msb| !items.contains(ChannelItem::Controller(msb)))
+        {
+            [self.message(item), None]
+        } else {
+            [None, None]
         }
     }
 

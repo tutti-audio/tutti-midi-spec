@@ -1,0 +1,776 @@
+//! The one writer of what a target lacks.
+//!
+//! It goes through fixed places, in the order a target is to get the messages. A place is read
+//! from two ends, the one that is wanted and the one the target has, so that a chase, a return to
+//! the start and the chases that are paced are one walk.
+
+use core::ops::ControlFlow;
+
+use tutti_midi_set::Set;
+use tutti_midi1::MidiChannel;
+use tutti_midi1::channel_mode::{Mode, NumberOfChannels};
+use tutti_midi1::channel_voice::NoteNumber;
+use tutti_midi1::control_change::ControllerNumber;
+use tutti_midi1::receiver as midi1;
+use tutti_midi1::receiver::{ModeSettings, SWITCH_CONTROLLERS};
+use tutti_ump::midi2::{BendValue, ChannelVoice, ControlValue, PerNoteManagement};
+use tutti_ump::reserved::MaybeReserved;
+use tutti_ump::{Address, Message, Ump};
+
+use super::{CapacityMismatch, Checkpoint, Receiver};
+use crate::items::{ChannelItem, ChannelValue, DataController, ItemSet, LAST_RANK};
+use crate::parameter::Parameter;
+use crate::per_note::PerNote;
+use crate::pool::Pool;
+use crate::settings::{Channel, ChannelSettings};
+
+/// The Note Numbers.
+const KEYS: u32 = 128;
+
+/// The places of one channel: the two modes, the items by rank, the switches, the parameters of
+/// its two owners and the values of its Note Numbers.
+const ITEMS: u32 = 2;
+/// Each rank of items has a place for each bit of an [`ItemSet`].
+const RANK: u32 = 256;
+const SWITCHES: u32 = ITEMS + 9 * RANK;
+const _: () = assert!(LAST_RANK == 8);
+const PARAMETERS: u32 = SWITCHES + 8;
+const OWNER: u32 = 65_536;
+const NOTES: u32 = PARAMETERS + 2 * OWNER;
+const NOTE: u32 = 1024;
+const CHANNEL: u32 = NOTES + KEYS * NOTE;
+/// The Per-Note Managements of every channel come before all else: the values one frees make the
+/// room of another's.
+const CHANNELS: u32 = 16 * KEYS;
+
+/// Past the last place: the walk is over.
+const END: u32 = CHANNELS + 16 * CHANNEL;
+
+/// How far a paced chase has come: [`Receiver::chase_paced`] and
+/// [`Receiver::chase_to_start_paced`] go on from it.
+///
+/// Start with the default. After anything but the chase's own calls changed the source or the
+/// record, start over: what was sent is in the record, so nothing is sent twice.
+///
+/// # Examples
+///
+/// See the example on [`Receiver::chase_paced`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct ChaseCursor {
+    place: u32,
+    /// The second of two messages of one place, not yet handed out.
+    pending: Option<(MidiChannel, ChannelVoice)>,
+}
+
+/// What one end of a chase has of a channel.
+struct View<'a> {
+    settings: &'a ChannelSettings,
+    mode: ModeSettings,
+    /// Whether the note rules have each of [`SWITCH_CONTROLLERS`] down.
+    down: [bool; 6],
+}
+
+/// An end of a chase.
+enum End<'a, Id> {
+    /// What a receiver keeps.
+    Of(&'a Receiver<Id>),
+    /// Channels that start with `start`, in the Modes given.
+    Start {
+        start: &'a ChannelSettings,
+        modes: &'a dyn Fn(MidiChannel) -> ModeSettings,
+    },
+}
+
+impl<Id: Copy + Eq> End<'_, Id> {
+    /// The parameters and the per-note values, where it has any.
+    fn pools(&self) -> Option<(&Pool, &Pool)> {
+        match *self {
+            End::Of(receiver) => Some((&receiver.parameters, receiver.output.per_note.stored())),
+            End::Start { .. } => None,
+        }
+    }
+
+    fn view(&self, channel: MidiChannel) -> View<'_> {
+        match *self {
+            End::Of(receiver) => View {
+                settings: &receiver.channels[channel.index()],
+                mode: receiver.notes.mode_settings(channel),
+                down: receiver.switches(channel),
+            },
+            End::Start { start, modes } => View {
+                settings: start,
+                mode: modes(channel),
+                down: [false; 6],
+            },
+        }
+    }
+}
+
+/// One step of the walk.
+struct Found {
+    /// Where the walk goes on.
+    next: u32,
+    channel: MidiChannel,
+    message: ChannelVoice,
+    /// A second message of the same place.
+    then: Option<ChannelVoice>,
+}
+
+/// Hands to `visit`, in their order, the message of each place from `from` on where `target`
+/// lacks what `source` has, until it breaks. `basic` says which channels take Mode messages.
+///
+/// A visitor that does not break is given a target that stays as it was.
+fn walk<S: Copy + Eq, T: Copy + Eq>(
+    source: &End<'_, S>,
+    target: &End<'_, T>,
+    basic: &dyn Fn(MidiChannel) -> bool,
+    from: u32,
+    visit: &mut dyn FnMut(Found) -> ControlFlow<()>,
+) -> ControlFlow<()> {
+    let mut found = |next, channel, [first, second]: [Option<ChannelVoice>; 2]| match first {
+        Some(message) => visit(Found {
+            next,
+            channel,
+            message,
+            then: second,
+        }),
+        None => ControlFlow::Continue(()),
+    };
+    let wanted_pools = source.pools();
+    let kept_pools = target.pools();
+    if from < CHANNELS
+        && let Some((_, kept)) = kept_pools
+        && !kept.is_empty()
+    {
+        for channel in MidiChannel::all().skip((from / KEYS) as usize) {
+            for (key, number) in (0..).zip((0..).map_while(NoteNumber::new)) {
+                let at = u32::from(channel.get()) * KEYS + key;
+                if at < from {
+                    continue;
+                }
+                let owner = at as usize;
+                let lacks =
+                    |id| wanted_pools.is_none_or(|(_, values)| values.get(owner, id).is_none());
+                if kept.iter(owner).any(|(id, _)| lacks(id)) {
+                    let reset = PerNoteManagement::Reset.voice(number);
+                    found(at + 1, channel, [Some(reset), None])?;
+                }
+            }
+        }
+    }
+    let from = from.max(CHANNELS) - CHANNELS;
+    for channel in MidiChannel::all().skip((from / CHANNEL) as usize) {
+        let base = u32::from(channel.get()) * CHANNEL;
+        let at = from.saturating_sub(base);
+        let place = |slot: u32| CHANNELS + base + slot;
+        let (source, target) = (source.view(channel), target.view(channel));
+        // The message of a Mode or of the glide source, which a channel as a whole has.
+        let of_mode = |value| {
+            let wanted = Channel {
+                settings: *source.settings,
+                mode: source.mode,
+            };
+            wanted.message(ChannelItem::Value(value))
+        };
+        if basic(channel) {
+            let modes = [
+                (source.mode.omni != target.mode.omni, ChannelValue::Omni),
+                (source.mode.mono != target.mode.mono, ChannelValue::Mono),
+            ];
+            for (slot, (differs, value)) in (0..).zip(modes) {
+                if at <= slot
+                    && differs
+                    && let Some(message) = of_mode(value)
+                {
+                    found(place(slot + 1), channel, [Some(message), None])?;
+                }
+            }
+        }
+        if at < SWITCHES {
+            let mut items = ItemSet::EMPTY;
+            source.settings.differences(target.settings, &mut items);
+            // The pedals and switches go by the position the notes have them in, last.
+            for controller in SWITCH_CONTROLLERS {
+                if let Some(controller) = DataController::new(controller) {
+                    items.remove(ChannelItem::Controller(controller));
+                }
+            }
+            for rank in 1..=LAST_RANK {
+                let rank_at = ITEMS + u32::from(rank) * RANK;
+                if at >= rank_at + RANK {
+                    continue;
+                }
+                // The glide source is no setting: it has the place of its rank to itself.
+                let glide = ChannelItem::Value(ChannelValue::PortamentoSource);
+                if rank == glide.rank() {
+                    if at <= rank_at
+                        && source.mode.source.is_some()
+                        && source.mode.source != target.mode.source
+                        && let Some(message) = of_mode(ChannelValue::PortamentoSource)
+                    {
+                        found(place(rank_at + 1), channel, [Some(message), None])?;
+                    }
+                    continue;
+                }
+                for item in items.iter().filter(|item| item.rank() == rank) {
+                    let slot = rank_at + u32::try_from(item.bit()).unwrap_or(RANK);
+                    if slot >= at {
+                        let messages = source.settings.messages_of(items, item);
+                        found(place(slot + 1), channel, messages)?;
+                    }
+                }
+            }
+        }
+        for (slot, (index, controller)) in
+            (SWITCHES..).zip(SWITCH_CONTROLLERS.into_iter().enumerate())
+        {
+            if slot < at {
+                continue;
+            }
+            let (down, had) = (source.down[index], target.down[index]);
+            let current = source.settings.controller(controller);
+            let value = match (down, current.is_on()) {
+                (true, false) => ControlValue::MAX,
+                (false, true) if had => ControlValue::MIN,
+                (false, true) => continue,
+                _ => current,
+            };
+            if down != had
+                || target.settings.controller(controller) != value
+                || source.settings.newly_told(target.settings, controller)
+            {
+                let message = ChannelVoice::control_change(controller, value);
+                found(place(slot + 1), channel, [Some(message), None])?;
+            }
+        }
+        let Some((parameters, values)) = wanted_pools else {
+            continue;
+        };
+        for (first, owner) in (0..).zip(Parameter::owners(channel.index())) {
+            let owner_at = PARAMETERS + first * OWNER;
+            for (id, value) in parameters.iter(owner) {
+                let slot = owner_at + u32::from(id);
+                if slot < at || kept_pools.and_then(|(kept, _)| kept.get(owner, id)) == Some(value)
+                {
+                    continue;
+                }
+                let Some(parameter) = Parameter::from_place(owner, id) else {
+                    continue;
+                };
+                let message = match (parameter.rpn(), parameter.nrpn()) {
+                    (Some(controller), _) => {
+                        ChannelVoice::RegisteredController { controller, value }
+                    }
+                    (None, Some(controller)) => {
+                        ChannelVoice::AssignableController { controller, value }
+                    }
+                    (None, None) => continue,
+                };
+                found(place(slot + 1), channel, [Some(message), None])?;
+            }
+        }
+        let first_note = at.saturating_sub(NOTES) / NOTE;
+        for (key, note) in (0..)
+            .zip((0..).map_while(NoteNumber::new))
+            .skip(first_note as usize)
+        {
+            let owner = channel.index() * KEYS as usize + usize::from(note.get());
+            for (id, value) in values.iter(owner) {
+                let slot = NOTES + key * NOTE + u32::from(id);
+                if slot < at || kept_pools.and_then(|(_, kept)| kept.get(owner, id)) == Some(value)
+                {
+                    continue;
+                }
+                if let Some(which) = PerNote::from_id(id) {
+                    let message = per_note_message(note, which, value);
+                    found(place(slot + 1), channel, [Some(message), None])?;
+                }
+            }
+        }
+    }
+    ControlFlow::Continue(())
+}
+
+/// The first step of the walk from `from` on.
+fn first<S: Copy + Eq, T: Copy + Eq>(
+    source: &End<'_, S>,
+    target: &End<'_, T>,
+    basic: &dyn Fn(MidiChannel) -> bool,
+    from: u32,
+) -> Option<Found> {
+    let mut first = None;
+    let _: ControlFlow<()> = walk(source, target, basic, from, &mut |found| {
+        first = Some(found);
+        ControlFlow::Break(())
+    });
+    first
+}
+
+impl<Id: Copy + Eq> Receiver<Id> {
+    /// Writes the messages that bring a fresh receiver of the same configuration to where the
+    /// channels are.
+    ///
+    /// Use it to bring a new listener up to date. It writes what differs from the start, so a value
+    /// that was moved and put back is not written:
+    ///
+    /// - a Mode message for a mode that changed;
+    /// - each [`ChannelSettings`]'s messages ([`ChannelSettings::chase`]);
+    /// - a Per-Note Pitch Bend Sensitivity (RPN 00/07) that differs from the configured one;
+    /// - a waiting Portamento Control;
+    /// - each [`Parameter`] and each per-note value ([`PerNote`]).
+    ///
+    /// A pedal or switch (CC 64 to 69) is written as the position the note rules have it in, with
+    /// the value the channel was told where that says the same. There are at most
+    /// [`Config::chase_messages`](crate::Config::chase_messages).
+    ///
+    /// Not carried: the notes, the keys Sostenuto caught, the controllers that are events, the
+    /// key a portamento glides from, and the Master Tuning and Pitch Control, which are no
+    /// channel messages.
+    ///
+    /// A controller number told here and nothing to the fresh receiver is written, also at the
+    /// value it starts with; [`ChannelSettings::chase`] says what a chase writes of one, and the
+    /// one difference it leaves in a target that was told more than this receiver.
+    ///
+    /// # Examples
+    ///
+    /// A second receiver catches up with Pitch Bend:
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_ump::Group;
+    /// # use tutti_midi_receiver::ChannelSettings;
+    /// # use tutti_midi_receiver::midi1::channel_voice::NoteNumber;
+    /// # use tutti_midi_receiver::midi1::{MidiChannel, U7, receiver as midi1};
+    /// # use tutti_ump::midi2::{BendValue, ChannelVoice, Velocity};
+    /// # use tutti_midi_receiver::{Config, Receiver};
+    /// # use tutti_units::{Cents, Semitones};
+    /// # let config = Config::new(
+    /// #     midi1::Config::new(NonZeroUsize::new(16).unwrap()),
+    /// #     ChannelSettings::DEFAULT,
+    /// # );
+    /// # let mut receiver = Receiver::<u32>::new(Group::MIN, config);
+    /// # let channel = MidiChannel::MIN;
+    /// # let key = NoteNumber::new(60).unwrap();
+    /// # let on = ChannelVoice::note_on(key, Velocity::new(0x8000));
+    /// use tutti_ump::Message;
+    ///
+    /// receiver.receive(channel, ChannelVoice::PitchBend(BendValue::MAX), 1, |_| None);
+    /// let mut late = Receiver::<u32>::new(Group::MIN, config);
+    /// receiver.chase(|packet| {
+    ///     if let Ok(Message::Midi2ChannelVoice(address, message)) = packet.decode() {
+    ///         late.receive(address.channel, message, 2, |_| None);
+    ///     }
+    /// });
+    /// assert_eq!(late.channel_pitch(channel), Semitones::new(2.0));
+    /// ```
+    pub fn chase(&self, emit: impl FnMut(Ump)) {
+        let mono = match self.config.channel_notes.basic_channels {
+            midi1::BasicChannels::Each { mono: true } => MidiChannel::all().collect(),
+            midi1::BasicChannels::One {
+                channel,
+                mode: Mode::OmniOnMono | Mode::OmniOffMono,
+            } => Set::from([channel]),
+            midi1::BasicChannels::Each { mono: false } | midi1::BasicChannels::One { .. } => {
+                Set::EMPTY
+            }
+        };
+        self.chase_from(&self.config.start, mono, emit);
+    }
+
+    /// Like [`chase`](Self::chase), for a receiver whose channels do not start as
+    /// [`new`](Self::new) leaves them.
+    ///
+    /// There each channel starts with `start`, what differs from it is written, and the Basic
+    /// Channels in `mono` are in Mono, the others in Poly. Omni is as configured. It is for a
+    /// layer that puts a device in a status of its own with
+    /// [`reset_channel`](Self::reset_channel) and [`set_mono`](Self::set_mono).
+    pub fn chase_from(
+        &self,
+        start: &ChannelSettings,
+        mono: Set<MidiChannel>,
+        emit: impl FnMut(Ump),
+    ) {
+        let omni = match self.config.channel_notes.basic_channels {
+            midi1::BasicChannels::Each { .. } => false,
+            midi1::BasicChannels::One { mode, .. } => mode.is_omni_on(),
+        };
+        let modes = |channel| ModeSettings {
+            omni,
+            // The channel count of a Mono channel is what the source has, where it is Mono.
+            mono: mono.contains(channel).then(|| {
+                let current = self.notes.mode_settings(channel).mono;
+                current.unwrap_or(const { NumberOfChannels::new(1).unwrap() })
+            }),
+            source: None,
+        };
+        let target = End::<u8>::Start {
+            start,
+            modes: &modes,
+        };
+        self.write_all(&End::Of(self), &target, emit);
+    }
+
+    /// Writes the messages that put a target back to the start of this receiver's
+    /// configuration, where the target was told what this receiver was told: by the messages as
+    /// they arrived here, or by a [`chase`](Self::chase).
+    ///
+    /// Call it before [`reset`](Self::reset): it reads what is to be returned from here, and after
+    /// the reset nothing is. So the order is this call, then the reset; and a target that is
+    /// behind is brought up with [`chase`](Self::chase) first. It changes nothing here.
+    ///
+    /// - a Mode message for a mode that differs from the start's;
+    /// - the start's value of each [`ChannelSettings`] item that differs from it;
+    /// - a pedal or switch (CC 64 to 69) that is down, or whose value differs;
+    /// - a Per-Note Management with its reset flag for each note that has per-note values.
+    ///
+    /// Only what has a message that returns it is written. A target cannot be made untold, so a
+    /// controller told here at the start's value is not written. A [`Parameter`] starts with no
+    /// value, as the program and the portamento source do where the start names none, and no
+    /// message takes one away: they stay at the target. There are at most
+    /// [`Config::chase_messages`](crate::Config::chase_messages).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_ump::Group;
+    /// # use tutti_midi_receiver::ChannelSettings;
+    /// # use tutti_midi_receiver::midi1::{MidiChannel, receiver as midi1};
+    /// # use tutti_ump::midi2::{BendValue, ChannelVoice};
+    /// # use tutti_midi_receiver::{Config, Receiver};
+    /// # let config = Config::new(
+    /// #     midi1::Config::new(NonZeroUsize::new(16).unwrap()),
+    /// #     ChannelSettings::DEFAULT,
+    /// # );
+    /// # let mut receiver = Receiver::<u32>::new(Group::MIN, config);
+    /// use tutti_ump::Message;
+    ///
+    /// receiver.receive(MidiChannel::MIN, ChannelVoice::PitchBend(BendValue::MAX), 1, |_| None);
+    /// let mut back = Vec::new();
+    /// receiver.chase_to_start(|packet| back.push(packet.decode()));
+    /// receiver.reset();
+    /// let [Ok(Message::Midi2ChannelVoice(_, voice))] = back[..] else {
+    ///     panic!("one message");
+    /// };
+    /// assert_eq!(voice, ChannelVoice::PitchBend(BendValue::CENTER));
+    /// ```
+    pub fn chase_to_start(&self, emit: impl FnMut(Ump)) {
+        let modes = |channel: MidiChannel| self.start_modes[channel.index()];
+        let source = End::<u8>::Start {
+            start: &self.config.start,
+            modes: &modes,
+        };
+        self.write_all(&source, &End::Of(self), emit);
+    }
+
+    /// Writes [`chase_to_start`](Self::chase_to_start)'s messages of one channel, for before a
+    /// [`reset_channel`](Self::reset_channel).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_ump::Group;
+    /// # use tutti_midi_receiver::ChannelSettings;
+    /// # use tutti_midi_receiver::midi1::{MidiChannel, receiver as midi1};
+    /// # use tutti_midi_receiver::{Config, Receiver};
+    /// # let config = Config::new(
+    /// #     midi1::Config::new(NonZeroUsize::new(16).unwrap()),
+    /// #     ChannelSettings::DEFAULT,
+    /// # );
+    /// # let receiver = Receiver::<u32>::new(Group::MIN, config);
+    /// // Nothing was told, so there is nothing to return.
+    /// receiver.chase_channel_to_start(MidiChannel::MIN, |_| panic!("a message"));
+    /// ```
+    pub fn chase_channel_to_start(&self, channel: MidiChannel, mut emit: impl FnMut(Ump)) {
+        self.chase_to_start(|packet| {
+            if let Ok(Message::Midi2ChannelVoice(address, _)) = packet.decode()
+                && address.channel == channel
+            {
+                emit(packet);
+            }
+        });
+    }
+
+    /// Writes what brings a target to where this receiver's channels are, a message at a time,
+    /// and keeps in `told` what the target then has.
+    ///
+    /// `told` is what the target was told: a fresh [`Checkpoint`] for a fresh target, kept up
+    /// with [`Checkpoint::record_sent`] for what you send it otherwise. Each message is recorded
+    /// in it before `emit` gets it. `emit` returns [`ControlFlow::Break`] to say that it took that
+    /// one and takes no more now; the call then returns `Break`, and the next call with the same
+    /// `cursor` goes on. `Continue` returned here means the chase is over.
+    ///
+    /// The chase ends where `cursor` ends, not where the two are equal. A value `told` has no
+    /// room for is handed out once and counted in [`Checkpoint::losses`]; and what no message
+    /// takes away from a target stays there, as in [`chase_to_start`](Self::chase_to_start): a
+    /// controller it was told cannot be made untold, and a [`Parameter`] or a program it has and
+    /// this receiver lacks stays. Stop whenever you like: `told` says what the target has, so
+    /// [`chase_to_start_paced`](Self::chase_to_start_paced) returns it from there.
+    ///
+    /// There are at most [`Config::chase_messages`](crate::Config::chase_messages), and one
+    /// Per-Note Management more for each per-note value `told` has room for.
+    ///
+    /// # Errors
+    ///
+    /// [`CapacityMismatch`] if `told` has other room than this receiver. Nothing is written.
+    ///
+    /// # Examples
+    ///
+    /// One message for each call:
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_ump::Group;
+    /// # use tutti_midi_receiver::ChannelSettings;
+    /// # use tutti_midi_receiver::midi1::{MidiChannel, receiver as midi1};
+    /// # use tutti_ump::midi2::{BendValue, ChannelVoice};
+    /// # use tutti_midi_receiver::{ChaseCursor, Checkpoint, Config, Receiver};
+    /// # let config = Config::new(
+    /// #     midi1::Config::new(NonZeroUsize::new(16).unwrap()),
+    /// #     ChannelSettings::DEFAULT,
+    /// # );
+    /// # let mut receiver = Receiver::<u32>::new(Group::MIN, config);
+    /// use core::ops::ControlFlow;
+    ///
+    /// receiver.receive(MidiChannel::MIN, ChannelVoice::PitchBend(BendValue::MAX), 1, |_| None);
+    /// let mut told = Checkpoint::new(config);
+    /// let mut cursor = ChaseCursor::default();
+    /// let mut sent = 0;
+    /// while receiver
+    ///     .chase_paced(&mut told, &mut cursor, |_| {
+    ///         sent += 1;
+    ///         ControlFlow::Break(())
+    ///     })?
+    ///     .is_break()
+    /// {}
+    /// assert_eq!(sent, 1);
+    /// assert_eq!(told, receiver.checkpoint());
+    /// # Ok::<(), tutti_midi_receiver::CapacityMismatch>(())
+    /// ```
+    pub fn chase_paced(
+        &self,
+        told: &mut Checkpoint,
+        cursor: &mut ChaseCursor,
+        emit: impl FnMut(Ump) -> ControlFlow<()>,
+    ) -> Result<ControlFlow<()>, CapacityMismatch> {
+        self.check_capacity(told)?;
+        Ok(self.pace(told, cursor, emit, |told, from| {
+            first(
+                &End::Of(self),
+                &End::Of(&told.record),
+                &|channel| self.is_basic(channel),
+                from,
+            )
+        }))
+    }
+
+    /// Writes what puts a target back to the start of this receiver's configuration, from what
+    /// it was told as `told` keeps it, a message at a time: [`chase_paced`](Self::chase_paced)
+    /// with the start as what is wanted.
+    ///
+    /// It reads this receiver for its configuration alone, so it can be called after a
+    /// [`reset`](Self::reset) too.
+    ///
+    /// # Errors
+    ///
+    /// [`CapacityMismatch`] if `told` has other room than this receiver. Nothing is written.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_ump::Group;
+    /// # use tutti_midi_receiver::ChannelSettings;
+    /// # use tutti_midi_receiver::midi1::{MidiChannel, receiver as midi1};
+    /// # use tutti_ump::midi2::{BendValue, ChannelVoice};
+    /// # use tutti_midi_receiver::{ChaseCursor, Checkpoint, Config, Receiver};
+    /// # let config = Config::new(
+    /// #     midi1::Config::new(NonZeroUsize::new(16).unwrap()),
+    /// #     ChannelSettings::DEFAULT,
+    /// # );
+    /// # let receiver = Receiver::<u32>::new(Group::MIN, config);
+    /// use core::ops::ControlFlow;
+    ///
+    /// let mut told = Checkpoint::new(config);
+    /// told.record_sent(MidiChannel::MIN, ChannelVoice::PitchBend(BendValue::MAX));
+    /// let mut cursor = ChaseCursor::default();
+    /// let mut back = 0;
+    /// let done = receiver.chase_to_start_paced(&mut told, &mut cursor, |_| {
+    ///     back += 1;
+    ///     ControlFlow::Continue(())
+    /// })?;
+    /// assert_eq!((done, back), (ControlFlow::Continue(()), 1));
+    /// # Ok::<(), tutti_midi_receiver::CapacityMismatch>(())
+    /// ```
+    pub fn chase_to_start_paced(
+        &self,
+        told: &mut Checkpoint,
+        cursor: &mut ChaseCursor,
+        emit: impl FnMut(Ump) -> ControlFlow<()>,
+    ) -> Result<ControlFlow<()>, CapacityMismatch> {
+        self.check_capacity(told)?;
+        let modes = |channel: MidiChannel| self.start_modes[channel.index()];
+        Ok(self.pace(told, cursor, emit, |told, from| {
+            let source = End::<u8>::Start {
+                start: &self.config.start,
+                modes: &modes,
+            };
+            first(
+                &source,
+                &End::Of(&told.record),
+                &|channel| self.is_basic(channel),
+                from,
+            )
+        }))
+    }
+
+    /// Lifts each pedal and switch (CC 64 to 69) that `told` says its target has down or on, a
+    /// message at a time, and keeps that in `told`. Every other value stays, for a stop that
+    /// keeps the sound of the place it stopped at.
+    ///
+    /// `emit` breaks as in [`chase_paced`](Self::chase_paced). What was lifted is off in `told`,
+    /// so the next call goes on by itself and takes no cursor.
+    ///
+    /// # Errors
+    ///
+    /// [`CapacityMismatch`] if `told` has other room than this receiver. Nothing is written.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_midi_receiver::ChannelSettings;
+    /// # use tutti_midi_receiver::midi1::{MidiChannel, control_change::ControllerNumber};
+    /// # use tutti_midi_receiver::midi1::receiver as midi1;
+    /// # use tutti_ump::Group;
+    /// # use tutti_ump::midi2::{ChannelVoice, ControlValue};
+    /// # use tutti_midi_receiver::{Checkpoint, Config, Receiver};
+    /// # let config = Config::new(
+    /// #     midi1::Config::new(NonZeroUsize::new(16).unwrap()),
+    /// #     ChannelSettings::DEFAULT,
+    /// # );
+    /// # let receiver = Receiver::<u32>::new(Group::MIN, config);
+    /// use core::ops::ControlFlow;
+    ///
+    /// let damper = ControllerNumber::DAMPER_PEDAL;
+    /// let mut told = Checkpoint::new(config);
+    /// told.record_sent(
+    ///     MidiChannel::MIN,
+    ///     ChannelVoice::control_change(damper, ControlValue::MAX),
+    /// );
+    /// let mut lifted = 0;
+    /// receiver.lift_switches(&mut told, |_| {
+    ///     lifted += 1;
+    ///     ControlFlow::Continue(())
+    /// })?;
+    /// assert_eq!(lifted, 1);
+    /// # Ok::<(), tutti_midi_receiver::CapacityMismatch>(())
+    /// ```
+    pub fn lift_switches(
+        &self,
+        told: &mut Checkpoint,
+        mut emit: impl FnMut(Ump) -> ControlFlow<()>,
+    ) -> Result<ControlFlow<()>, CapacityMismatch> {
+        self.check_capacity(told)?;
+        for channel in MidiChannel::all() {
+            for (index, controller) in SWITCH_CONTROLLERS.into_iter().enumerate() {
+                let down = told.record.switches(channel)[index];
+                let value = told.record.channels[channel.index()].controller(controller);
+                if !down && !value.is_on() {
+                    continue;
+                }
+                let message = ChannelVoice::control_change(controller, ControlValue::MIN);
+                told.record_sent(channel, message);
+                if emit(self.packet(channel, message)).is_break() {
+                    return Ok(ControlFlow::Break(()));
+                }
+            }
+        }
+        Ok(ControlFlow::Continue(()))
+    }
+
+    fn pace(
+        &self,
+        told: &mut Checkpoint,
+        cursor: &mut ChaseCursor,
+        mut emit: impl FnMut(Ump) -> ControlFlow<()>,
+        step: impl Fn(&Checkpoint, u32) -> Option<Found>,
+    ) -> ControlFlow<()> {
+        loop {
+            let (channel, message) = match cursor.pending.take() {
+                Some(pending) => pending,
+                None => {
+                    let Some(found) = step(told, cursor.place) else {
+                        cursor.place = END;
+                        return ControlFlow::Continue(());
+                    };
+                    cursor.place = found.next;
+                    cursor.pending = found.then.map(|message| (found.channel, message));
+                    (found.channel, found.message)
+                }
+            };
+            told.record_sent(channel, message);
+            emit(self.packet(channel, message))?;
+        }
+    }
+
+    /// Hands every message of the walk from `source` to `target` to `emit`.
+    fn write_all<S: Copy + Eq, T: Copy + Eq>(
+        &self,
+        source: &End<'_, S>,
+        target: &End<'_, T>,
+        mut emit: impl FnMut(Ump),
+    ) {
+        let basic = |channel| self.is_basic(channel);
+        // The visitor breaks nowhere, so the walk ends where its places end.
+        let _: ControlFlow<()> = walk(source, target, &basic, 0, &mut |found| {
+            for message in [Some(found.message), found.then].into_iter().flatten() {
+                emit(self.packet(found.channel, message));
+            }
+            ControlFlow::Continue(())
+        });
+    }
+
+    fn packet(&self, channel: MidiChannel, message: ChannelVoice) -> Ump {
+        let address = Address {
+            group: self.group,
+            channel,
+        };
+        Message::Midi2ChannelVoice(address, message).into()
+    }
+
+    /// Returns whether the note rules have each pedal and switch of `channel` down, in the order
+    /// of [`SWITCH_CONTROLLERS`].
+    fn switches(&self, channel: MidiChannel) -> [bool; 6] {
+        let notes = &self.notes;
+        SWITCH_CONTROLLERS.map(|controller| match controller {
+            ControllerNumber::DAMPER_PEDAL => notes.is_damper_down(channel),
+            ControllerNumber::PORTAMENTO_ON_OFF => notes.is_portamento_on(channel),
+            ControllerNumber::SOSTENUTO => notes.is_sostenuto_down(channel),
+            ControllerNumber::SOFT_PEDAL => notes.is_soft_down(channel),
+            ControllerNumber::LEGATO_FOOTSWITCH => notes.is_legato_on(channel),
+            _ => notes.is_hold_2_down(channel),
+        })
+    }
+}
+
+fn per_note_message(note: NoteNumber, which: PerNote, value: ControlValue) -> ChannelVoice {
+    match which {
+        PerNote::Bend => ChannelVoice::PerNotePitchBend {
+            note,
+            value: BendValue::new(value.get()),
+        },
+        PerNote::Pressure => ChannelVoice::PolyPressure { note, value },
+        PerNote::Registered(controller) => ChannelVoice::RegisteredPerNoteController {
+            note,
+            controller: MaybeReserved::Value(controller),
+            value,
+        },
+        PerNote::Assignable(controller) => ChannelVoice::AssignablePerNoteController {
+            note,
+            controller,
+            value,
+        },
+    }
+}

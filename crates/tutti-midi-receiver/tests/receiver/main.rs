@@ -11,8 +11,10 @@ mod items;
 mod master_tuning;
 mod no_alloc;
 mod notes;
+mod paced;
 mod parameters;
 mod per_note;
+mod record;
 mod soundfont;
 mod translate;
 
@@ -236,5 +238,18 @@ impl Rig {
 
     fn channel_pitch(&self, on: u8) -> f64 {
         self.receiver.channel_pitch(channel(on)).get()
+    }
+}
+
+/// A seeded generator of the random streams.
+struct SplitMix64(u64);
+
+impl SplitMix64 {
+    fn below(&mut self, bound: u64) -> u64 {
+        self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
+        let mut bits = self.0;
+        bits = (bits ^ (bits >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        bits = (bits ^ (bits >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+        (bits ^ (bits >> 31)) % bound
     }
 }
