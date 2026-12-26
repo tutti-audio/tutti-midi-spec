@@ -164,3 +164,26 @@ fn a_channel_copy_carries_pedals_mode_and_glide_source() {
     let events = receiver.copy_channel(from, to);
     assert_eq!(events, [release(7)]);
 }
+
+/// M2-101 9.4: a note is active while its key is down, also with no sound under a Mono note,
+/// and while a pedal keeps it. A note in its release is not.
+#[test]
+fn a_note_is_active_until_it_releases() {
+    let active =
+        |rig: &Rig| -> Vec<u32> { rig.receiver.active_notes().map(|(_, key)| key.id).collect() };
+    let mut rig = Rig::new(MONO);
+    rig.note_on(0, 60);
+    rig.note_on(0, 64);
+    assert_eq!(active(&rig), [1, 2], "the key under the Mono one is down");
+
+    let mut rig = Rig::new(POLY);
+    rig.note_on(0, 60);
+    rig.control_change(0, 64, 127);
+    rig.note_on(0, 64);
+    rig.note_off(0, 60);
+    rig.note_off(0, 64);
+    assert_eq!(active(&rig), [1, 2], "the pedal keeps both");
+    rig.control_change(0, 64, 0);
+    assert_eq!(active(&rig), [], "both release");
+    assert_eq!(rig.sounding(), 2);
+}

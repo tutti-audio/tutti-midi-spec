@@ -1369,6 +1369,45 @@ impl<Id: Copy + Eq, V: Copy> Receiver<Id, V> {
             .map(|entry| (entry.id, entry.channel, entry.key))
     }
 
+    /// Returns the active notes, oldest first, each with its channel and the velocity it was
+    /// struck with: a key that is down, also one with no sound on a Mono Channel, and a note a
+    /// pedal keeps sounding after its Note Off. A note in its release is not active (M2-101
+    /// 9.4).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_midi1::channel_voice::NoteNumber;
+    /// # use tutti_midi1::control_change::ControllerNumber;
+    /// # use tutti_midi1::receiver::{Config, Receiver};
+    /// # use tutti_midi1::{MidiChannel, U7};
+    /// # let mut receiver = Receiver::<u32>::new(Config::new(NonZeroUsize::new(16).unwrap()));
+    /// # let channel = MidiChannel::MIN;
+    /// # let (c4, e4) = (NoteNumber::new(60).unwrap(), NoteNumber::new(64).unwrap());
+    /// # let velocity = U7::new(100).unwrap();
+    /// receiver.note_on(channel, c4, velocity, 1);
+    /// receiver.control_change(channel, ControllerNumber::DAMPER_PEDAL, U7::MAX);
+    /// receiver.note_on(channel, e4, velocity, 2);
+    /// receiver.note_off(channel, c4, velocity, |_| None);
+    /// // The pedal keeps the first note.
+    /// let active: Vec<_> = receiver.active_notes().map(|(_, key)| key.id).collect();
+    /// assert_eq!(active, [1, 2]);
+    /// ```
+    pub fn active_notes(&self) -> impl Iterator<Item = (MidiChannel, KeyDown<Id, V>)> {
+        self.notes
+            .iter()
+            .filter(|entry| !entry.released && (entry.sounding || entry.is_down()))
+            .map(|entry| {
+                let key = KeyDown {
+                    id: entry.id,
+                    key: entry.key,
+                    velocity: entry.velocity,
+                };
+                (entry.channel, key)
+            })
+    }
+
     /// Returns what keeps note `id` open, or `None` if it is released or not kept.
     ///
     /// # Examples
