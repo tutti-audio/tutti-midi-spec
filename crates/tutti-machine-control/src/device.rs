@@ -381,7 +381,7 @@ impl ControlledDevice {
         self.now = now;
         let label = position.position().label;
         self.registers
-            .take(Register::SELECTED, label, self.config.time_code.is_none());
+            .load_position(Register::SELECTED, label, self.config.time_code.is_none());
         // A deferred play behind the LOCATE in the queue was received during it, so it waits for
         // the arrival whether or not `poll` has come to it.
         if self.transport.is_locating()
@@ -396,7 +396,7 @@ impl ControlledDevice {
             self.queue.pop_front();
             self.carry_out(deferred);
         }
-        if let Some(motion) = self.transport.moved(position, velocity) {
+        if let Some(motion) = self.transport.update_position(position, velocity) {
             self.issued = Some(motion);
         }
     }
@@ -454,7 +454,7 @@ impl ControlledDevice {
     pub fn set_master(&mut self, position: Moment, now: Instant) {
         self.now = now;
         let label = position.position().label;
-        self.registers.take(Register::MASTER, label, false);
+        self.registers.load_position(Register::MASTER, label, false);
     }
 
     /// Sets the latest MIDI Time Code received: MIDI TIME CODE INPUT.
@@ -473,7 +473,7 @@ impl ControlledDevice {
     pub fn set_time_code_input(&mut self, position: Moment, now: Instant) {
         self.now = now;
         let label = position.position().label;
-        self.registers.take(Register::INPUT, label, false);
+        self.registers.load_position(Register::INPUT, label, false);
     }
 
     /// Sets the user bits last read from the selected time code source.
@@ -512,7 +512,7 @@ impl ControlledDevice {
         let waits = !self.updates.is_due(self.now)
             && (0..self.updates.len()).any(|place| {
                 self.updates
-                    .changed(place, |name| self.current(name))
+                    .changed(place, |name| self.current_field(name))
                     .is_some()
             });
         waits.then_some(due)
@@ -710,8 +710,8 @@ impl ControlledDevice {
             }
             match item {
                 Item::Command(command) => self.carry_out(command),
-                Item::Bad(fault) => self.refuse(fault),
-                Item::Lost(error) => self.raise(Fault::without_command(error)),
+                Item::Bad(fault) => self.refuse_command(fault),
+                Item::Lost(error) => self.record_error(Fault::without_command(error)),
             }
         }
     }
@@ -751,7 +751,7 @@ impl ControlledDevice {
         }
         // As many fields as one message holds.
         while let Some(&Answer { name, updates }) = self.answers.fields.first() {
-            let Some(field) = self.current(name) else {
+            let Some(field) = self.current_field(name) else {
                 self.answers.fields.remove(0);
                 continue;
             };
@@ -763,17 +763,17 @@ impl ControlledDevice {
                 return self.send(&response);
             }
             self.answers.fields.remove(0);
-            self.sent(name);
+            self.mark_sent(name);
             if updates {
                 let standard = name.standard_name();
-                self.updates.record(standard, self.current(standard)?);
+                self.updates.record(standard, self.current_field(standard)?);
                 self.updates.wait(self.now, self.registers.time_standard);
             }
         }
         if self.updates.is_due(self.now) {
             let mut full = false;
             for place in 0..self.updates.len() {
-                let changed = self.updates.changed(place, |name| self.current(name));
+                let changed = self.updates.changed(place, |name| self.current_field(name));
                 let Some((name, current, field)) = changed else {
                     continue;
                 };
@@ -782,7 +782,7 @@ impl ControlledDevice {
                     full = true;
                     break;
                 }
-                self.sent(name);
+                self.mark_sent(name);
                 self.updates.record(name, current);
             }
             if !full && !response.is_empty() {
@@ -801,7 +801,7 @@ impl ControlledDevice {
     }
 
     /// The field `name` as it is now.
-    fn current(&self, name: InformationFieldName) -> Option<InformationField> {
+    fn current_field(&self, name: InformationFieldName) -> Option<InformationField> {
         if let Some(register) = Register::new(name) {
             return Some(self.registers.field(register, false));
         }
@@ -860,52 +860,52 @@ impl ControlledDevice {
     }
 
     /// Records that the field `name` was sent.
-    fn sent(&mut self, name: InformationFieldName) {
+    fn mark_sent(&mut self, name: InformationFieldName) {
         if name == InformationFieldName::COMMAND_ERROR {
             let _ = self.errors.report(false);
         }
     }
 
-    fn raise(&mut self, fault: Fault) {
+    fn record_error(&mut self, fault: Fault) {
         if self.errors.record(fault) {
             self.error_unsent = true;
         }
     }
 
     /// A command that is not carried out for `fault`.
-    fn refuse(&mut self, fault: Fault) {
+    fn refuse_command(&mut self, fault: Fault) {
         self.count_refused(1);
-        self.raise(fault);
+        self.record_error(fault);
     }
 
     fn carry_out(&mut self, command: Command) {
         let name = command.name();
         if !self.commands.supports_command(name) {
-            self.refuse(Fault::new(ErrorKind::UnsupportedCommand, &command, 0));
+            self.refuse_command(Fault::new(ErrorKind::UnsupportedCommand, &command, 0));
             return;
         }
         if self.disabled && is_control(name.message_type()) {
             return;
         }
         match command {
-            Command::Stop => self.go(Motion::Stop),
-            Command::Play => self.go(Motion::Play),
-            Command::FastForward => self.go(Motion::FastForward),
-            Command::Rewind => self.go(Motion::Rewind),
-            Command::Pause => self.go(Motion::Pause),
-            Command::Eject => self.go(Motion::Eject),
-            Command::VariablePlay(speed) => self.go(Motion::VariablePlay(speed)),
-            Command::Search(speed) => self.go(Motion::Search(speed)),
-            Command::Shuttle(speed) => self.go(Motion::Shuttle(speed)),
+            Command::Stop => self.command_motion(Motion::Stop),
+            Command::Play => self.command_motion(Motion::Play),
+            Command::FastForward => self.command_motion(Motion::FastForward),
+            Command::Rewind => self.command_motion(Motion::Rewind),
+            Command::Pause => self.command_motion(Motion::Pause),
+            Command::Eject => self.command_motion(Motion::Eject),
+            Command::VariablePlay(speed) => self.command_motion(Motion::VariablePlay(speed)),
+            Command::Search(speed) => self.command_motion(Motion::Search(speed)),
+            Command::Shuttle(speed) => self.command_motion(Motion::Shuttle(speed)),
             Command::Step(step) => self.step(step),
             Command::DeferredPlay => {
                 if let Some(motion) = self.transport.defer(None) {
-                    self.ask(motion);
+                    self.request_motion(motion);
                 }
             }
             Command::DeferredVariablePlay(speed) => {
                 if let Some(motion) = self.transport.defer(Some(speed)) {
-                    self.ask(motion);
+                    self.request_motion(motion);
                 }
             }
             Command::Locate(locate) => self.locate(&command, locate),
@@ -930,7 +930,7 @@ impl ControlledDevice {
             }) => {
                 if let Some([to, from]) = self.registers_of(&command, [destination, source]) {
                     self.registers.copy(to, from);
-                    self.tell(to);
+                    self.notify_setting(to);
                 }
             }
             Command::Add(sum) => self.calculate(&command, sum, false),
@@ -938,26 +938,26 @@ impl ControlledDevice {
             Command::DropFrameAdjust(name) => {
                 if let Some([register]) = self.registers_of(&command, [name]) {
                     self.registers.adjust_to_drop_frame(register);
-                    self.tell(register);
+                    self.notify_setting(register);
                 }
             }
             Command::AssignSystemMaster(master) => {
                 self.system_master = master == SystemMaster::Device(self.config.id);
             }
-            Command::Group(_) => self.join(&command),
+            Command::Group(_) => self.apply_group(&command),
             // WAIT, RESUME and COMMAND SEGMENT are taken in as they arrive.
             _ => {}
         }
     }
 
-    fn join(&mut self, command: &Command) {
+    fn apply_group(&mut self, command: &Command) {
         match self
             .groups
             .after(command, self.config.id, self.config.groups)
         {
             Some(groups) => self.groups = groups,
             // No byte of the command is at fault (RP-013 p.52).
-            None => self.refuse(Fault::new(
+            None => self.refuse_command(Fault::new(
                 ErrorKind::GroupBufferOverflow,
                 command,
                 U7::MAX.get(),
@@ -965,15 +965,15 @@ impl ControlledDevice {
         }
     }
 
-    fn ask(&mut self, motion: Motion) {
+    fn request_motion(&mut self, motion: Motion) {
         let pushed = self.outputs.try_push(Output::Move(motion));
         debug_assert!(pushed.is_ok(), "one command gives at most `OUTPUTS`");
     }
 
     /// A motion state command.
-    fn go(&mut self, motion: Motion) {
+    fn command_motion(&mut self, motion: Motion) {
         self.transport.enter(motion);
-        self.ask(motion);
+        self.request_motion(motion);
     }
 
     fn step(&mut self, step: Step) {
@@ -983,7 +983,7 @@ impl ControlledDevice {
             Direction::Forward => frames,
             Direction::Reverse => -frames,
         });
-        self.ask(motion);
+        self.request_motion(motion);
     }
 
     /// LOCATE goes to the time of a register or of its own data, copied now (p.28), read at the
@@ -995,7 +995,7 @@ impl ControlledDevice {
                 let Some(register) = register else {
                     // The name follows the command code, the count and the sub-command.
                     let error = ErrorKind::UnsupportedFieldInCommandData;
-                    self.refuse(Fault::new(error, command, 3));
+                    self.refuse_command(Fault::new(error, command, 3));
                     return;
                 };
                 let label = self.registers.get(register).label;
@@ -1012,13 +1012,14 @@ impl ControlledDevice {
             ),
         };
         if blank {
-            self.transport.refuse(MotionControlProcess::Locate);
-            self.refuse(Fault::new(ErrorKind::BlankTimeCode, command, 0));
+            self.transport
+                .mark_process_failed(MotionControlProcess::Locate);
+            self.refuse_command(Fault::new(ErrorKind::BlankTimeCode, command, 0));
             return;
         }
         let motion = Motion::Locate(Moment::wrapping(rate, frames));
         self.transport.start(motion);
-        self.ask(motion);
+        self.request_motion(motion);
     }
 
     /// CHASE needs a REQUESTED OFFSET, a position and a master's time code (p.25).
@@ -1032,12 +1033,13 @@ impl ControlledDevice {
             .into_iter()
             .any(|register| self.registers.is_blank(register))
         {
-            self.transport.refuse(MotionControlProcess::Chase);
-            self.refuse(Fault::new(ErrorKind::BlankTimeCode, command, 0));
+            self.transport
+                .mark_process_failed(MotionControlProcess::Chase);
+            self.refuse_command(Fault::new(ErrorKind::BlankTimeCode, command, 0));
             return;
         }
         self.transport.start(Motion::Chase);
-        self.ask(Motion::Chase);
+        self.request_motion(Motion::Chase);
     }
 
     /// `name` if the device has that field. Otherwise a RESPONSE ERROR names it.
@@ -1086,7 +1088,7 @@ impl ControlledDevice {
                 Some(found) if offset > 2 || name.is_writable() => *register = found,
                 _ => {
                     let error = ErrorKind::UnsupportedFieldInCommandData;
-                    self.refuse(Fault::new(error, command, offset));
+                    self.refuse_command(Fault::new(error, command, offset));
                     return None;
                 }
             }
@@ -1098,12 +1100,12 @@ impl ControlledDevice {
         let names = [sum.destination, sum.first, sum.second];
         if let Some([to, first, second]) = self.registers_of(command, names) {
             self.registers.add(to, first, second, subtract);
-            self.tell(to);
+            self.notify_setting(to);
         }
     }
 
     /// Tells the application that `register` changed, if it acts on it.
-    fn tell(&mut self, register: Register) {
+    fn notify_setting(&mut self, register: Register) {
         if register == Register::SELECTED {
             let code = self.registers.get(register);
             self.setting(InformationField::TimeCode(
@@ -1142,7 +1144,7 @@ impl ControlledDevice {
             };
             if let Some(error) = error {
                 let offset = u8::try_from(2 + before.as_slice().len()).unwrap_or(U7::MAX.get());
-                self.refuse(Fault::new(error, command, offset));
+                self.refuse_command(Fault::new(error, command, offset));
                 return;
             }
             let _ = before.push(&field);
@@ -1243,7 +1245,7 @@ impl ControlledDevice {
                 let register = Register::new(InformationFieldName::from(name));
                 if let Some(register) = register {
                     self.registers.write(register, code);
-                    self.tell(register);
+                    self.notify_setting(register);
                 }
             }
             _ => {}

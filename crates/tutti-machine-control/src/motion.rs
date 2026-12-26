@@ -46,7 +46,7 @@ enum Deferred {
     VariablePlay(Speed),
 }
 
-/// What the transport was told and what it is doing.
+/// What the transport was last asked for and what it is doing.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Transport {
     state: MotionControlState,
@@ -54,7 +54,7 @@ pub(crate) struct Transport {
     process: MotionControlProcess,
     process_success: McpSuccess,
     /// The speed VARIABLE PLAY, SEARCH or SHUTTLE asked.
-    asked: Speed,
+    requested_speed: Speed,
     /// Where a LOCATE or a STEP goes.
     target: Option<Moment>,
     deferred: Option<Deferred>,
@@ -63,7 +63,7 @@ pub(crate) struct Transport {
 }
 
 /// How far from a position, in frames, counts as there.
-const THERE: f64 = 0.5;
+const ARRIVAL_TOLERANCE: f64 = 0.5;
 
 impl Transport {
     /// As at power up: stopped at `position`, with no process.
@@ -73,20 +73,20 @@ impl Transport {
             state_success: McsSuccess::InTransition,
             process: MotionControlProcess::None,
             process_success: McpSuccess::Active,
-            asked: Speed::STOPPED,
+            requested_speed: Speed::STOPPED,
             target: None,
             deferred: None,
             position,
             velocity,
         };
-        transport.judge();
+        transport.update_state_success();
         transport
     }
 
     /// A motion state command. It ends a process, but a deferred play leaves a LOCATE be.
     pub(crate) fn enter(&mut self, motion: Motion) {
         self.end_process();
-        self.state_of(motion);
+        self.set_state(motion);
     }
 
     /// A motion process command.
@@ -106,7 +106,7 @@ impl Transport {
     }
 
     /// A motion process command that could not be carried out.
-    pub(crate) fn refuse(&mut self, process: MotionControlProcess) {
+    pub(crate) fn mark_process_failed(&mut self, process: MotionControlProcess) {
         self.deferred = None;
         self.target = None;
         self.process = process;
@@ -164,8 +164,8 @@ impl Transport {
         self.target = None;
     }
 
-    fn state_of(&mut self, motion: Motion) {
-        let (state, asked) = match motion {
+    fn set_state(&mut self, motion: Motion) {
+        let (state, speed) = match motion {
             Motion::Stop => (MotionControlState::Stop, Speed::STOPPED),
             Motion::Play => (MotionControlState::Play, Speed::PLAY),
             Motion::FastForward => (MotionControlState::FastForward, Speed::PLAY),
@@ -182,18 +182,18 @@ impl Transport {
             Motion::Locate(_) | Motion::Chase => return,
         };
         self.state = state;
-        self.asked = asked;
+        self.requested_speed = speed;
         self.state_success = McsSuccess::InTransition;
-        self.judge();
+        self.update_state_success();
     }
 
     /// The transport is at `position`, moving at `velocity`. Returns the motion state command a
     /// process that has now arrived issues.
-    pub(crate) fn moved(&mut self, position: Moment, velocity: Speed) -> Option<Motion> {
+    pub(crate) fn update_position(&mut self, position: Moment, velocity: Speed) -> Option<Motion> {
         self.position = position;
         self.velocity = velocity;
         let arrived = self.target.is_some_and(|target| {
-            velocity.is_stopped() && position.frames_since(target).abs() < THERE
+            velocity.is_stopped() && position.frames_since(target).abs() < ARRIVAL_TOLERANCE
         });
         let locating = self.process == MotionControlProcess::Locate
             && self.process_success != McpSuccess::Failure;
@@ -212,17 +212,17 @@ impl Transport {
                     Motion::Pause
                 }
             };
-            self.state_of(motion);
+            self.set_state(motion);
             Some(motion)
         } else {
             None
         };
-        self.judge();
+        self.update_state_success();
         issued
     }
 
     /// Brings the success of the state up to date with the velocity and the position.
-    fn judge(&mut self) {
+    fn update_state_success(&mut self) {
         if self.state_success == McsSuccess::Failure {
             return;
         }
@@ -237,15 +237,15 @@ impl Transport {
             MotionControlState::VariablePlay
             | MotionControlState::Search
             | MotionControlState::Shuttle => {
-                if self.asked.is_stopped() {
+                if self.requested_speed.is_stopped() {
                     !going
                 } else {
-                    going && self.velocity.direction() == self.asked.direction()
+                    going && self.velocity.direction() == self.requested_speed.direction()
                 }
             }
             MotionControlState::Step => self
                 .target
-                .is_none_or(|target| self.position.frames_since(target).abs() < THERE),
+                .is_none_or(|target| self.position.frames_since(target).abs() < ARRIVAL_TOLERANCE),
         };
         self.state_success = match (achieved, self.state) {
             (true, _) => McsSuccess::Achieved,
@@ -258,16 +258,16 @@ impl Transport {
     pub(crate) fn fail(&mut self, motion: Motion) {
         match motion {
             Motion::Locate(_) if self.process == MotionControlProcess::Locate => {
-                self.refuse(MotionControlProcess::Locate);
+                self.mark_process_failed(MotionControlProcess::Locate);
             }
             Motion::Chase if self.process == MotionControlProcess::Chase => {
-                self.refuse(MotionControlProcess::Chase);
+                self.mark_process_failed(MotionControlProcess::Chase);
             }
             Motion::Locate(_) | Motion::Chase => {}
             _ => {
-                let mut told = *self;
-                told.state_of(motion);
-                if told.state == self.state {
+                let mut candidate = *self;
+                candidate.set_state(motion);
+                if candidate.state == self.state {
                     self.state_success = McsSuccess::Failure;
                 }
             }

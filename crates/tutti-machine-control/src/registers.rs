@@ -83,7 +83,12 @@ impl Registers {
 
     /// Loads a time the device itself has: its position, the master's or the MIDI Time Code
     /// received. `no_time_code` says it was not read from a time code.
-    pub(crate) fn take(&mut self, register: Register, label: TimeLabel, no_time_code: bool) {
+    pub(crate) fn load_position(
+        &mut self,
+        register: Register,
+        label: TimeLabel,
+        no_time_code: bool,
+    ) {
         self.loaded[register.place()] = Some(StandardTimeCode {
             label,
             tail: TimeTail::Status(status(no_time_code)),
