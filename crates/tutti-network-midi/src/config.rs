@@ -259,6 +259,39 @@ impl AuthThrottle {
         }
     }
 
+    /// Sets how many wrong answers are taken from an address before it is refused.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use std::num::NonZeroU8;
+    /// use tutti_network_midi::config::AuthThrottle;
+    ///
+    /// let three = NonZeroU8::new(3).unwrap();
+    /// assert_ne!(AuthThrottle::default().max_failures(three), AuthThrottle::default());
+    /// ```
+    #[must_use]
+    pub const fn max_failures(mut self, max_failures: NonZeroU8) -> Self {
+        self.max_failures = max_failures;
+        self
+    }
+
+    /// Sets the delay after the first wrong answer, which each later one doubles.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_network_midi::config::{AuthFailureDelay, AuthThrottle};
+    ///
+    /// let throttle = AuthThrottle::default().first_delay(AuthFailureDelay::EXAMPLE);
+    /// assert_eq!(throttle, AuthThrottle::default());
+    /// ```
+    #[must_use]
+    pub const fn first_delay(mut self, first_delay: AuthFailureDelay) -> Self {
+        self.first_delay = first_delay;
+        self
+    }
+
     /// Sets the longest a delay grows to.
     ///
     /// A long one slows guessing more, and leaves an address shut out longer after somebody
@@ -480,6 +513,16 @@ mod tests {
     }
 
     /// Spec: m2-124/6.7#13
+    #[test]
+    fn a_throttle_setter_of_a_first_figure_replaces_that_figure_alone() {
+        let throttle = AuthThrottle::default()
+            .max_failures(NonZeroU8::MIN)
+            .first_delay(AuthFailureDelay::new(MILLIS(7)).unwrap());
+        assert_eq!(throttle.max_failures, NonZeroU8::MIN);
+        assert_eq!(throttle.delay(1), MILLIS(7));
+        assert_eq!(throttle.max_delay, AuthThrottle::default().max_delay);
+    }
+
     #[test]
     fn an_auth_throttle_doubles_its_first_delay_for_every_failure_and_never_overflows() {
         let first = AuthThrottle::new(NonZeroU8::MAX, AuthFailureDelay::new(MILLIS(100)).unwrap());
