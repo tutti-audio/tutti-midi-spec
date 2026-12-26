@@ -200,7 +200,8 @@ fn a_locate_to_a_blank_time_fails() {
     }
 }
 
-/// The transport may arrive before the DEFERRED PLAY is carried out or after; both start it.
+/// The transport may arrive before the DEFERRED PLAY is carried out or after. It was received
+/// during the LOCATE either way, so both give PLAY and no PAUSE between.
 ///
 /// Spec: rp-013/p.20#5, rp-013/p.20#6, rp-013/p.20#7, rp-013/p.12#2, rp-013/p.21#1
 #[test]
@@ -223,10 +224,7 @@ fn a_deferred_play_starts_when_the_locate_ends() {
     send(&mut at_once, &both).unwrap();
     assert!(at_once.poll().is_some());
     at_once.set_position(moment(60.0), still(), at(0));
-    assert_eq!(
-        outputs(&mut at_once),
-        [Output::Move(Motion::Pause), Output::Move(Motion::Play)]
-    );
+    assert_eq!(outputs(&mut at_once), [Output::Move(Motion::Play)]);
     assert_eq!(tally(&mut at_once)[..2], [PLAY, NONE]);
 }
 

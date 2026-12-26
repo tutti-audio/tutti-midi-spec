@@ -258,6 +258,18 @@ impl ControlledDevice {
         let label = position.position().label;
         self.registers
             .take(Register::SELECTED, label, !self.config.time_code);
+        // A deferred play behind the LOCATE in the queue was received during it, so it waits for
+        // the arrival whether or not `poll` has come to it.
+        if self.transport.is_locating()
+            && !self.errors.is_halted()
+            && matches!(
+                self.queue.front(),
+                Some(Ok(Command::DeferredPlay | Command::DeferredVariablePlay(_)))
+            )
+            && let Some(Ok(deferred)) = self.queue.pop_front()
+        {
+            self.carry_out(deferred);
+        }
         if let Some(motion) = self.transport.moved(position, velocity) {
             self.issued = Some(motion);
         }

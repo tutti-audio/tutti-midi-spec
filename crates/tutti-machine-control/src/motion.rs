@@ -113,15 +113,19 @@ impl Transport {
         self.process_success = McpSuccess::Failure;
     }
 
-    /// DEFERRED PLAY, or with `speed` DEFERRED VARIABLE PLAY. Returns what to do now: nothing
-    /// while a LOCATE is under way.
-    pub(crate) fn defer(&mut self, speed: Option<Speed>) -> Option<Motion> {
-        let locating = self.process == MotionControlProcess::Locate
+    /// Whether a LOCATE is under way.
+    pub(crate) fn is_locating(&self) -> bool {
+        self.process == MotionControlProcess::Locate
             && !matches!(
                 self.process_success,
                 McpSuccess::Complete | McpSuccess::Failure
-            );
-        if locating {
+            )
+    }
+
+    /// DEFERRED PLAY, or with `speed` DEFERRED VARIABLE PLAY. Returns what to do now: nothing
+    /// while a LOCATE is under way.
+    pub(crate) fn defer(&mut self, speed: Option<Speed>) -> Option<Motion> {
+        if self.is_locating() {
             (self.deferred, self.process_success) = match speed {
                 None => (Some(Deferred::Play), McpSuccess::DeferredPlayPending),
                 Some(speed) => (
