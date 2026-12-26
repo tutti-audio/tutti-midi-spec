@@ -207,7 +207,7 @@ m1/p.18#3 | receiver | recommended | M1 p.18 Program Change | na-app | a user ca
 m1/p.19#1 | receiver | recommended | M1 p.19 Program Change | na-app | reception of Program Change can be disabled | M1 p.19: a user setting that disables Program Change; the app passes it on or not (sibling m1/p.19#2)
 m1/p.19#2 | sender | recommended | M1 p.19 Program Change | na-app | sending of Program Change can be disabled | M1 p.19: whether a product sends on a sound change is its setting
 m1/p.19#3 | both | required | M1 p.19 Pitch Bend Change | covered | Pitch Bend always carries both data bytes, LSB then MSB, with 00 40 meaning no bend |
-m1/p.19#4 | both | required | M1 p.19 Pitch Bend Change | missing | data bytes 00 00 are the largest downward bend and 7F 7F the largest upward one |
+m1/p.19#4 | both | required | M1 p.19 Pitch Bend Change | covered | data bytes 00 00 are the largest downward bend and 7F 7F the largest upward one |
 m1/p.19#5 | receiver | required | M1 p.19 Pitch Bend Change | covered | the receiver chooses its bend sensitivity |
 m1/p.19#6 | sender | permitted | M1 p.19 Pitch Bend Change | covered | a transmitter can set the bend sensitivity with RPN 00 00 |
 m1/p.19#7 | receiver | required | M1 p.19 Aftertouch | missing | Channel Pressure affects all notes sounding on its channel |
@@ -217,9 +217,9 @@ m1/p.t2#1 | both | required | M1 p.T-2 Table II | covered | each Channel Voice m
 m1/p.t2#2 | sender | required | M1 p.T-2 Table II note 4 | covered | when both halves of a controller are sent the MSB goes first |
 m1/p.t3#1 | both | required | M1 p.T-3 Table III | covered | the controller numbers have the functions Table III assigns |
 m1/p.t3a#1 | both | required | M1 p.T-4 Table IIIa | covered | Registered Parameters 0 to 4 are bend sensitivity, fine tuning, coarse tuning, tuning program and tuning bank |
-m1/p.A1#1 | receiver | required | M1 p.A-1 Running Status | missing | a Mode message for a channel that is not the Basic Channel still sets Running Status |
-m1/p.A2#1 | receiver | recommended | M1 p.A-2 Running Status | missing | an undefined System Common status (F4 or F5) is ignored and clears Running Status |
-m1/p.A2#2 | receiver | recommended | M1 p.A-2 Running Status | missing | an undefined Real-Time status (F9 or FD) is ignored and leaves Running Status unchanged |
+m1/p.A1#1 | receiver | required | M1 p.A-1 Running Status | covered | a Mode message for a channel that is not the Basic Channel still sets Running Status |
+m1/p.A2#1 | receiver | recommended | M1 p.A-2 Running Status | covered | an undefined System Common status (F4 or F5) is ignored and clears Running Status |
+m1/p.A2#2 | receiver | recommended | M1 p.A-2 Running Status | covered | an undefined Real-Time status (F9 or FD) is ignored and leaves Running Status unchanged |
 m1/p.A2#3 | sender | recommended | M1 p.A-2 Running Status | missing | a sender using Running Status repeats the status byte every few seconds |
 m1/tx/all-notes-off-sparingly | sender | recommended | M1 p.20 Mode Messages as All Notes Off Messages | na-app | mode messages that end notes are not sent periodically, only for a purpose such as the system coming to rest | p.20 and p.25 All Notes Off: when to send one is the choice of the app
 m1/tx/note-offs-before-all-notes-off | sender | required | M1 p.20 Mode Messages as All Notes Off Messages | missing | a sender ends every note with its own Note Off, and does so before any All Notes Off or All Sound Off, which never replace them | also p.24, p.25 All Sound Off and p.31 Stop Message

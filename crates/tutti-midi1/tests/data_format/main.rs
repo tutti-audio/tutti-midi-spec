@@ -587,3 +587,78 @@ fn a_byte_takes_320_microseconds_on_a_din_port() {
     // 31250 bits of ten a byte: 3125 bytes a second.
     assert_eq!(wire_duration(3125), Duration::from_secs(1));
 }
+
+/// A Mode message keeps its status byte as the running status on any channel: a reader has no
+/// Basic Channel to hold it against.
+/// Spec: m1/p.A1#1
+#[test]
+fn a_mode_message_on_any_channel_sets_running_status() {
+    let change = |channel, controller, value| {
+        Message::ChannelVoice(
+            MidiChannel::new(channel).unwrap(),
+            channel_voice::Message::control_change(
+                ControllerNumber::new(controller).unwrap(),
+                U7::new(value).unwrap(),
+            ),
+        )
+    };
+    for channel in [0, 3, 15] {
+        let status = 0xB0 | channel;
+        assert_eq!(
+            parse(&[status, 126, 1, 7, 100]),
+            [change(channel, 126, 1), change(channel, 7, 100)]
+        );
+    }
+}
+
+/// `F4` and `F5` are undefined System Common statuses: ignored, and the running status is gone.
+/// Spec: m1/p.A2#1
+#[test]
+fn an_undefined_system_common_status_clears_running_status() {
+    for undefined in [0xF4, 0xF5] {
+        assert_eq!(
+            parse(&[0x90, 0x3C, 0x40, undefined, 0x3D, 0x40, 0x3E, 0x40]),
+            [note_on(0, 0x3C, 0x40)],
+            "{undefined:#04x}"
+        );
+    }
+}
+
+/// `F9` and `FD` are undefined Real-Time statuses: ignored, even between the bytes of a message,
+/// and the running status stays.
+/// Spec: m1/p.A2#2
+#[test]
+fn an_undefined_real_time_status_leaves_running_status() {
+    for undefined in [0xF9, 0xFD] {
+        assert_eq!(
+            parse(&[0x90, 0x3C, 0x40, undefined, 0x3D, undefined, 0x41]),
+            [note_on(0, 0x3C, 0x40), note_on(0, 0x3D, 0x41)],
+            "{undefined:#04x}"
+        );
+    }
+}
+
+/// The two data bytes `00 00` are the lowest bend there is and `7F 7F` the highest, around the
+/// centre `00 40`.
+/// Spec: m1/p.19#4
+#[test]
+fn pitch_bend_runs_from_all_zeros_to_all_ones() {
+    let bend = |value| {
+        Message::ChannelVoice(
+            MidiChannel::new(0).unwrap(),
+            channel_voice::Message::PitchBend(value),
+        )
+    };
+    let table = [
+        ([0xE0, 0x00, 0x00], U14::MIN),
+        ([0xE0, 0x00, 0x40], U14::CENTER),
+        ([0xE0, 0x7F, 0x7F], U14::MAX),
+    ];
+    for (bytes, value) in table {
+        assert_eq!(parse(&bytes), [bend(value)]);
+    }
+    assert_eq!(
+        (U14::MIN.get(), U14::CENTER.get(), U14::MAX.get()),
+        (0, 0x2000, 0x3FFF)
+    );
+}
