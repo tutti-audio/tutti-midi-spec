@@ -107,10 +107,7 @@ fn a_system_reset_stops_and_returns_to_zero() {
     events(&mut f, pointer(2));
     events(&mut f, CONTINUE);
     clocks(&mut f, 4);
-    assert_eq!(
-        events(&mut f, RESET),
-        [Event::Stop(clock_beat(16)), Event::Locate(clock_beat(0))]
-    );
+    assert_eq!(events(&mut f, RESET), [Event::Stop(clock_beat(0))]);
     assert!(!f.is_playing());
     assert_eq!(clocks(&mut f, 1), []);
 }
@@ -123,14 +120,27 @@ fn a_lost_source_that_continues_had_stopped() {
     events(&mut f, START);
     clocks(&mut f, 12);
     assert!(f.lose());
-    assert_eq!(events(&mut f, CONTINUE), [Event::Stop(clock_beat(12))]);
+    // Clocks come back, as from a source that sends them while stopped.
+    assert_eq!(clocks(&mut f, 1), [Event::Tick(clock_beat(12))]);
+    assert_eq!(events(&mut f, CONTINUE), [Event::StoppedUnheard]);
     assert_eq!(clocks(&mut f, 1), [Event::Play(clock_beat(12))]);
-    assert!(f.lose());
-    // Its clocks come back: it had not stopped.
-    assert_eq!(clocks(&mut f, 1), [Event::Tick(clock_beat(13))]);
     assert_eq!(events(&mut f, CONTINUE), []);
     f.lose();
-    assert_eq!(events(&mut f, START), [Event::Stop(clock_beat(14))]);
+    assert_eq!(events(&mut f, START), []);
     assert_eq!(clocks(&mut f, 1), [Event::Play(clock_beat(0))]);
     assert_eq!(vec![f.position()], [clock_beat(1)]);
+}
+
+/// MIDI 1.0 p. 29: a Song Position Pointer may only be sent while not playing, so one that
+/// arrives while the source plays, or after a Start, is not acted on.
+///
+/// Spec: m1/rx/song-position-pointer-moves
+#[test]
+fn a_pointer_while_playing_is_counted_and_not_acted_on() {
+    let mut f = Follower::new();
+    events(&mut f, START);
+    assert_eq!(events(&mut f, pointer(8)), []);
+    clocks(&mut f, 3);
+    assert_eq!(events(&mut f, pointer(8)), []);
+    assert_eq!((f.ignored_pointers(), f.position()), (2, clock_beat(3)));
 }

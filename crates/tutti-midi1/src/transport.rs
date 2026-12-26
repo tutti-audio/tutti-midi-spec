@@ -36,6 +36,13 @@ use crate::system::{Common, Message, RealTime};
 const CLOCKS_PER_QUARTER: u64 = Message::TIMING_CLOCKS_PER_QUARTER_NOTE as u64;
 const CLOCKS_PER_MIDI_BEAT: u64 = 6;
 
+/// What the next Timing Clock starts playback by.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Starting {
+    Start,
+    Continue,
+}
+
 /// What a message said of the source.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Event {
@@ -49,6 +56,9 @@ pub enum Event {
     Tick(Beat),
     /// Playback stops. A Continue resumes at this beat.
     Stop(Beat),
+    /// The source stopped while it was silent ([`Follower::lose`]): where is not known. A
+    /// Continue resumes where the silence began.
+    StoppedUnheard,
 }
 
 /// The events of one message, two at most: a stop that was not heard before a move, or a stop
@@ -95,13 +105,15 @@ impl Events {
 pub struct Follower {
     follows: bool,
     playing: bool,
-    /// A Start or Continue waits for its first clock.
-    starting: bool,
+    /// The Start or Continue that waits for its first clock.
+    starting: Option<Starting>,
+    /// Pointers not acted on.
+    ignored: u64,
     /// The number of the next clock, from the start of the song.
     next: u64,
     song: Option<U7>,
-    /// Silent while playing: it may have stopped unheard.
-    lost: bool,
+    /// Where it was when it went silent while playing: it may have stopped unheard there.
+    lost: Option<u64>,
 }
 
 impl Default for Follower {
@@ -119,10 +131,11 @@ impl Follower {
         Self {
             follows: true,
             playing: false,
-            starting: false,
+            starting: None,
+            ignored: 0,
             next: 0,
             song: None,
-            lost: false,
+            lost: None,
         }
     }
 
@@ -145,8 +158,8 @@ impl Follower {
         self.follows = follows;
         if !follows {
             self.playing = false;
-            self.starting = false;
-            self.lost = false;
+            self.starting = None;
+            self.lost = None;
         }
     }
 
@@ -189,11 +202,51 @@ impl Follower {
         self.song
     }
 
+    /// Returns whether a Start or Continue waits for its first Timing Clock, on which a source
+    /// may set the phase of its clocks anew.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi1::system::{Message, RealTime};
+    /// use tutti_midi1::transport::Follower;
+    ///
+    /// let mut follower = Follower::new();
+    /// follower.receive(Message::RealTime(RealTime::Start));
+    /// assert!(follower.is_starting());
+    /// ```
+    #[must_use]
+    pub const fn is_starting(&self) -> bool {
+        self.starting.is_some()
+    }
+
+    /// Returns how many Song Position Pointers arrived while the source played, or after a
+    /// Start, and were not acted on: a sender may only send one while stopped (MIDI 1.0
+    /// p. 29).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi1::system::{Common, Message, RealTime};
+    /// use tutti_midi1::transport::Follower;
+    /// use tutti_midi1::U14;
+    ///
+    /// let mut follower = Follower::new();
+    /// follower.receive(Message::RealTime(RealTime::Start));
+    /// let pointer = Common::SongPositionPointer(U14::new(4).unwrap());
+    /// follower.receive(Message::Common(pointer));
+    /// assert_eq!(follower.ignored_pointers(), 1);
+    /// ```
+    #[must_use]
+    pub const fn ignored_pointers(&self) -> u64 {
+        self.ignored
+    }
+
     /// Says that the source has gone silent for longer than its clocks can explain.
     ///
-    /// It still counts as playing. If it then sends a Start, it is taken; a Continue or Song
-    /// Position Pointer shows that it stopped in the silence, and gives [`Event::Stop`] first.
-    /// Returns whether it was playing.
+    /// It still counts as playing, clocks or not. If it then sends a Start, it is taken; a Continue
+    /// or Song Position Pointer shows that it stopped in the silence, and gives
+    /// [`Event::StoppedUnheard`] first. Returns whether it was playing.
     ///
     /// # Examples
     ///
@@ -207,7 +260,9 @@ impl Follower {
     /// assert!(follower.lose());
     /// ```
     pub fn lose(&mut self) -> bool {
-        self.lost = self.playing;
+        if self.playing && self.lost.is_none() {
+            self.lost = Some(self.next);
+        }
         self.playing
     }
 
@@ -244,6 +299,10 @@ impl Follower {
         match message {
             Message::Common(Common::SongPositionPointer(pointer)) => {
                 let stopped = self.heard_unheard_stop();
+                if self.playing || self.starting == Some(Starting::Start) {
+                    self.ignored = self.ignored.saturating_add(1);
+                    return Events([stopped, None]);
+                }
                 self.next = u64::from(pointer.get()) * CLOCKS_PER_MIDI_BEAT;
                 Events([stopped, Some(Event::Locate(self.position()))])
             }
@@ -253,34 +312,38 @@ impl Follower {
             }
             Message::Common(_) => Events::default(),
             Message::RealTime(RealTime::Start) => {
-                if self.playing && !self.lost {
+                // Redundant while playing, unless it may have stopped unheard. The clock that
+                // follows says it plays, so no stop is reported.
+                if self.playing && self.lost.is_none() {
                     return Events::default();
                 }
-                let stopped = self.heard_unheard_stop();
                 self.next = 0;
-                self.starting = true;
-                Events([stopped, None])
+                self.starting = Some(Starting::Start);
+                Events::default()
             }
             Message::RealTime(RealTime::Continue) => {
-                if self.playing && !self.lost {
+                if self.playing && self.lost.is_none() {
                     return Events::default();
                 }
                 let stopped = self.heard_unheard_stop();
-                self.starting = true;
+                // A Start that waits for its clock stays one.
+                self.starting = self.starting.or(Some(Starting::Continue));
                 Events([stopped, None])
             }
             Message::RealTime(RealTime::Stop) => {
-                self.starting = false;
-                self.lost = false;
+                self.starting = None;
+                self.lost = None;
                 if !core::mem::take(&mut self.playing) {
                     return Events::default();
                 }
                 Events::one(Event::Stop(self.position()))
             }
             Message::RealTime(RealTime::TimingClock) => {
-                self.lost = false;
+                // A source sends clocks while stopped too, so one that returns after a silence
+                // does not say it still plays.
                 let at = self.position();
-                if core::mem::take(&mut self.starting) {
+                if self.starting.take().is_some() {
+                    self.lost = None;
                     self.playing = true;
                     self.next = self.next.saturating_add(1);
                     Events::one(Event::Play(at))
@@ -292,12 +355,15 @@ impl Follower {
                 }
             }
             Message::RealTime(RealTime::Reset) => {
-                let stopped =
-                    core::mem::take(&mut self.playing).then(|| Event::Stop(self.position()));
-                self.starting = false;
-                self.lost = false;
+                let playing = core::mem::take(&mut self.playing);
+                self.starting = None;
+                self.lost = None;
                 self.next = 0;
-                Events([stopped, Some(Event::Locate(self.position()))])
+                Events::one(if playing {
+                    Event::Stop(Beat::ZERO)
+                } else {
+                    Event::Locate(Beat::ZERO)
+                })
             }
             Message::RealTime(RealTime::ActiveSensing) => Events::default(),
         }
@@ -305,10 +371,12 @@ impl Follower {
 
     /// For a message only a stopped source sends: one lost while playing did stop.
     fn heard_unheard_stop(&mut self) -> Option<Event> {
-        if core::mem::take(&mut self.lost) && core::mem::take(&mut self.playing) {
-            return Some(Event::Stop(self.position()));
+        let silent_from = self.lost.take()?;
+        if !core::mem::take(&mut self.playing) {
+            return None;
         }
-        None
+        self.next = silent_from;
+        Some(Event::StoppedUnheard)
     }
 }
 
