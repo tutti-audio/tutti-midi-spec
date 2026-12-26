@@ -186,9 +186,8 @@ fn a_detach_ends_the_notes_values_and_the_next_note_has_its_own() {
     );
 }
 
-/// M2-104 section 7.4.5: only a Detach makes previous notes on the
-/// referenced Note Number stop responding. A Note On on a number whose
-/// earlier note has not been detached leaves both responding.
+/// M2-104 section 7.4.5: a note goes on following its number's controllers until a Detach. A
+/// second Note On of the number without one leaves the first note following too.
 /// Spec: m2-104/7.4.5#1
 #[test]
 fn a_number_moves_every_live_note_until_a_detach() {
@@ -364,9 +363,9 @@ fn a_relative_sensitivity_resizes_the_stored_bends() {
     assert!((sounding(&events[0]) - 5.0).abs() < 1e-3, "no range left");
 }
 
-/// M2-104 section 7.4.15.3: Attribute Pitch 7.9 is that note's pitch, and
-/// is not valid for any subsequent Notes. The note number is an index: the
-/// pitch is the attribute's whole, an integer part on the semitone scale.
+/// M2-104 section 7.4.15.3: a pitch given as Attribute Pitch 7.9 belongs to the note that
+/// carries it and to none after it. The note number only picks the note; the attribute gives
+/// the whole pitch, in semitones and a fraction.
 /// Spec: m2-104/7.4.14#11, m2-104/7.4.15.3#1, m2-104/rx/attribute-pitch
 #[test]
 fn an_attribute_pitch_is_for_that_note_alone() {
@@ -561,9 +560,9 @@ fn clear_drops_values_notes_and_sensitivities() {
     );
 }
 
-/// M2-104 section 7.4.15.2: Per-Note Pitch Bend acts as an offset from the
-/// pitch set by Registered Per-Note Controller #3. A pitch told to a live
-/// note and then a bend sounds as their sum.
+/// M2-104 section 7.4.15.2: a Per-Note Pitch Bend moves a note from the pitch Registered
+/// Per-Note Controller #3 gave it, so a live note told a pitch and then bent sounds at the two
+/// added.
 #[test]
 fn a_pitch_then_a_bend_sounds_as_the_sum() {
     let mut notes = state();

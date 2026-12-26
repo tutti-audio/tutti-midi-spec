@@ -84,8 +84,9 @@ fn touched() -> ChannelSettings {
     settings
 }
 
-/// A receiver sets its concept of the LSB to zero when an MSB is received: after MSB 100, LSB
-/// 64, MSB 100 the 14-bit value is 100 * 128, not 100 * 128 + 64.
+/// An MSB clears the LSB a receiver had: MSB 100, LSB 64 and then MSB 100 again read as the
+/// 14-bit value 100 * 128, with nothing of the 64 left (MIDI 1.0 Detailed Specification,
+/// Controller LSB and MSB).
 /// Spec: m1/rx/msb-zeroes-lsb
 #[test]
 fn an_msb_sets_the_lsb_to_zero() {
@@ -438,8 +439,9 @@ fn a_control_change_with_no_value_changes_no_value() {
     assert!(items.is_empty(), "{items:?}");
 }
 
-/// The values a channel starts with: the receiver's, centre for Balance (MIDI 1.0 Detailed
-/// Specification p.13, "64 (40H) = equal balance") and the Sound Controllers, and zero.
+/// A fresh channel has the receiver's own starting values, Balance and the Sound Controllers in
+/// the middle (MIDI 1.0 Detailed Specification p.13 puts Balance's even point at 64), and every
+/// other controller at zero.
 ///
 /// Spec: m1/rx/balance-centre
 #[test]
@@ -461,9 +463,9 @@ fn a_fresh_channel_has_its_initial_controllers() {
     }
 }
 
-/// RP-015 Details: Modulation (1), Expression (11) and the pedals (64 to 67) are set, with
-/// Hold 2 (69) and the LSBs of the first two (33, 43). No other controller is touched: not
-/// those of its "Do NOT reset" lines, and not those it names in no line.
+/// RP-015, Details: Reset All Controllers sets Modulation (1), Expression (11), the pedals (64
+/// to 67), Hold 2 (69) and the LSBs 33 and 43. It leaves every other controller as it was,
+/// whether RP-015 lists it as left alone or does not list it.
 ///
 /// Spec: rp-015/details#1, rp-015/rx/resets, rp-015/rx/keeps
 #[test]

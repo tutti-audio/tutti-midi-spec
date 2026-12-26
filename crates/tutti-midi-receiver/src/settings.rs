@@ -112,10 +112,10 @@ pub enum Changed {
 ///
 /// - Volume, Pan, Expression and the two send levels come from [`ChannelSettings`].
 /// - The Sound Controllers (CC 70 to 79) start at their centre.
-/// - Balance (CC 8) starts at 64, its neutral position: "64 (40H) = equal balance" (MIDI 1.0
-///   Detailed Specification 4.2.1, Controller Effect, p.13). The Default Control Change Mapping
-///   Profile (M2-113 appendix A) gives the same value. Reset All Controllers leaves it, since
-///   RP-015 does not name it.
+/// - Balance (CC 8) starts in the middle, at 64, where its two sides are level (MIDI 1.0
+///   Detailed Specification 4.2.1, Controller Effect, p.13), and the Default Control Change
+///   Mapping Profile (M2-113 appendix A) starts it there too. RP-015 does not list it, so Reset
+///   All Controllers leaves it.
 ///
 /// # Assignable Controllers
 ///
