@@ -1305,6 +1305,8 @@ mod mmc {
             ),
             (7, 7, 0x1FFFF)
         );
+        assert_eq!(fast.to_ratio(), 131_071.0 / 128.0);
+        assert_eq!(reverse.to_ratio(), -1.0);
         let mut list = machine_control::Sequence::<machine_control::Command>::new();
         list.push(&machine_control::Command::DeferredVariablePlay(
             machine_control::Speed::PLAY,

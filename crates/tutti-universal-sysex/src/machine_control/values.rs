@@ -728,6 +728,27 @@ impl Speed {
         self.mantissa
     }
 
+    /// Returns the speed as a multiple of play speed, negative in reverse.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_universal_sysex::machine_control::Speed;
+    ///
+    /// assert_eq!(Speed::PLAY.to_ratio(), 1.0);
+    /// assert_eq!(Speed::STOPPED.to_ratio(), 0.0);
+    /// ```
+    #[must_use]
+    pub fn to_ratio(self) -> f64 {
+        // At most 14 bits of fraction.
+        let value =
+            f64::from(self.mantissa.get()) / f64::from(2_u16.pow(u32::from(self.fraction_bits())));
+        match self.direction {
+            Direction::Forward => value,
+            Direction::Reverse => -value,
+        }
+    }
+
     /// Returns how many bits of the mantissa are the fraction: `14 - shift`.
     ///
     /// See [the type's example](Self#examples).
