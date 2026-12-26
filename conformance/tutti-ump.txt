@@ -36,7 +36,7 @@ m2-104/3.3.1#1 | both | permitted | M2-104 §3.3.1 | covered | these message typ
 m2-104/3.3.1#2 | sender | required | M2-104 §3.3.1 | covered | a MIDI 2.0 Protocol device never sends MIDI 1.0 Channel Voice messages |
 m2-104/3.3.2#1 | both | required | M2-104 §3.3.2 | na-other-side | future messages will say whether MIDI 2.0 Protocol devices can use them | M2-104 §3.3.2: subject is MMA/AMEI ("Whenever MMA/AMEI do define new messages ... it will be clearly specified")
 m2-104/4.1#1 | both | permitted | M2-104 §4.1 | informative | JR timestamps can also carry accurate timing across a link with jitter | permitted use of JR timestamps; no code of ours times anything by them (M2-104 §4.1)
-m2-104/4.1.1#1 | both | required | M2-104 §4.1.1 | missing | a translator that understands JR timestamps schedules MIDI 1.0 output by the received timestamps |
+m2-104/4.1.1#1 | both | required | M2-104 §4.1.1 | covered | a translator that understands JR timestamps schedules MIDI 1.0 output by the received timestamps |
 m2-104/4.1.1#2 | both | permitted | M2-104 §4.1.1 | informative | a translator can generate JR timestamps from reception time when the output has them | permitted; the translators generate no JR timestamps (M2-104 §4.1.1)
 m2-104/5#1 | both | permitted | M2-104 §5 | covered | the UMP version tells which messages and formats a device can use, discovery messages included |
 m2-104/6.1#1 | both | permitted | M2-104 §6.1 | covered | a device can declare one Function Block per function it offers |
@@ -89,7 +89,7 @@ m2-104/7.1.6.1#6 | receiver | required | M2-104 §7.1.6.1 | covered | a configur
 m2-104/7.1.6.2#1 | sender | recommended | M2-104 §7.1.6.2 | covered | do not use the requested protocol until the Stream Configuration Notification reply arrives |
 m2-104/7.1.6.2#2 | both | recommended | M2-104 §7.1.6.2 | covered | after selection all data uses the selected protocol, except a MIDI 1.0 block on a MIDI 2.0 endpoint |
 m2-104/7.1.6.2#3 | sender | required | M2-104 §7.1.6.2 | missing | after requesting JR timestamps at the peer, send none until the notification reply arrives |
-m2-104/7.1.6.2#4 | receiver | required | M2-104 §7.1.6.2 | missing | when asked to transmit JR timestamps, prefix every message with one | the Endpoint records the request and leaves the prefixing to the caller
+m2-104/7.1.6.2#4 | receiver | required | M2-104 §7.1.6.2 | covered | when asked to transmit JR timestamps, prefix every message with one |
 m2-104/7.1.6.2#5 | receiver | recommended | M2-104 §7.1.6.2 | missing | after asking the peer to send JR timestamps, expect none until the notification reply arrives |
 m2-104/7.1.6.3#2 | sender | required | M2-104 §7.1.6.3 | covered | a Stream Configuration Notification answers each request, a discovery asking for it, and reports changes |
 m2-104/7.1.7#1 | sender | recommended | M2-104 §7.1.7 | covered | individual block requests use block numbers 0 to 31 |
@@ -115,18 +115,18 @@ m2-104/7.1.10#1 | sender | required | M2-104 §7.1.10 | covered | in a clip file
 m2-104/7.1.10#2 | sender | recommended | M2-104 §7.1.10 | covered | musical clip content starts its first bar at the Start of Clip |
 m2-104/7.1.11#1 | sender | required | M2-104 §7.1.11 | covered | a clip file's last event is an End of Clip preceded by a Delta Clockstamp |
 m2-104/7.2.2.1#1 | sender | required | M2-104 §7.2.2.1 | na-app | a JR Clock goes out at its stated time, as exactly as the sender can manage | how close to the stated time the packet leaves is the transport's and the caller's (M2-104 §7.2.2.1)
-m2-104/7.2.2.1#2 | sender | required | M2-104 §7.2.2.1 | missing | send a JR Clock at least every 250 milliseconds |
+m2-104/7.2.2.1#2 | sender | required | M2-104 §7.2.2.1 | covered | send a JR Clock at least every 250 milliseconds |
 m2-104/7.2.2.1#3 | receiver | permitted | M2-104 §7.2.2.1 | informative | a receiver can smooth JR Clock arrival times to get a steady clock | permitted smoothing; no JR receiver exists yet (M2-104 §7.2.2.1)
-m2-104/7.2.2.1#4 | receiver | required | M2-104 §7.2.2.1 | missing | the receiver applies a delay sized from the measured jitter when rendering |
+m2-104/7.2.2.1#4 | receiver | required | M2-104 §7.2.2.1 | covered | the receiver applies a delay sized from the measured jitter when rendering |
 m2-104/7.2.2.1#5 | sender | permitted | M2-104 §7.2.2.1 | informative | a sender can send extra JR Clocks at a shorter period | permitted; no JR sender exists yet (M2-104 §7.2.2.1)
-m2-104/7.2.2.1#6 | receiver | recommended | M2-104 §7.2.2.1 | missing | a receiver draws no conclusion from the interval between JR Clocks |
-m2-104/7.2.2.2#1 | sender | required | M2-104 §7.2.2.2 | missing | a JR Timestamp precedes every non-timestamp message except simultaneous ones |
-m2-104/7.2.2.2#2 | receiver | recommended | M2-104 §7.2.2.2 | missing | map each message time from the sender's clock into the receiver's clock |
-m2-104/7.2.2.2#3 | receiver | required | M2-104 §7.2.2.2 | missing | render events at the time given against the JR Clock |
-m2-104/7.2.2.2#4 | sender | required | M2-104 §7.2.2.2 | missing | send JR-timestamped messages in the order they should render |
-m2-104/7.2.2.2#5 | receiver | required | M2-104 §7.2.2.2 | missing | render JR-timestamped messages in the order received |
-m2-104/7.2.2.3#1 | receiver | required | M2-104 §7.2.2.3 | missing | before any JR Clock arrives, play messages immediately |
-m2-104/7.2.2.3#2 | receiver | recommended | M2-104 §7.2.2.3 | missing | a receiver without JR support renders at once and asks the sender to stop JR timestamps |
+m2-104/7.2.2.1#6 | receiver | recommended | M2-104 §7.2.2.1 | covered | a receiver draws no conclusion from the interval between JR Clocks |
+m2-104/7.2.2.2#1 | sender | required | M2-104 §7.2.2.2 | covered | a JR Timestamp precedes every non-timestamp message except simultaneous ones |
+m2-104/7.2.2.2#2 | receiver | recommended | M2-104 §7.2.2.2 | covered | map each message time from the sender's clock into the receiver's clock |
+m2-104/7.2.2.2#3 | receiver | required | M2-104 §7.2.2.2 | covered | render events at the time given against the JR Clock |
+m2-104/7.2.2.2#4 | sender | required | M2-104 §7.2.2.2 | covered | send JR-timestamped messages in the order they should render |
+m2-104/7.2.2.2#5 | receiver | required | M2-104 §7.2.2.2 | covered | render JR-timestamped messages in the order received |
+m2-104/7.2.2.3#1 | receiver | required | M2-104 §7.2.2.3 | covered | before any JR Clock arrives, play messages immediately |
+m2-104/7.2.2.3#2 | receiver | recommended | M2-104 §7.2.2.3 | covered | a receiver without JR support renders at once and asks the sender to stop JR timestamps |
 m2-104/7.2.3.1#1 | both | permitted | M2-104 §7.2.3.1 | covered | ticks per quarter note runs 1 to 65535, with 0 reserved |
 m2-104/7.2.3.1#2 | both | permitted | M2-104 §7.2.3.1 | covered | note: a wall-clock time base is an option for some applications |
 m2-104/7.2.3.2#1 | sender | permitted | M2-104 §7.2.3.2 | covered | simultaneous events can share one Delta Clockstamp |

@@ -141,6 +141,7 @@ pub mod discovery;
 pub mod flex;
 mod form;
 pub mod function_block;
+pub mod jr;
 mod message;
 mod midi1_messages;
 pub mod midi2;
