@@ -5,13 +5,14 @@
 //! Non-Registered ones ([`Nrpn`], with meanings each maker picks). (MIDI 1.0 Detailed
 //! Specification, Table IIIa.)
 //!
-//! This module also reads the data of Pitch Bend Sensitivity, [`channel_tuning`] and
-//! [`modulation_depth_range`].
+//! This module also reads the data of Pitch Bend Sensitivity, [`channel_tuning`],
+//! [`modulation_depth_range`] and [`three_dimensional_sound`] (RP-049).
 
 pub mod channel_tuning;
 mod data_step;
 pub mod modulation_depth_range;
 mod pitch_bend_sensitivity;
+pub mod three_dimensional_sound;
 
 pub use data_step::DataStep;
 pub use pitch_bend_sensitivity::{Cents, PitchBendSensitivity};

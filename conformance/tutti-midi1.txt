@@ -363,57 +363,57 @@ rp-049/p.2#2 | receiver | required | RP-049 p.2 | missing | a 3D Sound Controlle
 rp-049/p.2#3 | receiver | recommended | RP-049 p.2 | instrument | a 3D gain in dB adds to the gain from Master Volume, Control Change 7 and the preset to give the final gain | RP-049 p.2: how the voice's gains add up
 rp-049/p.2#4 | receiver | permitted | RP-049 p.2 | informative | the controllers depend on no synthesis method, sound set, speaker layout or output format | RP-049 p.2: states what the specification does not assume
 rp-049/p.2#5 | receiver | required | RP-049 p.2 | instrument | the synthesizer renders the 3D data as well as its speakers or codec allow | RP-049 p.2: only about how the sound is rendered
-rp-049/p.3#1 | both | required | RP-049 p.3 | missing | a 3D Sound Controller is a registered parameter with MSB 3DH, selected by Control Change 101 on the channel |
-rp-049/p.3#2 | both | required | RP-049 p.3 | missing | all 128 LSB numbers under MSB 3DH are 3D controllers or reserved for future ones, so 09H to 7FH name none yet |
-rp-049/p.3#3 | both | required | RP-049 p.3 | missing | a parameter is set by its number on Control Change 100, then Data Entry MSB on 6 and LSB on 38, as one 14-bit value |
-rp-049/p.3#4 | sender | required | RP-049 p.3 | missing | a sender transmits both the Data Entry MSB and LSB for every 3D parameter |
+rp-049/p.3#1 | both | required | RP-049 p.3 | covered | a 3D Sound Controller is a registered parameter with MSB 3DH, selected by Control Change 101 on the channel |
+rp-049/p.3#2 | both | required | RP-049 p.3 | covered | all 128 LSB numbers under MSB 3DH are 3D controllers or reserved for future ones, so 09H to 7FH name none yet |
+rp-049/p.3#3 | both | required | RP-049 p.3 | covered | a parameter is set by its number on Control Change 100, then Data Entry MSB on 6 and LSB on 38, as one 14-bit value |
+rp-049/p.3#4 | sender | required | RP-049 p.3 | covered | a sender transmits both the Data Entry MSB and LSB for every 3D parameter |
 rp-049/p.3#5 | receiver | recommended | RP-049 p.3 | missing | on the LSB the receiver joins it with the MSB it keeps for that parameter and applies the value |
 rp-049/p.3#6 | both | permitted | RP-049 p.3 | informative | the tables give Min as 00/00, Max as 7F/7F, Step as 00/01, with signs and approximate marks | RP-049 p.3: explains the table notation; each parameter has its own row, some with other limits
 rp-049/p.3#7 | receiver | required | RP-049 p.3 | missing | Reset All Controllers and power-up set every 3D parameter to its default value |
 rp-049/p.3#8 | both | permitted | RP-049 p.3 | informative | an Except entry marks values with special behaviour, given with each controller | RP-049 pp.3-4: explains the table notation
-rp-049/p.4#1 | both | required | RP-049 p.4 | missing | parameter 00H is azimuth in the horizontal plane: degrees are -180 plus the value times 360/16384 |
-rp-049/p.4#2 | both | required | RP-049 p.4 | missing | azimuth 0 is in front of the listener, 90 on the right, -90 on the left and -180 behind |
+rp-049/p.4#1 | both | required | RP-049 p.4 | covered | parameter 00H is azimuth in the horizontal plane: degrees are -180 plus the value times 360/16384 |
+rp-049/p.4#2 | both | required | RP-049 p.4 | covered | azimuth 0 is in front of the listener, 90 on the right, -90 on the left and -180 behind |
 rp-049/p.4#3 | receiver | required | RP-049 p.4 | missing | azimuth defaults to 40/00, which is 0 degrees |
-rp-049/p.4#4 | both | required | RP-049 p.4 | missing | parameter 01H is elevation, with the azimuth value mapping over -180 up to but not including 180 degrees |
-rp-049/p.4#5 | both | required | RP-049 p.4 | missing | elevation 0 is in the horizontal plane, 90 above the listener and -90 below, in the vertical plane through the source |
+rp-049/p.4#4 | both | required | RP-049 p.4 | covered | parameter 01H is elevation, with the azimuth value mapping over -180 up to but not including 180 degrees |
+rp-049/p.4#5 | both | required | RP-049 p.4 | covered | elevation 0 is in the horizontal plane, 90 above the listener and -90 below, in the vertical plane through the source |
 rp-049/p.4#6 | receiver | required | RP-049 p.4 | missing | elevation defaults to 40/00, which is 0 degrees |
-rp-049/p.5#1 | both | required | RP-049 p.5 | missing | parameter 02H is gain in steps of 0.01 dB, with 7F/7F exactly 0 dB and 00/01 -163.82 dB |
-rp-049/p.5#2 | both | required | RP-049 p.5 | missing | gain value 00/00 is minus infinity, that is silence |
+rp-049/p.5#1 | both | required | RP-049 p.5 | covered | parameter 02H is gain in steps of 0.01 dB, with 7F/7F exactly 0 dB and 00/01 -163.82 dB |
+rp-049/p.5#2 | both | required | RP-049 p.5 | covered | gain value 00/00 is minus infinity, that is silence |
 rp-049/p.5#3 | receiver | required | RP-049 p.5 | missing | gain defaults to 7F/7F, which is 0 dB |
 rp-049/p.5#4 | both | permitted | RP-049 p.5 | informative | the gain parameter is an alternative to the curves of Control Changes 7 and 11 for engines that use real units | RP-049 p.5: purpose of the parameter
-rp-049/p.5#5 | both | required | RP-049 p.5 | missing | parameter 03H is distance as a ratio of the maximum distance, from 0 in steps of 1/16384 |
-rp-049/p.5#6 | both | required | RP-049 p.5 | missing | distance ratio value 7F/7F is exactly 1.0 |
+rp-049/p.5#5 | both | required | RP-049 p.5 | covered | parameter 03H is distance as a ratio of the maximum distance, from 0 in steps of 1/16384 |
+rp-049/p.5#6 | both | required | RP-049 p.5 | covered | distance ratio value 7F/7F is exactly 1.0 |
 rp-049/p.5#9 | both | required | RP-049 p.5 | informative | the printed Max entry of distance ratio at 7F/7E is one step above what value times step gives | RP-049: conflicts with the formula of the same page, which rules
 rp-049/p.5#7 | receiver | required | RP-049 p.5 | missing | distance ratio defaults to 00/10, which is 16/16384 |
 rp-049/p.5#8 | both | permitted | RP-049 p.5 | informative | with other defaults the ratio reads as up to one kilometre in steps of 6.1 cm | RP-049 p.5: a note on one reading of the value
-rp-049/p.6#1 | both | required | RP-049 p.6 | missing | parameter 04H is maximum distance, from 0 in steps of 1000/16384 distance units |
-rp-049/p.6#2 | both | required | RP-049 p.6 | missing | maximum distance value 7F/7F is exactly 1000 units |
+rp-049/p.6#1 | both | required | RP-049 p.6 | covered | parameter 04H is maximum distance, from 0 in steps of 1000/16384 distance units |
+rp-049/p.6#2 | both | required | RP-049 p.6 | covered | maximum distance value 7F/7F is exactly 1000 units |
 rp-049/p.6#9 | both | required | RP-049 p.6 | informative | the printed Max entry of maximum distance at 7F/7E is one step above what value times step gives | RP-049: conflicts with the formula of the same page, which rules
 rp-049/p.6#3 | receiver | required | RP-049 p.6 | missing | maximum distance defaults to 7F/7F, the value that means exactly 1000 units |
-rp-049/p.6#4 | both | required | RP-049 p.6 | missing | parameter 05H is the gain at maximum distance in steps of 0.01 dB, from -163.83 dB at 00/00 to exactly 0 dB at 7F/7F |
+rp-049/p.6#4 | both | required | RP-049 p.6 | covered | parameter 05H is the gain at maximum distance in steps of 0.01 dB, from -163.83 dB at 00/00 to exactly 0 dB at 7F/7F |
 rp-049/p.6#5 | receiver | required | RP-049 p.6 | missing | gain at maximum distance defaults to 51/0F, which is -60 dB |
-rp-049/p.6#6 | both | required | RP-049 p.6 | missing | parameter 06H is the reference distance ratio: one plus the value, divided by 16384, so up to 1.0 |
+rp-049/p.6#6 | both | required | RP-049 p.6 | covered | parameter 06H is the reference distance ratio: one plus the value, divided by 16384, so up to 1.0 |
 rp-049/p.6#7 | receiver | required | RP-049 p.6 | missing | reference distance ratio defaults to 00/10, about 0.001 |
-rp-049/p.7#1 | both | required | RP-049 p.7 | missing | parameter 07H is pan spread angle, with the azimuth value mapping |
+rp-049/p.7#1 | both | required | RP-049 p.7 | covered | parameter 07H is pan spread angle, with the azimuth value mapping |
 rp-049/p.7#2 | receiver | required | RP-049 p.7 | missing | pan spread angle defaults to 4A/55, about 30 degrees |
-rp-049/p.7#3 | both | required | RP-049 p.7 | missing | parameter 08H is roll angle, with the azimuth value mapping |
+rp-049/p.7#3 | both | required | RP-049 p.7 | covered | parameter 08H is roll angle, with the azimuth value mapping |
 rp-049/p.7#4 | receiver | required | RP-049 p.7 | missing | roll angle defaults to 40/00, which is 0 degrees |
-rp-049/p.7#5 | receiver | required | RP-049 p.7 | missing | Pan places a sound inside the stereo field whose centre and edges the 3D controllers set |
-rp-049/p.8#1 | receiver | required | RP-049 p.8 | missing | azimuth and elevation give the direction from the listener to the centre of the stereo field |
-rp-049/p.8#2 | receiver | required | RP-049 p.8 | missing | the stereo field spans twice the pan spread angle, from a single line at 0 to all around the listener |
-rp-049/p.8#3 | receiver | required | RP-049 p.8 | missing | roll rotates the stereo field about the line from the listener to the field centre |
-rp-049/p.8#4 | receiver | required | RP-049 p.8 | missing | Pan 0 is the left edge of the stereo field, 64 its centre and 127 the right edge |
+rp-049/p.7#5 | receiver | required | RP-049 p.7 | covered | Pan places a sound inside the stereo field whose centre and edges the 3D controllers set |
+rp-049/p.8#1 | receiver | required | RP-049 p.8 | covered | azimuth and elevation give the direction from the listener to the centre of the stereo field |
+rp-049/p.8#2 | receiver | required | RP-049 p.8 | covered | the stereo field spans twice the pan spread angle, from a single line at 0 to all around the listener |
+rp-049/p.8#3 | receiver | required | RP-049 p.8 | covered | roll rotates the stereo field about the line from the listener to the field centre |
+rp-049/p.8#4 | receiver | required | RP-049 p.8 | covered | Pan 0 is the left edge of the stereo field, 64 its centre and 127 the right edge |
 rp-049/p.8#5 | both | permitted | RP-049 p.8 | informative | the default spread and roll put left and right at the usual front speaker angles | RP-049 p.8: remark on the defaults
 rp-049/p.8#6 | both | permitted | RP-049 p.8 | informative | examples: roll -180 reverses left and right, spread -180 wraps the field round, spread 0 collapses it | RP-049 p.8: examples of the pan spread and roll rules
-rp-049/p.9#1 | receiver | required | RP-049 p.9 | missing | below the reference distance no distance attenuation applies |
-rp-049/p.9#2 | receiver | required | RP-049 p.9 | missing | at and beyond the maximum distance the attenuation stays at the gain at maximum distance |
-rp-049/p.9#3 | receiver | required | RP-049 p.9 | missing | between the two the gain in dB is 20 log10 of ref / (ref + ROF x (distance - ref)) |
-rp-049/p.9#4 | receiver | required | RP-049 p.9 | missing | ROF is (ref x 10^(-G/20) - ref) / (max - ref), G being the gain at maximum distance in dB |
+rp-049/p.9#1 | receiver | required | RP-049 p.9 | covered | below the reference distance no distance attenuation applies |
+rp-049/p.9#2 | receiver | required | RP-049 p.9 | covered | at and beyond the maximum distance the attenuation stays at the gain at maximum distance |
+rp-049/p.9#3 | receiver | required | RP-049 p.9 | covered | between the two the gain in dB is 20 log10 of ref / (ref + ROF x (distance - ref)) |
+rp-049/p.9#4 | receiver | required | RP-049 p.9 | covered | ROF is (ref x 10^(-G/20) - ref) / (max - ref), G being the gain at maximum distance in dB |
 rp-049/p.9#5 | both | permitted | RP-049 p.9 | informative | a roll-off factor of 1 with a 1 m reference gives -60 dB at 1000 m, about 6 dB per doubling | RP-049 p.9: worked example and comparison with other APIs
-rp-049/p.10#1 | receiver | required | RP-049 p.10 | missing | distance is the distance ratio times the maximum distance |
-rp-049/p.10#2 | receiver | required | RP-049 p.10 | missing | reference distance is the reference distance ratio times the maximum distance |
+rp-049/p.10#1 | receiver | required | RP-049 p.10 | covered | distance is the distance ratio times the maximum distance |
+rp-049/p.10#2 | receiver | required | RP-049 p.10 | covered | reference distance is the reference distance ratio times the maximum distance |
 rp-049/p.10#3 | both | permitted | RP-049 p.10 | informative | examples of parameter values for a fly and a car engine | RP-049 p.10: examples
-rp-049/p.10#4 | receiver | required | RP-049 p.10 | missing | with a reference ratio of 1.0, distance ratios below 1.0 have no attenuation and 1.0 has the gain at maximum distance |
+rp-049/p.10#4 | receiver | required | RP-049 p.10 | covered | with a reference ratio of 1.0, distance ratios below 1.0 have no attenuation and 1.0 has the gain at maximum distance |
 rp-049/p.10#5 | both | permitted | RP-049 p.10 | informative | another attenuation law with an exponent, and future selectable models, are mentioned; the default is the model above | RP-049 p.10: reference material and possible future extensions
 ca-033/p.1#1 | both | permitted | CA-033 p.1 | informative | the document adds 3.3 V signaling and optional RF grounding and replaces the Hardware section of MIDI 1.0 4.2 | CA-033 p.1 Abstract and Background
 ca-033/p.2#1 | both | required | CA-033 p.2 | na-adapter | the serial line is asynchronous at 31.25 kbaud within 1 percent | CA-033 p.2 Hardware: the port rate is set by whatever opens the UART
