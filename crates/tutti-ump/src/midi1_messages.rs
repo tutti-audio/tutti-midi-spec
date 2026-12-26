@@ -165,7 +165,7 @@ mod tests {
             .collect()
     }
 
-    fn to() -> Address {
+    fn address() -> Address {
         Address {
             group: Group::new(2).unwrap(),
             channel: MidiChannel::new(1).unwrap(),
@@ -174,7 +174,7 @@ mod tests {
 
     fn generator(index: u8) -> Message {
         Message::midi2(
-            to(),
+            address(),
             ChannelVoice::AssignableController {
                 controller: Nrpn::new(U7::new(120).unwrap(), U7::new(index).unwrap()),
                 value: ControlValue::new(0x8000_0000),
@@ -195,7 +195,10 @@ mod tests {
             [0x22B1_6378, 0x22B1_6208, 0x22B1_0640, 0x22B1_2600]
         );
         let note = NoteNumber::new(60).unwrap();
-        let loud = Message::midi2(to(), ChannelVoice::note_on(note, Velocity::new(0x8004)));
+        let loud = Message::midi2(
+            address(),
+            ChannelVoice::note_on(note, Velocity::new(0x8004)),
+        );
         assert_eq!(
             words(loud.to_midi1_messages(Translation::Default).unwrap()),
             [0x22B1_5801, 0x2291_3C40]
@@ -231,7 +234,7 @@ mod tests {
     fn what_has_no_form_is_refused_and_midi1_passes() {
         let note = NoteNumber::new(60).unwrap();
         let bend = Message::midi2(
-            to(),
+            address(),
             ChannelVoice::PerNotePitchBend {
                 note,
                 value: crate::midi2::BendValue::new(0),
@@ -241,7 +244,7 @@ mod tests {
             bend.to_midi1_messages(Translation::Default).err(),
             Some(Untranslatable::PerNote)
         );
-        let off = Message::midi1(to(), channel_voice::Message::note_off(note, U7::MIN));
+        let off = Message::midi1(address(), channel_voice::Message::note_off(note, U7::MIN));
         assert_eq!(
             off.to_midi1_messages(Translation::Default)
                 .unwrap()

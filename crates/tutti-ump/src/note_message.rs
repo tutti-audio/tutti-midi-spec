@@ -100,7 +100,7 @@ impl Message {
     /// use tutti_ump::midi2::{ChannelVoice, Velocity};
     /// use tutti_ump::{Address, Group, Message};
     ///
-    /// let note = |n| NoteNumber::new(n).unwrap();
+    /// let note = |number| NoteNumber::new(number).unwrap();
     /// let on = Message::midi2(MidiChannel::MIN, ChannelVoice::note_on(note(40), Velocity::CENTER));
     /// let to = Address { group: Group::MIN, channel: MidiChannel::new(1).unwrap() };
     /// assert_eq!(
@@ -110,7 +110,7 @@ impl Message {
     /// ```
     #[must_use]
     pub fn retargeted(self, address: Address, note: NoteNumber) -> Option<Self> {
-        let moved = self.named_note().map_or(0, |from| {
+        let interval = self.named_note().map_or(0, |from| {
             // Both are below 128, so the difference fits.
             (i16::from(note.get()) - i16::from(from.get())) as i8
         });
@@ -119,7 +119,7 @@ impl Message {
                 Self::Midi1ChannelVoice(address, retarget_midi1(voice, note))
             }
             Self::Midi2ChannelVoice(_, voice) => {
-                Self::Midi2ChannelVoice(address, retarget_midi2(voice, note, moved)?)
+                Self::Midi2ChannelVoice(address, retarget_midi2(voice, note, interval)?)
             }
             _ => return None,
         })
@@ -192,11 +192,11 @@ impl Message {
     ///
     /// let note = NoteNumber::new(60).unwrap();
     /// let on = Message::midi2(MidiChannel::MIN, ChannelVoice::note_on(note, Velocity::MAX));
-    /// let off = on.releasing().unwrap();
+    /// let off = on.to_note_off().unwrap();
     /// assert_eq!(off.ended_note(), on.started_note());
     /// ```
     #[must_use]
-    pub fn releasing(&self) -> Option<Self> {
+    pub fn to_note_off(&self) -> Option<Self> {
         let (address, note) = self.started_note()?;
         let protocol = match self {
             Self::Midi1ChannelVoice(..) => Protocol::Midi1,
@@ -223,7 +223,7 @@ fn retarget_midi1(voice: channel_voice::Message, note: NoteNumber) -> channel_vo
     }
 }
 
-fn retarget_midi2(mut voice: ChannelVoice, to: NoteNumber, moved: i8) -> Option<ChannelVoice> {
+fn retarget_midi2(mut voice: ChannelVoice, to: NoteNumber, interval: i8) -> Option<ChannelVoice> {
     match &mut voice {
         ChannelVoice::NoteOn {
             note, attribute, ..
@@ -233,7 +233,7 @@ fn retarget_midi2(mut voice: ChannelVoice, to: NoteNumber, moved: i8) -> Option<
         } => {
             *note = to;
             if let Attribute::Pitch7_9(pitch) = attribute {
-                *pitch = pitch.transposed(moved)?;
+                *pitch = pitch.transposed(interval)?;
             }
         }
         ChannelVoice::RegisteredPerNoteController {
@@ -243,7 +243,7 @@ fn retarget_midi2(mut voice: ChannelVoice, to: NoteNumber, moved: i8) -> Option<
         } => {
             *note = to;
             if *controller == MaybeReserved::Value(RegisteredPerNoteController::Pitch7_25) {
-                let pitch = crate::midi2::Pitch::from_q7_25(value.get()).transposed(moved)?;
+                let pitch = crate::midi2::Pitch::from_q7_25(value.get()).transposed(interval)?;
                 *value = ControlValue::new(pitch.q7_25());
             }
         }
@@ -278,11 +278,11 @@ mod tests {
     use tutti_midi1::system;
     use tutti_midi1::{MidiChannel, U7};
 
-    fn note(n: u8) -> NoteNumber {
-        NoteNumber::new(n).unwrap()
+    fn note(number: u8) -> NoteNumber {
+        NoteNumber::new(number).unwrap()
     }
 
-    fn to() -> Address {
+    fn address() -> Address {
         Address {
             group: Group::new(3).unwrap(),
             channel: MidiChannel::new(4).unwrap(),
@@ -303,9 +303,9 @@ mod tests {
             },
         );
         assert_eq!(
-            on.retargeted(to(), note(67)),
+            on.retargeted(address(), note(67)),
             Some(Message::midi2(
-                to(),
+                address(),
                 ChannelVoice::NoteOn {
                     note: note(67),
                     velocity: Velocity::MAX,
@@ -328,18 +328,21 @@ mod tests {
             Some(per_note(48, quarter(48)))
         );
         // A pitch that would leave the 7 bits of note number has no message.
-        assert_eq!(per_note(60, quarter(120)).retargeted(to(), note(90)), None);
+        assert_eq!(
+            per_note(60, quarter(120)).retargeted(address(), note(90)),
+            None
+        );
     }
 
     /// CA-019: the value of CC 84 is a note number, so it is retargeted as one, in both
     /// Protocols; a message about no note keeps its data.
     #[test]
     fn a_glide_source_is_a_note_and_a_wheel_is_not() {
-        let cc = ControllerNumber::PORTAMENTO_CONTROL;
+        let portamento = ControllerNumber::PORTAMENTO_CONTROL;
         let midi1 = |n: u8| {
             Message::midi1(
                 MidiChannel::MIN,
-                channel_voice::Message::control_change(cc, U7::new(n).unwrap()),
+                channel_voice::Message::control_change(portamento, U7::new(n).unwrap()),
             )
         };
         assert_eq!(
@@ -349,7 +352,7 @@ mod tests {
         let midi2 = |raw| {
             Message::midi2(
                 MidiChannel::MIN,
-                ChannelVoice::control_change(cc, ControlValue::new(raw)),
+                ChannelVoice::control_change(portamento, ControlValue::new(raw)),
             )
         };
         assert_eq!(midi2((60 << 25) | 9).named_note(), Some(note(60)));
@@ -362,9 +365,9 @@ mod tests {
             ChannelVoice::PitchBend(crate::midi2::BendValue::new(7)),
         );
         assert_eq!(
-            bend.retargeted(to(), note(1)),
+            bend.retargeted(address(), note(1)),
             Some(Message::midi2(
-                to(),
+                address(),
                 ChannelVoice::PitchBend(crate::midi2::BendValue::new(7))
             ))
         );
@@ -372,7 +375,7 @@ mod tests {
             Group::MIN,
             system::Message::RealTime(system::RealTime::Stop),
         );
-        assert_eq!(system.retargeted(to(), note(1)), None);
+        assert_eq!(system.retargeted(address(), note(1)), None);
     }
 
     /// M2-104 Appendix D.3.1: the release velocity nobody measured is 0x8000, 64 in MIDI 1.0,
@@ -380,27 +383,30 @@ mod tests {
     #[test]
     fn a_releasing_note_off_has_the_neutral_velocity_in_the_protocol_of_the_note_on() {
         let on1 = Message::midi1(
-            to(),
+            address(),
             channel_voice::Message::note_on(note(60), U7::new(1).unwrap()),
         );
         assert_eq!(
-            on1.releasing(),
+            on1.to_note_off(),
             Some(Message::midi1(
-                to(),
+                address(),
                 channel_voice::Message::note_off(note(60), U7::new(64).unwrap())
             ))
         );
-        let on2 = Message::midi2(to(), ChannelVoice::note_on(note(60), Velocity::MIN));
+        let on2 = Message::midi2(address(), ChannelVoice::note_on(note(60), Velocity::MIN));
         assert_eq!(
-            on2.releasing(),
+            on2.to_note_off(),
             Some(Message::midi2(
-                to(),
+                address(),
                 ChannelVoice::note_off(note(60), Velocity::new(0x8000))
             ))
         );
         // A MIDI 1.0 Note On at velocity 0 starts nothing.
-        let silent = Message::midi1(to(), channel_voice::Message::note_on(note(60), U7::MIN));
-        assert_eq!(silent.releasing(), None);
+        let silent = Message::midi1(
+            address(),
+            channel_voice::Message::note_on(note(60), U7::MIN),
+        );
+        assert_eq!(silent.to_note_off(), None);
     }
     /// M2-104 D.3.1 and MIDI 1.0 Detailed Specification p. 10: a Note On of velocity 0 is a
     /// Note Off of velocity 64, which is 0x8000 in MIDI 2.0.

@@ -17,7 +17,7 @@ mod write;
 
 pub use data_step::DataStep;
 pub use pitch_bend_sensitivity::{Cents, PitchBendSensitivity};
-pub use write::set_registered;
+pub use write::registered_messages;
 
 use crate::{U7, U14};
 

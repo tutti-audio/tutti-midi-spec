@@ -38,12 +38,12 @@ const fn bits(numbers: &[ControllerNumber]) -> u32 {
     let mut bits = 0;
     let mut i = 0;
     while i < reset::SET.len() {
-        let mut j = 0;
-        while j < numbers.len() {
-            if reset::SET[i].get() == numbers[j].get() {
+        let mut named = 0;
+        while named < numbers.len() {
+            if reset::SET[i].get() == numbers[named].get() {
                 bits |= 1 << i;
             }
-            j += 1;
+            named += 1;
         }
         i += 1;
     }
@@ -53,11 +53,11 @@ const fn bits(numbers: &[ControllerNumber]) -> u32 {
 /// For each channel of each Group, a bit for each control away from rest, and 16 bits up one
 /// for each that was moved in the MIDI 2.0 Protocol.
 #[derive(Clone, Debug)]
-pub(super) struct Moved {
+pub(super) struct Controls {
     bits: Box<[u32]>,
 }
 
-impl Moved {
+impl Controls {
     pub(super) fn new() -> Self {
         Self {
             bits: vec![0; GROUPS * CHANNELS].into_boxed_slice(),
@@ -65,7 +65,7 @@ impl Moved {
     }
 
     /// The most messages that put controls back.
-    pub(super) const fn most(sustaining_only: bool) -> usize {
+    pub(super) const fn max_releases(sustaining_only: bool) -> usize {
         let each = if sustaining_only {
             SUSTAINING.count_ones() as usize
         } else {
@@ -74,7 +74,7 @@ impl Moved {
         GROUPS * CHANNELS * each
     }
 
-    const fn controls(sustaining_only: bool) -> u32 {
+    const fn lifted(sustaining_only: bool) -> u32 {
         if sustaining_only {
             SUSTAINING
         } else {
@@ -83,11 +83,11 @@ impl Moved {
     }
 
     /// Gives `emit` what puts the controls back, and changes nothing.
-    pub(super) fn lifts(&self, sustaining_only: bool, emit: &mut dyn FnMut(Ump) -> bool) {
+    pub(super) fn for_each_lift(&self, sustaining_only: bool, emit: &mut dyn FnMut(Ump) -> bool) {
         for (index, &bits) in self.bits.iter().enumerate() {
             for control in 0..CONTROLS {
-                if bits & Self::controls(sustaining_only) & (1 << control) != 0 {
-                    emit(rest(index, control, bits));
+                if bits & Self::lifted(sustaining_only) & (1 << control) != 0 {
+                    emit(rest_message(index, control, bits));
                 }
             }
         }
@@ -97,17 +97,17 @@ impl Moved {
     /// longer.
     pub(super) fn restore(
         &mut self,
-        of: impl Fn(Address) -> bool,
+        selected: impl Fn(Address) -> bool,
         sustaining_only: bool,
         emit: &mut dyn FnMut(Ump) -> bool,
     ) {
         for (index, bits) in self.bits.iter_mut().enumerate() {
-            if *bits == 0 || !of(address_of(index)) {
+            if *bits == 0 || !selected(address_from_index(index)) {
                 continue;
             }
             for control in 0..CONTROLS {
-                if *bits & Self::controls(sustaining_only) & (1 << control) != 0
-                    && emit(rest(index, control, *bits))
+                if *bits & Self::lifted(sustaining_only) & (1 << control) != 0
+                    && emit(rest_message(index, control, *bits))
                 {
                     *bits &= !(1 << control);
                 }
@@ -126,15 +126,15 @@ impl Moved {
                     let away = if is_switch(controller) {
                         value.get() >= 64
                     } else {
-                        value != rest_of(controller)
+                        value != resting_value(controller)
                     };
-                    self.control(to, controller, away, false);
+                    self.track_controller(to, controller, away, false);
                 }
                 channel_voice::Message::PitchBend(bend) => {
-                    self.set(to, BEND, bend != reset::PITCH_BEND, false);
+                    self.set_control(to, BEND, bend != reset::PITCH_BEND, false);
                 }
                 channel_voice::Message::ChannelPressure(value) => {
-                    self.set(to, PRESSURE, value != reset::CHANNEL_PRESSURE, false);
+                    self.set_control(to, PRESSURE, value != reset::CHANNEL_PRESSURE, false);
                 }
                 _ => {}
             },
@@ -143,15 +143,15 @@ impl Moved {
                     let away = if is_switch(controller) {
                         value.get() >= 1 << 31
                     } else {
-                        value != ControlValue::from(rest_of(controller))
+                        value != ControlValue::from(resting_value(controller))
                     };
-                    self.control(to, controller, away, true);
+                    self.track_controller(to, controller, away, true);
                 }
                 ChannelVoice::PitchBend(bend) => {
-                    self.set(to, BEND, bend != BendValue::CENTER, true);
+                    self.set_control(to, BEND, bend != BendValue::CENTER, true);
                 }
                 ChannelVoice::ChannelPressure(value) => {
-                    self.set(to, PRESSURE, value != ControlValue::MIN, true);
+                    self.set_control(to, PRESSURE, value != ControlValue::MIN, true);
                 }
                 _ => {}
             },
@@ -167,16 +167,16 @@ impl Moved {
         self.bits[start..start + CHANNELS].fill(0);
     }
 
-    fn control(&mut self, to: Address, number: ControllerNumber, away: bool, midi2: bool) {
+    fn track_controller(&mut self, to: Address, number: ControllerNumber, away: bool, midi2: bool) {
         if number == ControllerNumber::RESET_ALL_CONTROLLERS {
-            self.bits[index_of(to)] &= !RESET_BY_121;
-        } else if let Some(control) = reset::SET.iter().position(|&c| c == number) {
-            self.set(to, control, away, midi2);
+            self.bits[index_from_address(to)] &= !RESET_BY_121;
+        } else if let Some(control) = reset::SET.iter().position(|&set| set == number) {
+            self.set_control(to, control, away, midi2);
         }
     }
 
-    fn set(&mut self, to: Address, control: usize, away: bool, midi2: bool) {
-        let bits = &mut self.bits[index_of(to)];
+    fn set_control(&mut self, to: Address, control: usize, away: bool, midi2: bool) {
+        let bits = &mut self.bits[index_from_address(to)];
         *bits &= !((1 << control) | (1 << (control + 16)));
         if away {
             *bits |= (1 << control) | (u32::from(midi2) << (control + 16));
@@ -189,15 +189,15 @@ fn is_switch(number: ControllerNumber) -> bool {
     (ControllerNumber::DAMPER_PEDAL..=ControllerNumber::HOLD_2).contains(&number)
 }
 
-fn rest_of(number: ControllerNumber) -> U7 {
+fn resting_value(number: ControllerNumber) -> U7 {
     reset::controller_value(number).unwrap_or(U7::MIN)
 }
 
-fn index_of(address: Address) -> usize {
+fn index_from_address(address: Address) -> usize {
     address.group.index() * CHANNELS + address.channel.index()
 }
 
-fn address_of(index: usize) -> Address {
+fn address_from_index(index: usize) -> Address {
     // Both are below 16, since `index` is below the 256 channels.
     Address {
         group: Group::new((index / CHANNELS) as u8).unwrap_or(Group::MIN),
@@ -206,12 +206,12 @@ fn address_of(index: usize) -> Address {
 }
 
 /// The message that puts control `control` of channel `index` back to rest.
-fn rest(index: usize, control: usize, bits: u32) -> Ump {
-    let address = address_of(index);
+fn rest_message(index: usize, control: usize, bits: u32) -> Ump {
+    let address = address_from_index(index);
     let midi2 = bits & (1 << (control + 16)) != 0;
     let message = match reset::SET.get(control) {
         Some(&number) => {
-            let value = rest_of(number);
+            let value = resting_value(number);
             if midi2 {
                 Message::midi2(
                     address,

@@ -178,7 +178,7 @@ mod tests {
     fn a_mode_message_is_on_the_basic_channel_and_omni_refuses_many_voices() {
         let basic = MidiChannel::new(9).unwrap();
         let mut synth = Instrument::new(basic, Mode::OmniOnPoly);
-        let channels = |m| Command::Mono(NumberOfChannels::new(m).unwrap());
+        let channels = |count| Command::Mono(NumberOfChannels::new(count).unwrap());
         assert_eq!(synth.write(channels(2)), Err(MonoWithOmniOn));
         assert_eq!(synth.mode(), Mode::OmniOnPoly);
         // M of 1 or 0 (all the voices of the receiver, p. 22) is meaningful with Omni on.

@@ -27,14 +27,14 @@ const WINDOW: usize = 16;
 ///
 /// # Examples
 ///
-/// See the [`jr`](crate::jr#examples) module docs.
+/// See the [`jitter_reduction`](crate::jitter_reduction#examples) module docs.
 #[derive(Clone, Copy, Debug)]
 pub struct Receiver {
     limit: Duration,
     /// Arrival less sender time, in microseconds.
     offsets: [i64; WINDOW],
-    taken: usize,
-    next: usize,
+    offset_count: usize,
+    next_offset: usize,
     /// The sender's tick and arrival of the latest JR Clock.
     clock: Option<(u64, Instant)>,
     /// The sender's tick of the latest JR Timestamp.
@@ -51,8 +51,8 @@ impl Receiver {
         Self {
             limit,
             offsets: [0; WINDOW],
-            taken: 0,
-            next: 0,
+            offset_count: 0,
+            next_offset: 0,
             clock: None,
             stamp: None,
             last: Instant::from_micros(0),
@@ -66,13 +66,13 @@ impl Receiver {
     /// ```
     /// use core::time::Duration;
     ///
-    /// let receiver = tutti_ump::jr::Receiver::new(Duration::from_millis(5));
+    /// let receiver = tutti_ump::jitter_reduction::Receiver::new(Duration::from_millis(5));
     /// assert_eq!(receiver.delay(), Duration::ZERO);
     /// ```
     #[must_use]
     pub fn delay(&self) -> Duration {
-        let taken = &self.offsets[..self.taken];
-        let spread = match (taken.iter().min(), taken.iter().max()) {
+        let offset_count = &self.offsets[..self.offset_count];
+        let spread = match (offset_count.iter().min(), offset_count.iter().max()) {
             (Some(&least), Some(&most)) => most.abs_diff(least),
             _ => 0,
         };
@@ -85,16 +85,16 @@ impl Receiver {
     ///
     /// # Examples
     ///
-    /// See the [`jr`](crate::jr#examples) module docs.
+    /// See the [`jitter_reduction`](crate::jitter_reduction#examples) module docs.
     pub fn push(&mut self, message: Ump, arrival: Instant) -> Option<(Instant, Ump)> {
         match message.decode() {
             Ok(Message::Utility(Utility::Jr(Jr::Clock(time)))) => {
-                self.clock(time, arrival);
+                self.receive_clock(time, arrival);
                 None
             }
             Ok(Message::Utility(Utility::Jr(Jr::Timestamp(time)))) => {
                 if let Some((tick, _)) = self.clock {
-                    self.stamp = Some(near(tick, time));
+                    self.stamp = Some(nearest_tick(tick, time));
                 }
                 None
             }
@@ -107,7 +107,8 @@ impl Receiver {
     }
 
     fn render(&self, arrival: Instant) -> Instant {
-        let (Some(stamp), Some(&least)) = (self.stamp, self.offsets[..self.taken].iter().min())
+        let (Some(stamp), Some(&least)) =
+            (self.stamp, self.offsets[..self.offset_count].iter().min())
         else {
             return arrival;
         };
@@ -117,25 +118,25 @@ impl Receiver {
         Instant::from_micros(micros)
     }
 
-    fn clock(&mut self, time: Timestamp, arrival: Instant) {
+    fn receive_clock(&mut self, time: Timestamp, arrival: Instant) {
         // The clock wraps every 2.1 s: after a long gap, the arrivals say how many times.
         let tick = match self.clock {
             Some((tick, last)) => {
                 let passed = arrival.saturating_duration_since(last).as_micros() as u64;
-                near(tick.saturating_add(passed / TICK_MICROS), time)
+                nearest_tick(tick.saturating_add(passed / TICK_MICROS), time)
             }
             None => u64::from(time.get()),
         };
         self.clock = Some((tick, arrival));
         let offset = arrival.as_micros() as i64 - tick.saturating_mul(TICK_MICROS) as i64;
-        self.offsets[self.next] = offset;
-        self.next = (self.next + 1) % WINDOW;
-        self.taken = (self.taken + 1).min(WINDOW);
+        self.offsets[self.next_offset] = offset;
+        self.next_offset = (self.next_offset + 1) % WINDOW;
+        self.offset_count = (self.offset_count + 1).min(WINDOW);
     }
 }
 
 /// The tick nearest `running` whose low 16 bits are `time`.
-fn near(running: u64, time: Timestamp) -> u64 {
+fn nearest_tick(running: u64, time: Timestamp) -> u64 {
     let step = time.since(Timestamp::masked(running));
     match running.checked_add_signed(i64::from(step)) {
         Some(tick) => tick,

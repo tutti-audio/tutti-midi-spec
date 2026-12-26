@@ -5,7 +5,7 @@ use alloc::vec::Vec;
 use tutti_midi1::channel_voice::NoteNumber;
 use tutti_midi1::system::{self, RealTime};
 
-use super::controls::Moved;
+use super::controls::Controls;
 use crate::{Address, Message, Ump};
 
 /// One Note On that was sent and has had no Note Off.
@@ -45,7 +45,7 @@ struct Sounding {
 /// let mut record = Record::new(16);
 /// assert!(record.send(Message::midi1(tutti_ump::midi1::MidiChannel::MIN, on).into(), |_| true));
 /// let mut ends = Vec::new();
-/// record.releases(|packet: Ump| {
+/// record.for_each_release(|packet: Ump| {
 ///     ends.push(packet.words()[0]);
 ///     true
 /// });
@@ -56,7 +56,7 @@ pub struct Record {
     /// Oldest first. Never longer than `capacity`.
     notes: Vec<Sounding>,
     capacity: usize,
-    moved: Moved,
+    controls: Controls,
 }
 
 impl Record {
@@ -70,7 +70,7 @@ impl Record {
         Self {
             notes: Vec::with_capacity(capacity),
             capacity,
-            moved: Moved::new(),
+            controls: Controls::new(),
         }
     }
 
@@ -86,7 +86,7 @@ impl Record {
         self.capacity
     }
 
-    /// Returns the most messages [`releases`](Self::releases) gives.
+    /// Returns the most messages [`for_each_release`](Self::for_each_release) gives.
     ///
     /// # Examples
     ///
@@ -95,7 +95,7 @@ impl Record {
     /// ```
     #[must_use]
     pub const fn max_releases(&self) -> usize {
-        self.capacity + Moved::most(true)
+        self.capacity + Controls::max_releases(true)
     }
 
     /// Offers `packet` to `emit`, which returns whether it took it, and keeps what it starts
@@ -115,7 +115,7 @@ impl Record {
                 && let Some(index) = self
                     .notes
                     .iter()
-                    .position(|on| on.address == address && on.note == note)
+                    .position(|kept| kept.address == address && kept.note == note)
             {
                 self.notes.remove(index);
             }
@@ -123,12 +123,12 @@ impl Record {
         }
         if let Some((address, note)) = message.started_note() {
             let full = self.notes.len() >= self.capacity;
-            let silenced = self.notes.iter().position(|on| on.silenced);
+            let silenced = self.notes.iter().position(|kept| kept.silenced);
             if full && silenced.is_none() {
                 return false;
             }
             let taken = emit(packet);
-            if taken && let Some(off) = message.releasing() {
+            if taken && let Some(off) = message.to_note_off() {
                 if full && let Some(index) = silenced {
                     self.notes.remove(index);
                 }
@@ -143,8 +143,8 @@ impl Record {
         }
         let taken = emit(packet);
         if taken {
-            self.moved.track(packet);
-            self.follow(message);
+            self.controls.track(packet);
+            self.track_message(message);
         }
         taken
     }
@@ -156,23 +156,23 @@ impl Record {
     /// # Examples
     ///
     /// See [`Record`](Record#examples).
-    pub fn releases(&self, mut emit: impl FnMut(Ump) -> bool) {
-        for on in &self.notes {
-            emit(on.off);
+    pub fn for_each_release(&self, mut emit: impl FnMut(Ump) -> bool) {
+        for sounding in &self.notes {
+            emit(sounding.off);
         }
-        self.moved.lifts(true, &mut emit);
+        self.controls.for_each_lift(true, &mut emit);
     }
 
     /// What a message that names no note says of the notes sounding.
-    fn follow(&mut self, message: Message) {
+    fn track_message(&mut self, message: Message) {
         if let Message::System(group, system::Message::RealTime(RealTime::Reset)) = message {
-            self.notes.retain(|on| on.address.group != group);
+            self.notes.retain(|kept| kept.address.group != group);
         } else if message.ends_notes()
             && let Message::Midi1ChannelVoice(address, _) | Message::Midi2ChannelVoice(address, _) =
                 message
         {
-            for on in &mut self.notes {
-                on.silenced |= on.address == address;
+            for kept in &mut self.notes {
+                kept.silenced |= kept.address == address;
             }
         }
     }

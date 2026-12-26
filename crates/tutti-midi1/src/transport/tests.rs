@@ -34,19 +34,22 @@ fn clocks(follower: &mut Follower, n: usize) -> Vec<Event> {
 /// m1/rx/first-clock-at-once, m1/rx/song-position-count
 #[test]
 fn a_pointer_continue_and_clocks_count_from_the_pointer() {
-    let mut f = Follower::new();
-    assert_eq!(events(&mut f, pointer(4)), [Event::Locate(clock_beat(24))]);
-    assert_eq!(events(&mut f, CONTINUE), []);
-    assert!(!f.is_playing(), "not before the clock");
+    let mut follower = Follower::new();
     assert_eq!(
-        clocks(&mut f, 3),
+        events(&mut follower, pointer(4)),
+        [Event::Locate(clock_beat(24))]
+    );
+    assert_eq!(events(&mut follower, CONTINUE), []);
+    assert!(!follower.is_playing(), "not before the clock");
+    assert_eq!(
+        clocks(&mut follower, 3),
         [
             Event::Play(clock_beat(24)),
             Event::Tick(clock_beat(25)),
             Event::Tick(clock_beat(26)),
         ]
     );
-    assert_eq!(f.position(), clock_beat(27));
+    assert_eq!(follower.position(), clock_beat(27));
 }
 
 /// MIDI 1.0 p. 28 and 31: Start is position 0 and Continue; Stop keeps the position, and clocks
@@ -55,17 +58,17 @@ fn a_pointer_continue_and_clocks_count_from_the_pointer() {
 /// Spec: m1/rx/start-is-position-zero, m1/rx/stop, m1/rx/stop-freezes-position
 #[test]
 fn stop_keeps_the_position_and_start_returns_to_zero() {
-    let mut f = Follower::new();
-    events(&mut f, START);
-    clocks(&mut f, 30);
-    assert_eq!(events(&mut f, STOP), [Event::Stop(clock_beat(30))]);
-    assert_eq!(clocks(&mut f, 5), []);
-    assert_eq!(f.position(), clock_beat(30));
-    events(&mut f, CONTINUE);
-    assert_eq!(clocks(&mut f, 1), [Event::Play(clock_beat(30))]);
-    events(&mut f, STOP);
-    events(&mut f, START);
-    assert_eq!(clocks(&mut f, 1), [Event::Play(clock_beat(0))]);
+    let mut follower = Follower::new();
+    events(&mut follower, START);
+    clocks(&mut follower, 30);
+    assert_eq!(events(&mut follower, STOP), [Event::Stop(clock_beat(30))]);
+    assert_eq!(clocks(&mut follower, 5), []);
+    assert_eq!(follower.position(), clock_beat(30));
+    events(&mut follower, CONTINUE);
+    assert_eq!(clocks(&mut follower, 1), [Event::Play(clock_beat(30))]);
+    events(&mut follower, STOP);
+    events(&mut follower, START);
+    assert_eq!(clocks(&mut follower, 1), [Event::Play(clock_beat(0))]);
 }
 
 /// MIDI 1.0 p. 32: Start or Continue while playing, and Stop while stopped, are ignored.
@@ -73,13 +76,13 @@ fn stop_keeps_the_position_and_start_returns_to_zero() {
 /// Spec: m1/rx/redundant-commands
 #[test]
 fn redundant_commands_are_ignored() {
-    let mut f = Follower::new();
-    assert_eq!(events(&mut f, STOP), []);
-    events(&mut f, START);
-    clocks(&mut f, 10);
-    assert_eq!(events(&mut f, START), []);
-    assert_eq!(events(&mut f, CONTINUE), []);
-    assert_eq!(f.position(), clock_beat(10));
+    let mut follower = Follower::new();
+    assert_eq!(events(&mut follower, STOP), []);
+    events(&mut follower, START);
+    clocks(&mut follower, 10);
+    assert_eq!(events(&mut follower, START), []);
+    assert_eq!(events(&mut follower, CONTINUE), []);
+    assert_eq!(follower.position(), clock_beat(10));
 }
 
 /// MIDI 1.0 p. 27 to 29: a device not set to MIDI sync ignores a Song Position Pointer and a
@@ -89,13 +92,19 @@ fn redundant_commands_are_ignored() {
 #[test]
 fn song_position_and_select_need_sync() {
     let select = Message::Common(Common::SongSelect(U7::new(3).unwrap()));
-    let mut f = Follower::new();
-    assert_eq!(events(&mut f, select), [Event::Song(U7::new(3).unwrap())]);
-    f.set_following(false);
-    assert_eq!(events(&mut f, pointer(8)), []);
+    let mut follower = Follower::new();
+    assert_eq!(
+        events(&mut follower, select),
+        [Event::Song(U7::new(3).unwrap())]
+    );
+    follower.set_following(false);
+    assert_eq!(events(&mut follower, pointer(8)), []);
     let other = Message::Common(Common::SongSelect(U7::new(5).unwrap()));
-    assert_eq!(events(&mut f, other), []);
-    assert_eq!((f.position(), f.song()), (clock_beat(0), U7::new(3)));
+    assert_eq!(events(&mut follower, other), []);
+    assert_eq!(
+        (follower.position(), follower.song()),
+        (clock_beat(0), U7::new(3))
+    );
 }
 
 /// MIDI 1.0 p. 33: System Reset stops playback and sets Song Position to 0.
@@ -103,32 +112,32 @@ fn song_position_and_select_need_sync() {
 /// Spec: m1/rx/system-reset-stops-playback, m1/rx/system-reset-song-position
 #[test]
 fn a_system_reset_stops_and_returns_to_zero() {
-    let mut f = Follower::new();
-    events(&mut f, pointer(2));
-    events(&mut f, CONTINUE);
-    clocks(&mut f, 4);
-    assert_eq!(events(&mut f, RESET), [Event::Stop(clock_beat(0))]);
-    assert!(!f.is_playing());
-    assert_eq!(clocks(&mut f, 1), []);
+    let mut follower = Follower::new();
+    events(&mut follower, pointer(2));
+    events(&mut follower, CONTINUE);
+    clocks(&mut follower, 4);
+    assert_eq!(events(&mut follower, RESET), [Event::Stop(clock_beat(0))]);
+    assert!(!follower.is_playing());
+    assert_eq!(clocks(&mut follower, 1), []);
 }
 
 /// A source lost while playing may have stopped unheard: a Start is then taken, and a Continue
 /// or a pointer reports the stop first.
 #[test]
 fn a_lost_source_that_continues_had_stopped() {
-    let mut f = Follower::new();
-    events(&mut f, START);
-    clocks(&mut f, 12);
-    assert!(f.lose());
+    let mut follower = Follower::new();
+    events(&mut follower, START);
+    clocks(&mut follower, 12);
+    assert!(follower.mark_lost());
     // Clocks come back, as from a source that sends them while stopped.
-    assert_eq!(clocks(&mut f, 1), [Event::Tick(clock_beat(12))]);
-    assert_eq!(events(&mut f, CONTINUE), [Event::StoppedUnheard]);
-    assert_eq!(clocks(&mut f, 1), [Event::Play(clock_beat(12))]);
-    assert_eq!(events(&mut f, CONTINUE), []);
-    f.lose();
-    assert_eq!(events(&mut f, START), []);
-    assert_eq!(clocks(&mut f, 1), [Event::Play(clock_beat(0))]);
-    assert_eq!(vec![f.position()], [clock_beat(1)]);
+    assert_eq!(clocks(&mut follower, 1), [Event::Tick(clock_beat(12))]);
+    assert_eq!(events(&mut follower, CONTINUE), [Event::StoppedUnheard]);
+    assert_eq!(clocks(&mut follower, 1), [Event::Play(clock_beat(12))]);
+    assert_eq!(events(&mut follower, CONTINUE), []);
+    follower.mark_lost();
+    assert_eq!(events(&mut follower, START), []);
+    assert_eq!(clocks(&mut follower, 1), [Event::Play(clock_beat(0))]);
+    assert_eq!(vec![follower.position()], [clock_beat(1)]);
 }
 
 /// MIDI 1.0 p. 29: a Song Position Pointer may only be sent while not playing, so one that
@@ -137,12 +146,15 @@ fn a_lost_source_that_continues_had_stopped() {
 /// Spec: m1/rx/song-position-pointer-moves
 #[test]
 fn a_pointer_while_playing_is_counted_and_not_acted_on() {
-    let mut f = Follower::new();
-    events(&mut f, START);
-    assert_eq!(events(&mut f, pointer(8)), []);
-    clocks(&mut f, 3);
-    assert_eq!(events(&mut f, pointer(8)), []);
-    assert_eq!((f.ignored_pointers(), f.position()), (2, clock_beat(3)));
+    let mut follower = Follower::new();
+    events(&mut follower, START);
+    assert_eq!(events(&mut follower, pointer(8)), []);
+    clocks(&mut follower, 3);
+    assert_eq!(events(&mut follower, pointer(8)), []);
+    assert_eq!(
+        (follower.ignored_pointers(), follower.position()),
+        (2, clock_beat(3))
+    );
 }
 
 /// MIDI 1.0 p. 28: a Start is as a pointer of 0 and a Continue. So after a Start and a Stop
@@ -151,10 +163,10 @@ fn a_pointer_while_playing_is_counted_and_not_acted_on() {
 /// Spec: m1/rx/start-is-position-zero
 #[test]
 fn a_start_stopped_before_its_clock_has_still_returned_to_zero() {
-    let mut f = Follower::new();
-    events(&mut f, pointer(8));
-    events(&mut f, START);
-    events(&mut f, STOP);
-    events(&mut f, CONTINUE);
-    assert_eq!(clocks(&mut f, 1), [Event::Play(clock_beat(0))]);
+    let mut follower = Follower::new();
+    events(&mut follower, pointer(8));
+    events(&mut follower, START);
+    events(&mut follower, STOP);
+    events(&mut follower, CONTINUE);
+    assert_eq!(clocks(&mut follower, 1), [Event::Play(clock_beat(0))]);
 }

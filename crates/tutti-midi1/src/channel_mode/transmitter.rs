@@ -34,11 +34,11 @@ pub struct NoVoice;
 /// use tutti_midi1::channel_voice::{Message, NoteNumber};
 ///
 /// let basic = MidiChannel::new(2).unwrap();
-/// let mut tx = Transmitter::new(basic, Mode::OmniOffMono, NonZeroU8::new(4).unwrap());
+/// let mut transmitter = Transmitter::new(basic, Mode::OmniOffMono, NonZeroU8::new(4).unwrap());
 /// let mut channels = Vec::new();
 /// for key in [60, 64] {
 ///     let on = Message::note_on(NoteNumber::new(key).unwrap(), U7::MAX);
-///     tx.send(on, |channel, _| channels.push(channel.get())).unwrap();
+///     transmitter.send(on, |channel, _| channels.push(channel.get())).unwrap();
 /// }
 /// assert_eq!(channels, [2, 3]);
 /// ```
@@ -76,8 +76,8 @@ impl Transmitter {
     /// use tutti_midi1::channel_mode::{Mode, Transmitter};
     ///
     /// let high = MidiChannel::new(14).unwrap();
-    /// let tx = Transmitter::new(high, Mode::OmniOffMono, NonZeroU8::new(8).unwrap());
-    /// assert_eq!(tx.channels(), 2);
+    /// let transmitter = Transmitter::new(high, Mode::OmniOffMono, NonZeroU8::new(8).unwrap());
+    /// assert_eq!(transmitter.channels(), 2);
     /// ```
     #[must_use]
     pub const fn channels(&self) -> u8 {
@@ -117,11 +117,11 @@ impl Transmitter {
             self.notes[at] = Some(note);
             at
         } else if let Some(note) = message.ended_note() {
-            let at = self.playing(note, count)?;
+            let at = self.find_voice(note, count)?;
             self.notes[at] = None;
             at
         } else if let Message::PolyphonicKeyPressure { note, .. } = message {
-            self.playing(note, count)?
+            self.find_voice(note, count)?
         } else {
             for at in 0..count {
                 emit(self.channel(at), message);
@@ -132,16 +132,16 @@ impl Transmitter {
         Ok(())
     }
 
-    fn playing(&self, note: NoteNumber, count: usize) -> Result<usize, NoVoice> {
+    fn find_voice(&self, note: NoteNumber, count: usize) -> Result<usize, NoVoice> {
         self.notes[..count]
             .iter()
             .position(|&n| n == Some(note))
             .ok_or(NoVoice)
     }
 
-    fn channel(&self, at: usize) -> MidiChannel {
+    fn channel(&self, offset: usize) -> MidiChannel {
         // `at` is below `channels`, which ends at channel 16.
-        MidiChannel::new(self.basic.get() + at as u8).unwrap_or(self.basic)
+        MidiChannel::new(self.basic.get() + offset as u8).unwrap_or(self.basic)
     }
 }
 
@@ -153,21 +153,21 @@ mod tests {
     use crate::U7;
     use crate::control_change::ControllerNumber;
 
-    fn note(n: u8) -> NoteNumber {
-        NoteNumber::new(n).unwrap()
+    fn note(number: u8) -> NoteNumber {
+        NoteNumber::new(number).unwrap()
     }
 
-    fn on(n: u8) -> Message {
-        Message::note_on(note(n), U7::MAX)
+    fn note_on(number: u8) -> Message {
+        Message::note_on(note(number), U7::MAX)
     }
 
-    fn channels(tx: &mut Transmitter, message: Message) -> Result<Vec<u8>, NoVoice> {
+    fn channels(transmitter: &mut Transmitter, message: Message) -> Result<Vec<u8>, NoVoice> {
         let mut out = Vec::new();
-        tx.send(message, |channel, _| out.push(channel.get()))?;
+        transmitter.send(message, |channel, _| out.push(channel.get()))?;
         Ok(out)
     }
 
-    fn transmitter(basic: u8, mode: Mode, voices: u8) -> Transmitter {
+    fn new_transmitter(basic: u8, mode: Mode, voices: u8) -> Transmitter {
         Transmitter::new(
             MidiChannel::new(basic).unwrap(),
             mode,
@@ -181,13 +181,17 @@ mod tests {
     #[test]
     fn modes_one_to_three_send_on_the_basic_channel() {
         for mode in [Mode::OmniOnPoly, Mode::OmniOnMono, Mode::OmniOffPoly] {
-            let mut tx = transmitter(4, mode, 8);
+            let mut transmitter = new_transmitter(4, mode, 8);
             for message in [
-                on(60),
-                on(62),
+                note_on(60),
+                note_on(62),
                 Message::control_change(ControllerNumber::DAMPER_PEDAL, U7::MIN),
             ] {
-                assert_eq!(channels(&mut tx, message), Ok(alloc::vec![4]), "{mode:?}");
+                assert_eq!(
+                    channels(&mut transmitter, message),
+                    Ok(alloc::vec![4]),
+                    "{mode:?}"
+                );
             }
         }
     }
@@ -198,21 +202,27 @@ mod tests {
     /// Spec: m1/tx/mode4-channels, m1/tx/mode4-voice-limit, m1/tx/mode4-no-channel-above-16
     #[test]
     fn mode_four_gives_each_voice_a_channel_up_to_16() {
-        let mut tx = transmitter(2, Mode::OmniOffMono, 4);
+        let mut transmitter = new_transmitter(2, Mode::OmniOffMono, 4);
         for (key, channel) in [(60, 2), (61, 3), (62, 4), (63, 5)] {
-            assert_eq!(channels(&mut tx, on(key)), Ok(alloc::vec![channel]));
+            assert_eq!(
+                channels(&mut transmitter, note_on(key)),
+                Ok(alloc::vec![channel])
+            );
         }
-        assert_eq!(channels(&mut tx, on(64)), Err(NoVoice));
+        assert_eq!(channels(&mut transmitter, note_on(64)), Err(NoVoice));
         // A note off frees its channel; a controller reaches every voice.
         let off = Message::note_off(note(61), U7::new(64).unwrap());
-        assert_eq!(channels(&mut tx, off), Ok(alloc::vec![3]));
-        assert_eq!(channels(&mut tx, on(64)), Ok(alloc::vec![3]));
+        assert_eq!(channels(&mut transmitter, off), Ok(alloc::vec![3]));
+        assert_eq!(channels(&mut transmitter, note_on(64)), Ok(alloc::vec![3]));
         let damper = Message::control_change(ControllerNumber::DAMPER_PEDAL, U7::MAX);
-        assert_eq!(channels(&mut tx, damper), Ok(alloc::vec![2, 3, 4, 5]));
+        assert_eq!(
+            channels(&mut transmitter, damper),
+            Ok(alloc::vec![2, 3, 4, 5])
+        );
 
-        let mut high = transmitter(14, Mode::OmniOffMono, 16);
-        assert_eq!(channels(&mut high, on(1)), Ok(alloc::vec![14]));
-        assert_eq!(channels(&mut high, on(2)), Ok(alloc::vec![15]));
-        assert_eq!(channels(&mut high, on(3)), Err(NoVoice));
+        let mut high = new_transmitter(14, Mode::OmniOffMono, 16);
+        assert_eq!(channels(&mut high, note_on(1)), Ok(alloc::vec![14]));
+        assert_eq!(channels(&mut high, note_on(2)), Ok(alloc::vec![15]));
+        assert_eq!(channels(&mut high, note_on(3)), Err(NoVoice));
     }
 }

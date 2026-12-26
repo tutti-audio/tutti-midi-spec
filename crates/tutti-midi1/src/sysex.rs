@@ -9,7 +9,7 @@ mod manufacturer;
 mod writer;
 
 pub use manufacturer::{ManufacturerId, ManufacturerIdError};
-pub use writer::framed;
+pub use writer::frame;
 
 use crate::U7;
 

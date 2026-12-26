@@ -1105,7 +1105,7 @@ impl<L: Layout> Playing<L> {
             }
         }
         if moved {
-            self.restate_manager(zone, sources, range, send);
+            self.resend_manager_values(zone, sources, range, send);
         }
     }
 
@@ -1169,7 +1169,7 @@ impl<L: Layout> Playing<L> {
                 attribute,
             } => {
                 let range = self.fit_range(zone, sources, send);
-                self.restate_manager(zone, sources, range, send);
+                self.resend_manager_values(zone, sources, range, send);
                 let member = self.start(zone, sources, (source, key), attribute, choice, send);
                 let voice = ChannelVoice::NoteOn {
                     note: key,
@@ -1212,12 +1212,12 @@ impl<L: Layout> Playing<L> {
                 self.tell(zone, sources, |n| n.source_key() == (source, key), send);
             }
             ChannelVoice::PitchBend(_) | ChannelVoice::ChannelPressure(_) if manager => {
-                return self.tell_manager(zone, sources, voice, send);
+                return self.send_manager_message(zone, sources, voice, send);
             }
             ChannelVoice::ControlChange {
                 controller: ControllerNumber::SOUND_CONTROLLER_5,
                 ..
-            } if manager => return self.tell_manager(zone, sources, voice, send),
+            } if manager => return self.send_manager_message(zone, sources, voice, send),
             ChannelVoice::PitchBend(_) | ChannelVoice::ChannelPressure(_) => {
                 self.tell(zone, sources, |n| n.source == source, send);
             }
@@ -1234,7 +1234,7 @@ impl<L: Layout> Playing<L> {
                 if manager && controller == Rpn::PITCH_BEND_SENSITIVITY {
                     if zone.has_one_range() {
                         let range = self.fit_range(zone, sources, send);
-                        self.restate_manager(zone, sources, range, send);
+                        self.resend_manager_values(zone, sources, range, send);
                     } else {
                         return self.forward(zone, source, voice, send);
                     }
@@ -1276,7 +1276,7 @@ impl<L: Layout> Playing<L> {
     /// channel was sent it.
     /// Sends a channel value of the Manager source, which is the zone's, on the Manager
     /// Channel, and returns whether the layout let it.
-    fn tell_manager(
+    fn send_manager_message(
         &mut self,
         zone: &PlayedZone,
         sources: &[Source; CHANNELS],
@@ -1293,12 +1293,12 @@ impl<L: Layout> Playing<L> {
             }
             other => other,
         };
-        self.tell_manager_value(zone, voice, send)
+        self.send_manager_value(zone, voice, send)
     }
 
     /// Sends the Manager source's channel values the Manager Channel does not have: those away
     /// from rest after the zone was set anew, or a bend rescaled to a new range.
-    fn restate_manager(
+    fn resend_manager_values(
         &mut self,
         zone: &PlayedZone,
         sources: &[Source; CHANNELS],
@@ -1311,17 +1311,17 @@ impl<L: Layout> Playing<L> {
         let pressure = source.pressure;
         let sent = self.members[zone.manager.index()];
         if bend != sent.bend.unwrap_or(BendValue::CENTER) {
-            self.tell_manager_value(zone, ChannelVoice::PitchBend(bend), send);
+            self.send_manager_value(zone, ChannelVoice::PitchBend(bend), send);
         }
         if brightness != sent.brightness.unwrap_or(ControlValue::CENTER) {
-            self.tell_manager_value(zone, timbre_message(brightness), send);
+            self.send_manager_value(zone, timbre_message(brightness), send);
         }
         if pressure != sent.pressure.unwrap_or(ControlValue::MIN) {
-            self.tell_manager_value(zone, ChannelVoice::ChannelPressure(pressure), send);
+            self.send_manager_value(zone, ChannelVoice::ChannelPressure(pressure), send);
         }
     }
 
-    fn tell_manager_value(
+    fn send_manager_value(
         &mut self,
         zone: &PlayedZone,
         voice: ChannelVoice,

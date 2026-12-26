@@ -29,8 +29,8 @@
 //! let pointer = Common::SongPositionPointer(U14::new(4).unwrap());
 //! assert_eq!(sent, [Message::Common(pointer), Message::RealTime(RealTime::Continue)]);
 //! // The first clock is at that beat, at least 1 ms later.
-//! assert_eq!(sequence.next_line(Beat::new(1.0), BeatDuration::ZERO), Some(Beat::new(1.0)));
-//! assert_eq!(sequence.not_before(now), Instant::from_micros(1_000));
+//! assert_eq!(sequence.next_clock(Beat::new(1.0), BeatDuration::ZERO), Some(Beat::new(1.0)));
+//! assert_eq!(sequence.earliest_from(now), Instant::from_micros(1_000));
 //! ```
 
 mod master;
@@ -85,13 +85,13 @@ enum State {
 /// # Positions
 ///
 /// Positions that you read on a grid, such as one for each audio frame, seldom fall on a line.
-/// Give [`play`](Self::play) and [`next_line`](Self::next_line) the grid's `step` in beats: a
+/// Give [`play`](Self::play) and [`next_clock`](Self::next_clock) the grid's `step` in beats: a
 /// line less than one step behind the position counts as on it. Give [`BeatDuration::ZERO`]
 /// for exact positions.
 ///
-/// Give [`next_line`](Self::next_line) the position of your transport, and
-/// [`reach`](Self::reach) the line it returned once playback is there, no earlier than
-/// [`not_before`](Self::not_before). Clocks are counted from beat 0 of the song, whatever the
+/// Give [`next_clock`](Self::next_clock) the position of your transport, and
+/// [`send_clock`](Self::send_clock) the line it returned once playback is there, no earlier than
+/// [`earliest_from`](Self::earliest_from). Clocks are counted from beat 0 of the song, whatever the
 /// meter.
 ///
 /// - [`play`](Self::play) from beat 0 sends a Start; from anywhere else a Song Position
@@ -111,9 +111,9 @@ pub struct Sequence {
     /// The number of the next clock line from the start of the song.
     next: u64,
     /// The line the receivers will take the next clock for.
-    counted: u64,
+    receiver_next: u64,
     /// Whether the first clock after a Start or Continue is still to come.
-    first: bool,
+    first_clock_due: bool,
     earliest: Instant,
     /// A Stop the output refused.
     stop_due: bool,
@@ -136,8 +136,8 @@ impl Sequence {
         Self {
             state: State::Stopped,
             next: 0,
-            counted: 0,
-            first: false,
+            receiver_next: 0,
+            first_clock_due: false,
             earliest: Instant::from_micros(0),
             stop_due: false,
             refused: Losses::ZERO,
@@ -193,7 +193,7 @@ impl Sequence {
     /// ```
     #[must_use]
     pub fn position(&self) -> Beat {
-        beat_of(self.counted)
+        clock_beat(self.receiver_next)
     }
 
     /// Plays from `from`, at the instant `now`. While it plays this is a jump, for a seek or a
@@ -265,8 +265,8 @@ impl Sequence {
         if !self.flush(&mut emit) {
             return Err(SendError::Refused);
         }
-        self.next = self.counted;
-        self.roll(Message::RealTime(RealTime::Continue), now, &mut emit)
+        self.next = self.receiver_next;
+        self.start_playing(Message::RealTime(RealTime::Continue), now, &mut emit)
     }
 
     /// Stops, sending Stop at once if the receivers were told to play.
@@ -285,7 +285,7 @@ impl Sequence {
             self.stop_due = true;
         }
         self.state = State::Stopped;
-        self.first = false;
+        self.first_clock_due = false;
         self.flush(&mut emit);
     }
 
@@ -342,15 +342,15 @@ impl Sequence {
             return Err(SendError::Refused);
         }
         let line = next_sixteenth(line_at_or_after(to));
-        let Some(pointer) = Message::song_position(beat_of(line)) else {
+        let Some(pointer) = Message::song_position(clock_beat(line)) else {
             self.unplaced += Losses::refused(1);
             return Ok(());
         };
-        self.say(
+        self.emit_or_count(
             Message::Common(Common::SongPositionPointer(pointer)),
             &mut emit,
         )?;
-        self.counted = line;
+        self.receiver_next = line;
         self.next = line;
         Ok(())
     }
@@ -382,7 +382,7 @@ impl Sequence {
         if !self.flush(&mut emit) {
             return Err(SendError::Refused);
         }
-        self.say(Message::Common(Common::SongSelect(song)), &mut emit)
+        self.emit_or_count(Message::Common(Common::SongSelect(song)), &mut emit)
     }
 
     /// Sends a Stop the output refused. Returns `false` while it still waits.
@@ -403,7 +403,7 @@ impl Sequence {
     pub fn flush(&mut self, mut emit: impl FnMut(Message) -> bool) -> bool {
         if self.stop_due
             && self
-                .say(Message::RealTime(RealTime::Stop), &mut emit)
+                .emit_or_count(Message::RealTime(RealTime::Stop), &mut emit)
                 .is_ok()
         {
             self.stop_due = false;
@@ -414,9 +414,9 @@ impl Sequence {
     /// Returns the next line a clock is due at, given that playback is at `position`, or
     /// `None` while stopped.
     ///
-    /// It changes what [`reach`](Self::reach) sends when `position` went back by more than a
-    /// quarter note with no jump, as a new tempo can make it: the count starts again there. A
-    /// shorter move back is waited out.
+    /// It changes what [`send_clock`](Self::send_clock) sends when `position` went back by more
+    /// than a quarter note with no jump, as a new tempo can make it: the count starts again there.
+    /// A shorter move back is waited out.
     ///
     /// # Examples
     ///
@@ -428,49 +428,52 @@ impl Sequence {
     /// let mut sequence = Sequence::new();
     /// let now = Instant::from_micros(0);
     /// sequence.play(Beat::new(0.0), BeatDuration::ZERO, now, |_| true);
-    /// let line = sequence.next_line(Beat::new(0.0), BeatDuration::ZERO).unwrap();
-    /// sequence.reach(line, now, |_| true);
+    /// let line = sequence.next_clock(Beat::new(0.0), BeatDuration::ZERO).unwrap();
+    /// sequence.send_clock(line, now, |_| true);
     /// // The next line is a 24th of a beat on.
-    /// assert_eq!(sequence.next_line(line, BeatDuration::ZERO), Some(Beat::new(1.0 / 24.0)));
+    /// assert_eq!(sequence.next_clock(line, BeatDuration::ZERO), Some(Beat::new(1.0 / 24.0)));
     /// ```
-    pub fn next_line(&mut self, position: Beat, step: BeatDuration) -> Option<Beat> {
+    pub fn next_clock(&mut self, position: Beat, step: BeatDuration) -> Option<Beat> {
         if self.state != State::Rolling {
             return None;
         }
         // The first clock of a start is due however far playback is past it.
-        if self.first {
-            return Some(beat_of(self.next));
+        if self.first_clock_due {
+            return Some(clock_beat(self.next));
         }
         let at_or_after = first_line(position, step);
         if at_or_after < self.next
-            && (self.counted != self.next || self.next - at_or_after > CLOCKS_PER_QUARTER)
+            && (self.receiver_next != self.next || self.next - at_or_after > CLOCKS_PER_QUARTER)
         {
             self.next = at_or_after;
         }
-        Some(beat_of(self.next.max(at_or_after)))
+        Some(clock_beat(self.next.max(at_or_after)))
     }
 
-    /// Sends what is due as playback reaches `line`, the value [`next_line`](Self::next_line)
+    /// Sends what is due as playback reaches `line`, the value [`next_clock`](Self::next_clock)
     /// gave: its Timing Clock, or, on a quarter note where the receivers are out of step, the
     /// Stop, pointer and Continue that set them right. The clock of that line then comes next.
     ///
     /// # Examples
     ///
     /// See [the module](self#examples).
-    pub fn reach(&mut self, line: Beat, now: Instant, mut emit: impl FnMut(Message) -> bool) {
+    pub fn send_clock(&mut self, line: Beat, now: Instant, mut emit: impl FnMut(Message) -> bool) {
         if self.state != State::Rolling {
             return;
         }
         let number = line_at_or_after(line);
-        if !self.first && number.is_multiple_of(CLOCKS_PER_QUARTER) && self.counted != number {
+        if !self.first_clock_due
+            && number.is_multiple_of(CLOCKS_PER_QUARTER)
+            && self.receiver_next != number
+        {
             // A refusal is counted, and the next call to play tries again.
             let _ = self.play(line, BeatDuration::ZERO, now, emit);
             return;
         }
         self.next = number + 1;
-        self.first = false;
+        self.first_clock_due = false;
         if emit(Message::RealTime(RealTime::TimingClock)) {
-            self.counted += 1;
+            self.receiver_next += 1;
         } else {
             self.refused += Losses::refused(1);
         }
@@ -483,11 +486,11 @@ impl Sequence {
     ///
     /// See [the module](self#examples).
     #[must_use]
-    pub fn not_before(&self, at: Instant) -> Instant {
+    pub fn earliest_from(&self, at: Instant) -> Instant {
         at.max(self.earliest)
     }
 
-    fn say(
+    fn emit_or_count(
         &mut self,
         message: Message,
         emit: &mut dyn FnMut(Message) -> bool,
@@ -499,15 +502,15 @@ impl Sequence {
         Err(SendError::Refused)
     }
 
-    fn roll(
+    fn start_playing(
         &mut self,
         message: Message,
         now: Instant,
         emit: &mut dyn FnMut(Message) -> bool,
     ) -> Result<(), SendError> {
-        self.say(message, emit)?;
+        self.emit_or_count(message, emit)?;
         self.state = State::Rolling;
-        self.first = true;
+        self.first_clock_due = true;
         self.earliest = now.checked_add(START_GAP).unwrap_or(now);
         Ok(())
     }
@@ -519,25 +522,25 @@ impl Sequence {
         emit: &mut dyn FnMut(Message) -> bool,
     ) -> Result<(), SendError> {
         let line = next_sixteenth(first);
-        let Some(pointer) = Message::song_position(beat_of(line)) else {
+        let Some(pointer) = Message::song_position(clock_beat(line)) else {
             self.state = State::Unplaced;
             self.unplaced += Losses::refused(1);
             return Ok(());
         };
         if line == 0 {
-            self.roll(Message::RealTime(RealTime::Start), now, emit)?;
+            self.start_playing(Message::RealTime(RealTime::Start), now, emit)?;
         } else {
-            self.say(Message::Common(Common::SongPositionPointer(pointer)), emit)?;
-            self.roll(Message::RealTime(RealTime::Continue), now, emit)?;
+            self.emit_or_count(Message::Common(Common::SongPositionPointer(pointer)), emit)?;
+            self.start_playing(Message::RealTime(RealTime::Continue), now, emit)?;
         }
         self.next = line;
-        self.counted = line;
+        self.receiver_next = line;
         Ok(())
     }
 }
 
 /// The beat of clock line `number`.
-fn beat_of(number: u64) -> Beat {
+fn clock_beat(number: u64) -> Beat {
     Beat::new(number as f64 / CLOCKS_PER_QUARTER as f64)
 }
 
@@ -582,7 +585,7 @@ impl Message {
     /// ```
     #[must_use]
     pub fn song_position_beat(position: U14) -> Beat {
-        beat_of(u64::from(position.get()) * CLOCKS_PER_MIDI_BEAT)
+        clock_beat(u64::from(position.get()) * CLOCKS_PER_MIDI_BEAT)
     }
 }
 

@@ -226,7 +226,7 @@ impl<const N: usize> Merger<N> {
         };
         queue.push(self.order, message)?;
         self.order += 1;
-        self.note(input, message);
+        self.track_notes(input, message);
         Ok(())
     }
 
@@ -243,7 +243,7 @@ impl<const N: usize> Merger<N> {
         let input = match self.open {
             Some(input) => input,
             None => match (self.inputs[0].front(), self.inputs[1].front()) {
-                (Some(a), Some(b)) => usize::from(b.0 < a.0),
+                (Some(first), Some(second)) => usize::from(second.0 < first.0),
                 (None, _) => 1,
                 (_, None) => 0,
             },
@@ -258,7 +258,7 @@ impl<const N: usize> Merger<N> {
         Some(message)
     }
 
-    fn note(&mut self, input: usize, message: Message) {
+    fn track_notes(&mut self, input: usize, message: Message) {
         match message {
             Message::ChannelVoice(channel, voice) => {
                 let on = &mut self.notes[input][channel.index()];

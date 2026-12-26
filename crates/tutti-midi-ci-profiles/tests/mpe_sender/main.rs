@@ -169,9 +169,9 @@ fn assert_bend(sent: &[(u8, ChannelVoice)], channel: u8, want: f64) {
 /// Spec: m2-120/5#1, m2-120/3.5#5, m2-120/3.5#7
 #[test]
 fn initial_values_are_sent_before_the_note_on_and_once() {
-    let mut s = sender(1);
+    let mut zoned = sender(1);
     assert_eq!(
-        feed(&mut s, 0, note_on(60)),
+        feed(&mut zoned, 0, note_on(60)),
         [
             (0, bend_range(48)),
             (1, bend(CENTER)),
@@ -180,8 +180,8 @@ fn initial_values_are_sent_before_the_note_on_and_once() {
             (1, note_on(60)),
         ]
     );
-    assert_eq!(feed(&mut s, 0, note_off(60)), [(1, note_off(60))]);
-    assert_eq!(feed(&mut s, 0, note_on(62)), [(1, note_on(62))]);
+    assert_eq!(feed(&mut zoned, 0, note_off(60)), [(1, note_off(60))]);
+    assert_eq!(feed(&mut zoned, 0, note_on(62)), [(1, note_on(62))]);
 }
 
 /// M2-120 section 3.6.1 and Appendix B over the Profile's zones: a note takes an unoccupied
@@ -191,9 +191,9 @@ fn initial_values_are_sent_before_the_note_on_and_once() {
 /// Spec: m2-120/3.6.1#1, m2-120/3.6.1#2
 #[test]
 fn a_new_note_takes_a_free_member_channel_and_otherwise_the_least_busy_one() {
-    let mut s = sender(3);
+    let mut zoned = sender(3);
     let taken: Vec<u8> = (60..65)
-        .map(|key| notes(&feed(&mut s, 0, note_on(key)))[0].0)
+        .map(|key| notes(&feed(&mut zoned, 0, note_on(key)))[0].0)
         .collect();
     assert_eq!(taken, [1, 2, 3, 1, 2]);
 
@@ -208,14 +208,14 @@ fn a_new_note_takes_a_free_member_channel_and_otherwise_the_least_busy_one() {
 /// Spec: m2-120/3.6.1#1, m2-120/b#1
 #[test]
 fn of_two_free_member_channels_the_one_released_longest_ago_takes_the_note() {
-    let mut s = sender(3);
-    feed(&mut s, 0, note_on(60)); // Ch2
-    feed(&mut s, 0, note_on(61)); // Ch3
-    feed(&mut s, 0, note_off(61));
-    feed(&mut s, 0, note_on(62)); // Ch4, which no note has left
-    feed(&mut s, 0, note_off(60));
+    let mut zoned = sender(3);
+    feed(&mut zoned, 0, note_on(60)); // Ch2
+    feed(&mut zoned, 0, note_on(61)); // Ch3
+    feed(&mut zoned, 0, note_off(61));
+    feed(&mut zoned, 0, note_on(62)); // Ch4, which no note has left
+    feed(&mut zoned, 0, note_off(60));
     // Ch2 and Ch3 are free, and Ch3 was left first.
-    assert_eq!(notes(&feed(&mut s, 0, note_on(63)))[0].0, 2);
+    assert_eq!(notes(&feed(&mut zoned, 0, note_on(63)))[0].0, 2);
 }
 
 /// **A note that joins a Member leaves what the Member holds where it is**, which
@@ -224,19 +224,19 @@ fn of_two_free_member_channels_the_one_released_longest_ago_takes_the_note() {
 /// Spec: m2-120/3.6.1#2
 #[test]
 fn a_note_that_joins_a_member_resets_nothing_on_it() {
-    let mut s = started(1);
-    feed(&mut s, 0, note_on(60));
+    let mut zoned = started(1);
+    feed(&mut zoned, 0, note_on(60));
     assert_eq!(
-        feed(&mut s, 0, note_bend(60, 0xFFFF_FFFF)),
+        feed(&mut zoned, 0, note_bend(60, 0xFFFF_FFFF)),
         [(1, bend(0xFFFF_FFFF))]
     );
-    assert_eq!(feed(&mut s, 0, note_on(67)), [(1, note_on(67))]);
-    assert_eq!(feed(&mut s, 0, note_bend(67, 0)), [(1, bend(0))]);
+    assert_eq!(feed(&mut zoned, 0, note_on(67)), [(1, note_on(67))]);
+    assert_eq!(feed(&mut zoned, 0, note_bend(67, 0)), [(1, bend(0))]);
     // Alone again on it, the next note starts from its own values.
-    feed(&mut s, 0, note_off(60));
-    feed(&mut s, 0, note_off(67));
+    feed(&mut zoned, 0, note_off(60));
+    feed(&mut zoned, 0, note_off(67));
     assert_eq!(
-        feed(&mut s, 0, note_on(72)),
+        feed(&mut zoned, 0, note_on(72)),
         [(1, bend(CENTER)), (1, note_on(72))]
     );
 }
@@ -247,17 +247,20 @@ fn a_note_that_joins_a_member_resets_nothing_on_it() {
 /// Spec: m2-104/d.2.8#1, m2-120/4.3#1, m2-120/4.4#1, m2-120/4.5#1, m2-120/4.5#2, m2-120/1.2#1
 #[test]
 fn per_note_expression_is_the_members() {
-    let mut s = started(2);
-    feed(&mut s, 0, note_on(60));
+    let mut zoned = started(2);
+    feed(&mut zoned, 0, note_on(60));
     for value in [0, 0x1234_5678, 0xFFFF_FFFF] {
-        assert_eq!(feed(&mut s, 0, note_bend(60, value)), [(2, bend(value))]);
+        assert_eq!(
+            feed(&mut zoned, 0, note_bend(60, value)),
+            [(2, bend(value))]
+        );
     }
     assert_eq!(
-        feed(&mut s, 0, note_pressure(60, 0x4000_0000)),
+        feed(&mut zoned, 0, note_pressure(60, 0x4000_0000)),
         [(2, pressure(0x4000_0000))]
     );
     assert_eq!(
-        feed(&mut s, 0, note_slide(60, 0x1234_5678)),
+        feed(&mut zoned, 0, note_slide(60, 0x1234_5678)),
         [(2, slide(0x1234_5678))]
     );
     // Registered Per-Note Controller 74 is Brightness too (M2-104 Table 22).
@@ -266,8 +269,11 @@ fn per_note_expression_is_the_members() {
         controller: MaybeReserved::Value(RegisteredPerNoteController::SoundController5),
         value: ControlValue::new(0x2000_0000),
     };
-    assert_eq!(feed(&mut s, 0, brightness), [(2, slide(0x2000_0000))]);
-    assert!(feed(&mut s, 0, brightness).is_empty(), "it holds the value");
+    assert_eq!(feed(&mut zoned, 0, brightness), [(2, slide(0x2000_0000))]);
+    assert!(
+        feed(&mut zoned, 0, brightness).is_empty(),
+        "it holds the value"
+    );
 }
 
 /// **What a note number is told before its Note On is sent ahead of it** (M2-104
@@ -276,12 +282,12 @@ fn per_note_expression_is_the_members() {
 /// Spec: m2-120/5#1
 #[test]
 fn a_value_told_before_the_note_on_is_sent_ahead_of_it() {
-    let mut s = started(1);
-    assert!(feed(&mut s, 0, note_bend(60, 0xC000_0000)).is_empty());
-    assert!(feed(&mut s, 0, note_pressure(60, 5)).is_empty());
-    assert!(feed(&mut s, 0, note_slide(60, 7)).is_empty());
+    let mut zoned = started(1);
+    assert!(feed(&mut zoned, 0, note_bend(60, 0xC000_0000)).is_empty());
+    assert!(feed(&mut zoned, 0, note_pressure(60, 5)).is_empty());
+    assert!(feed(&mut zoned, 0, note_slide(60, 7)).is_empty());
     assert_eq!(
-        feed(&mut s, 0, note_on(60)),
+        feed(&mut zoned, 0, note_on(60)),
         [
             (1, bend(0xC000_0000)),
             (1, slide(7)),
@@ -296,19 +302,19 @@ fn a_value_told_before_the_note_on_is_sent_ahead_of_it() {
 /// event, and a note that event does not touch is told again too (section 3.5).
 #[test]
 fn a_new_range_tells_every_note_of_the_zone_its_bend() {
-    let mut s = started(3);
-    feed(&mut s, 2, bend_range(12));
-    feed(&mut s, 2, note_on(60)); // Ch3
-    feed(&mut s, 0, note_on(64)); // Ch4
-    let sent = feed(&mut s, 2, bend(0xFFFF_FFFF));
+    let mut zoned = started(3);
+    feed(&mut zoned, 2, bend_range(12));
+    feed(&mut zoned, 2, note_on(60)); // Ch3
+    feed(&mut zoned, 0, note_on(64)); // Ch4
+    let sent = feed(&mut zoned, 2, bend(0xFFFF_FFFF));
     assert_bend(&sent, 2, bend_of(12.0, 48.0));
     let wider = ProfileZone::new(
         zone(0, 3).span(),
         PitchBendSensitivity::from_semitones(U7::new(96).unwrap()),
     );
-    s.set_layout(Group::MIN, Some(ZoneSet::single(wider)));
+    zoned.set_layout(Group::MIN, Some(ZoneSet::single(wider)));
     // Only the Ch4 note is touched; the Ch3 note's octave is half as far now.
-    let sent = feed(&mut s, 0, note_pressure(64, CENTER));
+    let sent = feed(&mut zoned, 0, note_pressure(64, CENTER));
     assert!(sent.contains(&(0, bend_range(96))), "{sent:?}");
     let ch3: Vec<_> = sent
         .iter()
@@ -324,14 +330,14 @@ fn a_new_range_tells_every_note_of_the_zone_its_bend() {
 /// Spec: m2-120/3.5#2, m2-120/3.5#5, m2-120/3.5#7, m2-120/3.5#9
 #[test]
 fn a_wider_source_widens_the_zones_range_on_the_manager() {
-    let mut s = started(2);
-    feed(&mut s, 0, note_on(60)); // Ch3
-    feed(&mut s, 0, note_bend(60, 0xC000_0000)); // 24 of 48
-    let sent = feed(&mut s, 1, note_bend_range(96));
+    let mut zoned = started(2);
+    feed(&mut zoned, 0, note_on(60)); // Ch3
+    feed(&mut zoned, 0, note_bend(60, 0xC000_0000)); // 24 of 48
+    let sent = feed(&mut zoned, 1, note_bend_range(96));
     assert_eq!(sent[0], (0, bend_range(96)));
     assert_bend(&sent[1..], 2, bend_of(24.0, 96.0));
     // And back, once that source needs no more.
-    let sent = feed(&mut s, 1, note_bend_range(48));
+    let sent = feed(&mut zoned, 1, note_bend_range(48));
     assert_eq!(sent, [(0, bend_range(48)), (2, bend(0xC000_0000))]);
 }
 
@@ -341,11 +347,11 @@ fn a_wider_source_widens_the_zones_range_on_the_manager() {
 /// Spec: m2-120/3.5#2
 #[test]
 fn a_narrower_source_is_scaled_to_the_zones_range() {
-    let mut s = started(1);
-    assert!(feed(&mut s, 0, note_bend_range(24)).is_empty());
-    assert!(feed(&mut s, 0, bend_range(7)).is_empty());
-    feed(&mut s, 0, note_on(60));
-    let sent = feed(&mut s, 0, note_bend(60, 0xC000_0000));
+    let mut zoned = started(1);
+    assert!(feed(&mut zoned, 0, note_bend_range(24)).is_empty());
+    assert!(feed(&mut zoned, 0, bend_range(7)).is_empty());
+    feed(&mut zoned, 0, note_on(60));
+    let sent = feed(&mut zoned, 0, note_bend(60, 0xC000_0000));
     assert_bend(&sent, 1, bend_of(12.0, 48.0));
 }
 
@@ -354,7 +360,7 @@ fn a_narrower_source_is_scaled_to_the_zones_range() {
 /// Spec: m2-120/4.1#1, m2-120/4.6#1
 #[test]
 fn channel_messages_are_the_managers_only() {
-    let mut s = started(2);
+    let mut zoned = started(2);
     let program = ChannelVoice::ProgramChange {
         program: U7::new(8).unwrap(),
         bank: Some(Bank {
@@ -367,8 +373,8 @@ fn channel_messages_are_the_managers_only() {
         control_change(7, 0xFFFF_FFFF),
         control_change(64, 0xFFFF_FFFF),
     ] {
-        assert_eq!(feed(&mut s, 0, voice), [(0, voice)]);
-        assert!(feed(&mut s, 1, voice).is_empty(), "{voice:?}");
+        assert_eq!(feed(&mut zoned, 0, voice), [(0, voice)]);
+        assert!(feed(&mut zoned, 1, voice).is_empty(), "{voice:?}");
     }
 }
 
@@ -378,17 +384,17 @@ fn channel_messages_are_the_managers_only() {
 /// Spec: m2-120/4.7#9, m2-120/4.7#11, m2-120/4.7#13, m2-120/4.7#15
 #[test]
 fn channel_mode_selects_are_never_sent() {
-    let mut s = started(2);
+    let mut zoned = started(2);
     for controller in 124..=127 {
         for channel in [0, 1] {
             let message = Message::Midi2ChannelVoice(
                 Address::from(MidiChannel::new(channel).unwrap()),
                 control_change(controller, 0),
             );
-            assert!(!s.feed(message.into(), |sent| panic!("{sent:?}")));
+            assert!(!zoned.feed(message.into(), |sent| panic!("{sent:?}")));
         }
         assert_eq!(
-            feed(&mut s, 5, control_change(controller, 0)),
+            feed(&mut zoned, 5, control_change(controller, 0)),
             [(5, control_change(controller, 0))]
         );
     }
@@ -400,16 +406,16 @@ fn channel_mode_selects_are_never_sent() {
 /// Spec: m2-120/4.7#3, m2-120/4.7#5
 #[test]
 fn reset_all_controllers_is_the_managers_and_keeps_the_notes_bend() {
-    let mut s = started(2);
-    feed(&mut s, 0, note_on(60)); // Ch3
-    feed(&mut s, 0, note_bend(60, 0xC000_0000));
-    feed(&mut s, 0, pressure(0x4000_0000));
+    let mut zoned = started(2);
+    feed(&mut zoned, 0, note_on(60)); // Ch3
+    feed(&mut zoned, 0, note_bend(60, 0xC000_0000));
+    feed(&mut zoned, 0, pressure(0x4000_0000));
     assert_eq!(
-        feed(&mut s, 0, control_change(121, 0)),
+        feed(&mut zoned, 0, control_change(121, 0)),
         [(0, control_change(121, 0)), (2, bend(0xC000_0000))],
         "its pressure is 0 with the channel's"
     );
-    assert!(feed(&mut s, 1, control_change(121, 0)).is_empty());
+    assert!(feed(&mut zoned, 1, control_change(121, 0)).is_empty());
 }
 
 /// **The Manager's All Notes Off and All Sound Off end the zone's notes**: they
@@ -419,18 +425,18 @@ fn reset_all_controllers_is_the_managers_and_keeps_the_notes_bend() {
 #[test]
 fn all_notes_off_is_the_managers_and_note_offs_for_a_members() {
     for controller in [120, 123] {
-        let mut s = started(2);
-        feed(&mut s, 0, note_on(60)); // Ch3
-        feed(&mut s, 1, note_on(64)); // Ch2
+        let mut zoned = started(2);
+        feed(&mut zoned, 0, note_on(60)); // Ch3
+        feed(&mut zoned, 1, note_on(64)); // Ch2
         assert_eq!(
-            feed(&mut s, 1, control_change(controller, 0)),
+            feed(&mut zoned, 1, control_change(controller, 0)),
             [(1, note_off(64))]
         );
         assert_eq!(
-            feed(&mut s, 0, control_change(controller, 0)),
+            feed(&mut zoned, 0, control_change(controller, 0)),
             [(0, control_change(controller, 0))]
         );
-        assert!(feed(&mut s, 0, note_off(60)).is_empty(), "it is ended");
+        assert!(feed(&mut zoned, 0, note_off(60)).is_empty(), "it is ended");
     }
 }
 
@@ -440,10 +446,10 @@ fn all_notes_off_is_the_managers_and_note_offs_for_a_members() {
 /// Spec: m2-120/3.5#2, m2-104/d.3.1#1
 #[test]
 fn a_midi1_source_follows_the_same_rules() {
-    let mut s = started(2);
+    let mut zoned = started(2);
     let mut feed1 = |voice| {
         feed_message(
-            &mut s,
+            &mut zoned,
             Message::Midi1ChannelVoice(Address::from(MidiChannel::new(1).unwrap()), voice),
         )
     };
@@ -477,17 +483,17 @@ fn a_changed_zone_forgets_its_notes_and_another_keeps_its_own() {
         let both = ZoneSet::single(zone(0, 2)).with(zone(8, second));
         Some(both.unwrap())
     };
-    let mut s = Sender::new();
-    s.set_layout(Group::MIN, zones(2));
-    feed(&mut s, 0, note_on(60));
-    feed(&mut s, 8, note_on(60));
-    s.set_layout(Group::MIN, zones(4));
-    assert_eq!(feed(&mut s, 0, note_off(60)), [(1, note_off(60))]);
-    assert!(feed(&mut s, 8, note_off(60)).is_empty());
-    assert_eq!(feed(&mut s, 8, note_on(62))[0], (8, bend_range(48)));
+    let mut zoned = Sender::new();
+    zoned.set_layout(Group::MIN, zones(2));
+    feed(&mut zoned, 0, note_on(60));
+    feed(&mut zoned, 8, note_on(60));
+    zoned.set_layout(Group::MIN, zones(4));
+    assert_eq!(feed(&mut zoned, 0, note_off(60)), [(1, note_off(60))]);
+    assert!(feed(&mut zoned, 8, note_off(60)).is_empty());
+    assert_eq!(feed(&mut zoned, 8, note_on(62))[0], (8, bend_range(48)));
     // With no zone left its channels pass.
-    s.set_layout(Group::MIN, None);
-    assert_eq!(feed(&mut s, 8, note_on(62)), [(8, note_on(62))]);
+    zoned.set_layout(Group::MIN, None);
+    assert_eq!(feed(&mut zoned, 8, note_on(62)), [(8, note_on(62))]);
 }
 
 /// **To a MIDI 1.0 device the same messages go as MIDI 1.0 bytes** (M2-104
@@ -496,10 +502,10 @@ fn a_changed_zone_forgets_its_notes_and_another_keeps_its_own() {
 /// Spec: m2-104/d.4.1#1
 #[test]
 fn the_midi1_translator_makes_it_midi1() {
-    let mut s = sender(1);
+    let mut zoned = sender(1);
     let mut bytes = Vec::new();
     let on = Message::Midi2ChannelVoice(Address::from(MidiChannel::MIN), note_on(60));
-    s.feed(on.into(), |ump| midi1_bytes(ump, &mut bytes));
+    zoned.feed(on.into(), |ump| midi1_bytes(ump, &mut bytes));
     assert_eq!(
         bytes,
         [
@@ -562,8 +568,8 @@ fn bipolar_rc(index: u8, data: u32) -> ChannelVoice {
 /// Spec: m2-120/4.8#1, m2-120/4.4#5, m2-120/4.5#6, m2-120/4.9#2, m2-120/4.9#3, m2-120/4.9#4
 #[test]
 fn bipolar_controllers_are_sent_as_their_registered_controllers_and_not_the_control_changes() {
-    let mut s = sender_declaring(1, bipolar());
-    let mut sent = feed(&mut s, 1, note_on(60));
+    let mut zoned = sender_declaring(1, bipolar());
+    let mut sent = feed(&mut zoned, 1, note_on(60));
     assert_eq!(
         sent,
         [
@@ -575,8 +581,8 @@ fn bipolar_controllers_are_sent_as_their_registered_controllers_and_not_the_cont
         ]
     );
     sent.clear();
-    sent.extend(feed(&mut s, 1, pressure(CENTER)));
-    sent.extend(feed(&mut s, 1, slide(0x4000_0000)));
+    sent.extend(feed(&mut zoned, 1, pressure(CENTER)));
+    sent.extend(feed(&mut zoned, 1, slide(0x4000_0000)));
     assert_eq!(
         sent,
         [
@@ -592,10 +598,10 @@ fn bipolar_controllers_are_sent_as_their_registered_controllers_and_not_the_cont
 /// Spec: m2-120/4.9#4
 #[test]
 fn bipolar_controllers_reach_a_midi1_device_as_rpns_centred_at_0x2000() {
-    let mut s = sender_declaring(1, bipolar());
+    let mut zoned = sender_declaring(1, bipolar());
     let mut bytes = Vec::new();
     let on = Message::Midi2ChannelVoice(Address::from(MidiChannel::MIN), note_on(60));
-    s.feed(on.into(), |ump| midi1_bytes(ump, &mut bytes));
+    zoned.feed(on.into(), |ump| midi1_bytes(ump, &mut bytes));
     let rpn = |index| {
         [
             vec![0xB1, 101, 0x20],
@@ -626,24 +632,24 @@ fn a_control_the_receiver_does_not_use_is_not_sent() {
         ControllerSupport::NoSupport,
         ControllerSupport::NoSupport,
     );
-    let mut s = sender_declaring(1, none);
+    let mut zoned = sender_declaring(1, none);
     assert_eq!(
-        feed(&mut s, 0, note_on(60)),
+        feed(&mut zoned, 0, note_on(60)),
         [(0, bend_range(48)), (1, note_on(60))]
     );
-    assert!(feed(&mut s, 0, bend(0xC000_0000)).is_empty());
-    assert!(feed(&mut s, 0, pressure(0x4000_0000)).is_empty());
-    assert!(feed(&mut s, 0, slide(0x4000_0000)).is_empty());
-    assert!(feed(&mut s, 0, bipolar_rc(0x20, 0xC000_0000)).is_empty());
+    assert!(feed(&mut zoned, 0, bend(0xC000_0000)).is_empty());
+    assert!(feed(&mut zoned, 0, pressure(0x4000_0000)).is_empty());
+    assert!(feed(&mut zoned, 0, slide(0x4000_0000)).is_empty());
+    assert!(feed(&mut zoned, 0, bipolar_rc(0x20, 0xC000_0000)).is_empty());
     // One control alone: the others still go.
     let only_bend = features(
         PitchBendSupport::PitchBendSupported,
         ControllerSupport::NoSupport,
         ControllerSupport::CcOnlySupported,
     );
-    let mut s = sender_declaring(1, only_bend);
+    let mut zoned = sender_declaring(1, only_bend);
     assert_eq!(
-        feed(&mut s, 0, note_on(60)),
+        feed(&mut zoned, 0, note_on(60)),
         [
             (0, bend_range(48)),
             (1, bend(CENTER)),
@@ -660,19 +666,19 @@ fn a_control_the_receiver_does_not_use_is_not_sent() {
 /// Spec: m2-120/4.4#5, m2-120/4.5#6
 #[test]
 fn a_sources_bipolar_controllers_are_its_pressure_and_third_dimension() {
-    let mut s = started(1);
-    feed(&mut s, 1, note_on(60));
+    let mut zoned = started(1);
+    feed(&mut zoned, 1, note_on(60));
     assert_eq!(
-        feed(&mut s, 1, bipolar_rc(0x20, 0xC000_0000)),
+        feed(&mut zoned, 1, bipolar_rc(0x20, 0xC000_0000)),
         [(1, pressure(0x8000_0000))]
     );
     assert_eq!(
-        feed(&mut s, 1, bipolar_rc(0x21, 0x4000_0000)),
+        feed(&mut zoned, 1, bipolar_rc(0x21, 0x4000_0000)),
         [(1, slide(0x4000_0000))]
     );
     // Below its centre a bipolar Pressure is none.
     assert_eq!(
-        feed(&mut s, 1, bipolar_rc(0x20, 0x1000_0000)),
+        feed(&mut zoned, 1, bipolar_rc(0x20, 0x1000_0000)),
         [(1, pressure(0))]
     );
     // The MIDI 1.0 form: RPN 0x20 0x20 at its top, 0x3FFF of 14 bits.
@@ -685,7 +691,7 @@ fn a_sources_bipolar_controllers_are_its_pressure_and_third_dimension() {
                 value: U7::new(value).unwrap(),
             },
         );
-        s.feed(message.into(), |ump| match ump.decode() {
+        zoned.feed(message.into(), |ump| match ump.decode() {
             Ok(Message::Midi2ChannelVoice(address, voice)) => {
                 sent.push((address.channel.get(), voice))
             }
@@ -700,15 +706,15 @@ fn a_sources_bipolar_controllers_are_its_pressure_and_third_dimension() {
 /// ended on its Member, and the next value goes in the form now declared.
 #[test]
 fn a_features_answer_keeps_the_notes_and_the_next_value_takes_its_form() {
-    let mut s = sender(1);
-    feed(&mut s, 1, note_on(60));
+    let mut zoned = sender(1);
+    feed(&mut zoned, 1, note_on(60));
     let zones = ZoneSet::single(zone(0, 1).with_features(bipolar()));
-    s.set_layout(Group::MIN, Some(zones));
+    zoned.set_layout(Group::MIN, Some(zones));
     // The zone is told again: its range on the Manager, and the values the
     // Member holds in the Control Change forms in the forms the receiver
     // declared, though none of them changed.
     assert_eq!(
-        feed(&mut s, 1, pressure(0)),
+        feed(&mut zoned, 1, pressure(0)),
         [
             (0, bend_range(48)),
             (1, bend(CENTER)),
@@ -717,7 +723,7 @@ fn a_features_answer_keeps_the_notes_and_the_next_value_takes_its_form() {
         ]
     );
     assert_eq!(
-        feed(&mut s, 1, pressure(CENTER)),
+        feed(&mut zoned, 1, pressure(CENTER)),
         [(1, bipolar_rc(0x20, 0xC000_0000))]
     );
     // A range of its own is no new zone either.
@@ -725,8 +731,8 @@ fn a_features_answer_keeps_the_notes_and_the_next_value_takes_its_form() {
         zone(0, 1).span(),
         PitchBendSensitivity::from_semitones(U7::new(24).unwrap()),
     );
-    s.set_layout(Group::MIN, Some(ZoneSet::single(wider)));
-    assert_eq!(feed(&mut s, 1, note_off(60)), [(1, note_off(60))]);
+    zoned.set_layout(Group::MIN, Some(ZoneSet::single(wider)));
+    assert_eq!(feed(&mut zoned, 1, note_off(60)), [(1, note_off(60))]);
 }
 
 fn count(members: u8) -> MemberCount {
@@ -779,22 +785,22 @@ fn sender11(members: u8, range: u8) -> Sender<ZoneSet<ProfileZone>> {
 fn notes_take_mpe11_members_as_a_profile_zone_does() {
     let mut profile = sender(3);
     let mut mpe11 = sender11(3, 48);
-    for s in [&mut profile, &mut mpe11] {
+    for zoned in [&mut profile, &mut mpe11] {
         for (key, member) in [(60, 1), (64, 2)] {
-            let sent = feed(s, 0, note_on(key));
+            let sent = feed(zoned, 0, note_on(key));
             assert_eq!(notes(&sent), [(member, note_on(key))]);
         }
-        assert_eq!(feed(s, 0, note_off(60)), [(1, note_off(60))]);
+        assert_eq!(feed(zoned, 0, note_off(60)), [(1, note_off(60))]);
         for (key, member) in [(67, 3), (71, 1), (74, 2)] {
-            let sent = feed(s, 0, note_on(key));
+            let sent = feed(zoned, 0, note_on(key));
             assert_eq!(notes(&sent), [(member, note_on(key))]);
         }
     }
     // The upper zone's Members are the channels below its Master.
-    let mut s = Sender::new();
-    configure(&mut s, Group::MIN, one_zone(upper(2, 48)));
+    let mut zoned = Sender::new();
+    configure(&mut zoned, Group::MIN, one_zone(upper(2, 48)));
     let played: Vec<u8> = [60, 64, 67]
-        .map(|key| notes(&feed(&mut s, 15, note_on(key)))[0].0)
+        .map(|key| notes(&feed(&mut zoned, 15, note_on(key)))[0].0)
         .to_vec();
     assert_eq!(played, [13, 14, 13]);
 }
@@ -804,21 +810,24 @@ fn notes_take_mpe11_members_as_a_profile_zone_does() {
 /// apply, their Configuration Messages ahead of the next packet.
 #[test]
 fn profile_zones_take_precedence_over_mpe11_zones() {
-    let mut s = Sender::new();
-    s.set_layout(Group::MIN, Some(ZoneSet::single(zone(0, 2))));
-    assert_eq!(configure(&mut s, Group::MIN, one_zone(lower(3, 60))), []);
+    let mut zoned = Sender::new();
+    zoned.set_layout(Group::MIN, Some(ZoneSet::single(zone(0, 2))));
+    assert_eq!(
+        configure(&mut zoned, Group::MIN, one_zone(lower(3, 60))),
+        []
+    );
     // The Profile's range, on its Manager, and its two Members.
-    let sent = feed(&mut s, 0, note_on(60));
+    let sent = feed(&mut zoned, 0, note_on(60));
     assert_eq!(sent[0], (0, bend_range(48)));
     assert_eq!(notes(&sent), [(1, note_on(60))]);
-    s.set_layout(Group::MIN, None);
-    let sent = feed(&mut s, 0, note_on(62));
+    zoned.set_layout(Group::MIN, None);
+    let sent = feed(&mut zoned, 0, note_on(62));
     let configuration = registered(Rpn::MPE_CONFIGURATION_MESSAGE, ControlValue::new(3 << 25));
     assert_eq!(sent[0], (0, configuration), "the MCM leads");
     // The zone's Members take its range.
     assert_eq!(sent[1], (1, bend_range(60)));
     assert_eq!(notes(&sent), [(1, note_on(62))]);
-    assert_eq!(feed(&mut s, 0, note_off(62)), [(1, note_off(62))]);
+    assert_eq!(feed(&mut zoned, 0, note_off(62)), [(1, note_off(62))]);
 }
 
 /// An MPE Configuration Message of `members` Member Channels, as fed back.
@@ -834,14 +843,14 @@ fn mcm_voice(members: u32) -> ChannelVoice {
 /// the side with no zone a message of no Members, ahead of the next note.
 #[test]
 fn mpe11_zones_are_configured_again_after_a_profile() {
-    let mut s = sender11(3, 48);
-    s.set_layout(Group::MIN, Some(ZoneSet::single(zone(0, 2))));
-    s.set_layout(Group::MIN, None);
-    let sent = feed(&mut s, 0, note_on(60));
+    let mut zoned = sender11(3, 48);
+    zoned.set_layout(Group::MIN, Some(ZoneSet::single(zone(0, 2))));
+    zoned.set_layout(Group::MIN, None);
+    let sent = feed(&mut zoned, 0, note_on(60));
     assert_eq!(sent[..2], [(15, mcm_voice(0)), (0, mcm_voice(3))]);
     assert_eq!(notes(&sent), [(1, note_on(60))]);
     // Told once: the next note has no message.
-    assert_eq!(notes(&feed(&mut s, 0, note_on(62))), [(2, note_on(62))]);
+    assert_eq!(notes(&feed(&mut zoned, 0, note_on(62))), [(2, note_on(62))]);
 }
 
 /// The MIDI 1.0 bytes of `ump`, as a device that speaks MIDI 1.0 is sent it.
@@ -864,15 +873,15 @@ fn registered(controller: Rpn, value: ControlValue) -> ChannelVoice {
 /// Spec: m2-120/tx/no-configuration-message
 #[test]
 fn a_configuration_message_is_not_forwarded_to_a_profile_zone() {
-    let mut s = sender(7);
+    let mut zoned = sender(7);
     let mcm = registered(Rpn::MPE_CONFIGURATION_MESSAGE, ControlValue::new(3 << 25));
     for channel in [0, 15] {
         let message =
             Message::Midi2ChannelVoice(Address::from(MidiChannel::new(channel).unwrap()), mcm);
-        assert!(!s.feed(message.into(), |sent| panic!("{sent:?}")));
+        assert!(!zoned.feed(message.into(), |sent| panic!("{sent:?}")));
     }
     let taken: Vec<u8> = (60..64)
-        .map(|key| notes(&feed(&mut s, 0, note_on(key)))[0].0)
+        .map(|key| notes(&feed(&mut zoned, 0, note_on(key)))[0].0)
         .collect();
     assert_eq!(taken, [1, 2, 3, 4]);
 }
@@ -882,13 +891,13 @@ fn a_configuration_message_is_not_forwarded_to_a_profile_zone() {
 /// Spec: m2-104/d.4#1
 #[test]
 fn the_profiles_zones_are_reported_as_an_alternate_translation() {
-    let mut s = Sender::<ZoneSet<ProfileZone>>::new();
-    assert!(!s.is_alternate_translation_active(Group::MIN));
-    s.set_layout(Group::MIN, Some(ZoneSet::single(zone(0, 3))));
-    assert!(s.is_alternate_translation_active(Group::MIN));
-    assert!(!s.is_alternate_translation_active(Group::new(1).unwrap()));
-    s.set_layout(Group::MIN, None);
-    assert!(!s.is_alternate_translation_active(Group::MIN));
+    let mut zoned = Sender::<ZoneSet<ProfileZone>>::new();
+    assert!(!zoned.is_alternate_translation_active(Group::MIN));
+    zoned.set_layout(Group::MIN, Some(ZoneSet::single(zone(0, 3))));
+    assert!(zoned.is_alternate_translation_active(Group::MIN));
+    assert!(!zoned.is_alternate_translation_active(Group::new(1).unwrap()));
+    zoned.set_layout(Group::MIN, None);
+    assert!(!zoned.is_alternate_translation_active(Group::MIN));
 }
 
 /// M2-120 section 3.5: one range for both, set on the Manager; the Manager's narrower bend is
@@ -896,8 +905,8 @@ fn the_profiles_zones_are_reported_as_an_alternate_translation() {
 /// Spec: m2-120/3.5#10
 #[test]
 fn a_managers_bend_is_the_part_of_the_one_range_that_gives_its_pitch() {
-    let mut s = started(2);
-    let sent = feed(&mut s, 0, bend(0xFFFF_FFFF));
+    let mut zoned = started(2);
+    let sent = feed(&mut zoned, 0, bend(0xFFFF_FFFF));
     let [(0, ChannelVoice::PitchBend(value))] = sent[..] else {
         panic!("one Pitch Bend on the Manager: {sent:?}");
     };
@@ -908,8 +917,8 @@ fn a_managers_bend_is_the_part_of_the_one_range_that_gives_its_pitch() {
         value.get()
     );
     // A wider range for the Manager source widens the one range.
-    feed(&mut s, 0, note_on(60));
-    let sent = feed(&mut s, 0, bend_range(96));
+    feed(&mut zoned, 0, note_on(60));
+    let sent = feed(&mut zoned, 0, bend_range(96));
     assert_eq!(sent[0], (0, bend_range(96)));
     assert_eq!(sent.len(), 2, "{sent:?}");
     let (0, ChannelVoice::PitchBend(value)) = sent[1] else {

@@ -1,9 +1,9 @@
-//! What a [`Sender`](super::Sender) did not send as it was given.
+//! What a [`NoteSender`](super::NoteSender) did not send as it was given.
 
 use tutti_units::Losses;
 
-/// What a [`Sender`](super::Sender) refused, dropped or sent late so far. What is lost or late
-/// is a [`Losses`]; the rest are plain counts. Each stops at its limit.
+/// What a [`NoteSender`](super::NoteSender) refused, dropped or sent late so far. What is lost or
+/// late is a [`Losses`]; the rest are plain counts. Each stops at its limit.
 ///
 /// # Examples
 ///

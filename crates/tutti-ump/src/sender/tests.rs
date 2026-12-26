@@ -7,11 +7,11 @@ use crate::midi2::{BendValue, ChannelVoice, Velocity};
 use tutti_midi1::{MidiChannel, U7};
 use tutti_units::Losses;
 
-fn note(n: u8) -> NoteNumber {
-    NoteNumber::new(n).unwrap()
+fn note(number: u8) -> NoteNumber {
+    NoteNumber::new(number).unwrap()
 }
 
-fn at(channel: u8) -> Address {
+fn address(channel: u8) -> Address {
     Address {
         group: Group::MIN,
         channel: MidiChannel::new(channel).unwrap(),
@@ -19,24 +19,24 @@ fn at(channel: u8) -> Address {
 }
 
 fn voice(channel: u8, voice: channel_voice::Message) -> Ump {
-    Message::midi1(at(channel), voice).into()
+    Message::midi1(address(channel), voice).into()
 }
 
-fn on(channel: u8, key: u8) -> Ump {
+fn note_on(channel: u8, key: u8) -> Ump {
     voice(
         channel,
         channel_voice::Message::note_on(note(key), U7::new(100).unwrap()),
     )
 }
 
-fn off(channel: u8, key: u8) -> Ump {
+fn note_off(channel: u8, key: u8) -> Ump {
     voice(
         channel,
         channel_voice::Message::note_off(note(key), U7::new(64).unwrap()),
     )
 }
 
-fn cc(channel: u8, number: u8, value: u8) -> Ump {
+fn control_change(channel: u8, number: u8, value: u8) -> Ump {
     voice(
         channel,
         channel_voice::Message::control_change(
@@ -50,7 +50,7 @@ fn system(message: RealTime) -> Ump {
     Message::System(Group::MIN, system::Message::RealTime(message)).into()
 }
 
-fn words(sender: &mut Sender, packet: Ump) -> (Result<(), SendError>, Vec<u32>) {
+fn words<R: Role>(sender: &mut NoteSender<R>, packet: Ump) -> (Result<(), SendError>, Vec<u32>) {
     let mut wire = Vec::new();
     let result = sender.send(packet, |ump| {
         wire.push(ump.words()[0]);
@@ -59,7 +59,7 @@ fn words(sender: &mut Sender, packet: Ump) -> (Result<(), SendError>, Vec<u32>) 
     (result, wire)
 }
 
-fn sent(sender: &mut Sender, packet: Ump) -> Vec<u32> {
+fn sent<R: Role>(sender: &mut NoteSender<R>, packet: Ump) -> Vec<u32> {
     words(sender, packet).1
 }
 
@@ -69,13 +69,16 @@ fn sent(sender: &mut Sender, packet: Ump) -> Vec<u32> {
 #[test]
 fn each_note_on_gets_one_note_off() {
     let mut sender = Sender::new(4);
-    sent(&mut sender, on(0, 60));
-    sent(&mut sender, on(0, 60));
-    assert_eq!(sent(&mut sender, off(0, 60)), Vec::<u32>::new());
+    sent(&mut sender, note_on(0, 60));
+    sent(&mut sender, note_on(0, 60));
+    assert_eq!(sent(&mut sender, note_off(0, 60)), Vec::<u32>::new());
     // The first lifts when the second does: both Offs go then.
-    assert_eq!(sent(&mut sender, off(0, 60)), [0x2080_3C40, 0x2080_3C40]);
     assert_eq!(
-        words(&mut sender, off(0, 60)),
+        sent(&mut sender, note_off(0, 60)),
+        [0x2080_3C40, 0x2080_3C40]
+    );
+    assert_eq!(
+        words(&mut sender, note_off(0, 60)),
         (Err(SendError::NoNote), vec![])
     );
 }
@@ -88,10 +91,10 @@ fn each_note_on_gets_one_note_off() {
 fn an_all_notes_off_follows_the_note_offs() {
     for controller in [120, 123, 124, 125, 126, 127] {
         let mut sender = Sender::new(4);
-        sent(&mut sender, on(0, 60));
-        sent(&mut sender, on(1, 61));
+        sent(&mut sender, note_on(0, 60));
+        sent(&mut sender, note_on(1, 61));
         assert_eq!(
-            sent(&mut sender, cc(0, controller, 0)),
+            sent(&mut sender, control_change(0, controller, 0)),
             [0x2080_3C40, 0x20B0_0000 | u32::from(controller) << 8],
             "{controller}: the note on channel 2 goes on"
         );
@@ -105,14 +108,14 @@ fn an_all_notes_off_follows_the_note_offs() {
 #[test]
 fn a_stop_is_followed_by_note_offs_and_the_controls_at_rest() {
     let mut sender = Sender::new(4);
-    sent(&mut sender, on(0, 60));
-    sent(&mut sender, cc(0, 64, 127));
+    sent(&mut sender, note_on(0, 60));
+    sent(&mut sender, control_change(0, 64, 127));
     sent(
         &mut sender,
         voice(1, channel_voice::Message::PitchBend(tutti_midi1::U14::MAX)),
     );
     // A value at rest needs nothing: expression full, the wheel centred.
-    sent(&mut sender, cc(2, 11, 127));
+    sent(&mut sender, control_change(2, 11, 127));
     assert_eq!(
         sent(&mut sender, system(RealTime::Stop)),
         [0x10FC_0000, 0x2080_3C40, 0x20B0_4000, 0x20E1_0040]
@@ -131,10 +134,10 @@ fn a_stop_is_followed_by_note_offs_and_the_controls_at_rest() {
 #[test]
 fn reset_all_controllers_follows_the_values_it_resets_to() {
     let mut sender = Sender::new(4);
-    sent(&mut sender, cc(0, 1, 90));
-    sent(&mut sender, cc(0, 11, 10));
+    sent(&mut sender, control_change(0, 1, 90));
+    sent(&mut sender, control_change(0, 11, 10));
     assert_eq!(
-        sent(&mut sender, cc(0, 121, 0)),
+        sent(&mut sender, control_change(0, 121, 0)),
         [0x20B0_0100, 0x20B0_0B7F, 0x20B0_7900]
     );
 }
@@ -145,7 +148,7 @@ fn reset_all_controllers_follows_the_values_it_resets_to() {
 #[test]
 fn a_control_goes_back_in_the_protocol_it_moved_in() {
     let mut sender = Sender::new(1);
-    let bend = Message::midi2(at(0), ChannelVoice::PitchBend(BendValue::new(1)));
+    let bend = Message::midi2(address(0), ChannelVoice::PitchBend(BendValue::new(1)));
     sent(&mut sender, bend.into());
     let mut wire = Vec::new();
     sender.release(|ump| {
@@ -160,22 +163,25 @@ fn a_control_goes_back_in_the_protocol_it_moved_in() {
 #[test]
 fn a_refused_note_off_waits_and_a_reset_ends_the_notes_of_its_group() {
     let mut sender = Sender::new(4);
-    sent(&mut sender, on(0, 60));
-    assert_eq!(sender.send(off(0, 60), |_| false), Ok(()));
+    sent(&mut sender, note_on(0, 60));
+    assert_eq!(sender.send(note_off(0, 60), |_| false), Ok(()));
     assert_eq!(
         (sender.pending_offs(), sender.counts().late_note_offs),
         (1, Losses::late(1))
     );
     // It goes before the next note of the key.
-    assert_eq!(sent(&mut sender, on(0, 60)), [0x2080_3C40, 0x2090_3C64]);
+    assert_eq!(
+        sent(&mut sender, note_on(0, 60)),
+        [0x2080_3C40, 0x2090_3C64]
+    );
     assert_eq!(sender.pending_offs(), 0);
-    sent(&mut sender, cc(0, 64, 127));
+    sent(&mut sender, control_change(0, 64, 127));
     assert_eq!(
         sent(&mut sender, system(RealTime::Reset)),
         [0x10FF_0000, 0x2080_3C40]
     );
     let mut left = 0;
-    sender.releases(|_| {
+    sender.for_each_release(|_| {
         left += 1;
         true
     });
@@ -187,15 +193,15 @@ fn a_refused_note_off_waits_and_a_reset_ends_the_notes_of_its_group() {
 #[test]
 fn a_full_sender_refuses_a_note_and_bounds_its_releases() {
     let mut sender = Sender::new(2);
-    sent(&mut sender, on(0, 60));
-    sent(&mut sender, on(0, 61));
+    sent(&mut sender, note_on(0, 60));
+    sent(&mut sender, note_on(0, 61));
     assert_eq!(
-        words(&mut sender, on(0, 62)),
+        words(&mut sender, note_on(0, 62)),
         (Err(SendError::Full), vec![])
     );
     for channel in 0..16 {
         for number in [1, 33, 11, 43, 64, 65, 66, 67, 69] {
-            sent(&mut sender, cc(channel, number, 100));
+            sent(&mut sender, control_change(channel, number, 100));
         }
         sent(
             &mut sender,
@@ -210,7 +216,7 @@ fn a_full_sender_refuses_a_note_and_bounds_its_releases() {
         );
     }
     let mut count = 0;
-    sender.releases(|_| {
+    sender.for_each_release(|_| {
         count += 1;
         true
     });
@@ -224,13 +230,13 @@ fn a_full_sender_refuses_a_note_and_bounds_its_releases() {
 /// Spec: m1/tx/redundant-note-off, m1/tx/note-offs-before-all-notes-off
 #[test]
 fn a_moved_note_is_ended_where_it_went() {
-    struct To(u8, i8);
-    impl NoteMap for To {
+    struct MoveTo(u8, i8);
+    impl NoteMap for MoveTo {
         fn address(&self, _: Address) -> Option<Address> {
-            Some(at(self.0))
+            Some(address(self.0))
         }
-        fn note(&self, _: Address, n: NoteNumber) -> Option<NoteNumber> {
-            NoteNumber::new(n.get().checked_add_signed(self.1)?)
+        fn note(&self, _: Address, kept: NoteNumber) -> Option<NoteNumber> {
+            NoteNumber::new(kept.get().checked_add_signed(self.1)?)
         }
     }
     let mut sender = Sender::new(4);
@@ -240,8 +246,12 @@ fn a_moved_note_is_ended_where_it_went() {
         true
     };
     // Two keys onto one output note.
-    sender.send_mapped(on(0, 60), &To(2, 2), &mut push).unwrap();
-    sender.send_mapped(on(1, 61), &To(2, 1), &mut push).unwrap();
+    sender
+        .send_mapped(note_on(0, 60), &MoveTo(2, 2), &mut push)
+        .unwrap();
+    sender
+        .send_mapped(note_on(1, 61), &MoveTo(2, 1), &mut push)
+        .unwrap();
     assert_eq!(sender.counts().collisions, 1);
     // Per-note pressure follows the note, not the new map.
     let pressure = voice(
@@ -251,14 +261,16 @@ fn a_moved_note_is_ended_where_it_went() {
             pressure: U7::new(5).unwrap(),
         },
     );
-    sender.send_mapped(pressure, &To(5, 0), &mut push).unwrap();
+    sender
+        .send_mapped(pressure, &MoveTo(5, 0), &mut push)
+        .unwrap();
     // An All Notes Off on the input channel ends that channel's note alone: the output note
     // still sounds for the other, so its Off waits.
     sender
-        .send_mapped(cc(0, 123, 0), &To(2, 0), &mut push)
+        .send_mapped(control_change(0, 123, 0), &MoveTo(2, 0), &mut push)
         .unwrap();
     sender
-        .send_mapped(off(1, 61), &To(0, 0), &mut push)
+        .send_mapped(note_off(1, 61), &MoveTo(0, 0), &mut push)
         .unwrap();
     assert_eq!(
         wire,
@@ -279,16 +291,16 @@ fn a_moved_note_is_ended_where_it_went() {
 #[test]
 fn ending_for_a_message_sends_no_copy_of_it() {
     let mut sender = Sender::new(4);
-    sent(&mut sender, on(0, 60));
-    sent(&mut sender, cc(0, 64, 127));
+    sent(&mut sender, note_on(0, 60));
+    sent(&mut sender, control_change(0, 64, 127));
     let mut wire = Vec::new();
-    sender.end_for(cc(0, 123, 0), |ump| {
+    sender.end_notes_for(control_change(0, 123, 0), |ump| {
         wire.push(ump.words()[0]);
         true
     });
     assert_eq!(wire, [0x2080_3C40]);
     wire.clear();
-    sender.end_for(system(RealTime::Stop), |ump| {
+    sender.end_notes_for(system(RealTime::Stop), |ump| {
         wire.push(ump.words()[0]);
         true
     });
@@ -318,10 +330,10 @@ fn a_midi2_note_is_released_in_midi2() {
 /// where it was sent.
 #[test]
 fn a_glide_source_follows_the_note_it_names() {
-    struct Up(u8);
-    impl NoteMap for Up {
-        fn note(&self, _: Address, n: NoteNumber) -> Option<NoteNumber> {
-            NoteNumber::new(n.get() + self.0)
+    struct Transpose(u8);
+    impl NoteMap for Transpose {
+        fn note(&self, _: Address, kept: NoteNumber) -> Option<NoteNumber> {
+            NoteNumber::new(kept.get() + self.0)
         }
     }
     let mut sender = Sender::new(4);
@@ -330,9 +342,11 @@ fn a_glide_source_follows_the_note_it_names() {
         wire.push(ump.words()[0]);
         true
     };
-    sender.send_mapped(on(0, 60), &Up(2), &mut push).unwrap();
     sender
-        .send_mapped(cc(0, 84, 60), &Up(7), &mut push)
+        .send_mapped(note_on(0, 60), &Transpose(2), &mut push)
+        .unwrap();
+    sender
+        .send_mapped(control_change(0, 84, 60), &Transpose(7), &mut push)
         .unwrap();
     assert_eq!(wire, [0x2090_3E64, 0x20B0_543E]);
 }
@@ -342,16 +356,28 @@ fn a_glide_source_follows_the_note_it_names() {
 /// Spec: m1/tx/redundant-note-off
 #[test]
 fn a_relay_leaves_stop_and_the_controls_to_the_source() {
-    let mut relay = Sender::relay(4);
-    for packet in [cc(0, 64, 127), cc(0, 1, 100), on(0, 60)] {
+    let mut relay = Relay::new(4);
+    for packet in [
+        control_change(0, 64, 127),
+        control_change(0, 1, 100),
+        note_on(0, 60),
+    ] {
         sent(&mut relay, packet);
     }
     assert_eq!(sent(&mut relay, system(RealTime::Stop)), [0x10FC_0000]);
-    assert_eq!(sent(&mut relay, cc(0, 121, 0)), [0x20B0_7900]);
+    assert_eq!(sent(&mut relay, control_change(0, 121, 0)), [0x20B0_7900]);
     // Passed on first, then what it ends.
-    assert_eq!(sent(&mut relay, cc(0, 123, 0)), [0x20B0_7B00, 0x2080_3C40]);
+    assert_eq!(
+        sent(&mut relay, control_change(0, 123, 0)),
+        [0x20B0_7B00, 0x2080_3C40]
+    );
     let mut wire = Vec::new();
-    for packet in [cc(1, 64, 64), cc(1, 66, 63), cc(1, 67, 127), cc(1, 69, 127)] {
+    for packet in [
+        control_change(1, 64, 64),
+        control_change(1, 66, 63),
+        control_change(1, 67, 127),
+        control_change(1, 69, 127),
+    ] {
         sent(&mut relay, packet);
     }
     relay.release(|ump| {
@@ -364,17 +390,17 @@ fn a_relay_leaves_stop_and_the_controls_to_the_source() {
 
 #[test]
 fn what_is_not_sent_is_counted_by_kind() {
-    struct Nowhere;
-    impl NoteMap for Nowhere {
+    struct DropsEveryNote;
+    impl NoteMap for DropsEveryNote {
         fn note(&self, _: Address, _: NoteNumber) -> Option<NoteNumber> {
             None
         }
     }
     let mut sender = Sender::new(1);
-    let _ = sender.send_mapped(on(0, 60), &Nowhere, |_| true);
-    let _ = sender.send(on(0, 61), |_| true);
-    let _ = sender.send(off(0, 62), |_| true);
-    let _ = sender.send(cc(0, 7, 1), |_| false);
+    let _ = sender.send_mapped(note_on(0, 60), &DropsEveryNote, |_| true);
+    let _ = sender.send(note_on(0, 61), |_| true);
+    let _ = sender.send(note_off(0, 62), |_| true);
+    let _ = sender.send(control_change(0, 7, 1), |_| false);
     let counts = sender.counts();
     assert_eq!(
         (

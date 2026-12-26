@@ -118,7 +118,7 @@ impl Master {
     ) -> Result<(), SendError> {
         self.sequence
             .play(Beat::new(0.0), BeatDuration::ZERO, now, emit)?;
-        self.due = Some(self.sequence.not_before(now));
+        self.due = Some(self.sequence.earliest_from(now));
         Ok(())
     }
 
@@ -146,7 +146,7 @@ impl Master {
             return Ok(());
         }
         self.sequence.resume(now, emit)?;
-        self.due = Some(self.sequence.not_before(now));
+        self.due = Some(self.sequence.earliest_from(now));
         Ok(())
     }
 
@@ -209,7 +209,7 @@ impl Master {
     /// See [`Master`].
     #[must_use]
     pub fn deadline(&self) -> Option<Instant> {
-        self.due.map(|at| self.sequence.not_before(at))
+        self.due.map(|at| self.sequence.earliest_from(at))
     }
 
     /// Sends what is due at `now`: one clock at most, so a late caller calls again while
@@ -228,8 +228,8 @@ impl Master {
         }
         if self.sequence.is_playing() {
             let position = self.sequence.position();
-            if let Some(line) = self.sequence.next_line(position, BeatDuration::ZERO) {
-                self.sequence.reach(line, now, &mut emit);
+            if let Some(line) = self.sequence.next_clock(position, BeatDuration::ZERO) {
+                self.sequence.send_clock(line, now, &mut emit);
             }
         } else {
             emit(Message::RealTime(RealTime::TimingClock));

@@ -18,7 +18,7 @@ fn identity() -> Identity {
     }
 }
 
-fn set(data: &[u8]) -> Message<'_> {
+fn data_set_message(data: &[u8]) -> Message<'_> {
     let Identity {
         group,
         mds_id,
@@ -42,18 +42,21 @@ fn set(data: &[u8]) -> Message<'_> {
 fn headers(umps: &[Ump]) -> Vec<(u16, u16, u16)> {
     umps.iter()
         .filter_map(|ump| match ump.decode() {
-            Ok(crate::Message::MixedDataSet(_, Packet::Header(h))) => Some(field(&h)),
+            Ok(crate::Message::MixedDataSet(_, Packet::Header(header))) => {
+                Some(header_numbers(&header))
+            }
             _ => None,
         })
         .collect()
 }
 
-fn field(h: &Header) -> (u16, u16, u16) {
-    let count = |n: Option<core::num::NonZeroU16>| n.map_or(0, core::num::NonZeroU16::get);
+fn header_numbers(header: &Header) -> (u16, u16, u16) {
+    let count =
+        |number: Option<core::num::NonZeroU16>| number.map_or(0, core::num::NonZeroU16::get);
     (
-        count(h.chunks),
-        count(h.number_of_this_chunk),
-        h.number_of_valid_bytes.get(),
+        count(header.chunks),
+        count(header.number_of_this_chunk),
+        header.number_of_valid_bytes.get(),
     )
 }
 
@@ -77,7 +80,9 @@ fn deliver(umps: &[Ump]) -> (Option<Vec<u8>>, u64) {
 fn a_known_ending_states_the_count_of_the_chunks_sent() {
     let data: Vec<u8> = (0..84).collect();
     // Three chunks of 28 bytes; stop inside the first, after its header and one payload.
-    let mut packets = set(&data).packets(ChunkUmps::new(2).unwrap()).unwrap();
+    let mut packets = data_set_message(&data)
+        .packets(ChunkUmps::new(2).unwrap())
+        .unwrap();
     let mut sent: Vec<Ump> = packets.by_ref().take(2).collect();
     let closing: Vec<Ump> = packets.end_early(Validity::Known).collect();
     sent.extend(&closing);
@@ -93,7 +98,9 @@ fn a_known_ending_states_the_count_of_the_chunks_sent() {
 #[test]
 fn an_unknown_ending_is_numbered_zero_and_delivers_nothing() {
     let data = [9u8; 56];
-    let mut packets = set(&data).packets(ChunkUmps::new(2).unwrap()).unwrap();
+    let mut packets = data_set_message(&data)
+        .packets(ChunkUmps::new(2).unwrap())
+        .unwrap();
     let mut sent: Vec<Ump> = packets.by_ref().take(3).collect();
     let closing: Vec<Ump> = packets.end_early(Validity::Unknown).collect();
     assert_eq!(headers(&closing), [(2, 0, 16)]);
@@ -110,9 +117,9 @@ fn a_set_not_begun_or_complete_closes_with_nothing() {
     let data = [1u8; 14];
     let umps = ChunkUmps::new(1).unwrap();
     for validity in [Validity::Known, Validity::Unknown] {
-        let fresh = set(&data).packets(umps).unwrap();
+        let fresh = data_set_message(&data).packets(umps).unwrap();
         assert_eq!(fresh.end_early(validity).count(), 0);
-        let mut done = set(&data).packets(umps).unwrap();
+        let mut done = data_set_message(&data).packets(umps).unwrap();
         assert_eq!(done.by_ref().take(2).count(), 2);
         assert_eq!(done.end_early(validity).count(), 0);
         assert_eq!(Writer::new(identity()).end_early(validity).count(), 0);

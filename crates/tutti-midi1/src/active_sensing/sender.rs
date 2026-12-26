@@ -11,7 +11,7 @@ pub const INTERVAL: Duration = Duration::from_millis(270);
 
 /// Sends Active Sensing on an output that has nothing else to say.
 ///
-/// Call [`sent`](Self::sent) for everything else that goes out, and
+/// Call [`mark_sent`](Self::mark_sent) for everything else that goes out, and
 /// [`on_timeout`](Self::on_timeout) when [`deadline`](Self::deadline) is reached.
 ///
 /// # Examples
@@ -24,7 +24,7 @@ pub const INTERVAL: Duration = Duration::from_millis(270);
 /// let mut sensing = Sender::new(start);
 /// // The first goes at once.
 /// assert!(sensing.on_timeout(start).is_some());
-/// sensing.sent(Instant::from_micros(100_000));
+/// sensing.mark_sent(Instant::from_micros(100_000));
 /// assert_eq!(sensing.deadline(), Instant::from_micros(370_000));
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -44,8 +44,8 @@ impl Sender {
     /// Says that something else was sent at `now`, which counts as a sign of life.
     ///
     /// See [`Sender`] for an example.
-    pub fn sent(&mut self, now: Instant) {
-        self.deadline = after(now);
+    pub fn mark_sent(&mut self, now: Instant) {
+        self.deadline = next_deadline(now);
     }
 
     /// Returns when to send Active Sensing if nothing else has been sent by then.
@@ -62,13 +62,13 @@ impl Sender {
     #[must_use = "the message is to be sent"]
     pub fn on_timeout(&mut self, now: Instant) -> Option<Message> {
         (now >= self.deadline).then(|| {
-            self.deadline = after(now);
+            self.deadline = next_deadline(now);
             Message::RealTime(RealTime::ActiveSensing)
         })
     }
 }
 
-fn after(now: Instant) -> Instant {
+fn next_deadline(now: Instant) -> Instant {
     now.checked_add(INTERVAL)
         .unwrap_or(Instant::from_micros(u64::MAX))
 }
@@ -83,15 +83,15 @@ mod tests {
     /// Spec: m1/tx/active-sensing
     #[test]
     fn a_quiet_sender_speaks_within_270_ms_and_a_busy_one_not_at_all() {
-        let at = |ms: u64| Instant::from_micros(ms * 1_000);
-        let fe = Some(Message::RealTime(RealTime::ActiveSensing));
-        let mut sensing = Sender::new(at(10));
-        assert_eq!(sensing.on_timeout(at(10)), fe);
-        assert_eq!(sensing.deadline(), at(280));
-        assert_eq!(sensing.on_timeout(at(279)), None);
-        assert_eq!(sensing.on_timeout(at(280)), fe);
-        sensing.sent(at(400));
-        assert_eq!(sensing.on_timeout(at(550)), None);
-        assert_eq!(sensing.deadline(), at(670));
+        let instant = |ms: u64| Instant::from_micros(ms * 1_000);
+        let sensing_message = Some(Message::RealTime(RealTime::ActiveSensing));
+        let mut sensing = Sender::new(instant(10));
+        assert_eq!(sensing.on_timeout(instant(10)), sensing_message);
+        assert_eq!(sensing.deadline(), instant(280));
+        assert_eq!(sensing.on_timeout(instant(279)), None);
+        assert_eq!(sensing.on_timeout(instant(280)), sensing_message);
+        sensing.mark_sent(instant(400));
+        assert_eq!(sensing.on_timeout(instant(550)), None);
+        assert_eq!(sensing.deadline(), instant(670));
     }
 }

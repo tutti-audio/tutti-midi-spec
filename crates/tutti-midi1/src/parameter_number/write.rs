@@ -17,18 +17,18 @@ use super::{DataEntry, Rpn};
 ///
 /// ```
 /// use tutti_midi1::U7;
-/// use tutti_midi1::parameter_number::{DataEntry, Rpn, set_registered};
+/// use tutti_midi1::parameter_number::{DataEntry, Rpn, registered_messages};
 ///
 /// let range = DataEntry::new(U7::new(12).unwrap(), U7::MIN);
-/// let sent = set_registered(&[(Rpn::PITCH_BEND_SENSITIVITY, range)]).count();
+/// let sent = registered_messages(&[(Rpn::PITCH_BEND_SENSITIVITY, range)]).count();
 /// assert_eq!(sent, 6);
 /// ```
-pub fn set_registered(values: &[(Rpn, DataEntry)]) -> impl Iterator<Item = Message> + '_ {
-    let cc = Message::control_change;
+pub fn registered_messages(values: &[(Rpn, DataEntry)]) -> impl Iterator<Item = Message> + '_ {
+    let control_change = Message::control_change;
     let select = move |rpn: Rpn| {
         [
-            cc(ControllerNumber::RPN_MSB, rpn.bank()),
-            cc(ControllerNumber::RPN_LSB, rpn.index()),
+            control_change(ControllerNumber::RPN_MSB, rpn.bank()),
+            control_change(ControllerNumber::RPN_LSB, rpn.index()),
         ]
     };
     let null = (!values.is_empty()).then(|| select(Rpn::NULL));
@@ -36,8 +36,8 @@ pub fn set_registered(values: &[(Rpn, DataEntry)]) -> impl Iterator<Item = Messa
         .iter()
         .flat_map(move |&(rpn, data)| {
             select(rpn).into_iter().chain([
-                cc(ControllerNumber::DATA_ENTRY_MSB, data.msb()),
-                cc(ControllerNumber::DATA_ENTRY_LSB, data.lsb()),
+                control_change(ControllerNumber::DATA_ENTRY_MSB, data.msb()),
+                control_change(ControllerNumber::DATA_ENTRY_LSB, data.lsb()),
             ])
         })
         .chain(null.into_iter().flatten())
@@ -61,7 +61,7 @@ mod tests {
             (Rpn::PITCH_BEND_SENSITIVITY, data(2)),
             (Rpn::CHANNEL_COARSE_TUNING, data(65)),
         ];
-        let sent: Vec<[u8; 2]> = set_registered(&values)
+        let sent: Vec<[u8; 2]> = registered_messages(&values)
             .map(|message| {
                 let Message::ControlChange { controller, value } = message else {
                     unreachable!()
@@ -84,6 +84,6 @@ mod tests {
                 [100, 127],
             ]
         );
-        assert_eq!(set_registered(&[]).count(), 0);
+        assert_eq!(registered_messages(&[]).count(), 0);
     }
 }

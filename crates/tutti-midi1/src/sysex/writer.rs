@@ -17,10 +17,10 @@ use super::ManufacturerId;
 /// use tutti_midi1::sysex::{self, ManufacturerId};
 ///
 /// let data = [U7::new(5).unwrap()];
-/// let bytes: Vec<u8> = sysex::framed(ManufacturerId::NON_COMMERCIAL, &data).collect();
+/// let bytes: Vec<u8> = sysex::frame(ManufacturerId::NON_COMMERCIAL, &data).collect();
 /// assert_eq!(bytes, [0xF0, 0x7D, 0x05, 0xF7]);
 /// ```
-pub fn framed(manufacturer: ManufacturerId, data: &[U7]) -> impl Iterator<Item = u8> + '_ {
+pub fn frame(manufacturer: ManufacturerId, data: &[U7]) -> impl Iterator<Item = u8> + '_ {
     let id = manufacturer.to_bytes();
     let id_length = manufacturer.wire_bytes().len();
     core::iter::once(0xF0)
@@ -43,10 +43,10 @@ mod tests {
         let seven = |n| U7::new(n).unwrap();
         let data = [seven(1), seven(2)];
         let one = ManufacturerId::one_byte(seven(0x43)).unwrap();
-        let written: Vec<u8> = framed(one, &data).collect();
+        let written: Vec<u8> = frame(one, &data).collect();
         assert_eq!(written, [0xF0, 0x43, 1, 2, 0xF7]);
         let three = ManufacturerId::three_byte(seven(0x21), seven(0x09)).unwrap();
-        let written: Vec<u8> = framed(three, &[]).collect();
+        let written: Vec<u8> = frame(three, &[]).collect();
         assert_eq!(written, [0xF0, 0, 0x21, 0x09, 0xF7]);
     }
 }

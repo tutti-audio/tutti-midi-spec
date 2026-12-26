@@ -34,6 +34,7 @@
 //! ```
 
 use alloc::vec::Vec;
+use core::marker::PhantomData;
 
 use tutti_midi1::channel_voice::{self, NoteNumber};
 use tutti_midi1::control_change::ControllerNumber;
@@ -47,7 +48,7 @@ mod controls;
 mod counts;
 mod record;
 
-use controls::Moved;
+use controls::Controls;
 pub use counts::Counts;
 use counts::count;
 pub use record::Record;
@@ -162,17 +163,96 @@ impl Entry {
     }
 }
 
+mod sealed {
+    pub trait Role {
+        /// Whether the source sends its own Stop and controller messages through this.
+        const PASSES_ON: bool;
+    }
+}
+
+/// What a [`NoteSender`] stands as to its stream: [`Source`] or [`PassOn`].
+///
+/// # Examples
+///
+/// ```
+/// use tutti_ump::sender::{NoteSender, PassOn, Relay, Role, Source};
+///
+/// fn room<R: Role>(sender: &NoteSender<R>) -> usize {
+///     sender.max_releases()
+/// }
+/// // A relay releases less of its own.
+/// let (source, relay) = (NoteSender::<Source>::new(4), Relay::new(4));
+/// assert!(room(&relay) < room(&source));
+/// ```
+pub trait Role: sealed::Role {}
+
+/// The role of the source of a stream. See [`Sender`].
+#[derive(Clone, Copy, Debug)]
+pub enum Source {}
+
+/// The role of a part between a source and an output. See [`Relay`].
+#[derive(Clone, Copy, Debug)]
+pub enum PassOn {}
+
+impl sealed::Role for Source {
+    const PASSES_ON: bool = false;
+}
+
+impl sealed::Role for PassOn {
+    const PASSES_ON: bool = true;
+}
+
+impl Role for Source {}
+
+impl Role for PassOn {}
+
+/// The sender of a source of notes. It ends what it sent: on Stop, on the messages that end
+/// notes and on [`release`](NoteSender::release) it sends the Note Offs and puts the controls
+/// back. See [`NoteSender`] for its methods.
+///
+/// # Examples
+///
+/// See the [module](self) docs.
+pub type Sender = NoteSender<Source>;
+
+/// The sender of a part between a source and an output, such as an effect that moves notes.
+/// It adds only what its own notes need: Stop and the controls are the source's to see to.
+///
+/// # Examples
+///
+/// A Stop passes through and ends nothing:
+///
+/// ```
+/// use tutti_ump::midi1::{U7, channel_voice, system};
+/// use tutti_ump::sender::Relay;
+/// use tutti_ump::{Group, Message, Ump};
+///
+/// let note = channel_voice::NoteNumber::new(60).unwrap();
+/// let on = channel_voice::Message::note_on(note, U7::MAX);
+/// let stop = system::Message::RealTime(system::RealTime::Stop);
+/// let mut relay = Relay::new(4);
+/// let mut sent = 0;
+/// let mut out = |_| {
+///     sent += 1;
+///     true
+/// };
+/// relay.send(Message::midi1(tutti_ump::midi1::MidiChannel::MIN, on).into(), &mut out).unwrap();
+/// relay.send(Message::System(Group::MIN, stop).into(), &mut out).unwrap();
+/// assert_eq!(sent, 2);
+/// ```
+pub type Relay = NoteSender<PassOn>;
+
 /// Sends messages to an output and remembers what it must undo.
 ///
 /// Every Note On sent gets one Note Off: when its key ends, when an All Notes Off, All Sound
 /// Off or mode message reaches its channel, at a System Reset, or at
 /// [`release`](Self::release). Where it sits says what else it does.
 ///
-/// - [`new`](Self::new) is for the source of the messages, a sequencer or a keyboard. It ends
+/// - A [`Sender`] is for the source of the messages, a sequencer or a keyboard. It ends
 ///   the notes before it sends the All Notes Off, ends them at a Stop, and puts the pedals,
 ///   wheel, pressure and the other controllers of Reset All Controllers back to rest at a
 ///   Stop and before a Reset All Controllers.
-/// - [`relay`](Self::relay) is for a part between a source and an output, such as a
+/// - A [`Relay`] is for a part between a source and an output, such as a
 ///   transposer. It adds only what its own notes need: it passes each message on and then
 ///   ends what the message ends, and leaves Stop and the controls to the source. When it goes
 ///   away it lifts the pedals that keep a note sounding.
@@ -183,18 +263,18 @@ impl Entry {
 ///
 /// See the [module](self) docs.
 #[derive(Clone, Debug)]
-pub struct Sender {
+pub struct NoteSender<R: Role> {
     notes: Vec<Entry>,
     capacity: usize,
-    moved: Moved,
-    relay: bool,
+    controls: Controls,
     counts: Counts,
+    role: PhantomData<R>,
 }
 
 type Emit<'a> = dyn FnMut(Ump) -> bool + 'a;
 
-impl Sender {
-    /// Returns the sender of a source, with room for `capacity` notes.
+impl<R: Role> NoteSender<R> {
+    /// Creates one with room for `capacity` notes.
     ///
     /// # Examples
     ///
@@ -204,46 +284,12 @@ impl Sender {
     /// ```
     #[must_use]
     pub fn new(capacity: usize) -> Self {
-        Self::made(capacity, false)
-    }
-
-    /// Returns the sender of a part between a source and an output, with room for `capacity`
-    /// notes. See [`Sender`] for what it leaves to the source.
-    ///
-    /// # Examples
-    ///
-    /// A Stop passes through and ends nothing:
-    ///
-    /// ```
-    /// use tutti_ump::midi1::{U7, channel_voice, system};
-    /// use tutti_ump::sender::Sender;
-    /// use tutti_ump::{Group, Message, Ump};
-    ///
-    /// let note = channel_voice::NoteNumber::new(60).unwrap();
-    /// let on = channel_voice::Message::note_on(note, U7::MAX);
-    /// let stop = system::Message::RealTime(system::RealTime::Stop);
-    /// let mut relay = Sender::relay(4);
-    /// let mut sent = 0;
-    /// let mut out = |_| {
-    ///     sent += 1;
-    ///     true
-    /// };
-    /// relay.send(Message::midi1(tutti_ump::midi1::MidiChannel::MIN, on).into(), &mut out).unwrap();
-    /// relay.send(Message::System(Group::MIN, stop).into(), &mut out).unwrap();
-    /// assert_eq!(sent, 2);
-    /// ```
-    #[must_use]
-    pub fn relay(capacity: usize) -> Self {
-        Self::made(capacity, true)
-    }
-
-    fn made(capacity: usize, relay: bool) -> Self {
         Self {
             notes: Vec::with_capacity(capacity),
             capacity,
-            moved: Moved::new(),
-            relay,
+            controls: Controls::new(),
             counts: Counts::default(),
+            role: PhantomData,
         }
     }
 
@@ -252,7 +298,7 @@ impl Sender {
     /// # Examples
     ///
     /// ```
-    /// assert_eq!(tutti_ump::sender::Sender::relay(8).capacity(), 8);
+    /// assert_eq!(tutti_ump::sender::Relay::new(8).capacity(), 8);
     /// ```
     #[must_use]
     pub const fn capacity(&self) -> usize {
@@ -265,11 +311,11 @@ impl Sender {
     ///
     /// ```
     /// // A relay lifts at most three pedals on each of 256 channels.
-    /// assert_eq!(tutti_ump::sender::Sender::relay(4).max_releases(), 4 + 3 * 256);
+    /// assert_eq!(tutti_ump::sender::Relay::new(4).max_releases(), 4 + 3 * 256);
     /// ```
     #[must_use]
     pub const fn max_releases(&self) -> usize {
-        self.capacity + Moved::most(self.relay)
+        self.capacity + Controls::max_releases(R::PASSES_ON)
     }
 
     /// Returns how many Note Offs wait to be sent because the output refused them.
@@ -400,13 +446,13 @@ impl Sender {
     /// let mut sender = Sender::new(4);
     /// sender.send(Message::midi1(MidiChannel::MIN, on).into(), |_| true).unwrap();
     /// let mut wire = Vec::new();
-    /// sender.end_for(Message::midi1(MidiChannel::MIN, all_off).into(), |ump| {
+    /// sender.end_notes_for(Message::midi1(MidiChannel::MIN, all_off).into(), |ump| {
     ///     wire.push(ump.words()[0]);
     ///     true
     /// });
     /// assert_eq!(wire, [0x2080_3C40]);
     /// ```
-    pub fn end_for(&mut self, packet: Ump, mut emit: impl FnMut(Ump) -> bool) {
+    pub fn end_notes_for(&mut self, packet: Ump, mut emit: impl FnMut(Ump) -> bool) {
         // Nothing but its effects: a refused Note Off waits.
         let _ = self.handle(packet, &(), false, &mut emit);
     }
@@ -474,7 +520,7 @@ impl Sender {
     /// ```
     pub fn release(&mut self, mut emit: impl FnMut(Ump) -> bool) {
         self.end_where(|_| true, &mut emit);
-        self.moved.restore(|_| true, self.relay, &mut emit);
+        self.controls.restore(|_| true, R::PASSES_ON, &mut emit);
     }
 
     /// Gives `emit` what [`release`](Self::release) would send, and changes nothing: for a
@@ -484,17 +530,17 @@ impl Sender {
     ///
     /// ```
     /// let mut sent = 0;
-    /// tutti_ump::sender::Sender::new(4).releases(|_| {
+    /// tutti_ump::sender::Sender::new(4).for_each_release(|_| {
     ///     sent += 1;
     ///     true
     /// });
     /// assert_eq!(sent, 0);
     /// ```
-    pub fn releases(&self, mut emit: impl FnMut(Ump) -> bool) {
+    pub fn for_each_release(&self, mut emit: impl FnMut(Ump) -> bool) {
         for sent in self.notes.iter().filter_map(|entry| entry.sent) {
             emit(sent.off);
         }
-        self.moved.lifts(self.relay, &mut emit);
+        self.controls.for_each_lift(R::PASSES_ON, &mut emit);
     }
 
     /// Reads a packet that went to the output without going through the sender, so that what
@@ -504,21 +550,21 @@ impl Sender {
     ///
     /// ```
     /// use tutti_ump::midi1::{U7, channel_voice, control_change::ControllerNumber};
-    /// use tutti_ump::sender::Sender;
+    /// use tutti_ump::sender::Relay;
     /// use tutti_ump::{Message, Ump};
     ///
     /// let damper = channel_voice::Message::control_change(ControllerNumber::DAMPER_PEDAL, U7::MAX);
-    /// let mut relay = Sender::relay(4);
-    /// relay.passed(Message::midi1(tutti_ump::midi1::MidiChannel::MIN, damper).into());
+    /// let mut relay = Relay::new(4);
+    /// relay.track(Message::midi1(tutti_ump::midi1::MidiChannel::MIN, damper).into());
     /// let mut lifts = 0;
-    /// relay.releases(|_| {
+    /// relay.for_each_release(|_| {
     ///     lifts += 1;
     ///     true
     /// });
     /// assert_eq!(lifts, 1);
     /// ```
-    pub fn passed(&mut self, packet: Ump) {
-        self.moved.track(packet);
+    pub fn track(&mut self, packet: Ump) {
+        self.controls.track(packet);
     }
 
     fn handle<M: NoteMap + ?Sized>(
@@ -530,7 +576,7 @@ impl Sender {
     ) -> Result<(), SendError> {
         self.send_offs(emit);
         let Ok(message) = packet.decode() else {
-            return self.pass(packet, forward, emit);
+            return self.pass_on(packet, forward, emit);
         };
         let grouped = !matches!(message, Message::Utility(_) | Message::Stream(_));
         if grouped && message.ended_note().is_none() && !map.keeps(&message) {
@@ -554,27 +600,32 @@ impl Sender {
                 }
                 self.channel_message(address, message, packet, map, forward, emit)
             }
-            Message::System(group, system::Message::RealTime(RealTime::Stop)) if !self.relay => {
-                let sent = self.pass(packet, forward, emit);
+            Message::System(group, system::Message::RealTime(RealTime::Stop)) if !R::PASSES_ON => {
+                let sent = self.pass_on(packet, forward, emit);
                 self.end_where(|from| from.address.group == group, emit);
-                self.moved.restore(|to| to.group == group, false, emit);
+                self.controls.restore(|to| to.group == group, false, emit);
                 sent
             }
             // The receiver ends its own notes; each Note On still gets its Note Off.
             Message::System(group, system::Message::RealTime(RealTime::Reset)) => {
-                let sent = self.pass(packet, forward, emit);
+                let sent = self.pass_on(packet, forward, emit);
                 self.end_where(|from| from.address.group == group, emit);
                 if sent.is_ok() {
-                    self.moved.forget(group);
+                    self.controls.forget(group);
                 }
                 sent
             }
-            _ => self.pass(packet, forward, emit),
+            _ => self.pass_on(packet, forward, emit),
         }
     }
 
     /// Sends a packet as it is, unless another path has.
-    fn pass(&mut self, packet: Ump, forward: bool, emit: &mut Emit<'_>) -> Result<(), SendError> {
+    fn pass_on(
+        &mut self,
+        packet: Ump,
+        forward: bool,
+        emit: &mut Emit<'_>,
+    ) -> Result<(), SendError> {
         if !forward {
             return Ok(());
         }
@@ -582,7 +633,7 @@ impl Sender {
             self.counts.refused_messages += Losses::refused(1);
             return Err(SendError::Refused);
         }
-        self.moved.track(packet);
+        self.controls.track(packet);
         Ok(())
     }
 
@@ -603,14 +654,14 @@ impl Sender {
             .zip(map.note(from.address, from.note))
             .and_then(|(address, note)| {
                 let key = Key { address, note };
-                Some((key, moved_to(message, packet, from, key)?))
+                Some((key, retargeted_packet(message, packet, from, key)?))
             });
         let Some((key, on)) = mapped else {
             count(&mut self.counts.dropped_notes);
             self.remember(from, None);
             return Err(SendError::Dropped);
         };
-        let off = Message::releasing(&message)
+        let off = Message::to_note_off(&message)
             .and_then(|off| off.retargeted(key.address, key.note))
             .map(Ump::from);
         let Some(off) = off else {
@@ -619,12 +670,17 @@ impl Sender {
             return Err(SendError::Dropped);
         };
         // A Note Off the output refused for this key goes first.
-        if self.notes.iter().any(|e| e.is_due() && e.sends(key)) || !emit(on) {
+        if self
+            .notes
+            .iter()
+            .any(|entry| entry.is_due() && entry.sends(key))
+            || !emit(on)
+        {
             self.counts.refused_notes += Losses::refused(1);
             self.remember(from, None);
             return Err(SendError::Refused);
         }
-        if self.notes.iter().any(|e| e.sends(key)) {
+        if self.notes.iter().any(|entry| entry.sends(key)) {
             count(&mut self.counts.collisions);
         }
         self.remember(from, Some(Sounding { key, off }));
@@ -649,8 +705,8 @@ impl Sender {
         forward: bool,
         emit: &mut Emit<'_>,
     ) -> Result<(), SendError> {
-        let on = |e: &Entry| e.state == State::On && e.from == from;
-        let Some(index) = self.notes.iter().position(on) else {
+        let still_on = |entry: &Entry| entry.state == State::On && entry.from == from;
+        let Some(index) = self.notes.iter().position(still_on) else {
             count(&mut self.counts.unmatched_note_offs);
             return Err(SendError::NoNote);
         };
@@ -661,11 +717,11 @@ impl Sender {
             }
             Some(sent) => {
                 // The Note Off given carries its own release velocity.
-                if forward && let Some(off) = moved_to(message, packet, from, sent.key) {
+                if forward && let Some(off) = retargeted_packet(message, packet, from, sent.key) {
                     sent.off = off;
                 }
                 entry.state = State::Waiting;
-                self.due_unsounded();
+                self.mark_offs_due();
             }
         }
         self.send_offs(emit);
@@ -682,12 +738,12 @@ impl Sender {
         forward: bool,
         emit: &mut Emit<'_>,
     ) -> Result<(), SendError> {
-        let glide = controller(&message) == Some(ControllerNumber::PORTAMENTO_CONTROL);
-        if let Some(note) = message.named_note().filter(|_| !glide) {
+        let portamento = controller(&message) == Some(ControllerNumber::PORTAMENTO_CONTROL);
+        if let Some(note) = message.named_note().filter(|_| !portamento) {
             if !forward {
                 return Ok(());
             }
-            return self.per_note(Key { address, note }, message, packet, map, emit);
+            return self.per_note_message(Key { address, note }, message, packet, map, emit);
         }
         let to = map.address(address).ok_or(SendError::Dropped)?;
         let out = match message.named_note() {
@@ -701,7 +757,9 @@ impl Sender {
                     .latest(from)
                     .map(|key| key.note)
                     .or_else(|| map.note(address, source));
-                note.and_then(|note| moved_to(message, packet, from, Key { address: to, note }))
+                note.and_then(|note| {
+                    retargeted_packet(message, packet, from, Key { address: to, note })
+                })
             }
             None if to == address => Some(packet),
             None => message.retargeted(to, NoteNumber::MIN).map(Ump::from),
@@ -711,9 +769,9 @@ impl Sender {
             return Err(SendError::Dropped);
         };
         let ends = message.ends_notes();
-        if self.relay {
+        if R::PASSES_ON {
             // The message goes first, then what it ends.
-            let sent = self.pass(out, forward, emit);
+            let sent = self.pass_on(out, forward, emit);
             if ends {
                 self.end_where(|from| from.address == address, emit);
             }
@@ -723,9 +781,9 @@ impl Sender {
             self.end_where(|from| from.address == address, emit);
         }
         if controller(&message) == Some(ControllerNumber::RESET_ALL_CONTROLLERS) {
-            self.moved.restore(|at| at == to, false, emit);
+            self.controls.restore(|at| at == to, false, emit);
         }
-        self.pass(out, forward, emit)
+        self.pass_on(out, forward, emit)
     }
 
     /// The output key of the latest note of `from`.
@@ -733,14 +791,14 @@ impl Sender {
         self.notes
             .iter()
             .rev()
-            .filter(|e| e.from == from)
-            .find_map(|e| e.sent)
+            .filter(|entry| entry.from == from)
+            .find_map(|entry| entry.sent)
             .map(|sent| sent.key)
     }
 
     /// A message about one note goes to every output note that note sounds, else to where the
     /// map sends the key now.
-    fn per_note<M: NoteMap + ?Sized>(
+    fn per_note_message<M: NoteMap + ?Sized>(
         &mut self,
         from: Key,
         message: Message,
@@ -761,10 +819,10 @@ impl Sender {
                 continue;
             };
             sounded = true;
-            let done = self.notes[..index]
-                .iter()
-                .any(|e| e.state == State::On && e.from == from && e.sends(sent.key));
-            if !done {
+            let already_sent = self.notes[..index].iter().any(|entry| {
+                entry.state == State::On && entry.from == from && entry.sends(sent.key)
+            });
+            if !already_sent {
                 result = result.and(self.send_to(message, packet, from, sent.key, emit));
             }
         }
@@ -795,26 +853,27 @@ impl Sender {
         to: Key,
         emit: &mut Emit<'_>,
     ) -> Result<(), SendError> {
-        let Some(packet) = moved_to(message, packet, from, to) else {
+        let Some(packet) = retargeted_packet(message, packet, from, to) else {
             count(&mut self.counts.dropped_messages);
             return Err(SendError::Dropped);
         };
-        self.pass(packet, true, emit)
+        self.pass_on(packet, true, emit)
     }
 
     fn end_where(&mut self, ends: impl Fn(Key) -> bool, emit: &mut Emit<'_>) {
-        self.notes.retain(|e| !(e.sent.is_none() && ends(e.from)));
+        self.notes
+            .retain(|entry| !(entry.sent.is_none() && ends(entry.from)));
         for entry in &mut self.notes {
             if entry.state == State::On && ends(entry.from) {
                 entry.state = State::Waiting;
             }
         }
-        self.due_unsounded();
+        self.mark_offs_due();
         self.send_offs(emit);
     }
 
     /// Makes due the Note Offs of the ended notes whose output note no note still on sounds.
-    fn due_unsounded(&mut self) {
+    fn mark_offs_due(&mut self) {
         for index in 0..self.notes.len() {
             let entry = self.notes[index];
             let (State::Waiting, Some(sent)) = (entry.state, entry.sent) else {
@@ -823,7 +882,7 @@ impl Sender {
             let on = self
                 .notes
                 .iter()
-                .any(|e| e.state == State::On && e.sends(sent.key));
+                .any(|entry| entry.state == State::On && entry.sends(sent.key));
             if !on {
                 self.notes[index].state = State::Due;
             }
@@ -850,7 +909,7 @@ impl Sender {
 
 /// `message`, which names `from`'s note, as it goes to `to`: the packet given where that is
 /// the same place.
-fn moved_to(message: Message, packet: Ump, from: Key, to: Key) -> Option<Ump> {
+fn retargeted_packet(message: Message, packet: Ump, from: Key, to: Key) -> Option<Ump> {
     if from == to {
         Some(packet)
     } else {

@@ -103,14 +103,14 @@ impl Packets<'_> {
                 self.total = self.last;
             }
             Validity::Known => {}
-            Validity::Unknown => number_zero(&mut self),
+            Validity::Unknown => set_chunk_number_zero(&mut self),
         }
         self
     }
 }
 
 /// Makes `packets` write one header-only chunk numbered zero and nothing else.
-fn number_zero(packets: &mut Packets<'_>) {
+fn set_chunk_number_zero(packets: &mut Packets<'_>) {
     packets.pending = &[];
     packets.rest = &[];
     packets.header_due = true;
@@ -226,7 +226,7 @@ impl Writer {
         match validity {
             _ if self.written == 0 => packets.last = packets.chunk,
             Validity::Known => packets.total = number,
-            Validity::Unknown => number_zero(&mut packets),
+            Validity::Unknown => set_chunk_number_zero(&mut packets),
         }
         packets
     }

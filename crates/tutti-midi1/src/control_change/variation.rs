@@ -14,7 +14,7 @@ use crate::U7;
 /// ```
 /// use tutti_midi1::control_change::switch_level;
 ///
-/// let values: Vec<u8> = (0..4).filter_map(|n| switch_level(n, 4)).map(|v| v.get()).collect();
+/// let values: Vec<u8> = (0..4).filter_map(|n| switch_level(n, 4)).map(|value| value.get()).collect();
 /// assert_eq!(values, [0, 32, 64, 127]);
 /// ```
 #[must_use]

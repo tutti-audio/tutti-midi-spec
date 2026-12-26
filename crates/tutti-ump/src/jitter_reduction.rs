@@ -1,5 +1,5 @@
-//! Jitter Reduction Timestamps: sending each message with the time it is meant for, and playing
-//! received ones at that time.
+//! Jitter Reduction (JR) Timestamps: sending each message with the time it is meant for, and
+//! playing received ones at that time.
 //!
 //! A connection delivers some messages later than others. A sender that stamps each message
 //! with its own clock, and a receiver that reads the stamps, take that unevenness out at the
@@ -7,7 +7,7 @@
 //!
 //! - [`Sender`] puts a JR Timestamp before messages and sends the JR Clock.
 //! - [`Receiver`] gives each received message the instant to play it at.
-//! - [`Unsupported`] is for a receiver that does not use them.
+//! - [`TimestampStripper`] is for a receiver that does not use them.
 //!
 //! Some systems do this themselves: Windows MIDI Services removes JR messages, so none of
 //! these is for use on it. ALSA on Linux passes them through.
@@ -19,7 +19,7 @@
 //! ```
 //! use core::time::Duration;
 //! use tutti_midi1::{Instant, U7, channel_voice};
-//! use tutti_ump::jr::{ClockInterval, Receiver, Sender};
+//! use tutti_ump::jitter_reduction::{ClockInterval, Receiver, Sender};
 //! use tutti_ump::{Message, Ump, stream};
 //!
 //! let at = |ms: u64| Instant::from_micros(ms * 1_000);
@@ -67,7 +67,7 @@ const TICK_MICROS: u64 = 32;
 /// # Examples
 ///
 /// ```
-/// use tutti_ump::jr::ClockInterval;
+/// use tutti_ump::jitter_reduction::ClockInterval;
 ///
 /// assert!(ClockInterval::new(100_000).is_some());
 /// assert!(ClockInterval::new(250_001).is_none());
@@ -144,7 +144,7 @@ impl Sender {
     /// # Examples
     ///
     /// ```
-    /// use tutti_ump::jr::{ClockInterval, Sender};
+    /// use tutti_ump::jitter_reduction::{ClockInterval, Sender};
     ///
     /// let sender = Sender::new(tutti_ump::Instant::from_micros(0), ClockInterval::MAX);
     /// assert_eq!(sender.deadline(), None);
@@ -192,8 +192,8 @@ impl Sender {
         message: Ump,
         mut emit: impl FnMut(Ump) -> bool,
     ) -> Result<(), WriteError> {
-        let is_jr = matches!(message.decode(), Ok(Message::Utility(Utility::Jr(_))));
-        if self.enabled && !is_jr {
+        let is_jitter_reduction = matches!(message.decode(), Ok(Message::Utility(Utility::Jr(_))));
+        if self.enabled && !is_jitter_reduction {
             if at < self.latest {
                 return Err(WriteError::Earlier);
             }
@@ -220,11 +220,11 @@ impl Sender {
 /// # Examples
 ///
 /// ```
-/// use tutti_ump::jr::Unsupported;
+/// use tutti_ump::jitter_reduction::TimestampStripper;
 /// use tutti_ump::utility::{Jr, Timestamp, Utility};
 /// use tutti_ump::{Message, Ump, stream};
 ///
-/// let mut input = Unsupported::new(stream::Protocol::Midi2);
+/// let mut input = TimestampStripper::new(stream::Protocol::Midi2);
 /// let stamp = Ump::from(Message::Utility(Utility::Jr(Jr::Timestamp(Timestamp::new(7)))));
 /// let (play, ask) = input.push(stamp);
 /// assert_eq!(play, None);
@@ -232,13 +232,14 @@ impl Sender {
 /// assert_eq!(input.push(stamp), (None, None));
 /// ```
 #[derive(Clone, Copy, Debug)]
-pub struct Unsupported {
+pub struct TimestampStripper {
     protocol: Protocol,
     asked: bool,
 }
 
-impl Unsupported {
-    /// Creates one on a connection that uses `protocol`. See [`Unsupported`](Unsupported#examples).
+impl TimestampStripper {
+    /// Creates one on a connection that uses `protocol`. See
+    /// [`TimestampStripper`](TimestampStripper#examples).
     #[must_use]
     pub const fn new(protocol: Protocol) -> Self {
         Self {
@@ -248,27 +249,27 @@ impl Unsupported {
     }
 
     /// Takes a received packet and returns what to play now, and a request to send, if this
-    /// is the first JR Timestamp. See [`Unsupported`] for an example.
+    /// is the first JR Timestamp. See [`TimestampStripper`] for an example.
     ///
     /// A Stream Configuration Notification says which protocol the request is to keep.
     pub fn push(&mut self, message: Ump) -> (Option<Ump>, Option<Stream>) {
         match message.decode() {
             Ok(Message::Utility(Utility::Jr(Jr::Clock(_)))) => (None, None),
             Ok(Message::Utility(Utility::Jr(Jr::Timestamp(_)))) => {
-                let ask = !core::mem::replace(&mut self.asked, true);
+                let first_stamp = !core::mem::replace(&mut self.asked, true);
                 let request = Stream::ConfigurationRequest(stream::Configuration {
                     protocol: self.protocol.into(),
                     rx_jr: false,
                     tx_jr: false,
                 });
-                (None, ask.then_some(request))
+                (None, first_stamp.then_some(request))
             }
-            Ok(Message::Stream(Stream::ConfigurationNotification(now))) => {
-                if let Some(protocol) = now.protocol.value() {
+            Ok(Message::Stream(Stream::ConfigurationNotification(configuration))) => {
+                if let Some(protocol) = configuration.protocol.value() {
                     self.protocol = protocol;
                 }
                 // Turned on again, it is asked again.
-                if !now.tx_jr {
+                if !configuration.tx_jr {
                     self.asked = false;
                 }
                 (Some(message), None)
@@ -278,8 +279,8 @@ impl Unsupported {
     }
 }
 
-fn packet(jr: Jr) -> Ump {
-    Message::Utility(Utility::Jr(jr)).into()
+fn packet(message: Jr) -> Ump {
+    Message::Utility(Utility::Jr(message)).into()
 }
 
 #[cfg(test)]
