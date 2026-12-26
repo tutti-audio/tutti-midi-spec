@@ -9,6 +9,7 @@ mod alloc;
 mod drop_frame;
 mod file_dump;
 mod inquiry;
+mod mmc_codec;
 mod mmc_errors;
 mod mtc_cueing;
 mod mtc_user_bits;

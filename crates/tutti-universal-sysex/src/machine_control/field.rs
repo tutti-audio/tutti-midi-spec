@@ -8,6 +8,7 @@ use tutti_midi1::U7;
 use tutti_units::Unit;
 
 use crate::bits::Bits;
+use crate::inline_list::InlineList;
 
 use super::values::{
     Fragment, InformationFieldName, Position, SegmentBytes, Slot, Speed, StandardShortTimeCode,
@@ -406,17 +407,189 @@ pub enum CommandSuccess {
     Failure,
 }
 
-/// VITC INSERT ENABLE (`63`, RP-013 p.72): whether time code is written into the video picture, and
-/// on which lines.
+/// Whether time code is written into the video picture (the control byte of VITC INSERT
+/// ENABLE, RP-013 p.72).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
+pub enum VitcControl {
+    /// `00`: it is not written.
+    #[wire(0x00)]
+    Disable,
+    /// `01`: it is written.
+    #[wire(0x01)]
+    Enable,
+    /// `7F`: as selected locally (write only).
+    #[wire(0x7F)]
+    Local,
+}
+
+/// The first video line that carries the time code: `06` to `14` hex.
+///
+/// `0A` to `12` hex are the lines of NTSC video and `06` to `14` those of PAL (RP-013 p.72).
+///
+/// # Examples
+///
+/// ```
+/// use tutti_universal_sysex::machine_control::VitcFirstLine;
+///
+/// assert_eq!(VitcFirstLine::new(0x0A).map(VitcFirstLine::get), Some(0x0A));
+/// assert_eq!(VitcFirstLine::new(0x15), None);
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Unit)]
+#[unit(range(min = 0x06, max = 0x14))]
+pub struct VitcFirstLine(u8);
+
+/// The second video line that carries the time code: `08` to `16` hex.
+///
+/// `0C` to `14` hex are the lines of NTSC video and `08` to `16` those of PAL (RP-013 p.72).
+///
+/// # Examples
+///
+/// ```
+/// use tutti_universal_sysex::machine_control::VitcSecondLine;
+///
+/// assert_eq!(VitcSecondLine::new(0x16).map(VitcSecondLine::get), Some(0x16));
+/// assert_eq!(VitcSecondLine::new(0x07), None);
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Unit)]
+#[unit(range(min = 0x08, max = 0x16))]
+pub struct VitcSecondLine(u8);
+
+/// VITC INSERT ENABLE (`63`, RP-013 p.72): whether time code is written into the video picture,
+/// and on which lines.
+///
+/// A line that is `None` is selected locally. That and [`VitcControl::Local`] are write only.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct VitcInsertEnable {
-    /// `00` disable, `01` enable, `7F` as selected locally.
-    pub control: U7,
-    /// The first video line, `7F` as selected locally.
-    pub first_line: U7,
-    /// The second, non-adjacent line, `7F` as selected locally.
-    pub second_line: U7,
+    control: VitcControl,
+    first: Option<VitcFirstLine>,
+    second: Option<VitcSecondLine>,
 }
+
+impl VitcInsertEnable {
+    /// Creates the field, or returns `None` if the second line is not more than one past the
+    /// first: the two lines are not adjacent.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_universal_sysex::machine_control::{
+    ///     VitcControl, VitcFirstLine, VitcInsertEnable, VitcSecondLine,
+    /// };
+    ///
+    /// let first = VitcFirstLine::new(0x0E);
+    /// let line = |n| VitcInsertEnable::new(VitcControl::Enable, first, VitcSecondLine::new(n));
+    /// assert!(line(0x10).is_some());
+    /// assert!(line(0x0F).is_none()); // the line after the first
+    /// ```
+    #[must_use]
+    pub const fn new(
+        control: VitcControl,
+        first: Option<VitcFirstLine>,
+        second: Option<VitcSecondLine>,
+    ) -> Option<Self> {
+        if let (Some(first), Some(second)) = (first, second)
+            && second.get() <= first.get() + 1
+        {
+            return None;
+        }
+        Some(Self {
+            control,
+            first,
+            second,
+        })
+    }
+
+    /// Returns whether the time code is written.
+    ///
+    /// See the example of [`new`](Self::new).
+    #[must_use]
+    pub const fn control(self) -> VitcControl {
+        self.control
+    }
+
+    /// Returns the first line, `None` for the one selected locally.
+    ///
+    /// See the example of [`new`](Self::new).
+    #[must_use]
+    pub const fn first_line(self) -> Option<VitcFirstLine> {
+        self.first
+    }
+
+    /// Returns the second line, `None` for the one selected locally.
+    ///
+    /// See the example of [`new`](Self::new).
+    #[must_use]
+    pub const fn second_line(self) -> Option<VitcSecondLine> {
+        self.second
+    }
+}
+
+/// The time code an EVENT is triggered against (RP-013 p.36).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
+pub enum TriggerSource {
+    /// `01`: SELECTED TIME CODE.
+    #[wire(0x01)]
+    SelectedTimeCode,
+    /// `02`: SELECTED MASTER CODE.
+    #[wire(0x02)]
+    SelectedMasterCode,
+    /// `06`: GENERATOR TIME CODE.
+    #[wire(0x06)]
+    GeneratorTimeCode,
+    /// `07`: MIDI TIME CODE INPUT.
+    #[wire(0x07)]
+    MidiTimeCodeInput,
+}
+
+/// One of the eight general purpose registers that holds a time (RP-013 pp.36 and 47).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
+pub enum Register {
+    /// `08`: GP0, the locate point.
+    #[wire(0x08)]
+    Gp0,
+    /// `09`: GP1.
+    #[wire(0x09)]
+    Gp1,
+    /// `0A`: GP2.
+    #[wire(0x0A)]
+    Gp2,
+    /// `0B`: GP3.
+    #[wire(0x0B)]
+    Gp3,
+    /// `0C`: GP4.
+    #[wire(0x0C)]
+    Gp4,
+    /// `0D`: GP5.
+    #[wire(0x0D)]
+    Gp5,
+    /// `0E`: GP6.
+    #[wire(0x0E)]
+    Gp6,
+    /// `0F`: GP7.
+    #[wire(0x0F)]
+    Gp7,
+}
+
+macro_rules! named {
+    ($kind:ident) => {
+        impl $kind {
+            /// The value that `name` stands for.
+            pub(super) fn of(name: InformationFieldName) -> Option<Self> {
+                (InformationFieldName::base(name.code()) == Some(name))
+                    .then(|| Self::new(name.code().get()))
+                    .flatten()
+            }
+        }
+
+        impl From<$kind> for InformationFieldName {
+            fn from(value: $kind) -> Self {
+                Self::base(U7::masked(value.get())).expect("a register or time code is 01 to 0F")
+            }
+        }
+    };
+}
+named!(TriggerSource);
+named!(Register);
 
 /// When an event triggers (RP-013 p.36).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -454,8 +627,8 @@ pub enum EventResponse {
         event: Slot,
         /// When it triggers.
         flags: EventFlags,
-        /// The time code it compares against: `01`, `02`, `06` or `07`.
-        trigger_source: InformationFieldName,
+        /// The time code it compares against.
+        trigger_source: TriggerSource,
         /// The trigger time.
         time: Position,
         /// The command it runs.
@@ -725,10 +898,14 @@ pub struct ErrorReport {
 /// assert!(!bitmap.supports(name(0x40)));
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct SupportBitmap(Fragment);
+pub struct SupportBitmap(InlineList<U7, { SupportBitmap::MAX }>);
 
 impl SupportBitmap {
-    /// Creates the bitmap from its bytes, or returns `None` for more than [`Fragment::MAX`] of
+    /// The most bytes a bitmap holds: 20 for the base set and 20 for each extension set
+    /// (RP-013 p.49).
+    pub const MAX: usize = 60;
+
+    /// Creates the bitmap from its bytes, or returns `None` for more than [`MAX`](Self::MAX) of
     /// them.
     ///
     /// # Examples
@@ -741,7 +918,7 @@ impl SupportBitmap {
     /// ```
     #[must_use]
     pub fn new(bits: &[U7]) -> Option<Self> {
-        Fragment::new(bits).map(Self)
+        InlineList::from_slice_with(U7::MIN, bits).map(Self)
     }
 
     /// Returns the bitmap's bytes.
@@ -751,8 +928,9 @@ impl SupportBitmap {
     }
 
     /// The number of data bytes.
-    pub(super) const fn len(&self) -> u8 {
-        self.0.len()
+    pub(super) fn len(&self) -> u8 {
+        // At most `MAX` bytes.
+        self.0.as_slice().len() as u8
     }
 
     /// Returns `true` if the bit for `name` is set.
@@ -782,9 +960,18 @@ impl TryFrom<&[u8]> for SupportBitmap {
     /// # Errors
     ///
     /// - [`BytesError::NotSevenBit`] if a byte is over 127.
-    /// - [`BytesError::TooLong`] if there are more than [`Fragment::MAX`] bytes.
+    /// - [`BytesError::TooLong`] if there are more than [`SupportBitmap::MAX`] bytes.
     fn try_from(wire: &[u8]) -> Result<Self, BytesError> {
-        Fragment::try_from(wire).map(Self)
+        if wire.len() > Self::MAX {
+            return Err(BytesError::TooLong { max: Self::MAX });
+        }
+        let mut list = InlineList::with_filler(U7::MIN);
+        for &byte in wire {
+            let byte = U7::new(byte).ok_or(BytesError::NotSevenBit)?;
+            list.push_within_capacity(byte)
+                .map_err(|_| BytesError::TooLong { max: Self::MAX })?;
+        }
+        Ok(Self(list))
     }
 }
 
@@ -801,6 +988,64 @@ pub struct Signature {
     pub fields: SupportBitmap,
 }
 
+impl Signature {
+    /// Returns the whole field as bytes: its name, count and data.
+    ///
+    /// Bitmaps that reach the extension sets make a field longer than one message, which no
+    /// [`Sequence`] holds. Cut these bytes into [`Segments`](super::Segments) to send it.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi1::U7;
+    /// use tutti_universal_sysex::machine_control::{Segments, Signature, SupportBitmap};
+    ///
+    /// let all = SupportBitmap::new(&[U7::MAX; 60]).unwrap();
+    /// let signature = Signature {
+    ///     major: U7::new(1).unwrap(),
+    ///     minor: U7::MIN,
+    ///     commands: all,
+    ///     fields: all,
+    /// };
+    /// let bytes = signature.field_bytes();
+    /// assert_eq!(bytes.as_slice().len(), 128);
+    /// assert_eq!(Segments::new(bytes.as_slice()).unwrap().len(), 3);
+    /// ```
+    #[must_use]
+    pub fn field_bytes(&self) -> SignatureBytes {
+        let mut out = InlineList::with_filler(U7::MIN);
+        let head = [self.major, self.minor, U7::MIN, U7::MIN];
+        let data = head
+            .into_iter()
+            .chain([U7::masked(self.commands.len())])
+            .chain(self.commands.as_slice().iter().copied())
+            .chain([U7::masked(self.fields.len())])
+            .chain(self.fields.as_slice().iter().copied());
+        // Four bytes, two counts and two bitmaps of at most 60 bytes are at most 126.
+        let count = 6 + self.commands.len() + self.fields.len();
+        for byte in [U7::masked(0x40), U7::masked(count)]
+            .into_iter()
+            .chain(data)
+        {
+            let pushed = out.push_within_capacity(byte);
+            debug_assert!(pushed.is_ok(), "a SIGNATURE is at most 128 bytes");
+        }
+        SignatureBytes(out)
+    }
+}
+
+/// A SIGNATURE field as bytes, from [`Signature::field_bytes`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct SignatureBytes(InlineList<U7, 128>);
+
+impl SignatureBytes {
+    /// Returns the bytes.
+    #[must_use]
+    pub fn as_slice(&self) -> &[U7] {
+        self.0.as_slice()
+    }
+}
+
 /// A field whose code the specification leaves undefined.
 ///
 /// Its code gives its length (RP-013 p.6), so a response holding it can be read past without
@@ -815,6 +1060,40 @@ pub struct OtherField {
     pub name: InformationFieldName,
     /// Its data, without the count byte.
     pub data: Fragment,
+}
+
+impl InformationField {
+    /// Whether this holds "as selected locally", which a WRITE may set and no response reports
+    /// (RP-013 pp.55 and 58 to 72).
+    pub(super) fn is_write_only(&self) -> bool {
+        match *self {
+            Self::SelectedTimeCodeSource(value) => value == TimeCodeSource::Local,
+            Self::StopMode(value) => value == StopMode::Local,
+            Self::FastMode(value) => value == FastMode::Local,
+            Self::RecordMode(value) => value == RecordMode::Local,
+            Self::GlobalMonitor(value) => value == GlobalMonitor::Local,
+            Self::RecordMonitor(value) => value == RecordMonitor::Local,
+            Self::PlaySpeedReference(value) => value == PlaySpeedReference::Local,
+            Self::FixedSpeed(value) => value.get() == 0x7F,
+            Self::LifterDefeat(value) => value == LifterDefeat::Local,
+            Self::ControlDisable(value) => value == ControlDisable::Local,
+            Self::ResolvedPlayMode(value) => value == ResolvedPlayMode::Local,
+            Self::ChaseMode(value) => value == ChaseMode::Local,
+            Self::GeneratorSetUp(set_up) => {
+                set_up.run == generator::RunReference::Local
+                    || set_up.jam == generator::JamReference::Local
+            }
+            Self::VitcInsertEnable(vitc) => {
+                vitc.control == VitcControl::Local || vitc.first.is_none() || vitc.second.is_none()
+            }
+            _ => false,
+        }
+    }
+
+    /// Whether this goes in a message of its own: WAIT, RESUME and RESPONSE SEGMENT.
+    pub(super) const fn goes_alone(&self) -> bool {
+        matches!(self, Self::Wait | Self::Resume | Self::ResponseSegment(_))
+    }
 }
 
 /// One value of a device, carried in a response or loaded by WRITE (RP-013 pp.44 to 74).

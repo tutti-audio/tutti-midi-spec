@@ -131,9 +131,9 @@ pub use field::{
     ErrorReport, EventDirection, EventFlags, EventResponse, FastMode, GlobalMonitor,
     InformationField, LifterDefeat, McpSuccess, McsSuccess, MotionControlProcess,
     MotionControlState, MotionControlTally, OtherField, PlaySpeedReference, ProcedureResponse,
-    RecordActivity, RecordMode, RecordMonitor, RecordStatus, ResolvedPlayMode, Segment,
-    SegmentCount, SegmentPlace, Signature, StopMode, SupportBitmap, TimeCodeName, TimeCodeSource,
-    VitcInsertEnable,
+    RecordActivity, RecordMode, RecordMonitor, RecordStatus, Register, ResolvedPlayMode, Segment,
+    SegmentCount, SegmentPlace, Signature, SignatureBytes, StopMode, SupportBitmap, TimeCodeName,
+    TimeCodeSource, TriggerSource, VitcControl, VitcFirstLine, VitcInsertEnable, VitcSecondLine,
 };
 pub use segmentation::{MAX_SEGMENTED, MAX_SEGMENTS, Reassembler, SegmentError, Segments, Text};
 pub use values::{
@@ -165,10 +165,17 @@ pub enum BytesError {
     /// A byte is above 127, which no byte inside a SysEx message may be.
     #[error("a Machine Control message or string holds data bytes, each below 128")]
     NotSevenBit,
-    /// A COMMAND SEGMENT would share a message with another command. It must be the only one
-    /// (RP-013 p.40).
-    #[error("a command segment is the only command of its message")]
-    SegmentNotAlone,
+    /// A command or field that goes in a message of its own would share one.
+    ///
+    /// These are COMMAND SEGMENT and RESPONSE SEGMENT (RP-013 pp.40 and 73), WAIT and RESUME
+    /// (p.2) and, by this crate's choice, ASSIGN SYSTEM MASTER, which is addressed to every
+    /// device (p.31).
+    #[error("this command or field goes in a message of its own")]
+    NotAlone,
+    /// A response holds "as selected locally", which a WRITE may set and no response reports
+    /// (RP-013 p.55).
+    #[error("a response reports no value that only a WRITE may hold")]
+    WriteOnlyValue,
     /// A receiver would read the command as in error. It holds the error code the receiver would
     /// give.
     ///
@@ -271,8 +278,8 @@ mod sealed {
         fn refusal(_written: &[u8]) -> Option<super::ErrorKind> {
             None
         }
-        /// Whether this is a COMMAND SEGMENT, which shares a message with nothing.
-        fn is_command_segment(&self) -> bool {
+        /// Whether this shares a message with nothing.
+        fn goes_alone(&self) -> bool {
             false
         }
     }
@@ -298,8 +305,8 @@ impl sealed::Sealed for Command {
             .find_map(Result::err)
             .map(|error| error.error)
     }
-    fn is_command_segment(&self) -> bool {
-        matches!(self, Self::CommandSegment(_))
+    fn goes_alone(&self) -> bool {
+        self.goes_alone()
     }
 }
 impl Item for Command {}
@@ -310,6 +317,9 @@ impl sealed::Sealed for InformationField {
     }
     fn write(&self, out: &mut Bytes) -> Result<(), BytesError> {
         write::info_field(self, out)
+    }
+    fn goes_alone(&self) -> bool {
+        self.goes_alone()
     }
 }
 impl Item for InformationField {}
@@ -354,6 +364,8 @@ impl Item for Recipient {}
 /// Specification: RP-013 section "Command Message Syntax" (`<command string>`) and "Response
 /// Message Syntax" (`<response string>`).
 pub struct Sequence<T> {
+    // As received, so data a later version added to a counted item is kept, and two lists are
+    // equal when their bytes are.
     bytes: Bytes,
     item: PhantomData<fn() -> T>,
 }
@@ -412,8 +424,8 @@ impl<T: Item> Sequence<T> {
     ///
     /// - [`BytesError::TooLong`] if the item does not fit in [`MAX_DATA`] bytes.
     /// - [`BytesError::NotSevenBit`] if it holds a byte above 127.
-    /// - [`BytesError::SegmentNotAlone`] if a COMMAND SEGMENT would share the list with another
-    ///   command.
+    /// - [`BytesError::NotAlone`] if the item, or the one already in the list, goes in a message
+    ///   of its own.
     /// - [`BytesError::CommandInError`] if it is a command that a receiver would read as in error,
     ///   such as a definition that nests (RP-013 pp.34 to 37).
     ///
@@ -432,13 +444,10 @@ impl<T: Item> Sequence<T> {
     /// assert_eq!(list.iter().count(), 48);
     /// ```
     pub fn push(&mut self, item: &T) -> Result<(), BytesError> {
-        // A list that starts with a segment holds only that segment.
-        let starts_with_segment = self
-            .iter()
-            .next()
-            .is_some_and(|first| first.is_command_segment());
-        if starts_with_segment || (item.is_command_segment() && !self.as_slice().is_empty()) {
-            return Err(BytesError::SegmentNotAlone);
+        // A list that starts with an item that goes alone holds only that item.
+        let starts_alone = self.iter().next().is_some_and(|first| first.goes_alone());
+        if starts_alone || (item.goes_alone() && !self.as_slice().is_empty()) {
+            return Err(BytesError::NotAlone);
         }
         let mut grown = self.bytes;
         item.write(&mut grown)?;
@@ -528,6 +537,12 @@ impl<T: Item> Iterator for Items<'_, T> {
 impl<T: Item> core::iter::FusedIterator for Items<'_, T> {}
 
 impl Sequence<Command> {
+    /// Returns the list's commands as a [`Commands`], the form a [`Reassembler`] takes.
+    #[must_use]
+    pub fn commands(&self) -> Commands<'_> {
+        Commands::over(self.bytes.wire())
+    }
+
     /// Returns a list with one STOP command.
     ///
     /// # Examples
@@ -611,8 +626,10 @@ impl Sequence<Command> {
 
     /// Returns the bytes of the Command message to `destination`, without the `F0` and `F7`.
     ///
-    /// `destination` is one device, a group, or all devices. The bytes are `7F`, the device ID,
-    /// `06` and the commands. Send them as SysEx7 with
+    /// `destination` is one device, a group, or all devices. WAIT, RESUME and ASSIGN SYSTEM
+    /// MASTER always go to all devices, whatever `destination` says (RP-013 pp.2 and 31).
+    ///
+    /// The bytes are `7F`, the device ID, `06` and the commands. Send them as SysEx7 with
     /// [`sysex7::Packets::from_payload`](tutti_ump::sysex7::Packets::from_payload).
     ///
     /// # Examples
@@ -628,6 +645,12 @@ impl Sequence<Command> {
     /// ```
     #[must_use]
     pub fn payload(&self, destination: Recipient) -> Payload {
+        let destination = match self.iter().next() {
+            Some(Command::Wait | Command::Resume | Command::AssignSystemMaster(_)) => {
+                Recipient::AllCall
+            }
+            _ => destination,
+        };
         Payload::framed(destination.device_byte().get(), 0x06, &self.bytes)
     }
 }
@@ -637,6 +660,11 @@ impl Sequence<InformationField> {
     /// `F7`.
     ///
     /// The bytes are `7F`, the device ID, `07` and the fields.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`BytesError::WriteOnlyValue`] if a field holds "as selected locally", which only
+    /// a WRITE may.
     ///
     /// # Examples
     ///
@@ -649,11 +677,14 @@ impl Sequence<InformationField> {
     /// let mut fields = Sequence::<InformationField>::new();
     /// fields.push(&InformationField::RecordMode(RecordMode::Insert)).unwrap();
     /// let source = DeviceId::new(1).unwrap();
-    /// assert_eq!(fields.payload(source), [0x7F, 0x01, 0x07, 0x4C, 0x01, 0x01]);
+    /// assert_eq!(fields.payload(source)?, [0x7F, 0x01, 0x07, 0x4C, 0x01, 0x01]);
+    /// # Ok::<(), tutti_universal_sysex::machine_control::BytesError>(())
     /// ```
-    #[must_use]
-    pub fn payload(&self, source: DeviceId) -> Payload {
-        Payload::framed(source.get(), 0x07, &self.bytes)
+    pub fn payload(&self, source: DeviceId) -> Result<Payload, BytesError> {
+        if self.iter().any(|field| field.is_write_only()) {
+            return Err(BytesError::WriteOnlyValue);
+        }
+        Ok(Payload::framed(source.get(), 0x07, &self.bytes))
     }
 }
 

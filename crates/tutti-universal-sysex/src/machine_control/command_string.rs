@@ -411,7 +411,7 @@ fn nesting(code: u8, data: &[u8], within: Within) -> Option<ErrorKind> {
         (0x50, [0, ..]) if within.event => Some(ErrorKind::ProcedureAssembleInEventDefine),
         (0x50, [0, ..]) if within.procedure.is_some() => Some(ErrorKind::NestedProcedureAssemble),
         (0x51, [0, ..]) if within.event => Some(ErrorKind::NestedEventDefine),
-        (0x50, &[3, id]) => within
+        (0x50, &[3, id, ..]) => within
             .procedure
             .filter(|&procedure| Slot::new(id) == Some(procedure))
             .map(|_| ErrorKind::RecursiveProcedureExecute),
@@ -512,6 +512,9 @@ fn diagnose(code: u8, data: &[u8], header: usize, len: usize, reject: Reject) ->
         Reject::Value(at) => (unrecognized, at),
         Reject::Name(at) => (E::IllegalNameExtension, at),
         Reject::FieldCount(at) => (E::FieldCountDuringWrite, at),
+        Reject::ReadOnly(at) => (E::WriteToReadOnlyField, at),
+        Reject::Unsupported(at) => (E::UnsupportedFieldInCommandData, at),
+        Reject::Trigger(at) => (E::EventTriggerUnavailable, at),
     };
     // A count that is missing would be past the command: the command's own count cut it.
     Found::new(error, if at < len { at } else { header - 1 })

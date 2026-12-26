@@ -497,32 +497,26 @@ fn the_offset_of_a_bad_value_is_its_byte() {
             Data,
             4,
         ),
-        // WRITE: the third group of the user bits, and a short time code's frame 30.
+        // WRITE: the third group of the generator's user bits.
         (
             &[
-                0x40, 0x0B, 0x47, 0x09, 0x01, 0x02, 0x10, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+                0x40, 0x0B, 0x5D, 0x09, 0x01, 0x02, 0x10, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
             ],
             Field,
             6,
         ),
-        (&[0x40, 0x03, 0x21, 0x1E, 0x00], Field, 3),
     ]);
 }
 
-/// RP-013 p.52: data past its layout is in error at its first byte past it; data that ends
-/// before its layout is complete at the count that ended it.
+/// RP-013 p.52: an EVENT's data past its one command is in error at its first byte past it;
+/// data that ends before its layout is complete at the count that ended it. (Other counted data
+/// past its layout is a later version's and is passed over, p.5.)
 ///
 /// Spec: rp-013/p.52#3
 #[test]
 fn the_offset_of_a_wrong_length_is_the_byte_past_it_or_the_count() {
     use ErrorKind::{UnrecognizedCommandData as Data, UnrecognizedFieldData as Field};
     assert_offsets(&[
-        (
-            &[0x44, 0x07, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01],
-            Data,
-            8,
-        ),
-        (&[0x45, 0x04, 0x00, 0x00, 0x00, 0x00], Data, 5),
         (&[0x44, 0x02, 0x01, 0x61], Data, 1),
         (&[0x48, 0x00], Data, 1),
         // An EVENT of two commands, and of none.
@@ -532,9 +526,9 @@ fn the_offset_of_a_wrong_length_is_the_byte_past_it_or_the_count() {
             8,
         ),
         (&[0x51, 0x05, 0x00, 0x01, 0x00, 0x01, 0x08], Data, 1),
-        // WRITE ends inside a time code, and a MOTION CONTROL TALLY's own count is short.
+        // WRITE ends inside a time code, and the generator's user bits' own count is short.
         (&[0x40, 0x03, 0x01, 0x00, 0x00], Field, 1),
-        (&[0x40, 0x03, 0x48, 0x01, 0x01], Field, 3),
+        (&[0x40, 0x03, 0x5D, 0x01, 0x01], Field, 3),
     ]);
 }
 
@@ -544,12 +538,8 @@ fn the_offset_of_a_wrong_length_is_the_byte_past_it_or_the_count() {
 /// Spec: rp-013/p.52#3
 #[test]
 fn the_offset_counts_the_extension_prefix_of_a_name() {
-    use ErrorKind::{UnrecognizedCommandData as Data, UnrecognizedFieldData as Field};
+    use ErrorKind::UnrecognizedFieldData as Field;
     assert_offsets(&[
-        // LOCATE to the extended register `00 08`, and a byte after it.
-        (&[0x44, 0x04, 0x00, 0x00, 0x08, 0x05], Data, 5),
-        // MASKED WRITE of the extended field `00 4F`, and a byte after it.
-        (&[0x41, 0x06, 0x00, 0x4F, 0x02, 0x7F, 0x01, 0x05], Data, 7),
         // WRITE of an extended field, then SELECTED TIME CODE at minute 60.
         (
             &[
@@ -571,12 +561,6 @@ fn the_offset_inside_a_definition_counts_from_the_definition() {
         NestedProcedureAssemble, UnrecognizedCommandData as Data, UnrecognizedSubCommand,
     };
     assert_offsets(&[
-        // A PROCEDURE whose LOCATE has an extended name and a byte too many.
-        (
-            &[0x50, 0x08, 0x00, 0x01, 0x44, 0x04, 0x00, 0x00, 0x08, 0x05],
-            Data,
-            9,
-        ),
         // An EVENT whose LOCATE is at minute 60.
         (
             &[
@@ -639,8 +623,6 @@ fn a_definition_holding_what_it_may_not_cannot_be_written() {
     };
     let execute = |number| Command::Procedure(Procedure::Execute(slot(number)));
     let define = |command| {
-        let extension = Extension::Base;
-        let name = |code| InformationFieldName::new(extension, U7::new(code).unwrap()).unwrap();
         Command::Event(Event::Define {
             event: slot(1),
             flags: EventFlags {
@@ -648,8 +630,8 @@ fn a_definition_holding_what_it_may_not_cannot_be_written() {
                 all_speeds: false,
                 keep: false,
             },
-            trigger_source: name(0x01),
-            time: name(0x08),
+            trigger_source: tutti_universal_sysex::machine_control::TriggerSource::SelectedTimeCode,
+            time: tutti_universal_sysex::machine_control::Register::Gp0,
             command,
         })
     };

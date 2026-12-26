@@ -251,6 +251,30 @@ pub struct CodeStatus {
 }
 
 impl CodeStatus {
+    /// Returns whether the number could not be confirmed as valid.
+    ///
+    /// The `invalid` flag says nothing when the code is estimated, and is then ignored (RP-013
+    /// p.9).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_universal_sysex::machine_control::CodeStatus;
+    ///
+    /// let status = |estimated| CodeStatus {
+    ///     estimated,
+    ///     invalid: true,
+    ///     field_one: false,
+    ///     no_time_code: false,
+    /// };
+    /// assert!(status(false).is_unconfirmed());
+    /// assert!(!status(true).is_unconfirmed());
+    /// ```
+    #[must_use]
+    pub const fn is_unconfirmed(self) -> bool {
+        self.invalid && !self.estimated
+    }
+
     pub(super) fn wire(self) -> U7 {
         Bits::zero()
             .with_flag(6, self.estimated)
@@ -850,6 +874,81 @@ pub struct UserBits {
     pub groups: [U4; 8],
     /// The flags.
     pub flags: UserBitFlags,
+}
+
+impl UserBits {
+    /// Returns the four 8-bit characters the eight groups carry, when they carry characters.
+    ///
+    /// The first is made of groups 8 and 7 and the last of groups 2 and 1, each with the higher
+    /// group in its high bits (RP-013 p.10).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi1::data_types::U4;
+    /// use tutti_universal_sysex::machine_control::{UserBitFlags, UserBits};
+    ///
+    /// // "REEL", group 1 first.
+    /// let groups = [0xC, 4, 5, 4, 5, 4, 2, 5].map(|n| U4::new(n).unwrap());
+    /// let flags = UserBitFlags {
+    ///     secondary_time_code: false,
+    ///     group_flag_1: false,
+    ///     group_flag_0: false,
+    /// };
+    /// assert_eq!(&UserBits { groups, flags }.characters(), b"REEL");
+    /// ```
+    #[must_use]
+    pub fn characters(&self) -> [u8; 4] {
+        core::array::from_fn(|place| {
+            let (high, low) = (7 - 2 * place, 6 - 2 * place);
+            U4::join_byte(self.groups[low], self.groups[high])
+        })
+    }
+
+    /// Returns the second time code the groups carry, or `None` when they carry none.
+    ///
+    /// They carry one when the `t` flag is set. Its digits are binary coded decimal, units then
+    /// tens from group 1: frames, seconds, minutes and hours. The bits of a tens digit that are
+    /// the flags of SMPTE time code are left out (RP-013 p.10). `None` also for groups that are
+    /// no such number.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi1::data_types::U4;
+    /// use tutti_universal_sysex::machine_control::{UserBitFlags, UserBits};
+    /// use tutti_universal_sysex::mtc::Labels;
+    ///
+    /// // 12:34:56:23
+    /// let groups = [3, 2, 6, 5, 4, 3, 2, 1].map(|n| U4::new(n).unwrap());
+    /// let flags = UserBitFlags {
+    ///     secondary_time_code: true,
+    ///     group_flag_1: false,
+    ///     group_flag_0: false,
+    /// };
+    /// let time = UserBits { groups, flags }.secondary_time_code();
+    /// assert_eq!(time, Some(Labels { hours: 12, minutes: 34, seconds: 56, frames: 23 }));
+    /// ```
+    #[must_use]
+    pub fn secondary_time_code(&self) -> Option<mtc::Labels> {
+        if !self.flags.secondary_time_code {
+            return None;
+        }
+        // The units digit of a pair, and the bits of its tens digit that are not flags.
+        let number = |pair: usize, tens_mask: u8, last: u8| {
+            let units = self.groups[2 * pair].get();
+            let tens = self.groups[2 * pair + 1].get() & tens_mask;
+            (units < 10)
+                .then(|| 10 * tens + units)
+                .filter(|&number| number <= last)
+        };
+        Some(mtc::Labels {
+            frames: number(0, 0x3, 29)?,
+            seconds: number(1, 0x7, 59)?,
+            minutes: number(2, 0x7, 59)?,
+            hours: number(3, 0x3, 23)?,
+        })
+    }
 }
 
 /// Which set a code belongs to: the number of `00` bytes before it (RP-013 p.5).

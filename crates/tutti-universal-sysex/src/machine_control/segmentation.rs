@@ -257,8 +257,9 @@ impl<'a, T: Item> IntoIterator for Text<'a, T> {
 /// A segment is accepted only if it is a first segment with no string in progress, or if its count
 /// is one below that of the segment before. Any other segment cancels the string in progress.
 ///
-/// A message that is not a segment also ends a string (p.40). The reassembler does not see such
-/// messages, so call [`cancel`](Self::cancel) when one arrives.
+/// A message that is not a segment also ends a string, unless it is WAIT or RESUME, which leave
+/// it as it is (RP-013 pp.40 and 73). [`push_message`](Self::push_message) applies this rule to
+/// a message of any kind.
 ///
 /// # Memory
 ///
@@ -359,6 +360,55 @@ impl<T: Item> Reassembler<T> {
 }
 
 impl Reassembler<Command> {
+    /// Takes the commands of one received message and returns those to carry out now.
+    ///
+    /// A message that is no segment gives its own commands. It ends a string in progress, unless
+    /// it is WAIT or RESUME. A segment gives `None` until it is the last, and then the whole
+    /// string.
+    ///
+    /// Pass [`Sequence::commands`](super::Sequence::commands) for a good message, or
+    /// [`CommandString::iter`](super::CommandString::iter) for one with errors.
+    ///
+    /// Specification: RP-013 p.40.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`SegmentError`] for a segment that does not fit the string, which is dropped.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_universal_sysex::machine_control::{Command, Reassembler, Segments, Sequence};
+    /// use tutti_midi1::U7;
+    ///
+    /// let string = [U7::new(0x02).unwrap(); 60];
+    /// let first = Segments::new(&string).unwrap().next().unwrap();
+    /// let mut segment = Sequence::<Command>::new();
+    /// segment.push(&Command::CommandSegment(first))?;
+    /// let mut reassembler = Reassembler::<Command>::new();
+    /// assert!(reassembler.push_message(segment.commands())?.is_none());
+    ///
+    /// // A STOP in between is carried out, and the string is dropped.
+    /// let stop = Sequence::stop();
+    /// let now = reassembler.push_message(stop.commands())?.map(|commands| commands.count());
+    /// assert_eq!(now, Some(1));
+    /// assert!(!reassembler.is_in_progress());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    pub fn push_message<'a>(
+        &'a mut self,
+        message: Commands<'a>,
+    ) -> Result<Option<Commands<'a>>, SegmentError> {
+        match message.clone().next() {
+            Some(Ok(Command::CommandSegment(segment))) => self.push(segment),
+            Some(Ok(Command::Wait | Command::Resume)) => Ok(Some(message)),
+            _ => {
+                self.cancel();
+                Ok(Some(message))
+            }
+        }
+    }
+
     /// Adds `segment` to the string.
     ///
     /// Returns `Ok(None)` while the string is incomplete. With the last segment it returns the
@@ -411,7 +461,8 @@ impl Reassembler<InformationField> {
         if !self.take_in(segment)? {
             return Ok(None);
         }
-        let string = Text::new(&self.bytes[..self.len]);
+        let string = Text::<InformationField>::new(&self.bytes[..self.len])
+            .filter(|fields| !fields.iter().any(|field| field.is_write_only()));
         if string.is_none() {
             self.len = 0;
             return Err(SegmentError::Malformed);

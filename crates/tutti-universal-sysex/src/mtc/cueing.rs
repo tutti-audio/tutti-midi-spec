@@ -18,8 +18,8 @@
 //!
 //! The time of a Set-Up is `hr mn sc fr ff` (`hr` is `0yyzzzzz`, the frame rate code over the
 //! hours). `ff` is a fraction of a frame in hundredths, `00` to `99`. The Special set-ups `01 00`
-//! to `04 00` "ignore the event time field": it is read and kept like any other, and must still be
-//! a valid time.
+//! to `04 00` ignore the event time field: a valid time there is kept, and anything else reads
+//! as `00:00:00:00` at the rate its hours byte names.
 //!
 //! # Additional information
 //!

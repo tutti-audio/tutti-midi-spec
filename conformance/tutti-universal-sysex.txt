@@ -368,9 +368,9 @@ rp-002/3.1#5 | device | required | RP-002 §3.1, §2.6 | missing | a cue field w
 rp-002/3.1#6 | device | recommended | RP-002 §3.1, §2.6 | missing | a device with cue lists or paths uses the current or base one when the field is not sent |
 rp-002/3.1#7 | device | permitted | RP-002 §3.1 | informative | for lighting, Q_list may name the playback or submaster control 0 to 127 the cue belongs to | permitted: RP-002 §3.1 gives Q_list an optional lighting meaning; no present test shows it
 rp-002/3.1#8 | device | recommended | RP-002 §3.1 | na-app | a maker documents how its device handles unsupported cue data | §3.1: product documentation
-rp-002/3.2.1#3 | receiver | required | RP-002 §3.2.1 status bit map | missing | the invalid code bit is ignored when the estimated code bit is set | the same bits as RP-013 p.9; no RP-013 row states this
+rp-002/3.2.1#3 | receiver | required | RP-002 §3.2.1 status bit map | covered | the invalid code bit is ignored when the estimated code bit is set | the same bits as RP-013 p.9; no RP-013 row states this
 rp-002/3.2.1#4 | device | permitted | RP-002 §3.2.1 Drop Frame Notes, note 1 | informative | written time data is taken in the drop or non-drop status of the device's own time code, with no conversion | permitted: RP-002 §3.2.1 note 1 says the device status may override the written drop status; no present Show Control test shows it
-rp-002/3.2.1#5 | both | recommended | RP-002 §3.2.1 Drop Frame Notes, note 3 | missing | drop-frame numbers are converted to non-drop before an offset is calculated, and the result is non-drop | same note in RP-013 p.10; no RP-013 row states it
+rp-002/3.2.1#5 | both | recommended | RP-002 §3.2.1 Drop Frame Notes, note 3 | covered | drop-frame numbers are converted to non-drop before an offset is calculated, and the result is non-drop | same note in RP-013 p.10; no RP-013 row states it
 rp-002/4.2#1 | device | permitted | RP-002 §4.2, §4.3-4.5 | informative | a device stated to conform to a Recommended Minimum Set takes every command and data of that set | permitted: RP-002 §4.2 says conformance to a set is a statement about a product; the commands themselves have their own rows
 rp-002/4.5#1 | both | required | RP-002 §4.5 N.B. | na-adapter | two-phase commit needs a return path from each device's MIDI OUT to the controller | §4.5: the connection of ports
 rp-002/5.go#1 | device | required | RP-002 §5 GO | missing | GO with no cue number starts the next cue in numerical order |
@@ -551,21 +551,21 @@ rp-013/p.2#11 | sender | recommended | RP-013 p.2 Open Loop vs. Closed Loop | mi
 rp-013/p.2#12 | sender | recommended | RP-013 p.2 Open Loop vs. Closed Loop | missing | a controller with an open loop asks for some response at a regular interval to detect a change |
 rp-013/p.2#13 | sender | recommended | RP-013 p.2 Open Loop vs. Closed Loop | missing | once the loop is open a later response time-out does not disturb the controller |
 rp-013/p.2#14 | sender | required | RP-013 p.2 Open Loop vs. Closed Loop state diagram | missing | a response that arrives puts the controller back in the closed loop state |
-rp-013/p.2#15 | both | required | RP-013 pp.2 and 43 Handshaking, WAIT, RESUME, p.74 | missing | WAIT and RESUME, as command or response, are each the only message of their sysex |
-rp-013/p.2#16 | sender | required | RP-013 pp.2 and 43 Handshaking | missing | a controller sends its WAIT and RESUME to the all-call ID |
+rp-013/p.2#15 | both | required | RP-013 pp.2 and 43 Handshaking, WAIT, RESUME, p.74 | covered | WAIT and RESUME, as command or response, are each the only message of their sysex |
+rp-013/p.2#16 | sender | required | RP-013 pp.2 and 43 Handshaking | covered | a controller sends its WAIT and RESUME to the all-call ID |
 rp-013/p.3#1 | receiver | required | RP-013 p.3 Device Identification | missing | a device acts on a command sent to its own ID, to the all-call or to a group it is in, and on no other |
 rp-013/p.3#2 | receiver | permitted | RP-013 p.3 Device Identification | informative | a parser reads the sub-ID before it interprets the device ID | p.3: advice to parsing routines with no effect of its own
 rp-013/p.3#3 | sender | recommended | RP-013 p.3 Device Identification | na-app | commands of several controllers are not merged to the same devices | p.3: the wiring of the system
 rp-013/p.3#4 | sender | required | RP-013 p.3 Device Identification | missing | a controller is ready to receive responses that another controller asked for |
 rp-013/p.3#5 | sender | recommended | RP-013 p.3 Device Identification | missing | a controller offers a way to disable error detection when several controllers share devices |
 rp-013/p.4#4 | receiver | required | RP-013 p.4 Responses, note | missing | a READ returns the present status of the device, which can differ from the data last written |
-rp-013/p.5#10 | sender | permitted | RP-013 p.5 Data Lengths | informative | a later version can lengthen a counted field while its defined bytes keep their meaning | p.5 note 3: speaks of a future version; the reader refuses extra bytes today (p.52#3)
+rp-013/p.5#10 | sender | permitted | RP-013 p.5 Data Lengths | informative | a later version can lengthen a counted field while its defined bytes keep their meaning | p.5 note 3: the reader reads the defined part of a longer counted item and passes over the rest; an EVENT of two commands is still in error
 rp-013/p.8#11 | receiver | required | RP-013 p.8 Standard Time Code | missing | a device copies the color frame flag from the bit of the time code stream |
-rp-013/p.9#3 | both | required | RP-013 p.9 Standard Time Code | missing | the invalid code flag is ignored when the estimated code flag is set |
+rp-013/p.9#3 | both | required | RP-013 p.9 Standard Time Code | covered | the invalid code flag is ignored when the estimated code flag is set |
 rp-013/p.8#12 | receiver | required | RP-013 p.8 Standard Time Code | missing | a device sets the blank bit, with all numbers zero, in a field never loaded since power up or MMC RESET |
 rp-013/p.9#4 | both | required | RP-013 pp.9-10 Standard User Bits | missing | user bits are nine bytes: groups 1 to 8 in the low nibble of a byte each, then flags 00000tji |
-rp-013/p.10#3 | receiver | required | RP-013 p.10 Standard User Bits note 2 | missing | time code put in the user bits, flagged by t, is BCD with frames, seconds, minutes and hours as units then tens from group 1 |
-rp-013/p.10#4 | both | recommended | RP-013 p.10 Standard User Bits note 3 | missing | 8-bit data in the groups is reassembled as four bytes in the order hg fe dc ba |
+rp-013/p.10#3 | receiver | required | RP-013 p.10 Standard User Bits note 2 | covered | time code put in the user bits, flagged by t, is BCD with frames, seconds, minutes and hours as units then tens from group 1 |
+rp-013/p.10#4 | both | recommended | RP-013 p.10 Standard User Bits note 3 | covered | 8-bit data in the groups is reassembled as four bytes in the order hg fe dc ba |
 rp-013/p.10#5 | both | required | RP-013 p.10 Standard User Bits note 4 | na-app | user bit digits are displayed from group 8 down to group 1 | p.10 Standard User Bits note 4: the order digits are shown in to a user
 rp-013/p.10#6 | receiver | permitted | RP-013 p.10 Drop Frame Notes note 1 | informative | drop or non-drop written to a time code field can be overridden by that of SELECTED TIME CODE: a register is then located to as if drop, with no conversion | p.10 Drop Frame Notes note 1: permits an override; no test shows it used
 rp-013/p.10#7 | receiver | required | RP-013 p.10 Drop Frame Notes note 3 | missing | offset calculations convert drop-frame numbers to non-drop first and give a non-drop result |
@@ -654,7 +654,7 @@ rp-013/p.25#14 | receiver | required | RP-013 p.25 MMC RESET | missing | MMC RES
 rp-013/p.26#2 | receiver | required | RP-013 p.26 WRITE | missing | WRITE loads each named field with the data that follows its name |
 rp-013/p.26#3 | both | required | RP-013 p.26 MASKED WRITE | missing | MASKED WRITE is 41, a count, the field name, the byte number counted from 0 after the count, a mask and the data |
 rp-013/p.26#4 | receiver | required | RP-013 p.26 MASKED WRITE | missing | only the bits set in the mask change in the target byte |
-rp-013/p.26#5 | receiver | required | RP-013 p.26 MASKED WRITE and note 1 | missing | only a field of count and data whose bitmap starts after the count, today a track bitmap, takes a masked write |
+rp-013/p.26#5 | receiver | required | RP-013 p.26 MASKED WRITE and note 1 | covered | only a field of count and data whose bitmap starts after the count, today a track bitmap, takes a masked write |
 rp-013/p.26#6 | receiver | required | RP-013 p.26 READ | missing | READ makes the device send the content of each named field |
 rp-013/p.27#1 | receiver | required | RP-013 p.27 UPDATE | missing | UPDATE BEGIN sends the named fields at once |
 rp-013/p.27#2 | receiver | required | RP-013 p.27 UPDATE | missing | UPDATE BEGIN adds the named fields to the update list, which grows with each command |
@@ -692,7 +692,7 @@ rp-013/p.30#10 | receiver | recommended | RP-013 p.30 STEP | instrument | monito
 rp-013/p.30#11 | receiver | permitted | RP-013 p.30 ASSIGN SYSTEM MASTER | informative | assigning a master can set off the distribution of its time code through the system | p.30 ASSIGN SYSTEM MASTER: permits distributing time code; no test shows it used
 rp-013/p.30#12 | receiver | recommended | RP-013 pp.30-31 ASSIGN SYSTEM MASTER | missing | a device that receives the time code of the master loads it into SELECTED MASTER CODE |
 rp-013/p.31#1 | receiver | required | RP-013 p.31 ASSIGN SYSTEM MASTER | missing | a device whose ID is named becomes master or stays it, and one whose ID is not named releases the status if it had it | the truth table columns are damaged in the scan
-rp-013/p.31#2 | sender | required | RP-013 p.31 ASSIGN SYSTEM MASTER | missing | ASSIGN SYSTEM MASTER goes to the all-call ID |
+rp-013/p.31#2 | sender | required | RP-013 p.31 ASSIGN SYSTEM MASTER | covered | ASSIGN SYSTEM MASTER goes to the all-call ID |
 rp-013/p.31#3 | sender | required | RP-013 p.31 ASSIGN SYSTEM MASTER | missing | a group ID is not assigned as system master |
 rp-013/p.31#4 | both | required | RP-013 p.31 ASSIGN SYSTEM MASTER | missing | ASSIGN SYSTEM MASTER is 49 01 and a device ID, where 7F leaves no master |
 rp-013/p.31#5 | both | required | RP-013 p.31 GENERATOR COMMAND | missing | GENERATOR COMMAND is 4A 01 and an action: 00 stop, 01 start, 02 copy/jam |
@@ -736,7 +736,7 @@ rp-013/p.36#6 | receiver | required | RP-013 p.36 EVENT | missing | the directio
 rp-013/p.36#7 | receiver | required | RP-013 p.36 EVENT | missing | without the all-speeds flag an event triggers only when its time is equaled at play speed |
 rp-013/p.36#8 | receiver | required | RP-013 p.36 EVENT | missing | with the all-speeds flag an event triggers as soon as its time is equaled or passed at any speed |
 rp-013/p.36#9 | receiver | required | RP-013 p.36 EVENT | missing | an event is deleted when it triggers unless the non-delete flag is set |
-rp-013/p.36#10 | both | required | RP-013 pp.36-37 EVENT DEFINE | missing | the trigger source is 01, 02, 06 or 07 and the time name is a register 08 to 0F |
+rp-013/p.36#10 | both | required | RP-013 pp.36-37 EVENT DEFINE | covered | the trigger source is 01, 02, 06 or 07 and the time name is a register 08 to 0F |
 rp-013/p.37#1 | receiver | required | RP-013 p.37 EVENT note 1 | missing | EVENT needs a device with at least one of GP0 to GP7 |
 rp-013/p.37#2 | receiver | required | RP-013 p.37 EVENT note 2 | missing | the trigger time is copied when the definition arrives, later changes of the register have no effect and EVENT RESPONSE sends the copy |
 rp-013/p.37#3 | receiver | permitted | RP-013 p.37 EVENT note 3 | informative | subframe accurate triggering is the choice of the maker | p.37 note 3: subframe accuracy left to the maker
@@ -785,10 +785,10 @@ rp-013/p.46#1 | receiver | required | RP-013 p.46 LOCK DEVIATION | missing | LOC
 rp-013/p.46#2 | receiver | required | RP-013 p.46 GENERATOR TIME CODE | missing | GENERATOR TIME CODE is the present value of the generator |
 rp-013/p.46#3 | receiver | required | RP-013 p.46 MIDI TIME CODE INPUT | missing | MIDI TIME CODE INPUT is the latest MIDI time code received |
 rp-013/p.47#1 | receiver | required | RP-013 p.47 GP0 note 2 | missing | a general purpose register can have signed time code |
-rp-013/p.47#2 | sender | required | RP-013 p.47 Short fields | missing | the short fields 21 to 2F are read only |
+rp-013/p.47#2 | sender | required | RP-013 p.47 Short fields | covered | the short fields 21 to 2F are read only |
 rp-013/p.48#1 | receiver | required | RP-013 p.48 SIGNATURE | missing | a bit of the SIGNATURE is set for a function supported wholly or in part |
 rp-013/p.48#2 | receiver | required | RP-013 p.48 SIGNATURE | missing | the version bytes are 01 00 for this version and the two extension bytes are 00 |
-rp-013/p.48#3 | both | required | RP-013 pp.48-49 SIGNATURE | missing | extended codes 00 nn use bitmap bytes 20 to 39 and 00 00 nn bytes 40 to 59 |
+rp-013/p.48#3 | both | required | RP-013 pp.48-49 SIGNATURE | covered | extended codes 00 nn use bitmap bytes 20 to 39 and 00 00 nn bytes 40 to 59 |
 rp-013/p.49#1 | receiver | permitted | RP-013 p.49 note 2 | covered | only the bitmap bytes needed are sent and what they do not include is unsupported |
 rp-013/p.49#2 | receiver | recommended | RP-013 p.49 note 4 | missing | a device also answers the MIDI Identity Request |
 rp-013/p.49#3 | receiver | required | RP-013 p.49 SIGNATURE | missing | command 00 is always reported supported and extended commands are parsed even if none is supported |
@@ -809,7 +809,7 @@ rp-013/p.55#5 | receiver | recommended | RP-013 p.55 SOURCE note 1 | instrument 
 rp-013/p.55#6 | receiver | permitted | RP-013 p.55 SOURCE note 2 | informative | LTC, VITC and auto can be updated by tachometer pulses when the code is absent | RP-013 p.55 source note 2: permitted; tachometer updating is transport mechanics and no test is needed
 rp-013/p.55#7 | receiver | required | RP-013 p.55 SOURCE note 3 | missing | with no VITC a selection of VITC or auto falls back to LTC |
 rp-013/p.55#8 | receiver | permitted | RP-013 p.55 SOURCE note 4 | informative | the switching of auto VITC/LTC is decided locally | p.55 note 4: leaves the choice open with no testable rule
-rp-013/p.55#9 | both | required | RP-013 pp.55, 58-68, 70, 72 mode fields | missing | a 7F selecting the local choice is written only and never read back |
+rp-013/p.55#9 | both | required | RP-013 pp.55, 58-68, 70, 72 mode fields | covered | a 7F selecting the local choice is written only and never read back |
 rp-013/p.56#2 | both | required | RP-013 p.56 SELECTED TIME CODE USERBITS | missing | USERBITS 47 is count 09 and the standard user bits |
 rp-013/p.56#3 | receiver | required | RP-013 p.56 SELECTED TIME CODE USERBITS | missing | the field gives the user bits last read from the selected time code source |
 rp-013/p.56#4 | receiver | required | RP-013 p.56 MOTION CONTROL TALLY | missing | STOP success is 000 in transition, 001 stopped, 010 failure or 011 deduced motion |
@@ -905,7 +905,7 @@ rp-013/p.68#6 | receiver | required | RP-013 p.68 GENERATOR SET UP | missing | y
 rp-013/p.68#7 | receiver | required | RP-013 p.68 GENERATOR SET UP | missing | the copy/jam source is 01 selected time code (default), 02 master code or 7F local |
 rp-013/p.68#8 | receiver | required | RP-013 p.68 GENERATOR SET UP | missing | copy/jam mode 00 stops the generator when the source stops or disappears |
 rp-013/p.68#9 | receiver | required | RP-013 p.68 GENERATOR SET UP | missing | copy/jam mode 01 goes on with no break in the numbers when the source stops |
-rp-013/p.69#1 | receiver | required | RP-013 p.69 Internal Crystal Rate Table | missing | the internal crystal frame rate is set by the reference and time type: standard 24, 25, 29.97, 30; drop A 24, 25, 29.97, 29.97; drop B 23.976, 24.975, 29.97, 29.97 |
+rp-013/p.69#1 | receiver | required | RP-013 p.69 Internal Crystal Rate Table | covered | the internal crystal frame rate is set by the reference and time type: standard 24, 25, 29.97, 30; drop A 24, 25, 29.97, 29.97; drop B 23.976, 24.975, 29.97, 29.97 |
 rp-013/p.69#2 | both | required | RP-013 p.69 GENERATOR USERBITS | missing | USERBITS 5D is count 09 and the standard user bits |
 rp-013/p.69#3 | receiver | required | RP-013 p.69 GENERATOR USERBITS | missing | the field gives the user bits the generator is producing |
 rp-013/p.69#4 | both | required | RP-013 p.69 MIDI TIME CODE COMMAND TALLY | missing | the tally is 5E 02, the last command 00 or 02 and a success level |
@@ -928,10 +928,10 @@ rp-013/p.72#1 | receiver | required | RP-013 p.72 TRACK MUTE | instrument | a tr
 rp-013/p.72#2 | sender | permitted | RP-013 p.72 note 2 | informative | the video bit of TRACK MUTE is normally zero | p.72 note 2: describes normal use
 rp-013/p.72#3 | receiver | required | RP-013 p.72 VITC INSERT ENABLE | instrument | when enabled, VITC from the generator is put into the incoming video | RP-013 p.72 VITC INSERT ENABLE: insertion of time code into a video signal by the machine
 rp-013/p.72#4 | receiver | required | RP-013 p.72 VITC INSERT ENABLE | instrument | the inserted VITC follows GENERATOR COMMAND and GENERATOR SET UP | RP-013 p.72 VITC INSERT ENABLE: insertion of time code into a video signal by the machine
-rp-013/p.72#5 | both | required | RP-013 p.72 VITC INSERT ENABLE | missing | the field is 63 03, control 00 off, 01 on or 7F, then two line numbers or 7F: the first 0A to 12 (NTSC) or 06 to 14 (PAL), the second 0C to 14 (NTSC) or 08 to 16 (PAL) | the upper ends of the line ranges are damaged in the scan
-rp-013/p.72#6 | sender | required | RP-013 p.72 VITC INSERT ENABLE | missing | the second line number is more than the first plus one |
+rp-013/p.72#5 | both | required | RP-013 p.72 VITC INSERT ENABLE | covered | the field is 63 03, control 00 off, 01 on or 7F, then two line numbers or 7F: the first 0A to 12 (NTSC) or 06 to 14 (PAL), the second 0C to 14 (NTSC) or 08 to 16 (PAL) | the line ranges read from the page image
+rp-013/p.72#6 | sender | required | RP-013 p.72 VITC INSERT ENABLE | covered | the second line number is more than the first plus one |
 rp-013/p.72#7 | receiver | permitted | RP-013 p.72 note 1 | informative | enabling VITC can override the generator reference to lock it to video | RP-013 p.72 note 1: permitted
-rp-013/p.73#2 | sender | required | RP-013 p.73 RESPONSE SEGMENT | missing | RESPONSE SEGMENT is the first and only response of its sysex |
+rp-013/p.73#2 | sender | required | RP-013 p.73 RESPONSE SEGMENT | covered | RESPONSE SEGMENT is the first and only response of its sysex |
 rp-013/p.73#3 | sender | required | RP-013 p.73 RESPONSE SEGMENT | missing | WAIT and RESUME arriving while a later segment is due do not cancel it, and another normal sysex of that device is processed and cancels it |
 rp-013/p.73#4 | sender | required | RP-013 p.73 note 1 | missing | a controller keeps one de-segmentation for each device |
 rp-013/p.73#5 | receiver | required | RP-013 p.73 FAILURE | na-app | FAILURE warns of a catastrophic failure that needs an operator at the device | RP-013 p.73 FAILURE: what the controller shows its user when told of a failure; which failures count is the product's
@@ -957,17 +957,17 @@ rp-013/appendix-b#5 | receiver | required | RP-013 Appendix B p.90 SELECTED TIME
 rp-013/appendix-b#6 | receiver | required | RP-013 Appendix B p.90 SELECTED TIME CODE | missing | e is set only when the latest change came from tachometer or control track pulses |
 rp-013/appendix-b#7 | receiver | required | RP-013 Appendix B p.90 SELECTED TIME CODE | missing | v is set as required and d set and cleared as required where implemented |
 rp-013/appendix-b#8 | receiver | required | RP-013 Appendix B p.90 SELECTED TIME CODE | missing | n clears once time code has been read from tape |
-rp-013/appendix-b#9 | receiver | required | RP-013 Appendix B p.90 SELECTED TIME CODE | missing | a WRITE to SELECTED TIME CODE ignores the c, k, g, i, e, v, d and n of its data |
+rp-013/appendix-b#9 | receiver | required | RP-013 Appendix B p.90 SELECTED TIME CODE | covered | a WRITE to SELECTED TIME CODE ignores the c, k, g, i, e, v, d and n of its data |
 rp-013/appendix-b#10 | receiver | required | RP-013 Appendix B p.90 SELECTED TIME CODE | missing | after a WRITE to SELECTED TIME CODE k, e and v are 0 and n is 1 |
 rp-013/appendix-b#11 | receiver | required | RP-013 Appendix B p.91 SELECTED MASTER CODE | missing | SELECTED MASTER CODE flags behave as those of SELECTED TIME CODE with no WRITE |
 rp-013/appendix-b#12 | receiver | required | RP-013 Appendix B p.91 REQUESTED OFFSET | missing | at power up REQUESTED OFFSET has k 1 and c, g, i 0 |
 rp-013/appendix-b#13 | receiver | required | RP-013 Appendix B pp.91-92 offsets | missing | REQUESTED, ACTUAL OFFSET and LOCK DEVIATION take tt from SELECTED TIME CODE but stay non-drop when it is drop |
 rp-013/appendix-b#14 | receiver | required | RP-013 Appendix B p.91 REQUESTED OFFSET | missing | REQUESTED OFFSET k clears once loaded by WRITE or math, g is as required, and a WRITE ignores c and k and loads g |
-rp-013/appendix-b#15 | receiver | required | RP-013 Appendix B pp.91, 95 REQUESTED OFFSET, GP0-GP7 | missing | a WRITE to an offset or register with i 0 loads the last byte as subframes and with i 1 ignores it and loads 00 |
+rp-013/appendix-b#15 | receiver | required | RP-013 Appendix B pp.91, 95 REQUESTED OFFSET, GP0-GP7 | covered | a WRITE to an offset or register with i 0 loads the last byte as subframes and with i 1 ignores it and loads 00 |
 rp-013/appendix-b#16 | receiver | required | RP-013 Appendix B p.92 ACTUAL OFFSET, LOCK DEVIATION | missing | ACTUAL OFFSET and LOCK DEVIATION have c, k and i 0 with g 0 at power up and as required after |
 rp-013/appendix-b#17 | receiver | required | RP-013 Appendix B p.93 GENERATOR TIME CODE | missing | at power up GENERATOR TIME CODE has i 1, k, c, g, e, v, n 0 and tt from TIME STANDARD or a default |
 rp-013/appendix-b#18 | receiver | required | RP-013 Appendix B p.93 GENERATOR TIME CODE | missing | generator tt can be written and sets the counting mode, and Copy/Jam loads it from its source |
-rp-013/appendix-b#19 | receiver | required | RP-013 Appendix B p.93 GENERATOR TIME CODE | missing | a WRITE to GENERATOR TIME CODE ignores every flag but tt |
+rp-013/appendix-b#19 | receiver | required | RP-013 Appendix B p.93 GENERATOR TIME CODE | covered | a WRITE to GENERATOR TIME CODE ignores every flag but tt |
 rp-013/appendix-b#20 | receiver | required | RP-013 Appendix B p.93 GENERATOR TIME CODE | missing | generator c, k, g, e, v and n stay 0 and d is set as required where implemented |
 rp-013/appendix-b#21 | receiver | required | RP-013 Appendix B p.94 MIDI TIME CODE INPUT | missing | at power up MIDI TIME CODE INPUT has k 1, i 1, n 1 and tt from TIME STANDARD or a default |
 rp-013/appendix-b#22 | receiver | required | RP-013 Appendix B p.94 MIDI TIME CODE INPUT | missing | once MTC is received, k and n clear together and tt is that of the MTC |

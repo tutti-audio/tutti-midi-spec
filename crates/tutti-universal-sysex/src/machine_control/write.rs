@@ -193,14 +193,16 @@ pub(crate) fn info_field(field: &InformationField, out: Out<'_>) -> Done {
             } => {
                 b.push(slot(event))?;
                 b.push(event_flags(flags))?;
-                name(trigger_source, b)?;
+                name(trigger_source.into(), b)?;
                 position(time, b)?;
                 b.extend_seven(command.as_slice())
             }
         }),
         InformationField::TrackMute(t) => tracks(0x62, out, &t),
         InformationField::VitcInsertEnable(v) => counted(0x63, out, |b| {
-            b.extend(&[v.control.get(), v.first_line.get(), v.second_line.get()])
+            let first = v.first_line().map_or(0x7F, VitcFirstLine::get);
+            let second = v.second_line().map_or(0x7F, VitcSecondLine::get);
+            b.extend(&[v.control().get(), first, second])
         }),
         InformationField::ResponseSegment(s) => counted(0x64, out, |b| segment(s, b)),
         InformationField::Failure(text) => counted(0x65, out, |b| b.extend_seven(text.as_slice())),
@@ -312,8 +314,8 @@ pub(crate) fn command(command: &Command, out: Out<'_>) -> Done {
                 command,
             } => {
                 b.extend(&[0, slot(event), event_flags(flags)])?;
-                name(trigger_source, b)?;
-                name(time, b)?;
+                name(trigger_source.into(), b)?;
+                name(time.into(), b)?;
                 b.extend_seven(command.as_slice())
             }
             Event::Delete(s) => b.extend(&[1, selection(s)]),

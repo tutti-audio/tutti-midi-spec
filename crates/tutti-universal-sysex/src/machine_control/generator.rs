@@ -10,6 +10,8 @@ use tutti_midi1::U7;
 use super::CommandSuccess;
 use super::values::InformationFieldName;
 use crate::bits::Bits;
+use crate::mtc::Rate;
+use tutti_units::Hz;
 
 /// What GENERATOR COMMAND (`4A`, RP-013 p.31) asks for.
 ///
@@ -99,6 +101,43 @@ pub struct SetUp {
     pub source: InformationFieldName,
     /// What happens when the source stops.
     pub mode: JamMode,
+}
+
+impl RunReference {
+    /// Returns the frame rate the generator's internal crystal runs at, for a time code of type
+    /// `rate`, or `None` for a reference that is not the crystal.
+    ///
+    /// Specification: RP-013 p.69, the internal crystal rate table.
+    ///
+    /// # Examples
+    ///
+    /// The drop A crystal runs 30 frame code a thousandth slow:
+    ///
+    /// ```
+    /// use tutti_universal_sysex::machine_control::generator::RunReference;
+    /// use tutti_universal_sysex::mtc::Rate;
+    ///
+    /// let hz = |reference: RunReference| reference.crystal_rate(Rate::Fps30).unwrap().get();
+    /// assert_eq!(hz(RunReference::Standard), 30.0);
+    /// assert_eq!(hz(RunReference::DropA), 30_000.0 / 1001.0);
+    /// assert_eq!(RunReference::External.crystal_rate(Rate::Fps30), None);
+    /// ```
+    #[must_use]
+    pub fn crystal_rate(self, rate: Rate) -> Option<Hz> {
+        use Rate::{Fps24, Fps25, Fps30, Fps30DropFrame};
+        const NTSC: f64 = 1000.0 / 1001.0;
+        let hz = match (self, rate) {
+            (Self::Standard | Self::DropA, Fps24) => 24.0,
+            (Self::Standard | Self::DropA, Fps25) => 25.0,
+            (Self::Standard, Fps30) => 30.0,
+            (Self::Standard | Self::DropA | Self::DropB, Fps30DropFrame)
+            | (Self::DropA | Self::DropB, Fps30) => 30.0 * NTSC,
+            (Self::DropB, Fps24) => 24.0 * NTSC,
+            (Self::DropB, Fps25) => 25.0 * NTSC,
+            (Self::External | Self::Local, _) => return None,
+        };
+        Some(Hz::new(hz))
+    }
 }
 
 impl Tally {

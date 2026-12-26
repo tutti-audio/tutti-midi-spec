@@ -2464,15 +2464,12 @@ mod mmc {
         after.push(&Command::Play).unwrap();
         assert_eq!(
             after.push(&Command::CommandSegment(part)),
-            Err(BytesError::SegmentNotAlone)
+            Err(BytesError::NotAlone)
         );
         assert_eq!(after.iter().collect::<Vec<_>>(), [Command::Play]);
         let mut before = Sequence::<Command>::new();
         before.push(&Command::CommandSegment(part)).unwrap();
-        assert_eq!(
-            before.push(&Command::Play),
-            Err(BytesError::SegmentNotAlone)
-        );
+        assert_eq!(before.push(&Command::Play), Err(BytesError::NotAlone));
         assert_eq!(
             before.iter().collect::<Vec<_>>(),
             [Command::CommandSegment(part)]
@@ -3065,7 +3062,7 @@ mod write {
         );
         let source = DeviceId::new(5).unwrap();
         let mut framed = vec![0xF0];
-        framed.extend(fields.payload(source).as_bytes());
+        framed.extend(fields.payload(source).unwrap().as_bytes());
         framed.push(0xF7);
         assert_eq!(
             parse(&framed),

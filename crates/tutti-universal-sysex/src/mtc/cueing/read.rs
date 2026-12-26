@@ -15,18 +15,22 @@ use tutti_midi1::data_types::U4;
 
 use super::{AdditionalInformation, Event, Message, SetUp, SetUpTime, SetUpType, Special};
 use crate::grammar::Parsed;
-use crate::mtc::TimeCode;
+use crate::mtc::{Rate, TimeCode};
 use crate::read::{ReadResult, field, u7, u7s, u14};
 use crate::universal::MalformedError;
 
-/// `hr mn sc fr ff|st`.
-fn time(input: &mut &[u8]) -> ReadResult<SetUpTime> {
+/// `hr mn sc fr ff|st`, and `None` for a time that is no time code.
+fn time(input: &mut &[u8]) -> ReadResult<(Rate, Option<SetUpTime>)> {
     let [hr, mn, sc, fr] = u7s(input)?;
-    let fractional_frames = field(input, machine_control::Subframes::new)?;
-    Ok(SetUpTime {
-        time_code: TimeCode::from_hours_byte(hr, mn, sc, fr).ok_or(MalformedError::Field)?,
-        fractional_frames,
-    })
+    let fraction = u7(input)?.get();
+    let (rate, _) = Rate::from_hours_byte(hr);
+    let time = TimeCode::from_hours_byte(hr, mn, sc, fr)
+        .zip(machine_control::Subframes::new(fraction))
+        .map(|(time_code, fractional_frames)| SetUpTime {
+            time_code,
+            fractional_frames,
+        });
+    Ok((rate, time))
 }
 
 /// The rest of the message as nibbles.
@@ -67,7 +71,7 @@ fn special(input: &mut &[u8]) -> ReadResult<Option<Special>> {
 /// After `04` (the Non-Real Time set-up): `st time number info?`.
 pub(crate) fn parse_set_up(input: &mut &[u8]) -> ReadResult<Option<Parsed<SetUp>>> {
     let st = u7(input)?.get();
-    let time = time(input)?;
+    let (rate, time) = time(input)?;
     let action = match st {
         0x00 => match special(input)? {
             Some(special) => SetUpType::Special(special),
@@ -82,6 +86,23 @@ pub(crate) fn parse_set_up(input: &mut &[u8]) -> ReadResult<Option<Parsed<SetUp>
             Some(event) => SetUpType::Event(event),
             None => return Ok(None),
         },
+    };
+    let time = match (time, &action) {
+        (Some(time), _) => time,
+        // These four ignore the event time field, so any bytes there are read as midnight.
+        (
+            None,
+            SetUpType::Special(
+                Special::EnableEventList
+                | Special::DisableEventList
+                | Special::ClearEventList
+                | Special::SystemStop,
+            ),
+        ) => SetUpTime {
+            time_code: TimeCode::from_frame_count(0, rate),
+            fractional_frames: machine_control::Subframes::new(0).ok_or(MalformedError::Field)?,
+        },
+        (None, _) => return Err(MalformedError::Field),
     };
     Ok(Some(Parsed::unchecked(SetUp { time, action })))
 }

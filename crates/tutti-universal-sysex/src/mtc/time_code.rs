@@ -2,7 +2,7 @@
 
 use tutti_midi1::U7;
 use tutti_midi1::data_types::U4;
-use tutti_music::SmpteTimecode;
+use tutti_music::{SmpteFrameRate, SmpteTimecode};
 
 use super::{QuarterFrameCycle, Rate, RateError};
 use crate::bits::Bits;
@@ -174,6 +174,98 @@ impl TimeCode {
         // A skipped label counts as the next one, and any other as itself.
         SmpteTimecode::new(hours, minutes, seconds, frames, rate.into())
             .map(|timecode| Self::from_frame_count(timecode.frame_count(), rate))
+    }
+
+    /// Returns the four numbers of this time code.
+    ///
+    /// See the example of [`clamped`](Self::clamped).
+    #[must_use]
+    pub fn labels(self) -> Labels {
+        Labels {
+            hours: self.timecode.hours(),
+            minutes: self.timecode.minutes(),
+            seconds: self.timecode.seconds(),
+            frames: self.timecode.frames(),
+        }
+    }
+
+    /// Returns the frames that pass from `00:00:00:00` to this time code.
+    ///
+    /// See the example of [`clamped`](Self::clamped).
+    #[must_use]
+    pub fn frame_count(self) -> u64 {
+        self.timecode.frame_count()
+    }
+
+    /// Creates the time code nearest to `labels` at `rate`, for numbers that need not be one.
+    ///
+    /// Hours, minutes and seconds past their last value count as the last. A frame number past
+    /// the rate counts on into the next second. A label that drop-frame time code skips is the
+    /// next label that exists.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_universal_sysex::mtc::{Labels, Rate, TimeCode};
+    ///
+    /// let labels = Labels { hours: 30, minutes: 0, seconds: 0, frames: 25 };
+    /// let time = TimeCode::clamped(Rate::Fps25, labels);
+    /// assert_eq!(time.labels(), Labels { hours: 23, minutes: 0, seconds: 1, frames: 0 });
+    /// ```
+    #[must_use]
+    pub fn clamped(rate: Rate, labels: Labels) -> Self {
+        let in_range = Labels {
+            hours: labels.hours.min(23),
+            minutes: labels.minutes.min(59),
+            seconds: labels.seconds.min(59),
+            frames: labels.frames.min(23),
+        };
+        let base =
+            Self::next_valid(rate, in_range).unwrap_or_else(|| Self::from_frame_count(0, rate));
+        let past = u64::from(labels.frames - in_range.frames);
+        if past == 0 {
+            return base;
+        }
+        // A frame number the rate has is read as its label, which the count alone would miss
+        // where labels are skipped.
+        Self::next_valid(
+            rate,
+            Labels {
+                frames: labels.frames,
+                ..in_range
+            },
+        )
+        .unwrap_or_else(|| Self::from_frame_count(base.frame_count() + past, rate))
+    }
+
+    /// Returns the frames from `earlier` to this time code, going the nearer way round midnight,
+    /// or `None` for time codes of two rates.
+    ///
+    /// The count is of frames that passed, so it is not thrown off by the labels drop-frame time
+    /// code skips. It is at most half a day either way.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_universal_sysex::mtc::{Labels, Rate, TimeCode};
+    ///
+    /// let at = |hours, frames| {
+    ///     let labels = Labels { hours, minutes: 0, seconds: 0, frames };
+    ///     TimeCode::new(Rate::Fps25, labels).unwrap()
+    /// };
+    /// let last = TimeCode::from_frame_count(25 * 86_400 - 1, Rate::Fps25);
+    /// assert_eq!(at(0, 1).frames_since(last), Some(2));
+    /// assert_eq!(last.frames_since(at(0, 1)), Some(-2));
+    /// ```
+    #[must_use]
+    pub fn frames_since(self, earlier: Self) -> Option<i64> {
+        if self.rate() != earlier.rate() {
+            return None;
+        }
+        // A day is under 2.6 million frames.
+        let day = SmpteFrameRate::from(self.rate()).frames_per_day() as i64;
+        let ahead = (self.frame_count() as i64 - earlier.frame_count() as i64).rem_euclid(day);
+        Some(if ahead > day / 2 { ahead - day } else { ahead })
     }
 
     /// Returns the position of frame number `count`, counted from `00:00:00:00` at `rate`.

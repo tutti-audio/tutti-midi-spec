@@ -4,7 +4,7 @@ use crate::machine_control::generator;
 use crate::machine_control::mtc;
 use tutti_midi1::U7;
 
-use super::field::{EventFlags, Segment};
+use super::field::{EventFlags, Register, Segment, TriggerSource};
 use super::values::{Fragment, InformationFieldName, Position, Selection, Slot, Speed, Step};
 use super::{InformationField, Sequence};
 use crate::device_id::{DeviceId, Recipient};
@@ -100,9 +100,9 @@ pub enum Event {
         flags: EventFlags,
         /// The time code to compare against: `01` selected time code, `02` selected master code,
         /// `06` generator time code, `07` MIDI time code input.
-        trigger_source: InformationFieldName,
+        trigger_source: TriggerSource,
         /// The register holding the trigger time, `08` to `0F`.
-        time: InformationFieldName,
+        time: Register,
         /// The one command to run.
         command: Sequence<Command>,
     },
@@ -256,4 +256,15 @@ pub enum Command {
     Resume,
     /// A command the specification leaves undefined.
     Reserved(ReservedCommand),
+}
+
+impl Command {
+    /// Whether this goes in a message of its own: COMMAND SEGMENT, WAIT, RESUME and, by this
+    /// crate's choice, ASSIGN SYSTEM MASTER.
+    pub(super) const fn goes_alone(&self) -> bool {
+        matches!(
+            self,
+            Self::CommandSegment(_) | Self::Wait | Self::Resume | Self::AssignSystemMaster(_)
+        )
+    }
 }

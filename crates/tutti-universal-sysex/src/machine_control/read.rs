@@ -102,6 +102,12 @@ pub(super) enum Reject {
     Name(usize),
     /// The count of a field, due here, is missing or runs past the data.
     FieldCount(usize),
+    /// The name here is of a field that is read only.
+    ReadOnly(usize),
+    /// The name here is of a field the command cannot take.
+    Unsupported(usize),
+    /// The name here is no time code an EVENT can be triggered against.
+    Trigger(usize),
 }
 
 impl Reject {
@@ -112,6 +118,9 @@ impl Reject {
             Self::Value(at) => Self::Value(start + at),
             Self::Name(at) => Self::Name(start + at),
             Self::FieldCount(at) => Self::FieldCount(start + at),
+            Self::ReadOnly(at) => Self::ReadOnly(start + at),
+            Self::Unsupported(at) => Self::Unsupported(start + at),
+            Self::Trigger(at) => Self::Trigger(start + at),
         }
     }
 
@@ -123,6 +132,9 @@ impl Reject {
             Self::Value(at) => Self::Value(start + at),
             Self::Name(at) => Self::Name(start + at),
             Self::FieldCount(at) => Self::FieldCount(start + at),
+            Self::ReadOnly(at) => Self::ReadOnly(start + at),
+            Self::Unsupported(at) => Self::Unsupported(start + at),
+            Self::Trigger(at) => Self::Trigger(start + at),
         }
     }
 }
@@ -131,7 +143,11 @@ impl From<Reject> for MalformedError {
     fn from(reject: Reject) -> Self {
         match reject {
             Reject::Short | Reject::FieldCount(_) => Self::Truncated,
-            Reject::Value(_) | Reject::Name(_) => Self::Field,
+            Reject::Value(_)
+            | Reject::Name(_)
+            | Reject::ReadOnly(_)
+            | Reject::Unsupported(_)
+            | Reject::Trigger(_) => Self::Field,
         }
     }
 }
@@ -300,8 +316,7 @@ fn short_time_code(data: &mut Data<'_>) -> Parsed<StandardShortTimeCode> {
 }
 
 fn speed(data: &mut Data<'_>) -> Parsed<Speed> {
-    let speed = Speed::from_wire([data.u7()?, data.u7()?, data.u7()?]);
-    data.end(speed)
+    Ok(Speed::from_wire([data.u7()?, data.u7()?, data.u7()?]))
 }
 
 fn user_bits(data: &mut Data<'_>) -> Parsed<UserBits> {
@@ -310,13 +325,12 @@ fn user_bits(data: &mut Data<'_>) -> Parsed<UserBits> {
         *group = data.value(U4::new)?;
     }
     let flags = data.meaning(UserBitFlags::from_wire)?;
-    data.end(UserBits { groups, flags })
+    Ok(UserBits { groups, flags })
 }
 
 /// The one byte of a field or command, as what `from` gives it to mean.
 fn single<T>(data: &mut Data<'_>, from: impl FnOnce(u8) -> Option<T>) -> Parsed<T> {
-    let value = data.value(from)?;
-    data.end(value)
+    data.value(from)
 }
 
 fn selection(byte: u8) -> Option<Selection> {
@@ -347,7 +361,7 @@ fn signature(data: &mut Data<'_>) -> Parsed<Signature> {
     data.value(zero)?;
     let commands = support_bitmap(data)?;
     let fields = support_bitmap(data)?;
-    data.end(Signature {
+    Ok(Signature {
         major,
         minor,
         commands,
@@ -378,7 +392,7 @@ fn command_error(data: &mut Data<'_>) -> Parsed<ErrorReport> {
                 .map_err(|_| Reject::Value(start + Fragment::MAX))?,
         })
     };
-    data.end(ErrorReport {
+    Ok(ErrorReport {
         flags,
         level,
         error,
@@ -390,7 +404,7 @@ fn motion_tally(data: &mut Data<'_>) -> Parsed<MotionControlTally> {
     let state = data.value(MotionControlState::new)?;
     let process = data.value(MotionControlProcess::new)?;
     let (state_success, process_success) = data.meaning(MotionControlTally::successes)?;
-    data.end(MotionControlTally {
+    Ok(MotionControlTally {
         state,
         process,
         state_success,
@@ -401,7 +415,7 @@ fn motion_tally(data: &mut Data<'_>) -> Parsed<MotionControlTally> {
 fn generator_tally(data: &mut Data<'_>) -> Parsed<generator::Tally> {
     let command = data.value(generator::Action::new)?;
     let (frame_sync_lost, source_lost, success) = data.meaning(generator::Tally::flags)?;
-    data.end(generator::Tally {
+    Ok(generator::Tally {
         command,
         frame_sync_lost,
         source_lost,
@@ -412,14 +426,14 @@ fn generator_tally(data: &mut Data<'_>) -> Parsed<generator::Tally> {
 fn mtc_tally(data: &mut Data<'_>) -> Parsed<mtc::Tally> {
     let command = data.value(mtc::Action::new)?;
     let success = data.value(CommandSuccess::new)?;
-    data.end(mtc::Tally { command, success })
+    Ok(mtc::Tally { command, success })
 }
 
 fn generator_set_up(data: &mut Data<'_>) -> Parsed<generator::SetUp> {
     let (run, jam) = data.meaning(generator::SetUp::references)?;
     let source = data.name()?;
     let mode = data.value(generator::JamMode::new)?;
-    data.end(generator::SetUp {
+    Ok(generator::SetUp {
         run,
         jam,
         source,
@@ -430,16 +444,22 @@ fn generator_set_up(data: &mut Data<'_>) -> Parsed<generator::SetUp> {
 fn mtc_set_up(data: &mut Data<'_>) -> Parsed<mtc::SetUp> {
     let flags = data.meaning(mtc::Flags::from_wire)?;
     let source = data.name()?;
-    data.end(mtc::SetUp { flags, source })
+    Ok(mtc::SetUp { flags, source })
 }
 
 fn vitc(data: &mut Data<'_>) -> Parsed<VitcInsertEnable> {
-    let vitc = VitcInsertEnable {
-        control: data.u7()?,
-        first_line: data.u7()?,
-        second_line: data.u7()?,
+    let control = data.meaning(|byte| VitcControl::new(byte.get()))?;
+    let line = |byte: U7| match byte.get() {
+        0x7F => Some(None),
+        line => VitcFirstLine::new(line).map(Some),
     };
-    data.end(vitc)
+    let first = data.meaning(line)?;
+    let at = data.at;
+    let second = data.meaning(|byte| match byte.get() {
+        0x7F => Some(None),
+        line => VitcSecondLine::new(line).map(Some),
+    })?;
+    VitcInsertEnable::new(control, first, second).ok_or(Reject::Value(at))
 }
 
 fn segment(data: &mut Data<'_>) -> Parsed<Segment> {
@@ -450,7 +470,7 @@ fn segment(data: &mut Data<'_>) -> Parsed<Segment> {
 }
 
 fn procedure_response(data: &mut Data<'_>) -> Parsed<ProcedureResponse> {
-    if data.bytes == [0x7F] {
+    if data.bytes.first() == Some(&0x7F) {
         data.rest();
         return Ok(ProcedureResponse::Invalid);
     }
@@ -461,14 +481,14 @@ fn procedure_response(data: &mut Data<'_>) -> Parsed<ProcedureResponse> {
 }
 
 fn event_response(data: &mut Data<'_>) -> Parsed<EventResponse> {
-    if data.bytes == [0x7F] {
+    if data.bytes.first() == Some(&0x7F) {
         data.rest();
         return Ok(EventResponse::Invalid);
     }
     Ok(EventResponse::Event {
         event: data.value(Slot::new)?,
         flags: data.value(event_flags)?,
-        trigger_source: data.name()?,
+        trigger_source: trigger_source(data)?,
         time: five(data, position_of)?,
         command: data.one_command()?,
     })
@@ -604,6 +624,12 @@ fn written_fields(data: &mut Data<'_>) -> Parsed<Sequence<InformationField>> {
     fields.copy_from_slice(written);
     let mut at = 0;
     while let Some(field) = fields.get_mut(at..).filter(|field| !field.is_empty()) {
+        if let Some(&name) = field.first()
+            && read_only(name)
+        {
+            return Err(Reject::ReadOnly(start + at));
+        }
+        ignore_bits(field);
         ignore_rate(field);
         let mut item = Data::new(field);
         field_item(&mut item).map_err(|reject| reject.after(start + at))?;
@@ -613,6 +639,53 @@ fn written_fields(data: &mut Data<'_>) -> Parsed<Sequence<InformationField>> {
     Bytes::from_wire(fields)
         .map(Sequence::from_bytes)
         .map_err(|_| Reject::Value(start + MAX_DATA))
+}
+
+/// Whether the field `code` of the base set is read only or has no access, so no WRITE loads
+/// it (RP-013 pp.44 to 74).
+const fn read_only(code: u8) -> bool {
+    matches!(
+        code,
+        0x02 | 0x04 | 0x05 | 0x07 | 0x21..=0x2F | 0x40 | 0x42 | 0x43 | 0x47..=0x49 | 0x4D | 0x4E
+            | 0x5B | 0x5E | 0x60 | 0x61 | 0x64 | 0x65 | 0x7C | 0x7F
+    )
+}
+
+/// The flags of WRITE data that a device ignores (RP-013 Appendix B), cleared. The number of the
+/// time code, and its `tt`, are left as they are.
+fn ignore_bits(field: &mut [u8]) {
+    let [name, _hr, mn, sc, fr, last, ..] = field else {
+        return;
+    };
+    // A byte with its top bit set is left for the field's own reading to refuse.
+    if (*mn | *sc | *fr | *last) > 0x7F {
+        return;
+    }
+    const COLOR: u8 = 0x40;
+    const BLANK: u8 = 0x40;
+    const SIGN: u8 = 0x40;
+    const STATUS: u8 = 0x20;
+    match TimeCodeName::new(*name) {
+        // SELECTED and GENERATOR TIME CODE ignore every flag and the last byte.
+        Some(TimeCodeName::SelectedTimeCode | TimeCodeName::GeneratorTimeCode) => {
+            *mn &= !COLOR;
+            *sc &= !BLANK;
+            *fr = *fr & !SIGN | STATUS;
+            *last = 0;
+        }
+        // REQUESTED OFFSET and GP0-GP7 load the last byte as subframes, or 00 for status.
+        Some(name) if name == TimeCodeName::RequestedOffset || name.get() >= 0x08 => {
+            if name == TimeCodeName::RequestedOffset {
+                *mn &= !COLOR;
+            }
+            *sc &= !BLANK;
+            if *fr & STATUS != 0 {
+                *fr &= !STATUS;
+                *last = 0;
+            }
+        }
+        _ => {}
+    }
 }
 
 /// RP-013 Appendix B: a device ignores `tt` in WRITE data for SELECTED TIME CODE, once time
@@ -651,7 +724,7 @@ fn locate(data: &mut Data<'_>) -> Parsed<Locate> {
     } else {
         Locate::Field(data.name()?)
     };
-    data.end(locate)
+    Ok(locate)
 }
 
 fn update(data: &mut Data<'_>) -> Parsed<Update> {
@@ -662,6 +735,20 @@ fn update(data: &mut Data<'_>) -> Parsed<Update> {
     } else {
         Update::Begin(names)
     })
+}
+
+/// The time code an EVENT is triggered against (RP-013 p.36).
+fn trigger_source(data: &mut Data<'_>) -> Parsed<TriggerSource> {
+    let at = data.at;
+    let name = data.name()?;
+    TriggerSource::of(name).ok_or(Reject::Trigger(at))
+}
+
+/// The register that holds an EVENT's trigger time (RP-013 p.36).
+fn register(data: &mut Data<'_>) -> Parsed<Register> {
+    let at = data.at;
+    let name = data.name()?;
+    Register::of(name).ok_or(Reject::Unsupported(at))
 }
 
 /// The sub-command of PROCEDURE and EVENT, `0` to `3`.
@@ -679,7 +766,7 @@ fn procedure(data: &mut Data<'_>) -> Parsed<Procedure> {
         2 => Procedure::Set(data.value(selection)?),
         _ => Procedure::Execute(data.value(Slot::new)?),
     };
-    data.end(procedure)
+    Ok(procedure)
 }
 
 fn event(data: &mut Data<'_>) -> Parsed<Event> {
@@ -687,15 +774,15 @@ fn event(data: &mut Data<'_>) -> Parsed<Event> {
         0 => Event::Define {
             event: data.value(Slot::new)?,
             flags: data.value(event_flags)?,
-            trigger_source: data.name()?,
-            time: data.name()?,
+            trigger_source: trigger_source(data)?,
+            time: register(data)?,
             command: data.one_command()?,
         },
         1 => Event::Delete(data.value(selection)?),
         2 => Event::Set(data.value(selection)?),
         _ => Event::Test(data.value(Slot::new)?),
     };
-    data.end(event)
+    Ok(event)
 }
 
 fn recipient_item(data: &mut Data<'_>) -> Parsed<Recipient> {
@@ -718,13 +805,21 @@ fn group(data: &mut Data<'_>) -> Parsed<Group> {
 }
 
 fn masked_write(data: &mut Data<'_>) -> Parsed<MaskedWrite> {
+    let at = data.at;
+    let field = data.name()?;
+    // Only a track bitmap begins right after its count (RP-013 p.26).
+    match (field.extension(), field.code().get()) {
+        (Extension::Base, 0x4F | 0x52 | 0x53 | 0x62) => {}
+        (Extension::Base, code) if read_only(code) => return Err(Reject::ReadOnly(at)),
+        _ => return Err(Reject::Unsupported(at)),
+    }
     let write = MaskedWrite {
-        field: data.name()?,
+        field,
         byte: data.u7()?,
         mask: data.u7()?,
         data: data.u7()?,
     };
-    data.end(write)
+    Ok(write)
 }
 
 fn arithmetic(data: &mut Data<'_>) -> Parsed<Arithmetic> {
@@ -733,7 +828,7 @@ fn arithmetic(data: &mut Data<'_>) -> Parsed<Arithmetic> {
         first: data.name()?,
         second: data.name()?,
     };
-    data.end(arithmetic)
+    Ok(arithmetic)
 }
 
 /// The data of the counted command `code`; `None` for a code the table does not list.
@@ -760,7 +855,7 @@ fn counted_command(code: u8, data: &mut Data<'_>) -> Option<Parsed<Command>> {
             .name()
             .and_then(|destination| {
                 let source = data.name()?;
-                data.end(Move {
+                Ok(Move {
                     destination,
                     source,
                 })
@@ -768,10 +863,7 @@ fn counted_command(code: u8, data: &mut Data<'_>) -> Option<Parsed<Command>> {
             .map(C::Move),
         0x4D => arithmetic(data).map(C::Add),
         0x4E => arithmetic(data).map(C::Subtract),
-        0x4F => data
-            .name()
-            .and_then(|name| data.end(name))
-            .map(C::DropFrameAdjust),
+        0x4F => data.name().map(C::DropFrameAdjust),
         0x50 => procedure(data).map(C::Procedure),
         0x51 => event(data).map(C::Event),
         0x52 => group(data).map(C::Group),
@@ -869,7 +961,12 @@ pub(crate) fn commands(rest: &[u8]) -> ReadResult<Result<Sequence<Command>, Comm
     })
 }
 
-/// The bytes after `07`: one or more information fields.
+/// The bytes after `07`: one or more information fields, none of them holding a value that only
+/// a WRITE may.
 pub(crate) fn fields(rest: &[u8]) -> ReadResult<Sequence<InformationField>> {
-    message(rest)
+    let fields: Sequence<InformationField> = message(rest)?;
+    if fields.iter().any(|field| field.is_write_only()) {
+        return bad();
+    }
+    Ok(fields)
 }
