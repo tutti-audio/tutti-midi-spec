@@ -139,7 +139,7 @@ fn a_host_lists_the_peers_of_its_pending_and_established_sessions_and_drops_a_cl
     assert_eq!(host.sessions().collect::<Vec<_>>(), [peers[1].addr]);
 }
 
-/// Spec: m2-124/8#2, m2-124/8#3
+/// Spec: m2-124/8#2, m2-124/8#3, m2-124/2.1#2
 #[test]
 fn a_host_with_a_session_limit_refuses_the_client_past_it_until_a_session_ends() {
     let now = Instant::from_micros(0);
@@ -281,7 +281,7 @@ fn power_down_bye() -> Command {
     Command::Bye(Box::new(Bye::new(bye::Reason::PowerDown)))
 }
 
-/// Spec: m2-124/6.16#1
+/// Spec: m2-124/6.16#1, m2-124/6.4#2, m2-124/6.10#6
 #[test]
 fn a_host_that_stopped_inviting_ends_a_pending_authentication_and_its_answer_opens_nothing() {
     let now = Instant::from_micros(0);
@@ -436,7 +436,7 @@ fn a_host_that_stopped_inviting_keeps_an_established_session_working() {
 /// the one identity; the TXT record, the Invitation and every Invitation Reply
 /// carry it, and a Host that Client invites reads the Host's TXT identity back
 /// from it.
-/// Spec: m2-124/9#2, m2-124/9#3, m2-124/6.5#7, m2-124/6.5#9
+/// Spec: m2-124/9#2, m2-124/9#3, m2-124/6.5#7, m2-124/6.5#9, m2-124/2.2#4, m2-124/9#1
 #[test]
 fn a_device_in_both_roles_presents_one_identity_in_the_txt_record_and_every_command() {
     let now = Instant::from_micros(0);

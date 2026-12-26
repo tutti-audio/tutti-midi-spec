@@ -65,7 +65,7 @@ fn data_commands(sim: &Sim, dir: Direction) -> Vec<UmpData> {
 
 // ---- Establishing a Session ----
 
-/// Spec: m2-124/6.4#1, m2-124/6.5#1, m2-124/6.5#5, m2-124/6.5#8, m2-124/6.4#6
+/// Spec: m2-124/6.4#1, m2-124/6.5#1, m2-124/6.5#5, m2-124/6.5#8, m2-124/6.4#6, m2-124/4.1#2
 #[test]
 fn an_invitation_to_an_open_host_establishes_both_ends_and_each_learns_the_other() {
     let mut sim = Sim::open();
@@ -861,7 +861,7 @@ fn users_sim(user: &str, password: &str) -> Sim {
 }
 
 /// Spec: m2-124/6.8#1, m2-124/6.8#3, m2-124/6.8#4, m2-124/6.8#10, m2-124/6.10#1, m2-124/6.10#4,
-/// m2-124/6.4#11
+/// m2-124/6.4#11, m2-124/6.10#3
 #[test]
 fn a_known_user_with_the_right_password_establishes_the_session() {
     let mut sim = users_sim("Rosa", "RPBqBno");
@@ -2153,7 +2153,8 @@ fn data_outside_a_session_gets_a_bye_for_session_not_established() {
 
 // ---- Session reset ----
 
-/// Spec: m2-124/6.11#4, m2-124/6.11#8, m2-124/6.11#10, m2-124/6.11#11, m2-124/6.11#12, m2-124/6.12#1, m2-124/6.12#2
+/// Spec: m2-124/6.11#4, m2-124/6.11#8, m2-124/6.11#10, m2-124/6.11#11, m2-124/6.11#12, m2-124/6.12#1, m2-124/6.12#2,
+/// m2-124/6.11#1
 #[test]
 fn a_reset_zeroes_both_sequence_numbers_and_flushes_the_buffers() {
     let mut sim = established();
@@ -3228,7 +3229,7 @@ fn every_ump_arrives_once_in_order_through_loss_duplication_and_reordering() {
 
 // ---- Idle periods ----
 
-/// Spec: m2-124/7.2.1#3
+/// Spec: m2-124/7.2.1#3, m2-124/7.2.1#5
 #[test]
 fn a_shorter_idle_interval_brings_the_first_empty_command_sooner() {
     let mut sim = Sim::new(
@@ -3280,7 +3281,7 @@ fn later_empty_commands_come_at_growing_intervals() {
 
 /// The last data goes again in as many of the empty commands' packets as the repeat count, at
 /// the first idle interval.
-/// Spec: m2-124/7.2.2#4, m2-124/7.2.2#5
+/// Spec: m2-124/7.2.2#4, m2-124/7.2.2#5, m2-124/7.2.2#2
 #[test]
 fn the_last_data_is_repeated_in_as_many_idle_packets_as_the_fec_count() {
     for repeats in [1_u8, 2] {

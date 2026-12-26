@@ -127,7 +127,7 @@ fn a_udp_packet_carries_several_ump_data_commands() {
     assert_eq!(parsed, vec![a, b]);
 }
 
-/// Spec: m2-124/7.2.1#1
+/// Spec: m2-124/7.2.1#1, m2-124/7.1#6
 #[test]
 fn zero_length_ump_data_is_a_header_alone() {
     let idle = Command::UmpData(UmpData::idle(SequenceNumber::new(7)));
@@ -559,7 +559,7 @@ fn a_ping_without_its_payload_word_is_refused_for_length() {
     );
 }
 
-/// Spec: m2-124/5.3#7
+/// Spec: m2-124/5.3#7, m2-124/5.3#8
 #[test]
 fn payload_words_past_the_defined_fields_are_ignored() {
     let c = single_command(&[0x20, 0x02, 0xAB, 0xCD, 0, 0, 0, 5, 9, 9, 9, 9]).unwrap();
