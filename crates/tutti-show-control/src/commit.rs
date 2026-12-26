@@ -261,6 +261,8 @@ impl CommitDevice {
     ///
     /// [`QueueFull`] when too many outputs wait to be polled. The message was then not acted
     /// on; an application that polls until `None` after each message never sees this.
+    ///
+    /// See [the type's example](Self#examples).
     pub fn receive(&mut self, message: &Read, now: Instant) -> Result<(), QueueFull> {
         self.on_timeout(now);
         let (to, message, damaged) = match message {
@@ -451,6 +453,8 @@ impl CommitDevice {
     ///
     /// [`CommitError::NoSuchExchange`]; [`CommitError::WrongStep`] for a cue that is not
     /// running; [`CommitError::QueueFull`].
+    ///
+    /// See [the type's example](Self#examples).
     pub fn completed(&mut self, exchange: ExchangeId, now: Instant) -> Result<(), CommitError> {
         self.on_timeout(now);
         let at = self.find(exchange)?;

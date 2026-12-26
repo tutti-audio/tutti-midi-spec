@@ -372,6 +372,8 @@ impl CueDevice {
     /// Creates a device with no cues.
     ///
     /// See the [crate documentation](crate#using-it).
+    ///
+    /// See [the type's example](Self#examples).
     #[must_use]
     pub fn new(config: Config) -> Self {
         // The most one command asks: something of every active cue and every list, and one more.
@@ -561,6 +563,8 @@ impl CueDevice {
     /// # Examples
     ///
     /// See the [crate documentation](crate#using-it).
+    ///
+    /// See [the type's example](Self#examples).
     pub fn receive(&mut self, message: &Read, now: Instant) -> Result<(), QueueFull> {
         self.tick(now);
         let Read::Universal(Addressed {

@@ -9,7 +9,8 @@
 //! `tutti-universal-sysex`.
 //!
 //! A [`CommitDevice`] is the controlled device of the other command set, [two-phase
-//! commit](#two-phase-commit).
+//! commit](#two-phase-commit), and a [`CommitController`] the controller of that set. The plain
+//! commands need no controller here: an application writes them as messages.
 //!
 //! # Safety
 //!
@@ -147,6 +148,39 @@
 //!   open is the order inside each two-byte value the sum is made of (section 6.5): the low byte
 //!   is taken first there too. No other implementation has confirmed it, and a device that pairs
 //!   the bytes the other way computes another sum, so that each refuses the other's messages.
+//!
+//! ## The controller
+//!
+//! A [`CommitController`] sends STANDBY, GO_2PC and CANCEL, matches each answer to its message
+//! by sequence number, and gives up after two seconds for STANDING_BY and CANCELLED, and after
+//! 125% of the stated maximum time, from the GO_2PC, for COMPLETE (RP-002 section 6.4.2). It
+//! cancels nothing by itself after an ABORT, since some call for no recovery (section 6.4.3):
+//! [`cancel_all`](CommitController::cancel_all) does, when the application says.
+//!
+//! These are readings of RP-002:
+//!
+//! - An answer that arrives when its time has just run out, two seconds or 125% to the
+//!   microsecond, is late.
+//! - An answer is matched by its sequence number and by nothing else, not its command format.
+//! - A maximum time of zero states none, and counts as two seconds, without the 25%.
+//! - A retry sends the same content with a new sequence number (sections 6.4.4 and 6.6). A
+//!   GO_2PC is sent again only after the device's ABORT of it. After a timeout, a bad checksum or
+//!   an answer naming another cue, the cue may be running, and section 6.4.4 leaves it to the
+//!   operator: [`cancel`](CommitController::cancel) it, or send a new
+//!   [`standby`](CommitController::standby).
+//! - An answer whose checksum does not hold fails the cue its sequence number names (section
+//!   6.5). The number may itself be the damaged part; one that names none is counted, and the
+//!   times cover it.
+//! - An answer names no sender (section 2.2), so a request goes to one device and never to a
+//!   group.
+//! - [`resynchronise`](CommitController::resynchronise) sends each STANDBY again once its cue
+//!   is CANCELLED, not before.
+//! - Two cues of one number with other data values are not run at once (section 6.8): the
+//!   second GO_2PC is refused.
+//!
+//! A failed cue is kept for a retry or a CANCEL until a full controller needs its room for a new
+//! STANDBY. A controller keeps at most 8191, however many the [`Config`] asks, since each may
+//! have two of the 16,383 sequence numbers pending.
 
 #![no_std]
 
@@ -156,8 +190,10 @@ mod bounded;
 mod clock;
 mod commit;
 mod config;
+mod controller;
 mod device;
 
 pub use commit::{CommitDevice, CommitError, CommitOutput, ExchangeId};
 pub use config::{Config, GroupId};
+pub use controller::{CommitController, ControllerError, ControllerOutput, Failure, RequestId};
 pub use device::{AddCueError, CueDevice, CueKind, NoSuchCue, NotActive, Output, QueueFull};

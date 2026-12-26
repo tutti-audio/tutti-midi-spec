@@ -109,18 +109,22 @@ impl Config {
         self.id
     }
 
-    /// Whether a message of `format` sent to `to` is for this device (sections 4.1 and 4.3).
-    pub(crate) fn accepts(&self, to: Recipient, format: CommandFormat) -> bool {
-        const ALL_TYPES: u8 = 0x7F;
-        let addressed = match to {
+    /// Whether `to` is this end: its ID, one of its groups or all (section 2.2).
+    pub(crate) fn is_addressed(&self, to: Recipient) -> bool {
+        match to {
             Recipient::AllCall => true,
             Recipient::Device(to) => {
                 let group = to.get().checked_sub(0x70);
                 to == self.id || group.is_some_and(|group| self.groups[usize::from(group)])
             }
-        };
+        }
+    }
+
+    /// Whether a message of `format` sent to `to` is for this device (sections 4.1 and 4.3).
+    pub(crate) fn accepts(&self, to: Recipient, format: CommandFormat) -> bool {
+        const ALL_TYPES: u8 = 0x7F;
         let format = format.get();
-        addressed && (format == ALL_TYPES || self.formats[usize::from(format)])
+        self.is_addressed(to) && (format == ALL_TYPES || self.formats[usize::from(format)])
     }
 
     /// Puts the device in `group` as well.
@@ -144,6 +148,8 @@ impl Config {
     /// Keeps at most `capacity` two-phase commit exchanges, 64 unless said. A STANDBY with no
     /// room is answered ABORT "too many cues active"; none that was answered STANDING_BY is
     /// forgotten for it. This is the number section 5 (GO_2PC) asks a maker to publish.
+    ///
+    /// See [`Config`] for an example.
     #[must_use]
     pub const fn with_exchange_capacity(mut self, capacity: usize) -> Self {
         self.exchange_capacity = capacity;
@@ -153,6 +159,8 @@ impl Config {
     /// Sends a [`CommitDevice`](crate::CommitDevice)'s responses to `controller`, all-call
     /// unless said: a response names its destination (section 2.2), and no request says who
     /// sent it.
+    ///
+    /// See [`Config`] for an example.
     #[must_use]
     pub const fn with_controller(mut self, controller: Recipient) -> Self {
         self.controller = controller;
@@ -162,6 +170,8 @@ impl Config {
     /// Makes a [`CommitDevice`](crate::CommitDevice) give up on an answer of the application
     /// `margin` before the two seconds of section 6.4.2 are over, so that its ABORT arrives
     /// in time. 100 ms unless said.
+    ///
+    /// See [`Config`] for an example.
     #[must_use]
     pub const fn with_answer_margin(mut self, margin: Duration) -> Self {
         self.answer_margin = margin;
