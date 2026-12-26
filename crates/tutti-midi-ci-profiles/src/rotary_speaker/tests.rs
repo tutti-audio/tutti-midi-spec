@@ -46,6 +46,7 @@ const CONTROLS: [(RegisteredController, u8, u32); 14] = [
     (RegisteredController::Overdrive, 0x2D, 0x0000_0000),
 ];
 
+/// Spec: m2-122/3.2.1#1, m2-122/3.2.2#1
 #[test]
 fn each_control_matches_its_row_of_the_tables() {
     assert_eq!(CONTROLS.map(|r| r.0), RegisteredController::ALL);

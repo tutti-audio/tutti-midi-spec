@@ -205,7 +205,7 @@ fn a_new_note_takes_a_free_member_channel_and_otherwise_the_least_busy_one() {
 /// Appendix B (page 27): of the Channels with the fewest active notes, the one with the oldest
 /// last Note Off takes the note, whatever its number.
 ///
-/// Spec: m2-120/3.6.1#1
+/// Spec: m2-120/3.6.1#1, m2-120/b#1
 #[test]
 fn of_two_free_member_channels_the_one_released_longest_ago_takes_the_note() {
     let mut s = sender(3);
@@ -244,7 +244,7 @@ fn a_note_that_joins_a_member_resets_nothing_on_it() {
 /// **A note's own bend, pressure and third dimension are its Member's** Pitch
 /// Bend, Channel Pressure and Control Change 74, exactly where the ranges are
 /// equal and the channel adds nothing.
-/// Spec: m2-104/d.2.8#1, m2-120/4.3#1, m2-120/4.4#1, m2-120/4.5#1, m2-120/4.5#2
+/// Spec: m2-104/d.2.8#1, m2-120/4.3#1, m2-120/4.4#1, m2-120/4.5#1, m2-120/4.5#2, m2-120/1.2#1
 #[test]
 fn per_note_expression_is_the_members() {
     let mut s = started(2);

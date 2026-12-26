@@ -8,7 +8,7 @@ use super::*;
 /// GM2 sections 2.4 and 3.3.1: Channel 10 starts as a Rhythm Channel and 11 as a Melody
 /// Channel, and on both Bank Select 78H or 79H takes effect at the next Program Change.
 ///
-/// Spec: gm2/rx/rhythm-channels, gm2/rx/bank-select
+/// Spec: gm2/rx/rhythm-channels, gm2/rx/bank-select, m2-119/3.1.1#1
 #[test]
 fn bank_select_and_a_program_change_switch_channels_10_and_11() {
     let mut rig = Rig::new(config());

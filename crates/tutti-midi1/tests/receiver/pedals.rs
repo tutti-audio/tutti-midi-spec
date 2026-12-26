@@ -8,7 +8,7 @@ use super::*;
 /// M1 p.A-5: a Note Off while the damper is down is acted on when it comes up; each Channel
 /// has its own.
 ///
-/// Spec: m1/rx/damper-pedal
+/// Spec: m1/rx/damper-pedal, m2-113/b#11
 #[test]
 fn the_pedal_holds_until_it_comes_up() {
     let mut rig = Rig::new(POLY);
@@ -157,7 +157,7 @@ fn sostenuto_holds_what_sounds_when_it_goes_down() {
 /// asks for re-damper: then it takes the releasing note again. With the pedal up there is
 /// nothing to take it with.
 ///
-/// Spec: gm2/rx/re-damper
+/// Spec: gm2/rx/re-damper, m2-113/b#8, m2-113/b#12
 #[test]
 fn a_damper_pressed_after_the_release_catches_the_voice_when_asked() {
     let mut rig = Rig::new(POLY);

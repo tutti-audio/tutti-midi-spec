@@ -45,6 +45,7 @@ fn the_single_channel_profile_is_of_a_melody_channel() {
     assert_eq!(SingleChannel::ROLE, Role::Melody);
 }
 
+/// Spec: m2-118/3.3#2
 // M2-118 §3.3: 16 Channels for each Group the Function Block spans, up to 256.
 #[test]
 fn a_function_block_gives_16_channels_for_each_group_it_spans() {
@@ -146,7 +147,7 @@ fn offer_in(state: ci_profile::State) -> SupportedProfiles {
 /// Profile Enabled; GM System Off turns it off and the device reports Profile Disabled. §3.3:
 /// the Device ID of each message is 0x7F, the Function Block.
 ///
-/// Spec: m2-118/3.2.1#3, m2-118/3.2.1#4, m2-118/3.3#1
+/// Spec: m2-118/3.2.1#3, m2-118/3.2.1#4, m2-118/3.3#1, m2-118/3.2.1#1
 #[test]
 fn a_device_reports_the_profile_enabled_or_disabled_by_the_original_gm_messages() {
     use tutti_universal_sysex::gm;

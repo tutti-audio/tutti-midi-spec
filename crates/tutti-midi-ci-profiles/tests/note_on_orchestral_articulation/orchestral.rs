@@ -154,7 +154,7 @@ fn another_registered_controller_is_not_a_mute_message() {
 
 /// M2-123 §8.1.1: selecting a Mute Type sets the Mute Amount to 0xFFFFFFFF;
 /// §8.1.2: the default Amount is 0xFFFFFFFF and a later Amount changes only it.
-/// Spec: m2-123/8.1.1#1
+/// Spec: m2-123/8.1.1#1, m2-123/8.1.1#2
 #[test]
 fn selecting_a_mute_type_closes_the_amount() {
     let start = MuteState::default();

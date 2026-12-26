@@ -976,6 +976,7 @@ const APPENDIX_A: [(F, Value, UsedAs, InitialValue); 128] = [
     ),
 ];
 
+/// Spec: m2-113/2.3#1, m2-113/2.3#3
 #[test]
 fn every_row_is_the_one_appendix_a_gives() {
     // Swapping any two rows of the table fails here.

@@ -404,7 +404,7 @@ fn a_missing_classification_falls_back_to_the_normal_sustain() {
     );
 }
 
-/// Spec: m2-123/5.2.10#1
+/// Spec: m2-123/5.2.10#1, m2-123/5.2.10#2
 #[test]
 fn a_custom_sound_is_found_through_the_custom_declaration() {
     // M2-123 §5.2.10, §9.2.
@@ -566,7 +566,7 @@ fn sent_inquiry(
 /// M2-123 §9.1.1 p.33 and §9.2.1 p.35: an Initiator asks with target 0x01 for the features and
 /// with 0x40 for the manufacturer's sounds.
 ///
-/// Spec: m2-123/9.1.1#1
+/// Spec: m2-123/9.1.1#1, m2-123/6.1#5, m2-123/9#1, m2-123/9.2#1, m2-123/9.2.1#1
 #[test]
 fn an_initiator_asks_for_the_features_and_the_manufacturer_sounds() {
     for (target, raw) in [

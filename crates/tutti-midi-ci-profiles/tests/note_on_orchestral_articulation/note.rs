@@ -343,7 +343,7 @@ fn classifications_follow_table_7_by_attribute_type() {
 }
 
 /// M2-123 4.1/table-5.
-/// Spec: m2-123/4.1#1
+/// Spec: m2-123/4.1#1, m2-123/4.1#4
 #[test]
 fn stroke_direction_follows_table_5() {
     for (bits, stroke) in [
@@ -366,7 +366,7 @@ fn stroke_direction_follows_table_5() {
 
 /// M2-123 4.1/table-6: the Note On string field leaves the round-robin reset
 /// bit beside it alone.
-/// Spec: m2-123/4.1#1
+/// Spec: m2-123/4.1#1, m2-123/4.1#6, m2-123/4.1#7
 #[test]
 fn a_note_on_string_assignment_follows_table_6() {
     use StringAssignment::*;
@@ -393,7 +393,7 @@ fn a_note_on_string_assignment_follows_table_6() {
 
 /// M2-123 7.1/table-18: the Note Off string field leaves the Subclass above it
 /// alone.
-/// Spec: m2-123/7.1#1
+/// Spec: m2-123/7.1#1, m2-123/7.1#5
 #[test]
 fn a_note_off_string_assignment_follows_table_18() {
     use StringAssignment::*;
@@ -624,7 +624,7 @@ fn a_reserved_subclass_is_refused_with_its_classification() {
 }
 
 /// M2-123 5.2.9, 5.1.
-/// Spec: m2-123/5.1#5, m2-123/5.2.9#1
+/// Spec: m2-123/5.1#5, m2-123/5.2.9#1, m2-123/5.1#3
 #[test]
 fn an_attribute_that_is_not_an_articulation_is_refused() {
     for kind in [0x18, 0x19] {
@@ -697,7 +697,7 @@ fn a_reserved_bit_of_the_data_is_refused() {
 }
 
 /// M2-123 4.1/figure-1.
-/// Spec: m2-123/4.1#1
+/// Spec: m2-123/4.1#1, m2-123/5.2.10#3
 #[test]
 fn every_value_the_types_hold_round_trips_through_the_attribute() {
     for class in Classification::STANDARD.iter().copied().chain(

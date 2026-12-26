@@ -4,7 +4,7 @@ use super::*;
 
 /// M2-120 Table 8: the four bytes are a bitmap, a Pitch Bend enumeration and
 /// the two controller enumerations.
-/// Spec: m2-120/table-8#1
+/// Spec: m2-120/table-8#1, m2-120/3.7#2
 #[test]
 fn the_features_read_as_table_8_lays_them_out() {
     assert_eq!(

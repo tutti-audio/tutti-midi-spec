@@ -37,7 +37,7 @@ fn the_profile_id_is_7e_20_01_01_and_the_level() {
     }
 }
 
-/// Spec: m2-121/table-7#1
+/// Spec: m2-121/table-7#1, m2-121/5.1.2#1, m2-121/5.1.2#2
 #[test]
 fn the_nine_drawbars_are_the_registered_controllers_of_table_7() {
     // M2-121 Table 7, in order of footage.
@@ -86,7 +86,7 @@ const TABLE_6: [(u8, u32, u32, u32); 9] = [
     (8, 0xE38E_38E2, 0xFFFF_FFFF, 0xF1C7_1C72),
 ];
 
-/// Spec: m2-121/table-6#1
+/// Spec: m2-121/table-6#1, m2-121/5.1.2#3
 #[test]
 fn each_setting_matches_its_row_of_table_6() {
     for (setting, first, last, discrete) in TABLE_6 {
@@ -101,7 +101,7 @@ fn each_setting_matches_its_row_of_table_6() {
     assert_eq!((Setting::OFF.get(), Setting::FULL.get()), (0, 8));
 }
 
-/// Spec: m2-121/5.1.2#5
+/// Spec: m2-121/5.1.2#5, m2-121/5.1.2#4, m2-121/5.1.2#6
 #[test]
 fn a_value_falls_in_the_range_whose_ends_it_borders() {
     // Both ends of every range of Table 6, and each discrete value, read back.
@@ -150,7 +150,7 @@ fn the_vibrato_chorus_ranges_are_those_of_section_6_1_2_1() {
     }
 }
 
-/// Spec: m2-121/table-10#1
+/// Spec: m2-121/table-10#1, m2-121/6#1
 #[test]
 fn the_optional_controllers_are_table_10_and_3f_is_reserved() {
     // M2-121 Table 10.
@@ -518,7 +518,7 @@ fn replied_details(
 /// M2-121 §4.2.2 p.13: a Responder answers target 0x01 with the bitmap of Table 5: D0 Soft
 /// Pedal, D2 Percussion, D4 Crosstalk.
 ///
-/// Spec: m2-121/4.2.2#1
+/// Spec: m2-121/4.2.2#1, m2-121/4.2#1, m2-121/4.2.1#1
 #[test]
 fn a_device_answers_the_optional_features_inquiry_with_the_organ_bitmap() {
     let features = Features {

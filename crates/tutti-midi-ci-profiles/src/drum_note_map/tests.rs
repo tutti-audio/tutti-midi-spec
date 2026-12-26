@@ -100,7 +100,7 @@ fn the_profile_id_is_7e_20_03_01_and_the_level() {
     );
 }
 
-/// Spec: m2-125/4#1, m2-125/4.1#1
+/// Spec: m2-125/4#1, m2-125/4.1#1, m2-125/4.1#8
 #[test]
 fn each_instrument_matches_its_row_of_table_5() {
     let rows: Vec<_> = Sound::all().collect();
@@ -173,7 +173,7 @@ fn a_mutually_exclusive_set_is_numbered_1_to_7() {
     });
 }
 
-/// Spec: m2-125/table-8#1
+/// Spec: m2-125/table-8#1, m2-125/4.1#9, m2-125/5#1, m2-125/6.1#1
 #[test]
 fn the_controls_are_table_8_and_the_per_note_controllers_of_section_6_1() {
     // M2-125 Table 8 (controller numbers) and §5.1, §5.2 (the channel CCs).
@@ -202,6 +202,7 @@ fn the_controls_are_table_8_and_the_per_note_controllers_of_section_6_1() {
     );
 }
 
+/// Spec: m2-125/6.1#4, m2-125/6.1.3#1
 #[test]
 fn the_defaults_are_the_figures_of_section_5_and_6() {
     // §5.1 and §6.1.1: Volume 0xC8000000; §6.1.3 to §6.1.7: 0x80000000.
@@ -226,7 +227,7 @@ fn the_optional_features_target_is_01() {
     assert_eq!(Features::INQUIRY_TARGET.get(), U7::new(0x01).unwrap());
 }
 
-/// Spec: m2-125/table-11#1
+/// Spec: m2-125/table-11#1, m2-125/4.1#2
 #[test]
 fn the_features_data_is_the_bytes_of_table_11() {
     // Byte 1: D0 per-note, D1 key-based; byte 2 D0 is note 27, byte 3 D1 is
@@ -540,7 +541,7 @@ fn sent_inquiry(
 
 /// M2-125 §7.1.1 p.23: an Initiator sends the Profile Details Inquiry with target 0x01.
 ///
-/// Spec: m2-125/7.1.1#1
+/// Spec: m2-125/7.1.1#1, m2-125/7#1
 #[test]
 fn an_initiator_asks_for_the_drum_features() {
     let profile = Level::MeetsMinimumRequirements.profile_id();

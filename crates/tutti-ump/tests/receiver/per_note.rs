@@ -152,7 +152,7 @@ fn reset_forgets_the_per_note_values_and_forgetting_the_notes_keeps_them() {
 /// M2-104 section 7.4.5, Detach: notes of the number stop responding, and later values are
 /// for future notes.
 ///
-/// Spec: m2-104/7.4.5#5
+/// Spec: m2-104/7.4.5#5, m2-125/6.1#3
 #[test]
 fn after_a_detach_the_next_pitch_is_for_the_next_note_alone() {
     let mut rig = Rig::new(POLY);

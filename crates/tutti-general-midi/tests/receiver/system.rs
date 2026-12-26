@@ -117,7 +117,7 @@ fn general_midi_on_puts_a_monophonic_device_in_mode_3() {
 /// GM2 section 4.9.3: GM System Off returns a device to its initialized mode: its own bend
 /// range and Rhythm Channels.
 ///
-/// Spec: gm2/rx/system-off
+/// Spec: gm2/rx/system-off, m2-118/3.2.1#2
 #[test]
 fn general_midi_off_returns_to_the_devices_own_mode() {
     let mut rig = Rig::new(own_mode(false));

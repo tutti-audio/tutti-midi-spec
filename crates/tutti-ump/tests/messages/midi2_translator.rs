@@ -318,7 +318,7 @@ fn registered_controllers_0_to_31_are_zero_extended_in_every_bank() {
     }
 }
 
-/// Spec: m2-104/d.1.1#1, m2-115/3.1#1
+/// Spec: m2-104/d.1.1#1, m2-115/3.1#1, m2-113/2.7#1
 #[test]
 fn other_controllers_are_scaled_min_center_max() {
     // Registered index 32 in bank 0 and bank 1 (section 3.1: index 32 to 127

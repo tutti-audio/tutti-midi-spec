@@ -50,7 +50,7 @@ fn channels_start_at_the_default_bank_and_program_of_their_role() {
 /// until the Program Change, which takes both; a later Program Change with neither keeps them.
 ///
 /// Spec: gm2/rx/bank-select, gm2/rx/program-change, m1/p.13#8, m1/p.13#9, m1/p.13#10,
-/// dls-2.2/1.4.6#1
+/// dls-2.2/1.4.6#1, m2-113/b#1
 #[test]
 fn a_bank_select_is_taken_with_its_msb_and_lsb_at_the_program_change() {
     let mut rig = Rig::new(config());

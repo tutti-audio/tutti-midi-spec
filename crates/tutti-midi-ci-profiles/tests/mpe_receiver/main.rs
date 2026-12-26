@@ -161,7 +161,7 @@ fn sensitivities_from_0_to_96_are_followed() {
 /// The Manager Channel's and the Member Channel's Channel Pressure both reach a note, the
 /// greater of the two.
 ///
-/// Spec: m2-120/4.4#4, m2-120/4.4#2, m2-120/rx/combine-manager-and-member
+/// Spec: m2-120/4.4#4, m2-120/4.4#2, m2-120/rx/combine-manager-and-member, m2-120/d#2
 #[test]
 fn manager_and_member_pressure_combine_for_each_note() {
     let mut receiver = polyphonic(3);

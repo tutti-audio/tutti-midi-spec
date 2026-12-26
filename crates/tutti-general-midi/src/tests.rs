@@ -127,7 +127,7 @@ fn the_laws_read_a_32_bit_value() {
 /// General MIDI 2 sections 3.3.4 and 3.3.6: the gain in dB is `40 * log10(cc7/127)` and the
 /// same for CC 11, added.
 ///
-/// Spec: gm2/rx/volume-pan-expression, m1/p.13#5
+/// Spec: gm2/rx/volume-pan-expression, m1/p.13#5, m2-113/b#3
 #[test]
 fn channel_volume_and_expression_follow_the_square_law() {
     let at = |value: u8| Normalized::clamped(f64::from(value) / 127.0);
