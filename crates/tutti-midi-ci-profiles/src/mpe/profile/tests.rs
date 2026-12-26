@@ -1,6 +1,15 @@
 use tutti_midi1::U7;
 
 use super::*;
+use crate::common::Profile as _;
+use crate::mpe;
+use tutti_midi_ci::message;
+use tutti_midi_ci::profile_configuration as ci_profile;
+use tutti_midi_ci::profile_configuration::NumberOfChannels;
+use tutti_midi_ci::profile_configuration::responder::{SupportedProfile, SupportedProfiles};
+use tutti_midi_ci::seven_bit::SevenBitData;
+use tutti_midi_ci::testing::{channel, details_inquiry_to, sent};
+use tutti_midi1::U14;
 
 /// M2-120 Table 8: the four bytes are a bitmap, a Pitch Bend enumeration and
 /// the two controller enumerations.
@@ -72,4 +81,47 @@ fn the_features_refuse_what_table_8_does_not_define() {
             }
         }
     }
+}
+
+/// M2-120 §4.9: a Sender learns from the Profile Details Reply whether the default or the
+/// bipolar controllers apply.
+///
+/// Spec: m2-120/4.9#1
+#[test]
+fn profile_details_tell_whether_bipolar_controllers_apply() {
+    let features = Features {
+        third_dimension_of_control: ControllerSupport::BipolarControllerSupported,
+        ..Features::default()
+    };
+    let data = SevenBitData::<U14>::try_from(features.to_data().to_vec()).unwrap();
+    let offer = SupportedProfiles::try_from(vec![(
+        channel(0),
+        mpe::Zone::PROFILE_ID,
+        SupportedProfile::new(NumberOfChannels::new(8).unwrap()),
+    )])
+    .unwrap()
+    .with_details(
+        channel(0),
+        mpe::Zone::PROFILE_ID,
+        Features::INQUIRY_TARGET,
+        data,
+    )
+    .unwrap();
+    let actions = details_inquiry_to(
+        &offer,
+        channel(0),
+        mpe::Zone::PROFILE_ID,
+        Features::INQUIRY_TARGET,
+    );
+    let [message::Message::ProfileConfiguration(ci_profile::Message::DetailsReply(reply))] =
+        sent(&actions)[..]
+    else {
+        panic!("one Details Reply, got {actions:?}");
+    };
+    let read = Features::from_data(reply.data.as_bytes()).unwrap();
+    assert_eq!(
+        read.third_dimension_of_control,
+        ControllerSupport::BipolarControllerSupported
+    );
+    assert_eq!(read.channel_pressure, ControllerSupport::CcOnlySupported);
 }

@@ -290,3 +290,22 @@ fn the_initiator_ends_a_subscription() {
     assert_eq!(finished_id, request);
     assert_eq!(success(result).status(), status::Code::Ok);
 }
+
+// M2-103 §11.5: time does not end a subscription; only `end` from either side and
+// an Invalidate MUID do, the last by dropping this Initiator.
+/// Spec: m2-103/11.5#2
+#[test]
+fn a_subscription_stays_until_one_side_ends_it() {
+    let (mut i, now) = ready(1);
+    subscribed(&mut i, now, "State", "sub1");
+    let later = now + Duration::from_secs(24 * 60 * 60);
+    assert!(collected(|out| i.on_timeout(later, out)).is_empty());
+    assert_eq!(i.subscriptions().count(), 1);
+    let end = header::Subscription::End {
+        subscribe_id: SubscribeId::new("sub1").unwrap(),
+        ended_by: Some(Role::Responder),
+        extra: Extra::default(),
+    };
+    deliver(&mut i, update_chunks(3, end, b""), later);
+    assert_eq!(i.subscriptions().count(), 0);
+}

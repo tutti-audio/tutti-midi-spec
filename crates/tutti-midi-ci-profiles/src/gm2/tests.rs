@@ -1,16 +1,23 @@
 use crate::common::Profile as _;
 use crate::gm2::FunctionBlock;
 use crate::gm2::SingleChannel;
+use std::num::NonZeroUsize;
 use tutti_general_midi::channel::Role;
+use tutti_general_midi::receiver::{Config, Receiver};
 use tutti_midi_ci::Action;
 use tutti_midi_ci::device;
 use tutti_midi_ci::header::DeviceId;
 use tutti_midi_ci::message;
+use tutti_midi_ci::message::Decoded;
 use tutti_midi_ci::profile_configuration as ci_profile;
 use tutti_midi_ci::profile_configuration::responder::{SupportedProfile, SupportedProfiles};
 use tutti_midi_ci::testing::sent;
+use tutti_midi_ci::testing::{PEER, device, header_from};
 use tutti_midi1::MidiChannel;
 use tutti_ump::function_block::GroupsSpanned;
+use tutti_ump::{Group, Instant};
+use tutti_units::Semitones;
+use tutti_universal_sysex::tuning::Capacity;
 
 use tutti_midi_ci::testing::channel;
 use tutti_midi_ci::testing::profile_table;
@@ -168,4 +175,75 @@ fn a_device_reports_the_profile_enabled_or_disabled_by_the_original_gm_messages(
         );
     }
     assert_eq!(FunctionBlock::DEVICE_ID.get(), 0x7F);
+}
+
+/// M2-118 §3.2: a device that offers the Profile turns it on and off by the Profile
+/// Configuration messages.
+///
+/// Spec: m2-118/3.2#1
+#[test]
+fn a_device_switches_the_profile_on_and_off() {
+    let offer = SupportedProfiles::try_from(vec![(
+        FunctionBlock::DEVICE_ID,
+        FunctionBlock::PROFILE_ID,
+        SupportedProfile::new(FunctionBlock::CHANNELS_PER_GROUP),
+    )])
+    .unwrap();
+    let mut device = device();
+    device.set_supported_profiles(&offer, &mut Vec::new());
+    let header = header_from(PEER, FunctionBlock::DEVICE_ID);
+    let destination = device.muid();
+    let on = message::Message::ProfileConfiguration(ci_profile::Message::SetProfileOn(
+        ci_profile::SetProfileOn {
+            header,
+            destination,
+            profile: FunctionBlock::PROFILE_ID,
+            channels: None,
+        },
+    ));
+    let off = message::Message::ProfileConfiguration(ci_profile::Message::SetProfileOff(
+        ci_profile::SetProfileOff {
+            header,
+            destination,
+            profile: FunctionBlock::PROFILE_ID,
+        },
+    ));
+    for (asked, state) in [
+        (on, ci_profile::State::Enabled),
+        (off, ci_profile::State::Disabled),
+    ] {
+        let mut actions = Vec::new();
+        device.on_message(
+            &Decoded::Message(asked),
+            Instant::from_micros(0),
+            &mut actions,
+        );
+        assert!(actions.iter().any(|action| matches!(
+            action,
+            Action::Event(device::Event::SetProfile { profile, state: told, .. })
+                if *profile == FunctionBlock::PROFILE_ID && *told == state
+        )));
+    }
+}
+
+/// M2-118 §3.3: over two Groups the Profile takes 16 Channels of each, and each Group has
+/// its own General MIDI 2 Channel rules, so Channel 10 of both is a Rhythm Channel.
+///
+/// Spec: m2-118/3.3#3
+#[test]
+fn each_group_of_a_function_block_has_its_own_channel_rules() {
+    let two = GroupsSpanned::new(2).unwrap();
+    assert_eq!(FunctionBlock::channels(two).get(), 32);
+    let config = Config::new(
+        NonZeroUsize::new(8).unwrap(),
+        Semitones::new(48.0),
+        Capacity::DEFAULT,
+    );
+    for group in [6, 7] {
+        let receiver = Receiver::<u32>::new(Group::new(group).unwrap(), config);
+        let rhythm: Vec<u8> = (0..16)
+            .filter(|&n| receiver.role(MidiChannel::new(n).unwrap()) == Role::Rhythm)
+            .collect();
+        assert_eq!(rhythm, [9]);
+    }
 }

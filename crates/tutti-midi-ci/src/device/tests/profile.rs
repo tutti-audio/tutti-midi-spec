@@ -9,7 +9,10 @@ use crate::nak;
 use crate::profile_configuration::Lists;
 use crate::profile_configuration::SpecificData;
 use crate::profile_configuration::details::InquiryTarget;
+use crate::profile_configuration::initiator::Initiator;
+use crate::profile_configuration::{State, initiator};
 use crate::seven_bit::SevenBitData;
+use crate::testing::REPLY_TIMEOUT;
 use crate::{management, profile_configuration};
 
 /// Spec: m2-101/7.3#1, m2-101/7.13#3, m2-102/2.4#9, m2-102/2.4#10, m2-102/2.4#13, m2-101/7.13#2,
@@ -232,4 +235,64 @@ fn what_an_initiator_reads_is_not_answered_by_the_management_core() {
             "{message:?}"
         );
     }
+}
+
+/// M2-102 §2.4: an Initiator and a device carry out the common Profile messages between them,
+/// from the Profile Inquiry to turning a Profile on and off.
+///
+/// Spec: m2-102/2.4#1
+#[test]
+fn an_initiator_and_a_device_switch_a_profile_on_and_off() {
+    let (mut device, _, now) = device([OURS]);
+    let offer = SupportedProfiles::try_from(vec![(
+        DeviceId::FunctionBlock,
+        piano(),
+        SupportedProfile::new(NumberOfChannels::BY_ADDRESS),
+    )])
+    .unwrap();
+    device.set_supported_profiles(&offer, &mut Vec::new());
+    let mut from_initiator = Vec::new();
+    let mut initiator = Initiator::new(
+        Muid::new(PEER).unwrap(),
+        Muid::new(OURS).unwrap(),
+        REPLY_TIMEOUT,
+        now,
+        &mut from_initiator,
+    );
+    let mut deliver = |initiator: &mut Initiator, asked: Vec<Action<initiator::Event>>| {
+        for message in sent(&asked) {
+            let answers = collected(|out| {
+                device.on_message(&Decoded::Message(message.clone()), now, out);
+            });
+            for answer in sent(&answers) {
+                initiator.on_message(&Decoded::Message(answer.clone()), now, &mut Vec::new());
+            }
+        }
+    };
+    deliver(&mut initiator, from_initiator);
+    let state = |initiator: &Initiator| {
+        initiator
+            .table()
+            .get(DeviceId::FunctionBlock, piano())
+            .map(|entry| entry.state())
+    };
+    assert_eq!(state(&initiator), Some(State::Disabled));
+
+    let destination = profile_configuration::Destination::from_parts(
+        DeviceId::FunctionBlock,
+        NumberOfChannels::BY_ADDRESS,
+    );
+    let mut asked = Vec::new();
+    initiator
+        .set_profile_on(destination, piano(), now, &mut asked)
+        .unwrap();
+    deliver(&mut initiator, asked);
+    assert_eq!(state(&initiator), Some(State::Enabled));
+
+    let mut asked = Vec::new();
+    initiator
+        .set_profile_off(DeviceId::FunctionBlock, piano(), now, &mut asked)
+        .unwrap();
+    deliver(&mut initiator, asked);
+    assert_eq!(state(&initiator), Some(State::Disabled));
 }

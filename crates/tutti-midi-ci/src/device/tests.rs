@@ -8,7 +8,9 @@ use crate::header::DeviceId;
 use crate::header::Header;
 use crate::header::Muid;
 use crate::message::Decoded;
+use crate::profile_configuration::NumberOfChannels;
 use crate::profile_configuration::id;
+use crate::profile_configuration::responder::{SupportedProfile, SupportedProfiles};
 use tutti_ump::Instant;
 
 use super::*;
@@ -218,3 +220,4 @@ fn a_reply_to_discovery_names_the_function_block_of_the_device() {
         assert_eq!(reply.data.function_block(), expected);
     }
 }
+mod identity;

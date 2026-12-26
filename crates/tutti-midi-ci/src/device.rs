@@ -5,8 +5,9 @@
 //!
 //! A [`Device`] sends nothing and reads no clock. You give it each MIDI-CI message that arrives
 //! with [`on_message`](Device::on_message), and it tells you what to do in return, as a list of
-//! [`Action`]s. Use one [`Device`] per Group of one connection (a Group is one of the 16 MIDI
-//! cables a UMP connection carries).
+//! [`Action`]s. Use one [`Device`] per Function Block of one connection, or per Group Terminal
+//! Block where there are no Function Blocks (M2-101 §3.1). Each has its own MUID, however many
+//! Groups it spans.
 //!
 //! The rules it follows are in M2-101 §3.3, §4, §5.5 to §5.9 and Appendix E.
 //!

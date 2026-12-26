@@ -141,6 +141,7 @@ fn a_set_under_flow_control_sends_a_chunk_per_ack_and_needs_none_for_the_last() 
 // M2-103 §15.4: a NAK 0x12 asks for the most recent chunk again, and it is the
 // same chunk; a chunk is sent again at most three times (§15.5), and then the
 // transaction ends with a Terminate NAK from the Initiator (status data 1).
+/// Spec: m2-103/15.3#4
 #[test]
 fn a_resend_nak_sends_the_chunk_again_and_the_fourth_ends_the_transaction() {
     let (mut i, now) = ready(1);
@@ -250,4 +251,27 @@ fn a_timeout_wait_holds_a_chunk_that_waits_for_its_ack() {
         chunks(&collected(|out| i.on_timeout(now + 6 * SECOND, out))).len(),
         1
     );
+}
+
+// M2-103 §12.1.1: after the Responder's Terminate NAK no further chunk of the Set
+// goes out, even if an ACK for the one before arrives late.
+/// Spec: m2-103/12.1.1#3
+#[test]
+fn a_set_the_responder_terminates_sends_no_more_chunks() {
+    let (mut i, now) = ready(1);
+    let (request, actions) =
+        collected(|out| i.send(Inquiry::Set(set(FlowControl::On)), now, out)).unwrap();
+    assert_eq!(chunks(&actions).len(), 1);
+    let terminate = signal_message(
+        ci_property_exchange::Transaction::Set,
+        Signal::Terminate {
+            request_id: request,
+            ended_by: Role::Responder,
+        },
+    );
+    let actions = collected(|out| i.on_message(&terminate, now, out));
+    assert!(sent(&actions).is_empty());
+    let late = collected(|out| i.on_message(&ack_next(request, 1), now, out));
+    assert!(chunks(&late).is_empty(), "{late:?}");
+    assert_eq!(i.in_flight(), 0);
 }

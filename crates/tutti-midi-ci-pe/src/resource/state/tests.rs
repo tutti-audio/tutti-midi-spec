@@ -922,3 +922,59 @@ fn the_full_state_id_is_a_state_id_and_a_resource_id() {
     assert_eq!(StateId::new("fullState"), Some(StateId::FULL_STATE));
     assert_eq!(StateId::FULL_STATE.resource_id().as_str(), "fullState");
 }
+
+// M2-111 §3.2.1: the Property Data is compressed and encoded as the reply's header
+// says it is.
+/// Spec: m2-111/3.2.1#1
+#[test]
+fn the_data_of_a_state_is_encoded_as_its_header_says() {
+    let original = stored(300);
+    let mut link = Link::new(store_with(&[("buffer", original.clone())]), 4096);
+    fetch(&mut link, "buffer", 1 << 20);
+    let mut header = None;
+    let mut wire = Vec::new();
+    for (to_responder, message) in &link.wire {
+        if let Some((kind, chunk)) = chunk_of(message)
+            && !*to_responder
+            && kind == MessageKind::GET_REPLY
+        {
+            if !chunk.header_data().is_empty()
+                && let Ok(header::Data::Reply(reply)) = header::Data::try_from(chunk.header_data())
+            {
+                // The last reply read is the State's: the ResourceList may precede it.
+                header = Some(reply);
+                wire.clear();
+            }
+            wire.extend_from_slice(chunk.property_data());
+        }
+    }
+    let encoding = header
+        .expect("a reply")
+        .mutual_encoding
+        .unwrap_or(Mutual::Ascii);
+    let limit = BodyLimit::new(1 << 16).unwrap();
+    let data = crate::encoding::decode_body(encoding, &wire, limit).unwrap();
+    assert_eq!(data, original.to_wire().1);
+}
+
+// M2-111 §1.5: a Responder with States lists both StateList and State in its
+// ResourceList.
+/// Spec: m2-111/1.5#2
+#[test]
+fn the_resource_list_of_a_device_with_states_names_both() {
+    let mut link = Link::new(store_with(&[("buffer", stored(4))]), 4096);
+    let made = collected(|out| {
+        link.init
+            .get(&crate::testing::get(Defined::ResourceList), link.now, out)
+    });
+    let call = link.inquiry(made);
+    let Ok(property::Data::ResourceList(list)) = link.got(call) else {
+        panic!("{:?}", link.events);
+    };
+    for resource in [Defined::StateList, Defined::State] {
+        assert!(
+            list.entry(&resource::Resource::from(resource)).is_some(),
+            "{resource:?}"
+        );
+    }
+}

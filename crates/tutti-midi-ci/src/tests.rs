@@ -647,3 +647,53 @@ fn a_short_payload_is_one_complete_packet() {
     let payload = crate::message::Payload::new(vec![0x01, 0x7F]);
     assert_eq!(payload.packets(Group::new(3).unwrap()).count(), 1);
 }
+
+/// M2-101 §5.4: every message of Message Format Version 1 is read, though later versions added
+/// fields to several of them. The bodies are those of M2-101 v1.1.
+///
+/// Spec: m2-101/5.4#4
+#[test]
+fn every_version_1_message_is_read() {
+    let bytes = |device_id: u8, sub: u8, broadcast: bool, body: &[u8]| {
+        let mut bytes = vec![0x7E, device_id, 0x0D, sub, 0x01, 1, 0, 0, 0];
+        bytes.extend(if broadcast { [0x7F; 4] } else { [2, 0, 0, 0] });
+        bytes.extend_from_slice(body);
+        bytes
+    };
+    // Manufacturer, family, model, revision, categories, largest SysEx.
+    let discovery = [0x7D, 0, 0, 1, 0, 2, 0, 1, 2, 3, 4, 0x0C, 0, 4, 0, 0];
+    let id = [0x7E, 0x31, 0x00, 0x01, 0x01];
+    let mut listed = vec![1, 0];
+    listed.extend(id);
+    listed.extend([0, 0]);
+    let mut specific = id.to_vec();
+    specific.extend([1, 0, 0, 0, 0x55]);
+    // Request id 1, no header, chunk 1 of 1, no data.
+    let chunk = [1, 0, 0, 1, 0, 1, 0, 0, 0];
+    let mut messages = vec![
+        bytes(0x7F, 0x70, true, &discovery),
+        bytes(0x7F, 0x71, false, &discovery),
+        bytes(0x7F, 0x7E, true, &[9, 0, 0, 0]),
+        bytes(0x7F, 0x7F, false, &[]),
+        bytes(0x7F, 0x20, false, &[]),
+        bytes(0x7F, 0x21, false, &listed),
+        bytes(0x00, 0x22, false, &id),
+        bytes(0x00, 0x23, false, &id),
+        bytes(0x00, 0x24, true, &id),
+        bytes(0x00, 0x25, true, &id),
+        bytes(0x00, 0x2F, false, &specific),
+        bytes(0x7F, 0x30, false, &[4]),
+        bytes(0x7F, 0x31, false, &[4]),
+    ];
+    messages.extend(
+        [0x34, 0x35, 0x36, 0x37, 0x38, 0x39, 0x3F].map(|sub| bytes(0x7F, sub, false, &chunk)),
+    );
+    for message in messages {
+        let decoded = message::Message::decode(payload(&message));
+        let Decoded::Message(read) = decoded else {
+            panic!("{message:02X?}: {decoded:?}");
+        };
+        assert_eq!(read.sub_id2().get(), message[3]);
+        assert_eq!(read.header().message_format_version.get(), 1);
+    }
+}

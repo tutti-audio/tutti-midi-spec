@@ -177,7 +177,7 @@ fn a_controller_has_the_index_its_type_needs() {
 
 // M2-117 §2.1.3 Table 7: one controller may be listed twice, once for what it
 // sends and once for what it recognizes, and in no other case.
-/// Spec: m2-117/2.1.1#3, m2-117/2.1.3#1, m2-117/2.1.3#2
+/// Spec: m2-117/2.1.1#3, m2-117/2.1.3#1, m2-117/2.1.3#2, m2-117/3.1.1#3
 #[test]
 fn a_controller_is_listed_twice_only_for_transmit_and_recognize() {
     let pair = r#"[{"title":"Vibrato","ctrlType":"cc","channel":1,"default":0,"ctrlIndex":[2],"transmit":"none"},
@@ -250,6 +250,8 @@ fn ch_ctrl_list_reads_table_12() {
     assert_eq!(list.as_slice()[1].ctrl().transmit, CtrlValueKind::None);
     let bad = r#"[{"title":"A","ctrlType":"chPress","defaultCCMap":true}]"#;
     assert!(decode(Defined::ChCtrlList, bad).is_err());
+    let twice = r#"[{"title":"A","ctrlType":"chPress"},{"title":"B","ctrlType":"chPress"}]"#;
+    assert!(decode(Defined::ChCtrlList, twice).is_err());
 }
 
 /// Spec: m2-117/4#1, m2-117/4#2
@@ -808,4 +810,56 @@ fn a_relative_controller_has_no_absolute_value() {
     assert_eq!(only.control(None), Ok(Control::Relative));
     only.recognize = CtrlValueKind::None;
     assert_eq!(only.control(None), Err(ControlError::NotRecognized));
+}
+
+// M2-117 §2.1.1, §3.1.1: within one priority the order of the list is the finer
+// order, so what is read keeps the order it was sent in.
+/// Spec: m2-117/2.1.1#7, m2-117/3.1.1#7
+#[test]
+fn a_list_is_read_in_the_order_it_was_sent() {
+    let all = r#"[{"title":"Second","ctrlType":"cc","channel":1,"ctrlIndex":[9],"priority":1},
+        {"title":"Third","ctrlType":"cc","channel":1,"ctrlIndex":[2],"priority":1},
+        {"title":"Fourth","ctrlType":"cc","channel":1,"ctrlIndex":[3],"priority":2}]"#;
+    let property::Data::AllCtrlList(list) = ok(Defined::AllCtrlList, all) else {
+        panic!("not AllCtrlList");
+    };
+    let titles: Vec<_> = list
+        .as_slice()
+        .iter()
+        .map(|e| e.ctrl.title.as_str())
+        .collect();
+    assert_eq!(titles, ["Second", "Third", "Fourth"]);
+    let of_channel = all.replace(r#""channel":1,"#, "");
+    let property::Data::ChCtrlList(list) = ok(Defined::ChCtrlList, &of_channel) else {
+        panic!("not ChCtrlList");
+    };
+    let titles: Vec<_> = list
+        .as_slice()
+        .iter()
+        .map(|e| e.ctrl().title.as_str())
+        .collect();
+    assert_eq!(titles, ["Second", "Third", "Fourth"]);
+}
+
+// M2-117 §2.1.1, §3.1.1: an entry's `ctrlMapId` is the `resId` its CtrlMapList is got
+// by.
+/// Spec: m2-117/2.1.1#10, m2-117/3.1.1#10
+#[test]
+fn a_ctrl_map_id_is_the_res_id_of_its_map() {
+    let entry = r#"[{"title":"Wave","ctrlType":"cc","ctrlIndex":[74],"ctrlMapId":"waves"}]"#;
+    let property::Data::ChCtrlList(list) = ok(Defined::ChCtrlList, entry) else {
+        panic!("not ChCtrlList");
+    };
+    let id = list.as_slice()[0]
+        .ctrl()
+        .ctrl_map_id
+        .clone()
+        .expect("a map");
+    let target = inquiry::Target::entry(Defined::CtrlMapList, id).unwrap();
+    let get = inquiry::Get::new(target);
+    assert_eq!(
+        get.target().res_id().map(|id| id.as_str()),
+        Some("waves"),
+        "{get:?}"
+    );
 }

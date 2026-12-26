@@ -35,7 +35,7 @@ m2-106/1.3#1 | both | permitted | M2-106 §1.3 | informative | glossary: Propert
 m2-106/2.1#2 | responder | recommended | M2-106 §2.1 | covered | a device with one Mode does not support ModeList |
 m2-106/2.1#3 | responder | required | M2-106 §2.1, §3.1 | covered | a device with ModeList implements CurrentMode |
 m2-106/2.2#1 | initiator | permitted | M2-106 §2.2 | informative | an Initiator can read ModeList with a Get | permission to use the common Get; no test sends a Get of this Resource, its data is only decoded (M2-106 §2.2)
-m2-106/2.2#2 | responder | required | M2-106 §2.2 | missing | a Responder with ModeList answers a Get with an array of objects |
+m2-106/2.2#2 | responder | required | M2-106 §2.2 | covered | a Responder with ModeList answers a Get with an array of objects |
 m2-106/3.1#2 | responder | recommended | M2-106 §3.1 | covered | a device with one Mode does not support CurrentMode |
 m2-106/3.2#1 | initiator | permitted | M2-106 §3.2 | informative | an Initiator can read CurrentMode with a Get | permission to use the common Get; no test sends a Get of this Resource, its data is only decoded (M2-106 §3.2)
 m2-106/3.3#1 | initiator | permitted | M2-106 §3.3 | informative | an Initiator can change the Mode with a Set of CurrentMode | permission to use the common Set; only a doc example of inquiry::Set builds a Set of CurrentMode, no test sends one (M2-106 §3.3)
@@ -68,7 +68,7 @@ m2-111/1.1.1#1 | responder | permitted | M2-111 §1.1.1 | covered | StateList li
 m2-111/1.3#1 | both | permitted | M2-111 §1.3 | informative | glossary: Property Exchange lets one device read another's properties, definition only | glossary definition, no requirement (M2-111 §1.3)
 m2-111/1.3#2 | responder | permitted | M2-111 §1.3 | covered | a device can have one or more States |
 m2-111/1.5#1 | responder | required | M2-111 §1.5 | covered | a Responder answers a ResourceList Get with all the Resources it supports |
-m2-111/1.5#2 | responder | required | M2-111 §1.5 | missing | a Responder with StateList and State declares both in its ResourceList reply |
+m2-111/1.5#2 | responder | required | M2-111 §1.5 | covered | a Responder with StateList and State declares both in its ResourceList reply |
 m2-111/2.1#1 | initiator | permitted | M2-111 §2.1 | covered | the captured Property Data can be sent back to put the device in that State |
 m2-111/2.1#2 | initiator | permitted | M2-111 §2.1 | informative | example: an Initiator restores a device's State when a project opens | the text is marked "For example" (M2-111 l.258-259 p.8)
 m2-111/2.1#3 | responder | required | M2-111 §2.1 | na-app | a device with several Groups serves StateList on one Group only | which Group a Responder and its Store answer on is the app's wiring; call declare_states on one Store (M2-111 §2.1)
@@ -82,7 +82,7 @@ m2-111/3.1.1#2 | both | permitted | M2-111 §3.1.1 | covered | the stateRev tell
 m2-111/3.1.1#3 | initiator | recommended | M2-111 §3.1.1 | covered | a stored State keeps the device ids, the State properties and the State data |
 m2-111/3.2#1 | initiator | permitted | M2-111 §3.2 | covered | an Initiator can read State with a Get |
 m2-111/3.2#2 | initiator | recommended | M2-111 §3.2 | covered | an Initiator ends a State Get of unknown size that grows too large with Terminate Inquiry |
-m2-111/3.2.1#1 | responder | required | M2-111 §3.2.1 | missing | the State Property Data matches the compression and encoding its Header declares |
+m2-111/3.2.1#1 | responder | required | M2-111 §3.2.1 | covered | the State Property Data matches the compression and encoding its Header declares |
 m2-111/3.3#1 | initiator | recommended | M2-111 §3.3 | covered | an Initiator can write State with a Set, after checking the target is the same device |
 m2-111/3.3#2 | responder | recommended | M2-111 §3.3 | covered | a Responder can tell the State data it receives is meant for it |
 m2-111/3.3#3 | responder | permitted | M2-111 §3.3 | covered | it can tell from the first bytes of the State data |
@@ -108,10 +108,10 @@ m2-117/2.1.1#2 | responder | recommended | M2-117 §2.1.1 | covered | AllCtrlLis
 m2-117/2.1.1#3 | responder | required | M2-117 §2.1.1 | covered | an Active Controller Message is listed once, unless its transmit and recognize entries differ |
 m2-117/2.1.1#4 | initiator | permitted | M2-117 §2.1.1 | covered | an entry's title can be shown to the user |
 m2-117/2.1.1#5 | initiator | permitted | M2-117 §2.1.1 | covered | an entry's description can be shown to the user |
-m2-117/2.1.1#7 | initiator | recommended | M2-117 §2.1.1 | missing | an Initiator uses the list order to refine the priority |
+m2-117/2.1.1#7 | initiator | recommended | M2-117 §2.1.1 | covered | an Initiator uses the list order to refine the priority |
 m2-117/2.1.1#8 | initiator | permitted | M2-117 §2.1.1 | instrument | an Initiator chooses how to show or handle entries by priority | it is the product's user interface (M2-117 l.480-482 p.13)
 m2-117/2.1.1#9 | initiator | recommended | M2-117 §2.1.1 | na-app | the typeHint says which control mechanism an Initiator uses | which control a user is given for a typeHint is the product's user interface; the hint is decoded to TypeHint (M2-117 §2.1.1)
-m2-117/2.1.1#10 | responder | required | M2-117 §2.1.1 | missing | ctrlMapId gives the resId to use with CtrlMapList |
+m2-117/2.1.1#10 | responder | required | M2-117 §2.1.1 | covered | ctrlMapId gives the resId to use with CtrlMapList |
 m2-117/2.1.1#11 | responder | permitted | M2-117 §2.1.1 | covered | an entry can declare the minimum and maximum it recognizes |
 m2-117/2.1.1.1#1 | initiator | recommended | M2-117 §2.1.1.1 | na-app | priority 1 entries are shown to the user whenever possible | what a user is shown; Priority is decoded (M2-117 §2.1.1.1)
 m2-117/2.1.1.1#2 | initiator | recommended | M2-117 §2.1.1.1 | na-app | priority 2 entries are usually shown to the user | what a user is shown; Priority is decoded (M2-117 §2.1.1.1)
@@ -134,19 +134,19 @@ m2-117/2.3#1 | initiator | recommended | M2-117 §2.3 | covered | an Initiator m
 m2-117/3.1#1 | initiator | permitted | M2-117 §3.1 | informative | an Initiator can read ChCtrlList with a Get | permission to use the common Get; no test sends a Get of this Resource, its data is only decoded (M2-117 §3.1)
 m2-117/3.1.1#1 | responder | permitted | M2-117 §3.1.1 | informative | a ChCtrlList entry can carry a priority | permission; priority is read by the code shared with AllCtrlList, but no test reads it from a ChCtrlList (M2-117 §3.1.1)
 m2-117/3.1.1#2 | responder | recommended | M2-117 §3.1.1 | covered | ChCtrlList entries are listed in priority order |
-m2-117/3.1.1#3 | responder | required | M2-117 §3.1.1 | missing | an Active Controller Message is listed once, unless its transmit and recognize entries differ |
+m2-117/3.1.1#3 | responder | required | M2-117 §3.1.1 | covered | an Active Controller Message is listed once, unless its transmit and recognize entries differ |
 m2-117/3.1.1#4 | initiator | permitted | M2-117 §3.1.1 | covered | an entry's title can be shown to the user |
 m2-117/3.1.1#5 | initiator | permitted | M2-117 §3.1.1 | covered | an entry's description can be shown to the user |
-m2-117/3.1.1#7 | initiator | recommended | M2-117 §3.1.1 | missing | an Initiator uses the list order to refine the priority |
+m2-117/3.1.1#7 | initiator | recommended | M2-117 §3.1.1 | covered | an Initiator uses the list order to refine the priority |
 m2-117/3.1.1#8 | initiator | permitted | M2-117 §3.1.1 | instrument | an Initiator chooses how to show or handle entries by priority | it is the product's user interface (M2-117 l.798-800 p.19)
 m2-117/3.1.1#9 | initiator | recommended | M2-117 §3.1.1 | na-app | the typeHint says which control mechanism an Initiator uses | which control a user is given for a typeHint is the product's user interface; the hint is decoded to TypeHint (M2-117 §3.1.1)
-m2-117/3.1.1#10 | responder | required | M2-117 §3.1.1 | missing | ctrlMapId gives the resId to use with CtrlMapList |
+m2-117/3.1.1#10 | responder | required | M2-117 §3.1.1 | covered | ctrlMapId gives the resId to use with CtrlMapList |
 m2-117/3.1.1#11 | responder | permitted | M2-117 §3.1.1 | informative | an entry can declare the minimum and maximum it recognizes | permission; minMax is read by the code shared with AllCtrlList, but no test reads it from a ChCtrlList (M2-117 §3.1.1)
 m2-117/3.1.3#1 | responder | permitted | M2-117 §3.1.3 | informative | a controller both sent and recognized can have two entries for one ctrlIndex | permission; ch_ctrl_list.rs check_unique accepts the pair, but only AllCtrlList is tested with one (M2-117 §3.1.3)
 m2-117/3.1.3#2 | responder | permitted | M2-117 §3.1.3 | informative | a type and index is listed twice only as a transmit and a recognize entry | the limit it states is the rule of m2-117/3.1.1#3, tracked there; no ChCtrlList test (M2-117 §3.1.3)
 m2-117/3.3#1 | initiator | recommended | M2-117 §3.3 | covered | an Initiator matches incoming messages to ChCtrlList entries by type and index |
 m2-117/3.4.1#1 | responder | permitted | M2-117 §3.4.1 | covered | a ChannelList entry can declare a Cluster of Channels |
-m2-117/3.4.1#2 | responder | required | M2-117 §3.4.1 | missing | a ChCtrlList link for a Cluster carries the role cluster |
+m2-117/3.4.1#2 | responder | required | M2-117 §3.4.1 | na-app | a ChCtrlList link for a Cluster carries the role cluster | which ChCtrlList is for a Cluster's Member Channels is the app's data; LinkRole::Cluster writes it
 m2-117/4#1 | responder | permitted | M2-117 §4 | covered | CtrlMapList can name the meanings of specific controller values |
 m2-117/4#2 | responder | permitted | M2-117 §4 | covered | those values can mark points along a control |
 m2-117/4.1#1 | initiator | permitted | M2-117 §4.1 | informative | an Initiator can read CtrlMapList with a Get | permission to use the common Get; no test sends a Get of this Resource, its data is only decoded (M2-117 §4.1)

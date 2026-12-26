@@ -1067,3 +1067,58 @@ fn changed_details_are_sent_to_the_peers() {
         peers.map(|peer| (peer, target, vec![5]))
     );
 }
+
+/// M2-102 §2.5.1: the Number of MIDI Channels is told only when asked, never as a
+/// notification.
+///
+/// Spec: m2-102/2.5.1#2
+#[test]
+fn a_change_of_the_number_of_channels_sends_no_details_reply() {
+    let channels = |n| profile_configuration::NumberOfChannels::new(n).unwrap();
+    let offer = |in_use, max| {
+        SupportedProfiles::try_from(vec![(
+            channel(1),
+            piano(),
+            SupportedProfile::new(channels(max)).enabled(channels(in_use)),
+        )])
+        .unwrap()
+    };
+    let peers = [Muid::new(PEER).unwrap()];
+    let mut responder = responder(&offer(1, 4));
+    let actions = collected(|out| responder.offer(own(), &offer(2, 8), &peers, out));
+    let kinds: Vec<_> = sent(&actions).into_iter().map(|m| m.sub_id2()).collect();
+    assert_eq!(kinds, [profile_configuration::EnabledReport::SUB_ID_2]);
+}
+
+/// M2-101 §7.6.1: a standard Inquiry Target has one data format, whichever the Profile.
+///
+/// Spec: m2-101/7.6.1#1
+#[test]
+fn the_number_of_channels_is_told_alike_for_every_profile() {
+    let channels = |n| profile_configuration::NumberOfChannels::new(n).unwrap();
+    let own_maker = id::Id::from_bytes([0x41, 0x00, 0x00, 0x01, 0x01]).unwrap();
+    for profile in [piano(), own_maker] {
+        let offer = SupportedProfiles::try_from(vec![(
+            channel(1),
+            profile,
+            SupportedProfile::new(channels(4)).enabled(channels(2)),
+        )])
+        .unwrap();
+        let actions = details_inquiry_to(
+            &offer,
+            channel(1),
+            profile,
+            InquiryTarget::NUMBER_OF_CHANNELS,
+        );
+        let [
+            message::Message::ProfileConfiguration(profile_configuration::Message::DetailsReply(
+                reply,
+            )),
+        ] = sent(&actions)[..]
+        else {
+            panic!("one Details Reply, got {actions:?}");
+        };
+        // M2-102 Table 8: in use, then maximum, each two bytes, low first.
+        assert_eq!(reply.data.as_bytes(), [2, 0, 4, 0]);
+    }
+}

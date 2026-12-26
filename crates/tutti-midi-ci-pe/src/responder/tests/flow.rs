@@ -294,7 +294,7 @@ fn a_set_answers_407_without_flow_control_and_406_with_it_unasked() {
 
 // M2-103 §12.2.1: a Responder that cannot answer in time sends an ACK that asks the
 // Initiator to wait, and answers when it can.
-/// Spec: m2-103/12.2.1#1, m2-103/12.2#1
+/// Spec: m2-103/12.2.1#1, m2-103/12.2#1, m2-103/12.2.2#1
 #[test]
 fn a_busy_resource_is_answered_with_a_timeout_wait_and_then_the_reply() {
     let mut link = Link::new(store(), 256);

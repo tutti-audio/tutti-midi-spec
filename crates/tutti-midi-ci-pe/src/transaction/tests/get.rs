@@ -198,7 +198,7 @@ fn a_get_under_flow_control_acknowledges_every_chunk_including_the_last() {
 // M2-103 §12.2: the time to a reply is under 3 seconds: the request is over at its
 // deadline, a message arriving at that instant is late, and the NAK 0x42 says so
 // (§12.2.3); the Request ID is free again.
-/// Spec: m2-103/12.2.3#2, m2-103/12.2.3#1
+/// Spec: m2-103/12.2.3#2, m2-103/12.2.3#1, m2-103/12.2.4#1
 #[test]
 fn a_request_times_out_at_three_seconds_and_its_id_is_free() {
     let (mut i, now) = ready(1);
@@ -213,6 +213,10 @@ fn a_request_times_out_at_three_seconds_and_its_id_is_free() {
     };
     assert_eq!(nak.original_transaction_sub_id2.get(), 0x34);
     assert_eq!(nak.status, nak::Status::Timeout);
+    assert!(
+        chunks(&actions).is_empty(),
+        "no Notify message: {actions:?}"
+    );
     assert_eq!(detail_bytes(&nak.details)[0], request.get());
     assert_eq!(
         one_finished(&actions),
@@ -231,7 +235,7 @@ fn a_request_times_out_at_three_seconds_and_its_id_is_free() {
 // M2-103 §12.1.2: an Initiator that terminates a Get sends the Terminate NAK and
 // concludes the Transaction without waiting for a reply: the chunks that follow are
 // for nothing and draw no answer.
-/// Spec: m2-103/12.1.2#4, m2-103/12.1.2#1
+/// Spec: m2-103/12.1.2#4, m2-103/12.1.2#1, m2-103/12.1.3#1
 #[test]
 fn a_get_the_initiator_terminates_is_concluded_without_a_reply() {
     let (mut i, now) = ready(1);
@@ -256,6 +260,10 @@ fn a_get_the_initiator_terminates_is_concluded_without_a_reply() {
     assert_eq!(
         nak.status,
         nak::Status::TerminatesTransaction(Role::Initiator)
+    );
+    assert!(
+        super::chunks(&ended).is_empty(),
+        "no Notify message: {ended:?}"
     );
     assert!(matches!(
         one_finished(&ended).1,

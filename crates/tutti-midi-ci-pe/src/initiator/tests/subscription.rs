@@ -37,7 +37,7 @@ fn a_full_update_of_a_simple_resource_is_its_value() {
 
 // M2-103 §11.2: an Initiator that receives a `partial` or a `full` it cannot handle
 // replies with success and Gets the Resource to stay in step.
-/// Spec: m2-103/11.2#3
+/// Spec: m2-103/11.2#3, m2-103/11.1#9
 #[test]
 fn an_update_that_cannot_be_applied_is_answered_and_the_resource_got_again() {
     let (mut script, id) = subscribed_script();
@@ -348,4 +348,53 @@ fn the_update_that_echoes_a_set_replaces_the_data_and_adds_nothing() {
         .map(|(_, _, data)| data.cloned())
         .collect();
     assert_eq!(shown, [Some(expected)]);
+}
+
+// M2-101 §8.11: a subscriber changes data with a Set, never with a Subscription
+// message, which it sends only to start and to end.
+/// Spec: m2-101/8.11#3
+#[test]
+fn a_subscriber_changes_data_with_a_set() {
+    let mut link = Link::new(store(), 256);
+    let made = collected(|out| {
+        link.init
+            .subscribe(&get(Defined::ChannelList), link.now, out)
+    });
+    link.inquiry(made);
+    let subscribe_id = link
+        .init
+        .subscriptions()
+        .map(|(id, _, _)| id.clone())
+        .next()
+        .expect("subscribed");
+    let set = inquiry::Set::full(
+        inquiry::Target::try_from(Defined::LocalOn).unwrap(),
+        property::Data::LocalOn(false),
+    )
+    .unwrap();
+    let made = collected(|out| link.init.set(&set, link.now, out));
+    link.inquiry(made);
+    let mut actions = Vec::new();
+    link.init
+        .unsubscribe(&subscribe_id, link.now, &mut actions)
+        .unwrap();
+    link.run(actions, Vec::new());
+    let from_initiator: Vec<_> = link
+        .wire
+        .iter()
+        .filter(|(to_responder, _)| *to_responder)
+        .filter_map(|(_, message)| chunk_of(message))
+        .filter(|(kind, _)| {
+            *kind == MessageKind::SUBSCRIPTION_INQUIRY || *kind == MessageKind::SET_INQUIRY
+        })
+        .map(|(kind, chunk)| (kind, chunk.header_data().to_vec()))
+        .collect();
+    let [start, set, end] = &from_initiator[..] else {
+        panic!("start, Set and end: {from_initiator:?}");
+    };
+    assert_eq!(start.0, MessageKind::SUBSCRIPTION_INQUIRY);
+    assert!(start.1.starts_with(br#"{"command":"start""#));
+    assert_eq!(set.0, MessageKind::SET_INQUIRY);
+    assert_eq!(end.0, MessageKind::SUBSCRIPTION_INQUIRY);
+    assert!(end.1.starts_with(br#"{"command":"end""#));
 }

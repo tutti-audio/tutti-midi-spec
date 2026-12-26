@@ -7,6 +7,7 @@ use crate::resource::resource_list;
 use crate::store::Error;
 use crate::testing::*;
 use crate::*;
+use tutti_midi_testing::collected;
 
 // M2-103 §13.1.1: an action Resource is listed in the ResourceList, so a store takes no
 // data whose action Link names a Resource it has not declared.
@@ -291,4 +292,23 @@ fn an_action_link_needs_a_settable_target_and_a_selector_a_simple_one() {
         Err(Error::ActionNotSimple(custom("X-Object")))
     );
     assert_eq!(store.put(None, selector("X-Value")), Ok(()));
+}
+
+// M2-106 §2.2, §3.2: a Get of ModeList is answered with an array of objects.
+/// Spec: m2-106/2.2#2
+#[test]
+fn a_get_of_mode_list_is_an_array_of_objects() {
+    let mut store = crate::testing::empty_store();
+    store
+        .declare_modes(vec![mode("a"), mode("b")], mode_id("b"))
+        .unwrap();
+    let mut link = Link::new(store, 4096);
+    let made = collected(|out| link.init.get(&get(Defined::ModeList), link.now, out));
+    let call = link.inquiry(made);
+    let data = link.got(call).unwrap();
+    let header::Json::Array(modes) = data.to_json().unwrap() else {
+        panic!("not an array");
+    };
+    assert_eq!(modes.len(), 2);
+    assert!(modes.iter().all(|m| matches!(m, header::Json::Object(_))));
 }
