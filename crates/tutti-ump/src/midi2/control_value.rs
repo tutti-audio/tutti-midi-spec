@@ -1,7 +1,8 @@
 //! The 32-bit value of a knob, pedal or pressure message.
 
-use tutti_units::{Normalized, RoundFrom};
+use tutti_units::{Bipolar, Normalized, RoundFrom};
 
+use crate::midi2::BendValue;
 use crate::scale;
 use tutti_midi1::{U7, U14};
 
@@ -249,5 +250,42 @@ impl RoundFrom<Normalized> for ControlValue {
     fn round_from(value: Normalized) -> Self {
         // On `0..=1`, so the rounded product is on `0..=u32::MAX`.
         Self(libm::round(value.get() * f64::from(u32::MAX)) as u32)
+    }
+}
+
+/// Converts a value that has a middle, such as pan, to a number from -1.0 to +1.0.
+///
+/// The middle `0x8000_0000` is exactly 0, the two ends exactly -1 and +1, and each side is linear
+/// on its own, as for a [`BendValue`]. Use [`Normalized`] for a value that starts at zero, such
+/// as a volume.
+///
+/// ```
+/// use tutti_ump::midi2::ControlValue;
+/// use tutti_units::{Bipolar, RoundFrom};
+///
+/// assert_eq!(Bipolar::round_from(ControlValue::CENTER).get(), 0.0);
+/// assert_eq!(Bipolar::round_from(ControlValue::MAX).get(), 1.0);
+/// ```
+impl RoundFrom<ControlValue> for Bipolar {
+    #[inline]
+    fn round_from(value: ControlValue) -> Self {
+        Bipolar::round_from(BendValue::new(value.0))
+    }
+}
+
+/// Converts a number from -1.0 to +1.0 to a value with a middle: the reverse of the conversion
+/// to [`Bipolar`].
+///
+/// ```
+/// use tutti_ump::midi2::ControlValue;
+/// use tutti_units::{Bipolar, RoundFrom};
+///
+/// assert_eq!(ControlValue::round_from(Bipolar::NEUTRAL), ControlValue::CENTER);
+/// assert_eq!(ControlValue::round_from(Bipolar::MIN), ControlValue::MIN);
+/// ```
+impl RoundFrom<Bipolar> for ControlValue {
+    #[inline]
+    fn round_from(value: Bipolar) -> Self {
+        Self(BendValue::round_from(value).get())
     }
 }

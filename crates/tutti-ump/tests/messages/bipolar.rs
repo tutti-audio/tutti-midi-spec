@@ -99,3 +99,22 @@ fn a_position_lands_on_the_nearest_bend_word() {
         assert!(error <= 0.5, "{x}: {word:#x} is {error} steps away");
     }
 }
+
+/// A centred controller takes the same scale as a bend: 0 at the middle, -1 and +1 at the ends
+/// (M2-115 section 4.1 keeps the centre).
+#[test]
+fn a_centred_controller_value_converts_as_a_bend_does() {
+    use tutti_ump::midi2::ControlValue;
+
+    for (raw, want) in [
+        (0, -1.0),
+        (0x4000_0000, -0.5),
+        (0x8000_0000, 0.0),
+        (0x8000_0001, 1.0 / UPPER_SPAN),
+        (u32::MAX, 1.0),
+    ] {
+        let got = Bipolar::round_from(ControlValue::new(raw));
+        assert_eq!(got.get(), want, "{raw:#x}");
+        assert_eq!(ControlValue::round_from(got).get(), raw, "{raw:#x}");
+    }
+}
