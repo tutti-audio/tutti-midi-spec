@@ -45,11 +45,11 @@ debug_assert_with_mut_call = "warn"
 
 [workspace.dependencies]
 # The range-checked fields (`#[derive(Unit)]`) and the units the messages carry.
-tutti-units = { git = "https://github.com/tutti-audio/tutti-units", rev = "07e77f48e05c94cc8afdfb6f98e0539a59d60da0", version = "0.1.0", default-features = false }
-tutti-music = { git = "https://github.com/tutti-audio/tutti-units", rev = "07e77f48e05c94cc8afdfb6f98e0539a59d60da0", version = "0.1.0", default-features = false }
-tutti-tempo = { git = "https://github.com/tutti-audio/tutti-units", rev = "07e77f48e05c94cc8afdfb6f98e0539a59d60da0", version = "0.1.0", default-features = false }
+tutti-units = { git = "https://github.com/tutti-audio/tutti-units", rev = "3c1b1b05e59207b4966eac702d26c956ed9b8d39", version = "0.1.0", default-features = false }
+tutti-music = { git = "https://github.com/tutti-audio/tutti-units", rev = "3c1b1b05e59207b4966eac702d26c956ed9b8d39", version = "0.1.0", default-features = false }
+tutti-tempo = { git = "https://github.com/tutti-audio/tutti-units", rev = "3c1b1b05e59207b4966eac702d26c956ed9b8d39", version = "0.1.0", default-features = false }
 # The range contract every range-checked type is tested against.
-tutti-test-support = { git = "https://github.com/tutti-audio/tutti-units", rev = "07e77f48e05c94cc8afdfb6f98e0539a59d60da0" }
+tutti-test-support = { git = "https://github.com/tutti-audio/tutti-units", rev = "3c1b1b05e59207b4966eac702d26c956ed9b8d39" }
 tutti-midi1 = { path = "crates/tutti-midi1", version = "0.1.0", default-features = false }
 tutti-ump = { path = "crates/tutti-ump", version = "0.1.0", default-features = false }
 tutti-midi-derive = { path = "crates/tutti-midi-derive", version = "0.1.0" }
