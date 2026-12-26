@@ -1,146 +1,15 @@
-//! A General MIDI 2 receiver of the notes of one Group's channels (RP-024 with RP-036, RP-037
-//! and RP-045): the Melody and Rhythm Channels, the modes and the GM System messages.
+//! A General MIDI 2 device that reads messages and keeps track of what should sound.
 //!
-//! [`Receiver`] is a layer over [`tutti_universal_sysex::receiver::Receiver`]
-//! ([`universal_receiver`](Receiver::universal_receiver)), which decides which notes sound,
-//! reads each channel's messages and applies the tuning. This one adds General MIDI's rules:
+//! Give [`Receiver`] the messages that arrive on 16 channels. It tells you which notes to start,
+//! change and stop, and it remembers each channel's settings. It makes no sound, has no voices,
+//! starts no thread, takes no time and never waits.
 //!
-//! - which channels are Rhythm Channels, and what Bank Select does to that
-//!   ([`role`](Receiver::role)), and the bank and program each Channel plays
-//!   ([`program`](Receiver::program));
-//! - what a Rhythm Channel does not respond to;
-//! - the status GM1 System On, GM2 System On and GM System Off leave the device in;
-//! - the Reverb's and Chorus's parameters ([`reverb`](Receiver::reverb),
-//!   [`chorus`](Receiver::chorus));
-//! - what Controller Destination Setting routes each Channel's controllers to
-//!   ([`controller_destinations`](Receiver::controller_destinations));
-//! - Active Sensing: [`turn_voices_off`](Receiver::turn_voices_off) on a timeout (section
-//!   5.1);
-//! - what Key-Based Instrument Control sets of each key
-//!   ([`key_controls`](Receiver::key_controls), [`key_pan`](Receiver::key_pan)).
+//! The messages are those of one [`Group`], a set of 16 channels. The rules are
+//! General MIDI 2's (RP-024 with RP-036, RP-037 and RP-045).
 //!
-//! Give it a Group's Channel Voice messages ([`receive`](Receiver::receive), with MIDI 1.0 ones
-//! through [`translate`](Receiver::translate)) and the Universal messages a
-//! [`universal::Reader`] returns for the device
-//! ([`receive_universal`](Receiver::receive_universal)). It owns no voice, starts no thread,
-//! takes no time and never waits.
+//! # Examples
 //!
-//! # Melody and Rhythm Channels
-//!
-//! A Channel starts as the [`InitializedMode`] says, in General MIDI 2 with Channel 10 alone a
-//! Rhythm Channel (sections 2.4 and 3.3.1). On a [switchable
-//! channel](Config::switchable_channels), by default 10 and 11, a Program Change with Bank
-//! 78H/xxH makes it a Rhythm Channel and one with Bank 79H/xxH a Melody Channel (section
-//! 3.3.1); an [`Event::Role`] says so. The Bank Select changes nothing until the Program Change.
-//! Neither releases or mutes a note, and neither resets a controller (sections 3.2 and 3.3.1).
-//!
-//! # A Rhythm Channel
-//!
-//! - **Note Off** is ignored, but for note 88 of the Orchestra Set and notes 47 to 84 of the SFX
-//!   Set ([`percussion`], section 2.8.1), decided by the Drum Set the Channel
-//!   has when the note is struck. A note that takes none goes on until the caller
-//!   [ends](Receiver::end) it, or an all-off message releases or stops it.
-//! - **It stays polyphonic** (Mode 4 is a Melody Channel's, section 2.5): a Mono Mode On with
-//!   M of 1 is its All Notes Off alone (section 3.5.6), and the Legato Footswitch does nothing.
-//! - **Exclusive percussion**: a Note On mutes at once every sounding note of the Channel
-//!   that is in the key's group of the Drum Set the Channel has, an [`Event::Universal`] of a
-//!   note's [`Stop`](midi1::Event::Stop) before the new note starts
-//!   ([`percussion::exclusive_group`], section 2.8.1). A sounding note keeps the group it was
-//!   struck in, so after a change of Drum Set it is muted by a note of the same group alone.
-//! - **No tuning moves its keys**: no key or Scale/Octave tuning and no Master Tuning
-//!   (CA-025; General MIDI 2 sections 4.2, 4.3 and 4.7).
-//! - With [`Config::recommended_ignores`], on by default, it also does not respond to what
-//!   General MIDI 2 recommends: Modulation Depth, Portamento On/Off, the damper, Sostenuto,
-//!   RPN 0, 1, 2 and 5, Pitch Bend and Channel Pressure (sections 3.3, 3.4, 3.6 and 3.7). A
-//!   pedal or switch still takes the value that lifts it, so none put down while the Channel
-//!   was a Melody Channel stays down.
-//!
-//! Its Channel Volume, Expression and Pan are the kit's (sections 3.3.4 to 3.3.6).
-//!
-//! # The instrument's
-//!
-//! The Soft pedal (CC 67, section 3.3.10) is kept as a position, on from 64 and off at first
-//! ([`midi1::Receiver::is_soft_down`](tutti_midi1::receiver::Receiver::is_soft_down)); how a new
-//! note sounds softer is the instrument's. Reset All Controllers and System On lift it, and a
-//! Rhythm Channel does not respond to it.
-//!
-//! The Sound Controllers (CC 71 to 78, sections 3.3.11 to 3.3.18) are each Channel's
-//! [`sound_controller`](tutti_ump::controller_state::ControllerState::sound_controller), no
-//! change at first; how each changes a sound is the instrument's. Reset All Controllers leaves
-//! them (RP-015), System On returns them to no change, and a Rhythm Channel does not respond to
-//! them.
-//!
-//! The Reverb and Chorus Send Levels (CC 91 and 93) are each Channel's too, 40 and 0 at first;
-//! [`effect_send::level`](crate::effect_send::level) gives the amplitude of one (sections
-//! 3.3.19 and 3.3.20). Reset All Controllers leaves them.
-//!
-//! Global Parameter Control sets the Reverb's and the Chorus's parameters (sections 4.4 and
-//! 4.5), Large Hall and Chorus 3 at first and again after System On; how they sound is the
-//! instrument's. It is a parameter at a time: a pair the specification does not define is
-//! ignored (CA-024). The specification asks that it be used where no sound plays, which this
-//! receiver does not check.
-//!
-//! # Controller Destination Setting
-//!
-//! A message routes a Channel's Channel Pressure, or one of its Control Changes, to the
-//! parameters and ranges of section 4.6
-//! ([`controller_destination_setting`](crate::controller_destination_setting)). Each replaces
-//! what its source did, and a Control Change's replaces any other controller's; one for
-//! Polyphonic Key Pressure, which General MIDI 2 does not require, is ignored, as is every
-//! one for a Rhythm Channel. System On returns the Channels to no routing.
-//! [`controller_destinations`](Receiver::controller_destinations) says what a Channel has,
-//! with where its controller is.
-//!
-//! **A routed Control Change does only what its message says** (section 4.6.2: "it will now
-//! only control what the most recent Controller Destination Setting message specifies"). Its
-//! position is kept, and it no longer does its own job: a routed Channel Volume leaves the
-//! volume where it was, a routed damper keeps no note. The same holds for the LSB (CC 33 to
-//! 63) of a routed CC 1 to 31, which is half of that controller's value, and for a message with
-//! no destinations, after which the controller does nothing. A pedal or switch at a value that
-//! lifts it is still lifted, so none put down before the message stays down.
-//!
-//! A message for another Control Change returns the one routed before to its default (section
-//! 4.6.2): the value a Channel starts with, applied to its own job again, so a pedal is lifted
-//! and Channel Volume is 100. Channel Pressure's routing is left as it is. Reset All
-//! Controllers keeps the routings (section 3.5.2 lists no setting).
-//!
-//! **Pitch Control is applied here**: what Channel Pressure and the controller add, each its
-//! range times its position, is the Channel's
-//! [Pitch Control](channel_voice::Receiver::pitch_control), part of every note's pitch. The
-//! specification gives no law between 0 and the full value; this one is linear. Filter Cutoff,
-//! Amplitude and the LFO depths are the instrument's.
-//!
-//! # Key-Based Instrument Control
-//!
-//! A message sets the Volume, Pan, Reverb Send and Chorus Send of one key of one Channel
-//! (section 4.8), kept until the Channel gets another Drum Set, changes between Melody and
-//! Rhythm, or System On. A Melody Channel does not respond to it, as section 4.8 recommends.
-//! [`key_pan`](Receiver::key_pan) is the Pan the key has, its preset of Appendix B until a
-//! message gives one.
-//!
-//! It does not respond to the Controller
-//! Destination Setting either (section 4.6), and the Key-Based Instrument Controllers are the
-//! Rhythm Channels' alone (section 4.8).
-//!
-//! # GM System messages
-//!
-//! GM1 System On and GM2 System On (sections 4.9.1 and 4.9.2) put the device in General MIDI's
-//! initial status: no note, every Channel in Mode 3 (section 2.5) with
-//! [`INITIAL_VALUES`], equal temperament, Channel 10 the Rhythm Channel with the Standard Set,
-//! and the Master settings the All Call ID sets back at their defaults (the device's own stay,
-//! M1 p.57). GM System Off (section 4.9.3) returns it to the [`InitializedMode`]; a device with
-//! none is exclusively General MIDI and ignores it.
-//!
-//! Each is reported as one [`Event::Reset`]: the caller mutes every sound it has, the tails of
-//! released notes too, without a click, and is done within
-//! [`RESET_DEADLINE`](crate::system_message::RESET_DEADLINE). The receiver's own state is reset
-//! when the call returns.
-//!
-//! # Capacity
-//!
-//! [`Receiver::new`] sizes it, and nothing allocates after that. It keeps at least
-//! [`POLYPHONY`] notes (section 2.2), and [`Config::notes`] where that is
-//! more.
+//! A Program Change with bank 78H turns channel 11 into a drum channel:
 //!
 //! ```
 //! use core::num::NonZeroUsize;
@@ -168,6 +37,156 @@
 //! let received = receiver.receive(eleven, program, 1, |_| None);
 //! assert_eq!(received.events, [Event::Role { channel: eleven, role: Role::Rhythm }]);
 //! ```
+//!
+//! # What to give it
+//!
+//! - A channel's messages, through [`receive`](Receiver::receive). A MIDI 1.0 message goes
+//!   through [`translate`](Receiver::translate) first.
+//! - The system messages that a [`universal::Reader`] returns for the device, through
+//!   [`receive_universal`](Receiver::receive_universal).
+//! - A timeout, through [`turn_voices_off`](Receiver::turn_voices_off) (Active Sensing, section
+//!   5.1).
+//!
+//! # What General MIDI adds
+//!
+//! It builds on [`tutti_universal_sysex::receiver::Receiver`]
+//! ([`universal_receiver`](Receiver::universal_receiver)). That one decides which notes sound,
+//! reads each channel's messages and applies the tuning. This one adds:
+//!
+//! - which channels play drums, and the program each plays
+//!   ([`role`](Receiver::role), [`program`](Receiver::program));
+//! - what a drum channel ignores;
+//! - what the GM System messages reset;
+//! - the reverb and chorus settings ([`reverb`](Receiver::reverb), [`chorus`](Receiver::chorus));
+//! - what pressure and one controller change
+//!   ([`controller_destinations`](Receiver::controller_destinations));
+//! - per-drum settings ([`key_controls`](Receiver::key_controls), [`key_pan`](Receiver::key_pan)).
+//!
+//! # Melody and Rhythm Channels
+//!
+//! A channel starts as the [`InitializedMode`] says. In General MIDI 2 only Channel 10 starts with
+//! drums (sections 2.4 and 3.3.1).
+//!
+//! On a [switchable channel](Config::switchable_channels), by default 10 and 11, a Program Change
+//! with bank 78H/xxH makes it a drum channel. Bank 79H/xxH makes it a melody channel (section
+//! 3.3.1). An [`Event::Role`] says so.
+//!
+//! The Bank Select changes nothing until the Program Change. Neither one releases or mutes a note,
+//! and neither resets a controller (sections 3.2 and 3.3.1).
+//!
+//! # A drum channel
+//!
+//! **Note Off is ignored.** The exceptions are note 88 of the Orchestra Set and notes 47 to 84 of
+//! the SFX Set ([`percussion`], section 2.8.1). The kit that the channel has when the note starts
+//! decides. Such a note goes on until you [end](Receiver::end) it, or an all-off message stops it.
+//!
+//! **It stays polyphonic**, so it plays many notes at once (Mode 4 is for melody channels, section
+//! 2.5). A Mono Mode On with M of 1 only stops all notes (section 3.5.6). The Legato Footswitch
+//! does nothing.
+//!
+//! **Drums cut each other off.** A Note On mutes every sounding note of the channel in the same
+//! group of the kit ([`percussion::exclusive_group`], section 2.8.1). You get an
+//! [`Event::Universal`] with a [`Stop`](midi1::Event::Stop) before the new note starts. A note
+//! keeps the group it was struck in, even after the kit changes.
+//!
+//! **No tuning moves its keys**: no key or Scale/Octave tuning and no Master Tuning (CA-025;
+//! General MIDI 2 sections 4.2, 4.3 and 4.7).
+//!
+//! **Some messages are ignored** when [`Config::recommended_ignores`] is on, as it is by default.
+//! General MIDI 2 recommends this (sections 3.3, 3.4, 3.6 and 3.7). The list is:
+//!
+//! - Modulation Depth and Portamento On/Off;
+//! - the damper and Sostenuto pedals;
+//! - RPN 0, 1, 2 and 5;
+//! - Pitch Bend and Channel Pressure.
+//!
+//! A pedal or switch still takes the value that lifts it. So none that was down before stays down.
+//!
+//! The channel's Volume, Expression and Pan are those of the whole kit (sections 3.3.4 to 3.3.6).
+//!
+//! # What your instrument decides
+//!
+//! The receiver keeps these values, and what they sound like is up to you.
+//!
+//! - **The Soft pedal** (CC 67, section 3.3.10) is kept as a position, on from 64 and off at
+//!   first ([`midi1::Receiver::is_soft_down`](tutti_midi1::receiver::Receiver::is_soft_down)).
+//!   Reset All Controllers and System On lift it. A drum channel ignores it.
+//! - **The Sound Controllers** (CC 71 to 78, sections 3.3.11 to 3.3.18) are each channel's
+//!   [`sound_controller`](tutti_ump::controller_state::ControllerState::sound_controller). They
+//!   start at no change. Reset All Controllers leaves them (RP-015). System On returns them to no
+//!   change. A drum channel ignores them.
+//! - **The reverb and chorus sends** (CC 91 and 93) start at 40 and 0.
+//!   [`effect_send::level`](crate::effect_send::level) gives the loudness of one (sections 3.3.19
+//!   and 3.3.20). Reset All Controllers leaves them.
+//! - **The reverb and chorus settings** come from Global Parameter Control (sections 4.4 and 4.5).
+//!   They start at Large Hall and Chorus 3, and return there after System On. It is one setting at
+//!   a time, and a pair that the specification does not define is ignored (CA-024). The
+//!   specification asks that it be sent while no sound plays, which this receiver does not check.
+//!
+//! # Controller Destination Setting
+//!
+//! A message routes a channel's Channel Pressure, or one of its Control Changes, to the effects of
+//! section 4.6 ([`controller_destination_setting`](crate::controller_destination_setting)).
+//!
+//! Each message replaces what its input did before. A message for a Control Change also replaces
+//! that of any other controller. A message for Polyphonic Key Pressure is ignored, since General
+//! MIDI 2 does not require it. So is every message for a drum channel. System On returns all
+//! channels to no routing. [`controller_destinations`](Receiver::controller_destinations) says
+//! what a channel has, with where its controller is.
+//!
+//! **A routed controller does only what its message says** (section 4.6.2: "it will now only
+//! control what the most recent Controller Destination Setting message specifies"). Its position is
+//! kept, but it stops doing its own job. A routed Channel Volume leaves the volume where it was,
+//! and a routed damper keeps no note.
+//!
+//! The same holds for the finer half (CC 33 to 63) of a routed CC 1 to 31. It holds too for a
+//! message with no effects, after which the controller does nothing. A pedal or switch at a value
+//! that lifts it is still lifted.
+//!
+//! A message for another controller returns the old one to its default (section 4.6.2). That is the
+//! value a channel starts with, applied to its own job again, so a pedal is lifted and Channel
+//! Volume is 100. Channel Pressure's routing is left alone. Reset All Controllers keeps the
+//! routings (section 3.5.2 lists no setting).
+//!
+//! **Pitch Control is applied here.** What pressure and the controller add, each its range times
+//! its position, is the channel's [Pitch Control](channel_voice::Receiver::pitch_control). It is
+//! part of every note's pitch. The specification gives no curve between zero and full, and this one
+//! is even. Filter Cutoff, Amplitude and the LFO depths are up to your instrument.
+//!
+//! # Key-Based Instrument Control
+//!
+//! A message sets the Volume, Pan, Reverb Send and Chorus Send of one drum (section 4.8). The
+//! setting stays until the channel gets another kit, changes between melody and drums, or System On.
+//!
+//! A melody channel does not respond to it, as section 4.8 recommends. The Key-Based Instrument
+//! Controllers are for drum channels alone. Drum channels do not respond to Controller Destination
+//! Setting (section 4.6). [`key_pan`](Receiver::key_pan) is the pan a drum has: its kit's own
+//! (Appendix B), until a message gives one.
+//!
+//! # GM System messages
+//!
+//! GM1 System On and GM2 System On (sections 4.9.1 and 4.9.2) put the device in General MIDI's
+//! starting state:
+//!
+//! - no note sounds;
+//! - every channel is in Mode 3 (section 2.5) with [`INITIAL_VALUES`];
+//! - tuning is equal temperament;
+//! - Channel 10 plays the Standard Set;
+//! - the Master settings sent to all devices are back at their defaults, while those sent to this
+//!   device stay (M1 p.57).
+//!
+//! GM System Off (section 4.9.3) returns it to the [`InitializedMode`]. A device with no such mode
+//! is only General MIDI and ignores it.
+//!
+//! Each one is reported as one [`Event::Reset`]. You then mute every sound, the tails of released
+//! notes too, without a click, within
+//! [`RESET_DEADLINE`](crate::system_message::RESET_DEADLINE). The receiver's own state is already
+//! reset when the call returns.
+//!
+//! # Capacity
+//!
+//! [`Receiver::new`] reserves all the memory, and nothing allocates after that. It keeps at least
+//! [`POLYPHONY`] notes (section 2.2), or [`Config::notes`] if that is more.
 
 use alloc::boxed::Box;
 use alloc::vec::Vec;
@@ -222,20 +241,41 @@ const CHANNEL_10: Set<MidiChannel> = Set::from_bits(0b0000_0010_0000_0000).unwra
 /// [`crate::channel::DEFAULT_RHYTHM_CHANNEL`] and [`crate::channel::SECOND_RHYTHM_CHANNEL`].
 const CHANNELS_10_AND_11: Set<MidiChannel> = Set::from_bits(0b0000_0110_0000_0000).unwrap();
 
-/// The mode a device starts in and GM System Off returns it to (section 4.9.3).
+/// The settings a device starts with, and returns to on GM System Off (section 4.9.3).
+///
+/// # Examples
+///
+/// ```
+/// use tutti_general_midi::receiver::InitializedMode;
+///
+/// let mode = InitializedMode::general_midi_2();
+/// assert!(!mode.mono);
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct InitializedMode {
-    /// What each Channel's controllers start with.
+    /// What each channel's controls start at.
     pub initial_values: InitialValues,
-    /// Whether each Channel starts in Mono (Mode 4).
+    /// Whether each channel starts in Mono, playing one note at a time (Mode 4).
     pub mono: bool,
-    /// The Rhythm Channels it starts with. They start in Poly whatever `mono` says.
+    /// The channels that start with drums. They start polyphonic whatever `mono` says.
     pub rhythm_channels: Set<MidiChannel>,
 }
 
 impl InitializedMode {
-    /// General MIDI 2's initial status: [`INITIAL_VALUES`], Mode 3 and Channel 10 the Rhythm
-    /// Channel (sections 2.4, 2.5 and 3). What an exclusively General MIDI device starts in.
+    /// Returns General MIDI 2's starting settings.
+    ///
+    /// These are [`INITIAL_VALUES`], Mode 3 (many notes at once) and drums on Channel 10 (sections 2.4,
+    /// 2.5 and 3). A device that is only General MIDI starts here.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_general_midi::receiver::InitializedMode;
+    /// use tutti_midi1::MidiChannel;
+    ///
+    /// let mode = InitializedMode::general_midi_2();
+    /// assert!(mode.rhythm_channels.contains(MidiChannel::new(9).unwrap()));
+    /// ```
     #[must_use]
     pub const fn general_midi_2() -> Self {
         Self {
@@ -246,43 +286,76 @@ impl InitializedMode {
     }
 }
 
-/// What a [`Receiver`] is built with.
+/// The choices a [`Receiver`] is built with.
+///
+/// [`Config::new`] gives the usual ones, and the `with_` methods change one each.
+///
+/// # Examples
+///
+/// ```
+/// use core::num::NonZeroUsize;
+/// use tutti_general_midi::receiver::Config;
+/// use tutti_units::Semitones;
+/// use tutti_universal_sysex::tuning::Capacity;
+///
+/// let config = Config::new(NonZeroUsize::new(64).unwrap(), Semitones::new(48.0), Capacity::DEFAULT)
+///     .with_redamper(false);
+/// assert!(config.sostenuto);
+/// assert!(!config.redamper);
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Config {
-    /// The most notes it keeps, those whose key is down and those that sound; raised to
-    /// [`POLYPHONY`] when less.
+    /// The most notes it keeps at once, counting keys that are down and notes still sounding.
+    ///
+    /// A smaller number than [`POLYPHONY`] is raised to it.
     pub notes: NonZeroUsize,
-    /// What a Mono Channel does with an overlapped note.
+    /// What a Mono channel does when a new note starts while one plays.
     pub mono_overlap: Overlap,
-    /// Whether CC 66 keeps notes. General MIDI 2 requires it (section 3.3.9).
+    /// Whether the Sostenuto pedal (CC 66) sustains notes, as General MIDI 2 requires (section 3.3.9).
     pub sostenuto: bool,
-    /// Whether the damper pressed after a Note Off takes the releasing note again, an
-    /// [`midi1::Event::Recapture`]. General MIDI 2 requires it of pianos and related timbres
-    /// (section 3.3.7): the caller applies it to those, and to a note whose level is above its
-    /// sustain level.
+    /// Whether pressing the damper pedal after a Note Off catches the fading note again.
+    ///
+    /// This is an [`midi1::Event::Recapture`]. General MIDI 2 requires it of pianos and similar sounds
+    /// (section 3.3.7). Apply it to those, and to a note louder than its sustain level.
     pub redamper: bool,
-    /// The Channels a Program Change with Bank 78H or 79H switches between Rhythm and Melody:
-    /// 10 and 11 (section 3.3.1). Any other may be added (section 2.4, optional).
+    /// The channels that a Program Change with bank 78H or 79H switches between drums and melody.
+    ///
+    /// By default 10 and 11 (section 3.3.1). You may add others (section 2.4, optional).
     pub switchable_channels: Set<MidiChannel>,
-    /// Whether Rhythm Channels also do not respond to what General MIDI 2 recommends they not
-    /// (see [the module docs](self)).
+    /// Whether drum channels also ignore what General MIDI 2 recommends they ignore.
+    ///
+    /// See [the module page](self).
     pub recommended_ignores: bool,
-    /// The device's mode apart from General MIDI, or `None` for a device that is exclusively
-    /// General MIDI, which starts in [`InitializedMode::general_midi_2`] and ignores GM System
-    /// Off (section 4.9.3).
+    /// The device's own settings, or `None` for a device that is only General MIDI.
+    ///
+    /// Such a device starts in [`InitializedMode::general_midi_2`] and ignores GM System Off
+    /// (section 4.9.3).
     pub initialized_mode: Option<InitializedMode>,
-    /// How far a full Per-Note Pitch Bend reaches until RPN 00/07 says otherwise.
+    /// How far a full Per-Note Pitch Bend reaches, until RPN 00/07 says otherwise.
     pub per_note_bend_range: Semitones,
-    /// How many tuning banks, and programs a bank, it stores.
+    /// How many tuning banks, and programs in each, it can store.
     pub tuning: Capacity,
     /// The device's own ID, which its replies carry.
     pub device: DeviceId,
 }
 
 impl Config {
-    /// An exclusively General MIDI 2 device with room for `notes` notes: legato on overlap,
-    /// Sostenuto, re-damper, Channels 10 and 11 switchable, the recommended ignores, and the
-    /// device [`DeviceId::DEFAULT`].
+    /// Creates the usual choices for a device that is only General MIDI 2, with room for `notes` notes.
+    ///
+    /// A Mono channel plays a new note legato, Sostenuto and re-damper are on, channels 10 and 11 can
+    /// switch, drum channels ignore what is recommended, and the device ID is [`DeviceId::DEFAULT`].
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use core::num::NonZeroUsize;
+    /// use tutti_general_midi::receiver::Config;
+    /// use tutti_units::Semitones;
+    /// use tutti_universal_sysex::tuning::Capacity;
+    ///
+    /// let config = Config::new(NonZeroUsize::new(64).unwrap(), Semitones::new(48.0), Capacity::DEFAULT);
+    /// assert!(config.initialized_mode.is_none());
+    /// ```
     #[must_use]
     pub const fn new(
         notes: NonZeroUsize,
@@ -303,59 +376,165 @@ impl Config {
         }
     }
 
-    /// This configuration with `mono_overlap`.
+    /// Returns this configuration with `mono_overlap`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_general_midi::receiver::Config;
+    /// # use tutti_units::Semitones;
+    /// # use tutti_universal_sysex::tuning::Capacity;
+    /// use tutti_midi1::receiver::Overlap;
+    ///
+    /// # let config = Config::new(NonZeroUsize::new(64).unwrap(), Semitones::new(48.0), Capacity::DEFAULT);
+    /// assert_eq!(config.with_mono_overlap(Overlap::Legato), config);
+    /// ```
     #[must_use]
     pub const fn with_mono_overlap(mut self, mono_overlap: Overlap) -> Self {
         self.mono_overlap = mono_overlap;
         self
     }
 
-    /// This configuration with CC 66 keeping notes, or not.
+    /// Returns this configuration with the Sostenuto pedal on or off.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_general_midi::receiver::{Config, Receiver};
+    /// # use tutti_ump::Group;
+    /// # use tutti_units::Semitones;
+    /// # use tutti_universal_sysex::tuning::Capacity;
+    /// # let config = Config::new(NonZeroUsize::new(64).unwrap(), Semitones::new(48.0), Capacity::DEFAULT);
+    /// assert!(!config.with_sostenuto(false).sostenuto);
+    /// ```
     #[must_use]
     pub const fn with_sostenuto(mut self, sostenuto: bool) -> Self {
         self.sostenuto = sostenuto;
         self
     }
 
-    /// This configuration with re-damper, or without.
+    /// Returns this configuration with re-damper on or off.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_general_midi::receiver::{Config, Receiver};
+    /// # use tutti_ump::Group;
+    /// # use tutti_units::Semitones;
+    /// # use tutti_universal_sysex::tuning::Capacity;
+    /// # let config = Config::new(NonZeroUsize::new(64).unwrap(), Semitones::new(48.0), Capacity::DEFAULT);
+    /// assert!(!config.with_redamper(false).redamper);
+    /// ```
     #[must_use]
     pub const fn with_redamper(mut self, redamper: bool) -> Self {
         self.redamper = redamper;
         self
     }
 
-    /// This configuration with `channels` switchable by Bank Select.
+    /// Returns this configuration with `channels` switchable between drums and melody.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_general_midi::receiver::{Config, Receiver};
+    /// # use tutti_ump::Group;
+    /// # use tutti_units::Semitones;
+    /// # use tutti_universal_sysex::tuning::Capacity;
+    /// # let config = Config::new(NonZeroUsize::new(64).unwrap(), Semitones::new(48.0), Capacity::DEFAULT);
+    /// # use tutti_midi_set::Set;
+    /// # use tutti_midi1::MidiChannel;
+    /// let config = config.with_switchable_channels(Set::default());
+    /// assert!(!config.switchable_channels.contains(MidiChannel::new(10).unwrap()));
+    /// ```
     #[must_use]
     pub const fn with_switchable_channels(mut self, channels: Set<MidiChannel>) -> Self {
         self.switchable_channels = channels;
         self
     }
 
-    /// This configuration with the recommended ignores, or without.
+    /// Returns this configuration with the recommended ignores on or off.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_general_midi::receiver::{Config, Receiver};
+    /// # use tutti_ump::Group;
+    /// # use tutti_units::Semitones;
+    /// # use tutti_universal_sysex::tuning::Capacity;
+    /// # let config = Config::new(NonZeroUsize::new(64).unwrap(), Semitones::new(48.0), Capacity::DEFAULT);
+    /// assert!(!config.with_recommended_ignores(false).recommended_ignores);
+    /// ```
     #[must_use]
     pub const fn with_recommended_ignores(mut self, ignores: bool) -> Self {
         self.recommended_ignores = ignores;
         self
     }
 
-    /// This configuration for a device with the initialized mode `mode`.
+    /// Returns this configuration for a device with its own settings `mode`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_general_midi::receiver::{Config, Receiver};
+    /// # use tutti_ump::Group;
+    /// # use tutti_units::Semitones;
+    /// # use tutti_universal_sysex::tuning::Capacity;
+    /// # let config = Config::new(NonZeroUsize::new(64).unwrap(), Semitones::new(48.0), Capacity::DEFAULT);
+    /// use tutti_general_midi::receiver::InitializedMode;
+    ///
+    /// let config = config.with_initialized_mode(InitializedMode::general_midi_2());
+    /// assert!(config.initialized_mode.is_some());
+    /// ```
     #[must_use]
     pub const fn with_initialized_mode(mut self, mode: InitializedMode) -> Self {
         self.initialized_mode = Some(mode);
         self
     }
 
-    /// This configuration for the device `device`.
+    /// Returns this configuration for the device ID `device`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_general_midi::receiver::{Config, Receiver};
+    /// # use tutti_ump::Group;
+    /// # use tutti_units::Semitones;
+    /// # use tutti_universal_sysex::tuning::Capacity;
+    /// # let config = Config::new(NonZeroUsize::new(64).unwrap(), Semitones::new(48.0), Capacity::DEFAULT);
+    /// use tutti_universal_sysex::DeviceId;
+    ///
+    /// assert_eq!(config.with_device(DeviceId::DEFAULT), config);
+    /// ```
     #[must_use]
     pub const fn with_device(mut self, device: DeviceId) -> Self {
         self.device = device;
         self
     }
 
-    /// The most events one call of a [`Receiver`] built with this reports: the universal
-    /// receiver's ([`universal_receiver::Config::max_events`]), or, were it ever more, a role
-    /// and a pitch for every Channel, and one pitch more for a Pitch Control. A caller that copies the events out can size its buffer
-    /// with it.
+    /// Returns the most events that one call of a receiver built with this can report.
+    ///
+    /// Size a buffer with it if you copy the events out. It is the universal receiver's figure
+    /// ([`universal_receiver::Config::max_events`]), or one role and one pitch for every channel and one
+    /// more pitch for a Pitch Control, whichever is larger.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_general_midi::receiver::{Config, Receiver};
+    /// # use tutti_ump::Group;
+    /// # use tutti_units::Semitones;
+    /// # use tutti_universal_sysex::tuning::Capacity;
+    /// # let config = Config::new(NonZeroUsize::new(64).unwrap(), Semitones::new(48.0), Capacity::DEFAULT);
+    /// assert!(config.max_events() > 16);
+    /// ```
     #[must_use]
     pub const fn max_events(&self) -> usize {
         // The bound is the capacity's, not the mode's.
@@ -397,54 +576,55 @@ impl Config {
     }
 }
 
-/// What the caller is to do.
+/// Something you are asked to do.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Event<Id> {
-    /// What the universal receiver says: start, move, release, retune or stop a note.
+    /// Start, move, release, retune or stop a note.
     Universal(universal_receiver::Event<Id>),
-    /// `channel` is now a `role` Channel: its Program Changes select from that role's sound
-    /// set.
+    /// A channel changed between melody and drums, so its Program Changes pick from the other sounds.
     Role {
-        /// The Channel.
+        /// The channel.
         channel: MidiChannel,
-        /// Its role.
+        /// Its new role.
         role: Role,
     },
-    /// A GM System message, or an MPE receiver's System Reset, reset the device to `0`: mute every sound, tails too, without a
-    /// click, within [`RESET_DEADLINE`](crate::system_message::RESET_DEADLINE). Every note,
-    /// pedal and controller is forgotten here, so every channel's pitch and level is to be read
-    /// again.
+    /// The device was reset by a GM System message, or by an MPE receiver's System Reset.
+    ///
+    /// Mute every sound, tails too, without a click, within
+    /// [`RESET_DEADLINE`](crate::system_message::RESET_DEADLINE). The receiver has already forgotten
+    /// every note, pedal and controller, so read every channel's pitch and level again.
     Reset(Status),
 }
 
-/// What a message did.
+/// What a channel message did.
 #[derive(Debug, PartialEq, Clone, Copy)]
 pub struct Received<'a, Id> {
-    /// The strike a Note On started or a Note Off ended, or `None` when the message was for no
-    /// note.
+    /// The note that a Note On started or a Note Off ended, or `None` if it was about no note.
     pub note: Option<Id>,
     /// What to do, in order.
     pub events: &'a [Event<Id>],
 }
 
-/// What a Universal message did.
+/// What a system message did.
 #[derive(Debug, PartialEq, Clone, Copy)]
 pub struct Response<'a, Id> {
     /// What to do, in order.
     pub events: &'a [Event<Id>],
-    /// The message to send back, or `None` when the one read asks for none.
+    /// The message to send back, or `None` when nothing is asked for.
     pub reply: Option<Addressed>,
 }
 
-/// What a Channel plays: a program of a bank, on a Rhythm Channel a Drum Set
-/// ([`Receiver::program`]).
+/// The instrument a channel plays: a bank and a program number.
+///
+/// On a drum channel the program is the drum kit. [`Receiver::program`] returns it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Program {
-    /// The bank: the MSB of the Channel's role, 79H ([`SOUND_SET_BANK`]) or 78H
-    /// ([`PERCUSSION_BANK`]), and the LSB of the last Bank Select taken.
+    /// The bank: its MSB is the role's, and its LSB is that of the last Bank Select taken.
+    ///
+    /// The MSB is 79H ([`SOUND_SET_BANK`]) for melody and 78H ([`PERCUSSION_BANK`]) for drums.
     pub bank: Bank,
-    /// The program number, from 0.
+    /// The program number, counted from 0.
     pub number: U7,
 }
 
@@ -531,12 +711,14 @@ struct Route {
     control_change: Option<(controller_destination_setting::ControllerNumber, Ranges)>,
 }
 
-/// What a [`Receiver`] has been told that outlives its notes, as
-/// [`checkpoint`](Receiver::checkpoint) takes it: the universal receiver's
-/// [`Checkpoint`](universal_receiver::Checkpoint), the device's status, each Channel's role,
-/// program and Bank Select, Controller Destination Settings, routable controllers' positions
-/// and Key-Based Instrument Controls, and the Reverb and Chorus. Its size is fixed by the
-/// receiver's tuning capacity; it holds the keys' controls on the heap and is not `Copy`.
+/// A saved copy of what a [`Receiver`] has been told, to go back to later.
+///
+/// [`checkpoint`](Receiver::checkpoint) takes one and [`restore`](Receiver::restore) uses it. It
+/// keeps what lasts beyond the notes: the universal receiver's
+/// [`Checkpoint`](universal_receiver::Checkpoint), the device's status, each channel's role,
+/// program and Bank Select, routings and controller positions, the settings of single drums, and
+/// the reverb and chorus. Its size is fixed by the receiver's tuning capacity. The drum settings are
+/// on the heap, so it is not `Copy`.
 #[derive(Clone, Debug)]
 pub struct Checkpoint {
     universal: universal_receiver::Checkpoint,
@@ -552,7 +734,48 @@ pub struct Checkpoint {
     keys: Box<[Keys]>,
 }
 
-/// The receiver, over the caller's note id `Id`. See the module docs.
+/// A General MIDI 2 device's memory of 16 channels and their notes.
+///
+/// `Id` is your own name for a note, which you give with each Note On and get back in every event
+/// about it. See [the module page](self) for the rules it follows.
+///
+/// # Examples
+///
+/// A note starts and then stops:
+///
+/// ```
+/// use core::num::NonZeroUsize;
+/// use tutti_general_midi::receiver::{Config, Receiver};
+/// use tutti_midi1::MidiChannel;
+/// use tutti_midi1::channel_voice::NoteNumber;
+/// use tutti_ump::Group;
+/// use tutti_ump::midi2::{Attribute, ChannelVoice, Velocity};
+/// use tutti_units::Semitones;
+/// use tutti_universal_sysex::tuning::Capacity;
+///
+/// let config = Config::new(
+///     NonZeroUsize::new(64).unwrap(),
+///     Semitones::new(48.0),
+///     Capacity::DEFAULT,
+/// );
+/// let mut receiver = Receiver::<u32>::new(Group::MIN, config);
+/// let piano = MidiChannel::new(0).unwrap();
+/// let key = NoteNumber::new(60).unwrap();
+///
+/// let on = ChannelVoice::NoteOn {
+///     note: key,
+///     velocity: Velocity::new(0x8000),
+///     attribute: Attribute::NoAttributeData,
+/// };
+/// assert_eq!(receiver.receive(piano, on, 1, |_| None).note, Some(1));
+///
+/// let off = ChannelVoice::NoteOff {
+///     note: key,
+///     velocity: Velocity::new(0),
+///     attribute: Attribute::NoAttributeData,
+/// };
+/// assert_eq!(receiver.receive(piano, off, 2, |_| None).note, Some(1));
+/// ```
 #[derive(Debug)]
 pub struct Receiver<Id> {
     group: Group,
@@ -576,8 +799,7 @@ pub struct Receiver<Id> {
 }
 
 impl<Id: Copy + Eq> Clone for Receiver<Id> {
-    /// A copy with the original's room: a derived clone would shrink it, and a message would
-    /// then allocate.
+    /// Returns a copy with the same room, so that no later message allocates.
     fn clone(&self) -> Self {
         let mut grouped = Vec::with_capacity(self.grouped.capacity());
         grouped.extend_from_slice(&self.grouped);
@@ -600,14 +822,22 @@ impl<Id: Copy + Eq> Clone for Receiver<Id> {
 }
 
 impl<Id: Copy + Eq> Receiver<Id> {
-    /// The most packets [`chase`](Self::chase) writes of a receiver with room for `tuning`: the
-    /// channel voice receiver's, a tuning dump of every program, the sixteen Scale/Octave
-    /// Tuning messages there can be, two
-    /// Program Changes for each Channel, the one SysEx7 packet of a GM System message, the
-    /// seven of the Reverb's and Chorus's Global Parameter Control messages, the six of the
-    /// Master settings and, for each
-    /// Channel, those of two Controller Destination Settings, the positions of the
-    /// controllers one could route and a Key-Based Instrument Control of every key.
+    /// Returns the most packets [`chase`](Self::chase) writes for a receiver with room for `tuning`.
+    ///
+    /// It counts the channel receiver's own packets, a tuning dump of every program and the sixteen
+    /// Scale/Octave Tuning messages there can be. It adds two Program Changes per channel, one packet
+    /// for a GM System message, seven for the reverb and chorus and six for the Master settings. Per
+    /// channel it adds two routings, the positions of the routable controllers and a setting for every
+    /// drum key.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_general_midi::receiver::Receiver;
+    /// use tutti_universal_sysex::tuning::Capacity;
+    ///
+    /// assert!(Receiver::<u32>::chase_messages(Capacity::DEFAULT) > 0);
+    /// ```
     #[must_use]
     pub const fn chase_messages(tuning: Capacity) -> usize {
         channel_voice::Receiver::<u8>::CHASE_MESSAGES
@@ -620,8 +850,25 @@ impl<Id: Copy + Eq> Receiver<Id> {
             + CHANNELS * (ROUTE_PACKETS + ROUTABLE as usize + KEYS * KEY_PACKETS)
     }
 
-    /// A receiver of `group`'s channels built with `config`, in its initialized mode.
-    /// Allocates; nothing else does.
+    /// Creates a receiver of `group`'s channels, in its starting settings.
+    ///
+    /// This is the only method that allocates.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_general_midi::channel::Role;
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_general_midi::receiver::{Config, Receiver};
+    /// # use tutti_ump::Group;
+    /// # use tutti_units::Semitones;
+    /// # use tutti_universal_sysex::tuning::Capacity;
+    /// # let config = Config::new(NonZeroUsize::new(64).unwrap(), Semitones::new(48.0), Capacity::DEFAULT);
+    /// use tutti_midi1::MidiChannel;
+    ///
+    /// let receiver = Receiver::<u32>::new(Group::MIN, config);
+    /// assert_eq!(receiver.role(MidiChannel::new(9).unwrap()), Role::Rhythm);
+    /// ```
     #[must_use]
     pub fn new(group: Group, config: Config) -> Self {
         let mode = config.mode();
@@ -645,17 +892,17 @@ impl<Id: Copy + Eq> Receiver<Id> {
         receiver
     }
 
-    /// Returns what it was built with.
+    /// Returns the choices it was built with.
     #[must_use]
     pub fn config(&self) -> Config {
         self.config
     }
 
-    /// Reads a MIDI 1.0 Channel Voice message of `channel` as MIDI 2.0, for
-    /// [`receive`](Self::receive)
-    /// ([`channel_voice::Receiver::translate`](tutti_ump::receiver::Receiver::translate)): a
-    /// Bank Select comes with the next Program Change. A Control Change the Channel routes is
-    /// read as itself, a Data Entry too.
+    /// Turns a MIDI 1.0 message of `channel` into MIDI 2.0, ready for [`receive`](Self::receive).
+    ///
+    /// A Bank Select is kept until the next Program Change, and comes with it. A Control Change that the
+    /// channel routes is read as itself, and so is a Data Entry. See
+    /// [`channel_voice::Receiver::translate`](tutti_ump::receiver::Receiver::translate).
     pub fn translate(
         &mut self,
         channel: MidiChannel,
@@ -670,9 +917,32 @@ impl<Id: Copy + Eq> Receiver<Id> {
         self.universal.translate(channel, message)
     }
 
-    /// Reads one Channel Voice message of `channel`, a Note On as the strike `id`, as
-    /// [`universal_receiver::Receiver::receive`] does, by General MIDI's rules (see [the
-    /// module docs](self)).
+    /// Reads one channel message, and says what to do.
+    ///
+    /// A Note On starts the note `id`. The `choose` closure is that of
+    /// [`universal_receiver::Receiver::receive`]. General MIDI's rules apply (see [the module
+    /// page](self)).
+    ///
+    /// # Examples
+    ///
+    /// Channel 1 takes a Program Change:
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_general_midi::receiver::{Config, Receiver};
+    /// # use tutti_ump::Group;
+    /// # use tutti_units::Semitones;
+    /// # use tutti_universal_sysex::tuning::Capacity;
+    /// # let config = Config::new(NonZeroUsize::new(64).unwrap(), Semitones::new(48.0), Capacity::DEFAULT);
+    /// use tutti_midi1::{MidiChannel, U7};
+    /// use tutti_ump::midi2::ChannelVoice;
+    ///
+    /// let mut receiver = Receiver::<u32>::new(Group::MIN, config);
+    /// let piano = MidiChannel::new(0).unwrap();
+    /// let change = ChannelVoice::ProgramChange { program: U7::new(5).unwrap(), bank: None };
+    /// receiver.receive(piano, change, 1, |_| None);
+    /// assert_eq!(receiver.program(piano).number.get(), 5);
+    /// ```
     pub fn receive(
         &mut self,
         channel: MidiChannel,
@@ -914,10 +1184,33 @@ impl<Id: Copy + Eq> Receiver<Id> {
         self.grouped.push((id, group));
     }
 
-    /// Reads one Universal System Exclusive message for this device
-    /// ([`universal::Reader`] returns them): a GM System message resets it (see [the module
-    /// docs](self)), and every other is the universal receiver's
-    /// ([`universal_receiver::Receiver::receive_universal`]).
+    /// Reads one system message for this device, as a [`universal::Reader`] returns it.
+    ///
+    /// A GM System message resets the device (see [the module page](self)). Every other message goes to
+    /// [`universal_receiver::Receiver::receive_universal`].
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_general_midi::receiver::{Config, Receiver};
+    /// # use tutti_ump::Group;
+    /// # use tutti_units::Semitones;
+    /// # use tutti_universal_sysex::tuning::Capacity;
+    /// # let config = Config::new(NonZeroUsize::new(64).unwrap(), Semitones::new(48.0), Capacity::DEFAULT);
+    /// use tutti_general_midi::receiver::Event;
+    /// use tutti_general_midi::system_message::Status;
+    /// use tutti_universal_sysex::universal::NonRealTime;
+    /// use tutti_universal_sysex::{Addressed, Recipient, Universal, gm};
+    ///
+    /// let mut receiver = Receiver::<u32>::new(Group::MIN, config);
+    /// let system_on = Addressed {
+    ///     device_id: Recipient::AllCall,
+    ///     message: Universal::NonRealTime(NonRealTime::GeneralMidi(gm::Mode::Level2SystemOn)),
+    /// };
+    /// let response = receiver.receive_universal(system_on);
+    /// assert_eq!(response.events, [Event::Reset(Status::Level2)]);
+    /// ```
     pub fn receive_universal(&mut self, heard: Addressed) -> Response<'_, Id> {
         self.out.clear();
         let mut reply = None;
@@ -960,20 +1253,68 @@ impl<Id: Copy + Eq> Receiver<Id> {
         }
     }
 
-    /// The Reverb's parameters (section 4.4).
+    /// Returns the reverb's settings (section 4.4).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_general_midi::reverb::Parameters;
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_general_midi::receiver::{Config, Receiver};
+    /// # use tutti_ump::Group;
+    /// # use tutti_units::Semitones;
+    /// # use tutti_universal_sysex::tuning::Capacity;
+    /// # let config = Config::new(NonZeroUsize::new(64).unwrap(), Semitones::new(48.0), Capacity::DEFAULT);
+    ///
+    /// let receiver = Receiver::<u32>::new(Group::MIN, config);
+    /// assert_eq!(receiver.reverb(), Parameters::default());
+    /// ```
     #[must_use]
     pub fn reverb(&self) -> reverb::Parameters {
         self.reverb
     }
 
-    /// The Chorus's parameters (section 4.5).
+    /// Returns the chorus's settings (section 4.5).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_general_midi::chorus::Parameters;
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_general_midi::receiver::{Config, Receiver};
+    /// # use tutti_ump::Group;
+    /// # use tutti_units::Semitones;
+    /// # use tutti_universal_sysex::tuning::Capacity;
+    /// # let config = Config::new(NonZeroUsize::new(64).unwrap(), Semitones::new(48.0), Capacity::DEFAULT);
+    ///
+    /// let receiver = Receiver::<u32>::new(Group::MIN, config);
+    /// assert_eq!(receiver.chorus(), Parameters::default());
+    /// ```
     #[must_use]
     pub fn chorus(&self) -> chorus::Parameters {
         self.chorus
     }
 
-    /// What Controller Destination Setting routes the controllers of `channel` to (section
-    /// 4.6): nothing on a Rhythm Channel that does not respond to it.
+    /// Returns what pressure and one controller change on `channel` (section 4.6).
+    ///
+    /// It is nothing on a drum channel that does not respond to the setting.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_general_midi::controller_destination_setting::Routing;
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_general_midi::receiver::{Config, Receiver};
+    /// # use tutti_ump::Group;
+    /// # use tutti_units::Semitones;
+    /// # use tutti_universal_sysex::tuning::Capacity;
+    /// # let config = Config::new(NonZeroUsize::new(64).unwrap(), Semitones::new(48.0), Capacity::DEFAULT);
+    /// use tutti_midi1::MidiChannel;
+    ///
+    /// let receiver = Receiver::<u32>::new(Group::MIN, config);
+    /// let channel = MidiChannel::new(0).unwrap();
+    /// assert_eq!(receiver.controller_destinations(channel), Routing::default());
+    /// ```
     #[must_use]
     pub fn controller_destinations(&self, channel: MidiChannel) -> Routing {
         if !self.is_routable(channel) {
@@ -996,8 +1337,27 @@ impl<Id: Copy + Eq> Receiver<Id> {
         }
     }
 
-    /// What Key-Based Instrument Control set of `key` of `channel` (section 4.8): the presets
-    /// on a Melody Channel that does not respond to it.
+    /// Returns what has been set for drum `key` of `channel` (section 4.8).
+    ///
+    /// A melody channel that does not respond to the setting reports the starting settings.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_general_midi::key_based_instrument_control::Controls;
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_general_midi::receiver::{Config, Receiver};
+    /// # use tutti_ump::Group;
+    /// # use tutti_units::Semitones;
+    /// # use tutti_universal_sysex::tuning::Capacity;
+    /// # let config = Config::new(NonZeroUsize::new(64).unwrap(), Semitones::new(48.0), Capacity::DEFAULT);
+    /// use tutti_midi1::MidiChannel;
+    /// use tutti_midi1::channel_voice::NoteNumber;
+    ///
+    /// let receiver = Receiver::<u32>::new(Group::MIN, config);
+    /// let drums = MidiChannel::new(9).unwrap();
+    /// assert_eq!(receiver.key_controls(drums, NoteNumber::new(36).unwrap()), Controls::PRESET);
+    /// ```
     #[must_use]
     pub fn key_controls(&self, channel: MidiChannel, key: NoteNumber) -> Controls {
         if self.is_keyed(channel) {
@@ -1007,9 +1367,28 @@ impl<Id: Copy + Eq> Receiver<Id> {
         }
     }
 
-    /// The Pan of `key` of the Rhythm Channel `channel`: what a message gave it, else its
-    /// Drum Set's preset ([`percussion::preset_pan`]). `None` on a Melody Channel, and for a
-    /// key that sounds nothing and was given none.
+    /// Returns where drum `key` of `channel` sits between left and right.
+    ///
+    /// A message's pan wins over the kit's own ([`percussion::preset_pan`]). It is `None` on a melody
+    /// channel, and for a key that sounds nothing and was given no pan.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_general_midi::receiver::{Config, Receiver};
+    /// # use tutti_ump::Group;
+    /// # use tutti_units::Semitones;
+    /// # use tutti_universal_sysex::tuning::Capacity;
+    /// # let config = Config::new(NonZeroUsize::new(64).unwrap(), Semitones::new(48.0), Capacity::DEFAULT);
+    /// use tutti_midi1::{MidiChannel, U7};
+    /// use tutti_midi1::channel_voice::NoteNumber;
+    ///
+    /// let receiver = Receiver::<u32>::new(Group::MIN, config);
+    /// let hi_hat = NoteNumber::new(42).unwrap();
+    /// assert_eq!(receiver.key_pan(MidiChannel::new(9).unwrap(), hi_hat).map(U7::get), Some(84));
+    /// assert_eq!(receiver.key_pan(MidiChannel::new(0).unwrap(), hi_hat), None);
+    /// ```
     #[must_use]
     pub fn key_pan(&self, channel: MidiChannel, key: NoteNumber) -> Option<U7> {
         if !self.rhythm.contains(channel) {
@@ -1021,11 +1400,31 @@ impl<Id: Copy + Eq> Receiver<Id> {
             .or_else(|| percussion::preset_pan(drum_set, key))
     }
 
-    /// What it has been told that outlives its notes, for [`restore`](Self::restore).
-    /// Allocates the copy.
+    /// Copies what the receiver has been told, to [`restore`](Self::restore) later. It allocates.
     ///
-    /// SysEx7 packets part way through a message are the [`universal::Reader`]'s
-    /// ([`is_receiving`](universal::Reader::is_receiving)): take no checkpoint then.
+    /// A system message split over several packets is the [`universal::Reader`]'s to keep
+    /// ([`is_receiving`](universal::Reader::is_receiving)). Take no checkpoint while one is part way.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_general_midi::receiver::{Config, Receiver};
+    /// # use tutti_ump::Group;
+    /// # use tutti_units::Semitones;
+    /// # use tutti_universal_sysex::tuning::Capacity;
+    /// # let config = Config::new(NonZeroUsize::new(64).unwrap(), Semitones::new(48.0), Capacity::DEFAULT);
+    /// use tutti_midi1::{MidiChannel, U7};
+    /// use tutti_ump::midi2::ChannelVoice;
+    ///
+    /// let mut receiver = Receiver::<u32>::new(Group::MIN, config);
+    /// let piano = MidiChannel::new(0).unwrap();
+    /// let saved = receiver.checkpoint();
+    /// let change = ChannelVoice::ProgramChange { program: U7::new(5).unwrap(), bank: None };
+    /// receiver.receive(piano, change, 1, |_| None);
+    /// receiver.restore(&saved).unwrap();
+    /// assert_eq!(receiver.program(piano).number.get(), 0);
+    /// ```
     #[must_use]
     pub fn checkpoint(&self) -> Checkpoint {
         let Self {
@@ -1056,17 +1455,17 @@ impl<Id: Copy + Eq> Receiver<Id> {
         }
     }
 
-    /// Stops every note and puts the receiver as it was when `checkpoint` was taken
-    /// ([`universal_receiver::Receiver::restore`]), of a receiver built with the same
-    /// [`Config`]: for a jump in what is played. Each event is a
-    /// [`Stop`](tutti_midi1::receiver::Event::Stop); none says what moved, so read each
-    /// Channel's role, pitch and controllers again. [`losses`](Self::losses) stay. It does not
-    /// allocate.
+    /// Stops every note and returns to how things were when `checkpoint` was taken.
+    ///
+    /// Use it to jump to another place in what is played. The receiver must be built with the same
+    /// [`Config`]. Each event is a [`Stop`](tutti_midi1::receiver::Event::Stop). None says what moved,
+    /// so read each channel's role, pitch and controllers again. [`losses`](Self::losses) stay. It does
+    /// not allocate.
     ///
     /// # Errors
     ///
-    /// [`CapacityMismatch`](universal_receiver::CapacityMismatch), with nothing changed, when
-    /// the checkpoint's receiver had room for other tuning programs than this one.
+    /// [`CapacityMismatch`](universal_receiver::CapacityMismatch), with nothing changed, if the
+    /// checkpoint's receiver had room for a different number of tuning programs.
     pub fn restore(
         &mut self,
         checkpoint: &Checkpoint,
@@ -1098,29 +1497,79 @@ impl<Id: Copy + Eq> Receiver<Id> {
         Ok(&self.out)
     }
 
-    /// The caller ends note `id` by a rule of its own
-    /// ([`universal_receiver::Receiver::release`]).
+    /// Releases note `id` by a rule of your own.
+    ///
+    /// See [`universal_receiver::Receiver::release`].
     pub fn release(&mut self, id: Id) {
         self.universal.release(id);
     }
 
-    /// The sound of note `id` is fading by a rule of the caller's own
-    /// ([`universal_receiver::Receiver::fade`]).
+    /// Says that note `id` is fading out by a rule of your own.
+    ///
+    /// See [`universal_receiver::Receiver::fade`].
     pub fn fade(&mut self, id: Id) {
         self.universal.fade(id);
     }
 
-    /// The sound of note `id` has ended ([`universal_receiver::Receiver::end`]). A Rhythm
-    /// Channel's note that takes no Note Off is forgotten with it.
+    /// Says that note `id` has gone silent, so the receiver forgets it.
+    ///
+    /// See [`universal_receiver::Receiver::end`]. A drum note that takes no Note Off is forgotten this
+    /// way.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_general_midi::receiver::{Config, Receiver};
+    /// # use tutti_midi1::MidiChannel;
+    /// # use tutti_midi1::channel_voice::NoteNumber;
+    /// # use tutti_ump::Group;
+    /// # use tutti_ump::midi2::{Attribute, ChannelVoice, Velocity};
+    /// # use tutti_units::Semitones;
+    /// # use tutti_universal_sysex::tuning::Capacity;
+    /// # let config = Config::new(NonZeroUsize::new(64).unwrap(), Semitones::new(48.0), Capacity::DEFAULT);
+    /// let mut receiver = Receiver::<u32>::new(Group::MIN, config);
+    /// let piano = MidiChannel::new(0).unwrap();
+    /// let on = ChannelVoice::NoteOn {
+    ///     note: NoteNumber::new(60).unwrap(),
+    ///     velocity: Velocity::new(0x8000),
+    ///     attribute: Attribute::NoAttributeData,
+    /// };
+    /// receiver.receive(piano, on, 1, |_| None);
+    /// receiver.release(1);
+    /// receiver.end(1);
+    /// assert!(receiver.turn_voices_off().is_empty());
+    /// ```
     pub fn end(&mut self, id: Id) {
         self.universal.end(id);
     }
 
-    /// Makes `channel` a `role` Channel, as the instrument marks it: what a Program Change with
-    /// Bank 78H or 79H does on a [switchable Channel](Config::switchable_channels), with no
-    /// program and for any Channel. No note is released and no controller reset. Says the
-    /// [`Event::Role`] when the role moved. A GM System message returns every Channel to its
-    /// status's role.
+    /// Makes `channel` play melody or drums, as your instrument decides.
+    ///
+    /// It does what a Program Change with bank 78H or 79H does on a
+    /// [switchable channel](Config::switchable_channels), but with no program, on any channel. No note
+    /// is released and no controller reset. You get an [`Event::Role`] only when the role changes. A GM
+    /// System message returns every channel to its starting role.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_general_midi::channel::Role;
+    /// use tutti_general_midi::receiver::Event;
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_general_midi::receiver::{Config, Receiver};
+    /// # use tutti_ump::Group;
+    /// # use tutti_units::Semitones;
+    /// # use tutti_universal_sysex::tuning::Capacity;
+    /// # let config = Config::new(NonZeroUsize::new(64).unwrap(), Semitones::new(48.0), Capacity::DEFAULT);
+    /// use tutti_midi1::MidiChannel;
+    ///
+    /// let mut receiver = Receiver::<u32>::new(Group::MIN, config);
+    /// let channel = MidiChannel::new(3).unwrap();
+    /// let expected = Event::Role { channel, role: Role::Rhythm };
+    /// assert_eq!(receiver.set_role(channel, Role::Rhythm), [expected]);
+    /// assert!(receiver.set_role(channel, Role::Rhythm).is_empty());
+    /// ```
     pub fn set_role(&mut self, channel: MidiChannel, role: Role) -> &[Event<Id>] {
         self.out.clear();
         if role != self.role(channel) {
@@ -1130,16 +1579,18 @@ impl<Id: Copy + Eq> Receiver<Id> {
         &self.out
     }
 
-    /// Puts `channel` in Mono or in Poly with no All Notes Off
-    /// ([`universal_receiver::Receiver::set_mono`]). A Rhythm Channel stays polyphonic.
+    /// Makes `channel` play one note at a time (Mono) or many (Poly), without stopping notes.
+    ///
+    /// A drum channel stays polyphonic. See [`universal_receiver::Receiver::set_mono`].
     pub fn set_mono(&mut self, channel: MidiChannel, mono: bool) {
         let mono = mono && !self.rhythm.contains(channel);
         self.universal.set_mono(channel, mono);
     }
 
-    /// Returns the controllers of `channel` as Reset All Controllers does, leaving its pedals
-    /// ([`universal_receiver::Receiver::reset_controllers`]): what a Member Channel of an MPE
-    /// zone does, whose pedals are the Manager Channel's.
+    /// Returns the controllers of `channel` to their starting values, as Reset All Controllers does.
+    ///
+    /// It leaves the pedals. An MPE zone does this to a Member Channel, whose pedals are the Manager
+    /// Channel's. See [`universal_receiver::Receiver::reset_controllers`].
     pub fn reset_controllers(&mut self, channel: MidiChannel) -> &[Event<Id>] {
         self.out.clear();
         let all = ControllerNumber::RESET_ALL_CONTROLLERS;
@@ -1156,11 +1607,34 @@ impl<Id: Copy + Eq> Receiver<Id> {
         &self.out
     }
 
-    /// Stops every note of `channel` and returns it to what the device's status gives it: its
-    /// role, mode, program, pedals, controllers, Controller Destination Settings and
-    /// Key-Based Instrument Controls
-    /// ([`universal_receiver::Receiver::clear_channel`]). For a Channel whose use changes, as
-    /// an MPE zone taking or leaving it does.
+    /// Stops every note of `channel` and returns it to what the device's status gives it.
+    ///
+    /// That covers its role, mode, program, pedals, controllers, routings and drum settings. Use it for a
+    /// channel whose use changes, such as one that joins or leaves an MPE zone. See
+    /// [`universal_receiver::Receiver::clear_channel`].
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_general_midi::receiver::{Config, Receiver};
+    /// # use tutti_midi1::MidiChannel;
+    /// # use tutti_midi1::channel_voice::NoteNumber;
+    /// # use tutti_ump::Group;
+    /// # use tutti_ump::midi2::{Attribute, ChannelVoice, Velocity};
+    /// # use tutti_units::Semitones;
+    /// # use tutti_universal_sysex::tuning::Capacity;
+    /// # let config = Config::new(NonZeroUsize::new(64).unwrap(), Semitones::new(48.0), Capacity::DEFAULT);
+    /// let mut receiver = Receiver::<u32>::new(Group::MIN, config);
+    /// let piano = MidiChannel::new(0).unwrap();
+    /// let on = ChannelVoice::NoteOn {
+    ///     note: NoteNumber::new(60).unwrap(),
+    ///     velocity: Velocity::new(0x8000),
+    ///     attribute: Attribute::NoAttributeData,
+    /// };
+    /// receiver.receive(piano, on, 1, |_| None);
+    /// assert!(!receiver.clear_channel(piano).is_empty());
+    /// ```
     pub fn clear_channel(&mut self, channel: MidiChannel) -> &[Event<Id>] {
         self.out.clear();
         let mode = self.mode_of(self.status);
@@ -1204,18 +1678,42 @@ impl<Id: Copy + Eq> Receiver<Id> {
         &self.out
     }
 
-    /// The registered parameter the MIDI 1.0 input of `channel` has selected
-    /// ([`universal_receiver::Receiver::selected_registered`]).
+    /// Returns the numbered setting (RPN) that the MIDI 1.0 input of `channel` has selected.
+    ///
+    /// See [`universal_receiver::Receiver::selected_registered`].
     #[must_use]
     pub fn selected_registered(&self, channel: MidiChannel) -> Option<Rpn> {
         self.universal.selected_registered(channel)
     }
 
-    /// Turns off every voice of every Channel, a Rhythm Channel's too
-    /// ([`universal_receiver::Receiver::turn_voices_off`]): how a GM2 device responds to
-    /// Active Sensing (section 5.1), when its
-    /// [`active_sensing::Monitor`](tutti_midi1::active_sensing::Monitor) says the input
-    /// timed out.
+    /// Turns off every voice of every channel, drum channels too.
+    ///
+    /// A GM2 device does this when its input goes quiet for too long, which
+    /// [`active_sensing::Monitor`](tutti_midi1::active_sensing::Monitor) detects (section 5.1). See
+    /// [`universal_receiver::Receiver::turn_voices_off`].
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_general_midi::receiver::{Config, Receiver};
+    /// # use tutti_midi1::MidiChannel;
+    /// # use tutti_midi1::channel_voice::NoteNumber;
+    /// # use tutti_ump::Group;
+    /// # use tutti_ump::midi2::{Attribute, ChannelVoice, Velocity};
+    /// # use tutti_units::Semitones;
+    /// # use tutti_universal_sysex::tuning::Capacity;
+    /// # let config = Config::new(NonZeroUsize::new(64).unwrap(), Semitones::new(48.0), Capacity::DEFAULT);
+    /// let mut receiver = Receiver::<u32>::new(Group::MIN, config);
+    /// let piano = MidiChannel::new(0).unwrap();
+    /// let on = ChannelVoice::NoteOn {
+    ///     note: NoteNumber::new(60).unwrap(),
+    ///     velocity: Velocity::new(0x8000),
+    ///     attribute: Attribute::NoAttributeData,
+    /// };
+    /// receiver.receive(piano, on, 1, |_| None);
+    /// assert!(!receiver.turn_voices_off().is_empty());
+    /// ```
     pub fn turn_voices_off(&mut self) -> &[Event<Id>] {
         self.out.clear();
         let events = self.universal.turn_voices_off();
@@ -1225,19 +1723,80 @@ impl<Id: Copy + Eq> Receiver<Id> {
     }
 
     /// Forgets every note, key and pedal position, and keeps everything else.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_general_midi::receiver::{Config, Receiver};
+    /// # use tutti_midi1::MidiChannel;
+    /// # use tutti_midi1::channel_voice::NoteNumber;
+    /// # use tutti_ump::Group;
+    /// # use tutti_ump::midi2::{Attribute, ChannelVoice, Velocity};
+    /// # use tutti_units::Semitones;
+    /// # use tutti_universal_sysex::tuning::Capacity;
+    /// # let config = Config::new(NonZeroUsize::new(64).unwrap(), Semitones::new(48.0), Capacity::DEFAULT);
+    /// let mut receiver = Receiver::<u32>::new(Group::MIN, config);
+    /// let piano = MidiChannel::new(0).unwrap();
+    /// let on = ChannelVoice::NoteOn {
+    ///     note: NoteNumber::new(60).unwrap(),
+    ///     velocity: Velocity::new(0x8000),
+    ///     attribute: Attribute::NoAttributeData,
+    /// };
+    /// receiver.receive(piano, on, 1, |_| None);
+    /// receiver.forget_notes();
+    /// assert!(receiver.turn_voices_off().is_empty());
+    /// ```
     pub fn forget_notes(&mut self) {
         self.universal.forget_notes();
     }
 
-    /// Returns to the state [`new`](Self::new) gave, with the Master settings of every ID at
-    /// their defaults; keeps the tuning programs and [`losses`](Self::losses). No message asks
-    /// for this: a GM System message is [`receive_universal`](Self::receive_universal)'s.
+    /// Returns to how [`new`](Self::new) left it.
+    ///
+    /// The Master settings of every ID go back to their defaults. Tuning programs and
+    /// [`losses`](Self::losses) are kept. No message asks for this: GM System messages go through
+    /// [`receive_universal`](Self::receive_universal).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_general_midi::channel::Role;
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_general_midi::receiver::{Config, Receiver};
+    /// # use tutti_ump::Group;
+    /// # use tutti_units::Semitones;
+    /// # use tutti_universal_sysex::tuning::Capacity;
+    /// # let config = Config::new(NonZeroUsize::new(64).unwrap(), Semitones::new(48.0), Capacity::DEFAULT);
+    /// use tutti_midi1::MidiChannel;
+    ///
+    /// let mut receiver = Receiver::<u32>::new(Group::MIN, config);
+    /// let channel = MidiChannel::new(3).unwrap();
+    /// receiver.set_role(channel, Role::Rhythm);
+    /// receiver.reset();
+    /// assert_eq!(receiver.role(channel), Role::Melody);
+    /// ```
     pub fn reset(&mut self) {
         self.universal.reset();
         self.enter(Status::Initialized);
     }
 
-    /// Whether `channel` is a Melody or a Rhythm Channel now.
+    /// Returns whether `channel` plays melody or drums now.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_general_midi::channel::Role;
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_general_midi::receiver::{Config, Receiver};
+    /// # use tutti_ump::Group;
+    /// # use tutti_units::Semitones;
+    /// # use tutti_universal_sysex::tuning::Capacity;
+    /// # let config = Config::new(NonZeroUsize::new(64).unwrap(), Semitones::new(48.0), Capacity::DEFAULT);
+    /// use tutti_midi1::MidiChannel;
+    ///
+    /// let receiver = Receiver::<u32>::new(Group::MIN, config);
+    /// assert_eq!(receiver.role(MidiChannel::new(0).unwrap()), Role::Melody);
+    /// ```
     #[must_use]
     pub fn role(&self, channel: MidiChannel) -> Role {
         if self.rhythm.contains(channel) {
@@ -1247,18 +1806,35 @@ impl<Id: Copy + Eq> Receiver<Id> {
         }
     }
 
-    /// The bank and program `channel` plays (sections 3.2 and 3.3.1). Every Channel starts at
-    /// program 0 of bank 79H/00H, a Rhythm Channel of bank 78H/00H, and returns there on a GM
-    /// System message and on [`reset`](Self::reset).
+    /// Returns the instrument that `channel` plays (sections 3.2 and 3.3.1).
     ///
-    /// A Bank Select is read here only from the Program Change it comes with: CC 0 and CC 32
-    /// alone change nothing. A Program Change with no bank keeps the LSB. The MSB is always
-    /// the role's: on a Channel that keeps its role whatever the Program Change's bank says,
-    /// a bank that is neither 78H nor 79H gives its LSB within that role's set, as does 78H
-    /// on a Melody Channel that cannot switch; 79H on such a Rhythm Channel changes neither
-    /// the Drum Set nor the LSB.
+    /// Every channel starts at program 0 of bank 79H/00H, a drum channel of bank 78H/00H. A GM System
+    /// message and [`reset`](Self::reset) return it there.
+    ///
+    /// A Bank Select counts only with the Program Change that follows it, so CC 0 and CC 32 alone change
+    /// nothing. A Program Change with no bank keeps the LSB. The MSB is always the role's:
+    ///
+    /// - A bank that is neither 78H nor 79H gives its LSB within the role's set.
+    /// - So does 78H on a melody channel that cannot switch.
+    /// - 79H on such a drum channel changes neither the kit nor the LSB.
     ///
     /// [`set_role`](Self::set_role) keeps the program number and LSB, now of the other set.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_general_midi::channel::PERCUSSION_BANK;
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_general_midi::receiver::{Config, Receiver};
+    /// # use tutti_ump::Group;
+    /// # use tutti_units::Semitones;
+    /// # use tutti_universal_sysex::tuning::Capacity;
+    /// # let config = Config::new(NonZeroUsize::new(64).unwrap(), Semitones::new(48.0), Capacity::DEFAULT);
+    /// use tutti_midi1::MidiChannel;
+    ///
+    /// let receiver = Receiver::<u32>::new(Group::MIN, config);
+    /// assert_eq!(receiver.program(MidiChannel::new(9).unwrap()).bank.msb, PERCUSSION_BANK);
+    /// ```
     #[must_use]
     pub fn program(&self, channel: MidiChannel) -> Program {
         self.program_as(channel, self.role(channel))
@@ -1284,14 +1860,37 @@ impl<Id: Copy + Eq> Receiver<Id> {
         }
     }
 
-    /// Whether `channel` is a Rhythm Channel that does not respond to `message`, as General
-    /// MIDI 2 recommends and [`Config::recommended_ignores`] asks: Modulation Depth,
-    /// Portamento On/Off, the damper, Sostenuto, Soft, the Sound Controllers, RPN 0, 1, 2 and
-    /// 5, Pitch Bend and Channel Pressure. A pedal or switch at a value that lifts it is not
-    /// ignored.
+    /// Returns whether `channel` is a drum channel that ignores `message`.
     ///
-    /// [`receive`](Self::receive) drops these itself. An instrument that applies a message
-    /// apart from this receiver asks here first.
+    /// General MIDI 2 recommends this, and [`Config::recommended_ignores`] turns it on. The messages are
+    /// Modulation Depth, Portamento On/Off, the damper, Sostenuto and Soft pedals, the Sound
+    /// Controllers, RPN 0, 1, 2 and 5, Pitch Bend and Channel Pressure. A pedal or switch at a value
+    /// that lifts it is not ignored.
+    ///
+    /// [`receive`](Self::receive) already drops these. If your instrument applies a message without this
+    /// receiver, ask here first.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_general_midi::receiver::{Config, Receiver};
+    /// # use tutti_ump::Group;
+    /// # use tutti_units::Semitones;
+    /// # use tutti_universal_sysex::tuning::Capacity;
+    /// # let config = Config::new(NonZeroUsize::new(64).unwrap(), Semitones::new(48.0), Capacity::DEFAULT);
+    /// use tutti_midi1::MidiChannel;
+    /// use tutti_midi1::control_change::ControllerNumber;
+    /// use tutti_ump::midi2::{ChannelVoice, ControlValue};
+    ///
+    /// let receiver = Receiver::<u32>::new(Group::MIN, config);
+    /// let wheel = ChannelVoice::ControlChange {
+    ///     controller: ControllerNumber::MODULATION_WHEEL,
+    ///     value: ControlValue::MAX,
+    /// };
+    /// assert!(receiver.ignores(MidiChannel::new(9).unwrap(), &wheel));
+    /// assert!(!receiver.ignores(MidiChannel::new(0).unwrap(), &wheel));
+    /// ```
     #[must_use]
     pub fn ignores(&self, channel: MidiChannel, message: &ChannelVoice) -> bool {
         if !self.config.recommended_ignores || !self.rhythm.contains(channel) {
@@ -1319,32 +1918,35 @@ impl<Id: Copy + Eq> Receiver<Id> {
         }
     }
 
-    /// Where the MIDI 1.0 input stands
-    /// ([`universal_receiver::Receiver::parser_state`]).
+    /// Returns how far the MIDI 1.0 input has got with a multi-message setting.
+    ///
+    /// See [`universal_receiver::Receiver::parser_state`].
     #[must_use]
     pub fn parser_state(&self) -> ParserState {
         self.universal.parser_state()
     }
 
-    /// Puts the MIDI 1.0 input where `state` was read
-    /// ([`universal_receiver::Receiver::restore_parser_state`]).
+    /// Puts the MIDI 1.0 input back where `state` was read.
+    ///
+    /// See [`universal_receiver::Receiver::restore_parser_state`].
     pub fn restore_parser_state(&mut self, state: &ParserState) {
         self.universal.restore_parser_state(state);
     }
 
-    /// The universal receiver: the tuning, the Master settings, and under it the keys, pedals,
+    /// Returns the receiver underneath, which keeps the tuning, Master settings, keys, pedals,
     /// controllers and every note's pitch.
     #[must_use]
     pub fn universal_receiver(&self) -> &universal_receiver::Receiver<Id> {
         &self.universal
     }
 
-    /// Stores `table` as tuning program `program` of `bank`, moving no sounding note
-    /// ([`universal_receiver::Receiver::set_table`]).
+    /// Stores `table` as tuning program `program` of `bank`, without moving any sounding note.
+    ///
+    /// See [`universal_receiver::Receiver::set_table`].
     ///
     /// # Errors
     ///
-    /// [`NoSuchTuning`] when there is no room for that bank or program.
+    /// [`NoSuchTuning`] if there is no room for that bank or program.
     pub fn set_table(
         &mut self,
         bank: U7,
@@ -1354,77 +1956,107 @@ impl<Id: Copy + Eq> Receiver<Id> {
         self.universal.set_table(bank, program, table)
     }
 
-    /// Names tuning program `program` of `bank`
-    /// ([`universal_receiver::Receiver::set_name`]).
+    /// Names tuning program `program` of `bank`.
+    ///
+    /// See [`universal_receiver::Receiver::set_name`].
     ///
     /// # Errors
     ///
-    /// [`NoSuchTuning`] when there is no room for that bank or program.
+    /// [`NoSuchTuning`] if there is no room for that bank or program.
     pub fn set_name(&mut self, bank: U7, program: U7, name: Name) -> Result<(), NoSuchTuning> {
         self.universal.set_name(bank, program, name)
     }
 
-    /// Writes what brings a fresh receiver of the same configuration to this one's status and
-    /// channels: each Channel's role, Drum Set and mode, and what
-    /// [`channel_voice::Receiver::chase`](tutti_ump::receiver::Receiver::chase) carries. At most
-    /// [`chase_messages`](Self::chase_messages) of its configuration's tuning
-    /// [`Capacity`].
+    /// Writes the messages that bring a fresh receiver with the same configuration up to date.
     ///
-    /// Feed the successor every packet, in order: a Channel Voice message to
-    /// [`receive`](Self::receive), and a SysEx7 packet through a [`universal::Reader`] to
-    /// [`receive_universal`](Self::receive_universal).
+    /// This carries each channel's role, drum kit and mode, and what
+    /// [`channel_voice::Receiver::chase`](tutti_ump::receiver::Receiver::chase) carries. It writes at
+    /// most [`chase_messages`](Self::chase_messages) packets.
     ///
-    /// 1. A tuning dump of each tuning program that is not in equal temperament with a blank name,
-    ///    or the Single Note Tuning Change of its keys where that is shorter; non-real-time
-    ///    messages, which move no sounding note. 4 to 68 packets a program.
+    /// Feed the new receiver every packet in order. Give it a channel message through
+    /// [`receive`](Self::receive), and a system packet through a [`universal::Reader`] to
+    /// [`receive_universal`](Self::receive_universal). The packets come in four parts.
     ///
-    ///    Then, when a GM1 or GM2 System On is what this receiver last read (no System Off or
-    ///    [`reset`](Self::reset) since), that System On, to all devices: it alone gives a
-    ///    Channel that cannot switch the role it now has, and it puts every Channel in the
-    ///    status that the rest is compared with (section 4.9). The successor reports its
-    ///    [`Event::Reset`] and its Master settings for all devices return to their defaults.
-    ///    System Off, which returns a device to what a fresh receiver is in, is written only when
-    ///    Channels play equal temperament where program 0 of bank 0 holds another tuning, as no
-    ///    other message says so. That program goes after the System message when no Channel does,
-    ///    since a store into it ends that equal temperament. Then,
-    ///    for each effect that is not as it starts, the Global Parameter Control to all
-    ///    devices: its type if that is not the initial one, and each parameter that is not the
-    ///    type's. Then each Master Volume, Balance and Tuning that is not at its default, a Volume
-    ///    or Balance to the ID it was set on: they are the device's, and no Channel message
-    ///    carries them. Then each Channel's Scale/Octave Tuning, Channels of one tuning in one
-    ///    message.
-    /// 2. A Program Change with Bank 79H for each switchable Channel that the successor has as
-    ///    a Rhythm Channel by then and that is a Melody Channel here or has been told
-    ///    something.
-    /// 3. What the channels have been told, mode first, the program of each other Melody
-    ///    Channel that has one, then each Channel's Controller
-    ///    Destination Settings, and the positions of the controllers one could route that
-    ///    nothing above carries. Last, a Key-Based Instrument Control for each key not as
-    ///    preset.
-    /// 4. A Program Change with Bank 78H for each Rhythm Channel here whose role or Drum Set
-    ///    the successor does not have by then.
+    /// 1. Device settings:
+    ///    - A tuning dump of each program that is not in plain equal temperament with a blank name, or
+    ///      the Single Note Tuning Change of its keys where that is shorter. These are
+    ///      non-real-time, so they move no sounding note. 4 to 68 packets a program.
+    ///    - If a GM1 or GM2 System On is the last thing read (no System Off or
+    ///      [`reset`](Self::reset) since), that System On, to all devices. It alone gives a channel
+    ///      that cannot switch its role, and it sets the baseline that the rest is compared with
+    ///      (section 4.9). The new receiver reports its [`Event::Reset`].
+    ///    - System Off only when channels play equal temperament where program 0 of bank 0 holds
+    ///      another tuning, since no other message says so. That program goes after the System
+    ///      message when no channel does, because storing into it ends that equal temperament.
+    ///    - For each effect not as it starts, the Global Parameter Control to all devices: its type if
+    ///      not the first one, and each setting that is not the type's.
+    ///    - Each Master Volume, Balance and Tuning not at its default, to the ID it was set on. They
+    ///      belong to the device, and no channel message carries them.
+    ///    - Each channel's Scale/Octave Tuning, with channels of one tuning in one message.
+    /// 2. A Program Change with bank 79H for each switchable channel that the new receiver has as a
+    ///    drum channel by then, but that is melody here or has been told something.
+    /// 3. What the channels have been told, mode first. Then the program of each other melody channel
+    ///    that has one, each channel's routings, the positions of routable controllers not yet carried,
+    ///    and last a setting for each drum key that was changed.
+    /// 4. A Program Change with bank 78H for each drum channel here whose role or kit the new receiver
+    ///    does not have by then.
     ///
-    /// Parts 2 to 4 are in that order because the successor acts on what a Rhythm Channel
-    /// ignores (a Mono Mode On, the wheel, a pedal) only while the Channel is a Melody Channel
-    /// there, whatever the Channel started as. A Channel that cannot switch keeps the role the
-    /// status gives it, so it has nothing that it would ignore.
+    /// Parts 2 to 4 are in that order because a drum channel ignores some messages. The new receiver
+    /// acts on a Mono Mode On, the wheel or a pedal only while that channel is melody there.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_general_midi::receiver::{Config, Receiver};
+    /// # use tutti_ump::Group;
+    /// # use tutti_units::Semitones;
+    /// # use tutti_universal_sysex::tuning::Capacity;
+    /// # let config = Config::new(NonZeroUsize::new(64).unwrap(), Semitones::new(48.0), Capacity::DEFAULT);
+    ///
+    /// let receiver = Receiver::<u32>::new(Group::MIN, config);
+    /// let mut packets = 0;
+    /// receiver.chase(|_| packets += 1);
+    /// assert!(packets <= Receiver::<u32>::chase_messages(Capacity::DEFAULT));
+    /// ```
     pub fn chase(&self, mut emit: impl FnMut(Ump)) {
         self.chase_sections(true, &mut emit);
     }
 
-    /// The pieces of the [`chase`](Self::chase) of what this receiver has now, for a player
-    /// that writes it over several calls: [`chase_piece`](Self::chase_piece) of each, in this
-    /// order, writes the packets of the whole in the same order, provided that the receiver is
-    /// told nothing between the first and the last.
+    /// Returns the pieces of the [`chase`](Self::chase), to write it over several calls.
+    ///
+    /// [`chase_piece`](Self::chase_piece) of each, in order, writes the same packets as `chase`, as long
+    /// as the receiver is told nothing in between.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_general_midi::receiver::{Config, Receiver};
+    /// # use tutti_ump::Group;
+    /// # use tutti_units::Semitones;
+    /// # use tutti_universal_sysex::tuning::Capacity;
+    /// # let config = Config::new(NonZeroUsize::new(64).unwrap(), Semitones::new(48.0), Capacity::DEFAULT);
+    ///
+    /// let receiver = Receiver::<u32>::new(Group::MIN, config);
+    /// let mut whole = Vec::new();
+    /// receiver.chase(|packet| whole.push(packet));
+    /// let mut parts = Vec::new();
+    /// for piece in receiver.chase_pieces() {
+    ///     receiver.chase_piece(piece, |packet| parts.push(packet));
+    /// }
+    /// assert_eq!(parts, whole);
+    /// ```
     #[must_use]
     pub fn chase_pieces(&self) -> Pieces {
         Pieces::of_chase(self.universal.tuning().capacity(), self.stores_first())
     }
 
-    /// Writes one `piece` of the chase. A [`Piece::Tuning`] is that program's tuning as a chase
-    /// writes it, at most 68 packets, and nothing for a program a fresh receiver has so; a
-    /// player that sends some programs late, those no Channel has selected, asks for each
-    /// apart. The other pieces are written whole.
+    /// Writes one `piece` of the chase.
+    ///
+    /// A [`Piece::Tuning`] writes that program's tuning, at most 68 packets, and nothing if a fresh
+    /// receiver already has it so. A player that sends some programs late, those no channel has chosen,
+    /// asks for each on its own. The other pieces are written whole.
     pub fn chase_piece(&self, piece: Piece, mut emit: impl FnMut(Ump)) {
         self.chase_piece_routed(piece, true, &mut emit);
     }
@@ -1539,7 +2171,24 @@ impl<Id: Copy + Eq> Receiver<Id> {
         self.chase_keys(emit);
     }
 
-    /// What it could not keep, cumulative ([`universal_receiver::Receiver::losses`]).
+    /// Returns how many things it could not keep, counted since it was built.
+    ///
+    /// See [`universal_receiver::Receiver::losses`].
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_units::Losses;
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_general_midi::receiver::{Config, Receiver};
+    /// # use tutti_ump::Group;
+    /// # use tutti_units::Semitones;
+    /// # use tutti_universal_sysex::tuning::Capacity;
+    /// # let config = Config::new(NonZeroUsize::new(64).unwrap(), Semitones::new(48.0), Capacity::DEFAULT);
+    ///
+    /// let receiver = Receiver::<u32>::new(Group::MIN, config);
+    /// assert_eq!(receiver.losses(), Losses::default());
+    /// ```
     #[must_use]
     pub fn losses(&self) -> Losses {
         self.universal.losses()

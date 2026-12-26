@@ -7,29 +7,41 @@ use tutti_universal_sysex::tuning::Capacity;
 use super::touched::Number;
 use super::*;
 
-/// One piece of a chase ([`Receiver::chase_piece`]) or of its returns
-/// ([`Receiver::chase_return_piece`]).
+/// One part of a [`Receiver::chase`] or of its returns, written on its own with
+/// [`Receiver::chase_piece`] or [`Receiver::chase_return_piece`].
+///
+/// A *chase* is the set of messages that brings another device up to date.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_general_midi::receiver::Piece;
+///
+/// let piece = Piece::Tuning { bank: tutti_midi1::U7::MIN, program: tutti_midi1::U7::MIN };
+/// assert_ne!(piece, Piece::System);
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Piece {
-    /// Of a chase, the General MIDI System message. Of the returns, GM System Off, the Reverb's
-    /// and Chorus's parameters and the Master settings.
+    /// The start: in a chase the General MIDI System message. In the returns, GM System Off, the reverb
+    /// and chorus settings and the Master settings.
     System,
-    /// One tuning program: at most the 68 SysEx7 packets of a Key-Based Tuning Dump (`08 04`),
-    /// or none where there is nothing to write of it.
+    /// One tuning program: at most the 68 system packets of a Key-Based Tuning Dump (`08 04`), or none
+    /// if there is nothing to write.
     Tuning {
         /// Its tuning bank.
         bank: U7,
         /// Its tuning program.
         program: U7,
     },
-    /// The rest: of a chase, everything after the System message and the tuning programs; of
-    /// the returns, the Scale/Octave offsets and the Channels.
+    /// The rest: in a chase, everything after the System message and tuning programs; in the returns,
+    /// the Scale/Octave offsets and the channels.
     Settings,
 }
 
-/// The pieces of one chase ([`Receiver::chase_pieces`]) or of one return
-/// ([`Receiver::chase_return_pieces`]), in order. It borrows nothing, so a player keeps it
-/// between calls.
+/// The pieces of one chase or one return, in order.
+///
+/// [`Receiver::chase_pieces`] and [`Receiver::chase_return_pieces`] make it. It borrows nothing, so
+/// you can keep it between calls.
 #[derive(Clone, Debug)]
 pub struct Pieces {
     first: Option<Piece>,

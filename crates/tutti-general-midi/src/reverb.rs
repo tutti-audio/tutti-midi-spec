@@ -1,19 +1,23 @@
-//! The Reverb's parameters, which Global Parameter Control sets at [`slot_path::reverb`]
-//! (General MIDI 2 section 4.4; CA-024).
+//! The settings of the shared reverb effect (General MIDI 2 section 4.4; CA-024).
+//!
+//! A *reverb* adds the echoes of a room, so a dry sound seems to be played in a space. A message
+//! called Global Parameter Control changes the settings below, at the address
+//! [`slot_path::reverb`].
 //!
 //! [`slot_path::reverb`]: crate::slot_path::reverb
 
 use tutti_midi1::U7;
 use tutti_units::Seconds;
 
-/// The Reverb Type's parameter number, `pp` 0 (section 4.4.1).
+/// The parameter number that selects the kind of room: `pp` 0 (section 4.4.1).
 pub const TYPE: u32 = 0;
 
-/// The Reverb Time's parameter number, `pp` 1 (section 4.4.2).
+/// The parameter number of the reverb's length: `pp` 1 (section 4.4.2).
 pub const TIME: u32 = 1;
 
-/// A Reverb Type (section 4.4.1). The names are the specification's examples of designs, not
-/// algorithms.
+/// A kind of reverb, named after the room it imitates (section 4.4.1).
+///
+/// The names are the specification's examples of designs. They do not fix an algorithm.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum Type {
@@ -25,15 +29,25 @@ pub enum Type {
     LargeRoom,
     /// 3: a medium concert hall.
     MediumHall,
-    /// 4: a large concert hall, the Reverb Type at first.
+    /// 4: a large concert hall, which a device starts with.
     #[default]
     LargeHall,
-    /// 8: a plate reverb.
+    /// 8: a plate reverb, the sound of a vibrating metal sheet.
     Plate,
 }
 
 impl Type {
-    /// The type `number` names, or `None` for a number the specification gives no type.
+    /// Returns the type that `number` selects, or `None` if the specification lists no such type.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_general_midi::reverb::Type;
+    /// use tutti_midi1::U7;
+    ///
+    /// assert_eq!(Type::from_number(U7::new(8).unwrap()), Some(Type::Plate));
+    /// assert_eq!(Type::from_number(U7::new(5).unwrap()), None);
+    /// ```
     #[must_use]
     pub const fn from_number(number: U7) -> Option<Self> {
         match number.get() {
@@ -47,7 +61,15 @@ impl Type {
         }
     }
 
-    /// The value that selects this type.
+    /// Returns the value that selects this type.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_general_midi::reverb::Type;
+    ///
+    /// assert_eq!(Type::default().number().get(), 4);
+    /// ```
     #[must_use]
     pub const fn number(self) -> U7 {
         U7::masked(match self {
@@ -60,8 +82,17 @@ impl Type {
         })
     }
 
-    /// The Reverb Time value the type has when it is selected (section 4.4.2): 1.1 s, 1.3 s,
-    /// 1.5 s, 1.8 s, 1.8 s and, for the plate, 1.3 s.
+    /// Returns the length setting that selecting this type gives (section 4.4.2).
+    ///
+    /// The settings stand for 1.1 s, 1.3 s, 1.5 s, 1.8 s, 1.8 s and, for the plate, 1.3 s.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_general_midi::reverb::Type;
+    ///
+    /// assert_eq!(Type::Plate.default_time().get(), 50);
+    /// ```
     #[must_use]
     pub const fn default_time(self) -> U7 {
         U7::masked(match self {
@@ -73,26 +104,55 @@ impl Type {
     }
 }
 
-/// The time in which the low frequency part of a sound falls by 60 dB at the Reverb Time
-/// value `value`: `ln(time) / 0.025 + 40` is the value (section 4.4.2), so 0 is 0.37 s and 127
-/// is 8.8 s.
+/// Returns how long the reverb takes to fade by 60 dB (to near silence) at setting `value`.
+///
+/// It measures the low part of the sound. The specification gives `ln(time) / 0.025 + 40` as the
+/// value (section 4.4.2), so 0 is 0.37 s and 127 is 8.8 s.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_general_midi::reverb::time;
+/// use tutti_midi1::U7;
+/// use tutti_units::Seconds;
+///
+/// assert_eq!(time(U7::new(40).unwrap()), Seconds::new(1.0));
+/// ```
 #[must_use]
 pub fn time(value: U7) -> Seconds {
     Seconds::new(libm::exp((f64::from(value.get()) - 40.0) * 0.025))
 }
 
-/// What the Reverb is set to.
+/// All the settings of the reverb.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_general_midi::reverb::{self, Parameters, Type};
+///
+/// let mut settings = Parameters::default();
+/// settings.set(reverb::TYPE, Type::Plate.number());
+/// assert_eq!(settings, Parameters::new(Type::Plate));
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Parameters {
-    /// The Reverb Type.
+    /// The kind of reverb.
     pub reverb_type: Type,
-    /// The Reverb Time value, [`time`] in seconds.
+    /// The length setting; [`time`] turns it into seconds.
     pub time: U7,
 }
 
 impl Parameters {
-    /// `reverb_type` as selecting it leaves the Reverb, with that type's Reverb Time.
+    /// Returns the settings a device has after selecting `reverb_type`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_general_midi::reverb::{Parameters, Type};
+    ///
+    /// assert_eq!(Parameters::new(Type::SmallRoom).time.get(), 44);
+    /// ```
     #[must_use]
     pub const fn new(reverb_type: Type) -> Self {
         Self {
@@ -101,9 +161,21 @@ impl Parameters {
         }
     }
 
-    /// Takes the parameter `pp` at `value`: selecting a type, the one selected too, sets its
-    /// Reverb Time (section 4.4.1). A parameter or a type the specification does not define
-    /// changes nothing.
+    /// Changes one setting, given its parameter number and value.
+    ///
+    /// Selecting a kind, even the current one, resets the length to that kind's own (section 4.4.1). A
+    /// parameter number or kind that the specification does not list changes nothing.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_general_midi::reverb::{self, Parameters};
+    /// use tutti_midi1::U7;
+    ///
+    /// let mut settings = Parameters::default();
+    /// settings.set(reverb::TIME, U7::MAX);
+    /// assert_eq!(settings.time, U7::MAX);
+    /// ```
     pub fn set(&mut self, parameter: u32, value: U7) {
         match parameter {
             TYPE => {
@@ -118,7 +190,7 @@ impl Parameters {
 }
 
 impl Default for Parameters {
-    /// The initial status: the Large Hall.
+    /// The settings a device starts with: the large hall.
     fn default() -> Self {
         Self::new(Type::default())
     }

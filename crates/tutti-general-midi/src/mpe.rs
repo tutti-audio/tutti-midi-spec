@@ -1,107 +1,22 @@
-//! A General MIDI 2 receiver of one Group with MPE zones (M1-100, or the MPE Profile of
-//! M2-120): [`Receiver`] joins [`crate::receiver::Receiver`], which keeps every note, with
-//! [`tutti_mpe::receiver::Receiver`], which gives the notes of a zone their pitch, pressure and
-//! third dimension.
+//! A General MIDI 2 device that also takes MPE: each note can bend and be pressed on its own.
 //!
-//! It is here, behind the `mpe` feature, because it needs both, and neither of the other two
-//! crates could hold it: MPE knows nothing of General MIDI, so `tutti-mpe` does not depend on
-//! this crate, and this receiver is the top of the plain ones, so a zone's notes get every rule
-//! the other notes do. An instrument that is not a General MIDI one turns its Rhythm Channels
-//! off in the [`InitializedMode`](crate::receiver::InitializedMode).
+//! *MPE* (MIDI Polyphonic Expression) is a way for a controller to give each note its own channel,
+//! so that one finger can bend one note of a chord. A group of channels used this way is a *zone*.
+//! One channel of it, the *Manager Channel*, carries what is common to all notes. The others, the
+//! *Member Channels*, carry one note each. The specification is M1-100, and the MPE Profile is
+//! M2-120.
 //!
-//! Give it what the General MIDI 2 receiver is given ([`receive`](Receiver::receive), with MIDI
-//! 1.0 messages through [`translate`](Receiver::translate), and
-//! [`receive_universal`](Receiver::receive_universal)), and the zones an MPE Profile enabled
-//! ([`set_layout`](Receiver::set_layout)); an MPE Configuration Message sets them by itself. A
-//! channel in no zone behaves as without this module.
+//! [`Receiver`] joins [`crate::receiver::Receiver`], which keeps every note, with
+//! [`tutti_mpe::receiver::Receiver`], which gives a zone's notes their pitch, pressure and third
+//! dimension. A *third dimension* is one more knob for each note, such as how far up the key a
+//! finger is.
 //!
-//! # A note of a zone
+//! A zone's notes follow every rule that other notes follow. An instrument that is not General
+//! MIDI turns its drum channels off in the [`InitializedMode`](crate::receiver::InitializedMode).
 //!
-//! - **It sounds, is kept and is released as any note**: the damper, Sostenuto, re-damper, All
-//!   Notes Off, All Sound Off, exclusive groups and Active Sensing are the General MIDI 2
-//!   receiver's, and its [`Event::GeneralMidi`] says start, release and stop.
-//! - **Its pitch, pressure and third dimension are its zone's** (M1-100 sections 2.2.6 to
-//!   2.2.8 and Appendix C), each an [`Event::Expression`] when it moves: the Member Channel's
-//!   Pitch Bend plus the Manager Channel's, on top of the pitch any note of its key would have
-//!   (its tuning, Channel Tuning and Master Tuning, or its Attribute Pitch). Neither M1-100 nor
-//!   M2-120 takes a zone out of tuning. Its Member Channel's Pitch Bend, Channel Pressure and
-//!   CC 74 are read nowhere else. A Manager Channel's Pitch Bend and Channel Pressure reach the
-//!   released notes of its zone too, and a Member Channel's stop at the Note Off.
-//! - **In Mono mode** (MPE's Mode 4, M1-100 section 2.2.4.2) a new note stops the older one of
-//!   its Member Channel. The mode under it stays Poly, so no other rule of Mono applies.
+//! # Examples
 //!
-//! # The Manager Channel
-//!
-//! Its Channel carries what is common to the zone (M1-100 sections 2.1 and 2.3, M2-120 section
-//! 4.1), so a message on it is read on every Channel of the zone: the pedals (CC 64 to 67 and
-//! 69), Reset All Controllers, All Notes Off, every other Control Change, the Registered and
-//! Assignable Controllers (Channel Tuning and the tuning selections among them) and Program
-//! Change. Not so:
-//!
-//! - what both kinds of Channel have (M1-100 section 2.3.2): Pitch Bend, Channel Pressure and
-//!   CC 74, which are combined for each note, RPN 0 and the MPE Configuration Message;
-//! - Portamento Control (CC 84), which names the source of one Channel's next note;
-//! - the Legato Footswitch (CC 68), which would make the Channels Mono apart from MPE's Mode 4.
-//!
-//! Read on every Channel of the zone, a Manager Channel's Control Change and Program Change
-//! replace what a Member Channel had, and a later one of the Member Channel replaces them
-//! there: MPE says they are the zone's (section 2.3) and gives no rule for the two together.
-//!
-//! What M1-100 section 2.3.1 has a receiver ignore on a Member Channel, the zones refuse there.
-//! A Member Channel's Reset All Controllers resets that Channel and leaves the pedals, which are
-//! the Manager's. A Mode message acts as All Notes Off on the Channels the zone reads it for.
-//!
-//! Per-note messages (Poly Pressure and the MIDI 2.0 per-note controllers, bend and
-//! management) do not reach a zone's notes, but for the Poly Pressure MPE allows on a Manager
-//! Channel: MPE's expression is by Channel.
-//!
-//! # Controller Destination Setting
-//!
-//! Neither M1-100 nor M2-120 speaks of it, and it names a Channel: one that names a Manager
-//! Channel is read on every Channel of the zone, as that Channel's other messages are, and one
-//! that names a Member Channel on that Channel alone.
-//!
-//! - **A routed Control Change does only what its message says** (General MIDI 2 section 4.6.2),
-//!   in a zone as out of it: a routed controller of the Manager Channel does its own job on no
-//!   Channel of the zone.
-//! - **A routed CC 74 is not the third dimension**: each note's stays where it was, and no
-//!   event tells it. M1-100 section 2.2.8 has a receiver respond to CC 74 and combine the two
-//!   Channels' for each note, and leaves what it controls to the manufacturer, so the two
-//!   Channels' still combine, and stop at the Note Off, as the position of
-//!   [`routed_control`](Receiver::routed_control).
-//! - **Pitch Control is by note** where Channel Pressure or CC 74 is its source: each note's
-//!   own combined value times the range. A routed Channel Pressure stays the note's pressure,
-//!   as out of a zone (section 3.7 has it add to the timbre's own response).
-//!
-//! # General MIDI inside a zone
-//!
-//! A zone is one instrument with the Manager Channel's program (M1-100 section 2.3.3), and its
-//! keys are pitches, so every Channel of a zone is a Melody Channel, Channel 10 too: a Bank
-//! Select for percussion changes no role there. Neither M1-100 nor M2-120 speaks of General
-//! MIDI, and General MIDI 2 not of MPE. A GM System message resets the notes, controllers and
-//! tuning as ever, and leaves the zones and their Pitch Bend Sensitivities, which are MPE's
-//! configuration.
-//!
-//! # Changing zones
-//!
-//! An MPE Configuration Message, or [`set_layout`](Receiver::set_layout), stops every note of
-//! each Channel that enters or leaves MPE control, or moves to another zone, and returns the
-//! Channel to what the device's status gives it (M1-100 section 2.2.3, M2-120 section 3.3).
-//!
-//! A Manager Channel's messages are the whole zone's (M1-100 sections 1.5.1, 2.1 and 2.3.1), so
-//! a Member Channel that enters its zone later, as the zone grows or takes Channels from the
-//! other, is first cleared as above and then given what the Manager Channel has been told: its
-//! pedals, controllers, parameters, program and Controller Destination Settings, and its tuning
-//! program, bank and equal temperament. Its Pitch Bend, Channel Pressure and CC 74 reach the
-//! new Channel's notes by being combined with that Channel's own, and the Pitch Bend
-//! Sensitivities are what the MPE Configuration Message sets (section 2.2.5), or what the zones
-//! keep. A Manager Channel that itself enters MPE control has nothing to give: it is cleared
-//! too. M1-100 has no clause on a Channel that joins a zone.
-//!
-//! # Capacity
-//!
-//! [`Receiver::new`] sizes it from the General MIDI 2 receiver's [`Config`], and nothing
-//! allocates after that; no call reports more than [`Receiver::max_events`].
+//! Set up a zone of 7 Member Channels, then bend one note:
 //!
 //! ```
 //! use core::num::NonZeroUsize;
@@ -134,6 +49,105 @@
 //! assert!(matches!(received.events, [Event::Expression(_)]));
 //! assert_eq!(receiver.pitch(1), Some(Semitones::new(108.0)));
 //! ```
+//!
+//! # What to give it
+//!
+//! Give it what the General MIDI 2 receiver is given: [`receive`](Receiver::receive), with MIDI 1.0
+//! messages through [`translate`](Receiver::translate), and
+//! [`receive_universal`](Receiver::receive_universal). Also give it the zones that an MPE Profile
+//! enabled, with [`set_layout`](Receiver::set_layout). An MPE Configuration Message sets them by
+//! itself. A channel in no zone behaves as without this module.
+//!
+//! # A note of a zone
+//!
+//! **It starts, stays and stops like any note.** The damper, Sostenuto, re-damper, All Notes Off,
+//! All Sound Off, drum groups and Active Sensing are the General MIDI 2 receiver's. Its
+//! [`Event::GeneralMidi`] says start, release and stop.
+//!
+//! **Its pitch, pressure and third dimension are its zone's** (M1-100 sections 2.2.6 to 2.2.8 and
+//! Appendix C). Each is an [`Event::Expression`] when it moves. The pitch is the Member Channel's
+//! Pitch Bend plus the Manager Channel's, on top of the pitch any note of its key would have (its
+//! tuning, Channel Tuning and Master Tuning, or its Attribute Pitch). Neither M1-100 nor M2-120
+//! takes a zone out of tuning.
+//!
+//! A Member Channel's Pitch Bend, Channel Pressure and CC 74 are read nowhere else. A Manager
+//! Channel's Pitch Bend and Channel Pressure reach released notes of its zone too. A Member
+//! Channel's stop at the Note Off.
+//!
+//! **In Mono mode** (MPE's Mode 4, M1-100 section 2.2.4.2) a new note stops the older one of its
+//! Member Channel. The mode under it stays Poly, so no other rule of Mono applies.
+//!
+//! # The Manager Channel
+//!
+//! Its messages are common to the zone (M1-100 sections 2.1 and 2.3, M2-120 section 4.1), so they
+//! are read on every channel of the zone. These are the pedals (CC 64 to 67 and 69), Reset All
+//! Controllers, All Notes Off, every other Control Change, the Registered and Assignable
+//! Controllers (Channel Tuning and tuning selections among them) and Program Change.
+//!
+//! The exceptions are:
+//!
+//! - what both kinds of channel have (M1-100 section 2.3.2): Pitch Bend, Channel Pressure and CC 74,
+//!   combined for each note, RPN 0 and the MPE Configuration Message;
+//! - Portamento Control (CC 84), which names the source of one channel's next note;
+//! - the Legato Footswitch (CC 68), which would make the channels Mono apart from MPE's Mode 4.
+//!
+//! A Manager Channel's Control Change or Program Change read on a Member Channel replaces what that
+//! channel had. A later one of the Member Channel replaces it there. MPE says these are the zone's
+//! (section 2.3) and gives no rule for the two together.
+//!
+//! Zones refuse on a Member Channel what M1-100 section 2.3.1 has a receiver ignore there. A Member
+//! Channel's Reset All Controllers resets that channel and leaves the pedals, which are the
+//! Manager's. A Mode message acts as All Notes Off on the channels the zone reads it for.
+//!
+//! Per-note messages (Poly Pressure and the MIDI 2.0 per-note controllers, bend and management) do
+//! not reach a zone's notes. The exception is the Poly Pressure that MPE allows on a Manager
+//! Channel: MPE's expression is by channel.
+//!
+//! # Controller Destination Setting
+//!
+//! Neither M1-100 nor M2-120 speaks of it, and it names a channel. One that names a Manager Channel
+//! is read on every channel of the zone, and one that names a Member Channel on that channel alone.
+//!
+//! **A routed Control Change does only what its message says** (General MIDI 2 section 4.6.2). In a
+//! zone too, a routed controller of the Manager Channel does its own job on no channel.
+//!
+//! **A routed CC 74 is not the third dimension.** Each note's stays where it was, and no event tells
+//! it. M1-100 section 2.2.8 has a receiver respond to CC 74 and combine both channels' values for
+//! each note, but leaves what it controls to the maker. So the two still combine, and stop at the
+//! Note Off, as the position of [`routed_control`](Receiver::routed_control).
+//!
+//! **Pitch Control is by note** where Channel Pressure or CC 74 is its source: each note's own
+//! combined value times the range. A routed Channel Pressure stays the note's pressure, as outside a
+//! zone (section 3.7 has it add to the sound's own response).
+//!
+//! # General MIDI inside a zone
+//!
+//! A zone is one instrument, with the Manager Channel's program (M1-100 section 2.3.3). Its keys are
+//! pitches, so every channel of a zone plays melody, Channel 10 too: a Bank Select for drums
+//! changes nothing there. Neither M1-100 nor M2-120 speaks of General MIDI, and General MIDI 2 not
+//! of MPE. A GM System message resets notes, controllers and tuning as always, but leaves the zones
+//! and their Pitch Bend Sensitivities, which are MPE's own settings.
+//!
+//! # Changing zones
+//!
+//! An MPE Configuration Message, or [`set_layout`](Receiver::set_layout), stops every note of each
+//! channel that enters or leaves MPE control, or moves to another zone. It returns the channel to
+//! what the device's status gives it (M1-100 section 2.2.3, M2-120 section 3.3).
+//!
+//! A Member Channel that enters a zone later, as it grows or takes channels from the other, is
+//! first cleared as above. Then it gets what the Manager Channel has been told (M1-100 sections
+//! 1.5.1, 2.1 and 2.3.1): pedals, controllers, numbered settings, program, routings, tuning program,
+//! bank and equal temperament.
+//!
+//! Its Pitch Bend, Channel Pressure and CC 74 are combined with the new channel's own. The Pitch
+//! Bend Sensitivities are what the MPE Configuration Message sets (section 2.2.5), or what the zones
+//! keep. A Manager Channel that enters MPE control itself has nothing to give, so it is cleared too.
+//! M1-100 has no clause on a channel that joins a zone.
+//!
+//! # Capacity
+//!
+//! [`Receiver::new`] reserves all the memory from the [`Config`], and nothing allocates after that.
+//! No call reports more than [`Receiver::max_events`].
 
 mod routing;
 
@@ -161,46 +175,48 @@ use crate::controller_destination_setting::{ControlChange, Ranges};
 use crate::receiver::{self as general_midi, Config};
 use crate::system_message::Status;
 
-/// The notes a message reaches, as the zones' receiver says it.
+/// The notes that a message reaches, as the zones decide.
 pub use tutti_mpe::receiver::Scope;
 
-/// What the caller is to do.
+/// Something you are asked to do.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Event<Id> {
-    /// What the General MIDI 2 receiver says: start, move, release or stop a note, or what it
-    /// says of the channels in no zone. It says no channel pitch and no retune of a zone's
-    /// Channels and notes: those are [`Expression`](Self::Expression)'s.
+    /// What the General MIDI 2 receiver says: start, move, release or stop a note, or news of the
+    /// channels in no zone.
+    ///
+    /// It says no channel pitch and no retune for a zone's channels and notes. Those are
+    /// [`Expression`](Self::Expression)'s.
     GeneralMidi(general_midi::Event<Id>),
-    /// A value of a note of a zone, a [`NoteEvent::Control`]: its
-    /// [pitch](NoteControl::Pitch), the whole of it, with nothing of its channel's to add; its
-    /// [pressure](NoteControl::Pressure); or its third dimension, as the registered Per-Note
-    /// Controller Sound Controller 5. A value no event has given a note is its key's pitch, no
+    /// A new value for one note of a zone, a [`NoteEvent::Control`].
+    ///
+    /// It is the note's [pitch](NoteControl::Pitch), the whole of it, its
+    /// [pressure](NoteControl::Pressure), or its third dimension, as the registered Per-Note
+    /// Controller Sound Controller 5. A note that no event has given a value has its key's pitch, no
     /// pressure and a centred third dimension.
     Expression(NoteEvent<Id>),
 }
 
-/// What a message did.
+/// What a channel message did.
 #[derive(Debug, PartialEq, Clone, Copy)]
 pub struct Received<'a, Id> {
-    /// The strike a Note On started or a Note Off ended, or `None` when the message was for no
-    /// note.
+    /// The note that a Note On started or a Note Off ended, or `None` if it was about no note.
     pub note: Option<Id>,
-    /// The notes the message reaches, or `None` when the zones have a receiver ignore it. A
-    /// caller that reads a message itself, a Program Change or a controller of its own,
-    /// applies it to the Channels this says: those of the zone for
-    /// [`Scope::Zone`], the one it arrived on for [`Scope::Member`] and
+    /// The channels that the message reaches, or `None` when the zones have a receiver ignore it.
+    ///
+    /// If you read a message yourself, such as a Program Change, apply it to these channels: those of
+    /// the zone for [`Scope::Zone`], and the one it arrived on for [`Scope::Member`] and
     /// [`Scope::Conventional`].
     pub scope: Option<Scope>,
     /// What to do, in order.
     pub events: &'a [Event<Id>],
 }
 
-/// What a Universal message did.
+/// What a system message did.
 #[derive(Debug, PartialEq, Clone, Copy)]
 pub struct Response<'a, Id> {
     /// What to do, in order.
     pub events: &'a [Event<Id>],
-    /// The message to send back, or `None` when the one read asks for none.
+    /// The message to send back, or `None` when nothing is asked for.
     pub reply: Option<Addressed>,
 }
 
@@ -214,7 +230,29 @@ struct InnerEvents<Id> {
     zones: Vec<mpe::Event<Id>>,
 }
 
-/// The receiver, over the caller's note id `Id` and the zones' rules `L`. See the module docs.
+/// A General MIDI 2 receiver with MPE zones.
+///
+/// `Id` is your own name for a note, and `L` holds the rules of the zones. See [the module
+/// page](self), which has a complete example.
+///
+/// # Examples
+///
+/// ```
+/// use core::num::NonZeroUsize;
+/// use tutti_general_midi::mpe::Receiver;
+/// use tutti_general_midi::receiver::Config;
+/// use tutti_ump::Group;
+/// use tutti_units::Semitones;
+/// use tutti_universal_sysex::tuning::Capacity;
+///
+/// let config = Config::new(
+///     NonZeroUsize::new(64).unwrap(),
+///     Semitones::new(48.0),
+///     Capacity::DEFAULT,
+/// );
+/// let receiver = Receiver::<u32>::new(Group::MIN, config);
+/// assert_eq!(receiver.pitch(1), None);
+/// ```
 #[derive(Debug)]
 pub struct Receiver<Id, L = Zones> {
     group: Group,
@@ -364,7 +402,16 @@ fn zone_pitch<Id: Copy + Eq, L: Layout>(
 }
 
 impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
-    /// The most packets [`chase`](Self::chase) writes of a receiver with room for `tuning`.
+    /// Returns the most packets [`chase`](Self::chase) writes for a receiver with room for `tuning`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_general_midi::mpe::Receiver;
+    /// use tutti_universal_sysex::tuning::Capacity;
+    ///
+    /// assert!(Receiver::<u32>::chase_messages(Capacity::DEFAULT) > 0);
+    /// ```
     #[must_use]
     pub const fn chase_messages(tuning: Capacity) -> usize {
         2 * general_midi::Receiver::<u8>::chase_messages(tuning)
@@ -372,8 +419,9 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
             + routing::MESSAGES
     }
 
-    /// A receiver of `group`'s channels, in no zone, whose General MIDI 2 receiver is built
-    /// with `config`. Allocates; nothing else does.
+    /// Creates a receiver of `group`'s channels, with no zone.
+    ///
+    /// Its General MIDI 2 receiver is built with `config`. This is the only method that allocates.
     #[must_use]
     pub fn new(group: Group, config: Config) -> Self {
         let kept = config.kept_notes();
@@ -390,13 +438,30 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
         }
     }
 
-    /// This receiver with `layout` as the zones its instrument configures, `None` for no
-    /// zone, as it is until this is called. They are in force from here, and
-    /// [`reset`](Self::reset) returns to them, as GM System Off returns to the
-    /// [`InitializedMode`](crate::receiver::InitializedMode): a device may be in MPE mode at
-    /// power-up (M1-100 section 2.2.2). An MPE Configuration Message and
-    /// [`set_layout`](Self::set_layout) change the zones in force and not these. For a receiver
-    /// that has read nothing: notes of a channel that changes zone are stopped with no event.
+    /// Returns this receiver with `layout` as the zones that your instrument sets up, or `None`.
+    ///
+    /// They apply from now on, and [`reset`](Self::reset) returns to them, as GM System Off returns to
+    /// the [`InitializedMode`](crate::receiver::InitializedMode). A device may be in MPE mode when it
+    /// starts (M1-100 section 2.2.2). An MPE Configuration Message and [`set_layout`](Self::set_layout)
+    /// change the zones in use, not these. Call it before the receiver reads anything: notes of a
+    /// channel that changes zone are stopped with no event.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_general_midi::mpe::Receiver;
+    /// # use tutti_general_midi::receiver::Config;
+    /// # use tutti_mpe::Zones;
+    /// # use tutti_mpe::zone::{Configuration, Kind, MemberCount};
+    /// # use tutti_ump::Group;
+    /// # use tutti_units::Semitones;
+    /// # use tutti_universal_sysex::tuning::Capacity;
+    /// # let config = Config::new(NonZeroUsize::new(64).unwrap(), Semitones::new(48.0), Capacity::DEFAULT);
+    /// let lower = Configuration::new(Kind::Lower, MemberCount::new(15).unwrap());
+    /// let receiver = Receiver::<u32>::new(Group::MIN, config)
+    ///     .with_initialized_layout(Some(Zones::from_zone(lower.into())));
+    /// ```
     #[must_use]
     pub fn with_initialized_layout(mut self, layout: Option<L>) -> Self {
         self.initialized_layout = layout;
@@ -404,17 +469,58 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
         self
     }
 
-    /// The most events one call of a receiver built with `config` reports: the General MIDI 2
-    /// receiver's ([`Config::max_events`]), with what a message of a Manager Channel adds by
-    /// being read on each Channel of its zone and, for each note, the values of its zone. A
-    /// caller that copies the events out can size its buffer with it.
+    /// Returns the most events that one call of a receiver built with `config` can report.
+    ///
+    /// It is the General MIDI 2 receiver's figure ([`Config::max_events`]), plus what a Manager
+    /// Channel's message adds by being read on each channel of its zone and, for each note, the values
+    /// of its zone. Size a buffer with it if you copy events out.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_general_midi::mpe::Receiver;
+    /// # use tutti_general_midi::receiver::Config;
+    /// # use tutti_units::Semitones;
+    /// # use tutti_universal_sysex::tuning::Capacity;
+    /// # let config = Config::new(NonZeroUsize::new(64).unwrap(), Semitones::new(48.0), Capacity::DEFAULT);
+    /// assert!(Receiver::<u32>::max_events(&config) > config.max_events());
+    /// ```
     #[must_use]
     pub const fn max_events(config: &Config) -> usize {
         config.max_events() + 4 * CHANNELS + 8 * config.kept_notes().get() + 16
     }
 
-    /// Takes `layout` as the zones, as [`mpe::Receiver::set_layout`] does: what the MPE
-    /// Profile enabled, what the application configured, or `None` for no zone.
+    /// Takes `layout` as the zones: what an MPE Profile enabled, what your application set, or
+    /// `None` for no zone.
+    ///
+    /// See [`mpe::Receiver::set_layout`].
+    ///
+    /// # Examples
+    ///
+    /// A zone that goes away stops its notes:
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_general_midi::mpe::Receiver;
+    /// # use tutti_general_midi::receiver::Config;
+    /// # use tutti_midi1::MidiChannel;
+    /// # use tutti_midi1::channel_voice::NoteNumber;
+    /// # use tutti_mpe::Zones;
+    /// # use tutti_mpe::zone::{Configuration, Kind, MemberCount};
+    /// # use tutti_ump::Group;
+    /// # use tutti_ump::midi2::{ChannelVoice, Velocity};
+    /// # use tutti_units::Semitones;
+    /// # use tutti_universal_sysex::tuning::Capacity;
+    /// # let config = Config::new(NonZeroUsize::new(64).unwrap(), Semitones::new(48.0), Capacity::DEFAULT);
+    /// # let lower = Configuration::new(Kind::Lower, MemberCount::new(7).unwrap());
+    /// let mut receiver = Receiver::<u32>::new(Group::MIN, config);
+    /// receiver.set_layout(Some(Zones::from_zone(lower.into())));
+    /// # let key = NoteNumber::new(60).unwrap();
+    /// # let on = ChannelVoice::note_on(key, Velocity::new(0x8000));
+    /// receiver.receive(MidiChannel::new(1).unwrap(), on, 1, |_| None);
+    /// assert!(!receiver.set_layout(None).is_empty());
+    /// ```
     pub fn set_layout(&mut self, layout: Option<L>) -> &[Event<Id>] {
         self.begin();
         let events = self.zones.set_layout(layout);
@@ -423,10 +529,10 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
         &self.out
     }
 
-    /// Reads a MIDI 1.0 Channel Voice message of `channel` as MIDI 2.0, for
-    /// [`receive`](Self::receive)
-    /// ([`general_midi::Receiver::translate`](crate::receiver::Receiver::translate)). A Data
-    /// Increment or Decrement of RPN 0 on a Channel of a zone steps the zone's sensitivity.
+    /// Turns a MIDI 1.0 message of `channel` into MIDI 2.0, ready for [`receive`](Self::receive).
+    ///
+    /// A Data Increment or Decrement of RPN 0 on a channel of a zone steps the zone's sensitivity. See
+    /// [`general_midi::Receiver::translate`](crate::receiver::Receiver::translate).
     pub fn translate(
         &mut self,
         channel: MidiChannel,
@@ -441,9 +547,11 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
         self.general_midi.translate(channel, message)
     }
 
-    /// Reads one Channel Voice message of `channel`, a Note On as the strike `id`, with
-    /// `choose` as in [`general_midi::Receiver::receive`](crate::receiver::Receiver::receive).
-    /// See [the module docs](self) for a channel of a zone.
+    /// Reads one channel message, and says what to do.
+    ///
+    /// A Note On starts the note `id`. `choose` is as in
+    /// [`general_midi::Receiver::receive`](crate::receiver::Receiver::receive). The [module page](self)
+    /// says what a channel of a zone does.
     pub fn receive(
         &mut self,
         channel: MidiChannel,
@@ -506,9 +614,10 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
         }
     }
 
-    /// Reads one Universal System Exclusive message for this device, as
-    /// [`general_midi::Receiver::receive_universal`](crate::receiver::Receiver::receive_universal)
-    /// does. A tuning message moves the notes of a zone as any others.
+    /// Reads one system message for this device, as
+    /// [`general_midi::Receiver::receive_universal`](crate::receiver::Receiver::receive_universal) does.
+    ///
+    /// A tuning message moves the notes of a zone as any others.
     pub fn receive_universal(&mut self, heard: Addressed) -> Response<'_, Id> {
         self.begin();
         if let Universal::RealTime(universal::RealTime::ControllerDestinationSetting(message)) =
@@ -556,8 +665,34 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
         }
     }
 
-    /// The pitch note `id` sounds at, as a note number: for a note of a zone with its
-    /// Channels' pitch bends. `None` for a note this receiver keeps no pitch of.
+    /// Returns the pitch that note `id` sounds at, as a note number with fractions.
+    ///
+    /// For a note of a zone, the pitch bends of its channels are included. It is `None` for a note
+    /// this receiver keeps no pitch of.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_general_midi::mpe::Receiver;
+    /// # use tutti_general_midi::receiver::Config;
+    /// # use tutti_midi1::MidiChannel;
+    /// # use tutti_midi1::channel_voice::NoteNumber;
+    /// # use tutti_mpe::Zones;
+    /// # use tutti_mpe::zone::{Configuration, Kind, MemberCount};
+    /// # use tutti_ump::Group;
+    /// # use tutti_ump::midi2::{ChannelVoice, Velocity};
+    /// # use tutti_units::Semitones;
+    /// # use tutti_universal_sysex::tuning::Capacity;
+    /// # let config = Config::new(NonZeroUsize::new(64).unwrap(), Semitones::new(48.0), Capacity::DEFAULT);
+    /// # let lower = Configuration::new(Kind::Lower, MemberCount::new(7).unwrap());
+    /// let mut receiver = Receiver::<u32>::new(Group::MIN, config);
+    /// receiver.set_layout(Some(Zones::from_zone(lower.into())));
+    /// let key = NoteNumber::new(60).unwrap();
+    /// let on = ChannelVoice::note_on(key, Velocity::new(0x8000));
+    /// receiver.receive(MidiChannel::new(1).unwrap(), on, 1, |_| None);
+    /// assert_eq!(receiver.pitch(1), Some(Semitones::new(60.0)));
+    /// ```
     #[must_use]
     pub fn pitch(&self, id: Id) -> Option<Semitones> {
         zone_pitch(&self.general_midi, &self.zones, id)
@@ -570,8 +705,9 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
             })
     }
 
-    /// The values of the note `id` of a zone, its pitch as [`pitch`](Self::pitch) says it, or
-    /// `None` for a note of no zone.
+    /// Returns the values of note `id` of a zone, or `None` for a note of no zone.
+    ///
+    /// Its pitch is as [`pitch`](Self::pitch) says it.
     #[must_use]
     pub fn expression(&self, id: Id) -> Option<NoteExpression> {
         let mut expression = self.zones.expression(id)?;
@@ -579,13 +715,14 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
         Some(expression)
     }
 
-    /// The Control Change that Controller Destination Setting routes on the Channel of the
-    /// sounding note `id` of a zone, with where it is for that note: for CC 74, the note's
-    /// Member Channel's and Manager Channel's combined as its third dimension would be, and for
-    /// any other, the Channel's. `None` when the Channel routes none. What it adds to the pitch
-    /// is in [`pitch`](Self::pitch) already; the other parameters are the instrument's.
-    /// [`controller_destinations`](general_midi::Receiver::controller_destinations) says the
-    /// ranges, and on a Channel of a zone not where CC 74 is, which is by note.
+    /// Returns the routed Control Change of the channel of note `id` of a zone, with where it is for
+    /// that note, or `None` if the channel routes none.
+    ///
+    /// For CC 74, the position is the Member Channel's and Manager Channel's combined, as the third
+    /// dimension is. For any other controller, it is the channel's. What it adds to the pitch is in
+    /// [`pitch`](Self::pitch) already, and the other effects are your instrument's.
+    /// [`controller_destinations`](general_midi::Receiver::controller_destinations) gives the ranges,
+    /// but on a zone's channel not where CC 74 is, which is by note.
     #[must_use]
     pub fn routed_control(&self, id: Id) -> Option<ControlChange> {
         let (channel, _) = sounding(&self.general_midi, id)?;
@@ -600,43 +737,47 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
         Some(routed)
     }
 
-    /// The General MIDI 2 receiver: the notes, pedals, controllers, tuning and Master settings.
+    /// Returns the General MIDI 2 receiver: the notes, pedals, controllers, tuning and Master settings.
     #[must_use]
     pub fn general_midi(&self) -> &general_midi::Receiver<Id> {
         &self.general_midi
     }
 
-    /// The MPE receiver: the zones and what their Channels were told of a note's values.
+    /// Returns the MPE receiver: the zones and what their channels were told of a note's values.
     #[must_use]
     pub fn zones(&self) -> &mpe::Receiver<Id, L> {
         &self.zones
     }
 
-    /// The caller ends note `id` by a rule of its own
-    /// ([`general_midi::Receiver::release`](crate::receiver::Receiver::release)): in a zone it
-    /// keeps its Member Channel's values from here.
+    /// Releases note `id` by a rule of your own.
+    ///
+    /// In a zone it keeps its Member Channel's values from here. See
+    /// [`general_midi::Receiver::release`](crate::receiver::Receiver::release).
     pub fn release(&mut self, id: Id) {
         self.general_midi.release(id);
         self.zones.release(id);
     }
 
-    /// The sound of note `id` is fading by a rule of the caller's own
-    /// ([`general_midi::Receiver::fade`](crate::receiver::Receiver::fade)).
+    /// Says that note `id` is fading out by a rule of your own.
+    ///
+    /// See [`general_midi::Receiver::fade`](crate::receiver::Receiver::fade).
     pub fn fade(&mut self, id: Id) {
         self.general_midi.fade(id);
     }
 
-    /// The sound of note `id` has ended
-    /// ([`general_midi::Receiver::end`](crate::receiver::Receiver::end)).
+    /// Says that note `id` has gone silent.
+    ///
+    /// See [`general_midi::Receiver::end`](crate::receiver::Receiver::end).
     pub fn end(&mut self, id: Id) {
         self.general_midi.end(id);
         self.zones.end(id);
     }
 
-    /// Turns off every voice of every Channel
-    /// ([`general_midi::Receiver::turn_voices_off`](crate::receiver::Receiver::turn_voices_off)):
-    /// how to answer an [`active_sensing::Monitor`](tutti_midi1::active_sensing::Monitor)
-    /// whose input timed out (General MIDI 2 section 5.1).
+    /// Turns off every voice of every channel, as for an input that went quiet (General MIDI 2 section
+    /// 5.1).
+    ///
+    /// See [`general_midi::Receiver::turn_voices_off`](crate::receiver::Receiver::turn_voices_off) and
+    /// [`active_sensing::Monitor`](tutti_midi1::active_sensing::Monitor).
     pub fn turn_voices_off(&mut self) -> &[Event<Id>] {
         self.begin();
         self.zones.turn_voices_off();
@@ -652,21 +793,46 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
         self.zones.forget_notes();
     }
 
-    /// Returns to the power-up condition, as a System Reset (`FF`) asks (MIDI 1.0 Detailed
-    /// Specification, System Reset). [`receive`](Self::receive) reads Channel Voice messages
-    /// only, so the caller calls this at a System Reset of the receiver's Group.
+    /// Returns to the power-up state, as the MIDI 1.0 System Reset message (`FF`) asks.
     ///
-    /// A device may be in MPE mode at power-up (M1-100 section 2.2.2), so the zones are those
-    /// [`with_initialized_layout`](Self::with_initialized_layout) gave, at their default Pitch
-    /// Bend Sensitivities, or none; an instrument that is in MPE mode at power-up gives there
-    /// the Lower Zone of Member Channels 2 to 16 that section recommends. General MIDI 2 has
-    /// nothing on System Reset, so the rest is what [`new`](Self::new) gave, the initialised
-    /// mode to which GM System Off returns (section 4.9.3), keeping what
+    /// [`receive`](Self::receive) reads channel messages only, so call this when your input sees a
+    /// System Reset of this receiver's Group.
+    ///
+    /// A device may be in MPE mode at power-up (M1-100 section 2.2.2). So the zones return to those of
+    /// [`with_initialized_layout`](Self::with_initialized_layout), at their default Pitch Bend
+    /// Sensitivities, or to none. An instrument that starts in MPE mode gives there the Lower Zone of
+    /// Member Channels 2 to 16 that the section recommends. General MIDI 2 says nothing about System
+    /// Reset, so the rest is as [`new`](Self::new) made it, keeping what
     /// [`general_midi::Receiver::reset`](crate::receiver::Receiver::reset) keeps.
     ///
-    /// The events are a Stop for every sounding note, of a zone or not, then
-    /// [`general_midi::Event::Reset`] of [`Status::Initialized`], then what the zones it
-    /// returns to do to their Channels.
+    /// The events are a Stop for every sounding note, then [`general_midi::Event::Reset`] of
+    /// [`Status::Initialized`], then what the returned zones do to their channels.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_general_midi::mpe::Event;
+    /// use tutti_general_midi::system_message::Status;
+    /// use tutti_general_midi::receiver::Event as GeneralEvent;
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_general_midi::mpe::Receiver;
+    /// # use tutti_general_midi::receiver::Config;
+    /// # use tutti_midi1::MidiChannel;
+    /// # use tutti_midi1::channel_voice::NoteNumber;
+    /// # use tutti_mpe::Zones;
+    /// # use tutti_mpe::zone::{Configuration, Kind, MemberCount};
+    /// # use tutti_ump::Group;
+    /// # use tutti_ump::midi2::{ChannelVoice, Velocity};
+    /// # use tutti_units::Semitones;
+    /// # use tutti_universal_sysex::tuning::Capacity;
+    /// # let config = Config::new(NonZeroUsize::new(64).unwrap(), Semitones::new(48.0), Capacity::DEFAULT);
+    /// # let lower = Configuration::new(Kind::Lower, MemberCount::new(7).unwrap());
+    /// let mut receiver = Receiver::<u32>::new(Group::MIN, config);
+    /// receiver.set_layout(Some(Zones::from_zone(lower.into())));
+    ///
+    /// let events = receiver.system_reset();
+    /// assert!(events.contains(&Event::GeneralMidi(GeneralEvent::Reset(Status::Initialized))));
+    /// ```
     pub fn system_reset(&mut self) -> &[Event<Id>] {
         self.begin();
         // Off and on again, so that nothing of the zones in force is taken over.
@@ -691,18 +857,21 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
         &self.out
     }
 
-    /// [`system_reset`](Self::system_reset) with its events discarded: for a caller that
-    /// starts its own sound anew. A GM System message leaves the zones.
+    /// Does [`system_reset`](Self::system_reset) and drops the events, for when you start your own
+    /// sound anew.
+    ///
+    /// A GM System message leaves the zones; this returns them to the initial ones.
     pub fn reset(&mut self) {
         self.system_reset();
     }
 
-    /// Stores `table` as tuning program `program` of `bank`
-    /// ([`general_midi::Receiver::set_table`](crate::receiver::Receiver::set_table)).
+    /// Stores `table` as tuning program `program` of `bank`.
+    ///
+    /// See [`general_midi::Receiver::set_table`](crate::receiver::Receiver::set_table).
     ///
     /// # Errors
     ///
-    /// [`NoSuchTuning`] when there is no room for that bank or program.
+    /// [`NoSuchTuning`] if there is no room for that bank or program.
     pub fn set_table(
         &mut self,
         bank: U7,
@@ -712,32 +881,61 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
         self.general_midi.set_table(bank, program, table)
     }
 
-    /// Names tuning program `program` of `bank`
-    /// ([`general_midi::Receiver::set_name`](crate::receiver::Receiver::set_name)).
+    /// Names tuning program `program` of `bank`.
+    ///
+    /// See [`general_midi::Receiver::set_name`](crate::receiver::Receiver::set_name).
     ///
     /// # Errors
     ///
-    /// [`NoSuchTuning`] when there is no room for that bank or program.
+    /// [`NoSuchTuning`] if there is no room for that bank or program.
     pub fn set_name(&mut self, bank: U7, program: U7, name: Name) -> Result<(), NoSuchTuning> {
         self.general_midi.set_name(bank, program, name)
     }
 
-    /// Writes what brings a fresh receiver of the same configuration to this one's zones and
-    /// channels. At most [`chase_messages`](Self::chase_messages). Feed the successor every
-    /// packet, in order, as [`general_midi::Receiver::chase`](crate::receiver::Receiver::chase)
-    /// says.
+    /// Writes the messages that bring a fresh receiver with the same configuration to this one's zones
+    /// and channels.
     ///
-    /// The zones come first, since entering one resets a Channel: an MPE Configuration Message
+    /// It writes at most [`chase_messages`](Self::chase_messages) packets. Feed the new receiver every
+    /// one in order, as
+    /// [`general_midi::Receiver::chase`](crate::receiver::Receiver::chase) says.
+    ///
+    /// The zones come first, since entering one resets a channel. There is an MPE Configuration Message
     /// for each, and before them one that turns off each
-    /// [initialized](Self::with_initialized_layout) zone this receiver no longer has. Zones that no such message configures (the MPE Profile's) are given to the
-    /// successor with [`set_layout`](Self::set_layout) before the first packet. Then the
-    /// General MIDI 2 receiver's chase, the Manager Channels and the channels in no zone before
-    /// the Member Channels, then what each Member Channel has apart from its Manager Channel.
-    /// Then the CC 74 that leaves each routed Channel's third dimension where it is, and the
-    /// Controller Destination Settings with the pedals they shape, in an order under which no
-    /// later message disturbs what a Channel was given (General MIDI 2 section 4.6.2,
-    /// M1-100 section 2.3.1), with what the routings return to a default written again. Last
-    /// each zone Channel's sensitivity, mode, Pitch Bend, Channel Pressure and CC 74.
+    /// [initialized](Self::with_initialized_layout) zone this receiver no longer has. Zones that no such
+    /// message configures (the MPE Profile's) you give to the new receiver with
+    /// [`set_layout`](Self::set_layout) before the first packet.
+    ///
+    /// Then comes the General MIDI 2 receiver's chase, the Manager Channels and the channels in no zone
+    /// before the Member Channels. Then what each Member Channel has apart from its Manager Channel.
+    /// Then the CC 74 that keeps each routed channel's third dimension where it is, and the Controller
+    /// Destination Settings with the pedals they shape, in an order where no later message disturbs a
+    /// channel (General MIDI 2 section 4.6.2, M1-100 section 2.3.1). What the routings return to a
+    /// default is written again. Last comes each zone channel's sensitivity, mode, Pitch Bend, Channel
+    /// Pressure and CC 74.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_general_midi::mpe::Receiver;
+    /// # use tutti_general_midi::receiver::Config;
+    /// # use tutti_midi1::MidiChannel;
+    /// # use tutti_midi1::channel_voice::NoteNumber;
+    /// # use tutti_mpe::Zones;
+    /// # use tutti_mpe::zone::{Configuration, Kind, MemberCount};
+    /// # use tutti_ump::Group;
+    /// # use tutti_ump::midi2::{ChannelVoice, Velocity};
+    /// # use tutti_units::Semitones;
+    /// # use tutti_universal_sysex::tuning::Capacity;
+    /// # let config = Config::new(NonZeroUsize::new(64).unwrap(), Semitones::new(48.0), Capacity::DEFAULT);
+    /// # let lower = Configuration::new(Kind::Lower, MemberCount::new(7).unwrap());
+    /// let mut receiver = Receiver::<u32>::new(Group::MIN, config);
+    /// receiver.set_layout(Some(Zones::from_zone(lower.into())));
+    ///
+    /// let mut packets = 0;
+    /// receiver.chase(|_| packets += 1);
+    /// assert!(packets > 0 && packets <= Receiver::<u32>::chase_messages(Capacity::DEFAULT));
+    /// ```
     pub fn chase(&self, mut emit: impl FnMut(Ump)) {
         self.chase_deactivations(&mut emit);
         self.zones.chase_configuration(&mut emit);

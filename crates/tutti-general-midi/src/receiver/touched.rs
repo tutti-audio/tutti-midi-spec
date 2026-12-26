@@ -168,12 +168,24 @@ impl Tunings {
     }
 }
 
-/// The settings that messages set, of those a [`chase`](Receiver::chase) can tell: a small value
-/// that only grows, built by [`record`](Self::record) and
-/// [`record_universal`](Self::record_universal) from the messages a receiver is given, and joined
-/// with `|=`.
+/// The settings that messages have set, of those that a [`chase`](Receiver::chase) can tell.
 ///
-/// Per-note values are not in it: no chase tells them.
+/// It only grows. Fill it with [`record`](Self::record) and
+/// [`record_universal`](Self::record_universal), from the messages a receiver is given, and join two
+/// with `|=`. Per-note values are not in it, since no chase tells them.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_general_midi::receiver::Touched;
+/// use tutti_midi1::{MidiChannel, U7};
+/// use tutti_ump::midi2::ChannelVoice;
+///
+/// let mut touched = Touched::default();
+/// let change = ChannelVoice::ProgramChange { program: U7::MIN, bank: None };
+/// touched.record(MidiChannel::new(0).unwrap(), &change);
+/// assert_ne!(touched, Touched::default());
+/// ```
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Touched {
     channels: [Channel; CHANNELS],
@@ -186,8 +198,9 @@ pub struct Touched {
 }
 
 impl Touched {
-    /// Records what `message` on `channel` sets. A Channel Voice message of MIDI 1.0 is recorded
-    /// as what [`Receiver::translate`] makes of it.
+    /// Records what `message` on `channel` sets.
+    ///
+    /// A MIDI 1.0 message is recorded as what [`Receiver::translate`] turns it into.
     pub fn record(&mut self, channel: MidiChannel, message: &ChannelVoice) {
         let told = &mut self.channels[channel.index()];
         match *message {
@@ -215,8 +228,9 @@ impl Touched {
         }
     }
 
-    /// Records what the Universal System Exclusive message `heard` sets on the device `device`,
-    /// the [`Config::device`] of the receiver it is for. A message to another device sets
+    /// Records what the system message `heard` sets on the device `device`.
+    ///
+    /// `device` is the [`Config::device`] of the receiver it is for. A message to another device sets
     /// nothing there.
     pub fn record_universal(&mut self, device: DeviceId, heard: &Addressed) {
         let id = match heard.device_id {
@@ -318,12 +332,22 @@ impl BitOrAssign for Touched {
 }
 
 impl<Id: Copy + Eq + core::fmt::Debug> Receiver<Id> {
-    /// The most messages [`chase_returns`](Self::chase_returns) writes of a receiver with room
-    /// for `tuning`: a tuning dump of every program, one Scale/Octave Tuning message, for each
-    /// Channel two
-    /// Program Changes, two mode messages, 128 Control Changes, Channel Pressure and the wheel,
-    /// the registered parameters, the generators and two routings; and the System Off, the
+    /// Returns the most packets [`chase_returns`](Self::chase_returns) writes for a receiver with room
+    /// for `tuning`.
+    ///
+    /// It counts a tuning dump of every program and one Scale/Octave Tuning message. Per channel it
+    /// counts two Program Changes, two mode messages, 128 Control Changes, Channel Pressure and the
+    /// wheel, the numbered settings, the generators and two routings. Then come the System Off, the
     /// effects and the Master settings.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_general_midi::receiver::Receiver;
+    /// use tutti_universal_sysex::tuning::Capacity;
+    ///
+    /// assert!(Receiver::<u32>::chase_return_messages(Capacity::DEFAULT) > 0);
+    /// ```
     #[must_use]
     pub const fn chase_return_messages(tuning: Capacity) -> usize {
         CHANNELS * (2 + 2 + 128 + 2 + REGISTERED.len() + soundfont_nrpn::GENERATORS + ROUTE_PACKETS)
@@ -333,40 +357,60 @@ impl<Id: Copy + Eq + core::fmt::Debug> Receiver<Id> {
             + 1
     }
 
-    /// Writes what returns the settings `touched` names to what a fresh receiver of this
-    /// configuration has, whatever this one has been told: given to a receiver that was told no
-    /// setting outside `touched`, and then a [`chase`](Self::chase), it leaves that receiver as a
-    /// fresh one given the chase alone. It is fed as a chase is, at most
-    /// [`chase_return_messages`](Self::chase_return_messages) of its configuration's tuning
-    /// [`Capacity`].
+    /// Writes messages that return the settings in `touched` to a fresh receiver's values.
     ///
-    /// Where a GM System message was touched it starts with GM System Off (section 4.9.3), which
-    /// returns a device to its own mode. A routed Control Change is returned by routing Control
-    /// Change 3, which has no work, to nothing. A Program Change returns a Channel's Key-Based
-    /// Instrument Controls.
+    /// Give them to a receiver that was told nothing outside `touched`, and then a
+    /// [`chase`](Self::chase): it then matches a fresh receiver given the chase alone. Feed them as a
+    /// chase is fed. At most [`chase_return_messages`](Self::chase_return_messages) packets are written,
+    /// whatever this receiver has been told.
     ///
-    /// A touched tuning program is returned to equal temperament, and to a blank name where a
-    /// dump was touched: a receiver given other tables with [`set_table`](Self::set_table) loses
-    /// them. Programs and banks are recorded apart, so each pair of a touched bank and a touched
-    /// program is returned.
+    /// Where a GM System message was touched, the messages start with GM System Off (section 4.9.3),
+    /// which returns a device to its own mode. A routed Control Change is returned by routing Control
+    /// Change 3, which has no job of its own, to nothing. A Program Change returns a channel's drum
+    /// settings.
+    ///
+    /// A touched tuning program returns to equal temperament, and to a blank name where a dump was
+    /// touched. So a receiver given other tables with [`set_table`](Self::set_table) loses them.
+    /// Programs and banks are recorded apart, so every pair of a touched bank and program is returned.
+    ///
+    /// # Examples
+    ///
+    /// With nothing touched, nothing is written:
+    ///
+    /// ```
+    /// use tutti_general_midi::receiver::Touched;
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_general_midi::receiver::{Config, Receiver};
+    /// # use tutti_ump::Group;
+    /// # use tutti_units::Semitones;
+    /// # use tutti_universal_sysex::tuning::Capacity;
+    /// # let config = Config::new(NonZeroUsize::new(64).unwrap(), Semitones::new(48.0), Capacity::DEFAULT);
+    ///
+    /// let receiver = Receiver::<u32>::new(Group::MIN, config);
+    /// let mut packets = 0;
+    /// receiver.chase_returns(&Touched::default(), |_| packets += 1);
+    /// assert_eq!(packets, 0);
+    /// ```
     pub fn chase_returns(&self, touched: &Touched, mut emit: impl FnMut(Ump)) {
         for piece in self.chase_return_pieces(touched) {
             self.chase_return_piece(touched, piece, &mut emit);
         }
     }
 
-    /// The pieces of the [`chase_returns`](Self::chase_returns) of `touched`, for a player that
-    /// writes it over several calls: [`chase_return_piece`](Self::chase_return_piece) of each,
-    /// in this order, writes the packets of the whole in the same order. It has a
-    /// [`Piece::Tuning`] for each touched program.
+    /// Returns the pieces of [`chase_returns`](Self::chase_returns), to write it over several calls.
+    ///
+    /// [`chase_return_piece`](Self::chase_return_piece) of each, in order, writes the same packets.
+    /// There is a [`Piece::Tuning`] for each touched program.
     #[must_use]
     pub fn chase_return_pieces(&self, touched: &Touched) -> Pieces {
         let tunings = &touched.tunings;
         Pieces::of_returns(self.config.tuning, tunings.banks, tunings.programs)
     }
 
-    /// Writes one `piece` of the returns of `touched`. A [`Piece::Tuning`] returns that
-    /// program, at most 68 packets, and writes nothing where `touched` does not name it.
+    /// Writes one `piece` of the returns of `touched`.
+    ///
+    /// A [`Piece::Tuning`] returns that program, at most 68 packets, and writes nothing if `touched`
+    /// does not name it.
     pub fn chase_return_piece(&self, touched: &Touched, piece: Piece, mut emit: impl FnMut(Ump)) {
         match piece {
             Piece::System => self.return_system(touched, &mut emit),

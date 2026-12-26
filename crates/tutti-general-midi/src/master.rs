@@ -1,47 +1,85 @@
-//! The Master Volume's and Master Balance's curves and the initial status of the Master Volume,
-//! Fine Tuning and Coarse Tuning (General MIDI 2 sections 4.1 to 4.3). The messages are
-//! [`tutti_universal_sysex::device_control`], and what a receiver keeps of them is
+//! The volume and balance of the whole device, and the reset of its tuning (General MIDI 2
+//! sections 4.1 to 4.3).
+//!
+//! "Master" means it applies to every channel together. The messages are
+//! [`tutti_universal_sysex::device_control`], and what a receiver remembers of them is
 //! [`Master`].
 //!
 //! # Master Balance
 //!
-//! General MIDI 2 does not mention Master Balance. What is the specification's and what is
-//! this crate's:
+//! *Balance* is the left-to-right control of a stereo amplifier: one side gets quieter and the
+//! other stays as it is. General MIDI 2 does not mention it.
 //!
-//! - **The MIDI 1.0 Detailed Specification (p.57)** gives the effect, that of the balance
-//!   control of a stereo amplifier, the two ends (`00 00` hard left, `7F 7F` hard right), and
-//!   the two balance scalars a device keeps, the all-call one and its own. So one side gets
-//!   quieter as the value leaves the centre and the other stays as it is, the centre leaves
-//!   both alone, and an end silences the far side.
-//! - **This crate's** is the curve of the side that gets quieter: the square law General MIDI 2
-//!   gives for volume (sections 3.3.4 and 4.1), of the part of the way to that end still to go.
-//!   No specification gives a curve. The two scalars multiply, as the two volumes do.
+//! The MIDI 1.0 Detailed Specification (p.57) says what it does. `00 00` is hard left and `7F 7F`
+//! hard right. A device keeps two balance values, one sent to all devices and one sent to it. So
+//! the centre changes neither side, and an end silences the far side.
+//!
+//! No specification gives the curve of the side that gets quieter. This crate uses the square law
+//! that General MIDI 2 gives for volume (sections 3.3.4 and 4.1), applied to the part of the way to
+//! that end that is left. The two balance values multiply, as the two volumes do.
 
 use tutti_midi1::{U7, U14};
 use tutti_units::Amplitude;
 use tutti_universal_sysex::Recipient;
 use tutti_universal_sysex::device_control::master::Master;
 
-/// The amplitude of a Master Volume: the volume is proportional to the square of the value, as
-/// for CC 7 and CC 11 (section 3.3.4), so `(value / 16383)^2`, and `0` is off (section 4.1).
+/// Returns how much to multiply the sound by at Master Volume `value`.
+///
+/// Loudness grows with the square of the value, as for channel volume (section 3.3.4), so it is
+/// `(value / 16383)^2` and 0 is silence (section 4.1).
+///
+/// # Examples
+///
+/// ```
+/// use tutti_general_midi::master::volume_gain;
+/// use tutti_midi1::U14;
+/// use tutti_units::Amplitude;
+///
+/// assert_eq!(volume_gain(U14::MAX), Amplitude::UNITY);
+/// assert_eq!(volume_gain(U14::MIN), Amplitude::SILENT);
+/// ```
 #[must_use]
 pub fn volume_gain(value: U14) -> Amplitude {
     let x = f64::from(value.get()) / f64::from(U14::MAX.get());
     Amplitude::clamped(x * x)
 }
 
-/// The gain of `master`'s two volumes, the all-call one and the device's own: the product of
-/// their [`volume_gain`]s (MIDI 1.0 Detailed Specification p.57).
+/// Returns how much to multiply the sound by under both of `master`'s volumes.
+///
+/// One volume is sent to all devices and one to this device only. Their gains multiply (MIDI 1.0
+/// Detailed Specification p.57).
+///
+/// # Examples
+///
+/// ```
+/// use tutti_general_midi::master::gain;
+/// use tutti_units::Amplitude;
+/// use tutti_universal_sysex::device_control::master::Master;
+///
+/// assert_eq!(gain(&Master::default()), Amplitude::UNITY);
+/// ```
 #[must_use]
 pub fn gain(master: &Master) -> Amplitude {
     let volumes = master.volumes().into_iter();
     Amplitude::clamped(volumes.map(|v| volume_gain(v).get()).product())
 }
 
-/// The amplitudes of the left and right sides under a Master Balance, `[left, right]`. The
-/// centre, `0x2000`, leaves both at 1. Below it the right side is `(value / 8192)^2`, above it
-/// the left side is `((16383 - value) / 8191)^2`, and the other side stays at 1. See the
-/// [module docs](self) for what of this is the specification's.
+/// Returns the loudness of the left and right sides under a Master Balance, as `[left, right]`.
+///
+/// The centre, `0x2000`, leaves both at 1. Below it the right side is `(value / 8192)^2`, above it
+/// the left side is `((16383 - value) / 8191)^2`, and the other side stays at 1. The
+/// [module page](self) says what of this is the specification's.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_general_midi::master::balance_gains;
+/// use tutti_midi1::U14;
+/// use tutti_units::Amplitude;
+///
+/// assert_eq!(balance_gains(U14::CENTER), [Amplitude::UNITY; 2]);
+/// assert_eq!(balance_gains(U14::MIN), [Amplitude::UNITY, Amplitude::SILENT]);
+/// ```
 #[must_use]
 pub fn balance_gains(value: U14) -> [Amplitude; 2] {
     let value = f64::from(value.get());
@@ -54,8 +92,19 @@ pub fn balance_gains(value: U14) -> [Amplitude; 2] {
     ]
 }
 
-/// The amplitudes of the left and right sides of `master`'s two balances, the all-call one and
-/// the device's own: side by side, the product of their [`balance_gains`].
+/// Returns the loudness of the left and right sides under both of `master`'s balances.
+///
+/// Each side is the product of the two [`balance_gains`].
+///
+/// # Examples
+///
+/// ```
+/// use tutti_general_midi::master::side_gains;
+/// use tutti_units::Amplitude;
+/// use tutti_universal_sysex::device_control::master::Master;
+///
+/// assert_eq!(side_gains(&Master::default()), [Amplitude::UNITY; 2]);
+/// ```
 #[must_use]
 pub fn side_gains(master: &Master) -> [Amplitude; 2] {
     let [mut left, mut right] = [1.0, 1.0];
@@ -67,10 +116,26 @@ pub fn side_gains(master: &Master) -> [Amplitude; 2] {
     [Amplitude::clamped(left), Amplitude::clamped(right)]
 }
 
-/// Returns `master` to General MIDI's initial status: what the All Call messages set goes back
-/// to its default (Master Volume 7FH/7FH, section 4.1; Master Fine and Coarse Tuning 40H/00H,
-/// sections 4.2 and 4.3; the balance centred). The scalars received on the device's own ID are
-/// the device's knob and stay.
+/// Puts `master` back to General MIDI's starting settings for messages sent to all devices.
+///
+/// Master Volume returns to full (section 4.1), Master Fine and Coarse Tuning to 40H/00H
+/// (sections 4.2 and 4.3), and the balance to the centre. Values sent to this device's own number
+/// are the knob on the device, so they stay.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_general_midi::master::{gain, reset_to_initial_status};
+/// use tutti_midi1::U14;
+/// use tutti_units::Amplitude;
+/// use tutti_universal_sysex::Recipient;
+/// use tutti_universal_sysex::device_control::master::Master;
+///
+/// let mut master = Master::default();
+/// master.set_volume(Recipient::AllCall, U14::MIN);
+/// reset_to_initial_status(&mut master);
+/// assert_eq!(gain(&master), Amplitude::UNITY);
+/// ```
 pub fn reset_to_initial_status(master: &mut Master) {
     master.set_volume(Recipient::AllCall, U14::MAX);
     master.set_balance(Recipient::AllCall, U14::CENTER);

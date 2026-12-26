@@ -1,26 +1,53 @@
-//! Pan, CC 10 and its LSB CC 42 (General MIDI 2 section 3.3.5), by the formula of RP-036.
+//! Where a channel sits between the left and right speakers: Pan (General MIDI 2 section 3.3.5,
+//! RP-036).
+//!
+//! Pan is CC 10, with its finer half in CC 42.
 
 use tutti_midi1::{U7, U14};
 use tutti_units::Pan;
 
-/// Pan before one is received: 64, the centre (General MIDI 2 section 3.3.5).
+/// The pan knob before any message moves it: 64, the middle (section 3.3.5).
 pub const DEFAULT: U7 = U7::new(64).unwrap();
 
-/// The stereo position of the 14-bit Pan, by RP-036: the effective range for CC 10 is 1 to
-/// 127, values 0 and 1 both pan hard left, and the recommended method is to subtract 1 and
-/// saturate at zero, so 64 is true centre (`Pan::CENTER`), 0 and 1 are `Pan::LEFT` and 127 is
-/// `Pan::RIGHT`. The subtracted 1 is 128 of the 14-bit steps.
+/// Returns where the sound goes, from the pan knob's 14-bit value.
 ///
-/// The left and right gains are `cos` and `sin` of `Pi/2` times `(pan + 1) / 2`: RP-036's
-/// `cos (Pi/2 * max(0,CC#10 - 1)/126)` and the `sin`. Constant power.
+/// A 14-bit value runs from 0 to 16383, finer than the 128 steps of CC 10 alone. RP-036 treats the
+/// steps 0 and 1 both as hard left, so that 64 is exactly the middle and 127 is hard right. It
+/// does this by taking away 1 step of 128 and stopping at zero.
+///
+/// The gain of each side follows a quarter circle: left is `cos` and right is `sin` of
+/// `Pi/2 * (pan + 1) / 2`, so total loudness does not change as the sound moves.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_general_midi::pan::stereo_position;
+/// use tutti_midi1::U14;
+/// use tutti_units::Pan;
+///
+/// assert_eq!(stereo_position(U14::MIN), Pan::LEFT);
+/// assert_eq!(stereo_position(U14::CENTER), Pan::NEUTRAL);
+/// assert_eq!(stereo_position(U14::MAX), Pan::RIGHT);
+/// ```
 #[must_use]
 pub fn stereo_position(value: U14) -> Pan {
     stereo_position_from_steps(f64::from(value.get()))
 }
 
-/// [`stereo_position`] at a position on the scale of its 14 bits, `0.0..=16383.0`, which a
-/// value of more than 14 bits reaches between the steps
-/// ([`ControllerState::pan_steps`](tutti_ump::controller_state::ControllerState::pan_steps)).
+/// Returns where the sound goes, from a pan value between the 14-bit steps.
+///
+/// This is [`stereo_position`] for values finer than 14 bits, as MIDI 2.0 sends them. `steps` is
+/// on the 14-bit scale, `0.0..=16383.0`.
+/// [`ControllerState::pan_steps`](tutti_ump::controller_state::ControllerState::pan_steps) gives it.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_general_midi::pan::stereo_position_from_steps;
+/// use tutti_units::Pan;
+///
+/// assert_eq!(stereo_position_from_steps(8192.0), Pan::NEUTRAL);
+/// ```
 #[must_use]
 pub fn stereo_position_from_steps(steps: f64) -> Pan {
     const SPAN: f64 = 126.0 * 128.0;

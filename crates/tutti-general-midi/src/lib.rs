@@ -1,32 +1,80 @@
-#![doc = include_str!("../README.md")]
+//! Follow General MIDI, the standard that makes a song file sound about right on any synthesizer.
 //!
-//! # Modules
+//! A MIDI file says which notes to play and which instrument number to use. General MIDI fixes what
+//! those numbers mean, so number 0 is a piano on every device and channel 10 plays drums. A
+//! *channel* is one of 16 parts that play side by side, each with its own instrument and settings.
 //!
-//! The values here are a receiver's. A channel's values are kept by `tutti-ump`'s
-//! [`ControllerState`](tutti_ump::controller_state::ControllerState), which starts with
-//! [`INITIAL_VALUES`] on a General MIDI 2 receiver. The root holds what spans controllers,
-//! and the rest is in modules named for what General MIDI 2 sections 2.4, 3.3, 3.4 and 4
-//! name:
+//! This crate has the rules a General MIDI device follows: the starting settings, how each knob
+//! changes the sound, and which drum hits cut each other off. It makes no sound, stores no
+//! instrument sounds, and reads no files. Your synthesizer does that.
 //!
-//! - [`channel`]: Melody Channels and Rhythm Channels (section 2.4).
-//! - [`channel_volume`] (CC 7, section 3.3.4), [`expression`] (CC 11, section 3.3.6) and
-//!   [`pan`] (CC 10, section 3.3.5).
-//! - [`portamento_time`] (CC 5, section 3.3.3).
-//! - [`effect_send`] (CC 91 and 93, sections 3.3.19 and 3.3.20).
-//! - [`reverb`] and [`chorus`]: the effects' types and parameters (sections 4.4 and 4.5).
-//! - [`controller_destination_setting`]: what Channel Pressure and a controller reach, and the
-//!   range of each (section 4.6).
-//! - [`key_based_instrument_control`]: what can be set of one key of a Drum Set (section 4.8).
-//! - [`pitch_bend_sensitivity`] (RPN 0, section 3.4.1) and [`modulation_depth_range`]
-//!   (RPN 5, section 3.4.4, with the Modulation Depth of CC 1, section 3.3.2).
-//! - [`percussion`]: which keys of a Drum Set a Note Off ends (section 2.8.1).
-//! - `receiver` (feature `receiver`): a General MIDI 2 receiver of a Group's channels.
-//! - `mpe` (feature `mpe`): that receiver with MPE zones.
-//! - [`master`]: the Master Volume's and Master Balance's curves and the initial status of the
-//!   Master Volume and Tuning (sections 4.1 to 4.3).
-//! - [`slot_path`]: where Global Parameter Control finds the Reverb and the Chorus (sections
-//!   4.4 and 4.5).
-//! - [`system_message`]: what GM System On and Off ask of a device (section 4.9).
+//! The specifications are General MIDI System Level 1 (RP-003) and General MIDI 2 (RP-024, with
+//! RP-036, RP-037 and RP-045). Section numbers on these pages are General MIDI 2's.
+//!
+//! # Quick start
+//!
+//! A channel as General MIDI 2 starts it:
+//!
+//! ```
+//! use tutti_general_midi::{INITIAL_VALUES, channel, channel_volume};
+//! use tutti_midi1::MidiChannel;
+//! use tutti_ump::controller_state::ControllerState;
+//! use tutti_units::Amplitude;
+//!
+//! // Channel 10 plays drums from the start. Code counts channels from 0.
+//! let tenth = MidiChannel::new(9).unwrap();
+//! assert_eq!(channel::default_role(tenth), channel::Role::Rhythm);
+//!
+//! // A channel that nothing has changed yet is a little below full volume.
+//! let state = ControllerState::new(INITIAL_VALUES);
+//! let level = channel_volume::gain(state.volume(), state.expression());
+//! assert!(level < Amplitude::UNITY);
+//! ```
+//!
+//! # Which part do you need?
+//!
+//! **What a channel starts with**
+//!
+//! - [`INITIAL_VALUES`], which a
+//!   [`ControllerState`](tutti_ump::controller_state::ControllerState) takes to start a channel.
+//! - [`channel`]: whether a channel plays melody or drums (section 2.4).
+//!
+//! **Turning a knob's value into something you can use.** A knob sends a *Control Change* (CC)
+//! message with a number and a value from 0 to 127.
+//!
+//! - [`channel_volume`] (CC 7) and [`expression`] (CC 11): how loud the channel is.
+//! - [`pan`] (CC 10): where the channel sits between the left and right speakers.
+//! - [`effect_send`] (CC 91 and 93): how much goes to the reverb and the chorus.
+//! - [`portamento_time`] (CC 5): how slowly one note slides to the next.
+//! - [`pitch_bend_sensitivity`] and [`modulation_depth_range`]: how far the pitch wheel and the
+//!   modulation wheel reach.
+//!
+//! **Settings of the whole device**
+//!
+//! - [`reverb`] and [`chorus`]: the two shared effects and their settings (sections 4.4 and 4.5).
+//! - [`slot_path`]: the address that a message uses to reach those effects.
+//! - [`master`]: the volume and balance of everything together.
+//! - [`system_message`]: the reset messages, "GM System On" and "Off" (section 4.9).
+//!
+//! **Settings of one drum or one channel's touch**
+//!
+//! - [`percussion`]: which drum notes end early, and which cut each other off.
+//! - [`key_based_instrument_control`]: volume, pan and effects of a single drum.
+//! - [`controller_destination_setting`]: what pressing harder on a key changes.
+//!
+//! **A device that reads messages**
+//!
+//! The `receiver` module, behind the `receiver` feature, reads a stream of messages and keeps all of
+//! the above for 16 channels. The `mpe` module, behind the `mpe` feature, does the same for
+//! controllers that bend and press each note on its own.
+//!
+//! # Crate features
+//!
+//! - `receiver`: the `receiver` module. It needs `alloc`, and allocates only when it is built.
+//! - `mpe`: the `mpe` module, which also turns on `receiver`.
+//! - `serde`: saving and loading of [`channel::Role`] and the reverb and chorus settings.
+//!
+//! The crate is `no_std`. Without its features it allocates nothing.
 
 #![cfg_attr(docsrs, feature(doc_cfg))]
 #![forbid(unsafe_code)]
@@ -62,17 +110,33 @@ pub mod reverb;
 pub mod slot_path;
 pub mod system_message;
 
-/// The fewest notes a General MIDI 2 sound engine plays at once: 32 (section 2.2).
+/// The fewest notes a General MIDI 2 device can play at once: 32.
+///
+/// A synthesizer may play more (section 2.2).
 pub const POLYPHONY: usize = 32;
 
-/// What a channel starts with on a General MIDI 2 receiver: Channel Volume 100, Pan 64,
-/// Expression 127 (General MIDI 2 sections 3.3.4 to 3.3.6), a Reverb Send Level of 40 and a
-/// Chorus Send Level of 0 (sections 3.3.19 and 3.3.20), a Pitch Bend Sensitivity of 2
-/// semitones (section 3.4.1) and a Modulation Depth Range of 50 cents (section 3.4.4). The
-/// values a [`ControllerState`](tutti_ump::controller_state::ControllerState) starts at zero,
-/// off or centre are General MIDI 2's defaults for them too (sections 3.3, 3.6 and 3.7).
+/// What a channel is set to on a General MIDI 2 device before any message arrives.
 ///
-/// General MIDI System Level 1 starts with volume 100 and a bend of 2 semitones (RP-003 p.3).
+/// Volume is 100, pan is 64 (the centre) and expression is 127. The reverb send is 40 and the chorus
+/// send is 0. The pitch wheel reaches 2 semitones (two keys) and the modulation wheel 50 cents
+/// (half a key). Sections 3.3.4 to 3.3.6, 3.3.19, 3.3.20, 3.4.1 and 3.4.4 give these.
+///
+/// The values that a [`ControllerState`](tutti_ump::controller_state::ControllerState) starts at
+/// zero, off or centre are General MIDI 2's defaults too (sections 3.3, 3.6 and 3.7). General MIDI
+/// System Level 1 starts with volume 100 and a bend of 2 semitones (RP-003 p.3).
+///
+/// # Examples
+///
+/// Start a channel from these values:
+///
+/// ```
+/// use tutti_general_midi::INITIAL_VALUES;
+/// use tutti_ump::controller_state::ControllerState;
+/// use tutti_units::Cents;
+///
+/// let state = ControllerState::new(INITIAL_VALUES);
+/// assert_eq!(state.modulation_range(), Cents::new(50.0));
+/// ```
 pub const INITIAL_VALUES: InitialValues = InitialValues {
     volume: channel_volume::DEFAULT,
     pan: pan::DEFAULT,
@@ -83,12 +147,18 @@ pub const INITIAL_VALUES: InitialValues = InitialValues {
     modulation_range: modulation_depth_range::DEFAULT,
 };
 
-/// The product of the positions of [`channel_volume::DEFAULT`] and [`expression::DEFAULT`],
-/// read as 14-bit values with a zero LSB: the level of a channel nothing has changed.
+/// The loudness of a channel that no message has changed, as a number from 0 to 1.
+///
+/// It multiplies the default volume by the default expression, each read as a 14-bit value whose
+/// low half is zero.
 pub const DEFAULT_LEVEL: Normalized = Normalized::clamped(
     (channel_volume::DEFAULT.get() as f64 * 128.0 / U14::MAX.get() as f64)
         * (expression::DEFAULT.get() as f64 * 128.0 / U14::MAX.get() as f64),
 );
+
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct ReadmeDoctests;
 
 #[cfg(test)]
 mod tests;

@@ -1,19 +1,36 @@
-//! What the GM2 Percussion Sound Set's Drum Sets (Appendix B) change of how a Rhythm Channel
-//! plays a note: whether a Note Off ends it, and which other notes it mutes (section 2.8.1).
-//! Program numbers are the MIDI ones, one less than the specification's "PC#".
+//! How the drum kits change what a drum channel does with a note (General MIDI 2 section 2.8.1 and
+//! Appendix B).
+//!
+//! A *drum kit*, which the specification calls a Drum Set, is chosen by a program number. Some
+//! drums stop when the key is let go, and some cut each other off, as a closed hi-hat cuts off an
+//! open one. Program numbers here count from 0, one less than the specification's "PC#".
 
 use tutti_midi1::U7;
 use tutti_midi1::channel_voice::NoteNumber;
 
-/// The Orchestra Set, PC#49.
+/// The program number of the Orchestra Set (PC#49 in the specification).
 pub const ORCHESTRA_SET: U7 = U7::new(48).unwrap();
 
-/// The SFX Set, PC#57.
+/// The program number of the SFX (sound effects) Set (PC#57 in the specification).
 pub const SFX_SET: U7 = U7::new(56).unwrap();
 
-/// The Pan Appendix B presets for `key` of the Drum Set `program`, which a new Drum Set
-/// adopts (section 4.8), or `None` for a key that sounds nothing in the Set. A program that is
-/// no Drum Set is played as the Standard Set (section 2.6).
+/// Returns where drum `key` of the kit `program` sits between left and right, or `None`.
+///
+/// This is the pan that a newly chosen kit gives each drum (section 4.8 and Appendix B), with 64
+/// as the middle. `None` means the key makes no sound in the kit. A program that is no kit plays as
+/// the Standard Set (section 2.6).
+///
+/// # Examples
+///
+/// ```
+/// use tutti_general_midi::percussion::preset_pan;
+/// use tutti_midi1::U7;
+/// use tutti_midi1::channel_voice::NoteNumber;
+///
+/// let hi_hat = NoteNumber::new(42).unwrap();
+/// assert_eq!(preset_pan(U7::MIN, hi_hat).map(U7::get), Some(84));
+/// assert_eq!(preset_pan(U7::MIN, NoteNumber::new(0).unwrap()), None);
+/// ```
 #[must_use]
 pub const fn preset_pan(program: U7, key: NoteNumber) -> Option<U7> {
     let pan = match (program.get(), key.get()) {
@@ -58,10 +75,23 @@ pub const fn preset_pan(program: U7, key: NoteNumber) -> Option<U7> {
     U7::new(pan)
 }
 
-/// Whether a Note Off ends `key` of the Drum Set `program` on a Rhythm Channel. "Note Off
-/// messages are ignored on Rhythm Channels" but for note 88 of the Orchestra Set and notes 47
-/// to 84 of the SFX Set (section 2.8.1). A program that is no Drum Set is played as the
-/// Standard Set (section 2.6), which takes none.
+/// Returns whether letting go of `key` stops the sound, for kit `program`.
+///
+/// Drum channels ignore Note Off, the message for letting go of a key. The exceptions are note 88
+/// of the Orchestra Set and notes 47 to 84 of the SFX Set (section 2.8.1). A program that is no kit
+/// plays as the Standard Set (section 2.6), which has no exception.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_general_midi::percussion::{SFX_SET, takes_note_off};
+/// use tutti_midi1::U7;
+/// use tutti_midi1::channel_voice::NoteNumber;
+///
+/// let key = NoteNumber::new(60).unwrap();
+/// assert!(takes_note_off(SFX_SET, key));
+/// assert!(!takes_note_off(U7::MIN, key));
+/// ```
 #[must_use]
 pub const fn takes_note_off(program: U7, key: NoteNumber) -> bool {
     match program.get() {
@@ -71,8 +101,7 @@ pub const fn takes_note_off(program: U7, key: NoteNumber) -> bool {
     }
 }
 
-/// The keys of one group of timbres with mutually exclusive assignment: a Note On of one
-/// mutes what sounds of the group (section 2.8.1).
+/// Keys that cut each other off: playing one mutes the others that are sounding (section 2.8.1).
 pub type ExclusiveGroup = &'static [NoteNumber];
 
 const fn key(number: u8) -> NoteNumber {
@@ -86,10 +115,12 @@ const CUICAS: ExclusiveGroup = &[key(78), key(79)];
 const TRIANGLES: ExclusiveGroup = &[key(80), key(81)];
 const SURDOS: ExclusiveGroup = &[key(86), key(87)];
 
-/// The groups of the Standard Set, which are those of the Room, Power, Electronic, Analog,
-/// Jazz and Brush Sets too: Scratch, Hi-hat, Whistle, Guiro, Cuica, Triangle and Surdo. The
-/// Analog Set's three hi-hats of its own are on the Standard Set's keys (section 2.8.1), and
-/// Appendix B gives every other key of a group in those Sets the Standard Set's instrument.
+/// The groups of the Standard Set, which the Room, Power, Electronic, Analog, Jazz and Brush kits
+/// share.
+///
+/// The groups are scratch, hi-hat, whistle, guiro, cuica, triangle and surdo. The Analog kit's own
+/// hi-hats sit on the Standard Set's keys (section 2.8.1). Appendix B gives every other key of a
+/// group in those kits the Standard Set's instrument.
 pub const STANDARD_GROUPS: &[ExclusiveGroup] = &[
     &[key(29), key(30)],
     HI_HATS,
@@ -100,8 +131,10 @@ pub const STANDARD_GROUPS: &[ExclusiveGroup] = &[
     SURDOS,
 ];
 
-/// The groups of the Orchestra Set: its hi-hats on 27 to 29 (section 2.8.1), and the Standard
-/// Set's instruments that Appendix B gives it from 71 to 87.
+/// The groups of the Orchestra Set.
+///
+/// Its hi-hats are on keys 27 to 29 (section 2.8.1). Keys 71 to 87 are the Standard Set's
+/// instruments, as Appendix B says.
 pub const ORCHESTRA_GROUPS: &[ExclusiveGroup] = &[
     &[key(27), key(28), key(29)],
     WHISTLES,
@@ -111,11 +144,20 @@ pub const ORCHESTRA_GROUPS: &[ExclusiveGroup] = &[
     SURDOS,
 ];
 
-/// The one group of the SFX Set: Scratch Push and Pull (section 2.8.1).
+/// The one group of the SFX Set: scratch push and pull (section 2.8.1).
 pub const SFX_GROUPS: &[ExclusiveGroup] = &[&[key(41), key(42)]];
 
-/// The exclusive groups of the Drum Set `program`. A program that is no Drum Set is played as
-/// the Standard Set (section 2.6).
+/// Returns the groups of keys that cut each other off in kit `program`.
+///
+/// A program that is no kit plays as the Standard Set (section 2.6).
+///
+/// # Examples
+///
+/// ```
+/// use tutti_general_midi::percussion::{SFX_SET, exclusive_groups};
+///
+/// assert_eq!(exclusive_groups(SFX_SET).len(), 1);
+/// ```
 #[must_use]
 pub const fn exclusive_groups(program: U7) -> &'static [ExclusiveGroup] {
     match program.get() {
@@ -125,7 +167,20 @@ pub const fn exclusive_groups(program: U7) -> &'static [ExclusiveGroup] {
     }
 }
 
-/// The group of `key` in the Drum Set `program`, or `None` for a key that mutes nothing.
+/// Returns the group that `key` belongs to in kit `program`, or `None` if it cuts nothing off.
+///
+/// # Examples
+///
+/// Playing a closed hi-hat (key 42) also stops an open one (key 46):
+///
+/// ```
+/// use tutti_general_midi::percussion::exclusive_group;
+/// use tutti_midi1::U7;
+/// use tutti_midi1::channel_voice::NoteNumber;
+///
+/// let group = exclusive_group(U7::MIN, NoteNumber::new(42).unwrap()).unwrap();
+/// assert!(group.contains(&NoteNumber::new(46).unwrap()));
+/// ```
 #[must_use]
 pub fn exclusive_group(program: U7, key: NoteNumber) -> Option<ExclusiveGroup> {
     exclusive_groups(program)

@@ -1,26 +1,38 @@
-//! What the GM System Messages ([`tutti_universal_sysex::gm`]) ask of a device (General MIDI 2
-//! section 4.9).
+//! What the reset messages ask of a device (General MIDI 2 section 4.9).
+//!
+//! "GM System On" tells a device to return to General MIDI's starting settings. "GM System Off"
+//! tells it to return to its own settings. The messages are in [`tutti_universal_sysex::gm`].
 
 use tutti_units::Seconds;
 use tutti_universal_sysex::gm;
 
-/// How long after GM2 System On a device completes the reset (section 4.9.1): 100 ms.
+/// How long a device may take to finish a GM2 System On reset: 100 ms (section 4.9.1).
 pub const RESET_DEADLINE: Seconds = Seconds::new(0.1);
 
-/// The status a GM System message puts a device in.
+/// The set of starting settings that a reset message asks for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Status {
-    /// The initial General MIDI System Level 1 status: GM1 System On (section 4.9.2).
+    /// General MIDI System Level 1's starting settings, from GM1 System On (section 4.9.2).
     Level1,
-    /// The initial General MIDI 2 status: GM2 System On (section 4.9.1).
+    /// General MIDI 2's starting settings, from GM2 System On (section 4.9.1).
     Level2,
-    /// The device's own initialized mode: GM System Off (section 4.9.3). A device that has no
-    /// initialized mode but General MIDI ignores the message.
+    /// The device's own starting settings, from GM System Off (section 4.9.3).
+    ///
+    /// A device whose only settings are General MIDI's ignores this message.
     Initialized,
 }
 
 impl Status {
-    /// The status `message` puts a device in.
+    /// Returns the settings that a reset message asks for.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_general_midi::system_message::Status;
+    /// use tutti_universal_sysex::gm;
+    ///
+    /// assert_eq!(Status::from_mode(gm::Mode::Level2SystemOn), Status::Level2);
+    /// ```
     #[must_use]
     pub const fn from_mode(message: gm::Mode) -> Self {
         match message {
