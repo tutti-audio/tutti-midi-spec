@@ -74,7 +74,7 @@ use super::{
 use crate::Recipient;
 use crate::sample_dump::{
     DataPacket, Format, Handshake, HandshakeFlag, Header, LoopNumber, LoopPointTransmission,
-    LoopTarget, Message,
+    LoopTarget, Message, PACKET_BYTES,
 };
 use crate::universal::NonRealTime;
 
@@ -338,7 +338,12 @@ impl<S: Source<U28>> Sender<S> {
             // The number of the reply to a header says nothing.
             HandshakeFlag::Ack if before_data => self.advance(now, out),
             HandshakeFlag::Ack if packet == self.number => self.advance(now, out),
-            HandshakeFlag::Nak if !before_data && packet == self.number => {
+            // The header arrived wrong: send it again.
+            HandshakeFlag::Nak if before_data => {
+                self.state = Sending::Header(now + HEADER_REPLY);
+                out.extend([Action::Send(self.last)]);
+            }
+            HandshakeFlag::Nak if packet == self.number => {
                 self.state = Sending::Packet(now + PACKET_REPLY);
                 out.extend([Action::Send(self.last)]);
             }
@@ -380,7 +385,14 @@ impl<S: Source<U28>> Sender<S> {
     fn advance(&mut self, now: Instant, out: &mut impl Extend<Action>) {
         if self.sent == self.length {
             let count = u64::from(self.sent);
-            self.finish(Ok(Transfer { count, missing: 0 }), out);
+            self.finish(
+                Ok(Transfer {
+                    count,
+                    missing: 0,
+                    damaged: 0,
+                }),
+                out,
+            );
             return;
         }
         let number = if self.sent == 0 {
@@ -432,6 +444,10 @@ struct Progress {
     /// The position of that packet's first word.
     at: u64,
     missing: u64,
+    damaged: u64,
+    /// The data of the expected packet, which arrived at its full length with a wrong checksum.
+    /// If the next packet has the next number, the sender is not sending it again.
+    bad: Option<[U7; PACKET_BYTES]>,
 }
 
 impl Progress {
@@ -447,7 +463,19 @@ impl Progress {
         Ok(Transfer {
             count: self.at - self.missing,
             missing: self.missing,
+            damaged: self.damaged,
         })
+    }
+
+    /// Puts the words of `packet` that are part of the sample at the start of `into`, moves past
+    /// them, and returns how many they are.
+    fn unpack(&mut self, packet: &DataPacket, into: &mut [U28]) -> usize {
+        let count = self.per_packet().min(self.length() - self.at) as usize;
+        for (index, word) in into[..count].iter_mut().enumerate() {
+            *word = packet.word(self.header.format, index).unwrap_or(U28::MIN);
+        }
+        self.at += count as u64;
+        count
     }
 
     /// The number of the last packet taken.
@@ -549,6 +577,8 @@ impl<K: Sink<U28>> Receiver<K> {
             expected: U7::MIN,
             at: 0,
             missing: 0,
+            damaged: 0,
+            bad: None,
         };
         self.go_on(progress, now, out);
     }
@@ -591,8 +621,15 @@ impl<K: Sink<U28>> Receiver<K> {
     ) {
         let message = match arrived(message.into(), self.id, PACKET, dumped) {
             Arrived::Message(message) => message,
-            Arrived::BadPacket => {
-                if let Receiving::Packets(progress, _) = self.state {
+            Arrived::BadPacket(bytes) => {
+                if let Receiving::Packets(mut progress, _) = self.state {
+                    // `7E dev 02 kk`, the data and the checksum.
+                    if let Some((number, data)) = bytes.get(3).zip(bytes.get(4..4 + PACKET_BYTES))
+                        && bytes.len() == 5 + PACKET_BYTES
+                        && *number == progress.expected.get()
+                    {
+                        progress.bad = Some(core::array::from_fn(|at| U7::masked(data[at])));
+                    }
                     self.state = Receiving::Packets(progress, now + self.idle);
                     out.extend([Out::Send(handshake(
                         self.id,
@@ -681,25 +718,37 @@ impl<K: Sink<U28>> Receiver<K> {
         if distance > NEAR {
             return;
         }
-        // Packets were lost: keep the positions, and count what is missing (M1 p.39 has a
-        // receiver that cannot reorder go on).
-        let lost =
-            (u64::from(distance) * progress.per_packet()).min(progress.length() - progress.at);
-        progress.at += lost;
-        progress.missing += lost;
-        let count = progress.per_packet().min(progress.length() - progress.at);
-        let mut words = [U28::MIN; MAX_WORDS];
-        let words = &mut words[..count as usize];
-        for (index, word) in words.iter_mut().enumerate() {
-            *word = packet
-                .word(progress.header.format, index)
-                .unwrap_or(U28::MIN);
+        let start;
+        let mut words = [U28::MIN; 2 * MAX_WORDS];
+        let mut filled = 0;
+        match progress.bad.take() {
+            // The sender went on past the packet that was wrong: take it as if its checksum
+            // had matched (M1 p.39).
+            Some(data) if distance == 1 => {
+                start = progress.at;
+                let bad = DataPacket {
+                    number: progress.expected,
+                    data,
+                };
+                filled = progress.unpack(&bad, &mut words);
+                progress.damaged += filled as u64;
+            }
+            // Packets were lost: keep the positions, and count what is missing (M1 p.39 has a
+            // receiver that cannot reorder go on).
+            _ => {
+                let lost = (u64::from(distance) * progress.per_packet())
+                    .min(progress.length() - progress.at);
+                progress.at += lost;
+                progress.missing += lost;
+                start = progress.at;
+            }
         }
+        filled += progress.unpack(packet, &mut words[filled..]);
+        let words = &words[..filled];
         let stored = match &mut self.sink {
-            Some(sink) if count > 0 => sink.store(progress.at, words),
+            Some(sink) if !words.is_empty() => sink.store(start, words),
             _ => Stored::Stored,
         };
-        progress.at += count;
         progress.expected = after(packet.number);
         match stored {
             Stored::Stored => {

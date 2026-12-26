@@ -332,13 +332,79 @@ fn a_repeated_packet_is_acknowledged_and_stored_once() {
     let (mut receiver, _) = receiving(120, Room::new());
     let packets = packets(120);
     give(&mut receiver, &packets[0]);
-    receiver.sink_mut().as_mut().unwrap().data.clear();
     let out = give(&mut receiver, &packets[0]);
     assert_eq!(sent(&out), [vec![0x7E, 0x00, ACK, 0]]);
-    assert_eq!(receiver.sink().unwrap().data.len(), 0);
+    assert_eq!(receiver.sink().unwrap().calls, 1);
 }
 
 /// Spec: m1/sample-dump/number-mismatch-ignored
+#[test]
+fn a_sender_that_goes_on_after_a_nak_has_its_bad_packet_stored() {
+    let (mut receiver, _) = receiving(120, Room::new());
+    let packets = packets(120);
+    give(&mut receiver, &packets[0]);
+    let mut wrong = packets[1].clone();
+    // The lowest bit sent of word 40.
+    wrong[6] ^= 0x20;
+    assert_eq!(
+        sent(&give(&mut receiver, &wrong)),
+        [vec![0x7E, 0x00, NAK, 1]]
+    );
+    // Not packet 1 again: it goes on as if the checksum had matched.
+    let out = give(&mut receiver, &packets[2]);
+    assert_eq!(sent(&out), [vec![0x7E, 0x00, ACK, 2]]);
+    assert_eq!(
+        end(&out),
+        Some(Ok(Transfer {
+            count: 120,
+            missing: 0,
+            damaged: 40
+        }))
+    );
+    let got = receiver.sink().unwrap().whole().unwrap();
+    assert_eq!(got[40], U28::new(word(40).get() ^ 1).unwrap());
+    let right: Vec<U28> = words(120).collect();
+    assert_eq!((&got[..40], &got[41..]), (&right[..40], &right[41..]));
+}
+
+#[test]
+fn a_bad_packet_that_is_sent_again_or_cut_short_is_not_stored() {
+    // Sent again: the good one replaces it.
+    let (mut receiver, _) = receiving(80, Room::new());
+    let packets = packets(80);
+    let mut wrong = packets[0].clone();
+    wrong[10] ^= 1;
+    give(&mut receiver, &wrong);
+    give(&mut receiver, &packets[0]);
+    let out = give(&mut receiver, &packets[1]);
+    assert_eq!(end(&out), done(80));
+    assert_eq!(receiver.sink().unwrap().whole(), Some(words(80).collect()));
+
+    // Cut short: there is nothing whole to keep, and its words are missing.
+    let (mut receiver, _) = receiving(80, Room::new());
+    give(&mut receiver, &packets[0][..60]);
+    let out = give(&mut receiver, &packets[1]);
+    assert_eq!(
+        end(&out),
+        Some(Ok(Transfer {
+            count: 40,
+            missing: 40,
+            damaged: 0
+        }))
+    );
+}
+
+#[test]
+fn a_nak_before_any_data_sends_the_header_again() {
+    let (mut sender, header) = sender(80);
+    let header = sent(&header);
+    assert_eq!(sent(&reply(&mut sender, NAK, 0)), header);
+    assert_eq!(sender.deadline(), Some(at(2001)));
+    reply(&mut sender, WAIT, 0);
+    assert_eq!(sent(&reply(&mut sender, NAK, 0)), header);
+    assert_eq!(sender.deadline(), Some(at(2001)));
+}
+
 #[test]
 fn a_lost_packet_leaves_a_hole_and_the_dump_goes_on() {
     let (mut receiver, _) = receiving(120, Room::new());
@@ -350,7 +416,8 @@ fn a_lost_packet_leaves_a_hole_and_the_dump_goes_on() {
         end(&out),
         Some(Ok(Transfer {
             count: 80,
-            missing: 40
+            missing: 40,
+            damaged: 0
         }))
     );
     let data = &receiver.sink().unwrap().data;

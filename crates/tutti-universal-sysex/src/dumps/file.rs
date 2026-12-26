@@ -338,7 +338,7 @@ impl<S: Source<u8>> Sender<S> {
         let paused = matches!(self.state, Sending::Paused { .. });
         let Handshake { flag, packet } = match arrived(message.into(), self.own, PACKET, dumped) {
             Arrived::Message(Dumped::Handshake(handshake)) => handshake,
-            Arrived::Message(Dumped::File(_)) | Arrived::BadPacket if paused => {
+            Arrived::Message(Dumped::File(_)) | Arrived::BadPacket(_) if paused => {
                 self.abort(Failure::Unexpected, out);
                 return;
             }
@@ -353,11 +353,16 @@ impl<S: Source<u8>> Sender<S> {
                 self.abort(Failure::WrongNumber, out);
             }
             HandshakeFlag::Ack => self.advance(now, out),
-            HandshakeFlag::Nak if !before_data => {
+            // The header arrived wrong: send it again.
+            HandshakeFlag::Nak if before_data => {
+                self.state = Sending::Header(now + HEADER_REPLY);
+                out.extend([Action::Send(self.last)]);
+            }
+            HandshakeFlag::Nak => {
                 self.state = Sending::Packet(now + PACKET_REPLY);
                 out.extend([Action::Send(self.last)]);
             }
-            HandshakeFlag::Nak | HandshakeFlag::EndOfFile => {}
+            HandshakeFlag::EndOfFile => {}
         }
     }
 
@@ -425,7 +430,14 @@ impl<S: Source<u8>> Sender<S> {
                 self.number,
             ))]);
             let count = self.sent;
-            self.finish(Ok(Transfer { count, missing: 0 }), out);
+            self.finish(
+                Ok(Transfer {
+                    count,
+                    missing: 0,
+                    damaged: 0,
+                }),
+                out,
+            );
             return;
         };
         self.number = number;
@@ -624,7 +636,7 @@ impl<K: Sink<u8>> Receiver<K> {
                 Arrived::Message(Dumped::File(Message::DataPacket(packet))),
                 Receiving::Packets(progress, _) | Receiving::Storing(progress),
             ) => self.take(&packet, progress, now, out),
-            (Arrived::BadPacket, Receiving::Packets(mut progress, _)) => {
+            (Arrived::BadPacket(_), Receiving::Packets(mut progress, _)) => {
                 progress.errors += 1;
                 if progress.errors == ERRORS {
                     self.abort(progress.peer, Failure::BadData, out);
@@ -657,7 +669,11 @@ impl<K: Sink<u8>> Receiver<K> {
                 let length = u64::from(progress.header.length.get());
                 let count = progress.received;
                 let end = if length == 0 || count == length {
-                    Ok(Transfer { count, missing: 0 })
+                    Ok(Transfer {
+                        count,
+                        missing: 0,
+                        damaged: 0,
+                    })
                 } else {
                     Err(Failure::Length)
                 };

@@ -74,7 +74,11 @@ pub(crate) fn take<H>(actions: &mut Vec<Action<H>>) -> Vec<Action<H>> {
 }
 
 pub(crate) fn done(count: u64) -> Option<Result<Transfer, Failure>> {
-    Some(Ok(Transfer { count, missing: 0 }))
+    Some(Ok(Transfer {
+        count,
+        missing: 0,
+        damaged: 0,
+    }))
 }
 
 pub(crate) fn failed(failure: Failure) -> Option<Result<Transfer, Failure>> {
@@ -86,6 +90,8 @@ pub(crate) fn failed(failure: Failure) -> Option<Result<Transfer, Failure>> {
 pub(crate) struct Room<T> {
     pub(crate) data: Vec<Option<T>>,
     pub(crate) answer: Stored,
+    /// How many times it was given data.
+    pub(crate) calls: u32,
 }
 
 impl<T: Copy> Room<T> {
@@ -93,6 +99,7 @@ impl<T: Copy> Room<T> {
         Self {
             data: Vec::new(),
             answer: Stored::Stored,
+            calls: 0,
         }
     }
 
@@ -100,6 +107,7 @@ impl<T: Copy> Room<T> {
         Self {
             data: Vec::new(),
             answer,
+            calls: 0,
         }
     }
 
@@ -111,6 +119,7 @@ impl<T: Copy> Room<T> {
 
 impl<T: Copy> Sink<T> for Room<T> {
     fn store(&mut self, at: u64, data: &[T]) -> Stored {
+        self.calls += 1;
         if self.answer != Stored::Full {
             let at = usize::try_from(at).unwrap();
             self.data.resize(self.data.len().max(at + data.len()), None);

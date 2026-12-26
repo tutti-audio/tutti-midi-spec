@@ -272,6 +272,17 @@ fn a_nak_resends_and_another_number_aborts() {
     }
 }
 
+#[test]
+fn a_nak_before_any_data_sends_the_header_again() {
+    let (mut sender, header) = sender(10, 10);
+    let header = sent(&header);
+    assert_eq!(sent(&reply(&mut sender, NAK, 0)), header);
+    assert_eq!(sender.deadline(), Some(at(201)));
+    reply(&mut sender, WAIT, 0);
+    assert_eq!(sent(&reply(&mut sender, NAK, 0)), header);
+    assert_eq!(sender.deadline(), Some(at(201)));
+}
+
 /// Spec: m1/file-dump/wait-after-header
 #[test]
 fn after_a_wait_to_the_header_no_data_goes_until_an_ack() {

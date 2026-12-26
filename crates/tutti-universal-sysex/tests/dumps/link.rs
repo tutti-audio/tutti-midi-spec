@@ -331,10 +331,12 @@ fn over_a_faulty_link_a_sample_is_never_wrong_without_saying_so() {
         match received {
             Some(Ok(transfer)) => {
                 let data = room.unwrap().data;
-                // What arrived is in its place.
-                for (at, got) in (0..).zip(&data) {
-                    assert!(got.is_none_or(|got| got == word(at)), "seed {seed} at {at}");
-                }
+                // What arrived is in its place, and no more of it is wrong than is said.
+                let wrong = (0..)
+                    .zip(&data)
+                    .filter(|&(at, got)| got.is_some_and(|got| got != word(at)))
+                    .count();
+                assert!(wrong as u64 <= transfer.damaged, "seed {seed}");
                 let arrived = data.iter().flatten().count() as u64;
                 assert_eq!(arrived, transfer.count, "seed {seed}");
                 assert_eq!(transfer.count + transfer.missing, u64::from(WORDS));

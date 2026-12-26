@@ -88,7 +88,11 @@ pub enum Action<H = Infallible> {
 /// ```
 /// use tutti_universal_sysex::dumps::Transfer;
 ///
-/// let whole = Transfer { count: 80, missing: 0 };
+/// let whole = Transfer {
+///     count: 80,
+///     missing: 0,
+///     damaged: 0,
+/// };
 /// assert!(whole.is_complete());
 /// ```
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -98,13 +102,17 @@ pub struct Transfer {
     /// How many a sample receiver never got, because packets were lost on the way. Their
     /// positions were skipped, so what follows them is in its place. Zero everywhere else.
     pub missing: u64,
+    /// How many of the `count` words a sample receiver stored from a packet whose checksum was
+    /// wrong, because the sender went on without sending it again (M1 p.39). Zero everywhere
+    /// else.
+    pub damaged: u64,
 }
 
 impl Transfer {
-    /// Returns whether nothing is missing.
+    /// Returns whether every one arrived and passed its checksum.
     #[must_use]
     pub const fn is_complete(self) -> bool {
-        self.missing == 0
+        self.missing == 0 && self.damaged == 0
     }
 }
 
@@ -232,23 +240,23 @@ impl<T, F: FnMut(u64, &[T]) -> Stored> Sink<T> for F {
 }
 
 /// A SysEx message that arrived, as an engine takes it.
-enum Arrived<M> {
+enum Arrived<'a, M> {
     /// A dump message of this engine's kind for this device.
     Message(M),
-    /// A data packet for this device with a wrong checksum or length.
-    BadPacket,
+    /// A data packet for this device with a wrong checksum or length, as it arrived.
+    BadPacket(&'a [u8]),
     /// Anything else.
     Other,
 }
 
 /// Reads a message for the device `ours`, keeping what `dump` takes. `packet` is what a data
 /// packet starts with after the device id: its sub-IDs.
-fn arrived<M>(
-    message: sysex7::Payload<'_>,
+fn arrived<'a, M>(
+    message: sysex7::Payload<'a>,
     ours: Recipient,
     packet: &[u8],
     dump: fn(NonRealTime) -> Option<M>,
-) -> Arrived<M> {
+) -> Arrived<'a, M> {
     let for_us = |to: Recipient| {
         matches!(to, Recipient::AllCall) || matches!(ours, Recipient::AllCall) || to == ours
     };
@@ -259,8 +267,10 @@ fn arrived<M>(
             device_id,
             message: Universal::NonRealTime(message),
         }) if for_us(device_id) => dump(message).map_or(Arrived::Other, Arrived::Message),
-        Read::BadChecksum(bad) if bad_packet && for_us(bad.device_id) => Arrived::BadPacket,
-        Read::Malformed { device_id, .. } if bad_packet && for_us(device_id) => Arrived::BadPacket,
+        Read::BadChecksum(bad) if bad_packet && for_us(bad.device_id) => Arrived::BadPacket(bytes),
+        Read::Malformed { device_id, .. } if bad_packet && for_us(device_id) => {
+            Arrived::BadPacket(bytes)
+        }
         _ => Arrived::Other,
     }
 }
