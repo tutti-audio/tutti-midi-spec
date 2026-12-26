@@ -1,6 +1,8 @@
-//! Describing Hosts on the network (M2-124 section 4, "Discovery"): the DNS-SD service type, the
-//! TXT keys, the Service Instance Name and the TTL. Publishing and finding them over mDNS is
-//! `tutti-network-midi-udp`'s.
+//! How a Host describes itself so that others can find it on the network (M2-124 section 4).
+//!
+//! Devices are found with *mDNS* and *DNS-SD*, the local-network lookup that printers use. This
+//! module has the service type, the names of the text fields, and the helpers for names. It does
+//! not do the lookup itself: `tutti-network-midi-udp` publishes and finds Hosts.
 
 use alloc::borrow::ToOwned;
 use alloc::format;
@@ -13,40 +15,39 @@ use tutti_ump::unicode::BoundedTextError;
 
 use crate::{EndpointIdentity, IdentityError};
 
-/// The Service Type a Host is published under (M2-124 section 4.2, Table 4, "PTR Fields").
+/// The service type that a Host is published under (M2-124 section 4.2, Table 4).
 pub const SERVICE_TYPE: &str = "_midi2._udp.local.";
 
-/// The TXT key that holds the UMP Endpoint Name (M2-124 section 4.4, Table 6, "TXT Keys").
+/// The name of the text field that holds the device's name (M2-124 section 4.4, Table 6).
 pub const TXT_KEY_UMP_ENDPOINT_NAME: &str = "UMPEndpointName";
 
-/// The TXT key that holds the Product Instance Id (M2-124 section 4.4, Table 6, "TXT Keys").
+/// The name of the text field that holds the device's ID (M2-124 section 4.4, Table 6).
 pub const TXT_KEY_PRODUCT_INSTANCE_ID: &str = "ProductInstanceId";
 
 /// The most octets a DNS label, and so a service instance name, holds
 /// (RFC 1035 section 2.3.4; RFC 6763 section 4.1.1).
 const LABEL_MAX: usize = 63;
 
-/// Why the values of a TXT record are not a Host's identity (M2-124 section 4.4, "DNS Text (TXT)
-/// Record").
+/// Why the text fields of a Host do not give its identity (M2-124 section 4.4).
 #[non_exhaustive]
 #[derive(Debug, thiserror::Error, Clone, Copy, PartialEq, Eq)]
 pub enum Error {
-    /// The Endpoint Name in the TXT record is not a valid name.
+    /// The name is not valid.
     #[error("the UMPEndpointName is invalid")]
     EndpointName(#[source] NameError),
-    /// The Product Instance Id in the TXT record is not a valid Id.
+    /// The ID is not valid.
     #[error("the ProductInstanceId is invalid")]
     ProductInstanceId(#[source] InstanceIdError),
-    /// A TXT value is empty, which M2-124 section 4.4 does not allow.
+    /// A text field is empty, which is not allowed.
     #[error("the TXT value of {0} is empty")]
     Empty(&'static str),
-    /// A TXT key M2-124 section 4.4 requires is missing.
+    /// A required text field is missing.
     #[error("the TXT record has no {0} key")]
     MissingKey(&'static str),
-    /// A TXT value is not UTF-8.
+    /// A text field is not UTF-8.
     #[error("the TXT value of {key} is not UTF-8")]
     NotUtf8 {
-        /// The TXT key.
+        /// Which field.
         key: &'static str,
         /// What is wrong with the bytes.
         #[source]
@@ -54,23 +55,27 @@ pub enum Error {
     },
 }
 
-/// Why a host name is not a name a Host can publish (M2-124 section 4.3, "DNS Service (SRV) Record":
-/// the Hostname is ASCII).
+/// The host name has a character outside ASCII, which a Host cannot publish (M2-124 section 4.3).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[error("a Host's mDNS host name must be ASCII")]
 pub struct HostnameError;
 
-/// The TTL of every DNS record a Host publishes (M2-124 section 4.6, "Time-To-Live (TTL)"): M2-124 section 4.6 recommends a service TTL
-/// of one minute or less, and a Host that vanishes without unpublishing is forgotten by its
-/// neighbours within it.
+/// How long others may remember a Host's records: 60 seconds (M2-124 section 4.6 recommends one
+/// minute or less).
+///
+/// So a Host that vanishes without saying goodbye is forgotten soon.
 pub const TTL: Duration = Duration::from_secs(60);
 
-/// The host name a Host publishes in the `.local.` domain: `hostname` with a trailing dot and
-/// a `.local` suffix taken off, then `.local.` (M2-124 section 4.3, "DNS Service (SRV) Record").
+/// Returns the name a Host publishes in the `.local.` domain.
+///
+/// It removes a trailing dot and a `.local` ending from `hostname`, then adds `.local.` (M2-124
+/// section 4.3).
 ///
 /// # Errors
 ///
-/// [`HostnameError`] when `hostname` is not ASCII: a host name of the SRV record is ASCII.
+/// [`HostnameError`] if `hostname` is not ASCII.
+///
+/// # Examples
 ///
 /// ```
 /// use tutti_network_midi::discovery::local_hostname;
@@ -88,18 +93,22 @@ pub fn local_hostname(hostname: &str) -> Result<String, HostnameError> {
     Ok(format!("{bare}.local."))
 }
 
-/// Reads the Endpoint Name and Product Instance Id out of the TXT record of a Host found by mDNS
-/// (M2-124 section 4.4). `lookup` returns the bytes stored under a key, or `None`. Both values
-/// are required, must be UTF-8, and must be valid ([`identity_from_txt`]).
+/// Reads the name and ID of a Host that was found on the network (M2-124 section 4.4).
+///
+/// `lookup` returns the bytes stored under a field name, or `None`. Both fields are required, must be
+/// UTF-8 and must be valid ([`identity_from_txt`]).
 ///
 /// # Errors
 ///
-/// [`Error::MissingKey`] for a key `lookup` has no value for,
-/// [`Error::NotUtf8`] for a value that is not UTF-8, and what
-/// [`identity_from_txt`] says for a value that is no identity.
+/// [`Error::MissingKey`] for a missing field, [`Error::NotUtf8`] for bytes that are not UTF-8, and
+/// what [`identity_from_txt`] says for a value that is no name or ID.
+///
+/// # Examples
 ///
 /// ```
-/// use tutti_network_midi::discovery::{TXT_KEY_PRODUCT_INSTANCE_ID, TXT_KEY_UMP_ENDPOINT_NAME, read_txt};
+/// use tutti_network_midi::discovery::{
+///     TXT_KEY_PRODUCT_INSTANCE_ID, TXT_KEY_UMP_ENDPOINT_NAME, read_txt,
+/// };
 ///
 /// let identity = read_txt(|key| match key {
 ///     TXT_KEY_UMP_ENDPOINT_NAME => Some(&b"Workbench"[..]),
@@ -123,8 +132,8 @@ pub fn read_txt<'a>(
     )
 }
 
-/// Returns the TXT key and value pairs a Host publishes for `identity` (M2-124 section 4.4, "DNS
-/// Text (TXT) Record", Table 6).
+/// Returns the text fields a Host publishes for `identity`, as pairs of name and value (M2-124
+/// section 4.4, Table 6).
 ///
 /// # Examples
 ///
@@ -150,14 +159,17 @@ pub fn txt_properties(identity: &EndpointIdentity) -> [(&'static str, String); 2
     ]
 }
 
-/// A Service Instance Name (M2-124 section 4.2, "DNS Pointer (PTR) Record", Table 4): a DNS-SD
-/// service instance name, one DNS label of 1 to 63 octets of UTF-8 (RFC 6763 section 4.1.1,
-/// RFC 1035 section 2.3.4), with no NUL and no leading Byte Order Mark.
+/// The name a Host is listed under: one DNS label of 1 to 63 bytes of UTF-8 (M2-124 section 4.2,
+/// RFC 6763 section 4.1.1, RFC 1035 section 2.3.4).
+///
+/// It has no NUL and no leading Byte Order Mark.
 pub type ServiceInstanceName = BoundedText<1, LABEL_MAX>;
 
-/// Returns the Service Instance Name (M2-124 section 4.2, "DNS Pointer (PTR) Record") for
-/// `identity`: its Product Instance Id, a dash
-/// and its name.
+/// Returns the listed name for `identity`: its ID, a dash and its name (M2-124 section 4.2).
+///
+/// # Errors
+///
+/// [`BoundedTextError::TooLong`] if that is longer than 63 bytes. A name is never cut to fit.
 ///
 /// # Examples
 ///
@@ -168,11 +180,6 @@ pub type ServiceInstanceName = BoundedText<1, LABEL_MAX>;
 /// let identity = EndpointIdentity::new("Workbench", "173ACE").unwrap();
 /// assert_eq!(service_instance_name(&identity).unwrap().as_str(), "173ACE-Workbench");
 /// ```
-///
-/// # Errors
-///
-/// [`BoundedTextError::TooLong`] when that is longer than 63 octets: a name is never
-/// cut to fit.
 pub fn service_instance_name(
     identity: &EndpointIdentity,
 ) -> Result<ServiceInstanceName, BoundedTextError> {
@@ -184,14 +191,23 @@ pub fn service_instance_name(
     .parse()
 }
 
-/// Creates an [`EndpointIdentity`] from the text of the two TXT values, the Endpoint Name and the
-/// Product Instance Id. Both must be valid and neither may be empty (M2-124 section 4.4).
+/// Creates an [`EndpointIdentity`] from the text of the two fields.
+///
+/// Both must be valid and not empty (M2-124 section 4.4).
 ///
 /// # Errors
 ///
-/// [`Error::EndpointName`] or [`Error::ProductInstanceId`] for a
-/// value that is not valid text, and [`Error::Empty`] for an empty
-/// one.
+/// [`Error::EndpointName`] or [`Error::ProductInstanceId`] for a value that is not valid text, and
+/// [`Error::Empty`] for an empty one.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_network_midi::discovery::{Error, identity_from_txt};
+///
+/// assert!(identity_from_txt("Workbench", "173ACE").is_ok());
+/// assert_eq!(identity_from_txt("", "173ACE"), Err(Error::Empty("UMPEndpointName")));
+/// ```
 pub fn identity_from_txt(
     endpoint_name: &str,
     product_instance_id: &str,

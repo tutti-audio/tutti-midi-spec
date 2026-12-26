@@ -1,28 +1,33 @@
-//! NAK, the refusal of a command (M2-124 section 6.15, "NAK").
+//! Refusing a command, which the specification calls a *NAK* (M2-124 section 6.15).
 //!
-//! A NAK carries a [`Reason`] from Table 25, and the header of the command it refuses.
+//! A NAK says why, as a [`Reason`], and quotes the header of the command it refuses.
 
 use tutti_midi_derive::WireEnum;
 
-/// The NAK Reason of a NAK Command, which says why a command was refused (M2-124 section 6.15,
-/// Table 25 "List of NAK Reasons").
+/// Why a command was refused (M2-124 section 6.15, Table 25).
+///
+/// # Examples
+///
+/// ```
+/// use tutti_network_midi::nak::Reason;
+///
+/// assert_ne!(Reason::CommandMalformed, Reason::CommandNotSupported);
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
 pub enum Reason {
-    /// 0x00, "Other": the Text Message field provides the NAK Reason.
+    /// 0x00, "Other": the text message says why.
     #[wire(0x00)]
     Other,
-    /// 0x01, "Command Not Supported": the receiver does not implement the command.
+    /// 0x01: the receiver does not implement the command.
     #[wire(0x01)]
     CommandNotSupported,
-    /// 0x02, "Command Not Expected": the receiver implements the command but did not expect it
-    /// now, for example an unsolicited Ping Reply.
+    /// 0x02: the receiver knows the command but did not expect it now, such as an unasked Ping Reply.
     #[wire(0x02)]
     CommandNotExpected,
-    /// 0x03, "Command Malformed": the command's payload is missing or holds a value that
-    /// prevents parsing or using it.
+    /// 0x03: the command's content is missing or cannot be read.
     #[wire(0x03)]
     CommandMalformed,
-    /// 0x20, "Bad Ping Reply": a Ping Reply carried an Id that was not sent.
+    /// 0x20: a Ping Reply carried a number that was never sent.
     #[wire(0x20)]
     BadPingReply,
 }

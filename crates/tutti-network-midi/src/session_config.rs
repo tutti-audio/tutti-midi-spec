@@ -1,4 +1,4 @@
-//! [`SessionConfig`]: the timing and data-integrity choices of a Session.
+//! [`SessionConfig`]: the waits and recovery choices of a connection.
 
 use core::num::{NonZeroU16, NonZeroUsize};
 
@@ -8,12 +8,36 @@ use crate::config::{
 };
 use crate::ump_data::{Fec, IdleInterval, RetransmitBuffer, RetransmitRequestLimit};
 
-/// The timers and limits of a Session.
+/// The waits and limits of a connection, which M2-124 calls a *Session*.
 ///
-/// M2-124 gives a value for only a few of them (the first Zero Length UMP Data Command within
-/// 300 ms, a repeat delay of 300 ms to 2 s, two forward error correction repeats, a Retransmit
-/// Request after a delay of about 10 ms), so there is no `Default`: [`new`](Self::new) takes
-/// the settings with no such figure, and a method of each other setting's name changes it.
+/// M2-124 gives a number for only a few of them: the first empty packet within 300 ms, a repeat
+/// delay of 300 ms to 2 s, two copies for error recovery, and about 10 ms before asking for a lost
+/// packet. So there is no `Default`. [`new`](Self::new) takes the ones with no number, and a method
+/// of each other setting's name changes it.
+///
+/// # Examples
+///
+/// ```
+/// use std::num::{NonZeroU16, NonZeroUsize};
+/// use std::time::Duration;
+/// use tutti_network_midi::SessionConfig;
+/// use tutti_network_midi::config::{
+///     IdleIntervalLimit, PendingTimeout, PingInterval, PingTimeout, RepeatTimeout,
+/// };
+/// use tutti_network_midi::ump_data::Fec;
+///
+/// let ms = Duration::from_millis;
+/// let config = SessionConfig::new(
+///     PingInterval::new(ms(2_000)).unwrap(),
+///     PingTimeout::new(ms(6_000)).unwrap(),
+///     RepeatTimeout::new(ms(5_000)).unwrap(),
+///     PendingTimeout::new(ms(60_000)).unwrap(),
+///     IdleIntervalLimit::new(ms(2_000)).unwrap(),
+///     NonZeroU16::new(256).unwrap(),
+///     NonZeroUsize::new(8).unwrap(),
+/// )
+/// .fec(Some(Fec::new(2).unwrap()));
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct SessionConfig {
     pub(crate) fec: Option<Fec>,
@@ -48,30 +72,39 @@ impl SessionConfig {
         self.retransmit_request_limit.map_or(0, |limit| limit.get())
     }
 
-    /// Creates a configuration from the settings M2-124 gives no figure for, which each
-    /// application chooses for its network. Each timer is its own type ([`PingInterval`],
-    /// [`PingTimeout`] and the rest), so two cannot be swapped.
+    /// Creates a configuration from the settings M2-124 gives no number for.
     ///
-    /// `ping_interval` is how long a peer is silent before a Ping is sent and `ping_timeout`
-    /// how long before the Session ends with a Bye. `repeat_timeout` is how long a repeated
-    /// command is repeated before the endpoint gives up and ends the Session with a Bye, and
-    /// `pending_timeout` how long a Client waits for an Invitation Reply: Accepted after the Host
-    /// said it was Pending and how long a Host holds an Invitation Reply: Authentication Required or an Invitation Reply: Pending open.
-    /// `idle_interval_limit` is the interval past which the Zero Length UMP Data Commands of an idle
-    /// period stop, which each doubles from the idle interval (M2-124 section 7.2.1 leaves the
-    /// stop to the Sender). `out_of_order_window` is how many sequence numbers ahead of the expected
-    /// one a command may be and still wait for the commands between; past it the gap is given
-    /// up at once. `outstanding_pings` is how many Pings may be unanswered before the oldest is
-    /// forgotten, so a late Ping Reply to a forgotten one is not matched.
+    /// Pick them for your network:
     ///
-    /// The other settings start as M2-124 gives them, and each has a method of its name: no
-    /// forward error correction ([`fec`](Self::fec)), no retransmit buffer
-    /// ([`retransmit_buffer`](Self::retransmit_buffer)) and no Retransmit Requests
-    /// ([`retransmit_request_limit`](Self::retransmit_request_limit)); the first Zero Length UMP Data Command 300 ms after data,
-    /// the most the specification allows ([`idle_interval`](Self::idle_interval)); a missing
-    /// sequence number waited for 10 ms ([`retransmit_request_delay`](Self::retransmit_request_delay)); and 300 ms
-    /// between the repeats of an Invitation, Session Reset or Bye
+    /// - `ping_interval`: how long the other side may be silent before a Ping is sent.
+    /// - `ping_timeout`: how long before the connection ends with a Bye.
+    /// - `repeat_timeout`: how long an unanswered command is repeated before giving up.
+    /// - `pending_timeout`: how long a pending invitation or login stays open.
+    /// - `idle_interval_limit`: when to stop announcing silence (M2-124 section 7.2.1).
+    /// - `out_of_order_window`: how many sequence numbers ahead of the expected one a packet may be and
+    ///   still wait for those between. Past it the gap is given up at once.
+    /// - `outstanding_pings`: how many Pings may be unanswered before the oldest is forgotten, so a late
+    ///   reply to it is not matched.
+    ///
+    /// The other settings start as M2-124 gives them, and each has a method of its name. There are no
+    /// error-recovery copies ([`fec`](Self::fec)), no stored packets
+    /// ([`retransmit_buffer`](Self::retransmit_buffer)) and no requests for lost packets
+    /// ([`retransmit_request_limit`](Self::retransmit_request_limit)).
+    ///
+    /// The first empty packet follows 300 ms after data ([`idle_interval`](Self::idle_interval)). A
+    /// missing packet is waited for 10 ms
+    /// ([`retransmit_request_delay`](Self::retransmit_request_delay)), and repeats are 300 ms apart
     /// ([`repeat_delay`](Self::repeat_delay)).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use std::num::{NonZeroU16, NonZeroUsize};
+    /// # use std::time::Duration;
+    /// # use tutti_network_midi::SessionConfig;
+    /// # let ms = Duration::from_millis;
+    /// # let config = SessionConfig::new(tutti_network_midi::config::PingInterval::new(ms(2000)).unwrap(), tutti_network_midi::config::PingTimeout::new(ms(6000)).unwrap(), tutti_network_midi::config::RepeatTimeout::new(ms(5000)).unwrap(), tutti_network_midi::config::PendingTimeout::new(ms(60_000)).unwrap(), tutti_network_midi::config::IdleIntervalLimit::new(ms(2000)).unwrap(), NonZeroU16::new(256).unwrap(), NonZeroUsize::new(8).unwrap());
+    /// ```
     #[must_use]
     pub const fn new(
         ping_interval: PingInterval,
@@ -99,107 +132,270 @@ impl SessionConfig {
         }
     }
 
-    /// Whether, and how far, each new UMP Data Command carries earlier ones
-    /// again (forward error correction, M2-124 section 7.2.2). Two repeats
-    /// is the recommended figure.
+    /// Sets how many earlier packets each new one carries again, for error recovery.
+    ///
+    /// This is *forward error correction* (M2-124 section 7.2.2): a lost UDP packet can be rebuilt from
+    /// the next. Two copies is the recommended number. `None` turns it off.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use std::num::{NonZeroU16, NonZeroUsize};
+    /// # use std::time::Duration;
+    /// # use tutti_network_midi::SessionConfig;
+    /// # let ms = Duration::from_millis;
+    /// # let config = SessionConfig::new(tutti_network_midi::config::PingInterval::new(ms(2000)).unwrap(), tutti_network_midi::config::PingTimeout::new(ms(6000)).unwrap(), tutti_network_midi::config::RepeatTimeout::new(ms(5000)).unwrap(), tutti_network_midi::config::PendingTimeout::new(ms(60_000)).unwrap(), tutti_network_midi::config::IdleIntervalLimit::new(ms(2000)).unwrap(), NonZeroU16::new(256).unwrap(), NonZeroUsize::new(8).unwrap());
+    /// use tutti_network_midi::ump_data::Fec;
+    ///
+    /// assert_ne!(config.fec(Some(Fec::new(2).unwrap())), config);
+    /// ```
     #[must_use]
     pub const fn fec(mut self, fec: Option<Fec>) -> Self {
         self.fec = fec;
         self
     }
 
-    /// Whether this end answers Retransmit Requests, and how many sent UMP
-    /// Data Commands it keeps to do so.
+    /// Sets how many sent packets are kept, to send again when asked. `None` keeps none, so a request
+    /// is refused.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use std::num::{NonZeroU16, NonZeroUsize};
+    /// # use std::time::Duration;
+    /// # use tutti_network_midi::SessionConfig;
+    /// # let ms = Duration::from_millis;
+    /// # let config = SessionConfig::new(tutti_network_midi::config::PingInterval::new(ms(2000)).unwrap(), tutti_network_midi::config::PingTimeout::new(ms(6000)).unwrap(), tutti_network_midi::config::RepeatTimeout::new(ms(5000)).unwrap(), tutti_network_midi::config::PendingTimeout::new(ms(60_000)).unwrap(), tutti_network_midi::config::IdleIntervalLimit::new(ms(2000)).unwrap(), NonZeroU16::new(256).unwrap(), NonZeroUsize::new(8).unwrap());
+    /// use tutti_network_midi::ump_data::RetransmitBuffer;
+    ///
+    /// assert_ne!(config.retransmit_buffer(Some(RetransmitBuffer::new(64).unwrap())), config);
+    /// ```
     #[must_use]
     pub const fn retransmit_buffer(mut self, buffer: Option<RetransmitBuffer>) -> Self {
         self.retransmit_buffer = buffer;
         self
     }
 
-    /// How long after sending data the first Zero Length UMP Data Command
-    /// follows, and the interval of the next few.
+    /// Sets how long after data the first empty packet follows, and the gap of the next few.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use std::num::{NonZeroU16, NonZeroUsize};
+    /// # use std::time::Duration;
+    /// # use tutti_network_midi::SessionConfig;
+    /// # let ms = Duration::from_millis;
+    /// # let config = SessionConfig::new(tutti_network_midi::config::PingInterval::new(ms(2000)).unwrap(), tutti_network_midi::config::PingTimeout::new(ms(6000)).unwrap(), tutti_network_midi::config::RepeatTimeout::new(ms(5000)).unwrap(), tutti_network_midi::config::PendingTimeout::new(ms(60_000)).unwrap(), tutti_network_midi::config::IdleIntervalLimit::new(ms(2000)).unwrap(), NonZeroU16::new(256).unwrap(), NonZeroUsize::new(8).unwrap());
+    /// use tutti_network_midi::ump_data::IdleInterval;
+    ///
+    /// assert_eq!(config.idle_interval(IdleInterval::MAX), config);
+    /// ```
     #[must_use]
     pub const fn idle_interval(mut self, interval: IdleInterval) -> Self {
         self.idle_interval = interval;
         self
     }
 
-    /// How long a missing sequence number is waited for before a Retransmit
-    /// Request asks for it (the specification suggests 10 ms), which lets
-    /// an out-of-order command arrive first.
+    /// Sets how long a missing packet is waited for before asking for it again.
+    ///
+    /// The wait lets a packet that only came late arrive. The specification suggests 10 ms.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use std::num::{NonZeroU16, NonZeroUsize};
+    /// # use std::time::Duration;
+    /// # use tutti_network_midi::SessionConfig;
+    /// # let ms = Duration::from_millis;
+    /// # let config = SessionConfig::new(tutti_network_midi::config::PingInterval::new(ms(2000)).unwrap(), tutti_network_midi::config::PingTimeout::new(ms(6000)).unwrap(), tutti_network_midi::config::RepeatTimeout::new(ms(5000)).unwrap(), tutti_network_midi::config::PendingTimeout::new(ms(60_000)).unwrap(), tutti_network_midi::config::IdleIntervalLimit::new(ms(2000)).unwrap(), NonZeroU16::new(256).unwrap(), NonZeroUsize::new(8).unwrap());
+    /// use tutti_network_midi::config::RetransmitRequestDelay;
+    ///
+    /// assert_eq!(config.retransmit_request_delay(RetransmitRequestDelay::EXAMPLE), config);
+    /// ```
     #[must_use]
     pub const fn retransmit_request_delay(mut self, wait: RetransmitRequestDelay) -> Self {
         self.retransmit_request_delay = wait;
         self
     }
 
-    /// Whether this end asks for missing commands, and how many Retransmit
-    /// Requests it sends for one gap before giving it up as lost. The wait
-    /// between requests doubles.
+    /// Sets how many times this end asks for a lost packet before giving it up. `None` never asks.
+    ///
+    /// The wait between requests doubles each time.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use std::num::{NonZeroU16, NonZeroUsize};
+    /// # use std::time::Duration;
+    /// # use tutti_network_midi::SessionConfig;
+    /// # let ms = Duration::from_millis;
+    /// # let config = SessionConfig::new(tutti_network_midi::config::PingInterval::new(ms(2000)).unwrap(), tutti_network_midi::config::PingTimeout::new(ms(6000)).unwrap(), tutti_network_midi::config::RepeatTimeout::new(ms(5000)).unwrap(), tutti_network_midi::config::PendingTimeout::new(ms(60_000)).unwrap(), tutti_network_midi::config::IdleIntervalLimit::new(ms(2000)).unwrap(), NonZeroU16::new(256).unwrap(), NonZeroUsize::new(8).unwrap());
+    /// use tutti_network_midi::ump_data::RetransmitRequestLimit;
+    ///
+    /// assert_ne!(config.retransmit_request_limit(RetransmitRequestLimit::new(5)), config);
+    /// ```
     #[must_use]
     pub const fn retransmit_request_limit(mut self, limit: Option<RetransmitRequestLimit>) -> Self {
         self.retransmit_request_limit = limit;
         self
     }
 
-    /// How long a peer is silent before a Ping is sent.
+    /// Sets how long the other side may be silent before a Ping is sent.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use std::num::{NonZeroU16, NonZeroUsize};
+    /// # use std::time::Duration;
+    /// # use tutti_network_midi::SessionConfig;
+    /// # let ms = Duration::from_millis;
+    /// # let config = SessionConfig::new(tutti_network_midi::config::PingInterval::new(ms(2000)).unwrap(), tutti_network_midi::config::PingTimeout::new(ms(6000)).unwrap(), tutti_network_midi::config::RepeatTimeout::new(ms(5000)).unwrap(), tutti_network_midi::config::PendingTimeout::new(ms(60_000)).unwrap(), tutti_network_midi::config::IdleIntervalLimit::new(ms(2000)).unwrap(), NonZeroU16::new(256).unwrap(), NonZeroUsize::new(8).unwrap());
+    /// use tutti_network_midi::config::PingInterval;
+    ///
+    /// assert_ne!(config.ping_interval(PingInterval::new(ms(1000)).unwrap()), config);
+    /// ```
     #[must_use]
     pub const fn ping_interval(mut self, interval: PingInterval) -> Self {
         self.ping_interval = interval;
         self
     }
 
-    /// How long a peer is silent before the Session is ended with a Bye for
-    /// timeout.
+    /// Sets how long the other side may be silent before the connection ends with a Timeout Bye.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use std::num::{NonZeroU16, NonZeroUsize};
+    /// # use std::time::Duration;
+    /// # use tutti_network_midi::SessionConfig;
+    /// # let ms = Duration::from_millis;
+    /// # let config = SessionConfig::new(tutti_network_midi::config::PingInterval::new(ms(2000)).unwrap(), tutti_network_midi::config::PingTimeout::new(ms(6000)).unwrap(), tutti_network_midi::config::RepeatTimeout::new(ms(5000)).unwrap(), tutti_network_midi::config::PendingTimeout::new(ms(60_000)).unwrap(), tutti_network_midi::config::IdleIntervalLimit::new(ms(2000)).unwrap(), NonZeroU16::new(256).unwrap(), NonZeroUsize::new(8).unwrap());
+    /// use tutti_network_midi::config::PingTimeout;
+    ///
+    /// assert_ne!(config.ping_timeout(PingTimeout::new(ms(9000)).unwrap()), config);
+    /// ```
     #[must_use]
     pub const fn ping_timeout(mut self, timeout: PingTimeout) -> Self {
         self.ping_timeout = timeout;
         self
     }
 
-    /// The delay between the repeats of an Invitation, Session Reset or Bye.
-    /// M2-124 section 6.2 says "A delay between 300ms and 2 seconds is
-    /// recommended".
+    /// Sets the gap between repeats of an Invitation, Session Reset or Bye.
+    ///
+    /// M2-124 section 6.2 says "A delay between 300ms and 2 seconds is recommended".
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use std::num::{NonZeroU16, NonZeroUsize};
+    /// # use std::time::Duration;
+    /// # use tutti_network_midi::SessionConfig;
+    /// # let ms = Duration::from_millis;
+    /// # let config = SessionConfig::new(tutti_network_midi::config::PingInterval::new(ms(2000)).unwrap(), tutti_network_midi::config::PingTimeout::new(ms(6000)).unwrap(), tutti_network_midi::config::RepeatTimeout::new(ms(5000)).unwrap(), tutti_network_midi::config::PendingTimeout::new(ms(60_000)).unwrap(), tutti_network_midi::config::IdleIntervalLimit::new(ms(2000)).unwrap(), NonZeroU16::new(256).unwrap(), NonZeroUsize::new(8).unwrap());
+    /// use tutti_network_midi::config::RepeatDelay;
+    ///
+    /// assert_eq!(config.repeat_delay(RepeatDelay::MIN_RECOMMENDED), config);
+    /// ```
     #[must_use]
     pub const fn repeat_delay(mut self, interval: RepeatDelay) -> Self {
         self.repeat_delay = interval;
         self
     }
 
-    /// How long a repeated command is repeated before the endpoint gives up
-    /// and ends the Session with a Bye.
+    /// Sets how long an unanswered command is repeated before the connection ends.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use std::num::{NonZeroU16, NonZeroUsize};
+    /// # use std::time::Duration;
+    /// # use tutti_network_midi::SessionConfig;
+    /// # let ms = Duration::from_millis;
+    /// # let config = SessionConfig::new(tutti_network_midi::config::PingInterval::new(ms(2000)).unwrap(), tutti_network_midi::config::PingTimeout::new(ms(6000)).unwrap(), tutti_network_midi::config::RepeatTimeout::new(ms(5000)).unwrap(), tutti_network_midi::config::PendingTimeout::new(ms(60_000)).unwrap(), tutti_network_midi::config::IdleIntervalLimit::new(ms(2000)).unwrap(), NonZeroU16::new(256).unwrap(), NonZeroUsize::new(8).unwrap());
+    /// use tutti_network_midi::config::RepeatTimeout;
+    ///
+    /// assert_ne!(config.repeat_timeout(RepeatTimeout::new(ms(1000)).unwrap()), config);
+    /// ```
     #[must_use]
     pub const fn repeat_timeout(mut self, timeout: RepeatTimeout) -> Self {
         self.repeat_timeout = timeout;
         self
     }
 
-    /// How long a Client waits for an Invitation Reply: Accepted after the
-    /// Host said it was Pending (a user may be deciding), and how long a Host
-    /// holds an Invitation Reply: Authentication Required or an Invitation Reply: Pending open.
+    /// Sets how long a pending invitation or login stays open.
+    ///
+    /// A Client waits this long after the Host answered "pending", as a person may be deciding.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use std::num::{NonZeroU16, NonZeroUsize};
+    /// # use std::time::Duration;
+    /// # use tutti_network_midi::SessionConfig;
+    /// # let ms = Duration::from_millis;
+    /// # let config = SessionConfig::new(tutti_network_midi::config::PingInterval::new(ms(2000)).unwrap(), tutti_network_midi::config::PingTimeout::new(ms(6000)).unwrap(), tutti_network_midi::config::RepeatTimeout::new(ms(5000)).unwrap(), tutti_network_midi::config::PendingTimeout::new(ms(60_000)).unwrap(), tutti_network_midi::config::IdleIntervalLimit::new(ms(2000)).unwrap(), NonZeroU16::new(256).unwrap(), NonZeroUsize::new(8).unwrap());
+    /// use tutti_network_midi::config::PendingTimeout;
+    ///
+    /// assert_ne!(config.pending_timeout(PendingTimeout::new(ms(1000)).unwrap()), config);
+    /// ```
     #[must_use]
     pub const fn pending_timeout(mut self, timeout: PendingTimeout) -> Self {
         self.pending_timeout = timeout;
         self
     }
 
-    /// The interval past which the Zero Length UMP Data Commands of an idle
-    /// period stop ([`IdleIntervalLimit`]).
+    /// Sets when to stop announcing silence ([`IdleIntervalLimit`]).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use std::num::{NonZeroU16, NonZeroUsize};
+    /// # use std::time::Duration;
+    /// # use tutti_network_midi::SessionConfig;
+    /// # let ms = Duration::from_millis;
+    /// # let config = SessionConfig::new(tutti_network_midi::config::PingInterval::new(ms(2000)).unwrap(), tutti_network_midi::config::PingTimeout::new(ms(6000)).unwrap(), tutti_network_midi::config::RepeatTimeout::new(ms(5000)).unwrap(), tutti_network_midi::config::PendingTimeout::new(ms(60_000)).unwrap(), tutti_network_midi::config::IdleIntervalLimit::new(ms(2000)).unwrap(), NonZeroU16::new(256).unwrap(), NonZeroUsize::new(8).unwrap());
+    /// use tutti_network_midi::config::IdleIntervalLimit;
+    ///
+    /// assert_ne!(config.idle_interval_limit(IdleIntervalLimit::new(ms(4000)).unwrap()), config);
+    /// ```
     #[must_use]
     pub const fn idle_interval_limit(mut self, interval: IdleIntervalLimit) -> Self {
         self.idle_interval_limit = interval;
         self
     }
 
-    /// How many sequence numbers ahead of the expected one a command may be and
-    /// still wait for the commands between; past it the gap is given up at once.
+    /// Sets how many sequence numbers ahead of the expected one a packet may be and still wait.
+    ///
+    /// Past it the gap is given up at once.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use std::num::{NonZeroU16, NonZeroUsize};
+    /// # use std::time::Duration;
+    /// # use tutti_network_midi::SessionConfig;
+    /// # let ms = Duration::from_millis;
+    /// # let config = SessionConfig::new(tutti_network_midi::config::PingInterval::new(ms(2000)).unwrap(), tutti_network_midi::config::PingTimeout::new(ms(6000)).unwrap(), tutti_network_midi::config::RepeatTimeout::new(ms(5000)).unwrap(), tutti_network_midi::config::PendingTimeout::new(ms(60_000)).unwrap(), tutti_network_midi::config::IdleIntervalLimit::new(ms(2000)).unwrap(), NonZeroU16::new(256).unwrap(), NonZeroUsize::new(8).unwrap());
+    /// assert_ne!(config.out_of_order_window(NonZeroU16::new(8).unwrap()), config);
+    /// ```
     #[must_use]
     pub const fn out_of_order_window(mut self, window: NonZeroU16) -> Self {
         self.out_of_order_window = window;
         self
     }
 
-    /// How many Pings may be unanswered before the oldest is forgotten.
+    /// Sets how many Pings may be unanswered before the oldest is forgotten.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use std::num::{NonZeroU16, NonZeroUsize};
+    /// # use std::time::Duration;
+    /// # use tutti_network_midi::SessionConfig;
+    /// # let ms = Duration::from_millis;
+    /// # let config = SessionConfig::new(tutti_network_midi::config::PingInterval::new(ms(2000)).unwrap(), tutti_network_midi::config::PingTimeout::new(ms(6000)).unwrap(), tutti_network_midi::config::RepeatTimeout::new(ms(5000)).unwrap(), tutti_network_midi::config::PendingTimeout::new(ms(60_000)).unwrap(), tutti_network_midi::config::IdleIntervalLimit::new(ms(2000)).unwrap(), NonZeroU16::new(256).unwrap(), NonZeroUsize::new(8).unwrap());
+    /// assert_ne!(config.outstanding_pings(NonZeroUsize::new(2).unwrap()), config);
+    /// ```
     #[must_use]
     pub const fn outstanding_pings(mut self, count: NonZeroUsize) -> Self {
         self.outstanding_pings = count;

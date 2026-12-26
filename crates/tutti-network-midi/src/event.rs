@@ -1,5 +1,4 @@
-//! What a session machine reports to its application: the [`Event`]s it queues and the
-//! [`Transmit`]s it asks the program to send.
+//! What an endpoint tells you: the [`Event`]s it queues and the [`Transmit`]s it asks you to send.
 
 use alloc::vec::Vec;
 use core::net::SocketAddr;
@@ -13,114 +12,134 @@ use crate::session::EndedBy;
 use crate::udp_payload::{CommandCode, SequenceNumber};
 use crate::{EndpointIdentity, bye, nak};
 
-/// Something that happened to a Session, returned by [`Client::next_event`](crate::Client::next_event)
-/// and [`Host::next_event`](crate::Host::next_event). Each variant is one of the changes of the
-/// Session's life that M2-124 section 6 ("Session Commands") describes.
+/// Something that happened to a connection.
+///
+/// [`Client::next_event`](crate::Client::next_event) and [`Host::next_event`](crate::Host::next_event)
+/// return it. Each variant is one of the changes in a connection's life that M2-124 section 6
+/// describes.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_network_midi::Event;
+///
+/// let reset = Event::SessionReset { peer: "127.0.0.1:5673".parse().unwrap() };
+/// assert!(reset.may_leave_hanging_notes());
+/// ```
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Event {
-    /// A Session is Established with a peer (M2-124 section 6.1, "Session States").
+    /// The connection is established (M2-124 section 6.1).
     Established {
-        /// The peer's address.
+        /// The other side's address.
         peer: SocketAddr,
-        /// Who the peer says it is.
+        /// Who it says it is.
         remote: EndpointIdentity,
     },
-    /// An Invitation waits for the application (M2-124 section 6.4, "Invitation", which has the
-    /// Host fall back to asking the user): accept it with [`Host::accept`](crate::Host::accept)
-    /// or reject it with [`Host::reject`](crate::Host::reject).
+    /// A Client asks to connect and you must answer (M2-124 section 6.4).
+    ///
+    /// Accept it with [`Host::accept`](crate::Host::accept) or turn it down with
+    /// [`Host::reject`](crate::Host::reject).
     Invitation {
-        /// The peer's address.
+        /// The other side's address.
         peer: SocketAddr,
-        /// Who the peer says it is.
+        /// Who it says it is.
         remote: EndpointIdentity,
     },
-    /// A UMP arrived, in the order it was sent (M2-124 section 7.1, "UMP Data Command").
+    /// A MIDI message arrived, in the order it was sent (M2-124 section 7.1).
     Ump {
-        /// The peer's address.
+        /// The other side's address.
         peer: SocketAddr,
-        /// The packet.
+        /// The message.
         packet: Ump,
     },
-    /// UMP Data Commands never arrived and cannot be recovered (M2-124 section 7.2, "Mechanisms
-    /// for Protecting Data Stream Integrity", and section 7.2.4, "Retransmit Error Command"): the
-    /// application may release notes that were left sounding.
+    /// MIDI messages never arrived and cannot be recovered (M2-124 sections 7.2 and 7.2.4).
+    ///
+    /// You may want to stop notes that were left sounding.
     UmpDataLost {
-        /// The peer's address.
+        /// The other side's address.
         peer: SocketAddr,
-        /// The first sequence number that was lost.
+        /// The number of the first packet lost.
         first: SequenceNumber,
-        /// How many UMP Data Commands in a row were lost, starting at `first`.
+        /// How many packets in a row were lost, starting at `first`.
         count: Losses,
     },
-    /// Both ends reset the sequence numbers and flushed their buffers (M2-124 section 6.11,
-    /// "Session Reset"); the application may release notes that were left sounding.
+    /// Both ends restarted their packet numbering and emptied their buffers (M2-124 section 6.11).
+    ///
+    /// You may want to stop notes that were left sounding.
     SessionReset {
-        /// The peer's address.
+        /// The other side's address.
         peer: SocketAddr,
     },
-    /// The Session or the pending Invitation ended (M2-124 section 6.16, "Bye").
+    /// The connection, or a pending invitation, ended (M2-124 section 6.16).
     Closed {
-        /// The peer's address.
+        /// The other side's address.
         peer: SocketAddr,
-        /// Which end ended it.
+        /// Which side ended it.
         ended_by: EndedBy,
-        /// Why the Session ended, as the peer or this endpoint stated it (Table 27).
+        /// Why, as the other side or this endpoint said (Table 27).
         reason: MaybeReserved<bye::Reason>,
     },
-    /// The Host could not issue a CryptoNonce to an Invitation that needs one (M2-124 section
-    /// 6.7, "Invitation Reply: Authentication Required"), and rejected the Invitation.
+    /// The Host had no random string to challenge a Client with, and turned the invitation down
+    /// (M2-124 section 6.7).
     CryptoNonceError {
-        /// The peer's address.
+        /// The other side's address.
         peer: SocketAddr,
-        /// Why: the CryptoNonce source had no random bytes to give.
+        /// Why: the [`CryptoNonceSource`](authentication::CryptoNonceSource) had no random bytes.
         error: CryptoNonceError,
     },
-    /// A Host did not accept a Client's authentication (M2-124 sections 6.7 to 6.10).
+    /// The Host did not accept the Client's password (M2-124 sections 6.7 to 6.10).
     AuthenticationFailed {
-        /// The peer's address.
+        /// The other side's address.
         peer: SocketAddr,
-        /// The Authentication State of the Invitation Reply that said so (Tables 15 and 17).
+        /// What the reply that said so reported (Tables 15 and 17).
         state: authentication::State,
     },
-    /// The peer refused a command with a NAK (M2-124 section 6.15, "NAK").
+    /// The other side refused a command, with a *NAK* (M2-124 section 6.15).
     Nak {
-        /// The peer's address.
+        /// The other side's address.
         peer: SocketAddr,
-        /// The reason the peer gave for refusing the command (Table 25).
+        /// The reason it gave (Table 25).
         reason: MaybeReserved<nak::Reason>,
-        /// The Command Code of the NAK'ed Command Header (Table 24).
+        /// Which kind of command it refused (Table 24).
         command_code: MaybeReserved<CommandCode>,
     },
 }
 
 impl Event {
-    /// Whether the application may need to stop hanging notes after this event: `true` for
-    /// [`SessionReset`](Self::SessionReset) and for every [`UmpDataLost`](Self::UmpDataLost),
-    /// whatever its cause, since any `UmpDataLost` loses UMP data; `false` for every other
-    /// event.
+    /// Returns `true` if you may need to stop notes that are left sounding after this event.
     ///
-    /// M2-124 says so explicitly in two places. Section 6.11, "Session Reset": "Both Devices
-    /// might perform other actions to reset their own state such as notifying the application
-    /// layer, so it can reset state such as stop hanging notes, for example by issuing an All
-    /// Notes Off."
+    /// It is `true` for [`SessionReset`](Self::SessionReset) and for every
+    /// [`UmpDataLost`](Self::UmpDataLost), since it loses MIDI data, and `false` otherwise. M2-124 says
+    /// so in two places. Section 6.11: "Both Devices might perform other actions to reset their own
+    /// state such as notifying the application layer, so it can reset state such as stop hanging notes,
+    /// for example by issuing an All Notes Off." Section 7.2.4: "If a Device receives the Retransmit
+    /// Error Command, the requested UMP data is probably lost and cannot be retrieved. The Device may
+    /// determine a recovery process appropriate to its own implementation and the unique circumstances,
+    /// such as triggering an all-notes off." Both are optional ("might", "may").
     ///
-    /// Section 7.2.4, "Retransmit Error Command": "If a Device receives the Retransmit Error
-    /// Command, the requested UMP data is probably lost and cannot be retrieved. The Device may
-    /// determine a recovery process appropriate to its own implementation and the unique
-    /// circumstances, such as triggering an all-notes off."
+    /// # Examples
     ///
-    /// The specification makes the action optional ("might", "may"), and names no other event.
+    /// ```
+    /// use tutti_network_midi::{Event, bye, session};
+    /// use tutti_ump::reserved::MaybeReserved;
+    ///
+    /// let closed = Event::Closed {
+    ///     peer: "127.0.0.1:5673".parse().unwrap(),
+    ///     ended_by: session::EndedBy::Remote,
+    ///     reason: MaybeReserved::Value(bye::Reason::PowerDown),
+    /// };
+    /// assert!(!closed.may_leave_hanging_notes());
+    /// ```
     #[must_use]
     pub const fn may_leave_hanging_notes(&self) -> bool {
         matches!(self, Self::SessionReset { .. } | Self::UmpDataLost { .. })
     }
 }
 
-/// An [`Event`] and the time it was queued: what [`Client::next_event`](crate::Client::next_event)
-/// and [`Host::next_event`](crate::Host::next_event) return.
+/// An [`Event`] and the time it was queued, as `next_event` returns it.
 ///
-/// `queued_at` is the `now` of the call that queued the event: the `now` passed to `connect`, `send`,
-/// `close`, `on_udp_packet`, `on_timeout` or the other call that made the endpoint raise it.
+/// `queued_at` is the `now` of the call that queued it, such as `connect`, `send`, `close`,
+/// `on_udp_packet` or `on_timeout`.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub struct Arrival {
@@ -131,7 +150,20 @@ pub struct Arrival {
 }
 
 impl Arrival {
-    /// The arrival of `event`, queued at `queued_at`.
+    /// Creates the arrival of `event`, queued at `queued_at`.
+    ///
+    /// Endpoints create these; this lets you make one in your own tests.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_network_midi::{Arrival, Event};
+    /// use tutti_ump::Instant;
+    ///
+    /// let peer = "127.0.0.1:5673".parse().unwrap();
+    /// let arrival = Arrival::new(Event::SessionReset { peer }, Instant::from_micros(5));
+    /// assert_eq!(arrival.queued_at, Instant::from_micros(5));
+    /// ```
     #[must_use]
     pub const fn new(event: Event, queued_at: tutti_ump::Instant) -> Self {
         Self { event, queued_at }
@@ -145,11 +177,11 @@ const _: () = {
     hash::<Arrival>();
 };
 
-/// A UDP packet to send, and where to send it (M2-124 section 5, "UDP Payload Format").
+/// A UDP packet to send, and where to send it (M2-124 section 5).
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Transmit {
     /// Where to send it.
     pub destination: SocketAddr,
-    /// The UDP packet: it starts with the signature (section 5.2).
+    /// The bytes. They start with the signature that marks Network MIDI (section 5.2).
     pub udp_packet: Vec<u8>,
 }

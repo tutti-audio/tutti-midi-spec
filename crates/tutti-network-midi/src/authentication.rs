@@ -1,11 +1,12 @@
-//! Authenticating an Invitation (M2-124 sections 6.7 to 6.10, "Invitation Reply: Authentication
-//! Required" to "Invitation with User Authentication").
+//! Checking a Client's password before connecting (M2-124 sections 6.7 to 6.10).
 //!
-//! A Host that wants a Client to authenticate issues a [`CryptoNonce`] (section 6.7); the Client
-//! answers with the SHA-256 digest of the CryptoNonce and its secret (section 6.9) or, for user
-//! authentication, of the CryptoNonce, its [`Username`] and its password (section 6.10). A Client holds
-//! [`Credentials`] to answer with; a Host's [`Admission`] says what it demands. The
-//! [`State`] of an Invitation Reply says why a Host asks again (Tables 15 and 17).
+//! A Host that wants this sends a random string, a [`CryptoNonce`] (section 6.7). The Client answers
+//! with a SHA-256 *digest*, a fingerprint, of that string and its secret (section 6.9). For a
+//! username and password it covers the string, the [`Username`] and the password (section 6.10). The
+//! password itself never crosses the network.
+//!
+//! A Client keeps its [`Credentials`], and a Host's [`Admission`] says what it asks for. The
+//! [`State`] in a Host's reply says why it asks again (Tables 15 and 17).
 
 use alloc::string::String;
 use alloc::sync::Arc;
@@ -25,12 +26,19 @@ const PRINTABLE_COUNT: u8 = 95;
 /// [`PRINTABLE_COUNT`].
 const UNBIASED_BELOW: u8 = 2 * PRINTABLE_COUNT;
 
-/// A CryptoNonce (M2-124 section 1.4.1, "Definitions", and section 6.7, "Invitation Reply:
-/// Authentication Required"): 16 bytes of printable ASCII (`32..=126`) a Host issues to a Client
-/// that must authenticate.
+/// A random string of 16 printable characters that a Host sends so that a password can be checked
+/// (M2-124 sections 1.4.1 and 6.7).
 ///
-/// A Client hashes it with its secret, so a digest from an earlier session
-/// does not authenticate a new one.
+/// The Client mixes it into its digest, so a digest from an earlier connection does not work again.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_network_midi::authentication::CryptoNonce;
+///
+/// assert!(CryptoNonce::new(*b"0123456789abcdef").is_some());
+/// assert!(CryptoNonce::new([0; 16]).is_none());
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct CryptoNonce([u8; 16]);
 
@@ -48,8 +56,17 @@ impl CryptoNonce {
         Digest::hash(&[&self.0, username.as_str().as_bytes(), password.as_bytes()])
     }
 
-    /// Creates a CryptoNonce from 16 bytes. Returns `None` unless every byte is printable ASCII (32
-    /// to 126), as M2-124 section 6.7 requires of a sender.
+    /// Creates a CryptoNonce from 16 bytes, or `None` unless all are printable ASCII (32 to 126), as
+    /// M2-124 section 6.7 requires of a sender.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_network_midi::authentication::CryptoNonce;
+    ///
+    /// let nonce = CryptoNonce::new(*b"0123456789abcdef").unwrap();
+    /// assert_eq!(nonce.get(), *b"0123456789abcdef");
+    /// ```
     #[must_use]
     pub fn new(bytes: [u8; 16]) -> Option<Self> {
         bytes
@@ -64,12 +81,14 @@ impl CryptoNonce {
         bytes.is_ascii().then_some(Self(bytes))
     }
 
-    /// Creates a CryptoNonce (M2-124 section 6.7) from random bytes, by calling `next_block` for 16 random bytes at a time
-    /// until it has 16 printable characters.
+    /// Creates a CryptoNonce from random bytes.
+    ///
+    /// It calls `next_block` for 16 random bytes at a time until it has 16 printable characters
+    /// (M2-124 section 6.7).
     ///
     /// # Errors
     ///
-    /// Returns the error of `next_block`, which ends the draw.
+    /// The error of `next_block`, which ends the draw.
     ///
     /// # Examples
     ///
@@ -99,29 +118,40 @@ impl CryptoNonce {
         Ok(Self(nonce))
     }
 
-    /// Returns the 16 bytes of the CryptoNonce (M2-124 section 6.7, Table 14, "Invitation Reply:
-    /// Authentication Required" payload).
+    /// Returns the 16 bytes of the CryptoNonce (M2-124 section 6.7, Table 14).
     #[must_use]
     pub const fn get(&self) -> [u8; 16] {
         self.0
     }
 }
 
-/// The error returned when a [`CryptoNonceSource`] has no random bytes to give for the
-/// CryptoNonce of an Invitation Reply: Authentication Required (M2-124 section 6.7).
+/// No random bytes are available to make a CryptoNonce (M2-124 section 6.7).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[error("no random bytes are available for a CryptoNonce")]
 pub struct CryptoNonceError;
 
-/// A supplier of the CryptoNonces a [`Host`](crate::Host) sends to a Client that must
-/// authenticate (M2-124 sections 6.7 and 6.8, "Invitation Reply: Authentication Required" and
-/// "User Authentication Required"). A plain function `fn() -> Result<CryptoNonce, CryptoNonceError>` is a `CryptoNonceSource`; make a
-/// [`CryptoNonce`] from random bytes with [`CryptoNonce::from_random_blocks`].
+/// Where a [`Host`](crate::Host) gets the random strings it uses to check passwords (M2-124
+/// sections 6.7 and 6.8).
 ///
-/// A Host shares one source among its sessions, so it takes `&self`; a source that keeps state
-/// holds it behind interior mutability.
+/// A plain function `fn() -> Result<CryptoNonce, CryptoNonceError>` is one. Make each
+/// [`CryptoNonce`] from real random bytes with [`CryptoNonce::from_random_blocks`].
+///
+/// A Host shares one source among its connections, so it takes `&self`. A source that changes its
+/// own state must use interior mutability, such as a mutex.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_network_midi::authentication::{CryptoNonce, CryptoNonceError, CryptoNonceSource};
+///
+/// fn fixed() -> Result<CryptoNonce, CryptoNonceError> {
+///     Ok(CryptoNonce::new(*b"0123456789abcdef").unwrap())
+/// }
+/// let source = fixed as fn() -> Result<CryptoNonce, CryptoNonceError>;
+/// assert!(source.nonce().is_ok());
+/// ```
 pub trait CryptoNonceSource: core::fmt::Debug + Send + Sync {
-    /// Returns a CryptoNonce for an Invitation.
+    /// Returns a CryptoNonce for one invitation.
     ///
     /// # Errors
     ///
@@ -135,51 +165,51 @@ impl CryptoNonceSource for fn() -> Result<CryptoNonce, CryptoNonceError> {
     }
 }
 
-/// A username for an Invitation with User Authentication (M2-124 section 6.10, Table 19): 1
-/// to 988 bytes, the payload that is left beside the 32-byte digest.
+/// A username for logging in (M2-124 section 6.10, Table 19): 1 to 988 bytes.
 ///
-/// The name is not changed in any way (it is not Unicode-normalised), because the digest is
-/// calculated over the exact bytes.
+/// The name is not changed in any way, not even Unicode-normalised, because the digest is taken over
+/// its exact bytes.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_network_midi::authentication::Username;
+///
+/// assert_eq!("ana".parse::<Username>().unwrap().as_str(), "ana");
+/// ```
 pub type Username = BoundedText<1, 988>;
 
-/// The Authentication State of an Invitation Reply: Authentication Required, which says why a
-/// Host asks for the shared secret (M2-124 section 6.7, Table 15 "Values for Authentication
-/// State").
+/// Why a Host asks for the shared secret (M2-124 section 6.7, Table 15).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
 pub enum SecretState {
-    /// 0x00, "First authentication request": the first request for authentication, in answer to an Invitation.
+    /// 0x00: the first request, in answer to an invitation.
     #[wire(0x00)]
     FirstAuthenticationRequest,
-    /// 0x01, "Previously provided Authentication Digest is not correct": the digest in the last
-    /// Invitation with Authentication was wrong.
+    /// 0x01: the digest sent last was wrong.
     #[wire(0x01)]
     DigestNotCorrect,
 }
 
-/// The Authentication State of an Invitation Reply: User Authentication Required, which says
-/// why a Host asks for a username and password (M2-124 section 6.8, Table 17 "Values for
-/// Invitation Reply: User Authentication Required").
+/// Why a Host asks for a username and password (M2-124 section 6.8, Table 17).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
 pub enum UserState {
-    /// 0x00, "First authentication request": the first request for authentication, in answer to an Invitation.
+    /// 0x00: the first request, in answer to an invitation.
     #[wire(0x00)]
     FirstAuthenticationRequest,
-    /// 0x01, "Previously provided Authentication Digest is not correct": the digest in the last
-    /// Invitation with User Authentication was wrong.
+    /// 0x01: the digest sent last was wrong.
     #[wire(0x01)]
     DigestNotCorrect,
-    /// 0x02, "Previously provided username is not found": the username in the last Invitation
-    /// with User Authentication is not one the Host knows.
+    /// 0x02: the Host does not know the username sent last.
     #[wire(0x02)]
     UsernameNotFound,
 }
 
-/// The Authentication State a Host's Invitation Reply carries, from the table of its method:
-/// Table 15 for the shared secret (section 6.7), Table 17 for user authentication (section 6.8).
-/// Only Table 17 has "username is not found".
+/// Why a Host asks again, from either table.
 ///
+/// Table 15 is for the shared secret (section 6.7), Table 17 for username and password (section
+/// 6.8). Only Table 17 has "username is not found".
 /// [`Event::AuthenticationFailed`](crate::Event::AuthenticationFailed) carries the state of the
-/// reply that refused a Client's digest or username.
+/// reply that refused a Client.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum State {
     /// A state of Table 15.
@@ -188,11 +218,10 @@ pub enum State {
     User(UserState),
 }
 
-/// The secrets a Client answers an Invitation Reply: Authentication Required with (M2-124
-/// sections 6.9 and 6.10).
+/// The passwords a Client has to answer a Host with (M2-124 sections 6.9 and 6.10).
 ///
-/// A Client that holds none cannot answer one, and advertises no
-/// authentication capability in its Invitation.
+/// A Client with none cannot answer a request, and its invitation says it can send none. The
+/// `Debug` output shows which kinds are set and hides the secrets.
 ///
 /// # Examples
 ///
@@ -210,23 +239,49 @@ pub struct Credentials {
 }
 
 impl Credentials {
-    /// Sets the shared secret, such as a 4-digit code, used to answer an Invitation Reply:
-    /// Authentication Required (M2-124 section 6.9).
+    /// Sets the shared secret, such as a 4-digit code (M2-124 section 6.9).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_network_midi::authentication::Credentials;
+    ///
+    /// let credentials = Credentials::default().secret("1234");
+    /// assert!(format!("{credentials:?}").find("1234").is_none());
+    /// ```
     #[must_use]
     pub fn secret(mut self, secret: impl Into<String>) -> Self {
         self.secret = Some(secret.into());
         self
     }
 
-    /// Sets the username and password used to answer an Invitation Reply: User Authentication
-    /// Required (M2-124 section 6.10).
+    /// Sets the username and password (M2-124 section 6.10).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_network_midi::authentication::Credentials;
+    /// use tutti_network_midi::invitation::Capabilities;
+    ///
+    /// let credentials = Credentials::default().user("ana".parse().unwrap(), "secret");
+    /// assert_eq!(credentials.capabilities(), Capabilities::USER_AUTHENTICATION);
+    /// ```
     #[must_use]
     pub fn user(mut self, username: Username, password: impl Into<String>) -> Self {
         self.user = Some((username, password.into()));
         self
     }
 
-    /// The Invitation capabilities these credentials can answer (M2-124 Table 11).
+    /// Returns which kinds of password these can answer (M2-124 Table 11).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_network_midi::authentication::Credentials;
+    /// use tutti_network_midi::invitation::Capabilities;
+    ///
+    /// assert_eq!(Credentials::default().capabilities(), Capabilities::empty());
+    /// ```
     #[must_use]
     pub fn capabilities(&self) -> Capabilities {
         let secret = if self.secret.is_some() {
@@ -251,24 +306,33 @@ impl fmt::Debug for Credentials {
     }
 }
 
-/// How a Host decides whether an Invitation becomes a Session (M2-124 section 6.4, "Invitation":
-/// the Host accepts, or falls back to asking the user, and sections 6.9 and 6.10 for the
-/// authenticated Invitations): it accepts every one, asks the application, or checks a secret or
-/// a user's password.
+/// How a Host decides whether an invitation becomes a connection (M2-124 sections 6.4, 6.9 and
+/// 6.10).
+///
+/// The `Debug` output hides secrets and passwords.
+///
+/// # Examples
+///
+/// ```
+/// use std::sync::Arc;
+/// use tutti_network_midi::authentication::Admission;
+///
+/// let admission = Admission::SharedSecret(Arc::from("1234"));
+/// assert_eq!(format!("{admission:?}"), "SharedSecret(..)");
+/// ```
 #[derive(Clone, PartialEq, Eq, Hash)]
 pub enum Admission {
-    /// Every Invitation is accepted (Invitation Reply: Accepted, section 6.5).
+    /// Every invitation is accepted (section 6.5).
     Open,
-    /// The application decides for each Invitation: the Host tells the Client to wait (Invitation
-    /// Reply: Pending, section 6.6) and reports an
+    /// You decide on each one.
+    ///
+    /// The Host tells the Client to wait (section 6.6) and reports an
     /// [`Event::Invitation`](crate::Event::Invitation). Answer with
     /// [`Host::accept`](crate::Host::accept) or [`Host::reject`](crate::Host::reject).
     Invitation,
-    /// A Client must answer an Invitation Reply: Authentication Required with this shared
-    /// secret (section 6.9).
+    /// A Client must know this secret (section 6.9).
     SharedSecret(Arc<str>),
-    /// A Client must answer an Invitation Reply: User Authentication Required with the password
-    /// of one of these users (section 6.10).
+    /// A Client must know the password of one of these users (section 6.10).
     Users(Arc<[(Username, String)]>),
 }
 

@@ -1,8 +1,9 @@
-//! The UDP payload (M2-124 section 5, "UDP Payload Format"): a signature and Command Packets.
+//! What is inside a UDP packet of Network MIDI (M2-124 section 5).
 //!
-//! This module holds what a program names of the wire format: the [`CommandCode`] of a Command
-//! Packet (section 5.5), the [`SequenceNumber`] of a UMP Data Command (section 5.6) and the
-//! [`MAX_PACKET_SIZE`] of a UDP packet (section 5.1.1).
+//! A packet starts with a signature and then has *Command Packets*, each a short message such as an
+//! invitation or a packet of MIDI. This module has the names a program needs: the [`CommandCode`] of
+//! a command (section 5.5), the [`SequenceNumber`] that counts MIDI packets (section 5.6) and the
+//! largest packet size, [`MAX_PACKET_SIZE`] (section 5.1.1).
 
 use alloc::vec;
 use alloc::vec::Vec;
@@ -16,102 +17,139 @@ pub(crate) const SIGNATURE: u32 = 0x4D49_4449;
 /// The most payload words a Command Packet holds: its length is one byte.
 const MAX_PAYLOAD_WORDS: usize = 255;
 
-/// The Maximum UDP Packet Size, in bytes (M2-124 section 5.1.1): "In order to avoid packet
-/// fragmentation on the underlying transports, UDP packets should not exceed 1400 bytes."
-/// Every UDP packet this crate builds is at most this long.
+/// The largest UDP packet this crate builds: 1400 bytes (M2-124 section 5.1.1).
+///
+/// "In order to avoid packet fragmentation on the underlying transports, UDP packets should not
+/// exceed 1400 bytes."
 pub const MAX_PACKET_SIZE: usize = 1400;
 
-/// A Command Code (M2-124 Table 8): which Command Packet follows.
+/// Which kind of command a Command Packet is (M2-124 Table 8).
+///
+/// # Examples
+///
+/// ```
+/// use tutti_network_midi::udp_payload::CommandCode;
+///
+/// assert_ne!(CommandCode::Ping, CommandCode::PingReply);
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
 pub enum CommandCode {
-    /// Invitation (Client to Host, section 6.4).
+    /// Invitation, Client to Host (section 6.4).
     #[wire(0x01)]
     Invitation,
-    /// Invitation with Authentication (Client to Host, section 6.9).
+    /// Invitation with a shared secret, Client to Host (section 6.9).
     #[wire(0x02)]
     InvitationWithAuthentication,
-    /// Invitation with User Authentication (Client to Host, section 6.10).
+    /// Invitation with a username and password, Client to Host (section 6.10).
     #[wire(0x03)]
     InvitationWithUserAuthentication,
-    /// Invitation Reply: Accepted (Host to Client, section 6.5).
+    /// Accepted, Host to Client (section 6.5).
     #[wire(0x10)]
     InvitationReplyAccepted,
-    /// Invitation Reply: Pending (Host to Client, section 6.6).
+    /// Pending, Host to Client (section 6.6).
     #[wire(0x11)]
     InvitationReplyPending,
-    /// Invitation Reply: Authentication Required (Host to Client, section 6.7).
+    /// A secret is required, Host to Client (section 6.7).
     #[wire(0x12)]
     InvitationReplyAuthenticationRequired,
-    /// Invitation Reply: User Authentication Required (Host to Client, section
-    /// 6.8).
+    /// A username and password are required, Host to Client (section 6.8).
     #[wire(0x13)]
     InvitationReplyUserAuthenticationRequired,
-    /// Ping, sent to check that the peer is still there (section 6.13).
+    /// A "still there?" message (section 6.13).
     #[wire(0x20)]
     Ping,
-    /// Ping Reply, the answer to a Ping (section 6.14).
+    /// The answer to a Ping (section 6.14).
     #[wire(0x21)]
     PingReply,
-    /// Retransmit Request, which asks the sender to send missing UMP Data Commands again (section 7.2.3).
+    /// Asks the sender to send missing MIDI packets again (section 7.2.3).
     #[wire(0x80)]
     RetransmitRequest,
-    /// Retransmit Error, which says a requested UMP Data Command cannot be sent again (section 7.2.4).
+    /// Says a requested packet cannot be sent again (section 7.2.4).
     #[wire(0x81)]
     RetransmitError,
-    /// Session Reset, which restarts the numbering of UMP Data Commands (section 6.11).
+    /// Restarts the packet numbering (section 6.11).
     #[wire(0x82)]
     SessionReset,
-    /// Session Reset Reply, the answer to a Session Reset (section 6.12).
+    /// The answer to a Session Reset (section 6.12).
     #[wire(0x83)]
     SessionResetReply,
-    /// NAK, the refusal of a command (section 6.15).
+    /// The refusal of a command (section 6.15).
     #[wire(0x8F)]
     Nak,
-    /// Bye, which ends the Session (section 6.16).
+    /// Goodbye, which ends the connection (section 6.16).
     #[wire(0xF0)]
     Bye,
-    /// Bye Reply, the answer to a Bye (section 6.17).
+    /// The answer to a Bye (section 6.17).
     #[wire(0xF1)]
     ByeReply,
-    /// UMP Data, the command that carries UMPs (section 7.1).
+    /// The command that carries MIDI messages (section 7.1).
     #[wire(0xFF)]
     UmpData,
 }
 
-/// A UMP Data Command's sequence number (M2-124 section 5.6): 16 bits that
-/// count up from `0x0000` and wrap to `0x0000` after `0xFFFF`.
+/// The number of a MIDI packet, which counts up and wraps back to 0 after `0xFFFF` (M2-124 section
+/// 5.6).
 ///
-/// Every value is a valid number. [`distance_from`](Self::distance_from) compares two numbers by
-/// the shorter way round the 16-bit cycle (RFC 1982 serial number arithmetic), so `0x0000` is
-/// one ahead of `0xFFFF`.
+/// Every value is valid. [`distance_from`](Self::distance_from) compares two numbers by the shorter
+/// way round the circle of 16 bits (RFC 1982 serial number arithmetic), so 0 is one ahead of
+/// `0xFFFF`.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_network_midi::udp_payload::SequenceNumber;
+///
+/// let last = SequenceNumber::new(0xFFFF);
+/// assert_eq!(last.next(), SequenceNumber::ZERO);
+/// assert_eq!(last.next().distance_from(last), 1);
+/// ```
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct SequenceNumber(u16);
 
 impl SequenceNumber {
-    /// The number a session's first UMP Data Command carries.
+    /// The number of a connection's first MIDI packet.
     pub const ZERO: Self = Self(0);
 
     /// Creates the sequence number with the value `raw`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_network_midi::udp_payload::SequenceNumber;
+    ///
+    /// assert_eq!(SequenceNumber::new(7).get(), 7);
+    /// ```
     #[must_use]
     pub const fn new(raw: u16) -> Self {
         Self(raw)
     }
 
-    /// Returns the value of the number.
+    /// Returns the value of the number. See [`new`](Self::new) for an example.
     #[must_use]
     pub const fn get(self) -> u16 {
         self.0
     }
 
-    /// The following number, `0x0000` after `0xFFFF`.
+    /// Returns the following number, 0 after `0xFFFF`.
+    ///
+    /// See the example on [`SequenceNumber`].
     #[must_use]
     pub const fn next(self) -> Self {
         Self(self.0.wrapping_add(1))
     }
 
-    /// How far `self` is ahead of `earlier`: positive when it is newer, zero
-    /// when equal, negative when older. Defined over half the number space
-    /// each way; a gap of exactly `0x8000` reads as behind.
+    /// Returns how far `self` is ahead of `earlier`.
+    ///
+    /// It is positive when `self` is newer, zero when equal and negative when older. It covers half the
+    /// numbers each way, and a gap of exactly `0x8000` counts as behind.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_network_midi::udp_payload::SequenceNumber;
+    ///
+    /// assert_eq!(SequenceNumber::new(2).distance_from(SequenceNumber::new(5)), -3);
+    /// ```
     #[must_use]
     pub const fn distance_from(self, earlier: Self) -> i16 {
         self.0.wrapping_sub(earlier.0) as i16

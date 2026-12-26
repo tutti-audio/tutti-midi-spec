@@ -1,53 +1,65 @@
-//! [`EndpointIdentity`]: the UMP Endpoint Name and Product Instance Id an endpoint presents (M2-124
-//! sections 4.4 and 6.4).
+//! [`EndpointIdentity`]: the name and ID that a device shows to others (M2-124 sections 4.4 and
+//! 6.4).
 
 use tutti_ump::stream::{EndpointName, InstanceIdError, NameError, ProductInstanceId};
 use tutti_ump::unicode::BoundedTextError;
 
-/// Why a text is not half of an [`EndpointIdentity`] (M2-124 section 4.4, "DNS Text (TXT)
-/// Record": the Endpoint Name and the Product Instance Id are both required; M2-104 sections 7.1.4
-/// and 7.1.5 bound them).
+/// Why a name or ID cannot be used in an [`EndpointIdentity`].
+///
+/// Both are required (M2-124 section 4.4), and M2-104 sections 7.1.4 and 7.1.5 limit them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
 pub enum IdentityError {
-    /// The UMP Endpoint Name is empty.
+    /// The name is empty.
     #[error("the Endpoint Name is empty")]
     EmptyEndpointName,
-    /// The Product Instance Id is empty.
+    /// The ID is empty.
     #[error("the Product Instance Id is empty")]
     EmptyProductInstanceId,
-    /// The UMP Endpoint Name is longer than `max` bytes.
+    /// The name is longer than `max` bytes.
     #[error("the Endpoint Name is longer than {max} bytes")]
     EndpointNameTooLong {
-        /// The most bytes an Endpoint Name holds.
+        /// The most bytes a name can have.
         max: usize,
-        /// The refusal of the name type.
+        /// Why the name type refused it.
         #[source]
         source: BoundedTextError,
     },
-    /// The Product Instance Id is longer than `max` bytes.
+    /// The ID is longer than `max` bytes.
     #[error("the Product Instance Id is longer than {max} bytes")]
     ProductInstanceIdTooLong {
-        /// The most bytes a Product Instance Id holds.
+        /// The most bytes an ID can have.
         max: usize,
-        /// The refusal of the Id type.
+        /// Why the ID type refused it.
         #[source]
         source: BoundedTextError,
     },
-    /// The Endpoint Name holds a NUL or a leading Byte Order Mark, or is not in Unicode
-    /// Normalization Form C.
+    /// The name holds a NUL byte or a leading Byte Order Mark, or is not in Unicode Normalization Form
+    /// C.
     #[error("the Endpoint Name is invalid")]
     InvalidEndpointName(#[source] NameError),
-    /// The Product Instance Id holds a character outside printable ASCII (`32..=126`).
+    /// The ID holds a character that is not printable ASCII (`32..=126`).
     #[error("the Product Instance Id is invalid")]
     InvalidProductInstanceId(#[source] InstanceIdError),
 }
 
-/// The UMP Endpoint Name and Product Instance Id an endpoint presents to its peer in an
-/// Invitation and in every reply to one, and a Host publishes in its TXT
-/// record (M2-124 sections 4.4, 6.4 to 6.8 and 9): neither is empty. A device that is
-/// both a Host and a Client, or a Host for each of its Endpoints, builds one
-/// per UMP Endpoint and hands it to every role that represents it (section 9).
+/// The name and ID that a device shows to the other side.
+///
+/// The name, the *UMP Endpoint Name*, is for people to read. The ID, the *Product Instance Id*,
+/// tells two units of one product apart. They go in an invitation and in each reply, and a Host
+/// publishes them on the network (M2-124 sections 4.4, 6.4 to 6.8 and 9). Neither is empty.
+///
+/// A device that is both a Host and a Client, or a Host for each of its Endpoints, builds one per
+/// Endpoint and uses it in every role (section 9).
+///
+/// # Examples
+///
+/// ```
+/// use tutti_network_midi::EndpointIdentity;
+///
+/// let identity = EndpointIdentity::new("Laptop", "CLIENT-1").unwrap();
+/// assert_eq!(identity.product_instance_id().as_str(), "CLIENT-1");
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct EndpointIdentity {
     endpoint_name: EndpointName,
@@ -55,14 +67,13 @@ pub struct EndpointIdentity {
 }
 
 impl EndpointIdentity {
-    /// Creates the identity of an Endpoint called `endpoint_name` whose Product Instance Id is
-    /// `product_instance_id`.
+    /// Creates the identity of a device called `endpoint_name` with the ID `product_instance_id`.
     ///
     /// # Errors
     ///
-    /// [`IdentityError`] naming the half that is empty, longer than its bound (98 bytes for the
-    /// name, 42 for the Id) or otherwise invalid (a name with a NUL, a leading Byte Order Mark
-    /// or text not in Unicode Normalization Form C; an Id outside printable ASCII).
+    /// [`IdentityError`] says which of the two is empty, too long (more than 98 bytes for the name, 42
+    /// for the ID) or otherwise invalid. A name may not hold a NUL or a leading Byte Order Mark and must
+    /// be in Unicode Normalization Form C. An ID must be printable ASCII.
     ///
     /// # Examples
     ///
@@ -110,13 +121,13 @@ impl EndpointIdentity {
         })
     }
 
-    /// The UMP Endpoint Name.
+    /// Returns the name.
     #[must_use]
     pub const fn endpoint_name(&self) -> &EndpointName {
         &self.endpoint_name
     }
 
-    /// The Product Instance Id.
+    /// Returns the ID.
     #[must_use]
     pub const fn product_instance_id(&self) -> &ProductInstanceId {
         &self.product_instance_id

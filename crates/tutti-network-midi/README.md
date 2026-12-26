@@ -1,27 +1,31 @@
 # tutti-network-midi
 
-[![crates.io](https://img.shields.io/crates/v/tutti-network-midi.svg)](https://crates.io/crates/tutti-network-midi)
-[![docs.rs](https://docs.rs/tutti-network-midi/badge.svg)](https://docs.rs/tutti-network-midi)
-[![license](https://img.shields.io/crates/l/tutti-network-midi.svg)](#license)
+[![license](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](#license)
+[![rust 1.100+](https://img.shields.io/badge/rust-1.100%2B-orange.svg)](https://github.com/tutti-audio/tutti-midi-spec/blob/main/Cargo.toml)
 
-Network MIDI 2.0 (M2-124): send and receive Universal MIDI Packets (UMPs) between two devices over UDP.
+Send MIDI between two devices over a local network, as Network MIDI 2.0 describes it.
 
-The modules follow the chapters of M2-124 (`discovery`, `udp_payload`, `session`, `invitation`, `authentication`, `nak`, `bye`, `ump_data`, and `config` for the timers it leaves to the implementation); `Client`, `Host`, `Event`, `Transmit`, `HostConfig`, `SessionConfig` and `EndpointIdentity` are at the root.
+MIDI is the language instruments and music software use to say which notes to play. This crate
+moves it between two machines over Wi-Fi or Ethernet.
 
-A `Client` invites a `Host` to a Session; once the Host accepts, both can send UMPs to each other. The Session is kept alive with Pings, can be reset or ended with a Bye, and can repair lost UDP packets with forward error correction and retransmission.
-
-Neither type does any input or output, reads the system clock or generates random numbers. You feed each one the UDP packets you receive (`Client::on_udp_packet`, `Host::on_udp_packet`) and the current time, then send the UDP packets it queues (`Client::next_transmit`) and handle the `Event`s it reports, each with the time it was queued (`Client::next_event`). A Host needs a `CryptoNonceSource` to make the random challenges for authentication.
-
-This crate also names the DNS-SD service type and TXT keys a Host is published under (the `discovery` module). It does not open the socket or find Hosts on the network: for that, use [`tutti-network-midi-udp`](https://docs.rs/tutti-network-midi-udp), which runs a Client or Host over a UDP socket, publishes and browses Hosts by mDNS and supplies the operating system's random CryptoNonces. It builds on [`tutti-ump`](https://docs.rs/tutti-ump) and [`tutti-units`](https://docs.rs/tutti-units), so you can use it on its own.
+- One side, the Client, asks to connect. The other, the Host, accepts, asks you, or checks a password.
+- Both then send MIDI, and can recover messages that the network lost.
+- Ping messages notice when the other side has gone.
+- It sends nothing itself and reads no clock, so you can use any socket and test without one.
 
 ## Example
 
-A Client and a Host set up a Session, then the Client sends one UMP. The program gives the
-endpoints the time as an `Instant` measured from an origin it chooses,
-here the moment it starts, and carries UDP packets between them in memory where a real program
-would use a UDP socket.
-
+```toml
+[dependencies]
+tutti-network-midi = { git = "https://github.com/tutti-audio/tutti-midi-spec" }
+tutti-ump = { git = "https://github.com/tutti-audio/tutti-midi-spec" }
 ```
+
+A Client invites a Host, then sends it one note. The packets travel between them in
+memory, where a real program would use a UDP socket. The time is a number that the program
+passes in, measured here from the moment it started:
+
+```rust
 use std::net::SocketAddr;
 use std::num::{NonZeroU16, NonZeroU8, NonZeroUsize};
 use std::time::Duration;
@@ -36,8 +40,8 @@ use tutti_network_midi::config::{
 use tutti_network_midi::ump_data::{Fec, IdleInterval, RetransmitBuffer, RetransmitRequestLimit};
 use tutti_network_midi::{Client, EndpointIdentity, Event, Host, HostConfig, SessionConfig, session};
 
-// M2-124 leaves most timings to the implementation: choose the ones `new` asks for, and
-// change any other by the method of its name.
+// The specification leaves most timings to you. `new` takes those with no usual value,
+// and a method of each other one's name changes it.
 let millis = Duration::from_millis;
 let session_config = || {
     SessionConfig::new(
@@ -57,7 +61,8 @@ let session_config = || {
     .repeat_delay(RepeatDelay::new(millis(500)).unwrap())
 };
 
-// A real Host would draw random bytes from the operating system. This one always returns the same CryptoNonce.
+// A real Host draws random bytes from the operating system. This one gives the same
+// string every time.
 fn nonce() -> Result<CryptoNonce, CryptoNonceError> {
     Ok(CryptoNonce::new(*b"0123456789abcdef").unwrap())
 }
@@ -91,7 +96,7 @@ let mut client = Client::new(
     now,
 );
 client.connect(now);
-// The invitation travels to the host, the acceptance back.
+// The invitation travels to the Host, and the answer comes back.
 while let Some(sent) = client.next_transmit() {
     host.on_udp_packet(client_addr, &sent.udp_packet, now);
 }
@@ -137,12 +142,16 @@ for _ in 0..100 {
 assert_eq!(received, Some(note_on));
 ```
 
-Part of [tutti-midi-spec](https://github.com/tutti-audio/tutti-midi-spec): the MIDI specification crates for Rust.
+To open a socket and find Hosts on the network, use
+[`tutti-network-midi-udp`](https://github.com/tutti-audio/tutti-midi).
+The [documentation of the crate](https://github.com/tutti-audio/tutti-midi-spec/blob/main/crates/tutti-network-midi/src/lib.rs)
+says which type to use for what. Build it with `cargo doc --open -p tutti-network-midi`.
+
+The crate is `no_std` (with `alloc`). It needs Rust 1.100 or later.
 
 ## License
 
-Licensed under either of [Apache License, Version 2.0](LICENSE-APACHE) or
-[MIT license](LICENSE-MIT) at your option.
+Licensed under either of [Apache License, Version 2.0](LICENSE-APACHE) or [MIT license](LICENSE-MIT) at your option.
 
 Unless you explicitly state otherwise, any contribution intentionally submitted for inclusion
 in this crate by you, as defined in the Apache-2.0 license, shall be dual licensed as above,

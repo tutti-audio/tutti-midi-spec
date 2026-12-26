@@ -160,25 +160,60 @@ fn feed_uninvited(session: &mut Session<HostRole>, now: Instant, udp_packet: &[u
     }
 }
 
-/// One end of a Session: invites a [`Host`] (M2-124 section 2.2, "UDP Client", and section 6.4,
-/// "Invitation"), then sends and receives UMPs with it.
+/// The side that asks for a connection: it invites a [`Host`], then sends and receives MIDI.
 ///
-/// A `Client` does no input or output and does not read the clock. Run it in a loop:
+/// M2-124 calls it the *UDP Client* (sections 2.2 and 6.4). A connection is a *Session*, and the
+/// messages sent over it are *UMPs* (Universal MIDI Packets).
 ///
-/// 1. Call [`connect`](Self::connect) once to start the Invitation.
+/// A `Client` sends and receives nothing itself and reads no clock. You run it in a loop:
+///
+/// 1. Call [`connect`](Self::connect) once to send the invitation.
 /// 2. Send every UDP packet that [`next_transmit`](Self::next_transmit) returns to the Host's
 ///    address, until it returns `None`.
 /// 3. Handle every [`Event`] that [`next_event`](Self::next_event) returns, until it returns `None`.
-/// 4. Wait until a UDP packet arrives from the Host or until [`deadline`](Self::deadline),
-///    whichever comes first. Pass a UDP packet to [`on_udp_packet`](Self::on_udp_packet), or call
-///    [`on_timeout`](Self::on_timeout) when the deadline is reached, each with the current
-///    time as an [`Instant`]. Then go back to step 2.
+/// 4. Wait until a UDP packet arrives from the Host or until [`deadline`](Self::deadline), whichever
+///    is first. Give a packet to [`on_udp_packet`](Self::on_udp_packet), or call
+///    [`on_timeout`](Self::on_timeout) once the deadline passes. Then go back to step 2.
 ///
-/// Instants are measured from an origin you choose, and every call must use the same origin.
+/// The time is an [`Instant`], measured from a starting point you choose. Every call must use the
+/// same one.
 ///
 /// # Examples
 ///
-/// See the [crate-level example](crate#examples) for a complete Session.
+/// A Client that has not connected yet:
+///
+/// ```
+/// use std::num::{NonZeroU16, NonZeroUsize};
+/// use std::time::Duration;
+/// use tutti_network_midi::authentication::Credentials;
+/// use tutti_network_midi::config::{
+///     EventCapacity, IdleIntervalLimit, PendingTimeout, PingInterval, PingTimeout, RepeatTimeout,
+/// };
+/// use tutti_network_midi::{Client, EndpointIdentity, SessionConfig, session};
+/// use tutti_ump::Instant;
+///
+/// let ms = Duration::from_millis;
+/// let config = SessionConfig::new(
+///     PingInterval::new(ms(2_000)).unwrap(),
+///     PingTimeout::new(ms(6_000)).unwrap(),
+///     RepeatTimeout::new(ms(5_000)).unwrap(),
+///     PendingTimeout::new(ms(60_000)).unwrap(),
+///     IdleIntervalLimit::new(ms(2_000)).unwrap(),
+///     NonZeroU16::new(256).unwrap(),
+///     NonZeroUsize::new(8).unwrap(),
+/// );
+/// let client = Client::new(
+///     EndpointIdentity::new("Laptop", "CLIENT-1").unwrap(),
+///     Credentials::default(),
+///     config,
+///     "127.0.0.1:5673".parse().unwrap(),
+///     EventCapacity::new(64).unwrap(),
+///     Instant::from_micros(0),
+/// );
+/// assert_eq!(client.state(), session::State::Idle);
+/// ```
+///
+/// The [crate page](crate#examples) shows a whole connection.
 #[derive(Debug)]
 pub struct Client {
     host: SocketAddr,
@@ -187,9 +222,14 @@ pub struct Client {
 }
 
 impl Client {
-    /// Creates a Client that will invite the Host at address `host`. Nothing is sent until
-    /// [`connect`](Self::connect) is called. At most `events` events are kept for you to
-    /// poll; see [`losses`](Self::losses) for what happens past that.
+    /// Creates a Client that will invite the Host at address `host`.
+    ///
+    /// Nothing is sent until [`connect`](Self::connect). At most `events` events are kept for you to
+    /// read; [`losses`](Self::losses) says what happens past that.
+    ///
+    /// # Examples
+    ///
+    /// See the example on [`Client`].
     #[must_use]
     pub fn new(
         identity: EndpointIdentity,
@@ -206,52 +246,192 @@ impl Client {
         }
     }
 
-    /// Queues an Invitation for the Host (M2-124 section 6.4), to be returned by [`next_transmit`](Self::next_transmit).
-    /// The Invitation is repeated until the Host answers or the [`RepeatTimeout`](crate::config::RepeatTimeout) passes.
+    /// Queues the invitation to the Host (M2-124 section 6.4).
+    ///
+    /// Send it with [`next_transmit`](Self::next_transmit). It is repeated until the Host answers or
+    /// the [`RepeatTimeout`](crate::config::RepeatTimeout) passes.
     ///
     /// # Panics
     ///
-    /// Panics if `now` is so close to the largest [`Instant`] (`u64::MAX` microseconds) that
-    /// adding a session timer to it overflows. Instants from a real clock, measured from
-    /// a recent origin, are never that large.
+    /// Panics if `now` is so close to the largest [`Instant`] (`u64::MAX` microseconds) that adding a
+    /// timer to it overflows. Times from a real clock, measured from a recent start, are never that
+    /// large.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use std::net::SocketAddr;
+    /// # use std::num::{NonZeroU16, NonZeroU8, NonZeroUsize};
+    /// # use std::time::Duration;
+    /// # use tutti_ump::{Instant, Ump};
+    /// # use tutti_network_midi::authentication::{Admission, Credentials, CryptoNonce, CryptoNonceError};
+    /// # use tutti_network_midi::config::{AuthFailureDelay, AuthThrottle, EventCapacity, IdleIntervalLimit, PendingTimeout, PingInterval, PingTimeout, RepeatTimeout};
+    /// # use tutti_network_midi::{Client, EndpointIdentity, Event, Host, HostConfig, SessionConfig, session};
+    /// # let ms = Duration::from_millis;
+    /// # let config = SessionConfig::new(PingInterval::new(ms(2000)).unwrap(), PingTimeout::new(ms(6000)).unwrap(), RepeatTimeout::new(ms(5000)).unwrap(), PendingTimeout::new(ms(60_000)).unwrap(), IdleIntervalLimit::new(ms(2000)).unwrap(), NonZeroU16::new(256).unwrap(), NonZeroUsize::new(8).unwrap());
+    /// # fn nonce() -> Result<CryptoNonce, CryptoNonceError> { Ok(CryptoNonce::new(*b"0123456789abcdef").unwrap()) }
+    /// # let host_addr: SocketAddr = "127.0.0.1:5673".parse().unwrap();
+    /// # let client_addr: SocketAddr = "127.0.0.1:50000".parse().unwrap();
+    /// # let now = Instant::from_micros(0);
+    /// # let throttle = AuthThrottle::new(NonZeroU8::new(5).unwrap(), AuthFailureDelay::EXAMPLE);
+    /// # let events = EventCapacity::new(64).unwrap();
+    /// # let mut host = Host::new(HostConfig::new(EndpointIdentity::new("Studio", "HOST-1").unwrap(), Admission::Open, NonZeroUsize::new(16).unwrap(), events, config, throttle), nonce as fn() -> Result<CryptoNonce, CryptoNonceError>);
+    /// # let mut client = Client::new(EndpointIdentity::new("Laptop", "CLIENT-1").unwrap(), Credentials::default(), config, host_addr, events, now);
+    /// # client.connect(now);
+    /// # while let Some(sent) = client.next_transmit() { host.on_udp_packet(client_addr, &sent.udp_packet, now); }
+    /// # while let Some(sent) = host.next_transmit() { client.on_udp_packet(host_addr, &sent.udp_packet, now); }
+    /// assert_eq!(client.state(), session::State::EstablishedSession);
+    /// ```
     pub fn connect(&mut self, now: Instant) {
         self.session.invite(now);
         self.outbox.drain(now, self.host, &mut self.session);
     }
 
-    /// The Session State with respect to the Host (M2-124 section 6.1).
+    /// Returns where the connection with the Host stands (M2-124 section 6.1).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use std::net::SocketAddr;
+    /// # use std::num::{NonZeroU16, NonZeroU8, NonZeroUsize};
+    /// # use std::time::Duration;
+    /// # use tutti_ump::{Instant, Ump};
+    /// # use tutti_network_midi::authentication::{Admission, Credentials, CryptoNonce, CryptoNonceError};
+    /// # use tutti_network_midi::config::{AuthFailureDelay, AuthThrottle, EventCapacity, IdleIntervalLimit, PendingTimeout, PingInterval, PingTimeout, RepeatTimeout};
+    /// # use tutti_network_midi::{Client, EndpointIdentity, Event, Host, HostConfig, SessionConfig, session};
+    /// # let ms = Duration::from_millis;
+    /// # let config = SessionConfig::new(PingInterval::new(ms(2000)).unwrap(), PingTimeout::new(ms(6000)).unwrap(), RepeatTimeout::new(ms(5000)).unwrap(), PendingTimeout::new(ms(60_000)).unwrap(), IdleIntervalLimit::new(ms(2000)).unwrap(), NonZeroU16::new(256).unwrap(), NonZeroUsize::new(8).unwrap());
+    /// # fn nonce() -> Result<CryptoNonce, CryptoNonceError> { Ok(CryptoNonce::new(*b"0123456789abcdef").unwrap()) }
+    /// # let host_addr: SocketAddr = "127.0.0.1:5673".parse().unwrap();
+    /// # let client_addr: SocketAddr = "127.0.0.1:50000".parse().unwrap();
+    /// # let now = Instant::from_micros(0);
+    /// # let throttle = AuthThrottle::new(NonZeroU8::new(5).unwrap(), AuthFailureDelay::EXAMPLE);
+    /// # let events = EventCapacity::new(64).unwrap();
+    /// # let mut host = Host::new(HostConfig::new(EndpointIdentity::new("Studio", "HOST-1").unwrap(), Admission::Invitation, NonZeroUsize::new(16).unwrap(), events, config, throttle), nonce as fn() -> Result<CryptoNonce, CryptoNonceError>);
+    /// # let mut client = Client::new(EndpointIdentity::new("Laptop", "CLIENT-1").unwrap(), Credentials::default(), config, host_addr, events, now);
+    /// # client.connect(now);
+    /// # while let Some(sent) = client.next_transmit() { host.on_udp_packet(client_addr, &sent.udp_packet, now); }
+    /// # while let Some(sent) = host.next_transmit() { client.on_udp_packet(host_addr, &sent.udp_packet, now); }
+    /// assert_eq!(client.state(), session::State::PendingInvitation);
+    /// ```
     #[must_use]
     pub fn state(&self) -> session::State {
         self.session.state()
     }
 
-    /// Who the Host says it is, once it has answered (M2-124 section 6.5, Invitation Reply:
-    /// Accepted).
+    /// Returns who the Host says it is, once it has answered (M2-124 section 6.5).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use std::net::SocketAddr;
+    /// # use std::num::{NonZeroU16, NonZeroU8, NonZeroUsize};
+    /// # use std::time::Duration;
+    /// # use tutti_ump::{Instant, Ump};
+    /// # use tutti_network_midi::authentication::{Admission, Credentials, CryptoNonce, CryptoNonceError};
+    /// # use tutti_network_midi::config::{AuthFailureDelay, AuthThrottle, EventCapacity, IdleIntervalLimit, PendingTimeout, PingInterval, PingTimeout, RepeatTimeout};
+    /// # use tutti_network_midi::{Client, EndpointIdentity, Event, Host, HostConfig, SessionConfig, session};
+    /// # let ms = Duration::from_millis;
+    /// # let config = SessionConfig::new(PingInterval::new(ms(2000)).unwrap(), PingTimeout::new(ms(6000)).unwrap(), RepeatTimeout::new(ms(5000)).unwrap(), PendingTimeout::new(ms(60_000)).unwrap(), IdleIntervalLimit::new(ms(2000)).unwrap(), NonZeroU16::new(256).unwrap(), NonZeroUsize::new(8).unwrap());
+    /// # fn nonce() -> Result<CryptoNonce, CryptoNonceError> { Ok(CryptoNonce::new(*b"0123456789abcdef").unwrap()) }
+    /// # let host_addr: SocketAddr = "127.0.0.1:5673".parse().unwrap();
+    /// # let client_addr: SocketAddr = "127.0.0.1:50000".parse().unwrap();
+    /// # let now = Instant::from_micros(0);
+    /// # let throttle = AuthThrottle::new(NonZeroU8::new(5).unwrap(), AuthFailureDelay::EXAMPLE);
+    /// # let events = EventCapacity::new(64).unwrap();
+    /// # let mut host = Host::new(HostConfig::new(EndpointIdentity::new("Studio", "HOST-1").unwrap(), Admission::Open, NonZeroUsize::new(16).unwrap(), events, config, throttle), nonce as fn() -> Result<CryptoNonce, CryptoNonceError>);
+    /// # let mut client = Client::new(EndpointIdentity::new("Laptop", "CLIENT-1").unwrap(), Credentials::default(), config, host_addr, events, now);
+    /// # client.connect(now);
+    /// # while let Some(sent) = client.next_transmit() { host.on_udp_packet(client_addr, &sent.udp_packet, now); }
+    /// # while let Some(sent) = host.next_transmit() { client.on_udp_packet(host_addr, &sent.udp_packet, now); }
+    /// assert_eq!(client.remote().unwrap().endpoint_name().as_str(), "Studio");
+    /// ```
     #[must_use]
     pub fn remote(&self) -> Option<EndpointIdentity> {
         self.session.remote()
     }
 
-    /// Sends UMP to the Host in UMP Data Commands (M2-124 section 7.1).
+    /// Sends MIDI messages to the Client at `peer`, in UMP Data Commands (M2-124 section 7.1).
     ///
     /// # Errors
     ///
-    /// [`SendError::SessionNotEstablished`] when no Session is Established.
+    /// [`SendError::SessionNotEstablished`] if there is no connection with it.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `now` is so close to the largest [`Instant`] that adding a timer to it overflows.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use std::net::SocketAddr;
+    /// # use std::num::{NonZeroU16, NonZeroU8, NonZeroUsize};
+    /// # use std::time::Duration;
+    /// # use tutti_ump::{Instant, Ump};
+    /// # use tutti_network_midi::authentication::{Admission, Credentials, CryptoNonce, CryptoNonceError};
+    /// # use tutti_network_midi::config::{AuthFailureDelay, AuthThrottle, EventCapacity, IdleIntervalLimit, PendingTimeout, PingInterval, PingTimeout, RepeatTimeout};
+    /// # use tutti_network_midi::{Client, EndpointIdentity, Event, Host, HostConfig, SessionConfig, session};
+    /// # let ms = Duration::from_millis;
+    /// # let config = SessionConfig::new(PingInterval::new(ms(2000)).unwrap(), PingTimeout::new(ms(6000)).unwrap(), RepeatTimeout::new(ms(5000)).unwrap(), PendingTimeout::new(ms(60_000)).unwrap(), IdleIntervalLimit::new(ms(2000)).unwrap(), NonZeroU16::new(256).unwrap(), NonZeroUsize::new(8).unwrap());
+    /// # fn nonce() -> Result<CryptoNonce, CryptoNonceError> { Ok(CryptoNonce::new(*b"0123456789abcdef").unwrap()) }
+    /// # let host_addr: SocketAddr = "127.0.0.1:5673".parse().unwrap();
+    /// # let client_addr: SocketAddr = "127.0.0.1:50000".parse().unwrap();
+    /// # let now = Instant::from_micros(0);
+    /// # let throttle = AuthThrottle::new(NonZeroU8::new(5).unwrap(), AuthFailureDelay::EXAMPLE);
+    /// # let events = EventCapacity::new(64).unwrap();
+    /// # let mut host = Host::new(HostConfig::new(EndpointIdentity::new("Studio", "HOST-1").unwrap(), Admission::Open, NonZeroUsize::new(16).unwrap(), events, config, throttle), nonce as fn() -> Result<CryptoNonce, CryptoNonceError>);
+    /// # let mut client = Client::new(EndpointIdentity::new("Laptop", "CLIENT-1").unwrap(), Credentials::default(), config, host_addr, events, now);
+    /// # client.connect(now);
+    /// # while let Some(sent) = client.next_transmit() { host.on_udp_packet(client_addr, &sent.udp_packet, now); }
+    /// # while let Some(sent) = host.next_transmit() { client.on_udp_packet(host_addr, &sent.udp_packet, now); }
+    /// let note_on = Ump::masked([0x4090_3C00, 0x8000_0000, 0, 0]);
+    /// host.send(now, client_addr, &[note_on]).unwrap();
+    /// assert!(host.send(now, host_addr, &[note_on]).is_err());
+    /// ```
     pub fn send(&mut self, now: Instant, packets: &[Ump]) -> Result<(), SendError> {
         self.session.send_ump(now, packets)?;
         self.outbox.drain(now, self.host, &mut self.session);
         Ok(())
     }
 
-    /// Ends the Session with a Bye (M2-124 section 6.16). While the Invitation is pending the Bye
-    /// gives [`InvitationCanceled`](bye::Reason::InvitationCanceled) in place of `reason`: "the
-    /// Client shall terminate the Invitation with a Bye Command with reason 0x80" (section 6.4).
+    /// Ends the connection with a goodbye message, a Bye (M2-124 section 6.16).
+    ///
+    /// While the invitation is still pending, the Bye says
+    /// [`InvitationCanceled`](bye::Reason::InvitationCanceled) instead of `reason`: "the Client shall
+    /// terminate the Invitation with a Bye Command with reason 0x80" (section 6.4).
     ///
     /// # Panics
     ///
-    /// Panics if `now` is so close to the largest [`Instant`] (`u64::MAX` microseconds) that
-    /// adding a session timer to it overflows. Instants from a real clock, measured from
-    /// a recent origin, are never that large.
+    /// Panics if `now` is so close to the largest [`Instant`] that adding a timer to it overflows.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_network_midi::bye;
+    /// # use std::net::SocketAddr;
+    /// # use std::num::{NonZeroU16, NonZeroU8, NonZeroUsize};
+    /// # use std::time::Duration;
+    /// # use tutti_ump::{Instant, Ump};
+    /// # use tutti_network_midi::authentication::{Admission, Credentials, CryptoNonce, CryptoNonceError};
+    /// # use tutti_network_midi::config::{AuthFailureDelay, AuthThrottle, EventCapacity, IdleIntervalLimit, PendingTimeout, PingInterval, PingTimeout, RepeatTimeout};
+    /// # use tutti_network_midi::{Client, EndpointIdentity, Event, Host, HostConfig, SessionConfig, session};
+    /// # let ms = Duration::from_millis;
+    /// # let config = SessionConfig::new(PingInterval::new(ms(2000)).unwrap(), PingTimeout::new(ms(6000)).unwrap(), RepeatTimeout::new(ms(5000)).unwrap(), PendingTimeout::new(ms(60_000)).unwrap(), IdleIntervalLimit::new(ms(2000)).unwrap(), NonZeroU16::new(256).unwrap(), NonZeroUsize::new(8).unwrap());
+    /// # fn nonce() -> Result<CryptoNonce, CryptoNonceError> { Ok(CryptoNonce::new(*b"0123456789abcdef").unwrap()) }
+    /// # let host_addr: SocketAddr = "127.0.0.1:5673".parse().unwrap();
+    /// # let client_addr: SocketAddr = "127.0.0.1:50000".parse().unwrap();
+    /// # let now = Instant::from_micros(0);
+    /// # let throttle = AuthThrottle::new(NonZeroU8::new(5).unwrap(), AuthFailureDelay::EXAMPLE);
+    /// # let events = EventCapacity::new(64).unwrap();
+    /// # let mut host = Host::new(HostConfig::new(EndpointIdentity::new("Studio", "HOST-1").unwrap(), Admission::Open, NonZeroUsize::new(16).unwrap(), events, config, throttle), nonce as fn() -> Result<CryptoNonce, CryptoNonceError>);
+    /// # let mut client = Client::new(EndpointIdentity::new("Laptop", "CLIENT-1").unwrap(), Credentials::default(), config, host_addr, events, now);
+    /// # client.connect(now);
+    /// # while let Some(sent) = client.next_transmit() { host.on_udp_packet(client_addr, &sent.udp_packet, now); }
+    /// # while let Some(sent) = host.next_transmit() { client.on_udp_packet(host_addr, &sent.udp_packet, now); }
+    ///
+    /// client.close(now, bye::Reason::UserTerminatedSession);
+    /// assert_eq!(client.state(), session::State::PendingBye);
+    /// ```
     pub fn close(&mut self, now: Instant, reason: bye::Reason) {
         let reason = match self.session.state() {
             session::State::PendingInvitation => bye::Reason::InvitationCanceled,
@@ -261,14 +441,40 @@ impl Client {
         self.outbox.drain(now, self.host, &mut self.session);
     }
 
-    /// Asks the Host to restart the numbering of UMP Data Commands at both ends (M2-124
-    /// section 6.11). UMPs already queued for sending are kept.
+    /// Asks the Host to restart the packet numbering at both ends (M2-124 section 6.11).
+    ///
+    /// MIDI messages already queued are kept.
     ///
     /// # Panics
     ///
-    /// Panics if `now` is so close to the largest [`Instant`] (`u64::MAX` microseconds) that
-    /// adding a session timer to it overflows. Instants from a real clock, measured from
-    /// a recent origin, are never that large.
+    /// Panics if `now` is so close to the largest [`Instant`] that adding a timer to it overflows.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use std::net::SocketAddr;
+    /// # use std::num::{NonZeroU16, NonZeroU8, NonZeroUsize};
+    /// # use std::time::Duration;
+    /// # use tutti_ump::{Instant, Ump};
+    /// # use tutti_network_midi::authentication::{Admission, Credentials, CryptoNonce, CryptoNonceError};
+    /// # use tutti_network_midi::config::{AuthFailureDelay, AuthThrottle, EventCapacity, IdleIntervalLimit, PendingTimeout, PingInterval, PingTimeout, RepeatTimeout};
+    /// # use tutti_network_midi::{Client, EndpointIdentity, Event, Host, HostConfig, SessionConfig, session};
+    /// # let ms = Duration::from_millis;
+    /// # let config = SessionConfig::new(PingInterval::new(ms(2000)).unwrap(), PingTimeout::new(ms(6000)).unwrap(), RepeatTimeout::new(ms(5000)).unwrap(), PendingTimeout::new(ms(60_000)).unwrap(), IdleIntervalLimit::new(ms(2000)).unwrap(), NonZeroU16::new(256).unwrap(), NonZeroUsize::new(8).unwrap());
+    /// # fn nonce() -> Result<CryptoNonce, CryptoNonceError> { Ok(CryptoNonce::new(*b"0123456789abcdef").unwrap()) }
+    /// # let host_addr: SocketAddr = "127.0.0.1:5673".parse().unwrap();
+    /// # let client_addr: SocketAddr = "127.0.0.1:50000".parse().unwrap();
+    /// # let now = Instant::from_micros(0);
+    /// # let throttle = AuthThrottle::new(NonZeroU8::new(5).unwrap(), AuthFailureDelay::EXAMPLE);
+    /// # let events = EventCapacity::new(64).unwrap();
+    /// # let mut host = Host::new(HostConfig::new(EndpointIdentity::new("Studio", "HOST-1").unwrap(), Admission::Open, NonZeroUsize::new(16).unwrap(), events, config, throttle), nonce as fn() -> Result<CryptoNonce, CryptoNonceError>);
+    /// # let mut client = Client::new(EndpointIdentity::new("Laptop", "CLIENT-1").unwrap(), Credentials::default(), config, host_addr, events, now);
+    /// # client.connect(now);
+    /// # while let Some(sent) = client.next_transmit() { host.on_udp_packet(client_addr, &sent.udp_packet, now); }
+    /// # while let Some(sent) = host.next_transmit() { client.on_udp_packet(host_addr, &sent.udp_packet, now); }
+    /// client.session_reset(now);
+    /// assert_eq!(client.state(), session::State::PendingSessionReset);
+    /// ```
     pub fn session_reset(&mut self, now: Instant) {
         self.session.reset(now);
         self.outbox.drain(now, self.host, &mut self.session);
@@ -276,15 +482,41 @@ impl Client {
 }
 
 impl Client {
-    /// Handles a UDP packet that arrived from `from` at time `now`. A UDP packet from any
-    /// address but the Host's, or one that is not Network MIDI 2.0, is ignored. Afterwards, call
-    /// [`next_transmit`](Self::next_transmit) and [`next_event`](Self::next_event).
+    /// Takes a UDP packet that arrived from `from` at time `now`.
+    ///
+    /// A packet from any address but the Host's, or one that is not Network MIDI, is ignored.
+    /// Afterwards call [`next_transmit`](Self::next_transmit) and [`next_event`](Self::next_event).
     ///
     /// # Panics
     ///
-    /// Panics if `now` is so close to the largest [`Instant`] (`u64::MAX` microseconds) that
-    /// adding a session timer to it overflows. Instants from a real clock, measured from
-    /// a recent origin, are never that large.
+    /// Panics if `now` is so close to the largest [`Instant`] that adding a timer to it overflows.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use std::net::SocketAddr;
+    /// # use std::num::{NonZeroU16, NonZeroU8, NonZeroUsize};
+    /// # use std::time::Duration;
+    /// # use tutti_ump::{Instant, Ump};
+    /// # use tutti_network_midi::authentication::{Admission, Credentials, CryptoNonce, CryptoNonceError};
+    /// # use tutti_network_midi::config::{AuthFailureDelay, AuthThrottle, EventCapacity, IdleIntervalLimit, PendingTimeout, PingInterval, PingTimeout, RepeatTimeout};
+    /// # use tutti_network_midi::{Client, EndpointIdentity, Event, Host, HostConfig, SessionConfig, session};
+    /// # let ms = Duration::from_millis;
+    /// # let config = SessionConfig::new(PingInterval::new(ms(2000)).unwrap(), PingTimeout::new(ms(6000)).unwrap(), RepeatTimeout::new(ms(5000)).unwrap(), PendingTimeout::new(ms(60_000)).unwrap(), IdleIntervalLimit::new(ms(2000)).unwrap(), NonZeroU16::new(256).unwrap(), NonZeroUsize::new(8).unwrap());
+    /// # fn nonce() -> Result<CryptoNonce, CryptoNonceError> { Ok(CryptoNonce::new(*b"0123456789abcdef").unwrap()) }
+    /// # let host_addr: SocketAddr = "127.0.0.1:5673".parse().unwrap();
+    /// # let client_addr: SocketAddr = "127.0.0.1:50000".parse().unwrap();
+    /// # let now = Instant::from_micros(0);
+    /// # let throttle = AuthThrottle::new(NonZeroU8::new(5).unwrap(), AuthFailureDelay::EXAMPLE);
+    /// # let events = EventCapacity::new(64).unwrap();
+    /// # let mut host = Host::new(HostConfig::new(EndpointIdentity::new("Studio", "HOST-1").unwrap(), Admission::Open, NonZeroUsize::new(16).unwrap(), events, config, throttle), nonce as fn() -> Result<CryptoNonce, CryptoNonceError>);
+    /// # let mut client = Client::new(EndpointIdentity::new("Laptop", "CLIENT-1").unwrap(), Credentials::default(), config, host_addr, events, now);
+    /// # client.connect(now);
+    /// # while let Some(sent) = client.next_transmit() { host.on_udp_packet(client_addr, &sent.udp_packet, now); }
+    /// # while let Some(sent) = host.next_transmit() { client.on_udp_packet(host_addr, &sent.udp_packet, now); }
+    /// client.on_udp_packet(client_addr, b"not from the host", now);
+    /// assert_eq!(client.state(), session::State::EstablishedSession);
+    /// ```
     pub fn on_udp_packet(&mut self, from: SocketAddr, udp_packet: &[u8], now: Instant) {
         // A Client talks to its Host's address alone.
         if from != self.host {
@@ -294,60 +526,238 @@ impl Client {
         self.outbox.drain(now, self.host, &mut self.session);
     }
 
-    /// Handles the passing of time. Call it when [`deadline`](Self::deadline) is reached, with the
-    /// current time. It resends commands that were not answered, sends a Ping when the peer has
-    /// been silent, asks for missing UMPs, and ends the Session if the peer does not respond.
-    /// Calling it early is harmless.
+    /// Lets the passing of time act: call it once [`deadline`](Self::deadline) has passed.
+    ///
+    /// It repeats unanswered commands, sends a Ping when the other side has been silent, asks for
+    /// missing packets, and ends the connection if the other side does not respond. Calling it early
+    /// does no harm.
     ///
     /// # Panics
     ///
-    /// Panics if `now` is so close to the largest [`Instant`] (`u64::MAX` microseconds) that
-    /// adding a session timer to it overflows. Instants from a real clock, measured from
-    /// a recent origin, are never that large.
+    /// Panics if `now` is so close to the largest [`Instant`] that adding a timer to it overflows.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use std::net::SocketAddr;
+    /// # use std::num::{NonZeroU16, NonZeroU8, NonZeroUsize};
+    /// # use std::time::Duration;
+    /// # use tutti_ump::{Instant, Ump};
+    /// # use tutti_network_midi::authentication::{Admission, Credentials, CryptoNonce, CryptoNonceError};
+    /// # use tutti_network_midi::config::{AuthFailureDelay, AuthThrottle, EventCapacity, IdleIntervalLimit, PendingTimeout, PingInterval, PingTimeout, RepeatTimeout};
+    /// # use tutti_network_midi::{Client, EndpointIdentity, Event, Host, HostConfig, SessionConfig, session};
+    /// # let ms = Duration::from_millis;
+    /// # let config = SessionConfig::new(PingInterval::new(ms(2000)).unwrap(), PingTimeout::new(ms(6000)).unwrap(), RepeatTimeout::new(ms(5000)).unwrap(), PendingTimeout::new(ms(60_000)).unwrap(), IdleIntervalLimit::new(ms(2000)).unwrap(), NonZeroU16::new(256).unwrap(), NonZeroUsize::new(8).unwrap());
+    /// # fn nonce() -> Result<CryptoNonce, CryptoNonceError> { Ok(CryptoNonce::new(*b"0123456789abcdef").unwrap()) }
+    /// # let host_addr: SocketAddr = "127.0.0.1:5673".parse().unwrap();
+    /// # let client_addr: SocketAddr = "127.0.0.1:50000".parse().unwrap();
+    /// # let now = Instant::from_micros(0);
+    /// # let throttle = AuthThrottle::new(NonZeroU8::new(5).unwrap(), AuthFailureDelay::EXAMPLE);
+    /// # let events = EventCapacity::new(64).unwrap();
+    /// # let mut host = Host::new(HostConfig::new(EndpointIdentity::new("Studio", "HOST-1").unwrap(), Admission::Open, NonZeroUsize::new(16).unwrap(), events, config, throttle), nonce as fn() -> Result<CryptoNonce, CryptoNonceError>);
+    /// # let mut client = Client::new(EndpointIdentity::new("Laptop", "CLIENT-1").unwrap(), Credentials::default(), config, host_addr, events, now);
+    /// # client.connect(now);
+    /// # while let Some(sent) = client.next_transmit() { host.on_udp_packet(client_addr, &sent.udp_packet, now); }
+    /// # while let Some(sent) = host.next_transmit() { client.on_udp_packet(host_addr, &sent.udp_packet, now); }
+    /// // Ten seconds of silence is past the 6 s Ping timeout.
+    /// let later = now + Duration::from_secs(10);
+    /// client.on_timeout(later);
+    /// assert_ne!(client.state(), session::State::EstablishedSession);
+    /// ```
     pub fn on_timeout(&mut self, now: Instant) {
         self.session.on_timeout(now);
         self.outbox.drain(now, self.host, &mut self.session);
     }
 
-    /// Removes and returns the next UDP packet to send, or `None` if there is none. Call it
-    /// until it returns `None` after every call to `connect`, `send`, `close`, `on_udp_packet` or
-    /// `on_timeout`.
+    /// Takes the next UDP packet to send, or `None` if there is none.
+    ///
+    /// Call it until it returns `None` after every `connect`, `send`, `close`, `session_reset`,
+    /// `on_udp_packet` or `on_timeout`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use std::net::SocketAddr;
+    /// # use std::num::{NonZeroU16, NonZeroU8, NonZeroUsize};
+    /// # use std::time::Duration;
+    /// # use tutti_ump::{Instant, Ump};
+    /// # use tutti_network_midi::authentication::{Admission, Credentials, CryptoNonce, CryptoNonceError};
+    /// # use tutti_network_midi::config::{AuthFailureDelay, AuthThrottle, EventCapacity, IdleIntervalLimit, PendingTimeout, PingInterval, PingTimeout, RepeatTimeout};
+    /// # use tutti_network_midi::{Client, EndpointIdentity, Event, Host, HostConfig, SessionConfig, session};
+    /// # let ms = Duration::from_millis;
+    /// # let config = SessionConfig::new(PingInterval::new(ms(2000)).unwrap(), PingTimeout::new(ms(6000)).unwrap(), RepeatTimeout::new(ms(5000)).unwrap(), PendingTimeout::new(ms(60_000)).unwrap(), IdleIntervalLimit::new(ms(2000)).unwrap(), NonZeroU16::new(256).unwrap(), NonZeroUsize::new(8).unwrap());
+    /// # fn nonce() -> Result<CryptoNonce, CryptoNonceError> { Ok(CryptoNonce::new(*b"0123456789abcdef").unwrap()) }
+    /// # let host_addr: SocketAddr = "127.0.0.1:5673".parse().unwrap();
+    /// # let client_addr: SocketAddr = "127.0.0.1:50000".parse().unwrap();
+    /// # let now = Instant::from_micros(0);
+    /// # let throttle = AuthThrottle::new(NonZeroU8::new(5).unwrap(), AuthFailureDelay::EXAMPLE);
+    /// # let events = EventCapacity::new(64).unwrap();
+    /// # let mut host = Host::new(HostConfig::new(EndpointIdentity::new("Studio", "HOST-1").unwrap(), Admission::Open, NonZeroUsize::new(16).unwrap(), events, config, throttle), nonce as fn() -> Result<CryptoNonce, CryptoNonceError>);
+    /// # let mut client = Client::new(EndpointIdentity::new("Laptop", "CLIENT-1").unwrap(), Credentials::default(), config, host_addr, events, now);
+    /// # client.connect(now);
+    /// # while let Some(sent) = client.next_transmit() { host.on_udp_packet(client_addr, &sent.udp_packet, now); }
+    /// # while let Some(sent) = host.next_transmit() { client.on_udp_packet(host_addr, &sent.udp_packet, now); }
+    /// assert!(client.next_transmit().is_none());
+    /// ```
     pub fn next_transmit(&mut self) -> Option<Transmit> {
         self.outbox.transmits.pop_front()
     }
 
-    /// Removes and returns the next [`Event`] with the time it was queued, or `None` if there is
-    /// none. The time is the `now` of the call that queued it. Call it until it returns `None`
-    /// after every call that can queue one.
+    /// Takes the next [`Event`], with the time it was queued, or `None` if there is none.
+    ///
+    /// The time is the `now` of the call that queued it. Call it until it returns `None` after every
+    /// call that can queue one.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use std::net::SocketAddr;
+    /// # use std::num::{NonZeroU16, NonZeroU8, NonZeroUsize};
+    /// # use std::time::Duration;
+    /// # use tutti_ump::{Instant, Ump};
+    /// # use tutti_network_midi::authentication::{Admission, Credentials, CryptoNonce, CryptoNonceError};
+    /// # use tutti_network_midi::config::{AuthFailureDelay, AuthThrottle, EventCapacity, IdleIntervalLimit, PendingTimeout, PingInterval, PingTimeout, RepeatTimeout};
+    /// # use tutti_network_midi::{Client, EndpointIdentity, Event, Host, HostConfig, SessionConfig, session};
+    /// # let ms = Duration::from_millis;
+    /// # let config = SessionConfig::new(PingInterval::new(ms(2000)).unwrap(), PingTimeout::new(ms(6000)).unwrap(), RepeatTimeout::new(ms(5000)).unwrap(), PendingTimeout::new(ms(60_000)).unwrap(), IdleIntervalLimit::new(ms(2000)).unwrap(), NonZeroU16::new(256).unwrap(), NonZeroUsize::new(8).unwrap());
+    /// # fn nonce() -> Result<CryptoNonce, CryptoNonceError> { Ok(CryptoNonce::new(*b"0123456789abcdef").unwrap()) }
+    /// # let host_addr: SocketAddr = "127.0.0.1:5673".parse().unwrap();
+    /// # let client_addr: SocketAddr = "127.0.0.1:50000".parse().unwrap();
+    /// # let now = Instant::from_micros(0);
+    /// # let throttle = AuthThrottle::new(NonZeroU8::new(5).unwrap(), AuthFailureDelay::EXAMPLE);
+    /// # let events = EventCapacity::new(64).unwrap();
+    /// # let mut host = Host::new(HostConfig::new(EndpointIdentity::new("Studio", "HOST-1").unwrap(), Admission::Open, NonZeroUsize::new(16).unwrap(), events, config, throttle), nonce as fn() -> Result<CryptoNonce, CryptoNonceError>);
+    /// # let mut client = Client::new(EndpointIdentity::new("Laptop", "CLIENT-1").unwrap(), Credentials::default(), config, host_addr, events, now);
+    /// # client.connect(now);
+    /// # while let Some(sent) = client.next_transmit() { host.on_udp_packet(client_addr, &sent.udp_packet, now); }
+    /// # while let Some(sent) = host.next_transmit() { client.on_udp_packet(host_addr, &sent.udp_packet, now); }
+    /// let first = client.next_event().unwrap();
+    /// assert!(matches!(first.event, Event::Established { .. }));
+    /// assert_eq!(first.queued_at, now);
+    /// ```
     pub fn next_event(&mut self) -> Option<Arrival> {
         self.outbox.events.pop()
     }
 
     /// Returns what this endpoint has lost since it was created.
     ///
-    /// A count is lost when an event for a received UMP found the queue of events full because
-    /// [`next_event`](Self::next_event) was not called often enough; when a Bye or NAK from the
-    /// peer had text that was partly unreadable (the command is still acted on); and for each
-    /// UMP Data Command given up as lost on the network (an [`Event::UmpDataLost`] reports the
-    /// gap). A count is evicted when an event was removed from a full queue to make room for a
-    /// later event that changes or ends the Session.
+    /// A count goes to `lost` in three cases:
+    ///
+    /// - an event for a received MIDI message found the queue full, because
+    ///   [`next_event`](Self::next_event) was not called often enough;
+    /// - a Bye or NAK from the other side had text that was partly unreadable (the command still
+    ///   acts);
+    /// - a UMP Data Command was given up as lost on the network (an [`Event::UmpDataLost`] reports the
+    ///   gap).
+    ///
+    /// A count goes to `evicted` when an event was removed from a full queue to make room for a later
+    /// one that changes or ends the connection.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_units::Losses;
+    /// # use std::net::SocketAddr;
+    /// # use std::num::{NonZeroU16, NonZeroU8, NonZeroUsize};
+    /// # use std::time::Duration;
+    /// # use tutti_ump::{Instant, Ump};
+    /// # use tutti_network_midi::authentication::{Admission, Credentials, CryptoNonce, CryptoNonceError};
+    /// # use tutti_network_midi::config::{AuthFailureDelay, AuthThrottle, EventCapacity, IdleIntervalLimit, PendingTimeout, PingInterval, PingTimeout, RepeatTimeout};
+    /// # use tutti_network_midi::{Client, EndpointIdentity, Event, Host, HostConfig, SessionConfig, session};
+    /// # let ms = Duration::from_millis;
+    /// # let config = SessionConfig::new(PingInterval::new(ms(2000)).unwrap(), PingTimeout::new(ms(6000)).unwrap(), RepeatTimeout::new(ms(5000)).unwrap(), PendingTimeout::new(ms(60_000)).unwrap(), IdleIntervalLimit::new(ms(2000)).unwrap(), NonZeroU16::new(256).unwrap(), NonZeroUsize::new(8).unwrap());
+    /// # fn nonce() -> Result<CryptoNonce, CryptoNonceError> { Ok(CryptoNonce::new(*b"0123456789abcdef").unwrap()) }
+    /// # let host_addr: SocketAddr = "127.0.0.1:5673".parse().unwrap();
+    /// # let client_addr: SocketAddr = "127.0.0.1:50000".parse().unwrap();
+    /// # let now = Instant::from_micros(0);
+    /// # let throttle = AuthThrottle::new(NonZeroU8::new(5).unwrap(), AuthFailureDelay::EXAMPLE);
+    /// # let events = EventCapacity::new(64).unwrap();
+    /// # let mut host = Host::new(HostConfig::new(EndpointIdentity::new("Studio", "HOST-1").unwrap(), Admission::Open, NonZeroUsize::new(16).unwrap(), events, config, throttle), nonce as fn() -> Result<CryptoNonce, CryptoNonceError>);
+    /// # let mut client = Client::new(EndpointIdentity::new("Laptop", "CLIENT-1").unwrap(), Credentials::default(), config, host_addr, events, now);
+    /// # client.connect(now);
+    /// # while let Some(sent) = client.next_transmit() { host.on_udp_packet(client_addr, &sent.udp_packet, now); }
+    /// # while let Some(sent) = host.next_transmit() { client.on_udp_packet(host_addr, &sent.udp_packet, now); }
+    ///
+    /// assert_eq!(client.losses(), Losses::default());
+    /// ```
     #[must_use]
     pub fn losses(&self) -> Losses {
         self.outbox.losses
     }
 
-    /// Returns the [`Instant`] at which [`on_timeout`](Self::on_timeout) next needs to be
-    /// called, or `None` if nothing is waiting. It is measured from the same origin as the `now`
-    /// you pass in.
+    /// Returns when [`on_timeout`](Self::on_timeout) next needs to be called, or `None` if nothing is
+    /// waiting.
+    ///
+    /// It is measured from the same starting point as the `now` you pass in.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use std::net::SocketAddr;
+    /// # use std::num::{NonZeroU16, NonZeroU8, NonZeroUsize};
+    /// # use std::time::Duration;
+    /// # use tutti_ump::{Instant, Ump};
+    /// # use tutti_network_midi::authentication::{Admission, Credentials, CryptoNonce, CryptoNonceError};
+    /// # use tutti_network_midi::config::{AuthFailureDelay, AuthThrottle, EventCapacity, IdleIntervalLimit, PendingTimeout, PingInterval, PingTimeout, RepeatTimeout};
+    /// # use tutti_network_midi::{Client, EndpointIdentity, Event, Host, HostConfig, SessionConfig, session};
+    /// # let ms = Duration::from_millis;
+    /// # let config = SessionConfig::new(PingInterval::new(ms(2000)).unwrap(), PingTimeout::new(ms(6000)).unwrap(), RepeatTimeout::new(ms(5000)).unwrap(), PendingTimeout::new(ms(60_000)).unwrap(), IdleIntervalLimit::new(ms(2000)).unwrap(), NonZeroU16::new(256).unwrap(), NonZeroUsize::new(8).unwrap());
+    /// # fn nonce() -> Result<CryptoNonce, CryptoNonceError> { Ok(CryptoNonce::new(*b"0123456789abcdef").unwrap()) }
+    /// # let host_addr: SocketAddr = "127.0.0.1:5673".parse().unwrap();
+    /// # let client_addr: SocketAddr = "127.0.0.1:50000".parse().unwrap();
+    /// # let now = Instant::from_micros(0);
+    /// # let throttle = AuthThrottle::new(NonZeroU8::new(5).unwrap(), AuthFailureDelay::EXAMPLE);
+    /// # let events = EventCapacity::new(64).unwrap();
+    /// # let mut host = Host::new(HostConfig::new(EndpointIdentity::new("Studio", "HOST-1").unwrap(), Admission::Open, NonZeroUsize::new(16).unwrap(), events, config, throttle), nonce as fn() -> Result<CryptoNonce, CryptoNonceError>);
+    /// # let mut client = Client::new(EndpointIdentity::new("Laptop", "CLIENT-1").unwrap(), Credentials::default(), config, host_addr, events, now);
+    /// # client.connect(now);
+    /// # while let Some(sent) = client.next_transmit() { host.on_udp_packet(client_addr, &sent.udp_packet, now); }
+    /// # while let Some(sent) = host.next_transmit() { client.on_udp_packet(host_addr, &sent.udp_packet, now); }
+    /// assert!(client.deadline().is_some_and(|at| at > now));
+    /// ```
     #[must_use]
     pub fn deadline(&self) -> Option<Instant> {
         self.session.deadline()
     }
 }
 
-/// Settings for a [`Host`]: its identity (M2-124 section 4.4), how it admits Clients (sections
-/// 6.4 to 6.10), how many Sessions it serves (section 6.16, Table 27: "too many opened
-/// sessions") and the timers of each Session.
+/// The settings of a [`Host`].
+///
+/// They are its identity (M2-124 section 4.4), how it admits Clients (sections 6.4 to 6.10), how
+/// many connections it serves (section 6.16) and the timers of each connection.
+///
+/// # Examples
+///
+/// ```
+/// use std::num::{NonZeroU16, NonZeroU8, NonZeroUsize};
+/// use std::time::Duration;
+/// use tutti_network_midi::authentication::Admission;
+/// use tutti_network_midi::config::{
+///     AuthFailureDelay, AuthThrottle, EventCapacity, IdleIntervalLimit, PendingTimeout,
+///     PingInterval, PingTimeout, RepeatTimeout,
+/// };
+/// use tutti_network_midi::{EndpointIdentity, HostConfig, SessionConfig};
+///
+/// let ms = Duration::from_millis;
+/// let session = SessionConfig::new(
+///     PingInterval::new(ms(2_000)).unwrap(),
+///     PingTimeout::new(ms(6_000)).unwrap(),
+///     RepeatTimeout::new(ms(5_000)).unwrap(),
+///     PendingTimeout::new(ms(60_000)).unwrap(),
+///     IdleIntervalLimit::new(ms(2_000)).unwrap(),
+///     NonZeroU16::new(256).unwrap(),
+///     NonZeroUsize::new(8).unwrap(),
+/// );
+/// let config = HostConfig::new(
+///     EndpointIdentity::new("Studio", "HOST-1").unwrap(),
+///     Admission::Open,
+///     NonZeroUsize::new(16).unwrap(),
+///     EventCapacity::new(4096).unwrap(),
+///     session,
+///     AuthThrottle::new(NonZeroU8::new(5).unwrap(), AuthFailureDelay::EXAMPLE),
+/// )
+/// .max_sessions(NonZeroUsize::new(4).unwrap());
+/// ```
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct HostConfig {
     identity: EndpointIdentity,
@@ -359,15 +769,20 @@ pub struct HostConfig {
 }
 
 impl HostConfig {
-    /// Creates settings for a Host that presents `identity`, admits Clients as `admission` says
-    /// (M2-124 section 6.4 leaves it to the Host whether to accept an Invitation unasked, ask the
-    /// user or require authentication), serves at most `max_sessions` Clients at once, keeps
-    /// `events` events for you to poll, uses `session` for the timers and limits of each Session,
-    /// and delays and refuses a Client that fails authentication as `auth_throttle` says.
+    /// Creates settings for a Host that shows `identity` to Clients.
+    ///
+    /// The other arguments are:
+    ///
+    /// - `admission`: whether to accept invitations, ask you, or require a password (M2-124 section
+    ///   6.4 leaves this to the Host).
+    /// - `max_sessions`: the most Clients at once.
+    /// - `events`: the most events kept for you to read.
+    /// - `session`: the timers and limits of each connection.
+    /// - `auth_throttle`: how to slow and refuse a Client that gets the password wrong.
     ///
     /// # Examples
     ///
-    /// See the [crate-level example](crate#examples).
+    /// See the example on [`HostConfig`].
     #[must_use]
     pub const fn new(
         identity: EndpointIdentity,
@@ -387,21 +802,33 @@ impl HostConfig {
         }
     }
 
-    /// Sets the most Clients that can have a Session with the Host at once.
+    /// Sets the most Clients connected at once. A later Client is refused with a Bye.
+    ///
+    /// # Examples
+    ///
+    /// See the example on [`HostConfig`].
     #[must_use]
     pub const fn max_sessions(mut self, max_sessions: NonZeroUsize) -> Self {
         self.max_sessions = max_sessions;
         self
     }
 
-    /// Sets how a Client that gives a wrong answer is delayed and finally refused.
+    /// Sets how a Client that gives a wrong password is delayed and then refused.
+    ///
+    /// # Examples
+    ///
+    /// See the example on [`HostConfig`].
     #[must_use]
     pub const fn auth_throttle(mut self, throttle: AuthThrottle) -> Self {
         self.auth_throttle = throttle;
         self
     }
 
-    /// Sets the timers and error-recovery options used for each Session.
+    /// Sets the timers and recovery choices of each connection.
+    ///
+    /// # Examples
+    ///
+    /// See the example on [`HostConfig`].
     #[must_use]
     pub const fn session(mut self, session: SessionConfig) -> Self {
         self.session = session;
@@ -409,20 +836,48 @@ impl HostConfig {
     }
 }
 
-/// One end of a Session that answers the [`Client`]s that invite it (M2-124 section 2.1, "UDP
-/// Host", and sections 6.5 to 6.8, the Invitation Replies), each known by its address and port,
-/// and sends and receives UMPs with each.
+/// The side that accepts connections from [`Client`]s, and sends and receives MIDI with each.
 ///
-/// A `Host` does no input or output and does not read the clock. Run it in the same loop as a
-/// [`Client`]: send the UDP packets [`next_transmit`](Self::next_transmit) returns, each to
-/// the address in its [`Transmit`], handle the [`Event`]s [`next_event`](Self::next_event)
-/// returns, then wait for a UDP packet, which goes to [`on_udp_packet`](Self::on_udp_packet), or for
-/// [`deadline`](Self::deadline), when [`on_timeout`](Self::on_timeout) is called. Every call
-/// takes the current time as an [`Instant`] measured from one origin you choose.
+/// M2-124 calls it the *UDP Host* (sections 2.1 and 6.5 to 6.8). Each Client is known by its
+/// address and port.
+///
+/// A `Host` sends and receives nothing itself and reads no clock. Run it in the same loop as a
+/// [`Client`]. Send the packets from [`next_transmit`](Self::next_transmit), each to the address in
+/// its [`Transmit`]. Handle the events from [`next_event`](Self::next_event). Then wait for a UDP
+/// packet, for [`on_udp_packet`](Self::on_udp_packet), or for [`deadline`](Self::deadline), for
+/// [`on_timeout`](Self::on_timeout). Every call takes the time as an [`Instant`] from one starting
+/// point you choose.
 ///
 /// # Examples
 ///
-/// See the [crate-level example](crate#examples) for a complete Session.
+/// The Host has one Client connected:
+///
+/// ```
+/// # use std::net::SocketAddr;
+/// # use std::num::{NonZeroU16, NonZeroU8, NonZeroUsize};
+/// # use std::time::Duration;
+/// # use tutti_ump::{Instant, Ump};
+/// # use tutti_network_midi::authentication::{Admission, Credentials, CryptoNonce, CryptoNonceError};
+/// # use tutti_network_midi::config::{AuthFailureDelay, AuthThrottle, EventCapacity, IdleIntervalLimit, PendingTimeout, PingInterval, PingTimeout, RepeatTimeout};
+/// # use tutti_network_midi::{Client, EndpointIdentity, Event, Host, HostConfig, SessionConfig, session};
+/// # let ms = Duration::from_millis;
+/// # let config = SessionConfig::new(PingInterval::new(ms(2000)).unwrap(), PingTimeout::new(ms(6000)).unwrap(), RepeatTimeout::new(ms(5000)).unwrap(), PendingTimeout::new(ms(60_000)).unwrap(), IdleIntervalLimit::new(ms(2000)).unwrap(), NonZeroU16::new(256).unwrap(), NonZeroUsize::new(8).unwrap());
+/// # fn nonce() -> Result<CryptoNonce, CryptoNonceError> { Ok(CryptoNonce::new(*b"0123456789abcdef").unwrap()) }
+/// # let host_addr: SocketAddr = "127.0.0.1:5673".parse().unwrap();
+/// # let client_addr: SocketAddr = "127.0.0.1:50000".parse().unwrap();
+/// # let now = Instant::from_micros(0);
+/// # let throttle = AuthThrottle::new(NonZeroU8::new(5).unwrap(), AuthFailureDelay::EXAMPLE);
+/// # let events = EventCapacity::new(64).unwrap();
+/// # let mut host = Host::new(HostConfig::new(EndpointIdentity::new("Studio", "HOST-1").unwrap(), Admission::Open, NonZeroUsize::new(16).unwrap(), events, config, throttle), nonce as fn() -> Result<CryptoNonce, CryptoNonceError>);
+/// # let mut client = Client::new(EndpointIdentity::new("Laptop", "CLIENT-1").unwrap(), Credentials::default(), config, host_addr, events, now);
+/// # client.connect(now);
+/// # while let Some(sent) = client.next_transmit() { host.on_udp_packet(client_addr, &sent.udp_packet, now); }
+/// # while let Some(sent) = host.next_transmit() { client.on_udp_packet(host_addr, &sent.udp_packet, now); }
+/// assert_eq!(host.session_count(), 1);
+/// assert_eq!(host.state(client_addr), session::State::EstablishedSession);
+/// ```
+///
+/// The [crate page](crate#examples) shows a whole connection.
 #[derive(Debug)]
 pub struct Host {
     identity: EndpointIdentity,
@@ -440,8 +895,14 @@ pub struct Host {
 }
 
 impl Host {
-    /// Creates a Host that accepts Invitations as `config` says. `nonce_source` supplies the
-    /// random CryptoNonces used for authentication; use random bytes in a real application.
+    /// Creates a Host that accepts Clients as `config` says.
+    ///
+    /// `nonce_source` supplies the random strings, *CryptoNonces*, used to check passwords. Use real
+    /// random bytes in your application.
+    ///
+    /// # Examples
+    ///
+    /// See the [crate page](crate#examples).
     #[must_use]
     pub fn new(config: HostConfig, nonce_source: impl CryptoNonceSource + 'static) -> Self {
         let HostConfig {
@@ -465,7 +926,34 @@ impl Host {
         }
     }
 
-    /// The Session State with respect to a Client (M2-124 section 6.1).
+    /// Returns where the connection with the Client at `peer` stands (M2-124 section 6.1).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use std::net::SocketAddr;
+    /// # use std::num::{NonZeroU16, NonZeroU8, NonZeroUsize};
+    /// # use std::time::Duration;
+    /// # use tutti_ump::{Instant, Ump};
+    /// # use tutti_network_midi::authentication::{Admission, Credentials, CryptoNonce, CryptoNonceError};
+    /// # use tutti_network_midi::config::{AuthFailureDelay, AuthThrottle, EventCapacity, IdleIntervalLimit, PendingTimeout, PingInterval, PingTimeout, RepeatTimeout};
+    /// # use tutti_network_midi::{Client, EndpointIdentity, Event, Host, HostConfig, SessionConfig, session};
+    /// # let ms = Duration::from_millis;
+    /// # let config = SessionConfig::new(PingInterval::new(ms(2000)).unwrap(), PingTimeout::new(ms(6000)).unwrap(), RepeatTimeout::new(ms(5000)).unwrap(), PendingTimeout::new(ms(60_000)).unwrap(), IdleIntervalLimit::new(ms(2000)).unwrap(), NonZeroU16::new(256).unwrap(), NonZeroUsize::new(8).unwrap());
+    /// # fn nonce() -> Result<CryptoNonce, CryptoNonceError> { Ok(CryptoNonce::new(*b"0123456789abcdef").unwrap()) }
+    /// # let host_addr: SocketAddr = "127.0.0.1:5673".parse().unwrap();
+    /// # let client_addr: SocketAddr = "127.0.0.1:50000".parse().unwrap();
+    /// # let now = Instant::from_micros(0);
+    /// # let throttle = AuthThrottle::new(NonZeroU8::new(5).unwrap(), AuthFailureDelay::EXAMPLE);
+    /// # let events = EventCapacity::new(64).unwrap();
+    /// # let mut host = Host::new(HostConfig::new(EndpointIdentity::new("Studio", "HOST-1").unwrap(), Admission::Invitation, NonZeroUsize::new(16).unwrap(), events, config, throttle), nonce as fn() -> Result<CryptoNonce, CryptoNonceError>);
+    /// # let mut client = Client::new(EndpointIdentity::new("Laptop", "CLIENT-1").unwrap(), Credentials::default(), config, host_addr, events, now);
+    /// # client.connect(now);
+    /// # while let Some(sent) = client.next_transmit() { host.on_udp_packet(client_addr, &sent.udp_packet, now); }
+    /// # while let Some(sent) = host.next_transmit() { client.on_udp_packet(host_addr, &sent.udp_packet, now); }
+    /// assert_eq!(host.state(client_addr), session::State::PendingInvitation);
+    /// assert_eq!(host.state(host_addr), session::State::Idle);
+    /// ```
     #[must_use]
     pub fn state(&self, peer: SocketAddr) -> session::State {
         self.sessions
@@ -494,50 +982,167 @@ impl Host {
         Ok(())
     }
 
-    /// Accepts an Invitation that was reported as an [`Event::Invitation`], with an Invitation
-    /// Reply: Accepted (M2-124 section 6.4, "Invitation", and section 6.5). It does nothing for an
-    /// Invitation that has ended, as every pending one has after
+    /// Accepts an invitation that was reported as an [`Event::Invitation`] (M2-124 sections 6.4 and
+    /// 6.5).
+    ///
+    /// It does nothing for an invitation that has ended, as every pending one has after
     /// [`stop_inviting`](Self::stop_inviting).
+    ///
+    /// # Panics
+    ///
+    /// Panics if `now` is so close to the largest [`Instant`] that adding a timer to it overflows.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use std::net::SocketAddr;
+    /// # use std::num::{NonZeroU16, NonZeroU8, NonZeroUsize};
+    /// # use std::time::Duration;
+    /// # use tutti_ump::{Instant, Ump};
+    /// # use tutti_network_midi::authentication::{Admission, Credentials, CryptoNonce, CryptoNonceError};
+    /// # use tutti_network_midi::config::{AuthFailureDelay, AuthThrottle, EventCapacity, IdleIntervalLimit, PendingTimeout, PingInterval, PingTimeout, RepeatTimeout};
+    /// # use tutti_network_midi::{Client, EndpointIdentity, Event, Host, HostConfig, SessionConfig, session};
+    /// # let ms = Duration::from_millis;
+    /// # let config = SessionConfig::new(PingInterval::new(ms(2000)).unwrap(), PingTimeout::new(ms(6000)).unwrap(), RepeatTimeout::new(ms(5000)).unwrap(), PendingTimeout::new(ms(60_000)).unwrap(), IdleIntervalLimit::new(ms(2000)).unwrap(), NonZeroU16::new(256).unwrap(), NonZeroUsize::new(8).unwrap());
+    /// # fn nonce() -> Result<CryptoNonce, CryptoNonceError> { Ok(CryptoNonce::new(*b"0123456789abcdef").unwrap()) }
+    /// # let host_addr: SocketAddr = "127.0.0.1:5673".parse().unwrap();
+    /// # let client_addr: SocketAddr = "127.0.0.1:50000".parse().unwrap();
+    /// # let now = Instant::from_micros(0);
+    /// # let throttle = AuthThrottle::new(NonZeroU8::new(5).unwrap(), AuthFailureDelay::EXAMPLE);
+    /// # let events = EventCapacity::new(64).unwrap();
+    /// # let mut host = Host::new(HostConfig::new(EndpointIdentity::new("Studio", "HOST-1").unwrap(), Admission::Invitation, NonZeroUsize::new(16).unwrap(), events, config, throttle), nonce as fn() -> Result<CryptoNonce, CryptoNonceError>);
+    /// # let mut client = Client::new(EndpointIdentity::new("Laptop", "CLIENT-1").unwrap(), Credentials::default(), config, host_addr, events, now);
+    /// # client.connect(now);
+    /// # while let Some(sent) = client.next_transmit() { host.on_udp_packet(client_addr, &sent.udp_packet, now); }
+    /// # while let Some(sent) = host.next_transmit() { client.on_udp_packet(host_addr, &sent.udp_packet, now); }
+    /// assert!(matches!(host.next_event().unwrap().event, Event::Invitation { .. }));
+    /// host.accept(now, client_addr);
+    /// assert_eq!(host.state(client_addr), session::State::EstablishedSession);
+    /// ```
     pub fn accept(&mut self, now: Instant, peer: SocketAddr) {
         self.with_session(now, peer, |session| session.accept(now));
     }
 
-    /// Rejects an Invitation that was reported as an [`Event::Invitation`], and ends the pending
-    /// Session with a Bye (M2-124 section 6.4: the Host may "reject the invitation"; Bye Reason
-    /// 0x42, "Invitation Rejected: user did not accept session").
+    /// Turns down an invitation that was reported as an [`Event::Invitation`].
+    ///
+    /// It ends the pending connection with a Bye (M2-124 section 6.4: the Host may "reject the
+    /// invitation"; Bye Reason 0x42, "Invitation Rejected: user did not accept session").
+    ///
+    /// # Panics
+    ///
+    /// Panics if `now` is so close to the largest [`Instant`] that adding a timer to it overflows.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use std::net::SocketAddr;
+    /// # use std::num::{NonZeroU16, NonZeroU8, NonZeroUsize};
+    /// # use std::time::Duration;
+    /// # use tutti_ump::{Instant, Ump};
+    /// # use tutti_network_midi::authentication::{Admission, Credentials, CryptoNonce, CryptoNonceError};
+    /// # use tutti_network_midi::config::{AuthFailureDelay, AuthThrottle, EventCapacity, IdleIntervalLimit, PendingTimeout, PingInterval, PingTimeout, RepeatTimeout};
+    /// # use tutti_network_midi::{Client, EndpointIdentity, Event, Host, HostConfig, SessionConfig, session};
+    /// # let ms = Duration::from_millis;
+    /// # let config = SessionConfig::new(PingInterval::new(ms(2000)).unwrap(), PingTimeout::new(ms(6000)).unwrap(), RepeatTimeout::new(ms(5000)).unwrap(), PendingTimeout::new(ms(60_000)).unwrap(), IdleIntervalLimit::new(ms(2000)).unwrap(), NonZeroU16::new(256).unwrap(), NonZeroUsize::new(8).unwrap());
+    /// # fn nonce() -> Result<CryptoNonce, CryptoNonceError> { Ok(CryptoNonce::new(*b"0123456789abcdef").unwrap()) }
+    /// # let host_addr: SocketAddr = "127.0.0.1:5673".parse().unwrap();
+    /// # let client_addr: SocketAddr = "127.0.0.1:50000".parse().unwrap();
+    /// # let now = Instant::from_micros(0);
+    /// # let throttle = AuthThrottle::new(NonZeroU8::new(5).unwrap(), AuthFailureDelay::EXAMPLE);
+    /// # let events = EventCapacity::new(64).unwrap();
+    /// # let mut host = Host::new(HostConfig::new(EndpointIdentity::new("Studio", "HOST-1").unwrap(), Admission::Invitation, NonZeroUsize::new(16).unwrap(), events, config, throttle), nonce as fn() -> Result<CryptoNonce, CryptoNonceError>);
+    /// # let mut client = Client::new(EndpointIdentity::new("Laptop", "CLIENT-1").unwrap(), Credentials::default(), config, host_addr, events, now);
+    /// # client.connect(now);
+    /// # while let Some(sent) = client.next_transmit() { host.on_udp_packet(client_addr, &sent.udp_packet, now); }
+    /// # while let Some(sent) = host.next_transmit() { client.on_udp_packet(host_addr, &sent.udp_packet, now); }
+    /// host.reject(now, client_addr);
+    /// assert_eq!(host.state(client_addr), session::State::PendingBye);
+    /// ```
     pub fn reject(&mut self, now: Instant, peer: SocketAddr) {
         self.with_session(now, peer, |session| session.reject(now));
     }
 
-    /// Ends the Session with a Client with a Bye (M2-124 section 6.16).
+    /// Ends the connection with the Client at `peer` with a Bye (M2-124 section 6.16).
     ///
     /// # Panics
     ///
-    /// Panics if `now` is so close to the largest [`Instant`] (`u64::MAX` microseconds) that
-    /// adding a session timer to it overflows. Instants from a real clock, measured from
-    /// a recent origin, are never that large.
+    /// Panics if `now` is so close to the largest [`Instant`] that adding a timer to it overflows.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_network_midi::bye;
+    /// # use std::net::SocketAddr;
+    /// # use std::num::{NonZeroU16, NonZeroU8, NonZeroUsize};
+    /// # use std::time::Duration;
+    /// # use tutti_ump::{Instant, Ump};
+    /// # use tutti_network_midi::authentication::{Admission, Credentials, CryptoNonce, CryptoNonceError};
+    /// # use tutti_network_midi::config::{AuthFailureDelay, AuthThrottle, EventCapacity, IdleIntervalLimit, PendingTimeout, PingInterval, PingTimeout, RepeatTimeout};
+    /// # use tutti_network_midi::{Client, EndpointIdentity, Event, Host, HostConfig, SessionConfig, session};
+    /// # let ms = Duration::from_millis;
+    /// # let config = SessionConfig::new(PingInterval::new(ms(2000)).unwrap(), PingTimeout::new(ms(6000)).unwrap(), RepeatTimeout::new(ms(5000)).unwrap(), PendingTimeout::new(ms(60_000)).unwrap(), IdleIntervalLimit::new(ms(2000)).unwrap(), NonZeroU16::new(256).unwrap(), NonZeroUsize::new(8).unwrap());
+    /// # fn nonce() -> Result<CryptoNonce, CryptoNonceError> { Ok(CryptoNonce::new(*b"0123456789abcdef").unwrap()) }
+    /// # let host_addr: SocketAddr = "127.0.0.1:5673".parse().unwrap();
+    /// # let client_addr: SocketAddr = "127.0.0.1:50000".parse().unwrap();
+    /// # let now = Instant::from_micros(0);
+    /// # let throttle = AuthThrottle::new(NonZeroU8::new(5).unwrap(), AuthFailureDelay::EXAMPLE);
+    /// # let events = EventCapacity::new(64).unwrap();
+    /// # let mut host = Host::new(HostConfig::new(EndpointIdentity::new("Studio", "HOST-1").unwrap(), Admission::Open, NonZeroUsize::new(16).unwrap(), events, config, throttle), nonce as fn() -> Result<CryptoNonce, CryptoNonceError>);
+    /// # let mut client = Client::new(EndpointIdentity::new("Laptop", "CLIENT-1").unwrap(), Credentials::default(), config, host_addr, events, now);
+    /// # client.connect(now);
+    /// # while let Some(sent) = client.next_transmit() { host.on_udp_packet(client_addr, &sent.udp_packet, now); }
+    /// # while let Some(sent) = host.next_transmit() { client.on_udp_packet(host_addr, &sent.udp_packet, now); }
+    ///
+    /// host.close(now, client_addr, bye::Reason::UserTerminatedSession);
+    /// assert_eq!(host.state(client_addr), session::State::PendingBye);
+    /// ```
     pub fn close(&mut self, now: Instant, peer: SocketAddr, reason: bye::Reason) {
         self.with_session(now, peer, |session| session.close(now, reason));
     }
 
-    /// Opens no Session from now on, for a Host that is going away.
+    /// Accepts no new connections from now on, for a Host that is going away.
     ///
-    /// Each pending Invitation, one the application has not answered or one still to be
-    /// authenticated, is ended with a Bye whose reason is [`PowerDown`](bye::Reason::PowerDown)
-    /// (0x02, "Power Down"): M2-124 section 6.4 lets the Host "reject the invitation and end the
-    /// session with Bye Command with a suitable reason", and section 6.16 has a Host send one "to
-    /// end a Session or to terminate a pending Invitation". The Bye is repeated until answered.
+    /// Each pending invitation, whether unanswered or waiting for a password, ends with a Bye whose
+    /// reason is [`PowerDown`](bye::Reason::PowerDown) (0x02). M2-124 section 6.4 lets the Host "reject
+    /// the invitation and end the session with Bye Command with a suitable reason", and section 6.16
+    /// has a Host send one "to end a Session or to terminate a pending Invitation". The Bye is repeated
+    /// until answered.
     ///
-    /// Of a peer it has no Session with the Host then answers only a Bye and a Ping, which M2-124
-    /// has a device answer whether or not there is a Session (sections 6.16 and 8), and ignores
-    /// every other command. That includes a peer whose Session ends later. The Sessions that are
-    /// established go on until each is ended, with [`close`](Self::close) for one.
+    /// For a device it has no connection with, the Host then answers only a Bye and a Ping, which M2-124
+    /// has a device answer either way (sections 6.16 and 8). It ignores every other command, also from a
+    /// Client whose connection ends later. Established connections go on until each is ended, for
+    /// instance with [`close`](Self::close).
     ///
     /// # Panics
     ///
-    /// Panics if `now` is so close to the largest [`Instant`] (`u64::MAX` microseconds) that
-    /// adding a session timer to it overflows. Instants from a real clock, measured from
-    /// a recent origin, are never that large.
+    /// Panics if `now` is so close to the largest [`Instant`] that adding a timer to it overflows.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use std::net::SocketAddr;
+    /// # use std::num::{NonZeroU16, NonZeroU8, NonZeroUsize};
+    /// # use std::time::Duration;
+    /// # use tutti_ump::{Instant, Ump};
+    /// # use tutti_network_midi::authentication::{Admission, Credentials, CryptoNonce, CryptoNonceError};
+    /// # use tutti_network_midi::config::{AuthFailureDelay, AuthThrottle, EventCapacity, IdleIntervalLimit, PendingTimeout, PingInterval, PingTimeout, RepeatTimeout};
+    /// # use tutti_network_midi::{Client, EndpointIdentity, Event, Host, HostConfig, SessionConfig, session};
+    /// # let ms = Duration::from_millis;
+    /// # let config = SessionConfig::new(PingInterval::new(ms(2000)).unwrap(), PingTimeout::new(ms(6000)).unwrap(), RepeatTimeout::new(ms(5000)).unwrap(), PendingTimeout::new(ms(60_000)).unwrap(), IdleIntervalLimit::new(ms(2000)).unwrap(), NonZeroU16::new(256).unwrap(), NonZeroUsize::new(8).unwrap());
+    /// # fn nonce() -> Result<CryptoNonce, CryptoNonceError> { Ok(CryptoNonce::new(*b"0123456789abcdef").unwrap()) }
+    /// # let host_addr: SocketAddr = "127.0.0.1:5673".parse().unwrap();
+    /// # let client_addr: SocketAddr = "127.0.0.1:50000".parse().unwrap();
+    /// # let now = Instant::from_micros(0);
+    /// # let throttle = AuthThrottle::new(NonZeroU8::new(5).unwrap(), AuthFailureDelay::EXAMPLE);
+    /// # let events = EventCapacity::new(64).unwrap();
+    /// # let mut host = Host::new(HostConfig::new(EndpointIdentity::new("Studio", "HOST-1").unwrap(), Admission::Invitation, NonZeroUsize::new(16).unwrap(), events, config, throttle), nonce as fn() -> Result<CryptoNonce, CryptoNonceError>);
+    /// # let mut client = Client::new(EndpointIdentity::new("Laptop", "CLIENT-1").unwrap(), Credentials::default(), config, host_addr, events, now);
+    /// # client.connect(now);
+    /// # while let Some(sent) = client.next_transmit() { host.on_udp_packet(client_addr, &sent.udp_packet, now); }
+    /// # while let Some(sent) = host.next_transmit() { client.on_udp_packet(host_addr, &sent.udp_packet, now); }
+    /// host.stop_inviting(now);
+    /// assert_eq!(host.state(client_addr), session::State::PendingBye);
+    /// ```
     pub fn stop_inviting(&mut self, now: Instant) {
         self.inviting = false;
         let peers: Vec<SocketAddr> = self.sessions().collect();
@@ -548,14 +1153,38 @@ impl Host {
         }
     }
 
-    /// Asks a Client to restart the numbering of UMP Data Commands at both ends of the Session
-    /// with it (M2-124 section 6.11).
+    /// Asks the Client at `peer` to restart the packet numbering at both ends (M2-124 section 6.11).
     ///
     /// # Panics
     ///
-    /// Panics if `now` is so close to the largest [`Instant`] (`u64::MAX` microseconds) that
-    /// adding a session timer to it overflows. Instants from a real clock, measured from
-    /// a recent origin, are never that large.
+    /// Panics if `now` is so close to the largest [`Instant`] that adding a timer to it overflows.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use std::net::SocketAddr;
+    /// # use std::num::{NonZeroU16, NonZeroU8, NonZeroUsize};
+    /// # use std::time::Duration;
+    /// # use tutti_ump::{Instant, Ump};
+    /// # use tutti_network_midi::authentication::{Admission, Credentials, CryptoNonce, CryptoNonceError};
+    /// # use tutti_network_midi::config::{AuthFailureDelay, AuthThrottle, EventCapacity, IdleIntervalLimit, PendingTimeout, PingInterval, PingTimeout, RepeatTimeout};
+    /// # use tutti_network_midi::{Client, EndpointIdentity, Event, Host, HostConfig, SessionConfig, session};
+    /// # let ms = Duration::from_millis;
+    /// # let config = SessionConfig::new(PingInterval::new(ms(2000)).unwrap(), PingTimeout::new(ms(6000)).unwrap(), RepeatTimeout::new(ms(5000)).unwrap(), PendingTimeout::new(ms(60_000)).unwrap(), IdleIntervalLimit::new(ms(2000)).unwrap(), NonZeroU16::new(256).unwrap(), NonZeroUsize::new(8).unwrap());
+    /// # fn nonce() -> Result<CryptoNonce, CryptoNonceError> { Ok(CryptoNonce::new(*b"0123456789abcdef").unwrap()) }
+    /// # let host_addr: SocketAddr = "127.0.0.1:5673".parse().unwrap();
+    /// # let client_addr: SocketAddr = "127.0.0.1:50000".parse().unwrap();
+    /// # let now = Instant::from_micros(0);
+    /// # let throttle = AuthThrottle::new(NonZeroU8::new(5).unwrap(), AuthFailureDelay::EXAMPLE);
+    /// # let events = EventCapacity::new(64).unwrap();
+    /// # let mut host = Host::new(HostConfig::new(EndpointIdentity::new("Studio", "HOST-1").unwrap(), Admission::Open, NonZeroUsize::new(16).unwrap(), events, config, throttle), nonce as fn() -> Result<CryptoNonce, CryptoNonceError>);
+    /// # let mut client = Client::new(EndpointIdentity::new("Laptop", "CLIENT-1").unwrap(), Credentials::default(), config, host_addr, events, now);
+    /// # client.connect(now);
+    /// # while let Some(sent) = client.next_transmit() { host.on_udp_packet(client_addr, &sent.udp_packet, now); }
+    /// # while let Some(sent) = host.next_transmit() { client.on_udp_packet(host_addr, &sent.udp_packet, now); }
+    /// host.session_reset(now, client_addr);
+    /// assert_eq!(host.state(client_addr), session::State::PendingSessionReset);
+    /// ```
     pub fn session_reset(&mut self, now: Instant, peer: SocketAddr) {
         self.with_session(now, peer, |session| session.reset(now));
     }
@@ -583,35 +1212,112 @@ impl Host {
         }
     }
 
-    /// How many peers the Host holds a Session, an open Invitation or a
-    /// pending authentication with. A peer that only sent a stray command is not counted.
+    /// Returns how many Clients the Host has a connection, a pending invitation or a pending login
+    /// with. A device that only sent a stray command is not counted.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use std::net::SocketAddr;
+    /// # use std::num::{NonZeroU16, NonZeroU8, NonZeroUsize};
+    /// # use std::time::Duration;
+    /// # use tutti_ump::{Instant, Ump};
+    /// # use tutti_network_midi::authentication::{Admission, Credentials, CryptoNonce, CryptoNonceError};
+    /// # use tutti_network_midi::config::{AuthFailureDelay, AuthThrottle, EventCapacity, IdleIntervalLimit, PendingTimeout, PingInterval, PingTimeout, RepeatTimeout};
+    /// # use tutti_network_midi::{Client, EndpointIdentity, Event, Host, HostConfig, SessionConfig, session};
+    /// # let ms = Duration::from_millis;
+    /// # let config = SessionConfig::new(PingInterval::new(ms(2000)).unwrap(), PingTimeout::new(ms(6000)).unwrap(), RepeatTimeout::new(ms(5000)).unwrap(), PendingTimeout::new(ms(60_000)).unwrap(), IdleIntervalLimit::new(ms(2000)).unwrap(), NonZeroU16::new(256).unwrap(), NonZeroUsize::new(8).unwrap());
+    /// # fn nonce() -> Result<CryptoNonce, CryptoNonceError> { Ok(CryptoNonce::new(*b"0123456789abcdef").unwrap()) }
+    /// # let host_addr: SocketAddr = "127.0.0.1:5673".parse().unwrap();
+    /// # let client_addr: SocketAddr = "127.0.0.1:50000".parse().unwrap();
+    /// # let now = Instant::from_micros(0);
+    /// # let throttle = AuthThrottle::new(NonZeroU8::new(5).unwrap(), AuthFailureDelay::EXAMPLE);
+    /// # let events = EventCapacity::new(64).unwrap();
+    /// # let mut host = Host::new(HostConfig::new(EndpointIdentity::new("Studio", "HOST-1").unwrap(), Admission::Invitation, NonZeroUsize::new(16).unwrap(), events, config, throttle), nonce as fn() -> Result<CryptoNonce, CryptoNonceError>);
+    /// # let mut client = Client::new(EndpointIdentity::new("Laptop", "CLIENT-1").unwrap(), Credentials::default(), config, host_addr, events, now);
+    /// # client.connect(now);
+    /// # while let Some(sent) = client.next_transmit() { host.on_udp_packet(client_addr, &sent.udp_packet, now); }
+    /// # while let Some(sent) = host.next_transmit() { client.on_udp_packet(host_addr, &sent.udp_packet, now); }
+    /// assert_eq!(host.session_count(), 1);
+    /// ```
     #[must_use]
     pub fn session_count(&self) -> usize {
         self.sessions.len()
     }
 
-    /// Returns the peer address of each Session this Host holds, an Invitation still
-    /// waiting for an answer included.
+    /// Returns the address of each Client the Host holds a connection with, pending invitations
+    /// included.
     ///
-    /// A Host holds one Session per Client (M2-124 3.2, 8). Ending one is
-    /// [`close`](Self::close) with its peer; M2-124 6.16 defines a Bye for one Session and no
-    /// operation that ends all of them. The addresses come in ascending order, as [`SocketAddr`]
-    /// orders them: IPv4 before IPv6, then by address, then by port.
+    /// A Host holds one connection per Client (M2-124 sections 3.2 and 8). End one with
+    /// [`close`](Self::close); M2-124 section 6.16 has no command that ends all. The addresses come in
+    /// ascending order, as [`SocketAddr`] orders them: IPv4 before IPv6, then by address, then by port.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use std::net::SocketAddr;
+    /// # use std::num::{NonZeroU16, NonZeroU8, NonZeroUsize};
+    /// # use std::time::Duration;
+    /// # use tutti_ump::{Instant, Ump};
+    /// # use tutti_network_midi::authentication::{Admission, Credentials, CryptoNonce, CryptoNonceError};
+    /// # use tutti_network_midi::config::{AuthFailureDelay, AuthThrottle, EventCapacity, IdleIntervalLimit, PendingTimeout, PingInterval, PingTimeout, RepeatTimeout};
+    /// # use tutti_network_midi::{Client, EndpointIdentity, Event, Host, HostConfig, SessionConfig, session};
+    /// # let ms = Duration::from_millis;
+    /// # let config = SessionConfig::new(PingInterval::new(ms(2000)).unwrap(), PingTimeout::new(ms(6000)).unwrap(), RepeatTimeout::new(ms(5000)).unwrap(), PendingTimeout::new(ms(60_000)).unwrap(), IdleIntervalLimit::new(ms(2000)).unwrap(), NonZeroU16::new(256).unwrap(), NonZeroUsize::new(8).unwrap());
+    /// # fn nonce() -> Result<CryptoNonce, CryptoNonceError> { Ok(CryptoNonce::new(*b"0123456789abcdef").unwrap()) }
+    /// # let host_addr: SocketAddr = "127.0.0.1:5673".parse().unwrap();
+    /// # let client_addr: SocketAddr = "127.0.0.1:50000".parse().unwrap();
+    /// # let now = Instant::from_micros(0);
+    /// # let throttle = AuthThrottle::new(NonZeroU8::new(5).unwrap(), AuthFailureDelay::EXAMPLE);
+    /// # let events = EventCapacity::new(64).unwrap();
+    /// # let mut host = Host::new(HostConfig::new(EndpointIdentity::new("Studio", "HOST-1").unwrap(), Admission::Open, NonZeroUsize::new(16).unwrap(), events, config, throttle), nonce as fn() -> Result<CryptoNonce, CryptoNonceError>);
+    /// # let mut client = Client::new(EndpointIdentity::new("Laptop", "CLIENT-1").unwrap(), Credentials::default(), config, host_addr, events, now);
+    /// # client.connect(now);
+    /// # while let Some(sent) = client.next_transmit() { host.on_udp_packet(client_addr, &sent.udp_packet, now); }
+    /// # while let Some(sent) = host.next_transmit() { client.on_udp_packet(host_addr, &sent.udp_packet, now); }
+    /// assert_eq!(host.sessions().collect::<Vec<_>>(), [client_addr]);
+    /// ```
     pub fn sessions(&self) -> impl Iterator<Item = SocketAddr> + '_ {
         self.sessions.keys().copied()
     }
 }
 
 impl Host {
-    /// Handles a UDP packet that arrived from `from` at time `now`. A UDP packet that is not
-    /// Network MIDI 2.0 is ignored. Afterwards, call [`next_transmit`](Self::next_transmit) and
-    /// [`next_event`](Self::next_event).
+    /// Takes a UDP packet that arrived from `from` at time `now`.
+    ///
+    /// A packet that is not Network MIDI is ignored. Afterwards call
+    /// [`next_transmit`](Self::next_transmit) and [`next_event`](Self::next_event).
     ///
     /// # Panics
     ///
-    /// Panics if `now` is so close to the largest [`Instant`] (`u64::MAX` microseconds) that
-    /// adding a session timer to it overflows. Instants from a real clock, measured from
-    /// a recent origin, are never that large.
+    /// Panics if `now` is so close to the largest [`Instant`] that adding a timer to it overflows.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use std::net::SocketAddr;
+    /// # use std::num::{NonZeroU16, NonZeroU8, NonZeroUsize};
+    /// # use std::time::Duration;
+    /// # use tutti_ump::{Instant, Ump};
+    /// # use tutti_network_midi::authentication::{Admission, Credentials, CryptoNonce, CryptoNonceError};
+    /// # use tutti_network_midi::config::{AuthFailureDelay, AuthThrottle, EventCapacity, IdleIntervalLimit, PendingTimeout, PingInterval, PingTimeout, RepeatTimeout};
+    /// # use tutti_network_midi::{Client, EndpointIdentity, Event, Host, HostConfig, SessionConfig, session};
+    /// # let ms = Duration::from_millis;
+    /// # let config = SessionConfig::new(PingInterval::new(ms(2000)).unwrap(), PingTimeout::new(ms(6000)).unwrap(), RepeatTimeout::new(ms(5000)).unwrap(), PendingTimeout::new(ms(60_000)).unwrap(), IdleIntervalLimit::new(ms(2000)).unwrap(), NonZeroU16::new(256).unwrap(), NonZeroUsize::new(8).unwrap());
+    /// # fn nonce() -> Result<CryptoNonce, CryptoNonceError> { Ok(CryptoNonce::new(*b"0123456789abcdef").unwrap()) }
+    /// # let host_addr: SocketAddr = "127.0.0.1:5673".parse().unwrap();
+    /// # let client_addr: SocketAddr = "127.0.0.1:50000".parse().unwrap();
+    /// # let now = Instant::from_micros(0);
+    /// # let throttle = AuthThrottle::new(NonZeroU8::new(5).unwrap(), AuthFailureDelay::EXAMPLE);
+    /// # let events = EventCapacity::new(64).unwrap();
+    /// # let mut host = Host::new(HostConfig::new(EndpointIdentity::new("Studio", "HOST-1").unwrap(), Admission::Open, NonZeroUsize::new(16).unwrap(), events, config, throttle), nonce as fn() -> Result<CryptoNonce, CryptoNonceError>);
+    /// # let mut client = Client::new(EndpointIdentity::new("Laptop", "CLIENT-1").unwrap(), Credentials::default(), config, host_addr, events, now);
+    /// # client.connect(now);
+    /// # while let Some(sent) = client.next_transmit() { host.on_udp_packet(client_addr, &sent.udp_packet, now); }
+    /// # while let Some(sent) = host.next_transmit() { client.on_udp_packet(host_addr, &sent.udp_packet, now); }
+    /// host.on_udp_packet(client_addr, b"not Network MIDI", now);
+    /// assert_eq!(host.session_count(), 1);
+    /// ```
     pub fn on_udp_packet(&mut self, from: SocketAddr, udp_packet: &[u8], now: Instant) {
         let take = if self.inviting {
             feed::<HostRole>
@@ -650,17 +1356,43 @@ impl Host {
         }
     }
 
-    /// Handles the passing of time. Call it when [`deadline`](Self::deadline) is reached, with the
-    /// current time. It resends commands that were not answered, sends a Ping when the peer has
-    /// been silent, asks for missing UMPs, and ends the Session if the peer does not respond.
-    /// Calling it early is harmless. The peers are taken in the order of
-    /// [`sessions`](Self::sessions), so their UDP packets and events are queued in that order.
+    /// Lets the passing of time act: call it once [`deadline`](Self::deadline) has passed.
+    ///
+    /// It repeats unanswered commands, sends a Ping when a Client has been silent, asks for missing
+    /// packets, and ends a connection that does not respond. Calling it early does no harm. Clients are
+    /// handled in the order of [`sessions`](Self::sessions), so their packets and events are queued in
+    /// that order.
     ///
     /// # Panics
     ///
-    /// Panics if `now` is so close to the largest [`Instant`] (`u64::MAX` microseconds) that
-    /// adding a session timer to it overflows. Instants from a real clock, measured from
-    /// a recent origin, are never that large.
+    /// Panics if `now` is so close to the largest [`Instant`] that adding a timer to it overflows.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use std::net::SocketAddr;
+    /// # use std::num::{NonZeroU16, NonZeroU8, NonZeroUsize};
+    /// # use std::time::Duration;
+    /// # use tutti_ump::{Instant, Ump};
+    /// # use tutti_network_midi::authentication::{Admission, Credentials, CryptoNonce, CryptoNonceError};
+    /// # use tutti_network_midi::config::{AuthFailureDelay, AuthThrottle, EventCapacity, IdleIntervalLimit, PendingTimeout, PingInterval, PingTimeout, RepeatTimeout};
+    /// # use tutti_network_midi::{Client, EndpointIdentity, Event, Host, HostConfig, SessionConfig, session};
+    /// # let ms = Duration::from_millis;
+    /// # let config = SessionConfig::new(PingInterval::new(ms(2000)).unwrap(), PingTimeout::new(ms(6000)).unwrap(), RepeatTimeout::new(ms(5000)).unwrap(), PendingTimeout::new(ms(60_000)).unwrap(), IdleIntervalLimit::new(ms(2000)).unwrap(), NonZeroU16::new(256).unwrap(), NonZeroUsize::new(8).unwrap());
+    /// # fn nonce() -> Result<CryptoNonce, CryptoNonceError> { Ok(CryptoNonce::new(*b"0123456789abcdef").unwrap()) }
+    /// # let host_addr: SocketAddr = "127.0.0.1:5673".parse().unwrap();
+    /// # let client_addr: SocketAddr = "127.0.0.1:50000".parse().unwrap();
+    /// # let now = Instant::from_micros(0);
+    /// # let throttle = AuthThrottle::new(NonZeroU8::new(5).unwrap(), AuthFailureDelay::EXAMPLE);
+    /// # let events = EventCapacity::new(64).unwrap();
+    /// # let mut host = Host::new(HostConfig::new(EndpointIdentity::new("Studio", "HOST-1").unwrap(), Admission::Open, NonZeroUsize::new(16).unwrap(), events, config, throttle), nonce as fn() -> Result<CryptoNonce, CryptoNonceError>);
+    /// # let mut client = Client::new(EndpointIdentity::new("Laptop", "CLIENT-1").unwrap(), Credentials::default(), config, host_addr, events, now);
+    /// # client.connect(now);
+    /// # while let Some(sent) = client.next_transmit() { host.on_udp_packet(client_addr, &sent.udp_packet, now); }
+    /// # while let Some(sent) = host.next_transmit() { client.on_udp_packet(host_addr, &sent.udp_packet, now); }
+    /// host.on_timeout(now);
+    /// assert_eq!(host.session_count(), 1);
+    /// ```
     pub fn on_timeout(&mut self, now: Instant) {
         let peers: Vec<SocketAddr> = self.sessions.keys().copied().collect();
         for peer in peers {
@@ -672,36 +1404,135 @@ impl Host {
         }
     }
 
-    /// Removes and returns the next UDP packet to send, or `None` if there is none. Call it
-    /// until it returns `None` after every call to `connect`, `send`, `close`, `on_udp_packet` or
-    /// `on_timeout`.
+    /// Takes the next UDP packet to send, or `None` if there is none.
+    ///
+    /// Call it until it returns `None` after every call that can queue one.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use std::net::SocketAddr;
+    /// # use std::num::{NonZeroU16, NonZeroU8, NonZeroUsize};
+    /// # use std::time::Duration;
+    /// # use tutti_ump::{Instant, Ump};
+    /// # use tutti_network_midi::authentication::{Admission, Credentials, CryptoNonce, CryptoNonceError};
+    /// # use tutti_network_midi::config::{AuthFailureDelay, AuthThrottle, EventCapacity, IdleIntervalLimit, PendingTimeout, PingInterval, PingTimeout, RepeatTimeout};
+    /// # use tutti_network_midi::{Client, EndpointIdentity, Event, Host, HostConfig, SessionConfig, session};
+    /// # let ms = Duration::from_millis;
+    /// # let config = SessionConfig::new(PingInterval::new(ms(2000)).unwrap(), PingTimeout::new(ms(6000)).unwrap(), RepeatTimeout::new(ms(5000)).unwrap(), PendingTimeout::new(ms(60_000)).unwrap(), IdleIntervalLimit::new(ms(2000)).unwrap(), NonZeroU16::new(256).unwrap(), NonZeroUsize::new(8).unwrap());
+    /// # fn nonce() -> Result<CryptoNonce, CryptoNonceError> { Ok(CryptoNonce::new(*b"0123456789abcdef").unwrap()) }
+    /// # let host_addr: SocketAddr = "127.0.0.1:5673".parse().unwrap();
+    /// # let client_addr: SocketAddr = "127.0.0.1:50000".parse().unwrap();
+    /// # let now = Instant::from_micros(0);
+    /// # let throttle = AuthThrottle::new(NonZeroU8::new(5).unwrap(), AuthFailureDelay::EXAMPLE);
+    /// # let events = EventCapacity::new(64).unwrap();
+    /// # let mut host = Host::new(HostConfig::new(EndpointIdentity::new("Studio", "HOST-1").unwrap(), Admission::Open, NonZeroUsize::new(16).unwrap(), events, config, throttle), nonce as fn() -> Result<CryptoNonce, CryptoNonceError>);
+    /// # let mut client = Client::new(EndpointIdentity::new("Laptop", "CLIENT-1").unwrap(), Credentials::default(), config, host_addr, events, now);
+    /// # client.connect(now);
+    /// # while let Some(sent) = client.next_transmit() { host.on_udp_packet(client_addr, &sent.udp_packet, now); }
+    /// # while let Some(sent) = host.next_transmit() { client.on_udp_packet(host_addr, &sent.udp_packet, now); }
+    /// assert!(host.next_transmit().is_none());
+    /// ```
     pub fn next_transmit(&mut self) -> Option<Transmit> {
         self.outbox.transmits.pop_front()
     }
 
-    /// Removes and returns the next [`Event`] with the time it was queued, or `None` if there is
-    /// none. The time is the `now` of the call that queued it. Call it until it returns `None`
-    /// after every call that can queue one.
+    /// Takes the next [`Event`], with the time it was queued, or `None` if there is none.
+    ///
+    /// Call it until it returns `None` after every call that can queue one.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use std::net::SocketAddr;
+    /// # use std::num::{NonZeroU16, NonZeroU8, NonZeroUsize};
+    /// # use std::time::Duration;
+    /// # use tutti_ump::{Instant, Ump};
+    /// # use tutti_network_midi::authentication::{Admission, Credentials, CryptoNonce, CryptoNonceError};
+    /// # use tutti_network_midi::config::{AuthFailureDelay, AuthThrottle, EventCapacity, IdleIntervalLimit, PendingTimeout, PingInterval, PingTimeout, RepeatTimeout};
+    /// # use tutti_network_midi::{Client, EndpointIdentity, Event, Host, HostConfig, SessionConfig, session};
+    /// # let ms = Duration::from_millis;
+    /// # let config = SessionConfig::new(PingInterval::new(ms(2000)).unwrap(), PingTimeout::new(ms(6000)).unwrap(), RepeatTimeout::new(ms(5000)).unwrap(), PendingTimeout::new(ms(60_000)).unwrap(), IdleIntervalLimit::new(ms(2000)).unwrap(), NonZeroU16::new(256).unwrap(), NonZeroUsize::new(8).unwrap());
+    /// # fn nonce() -> Result<CryptoNonce, CryptoNonceError> { Ok(CryptoNonce::new(*b"0123456789abcdef").unwrap()) }
+    /// # let host_addr: SocketAddr = "127.0.0.1:5673".parse().unwrap();
+    /// # let client_addr: SocketAddr = "127.0.0.1:50000".parse().unwrap();
+    /// # let now = Instant::from_micros(0);
+    /// # let throttle = AuthThrottle::new(NonZeroU8::new(5).unwrap(), AuthFailureDelay::EXAMPLE);
+    /// # let events = EventCapacity::new(64).unwrap();
+    /// # let mut host = Host::new(HostConfig::new(EndpointIdentity::new("Studio", "HOST-1").unwrap(), Admission::Open, NonZeroUsize::new(16).unwrap(), events, config, throttle), nonce as fn() -> Result<CryptoNonce, CryptoNonceError>);
+    /// # let mut client = Client::new(EndpointIdentity::new("Laptop", "CLIENT-1").unwrap(), Credentials::default(), config, host_addr, events, now);
+    /// # client.connect(now);
+    /// # while let Some(sent) = client.next_transmit() { host.on_udp_packet(client_addr, &sent.udp_packet, now); }
+    /// # while let Some(sent) = host.next_transmit() { client.on_udp_packet(host_addr, &sent.udp_packet, now); }
+    /// assert!(matches!(host.next_event().unwrap().event, Event::Established { .. }));
+    /// ```
     pub fn next_event(&mut self) -> Option<Arrival> {
         self.outbox.events.pop()
     }
 
-    /// Returns what this endpoint has lost since it was created.
+    /// Returns what this Host has lost since it was created.
     ///
-    /// A count is lost when an event for a received UMP found the queue of events full because
-    /// [`next_event`](Self::next_event) was not called often enough; when a Bye or NAK from the
-    /// peer had text that was partly unreadable (the command is still acted on); and for each
-    /// UMP Data Command given up as lost on the network (an [`Event::UmpDataLost`] reports the
-    /// gap). A count is evicted when an event was removed from a full queue to make room for a
-    /// later event that changes or ends the Session.
+    /// The counting is that of [`Client::losses`].
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_units::Losses;
+    /// # use std::net::SocketAddr;
+    /// # use std::num::{NonZeroU16, NonZeroU8, NonZeroUsize};
+    /// # use std::time::Duration;
+    /// # use tutti_ump::{Instant, Ump};
+    /// # use tutti_network_midi::authentication::{Admission, Credentials, CryptoNonce, CryptoNonceError};
+    /// # use tutti_network_midi::config::{AuthFailureDelay, AuthThrottle, EventCapacity, IdleIntervalLimit, PendingTimeout, PingInterval, PingTimeout, RepeatTimeout};
+    /// # use tutti_network_midi::{Client, EndpointIdentity, Event, Host, HostConfig, SessionConfig, session};
+    /// # let ms = Duration::from_millis;
+    /// # let config = SessionConfig::new(PingInterval::new(ms(2000)).unwrap(), PingTimeout::new(ms(6000)).unwrap(), RepeatTimeout::new(ms(5000)).unwrap(), PendingTimeout::new(ms(60_000)).unwrap(), IdleIntervalLimit::new(ms(2000)).unwrap(), NonZeroU16::new(256).unwrap(), NonZeroUsize::new(8).unwrap());
+    /// # fn nonce() -> Result<CryptoNonce, CryptoNonceError> { Ok(CryptoNonce::new(*b"0123456789abcdef").unwrap()) }
+    /// # let host_addr: SocketAddr = "127.0.0.1:5673".parse().unwrap();
+    /// # let client_addr: SocketAddr = "127.0.0.1:50000".parse().unwrap();
+    /// # let now = Instant::from_micros(0);
+    /// # let throttle = AuthThrottle::new(NonZeroU8::new(5).unwrap(), AuthFailureDelay::EXAMPLE);
+    /// # let events = EventCapacity::new(64).unwrap();
+    /// # let mut host = Host::new(HostConfig::new(EndpointIdentity::new("Studio", "HOST-1").unwrap(), Admission::Open, NonZeroUsize::new(16).unwrap(), events, config, throttle), nonce as fn() -> Result<CryptoNonce, CryptoNonceError>);
+    /// # let mut client = Client::new(EndpointIdentity::new("Laptop", "CLIENT-1").unwrap(), Credentials::default(), config, host_addr, events, now);
+    /// # client.connect(now);
+    /// # while let Some(sent) = client.next_transmit() { host.on_udp_packet(client_addr, &sent.udp_packet, now); }
+    /// # while let Some(sent) = host.next_transmit() { client.on_udp_packet(host_addr, &sent.udp_packet, now); }
+    ///
+    /// assert_eq!(host.losses(), Losses::default());
+    /// ```
     #[must_use]
     pub fn losses(&self) -> Losses {
         self.outbox.losses
     }
 
-    /// Returns the [`Instant`] at which [`on_timeout`](Self::on_timeout) next needs to be
-    /// called, or `None` if nothing is waiting. It is measured from the same origin as the `now`
-    /// you pass in.
+    /// Returns the earliest time any connection needs [`on_timeout`](Self::on_timeout), or `None`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use std::net::SocketAddr;
+    /// # use std::num::{NonZeroU16, NonZeroU8, NonZeroUsize};
+    /// # use std::time::Duration;
+    /// # use tutti_ump::{Instant, Ump};
+    /// # use tutti_network_midi::authentication::{Admission, Credentials, CryptoNonce, CryptoNonceError};
+    /// # use tutti_network_midi::config::{AuthFailureDelay, AuthThrottle, EventCapacity, IdleIntervalLimit, PendingTimeout, PingInterval, PingTimeout, RepeatTimeout};
+    /// # use tutti_network_midi::{Client, EndpointIdentity, Event, Host, HostConfig, SessionConfig, session};
+    /// # let ms = Duration::from_millis;
+    /// # let config = SessionConfig::new(PingInterval::new(ms(2000)).unwrap(), PingTimeout::new(ms(6000)).unwrap(), RepeatTimeout::new(ms(5000)).unwrap(), PendingTimeout::new(ms(60_000)).unwrap(), IdleIntervalLimit::new(ms(2000)).unwrap(), NonZeroU16::new(256).unwrap(), NonZeroUsize::new(8).unwrap());
+    /// # fn nonce() -> Result<CryptoNonce, CryptoNonceError> { Ok(CryptoNonce::new(*b"0123456789abcdef").unwrap()) }
+    /// # let host_addr: SocketAddr = "127.0.0.1:5673".parse().unwrap();
+    /// # let client_addr: SocketAddr = "127.0.0.1:50000".parse().unwrap();
+    /// # let now = Instant::from_micros(0);
+    /// # let throttle = AuthThrottle::new(NonZeroU8::new(5).unwrap(), AuthFailureDelay::EXAMPLE);
+    /// # let events = EventCapacity::new(64).unwrap();
+    /// # let mut host = Host::new(HostConfig::new(EndpointIdentity::new("Studio", "HOST-1").unwrap(), Admission::Open, NonZeroUsize::new(16).unwrap(), events, config, throttle), nonce as fn() -> Result<CryptoNonce, CryptoNonceError>);
+    /// # let mut client = Client::new(EndpointIdentity::new("Laptop", "CLIENT-1").unwrap(), Credentials::default(), config, host_addr, events, now);
+    /// # client.connect(now);
+    /// # while let Some(sent) = client.next_transmit() { host.on_udp_packet(client_addr, &sent.udp_packet, now); }
+    /// # while let Some(sent) = host.next_transmit() { client.on_udp_packet(host_addr, &sent.udp_packet, now); }
+    /// assert!(host.deadline().is_some_and(|at| at > now));
+    /// ```
     #[must_use]
     pub fn deadline(&self) -> Option<Instant> {
         self.sessions.values().filter_map(Session::deadline).min()

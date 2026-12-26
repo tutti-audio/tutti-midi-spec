@@ -1,9 +1,9 @@
-//! UMP Data transfer (M2-124 section 7, "UMP Data Transfer"): the UMP Data Command of section 7.1
-//! and the mechanisms that protect the data stream (section 7.2).
+//! Sending MIDI messages over the network and recovering lost ones (M2-124 section 7).
 //!
-//! The settings of those mechanisms are the [`IdleInterval`] of the idle period (section 7.2.1),
-//! the [`Fec`] repeats (section 7.2.2) and the [`RetransmitBuffer`] and
-//! [`RetransmitRequestLimit`] of retransmission (section 7.2.3).
+//! UDP can lose packets. A sender announces silence after its last message (section 7.2.1), can
+//! repeat earlier messages in each new packet (section 7.2.2), and can send again what the other
+//! side asks for (section 7.2.3). The types here set these up: [`IdleInterval`], [`Fec`],
+//! [`RetransmitBuffer`] and [`RetransmitRequestLimit`].
 
 use alloc::vec::Vec;
 use core::time::Duration;
@@ -19,9 +19,20 @@ use crate::udp_payload::SequenceNumber;
 /// UMP Data Command that carried data (M2-124 section 7.2.1).
 const IDLE_INTERVAL_MAX: Duration = Duration::from_millis(300);
 
-/// The interval of the Zero Length UMP Data Commands that declare an idle
-/// period, from 1 ms to the 300 ms M2-124 section 7.2.1 requires of the
-/// first.
+/// How long after sending data the first empty packet follows, and the gap of the next few.
+///
+/// An empty packet says "I have nothing more for now". It is from 1 ms to 300 ms, the latest that
+/// M2-124 section 7.2.1 allows for the first one.
+///
+/// # Examples
+///
+/// ```
+/// use std::time::Duration;
+/// use tutti_network_midi::ump_data::IdleInterval;
+///
+/// assert_eq!(IdleInterval::new(Duration::from_millis(300)), Some(IdleInterval::MAX));
+/// assert_eq!(IdleInterval::new(Duration::from_millis(301)), None);
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Unit)]
 #[unit(range(
     what = "within 1 ms..=300 ms",
@@ -30,47 +41,78 @@ const IDLE_INTERVAL_MAX: Duration = Duration::from_millis(300);
 pub struct IdleInterval(Duration);
 
 impl IdleInterval {
-    /// 300 ms, the most section 7.2.1, "Declaring Idle Period: Zero Length UMP Data Command",
-    /// allows for the first: "That first Zero Length UMP Data Command shall be sent within 300ms
-    /// after the most recent UMP Data Command which had a non-zero length."
+    /// 300 ms, the most section 7.2.1 allows for the first empty packet: "That first Zero Length UMP
+    /// Data Command shall be sent within 300ms after the most recent UMP Data Command which had a
+    /// non-zero length."
     pub const MAX: Self = Self(IDLE_INTERVAL_MAX);
 }
 
-/// The number of earlier UMP Data Commands that each new one repeats, for forward error
-/// correction (M2-124 section 7.2.2). A lost UDP packet can then be rebuilt from the next one.
+/// How many earlier packets of MIDI each new one carries again.
 ///
-/// Pass `None` for [`SessionConfig::fec`](crate::SessionConfig::fec) to turn this off.
+/// This is *forward error correction* (M2-124 section 7.2.2): a lost packet can be rebuilt from
+/// the next. Pass `None` to [`SessionConfig::fec`](crate::SessionConfig::fec) to turn it off.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_network_midi::ump_data::Fec;
+///
+/// assert_eq!(Fec::new(2).unwrap().get(), 2);
+/// assert_eq!(Fec::new(0), None);
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Unit)]
 #[unit(range(what = "a repeat count (at least 1)", valid = |raw| raw >= 1))]
 pub struct Fec(u8);
 
-/// How many sent UMP Data Commands are kept so they can be sent again when the peer asks for
-/// them (M2-124 section 7.2.3).
+/// How many sent MIDI packets are kept, to send again when the other side asks (M2-124 section
+/// 7.2.3).
 ///
-/// Pass `None` for [`SessionConfig::retransmit_buffer`](crate::SessionConfig::retransmit_buffer) to turn this off; a request from the peer is
-/// then answered with a NAK.
+/// Pass `None` to [`SessionConfig::retransmit_buffer`](crate::SessionConfig::retransmit_buffer) to
+/// keep none; a request is then refused with a NAK.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_network_midi::ump_data::RetransmitBuffer;
+///
+/// assert_eq!(RetransmitBuffer::new(0), None);
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Unit)]
 #[unit(range(what = "a buffer size (at least 1)", valid = |raw| raw >= 1))]
 pub struct RetransmitBuffer(usize);
 
-/// The most times a Retransmit Request (M2-124 section 7.2.3) is sent for one missing UMP Data
-/// Command before it is given up as lost.
+/// How many times a lost packet is asked for before it is given up (M2-124 section 7.2.3).
 ///
-/// Pass `None` for [`SessionConfig::retransmit_request_limit`](crate::SessionConfig::retransmit_request_limit) to never ask; a gap is then given up at once.
+/// Pass `None` to
+/// [`SessionConfig::retransmit_request_limit`](crate::SessionConfig::retransmit_request_limit) to
+/// never ask; a gap is then given up at once.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_network_midi::ump_data::RetransmitRequestLimit;
+///
+/// assert_eq!(RetransmitRequestLimit::new(5).unwrap().get(), 5);
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Unit)]
 #[unit(range(what = "a request limit (at least 1)", valid = |raw| raw >= 1))]
 pub struct RetransmitRequestLimit(u8);
 
-/// The Error Reason of a Retransmit Error Command, which says why a sender cannot retransmit
-/// the UMP Data Commands that were requested (M2-124 section 7.2.4, Table 32 "List of Error
-/// Reasons").
+/// Why a sender cannot send again what was asked for (M2-124 section 7.2.4, Table 32).
+///
+/// # Examples
+///
+/// ```
+/// use tutti_network_midi::ump_data::RetransmitErrorReason;
+///
+/// assert_ne!(RetransmitErrorReason::Unknown, RetransmitErrorReason::TransmitBufferDoesNotContainCommand);
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
 pub enum RetransmitErrorReason {
-    /// 0x00, "Unknown".
+    /// 0x00: unknown.
     #[wire(0x00)]
     Unknown,
-    /// 0x01, "Transmit buffer does not contain the UMP Data Command for the requested Sequence
-    /// Number".
+    /// 0x01: the sender no longer has the packet with that number.
     #[wire(0x01)]
     TransmitBufferDoesNotContainCommand,
 }
