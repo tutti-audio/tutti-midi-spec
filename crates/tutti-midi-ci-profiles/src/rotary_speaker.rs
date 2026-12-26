@@ -10,6 +10,7 @@
 //! has the Profile on for a Channel.
 
 use tutti_midi_derive::WireEnum;
+use tutti_midi_receiver::{Parameter, ResetList, ResetValues, Unlisted};
 use tutti_midi1::U7;
 use tutti_midi1::parameter_number::Rpn;
 use tutti_ump::midi2::ControlValue;
@@ -107,14 +108,36 @@ pub enum RegisteredController {
 }
 
 impl Profile {
-    /// What a Reset All Controllers message sets (M2-122 §3.2.3.1): every control the Device
-    /// supports, to its [`default_value`](RegisteredController::default_value). A Device resets the
-    /// ones it supports.
-    pub fn reset_all_controllers() -> impl Iterator<Item = (RegisteredController, ControlValue)> {
-        RegisteredController::ALL
-            .into_iter()
-            .map(|control| (control, control.default_value()))
+    /// The list a receiver follows while this Profile is on, for
+    /// [`set_reset_lists`](tutti_midi_receiver::Receiver::set_reset_lists).
+    ///
+    /// Reset All Controllers sets every control to its
+    /// [`default_value`](RegisteredController::default_value) (M2-122 §3.2.3.1), whatever its own
+    /// value is. The Control Changes are RP-015's. A receiver keeps the values as parameters, so
+    /// it needs room for one of each on the channel.
+    pub const RESET_LIST: ResetList = ResetList {
+        controllers: &[],
+        parameters: &PARAMETERS,
+        unlisted: Unlisted::Rp015,
+        values: ResetValues::Any,
+    };
+}
+
+/// Each control of the Profile at its default, as a receiver keeps it.
+const PARAMETERS: [(Parameter, ControlValue); RegisteredController::ALL.len()] = {
+    let first = RegisteredController::ALL[0];
+    let mut all = [(parameter(first), ControlValue::MIN); RegisteredController::ALL.len()];
+    let mut index = 0;
+    while index < all.len() {
+        let control = RegisteredController::ALL[index];
+        all[index] = (parameter(control), control.default_value());
+        index += 1;
     }
+    all
+};
+
+const fn parameter(control: RegisteredController) -> Parameter {
+    Parameter::registered(control.controller()).expect("bank 0x60 is no channel value")
 }
 
 /// The bank of every Registered Controller of the Profile.

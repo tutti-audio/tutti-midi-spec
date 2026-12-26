@@ -1,5 +1,6 @@
 use crate::items::{ChannelItem, ChannelValue, DataController, Generator, ItemSet, LAST_RANK};
 use crate::per_note::{sensitivity_data, sensitivity_range};
+use crate::reset_list::{Reset, ResetLists, Rule};
 use crate::soundfont_selector::UNMOVED;
 use tutti_midi1::control_change::{ChannelState as ResetState, ControllerNumber, StateValue};
 use tutti_midi1::parameter_number::{
@@ -919,6 +920,33 @@ impl ChannelSettings {
                 }
                 None => {}
             }
+        }
+    }
+
+    /// Resets what a Reset All Controllers message of `value` resets of these settings, on a
+    /// channel with `lists` that started as `start`.
+    pub(crate) fn reset_by(&mut self, lists: &ResetLists, value: ControlValue, start: &Self) {
+        let before = *self;
+        self.reset_all_controllers();
+        for data in (0..=127)
+            .filter_map(ControllerNumber::new)
+            .filter_map(DataController::new)
+        {
+            let controller = data.get();
+            let Rule::Listed(reset) = lists.controller(controller, value) else {
+                continue;
+            };
+            match reset {
+                Reset::To(value) => self.set_controller_midi1(controller, value.to_u7()),
+                // An LSB is kept or returned with its MSB.
+                Reset::Keep | Reset::Start if data.paired_msb().is_some() => {}
+                Reset::Keep => self.copy_controller(&before, controller),
+                Reset::Start => self.copy_controller(start, controller),
+            }
+        }
+        if lists.keeps_unnamed(value) {
+            self.pressure = before.pressure;
+            self.pitch_bend = before.pitch_bend;
         }
     }
 

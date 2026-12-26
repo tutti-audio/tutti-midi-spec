@@ -102,6 +102,9 @@ pub use tutti_general_midi;
 /// The MIDI 1.0 numbers and messages this crate takes and returns, re-exported.
 pub use tutti_midi1;
 
+/// The receiver whose Reset All Controllers lists the Profiles give, re-exported.
+pub use tutti_midi_receiver;
+
 /// The MIDI-CI values that profile messages carry, re-exported.
 pub use tutti_midi_ci;
 

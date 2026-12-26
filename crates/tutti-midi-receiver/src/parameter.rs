@@ -18,6 +18,10 @@ const CHANNEL_VALUES: [Rpn; 7] = [
     Rpn::SENSITIVITY_OF_PER_NOTE_PITCH_BEND,
 ];
 
+const fn same(one: Rpn, other: Rpn) -> bool {
+    one.bank().get() == other.bank().get() && one.index().get() == other.index().get()
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 enum Number {
     Registered(Rpn),
@@ -48,6 +52,34 @@ enum Number {
 pub struct Parameter(Number);
 
 impl Parameter {
+    /// The parameter `rpn` names, or `None` if it names none ([`ParameterError`]): what
+    /// [`TryFrom`] does, for a constant.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_receiver::Parameter;
+    /// use tutti_midi_receiver::midi1::parameter_number::Rpn;
+    ///
+    /// assert!(Parameter::registered(Rpn::NULL).is_none());
+    /// assert!(Parameter::registered(Rpn::PITCH_BEND_SENSITIVITY).is_none());
+    /// ```
+    #[must_use]
+    pub const fn registered(rpn: Rpn) -> Option<Self> {
+        let mut index = 0;
+        while index < CHANNEL_VALUES.len() {
+            if same(CHANNEL_VALUES[index], rpn) {
+                return None;
+            }
+            index += 1;
+        }
+        if same(Rpn::NULL, rpn) {
+            None
+        } else {
+            Some(Self(Number::Registered(rpn)))
+        }
+    }
+
     /// Returns the registered number, or `None` for an assignable parameter.
     ///
     /// See the [type's example](Self#examples).

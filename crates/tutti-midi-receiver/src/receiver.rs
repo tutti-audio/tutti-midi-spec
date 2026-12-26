@@ -16,6 +16,7 @@ use crate::per_note::{
     MAX_EVENTS, NoteEvent, PerNote, PerNoteCapacity, PerNoteState, sensitivity_data,
 };
 use crate::pool::Pool;
+use crate::reset_list::ResetLists;
 use crate::settings::{Changed, Channel, ChannelSettings, translator_slot};
 use crate::soundfont_selector::Selector;
 use tutti_ump::function_block::GroupsSpanned;
@@ -269,7 +270,9 @@ fn per_note_message(note: NoteNumber, which: PerNote, value: ControlValue) -> Ch
 /// It has each channel's [`ChannelSettings`], pedals, switches, mode and Per-Note Pitch Bend
 /// Sensitivity, the parameters, the per-note values of each Note Number, the Master Tuning, the
 /// Pitch Control, and where the MIDI 1.0 input stands ([`ParserState`]). Its size depends on the
-/// receiver's [`Config::parameters`] and [`Config::per_note_values`].
+/// receiver's [`Config::parameters`] and [`Config::per_note_values`]. The [`ResetLists`] are no
+/// part of it: which Profiles are on is set by the caller, as the [`Config`] is, and a restore
+/// leaves them as they are.
 ///
 /// Where it must be taken without allocating, make one first with [`new`](Self::new) and write
 /// into it with [`Receiver::checkpoint_into`].
@@ -401,6 +404,7 @@ pub struct Receiver<Id> {
     translator: Translator,
     /// The SoundFont NRPN selection of each channel of MIDI 1.0 input.
     soundfont: [Selector; 16],
+    reset_lists: [ResetLists; 16],
     parameters: Pool,
     /// The parameters there was no room for.
     refused: Losses,
@@ -423,6 +427,7 @@ impl<Id: Copy + Eq> Clone for Receiver<Id> {
             pitch_control: self.pitch_control,
             translator: self.translator.clone(),
             soundfont: self.soundfont,
+            reset_lists: self.reset_lists,
             parameters: self.parameters.clone(),
             refused: self.refused,
             output: Output {
@@ -459,6 +464,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
             pitch_control: [Semitones::new(0.0); 16],
             translator: Translator::new().with_msb_at_once(),
             soundfont: [Selector::NONE; 16],
+            reset_lists: [ResetLists::NONE; 16],
             parameters: Pool::new(Parameter::OWNERS, config.parameters.get()),
             refused: Losses::ZERO,
             output: Output {
@@ -736,6 +742,56 @@ impl<Id: Copy + Eq> Receiver<Id> {
         note: NoteNumber,
     ) -> impl Iterator<Item = (PerNote, ControlValue)> + '_ {
         self.output.per_note.values(Address::from(channel), note)
+    }
+
+    /// Has Reset All Controllers on `channel` follow `lists`, the lists of the Profiles that
+    /// are on there, in place of any given before.
+    ///
+    /// They stay until set again: [`reset`](Self::reset),
+    /// [`reset_channel`](Self::reset_channel) and [`restore`](Self::restore) leave them.
+    /// [`reset_controllers`](Self::reset_controllers) follows them as for a value of 0.
+    ///
+    /// # Examples
+    ///
+    /// A Profile that keeps Modulation:
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_ump::Group;
+    /// # use tutti_midi_receiver::ChannelSettings;
+    /// # use tutti_midi_receiver::midi1::{MidiChannel, receiver as midi1};
+    /// # use tutti_midi_receiver::midi1::control_change::ControllerNumber;
+    /// # use tutti_ump::midi2::{ChannelVoice, ControlValue};
+    /// # use tutti_midi_receiver::{Config, Receiver};
+    /// use tutti_midi_receiver::{Reset, ResetList, ResetLists, ResetValues, Unlisted};
+    ///
+    /// static LIST: ResetList = ResetList {
+    ///     controllers: &[(ControllerNumber::MODULATION_WHEEL, Reset::Keep)],
+    ///     parameters: &[],
+    ///     unlisted: Unlisted::Rp015,
+    ///     values: ResetValues::Any,
+    /// };
+    /// # let notes = midi1::Config::new(NonZeroUsize::new(16).unwrap());
+    /// # let config = Config::new(notes, ChannelSettings::DEFAULT);
+    /// # let mut receiver = Receiver::<u32>::new(Group::MIN, config);
+    /// # let channel = MidiChannel::MIN;
+    /// let mut lists = ResetLists::NONE;
+    /// assert_eq!(lists.push(&LIST), Ok(()));
+    /// receiver.set_reset_lists(channel, lists);
+    /// let modulation = ControllerNumber::MODULATION_WHEEL;
+    /// let full = ChannelVoice::control_change(modulation, ControlValue::MAX);
+    /// receiver.receive(channel, full, 1, |_| None);
+    /// receiver.reset_controllers(channel);
+    /// assert_eq!(receiver.channel(channel).controller(modulation), ControlValue::MAX);
+    /// ```
+    pub fn set_reset_lists(&mut self, channel: MidiChannel, lists: ResetLists) {
+        self.reset_lists[channel.index()] = lists;
+    }
+
+    /// Returns the lists Reset All Controllers follows on `channel`.
+    #[must_use]
+    pub fn reset_lists(&self, channel: MidiChannel) -> ResetLists {
+        self.reset_lists[channel.index()]
     }
 
     /// Returns every parameter `channel` has been told, the registered ones first, each kind in
@@ -1607,7 +1663,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
         let index = channel.index();
         let switches = SWITCH_CONTROLLERS
             .map(|controller| (controller, self.channels[index].controller(controller)));
-        self.reset_values(channel);
+        self.reset_values(channel, ControlValue::MIN);
         for (controller, value) in switches {
             self.channels[index].set_controller(controller, value);
         }
@@ -1884,6 +1940,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
             pitch_control,
             translator,
             soundfont,
+            reset_lists: _,
             parameters,
             refused: _,
             output: _,
@@ -2430,10 +2487,17 @@ impl<Id: Copy + Eq> Receiver<Id> {
         // Read before the message can move the mode.
         let omni = self.notes.is_omni_on(channel);
         let address = Address::from(channel);
-        let events = self
-            .notes
-            .control_change(channel, controller, value.to_u7());
-        self.output.push_notes(channel, events, tuning);
+        let reset = controller == ControllerNumber::RESET_ALL_CONTROLLERS;
+        if reset && self.reset_lists[channel.index()] != ResetLists::NONE {
+            if !omni {
+                self.follow_pedals(channel, value, tuning);
+            }
+        } else {
+            let events = self
+                .notes
+                .control_change(channel, controller, value.to_u7());
+            self.output.push_notes(channel, events, tuning);
+        }
         match controller.stop() {
             // Every sound of the channel is over, a tail's too.
             Some(Stop::Cut) => self.output.per_note.end_channel(address),
@@ -2448,18 +2512,57 @@ impl<Id: Copy + Eq> Receiver<Id> {
             None => {}
         }
         if controller == ControllerNumber::RESET_ALL_CONTROLLERS && !omni {
-            self.reset_values(channel);
+            self.reset_values(channel, value);
         }
     }
 
-    /// The part of Reset All Controllers that is the channel's state and not its notes'.
-    fn reset_values(&mut self, channel: MidiChannel) {
+    /// Brings the pedals and switches of the notes to what a Reset All Controllers of `value`
+    /// makes of them under the channel's lists, the Damper Pedal first.
+    fn follow_pedals(
+        &mut self,
+        channel: MidiChannel,
+        value: ControlValue,
+        tuning: &impl Fn(MidiChannel, NoteNumber) -> Semitones,
+    ) {
+        let mut after = self.channels[channel.index()];
+        after.reset_by(
+            &self.reset_lists[channel.index()],
+            value,
+            &self.config.start,
+        );
+        for controller in SWITCH_CONTROLLERS {
+            let to = after.controller(controller).to_u7();
+            let notes = &self.notes;
+            let on = match controller {
+                ControllerNumber::DAMPER_PEDAL => notes.is_damper_down(channel),
+                ControllerNumber::PORTAMENTO_ON_OFF => notes.is_portamento_on(channel),
+                ControllerNumber::SOSTENUTO => notes.is_sostenuto_down(channel),
+                ControllerNumber::SOFT_PEDAL => notes.is_soft_down(channel),
+                ControllerNumber::LEGATO_FOOTSWITCH => notes.is_legato_on(channel),
+                _ => notes.is_hold_2_down(channel),
+            };
+            if to.is_on() != on {
+                let events = self.notes.control_change(channel, controller, to);
+                self.output.push_notes(channel, events, tuning);
+            }
+        }
+    }
+
+    /// The part of a Reset All Controllers of `value` that is the channel's state and not its
+    /// notes'.
+    fn reset_values(&mut self, channel: MidiChannel, value: ControlValue) {
+        let lists = self.reset_lists[channel.index()];
         let before = self.channels[channel.index()];
-        self.channels[channel.index()].reset_all_controllers();
+        self.channels[channel.index()].reset_by(&lists, value, &self.config.start);
+        for (parameter, value) in lists.parameters(value) {
+            self.set_parameter(channel, parameter, value);
+        }
         self.channels[channel.index()].differences(&before, &mut self.output.changed);
         self.report_channel_pitch(channel);
-        self.output
-            .push_per_note(|state| state.reset_pressure(Address::from(channel)));
+        if !lists.keeps_unnamed(value) {
+            self.output
+                .push_per_note(|state| state.reset_pressure(Address::from(channel)));
+        }
     }
 
     /// Ends the note of `key` on `channel`, whose events are `read`'s.

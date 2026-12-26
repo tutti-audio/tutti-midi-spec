@@ -15,6 +15,8 @@ use tutti_midi1::control_change::ControllerNumber;
 use crate::common::Levels;
 use crate::common::standard;
 use tutti_midi_ci::profile_configuration::id;
+use tutti_midi_receiver::{DataController, Reset, ResetList, ResetValues, Unlisted};
+use tutti_ump::midi2::ControlValue;
 
 /// How completely a device implements the Default Control Change Mapping Profile (M2-113 §2.2,
 /// the Profile Level byte).
@@ -363,6 +365,64 @@ impl Destination {
     pub const fn initial_value(self) -> InitialValue {
         self.reset
     }
+}
+
+/// The list a receiver follows while this Profile is on, for
+/// [`set_reset_lists`](tutti_midi_receiver::Receiver::set_reset_lists).
+///
+/// It is the Reset All Controllers column of Appendix A (section 2.4): each controller it gives
+/// an initial value takes it, each it says not to set is kept, and those left to the device are
+/// not named, so RP-015 decides them. Both halves of Balance (CC 8 and CC 40) are the table's 64,
+/// so the pair ends a little above the middle.
+///
+/// # Examples
+///
+/// Balance goes back to the middle:
+///
+/// ```
+/// use tutti_midi_ci_profiles::default_control_change_mapping::RESET_LIST;
+/// use tutti_midi_ci_profiles::tutti_midi_receiver::Reset;
+/// use tutti_midi1::control_change::ControllerNumber;
+/// use tutti_ump::midi2::ControlValue;
+///
+/// let balance = (ControllerNumber::BALANCE, Reset::To(ControlValue::CENTER));
+/// assert!(RESET_LIST.controllers.contains(&balance));
+/// ```
+pub const RESET_LIST: ResetList = ResetList {
+    controllers: ROWS.0.split_at(ROWS.1).0,
+    parameters: &[],
+    unlisted: Unlisted::Rp015,
+    values: ResetValues::Any,
+};
+
+const ROWS: ([(ControllerNumber, Reset); 128], usize) = reset_rows();
+
+/// The rows of [`RESET_LIST`], and how many there are.
+const fn reset_rows() -> ([(ControllerNumber, Reset); 128], usize) {
+    let mut rows = [(ControllerNumber::MIN, Reset::Keep); 128];
+    let (mut len, mut n) = (0, 0);
+    while n < 128 {
+        let row = TABLE[n];
+        let reset = match row.reset {
+            InitialValue::To(value) => Some(Reset::To(match value.get() {
+                0 => ControlValue::MIN,
+                64 => ControlValue::CENTER,
+                127 => ControlValue::MAX,
+                _ => panic!("an initial value of Appendix A is its least, middle or most"),
+            })),
+            InitialValue::DoNotSet => Some(Reset::Keep),
+            InitialValue::DeviceSpecific => None,
+        };
+        // The numbers that are selections, commands or modes keep no value to reset.
+        if let Some(reset) = reset
+            && DataController::new(row.controller).is_some()
+        {
+            rows[len] = (row.controller, reset);
+            len += 1;
+        }
+        n += 1;
+    }
+    (rows, len)
 }
 
 /// The table: numbers 0 to 63 are a fine control's MSB and LSB, whichever of

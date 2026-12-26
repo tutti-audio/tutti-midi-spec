@@ -186,6 +186,7 @@ mod parameter;
 mod per_note;
 mod pool;
 mod receiver;
+mod reset_list;
 mod settings;
 mod soundfont_selector;
 
@@ -198,6 +199,7 @@ pub use per_note::{
 pub use receiver::{
     CapacityMismatch, Checkpoint, Config, Event, NoteData, ParserState, Received, Receiver,
 };
+pub use reset_list::{Reset, ResetList, ResetLists, ResetValues, Unlisted};
 pub use settings::{Changed, Channel, ChannelSettings, Program};
 
 pub use tutti_midi_set;

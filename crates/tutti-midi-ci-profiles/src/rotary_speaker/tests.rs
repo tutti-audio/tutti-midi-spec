@@ -121,8 +121,15 @@ fn the_profile_is_per_channel_and_only_an_enabled_one_counts() {
 /// Spec: m2-122/3.2.3.1#1
 #[test]
 fn reset_all_controllers_sets_each_control_to_its_default() {
-    let reset: Vec<(RegisteredController, u32)> = Profile::reset_all_controllers()
-        .map(|(control, value)| (control, value.get()))
+    let reset: Vec<(RegisteredController, u32)> = Profile::RESET_LIST
+        .parameters
+        .iter()
+        .map(|(parameter, value)| {
+            let control = parameter
+                .rpn()
+                .and_then(RegisteredController::from_controller);
+            (control.expect("a control of the Profile"), value.get())
+        })
         .collect();
     let table: Vec<(RegisteredController, u32)> = CONTROLS.iter().map(|r| (r.0, r.2)).collect();
     assert_eq!(reset, table);

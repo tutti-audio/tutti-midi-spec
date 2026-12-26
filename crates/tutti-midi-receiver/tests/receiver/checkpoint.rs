@@ -11,6 +11,8 @@ use tutti_midi1::parameter_number::Nrpn;
 
 use super::*;
 use tutti_midi_receiver::{CapacityMismatch, Checkpoint, PerNote, PerNoteCapacity};
+use tutti_midi_receiver::{Reset, ResetList, ResetLists, ResetValues, Unlisted};
+use tutti_midi1::control_change::ControllerNumber;
 
 /// What a stream does to a receiver.
 #[derive(Clone, Copy, Debug)]
@@ -288,4 +290,23 @@ fn a_checkpoint_keeps_the_per_note_values() {
     let mut into = Checkpoint::new(smaller);
     assert!(rig.receiver.checkpoint_into(&mut into).is_err());
     assert_eq!(into, Checkpoint::new(smaller));
+}
+
+/// Which Profiles are on is the caller's to say, not the song's: a restore leaves the lists.
+#[test]
+fn a_restore_leaves_the_reset_lists_as_set() {
+    static KEEPS_MODULATION: ResetList = ResetList {
+        controllers: &[(ControllerNumber::MODULATION_WHEEL, Reset::Keep)],
+        parameters: &[],
+        unlisted: Unlisted::Rp015,
+        values: ResetValues::Any,
+    };
+    let mut lists = ResetLists::NONE;
+    lists.push(&KEEPS_MODULATION).unwrap();
+    let mut rig = Rig::new(POLY);
+    rig.receiver.set_reset_lists(channel(1), lists);
+    let saved = rig.receiver.checkpoint();
+    rig.receiver.set_reset_lists(channel(1), ResetLists::NONE);
+    rig.receiver.restore(&saved).unwrap();
+    assert_eq!(rig.receiver.reset_lists(channel(1)), ResetLists::NONE);
 }

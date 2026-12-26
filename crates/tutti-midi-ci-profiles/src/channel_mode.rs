@@ -2,17 +2,16 @@
 //!
 //! MIDI has seven *Channel Mode messages* that act on a whole Channel, such as "stop all sound".
 //! They are Control Change 120 to 127, except 122 (M2-102 section 3.7). [`Message`] names them,
-//! [`Response`] says what a Profile does with one, and [`ResetAllControllers`] describes how these
-//! Profiles reset their knobs.
+//! [`Response`] says what a Profile does with one, and [`RESET_LIST`] is how the organ and drum
+//! Profiles reset a Channel's values.
 //!
 //! Each of the Drawbar Organ, Default Drum Note Map and MPE Profiles states its response to each
 //! message, and the Profile's type returns it from `mode_response` (M2-121 section 5.1.4, M2-125
 //! section 5.3, M2-120 section 4.7).
 
+use tutti_midi_receiver::{Reset, ResetList, ResetValues, Unlisted};
 use tutti_midi1::channel_mode::Mode;
 use tutti_midi1::control_change::ControllerNumber;
-use tutti_ump::midi2;
-use tutti_ump::midi2::ControlValue;
 
 /// A Channel Mode message: Control Change 120 to 127 except 122.
 ///
@@ -108,7 +107,7 @@ pub enum Effect {
     /// All Sound Off: every sounding note is released at once and muted as quickly as possible
     /// without a click (M2-121 §5.1.4.1).
     AllSoundOff,
-    /// Reset All Controllers: the Channel's controllers are reset as [`ResetAllControllers`]
+    /// Reset All Controllers: the Channel's controllers are reset as [`RESET_LIST`]
     /// says (M2-121 §5.1.4.2).
     ResetAllControllers,
     /// Every sounding note is turned off, and the mode is not changed.
@@ -138,79 +137,40 @@ pub enum Response {
     DeviceSpecific,
 }
 
-/// How the organ and drum Profiles take Reset All Controllers, Control Change 121.
+/// The list a receiver follows while the Drawbar Organ Profile or the Default Drum Note Map
+/// Profile is on, for
+/// [`set_reset_lists`](tutti_midi_receiver::Receiver::set_reset_lists).
 ///
-/// They differ in two ways from the usual recommended practice, RP-015
-/// ([`reset_all_controllers`](tutti_midi1::reset_all_controllers)). A receiver resets only when the
-/// message has the default value, and it resets every Control Change except those the Profile names
-/// (M2-121 section 5.1.4.2, M2-125 section 5.3.2). The Channel Pressure (0) and Pitch Bend (centre)
-/// it resets to are [`CHANNEL_PRESSURE`](tutti_midi1::reset_all_controllers::CHANNEL_PRESSURE) and
-/// [`PITCH_BEND`](tutti_midi1::reset_all_controllers::PITCH_BEND).
+/// Both take Reset All Controllers (Control Change 121) alike (M2-121 section 5.1.4.2, M2-125
+/// section 5.3.2): on a value of 0 every Control Change returns to its start, Channel Pressure
+/// goes to 0 and Pitch Bend to the centre, except that Volume, Pan and Expression are kept;
+/// Program and Bank Select are no controller values, and stay. On another value nothing is reset.
 ///
 /// # Examples
 ///
 /// ```
-/// use tutti_midi_ci_profiles::channel_mode::ResetAllControllers;
+/// use tutti_midi_ci_profiles::channel_mode::RESET_LIST;
+/// use tutti_midi_ci_profiles::tutti_midi_receiver::ResetValues;
 ///
-/// assert!(ResetAllControllers::applies(ResetAllControllers::DEFAULT_VALUE));
+/// assert_eq!(RESET_LIST.values, ResetValues::Zero);
 /// ```
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct ResetAllControllers;
+pub const RESET_LIST: ResetList = ResetList {
+    controllers: &[
+        (ControllerNumber::CHANNEL_VOLUME, Reset::Keep),
+        (ControllerNumber::PAN, Reset::Keep),
+        (ControllerNumber::EXPRESSION, Reset::Keep),
+        (lsb(ControllerNumber::CHANNEL_VOLUME), Reset::Keep),
+        (lsb(ControllerNumber::PAN), Reset::Keep),
+        (lsb(ControllerNumber::EXPRESSION), Reset::Keep),
+    ],
+    parameters: &[],
+    unlisted: Unlisted::Start,
+    values: ResetValues::Zero,
+};
 
-impl ResetAllControllers {
-    /// The value the message carries by default, and the only one it resets on: `0x00000000`.
-    pub const DEFAULT_VALUE: ControlValue = ControlValue::MIN;
-
-    /// Returns `true` if a Reset All Controllers message with `value` resets the Channel: only
-    /// `0x00000000` does.
-    ///
-    /// # Examples
-    ///
-    /// ```
-    /// use tutti_midi_ci_profiles::channel_mode::ResetAllControllers;
-    /// use tutti_ump::midi2::ControlValue;
-    ///
-    /// assert!(ResetAllControllers::applies(ControlValue::MIN));
-    /// assert!(!ResetAllControllers::applies(ControlValue::MAX));
-    /// ```
-    #[must_use]
-    pub const fn applies(value: ControlValue) -> bool {
-        value.get() == Self::DEFAULT_VALUE.get()
-    }
-
-    /// Returns `true` if Reset All Controllers leaves unchanged what `voice` sets: a Program
-    /// Change, and a Control Change of Expression (CC 11) or of a controller the Profile names as
-    /// kept: Bank Select (CC 0 and 32), Volume (CC 7) and Pan (CC 10).
-    ///
-    /// # Examples
-    ///
-    /// ```
-    /// use tutti_midi_ci_profiles::channel_mode::ResetAllControllers;
-    /// use tutti_midi1::control_change::ControllerNumber;
-    /// use tutti_ump::midi2::{ChannelVoice, ControlValue};
-    ///
-    /// let pan = ChannelVoice::ControlChange {
-    ///     controller: ControllerNumber::PAN,
-    ///     value: ControlValue::CENTER,
-    /// };
-    /// assert!(ResetAllControllers::keeps(pan));
-    /// assert!(!ResetAllControllers::keeps(ChannelVoice::ChannelPressure(ControlValue::MAX)));
-    /// ```
-    #[must_use]
-    pub fn keeps(voice: midi2::ChannelVoice) -> bool {
-        match voice {
-            midi2::ChannelVoice::ProgramChange { .. } => true,
-            midi2::ChannelVoice::ControlChange { controller, .. } => [
-                ControllerNumber::EXPRESSION,
-                ControllerNumber::BANK_SELECT,
-                ControllerNumber::BANK_SELECT_LSB,
-                ControllerNumber::CHANNEL_VOLUME,
-                ControllerNumber::PAN,
-            ]
-            .contains(&controller),
-            _ => false,
-        }
-    }
+/// The other half of a pair `msb` begins.
+const fn lsb(msb: ControllerNumber) -> ControllerNumber {
+    msb.lsb().expect("a controller of 0 to 31 has a low half")
 }
 
 /// The response the Drawbar Organ and the Default Drum Note Map share for All Sound Off, Reset All
