@@ -1,6 +1,6 @@
 //! Every item of a channel, through every operation that moves one.
 
-use tutti_midi_receiver::{ChannelItem, ItemSet, Scalar};
+use tutti_midi_receiver::{ChannelItem, DataController, ItemSet, Scalar};
 use tutti_midi_set::Set;
 use tutti_midi1::channel_mode::Mode;
 use tutti_midi1::channel_voice::Message as Midi1;
@@ -141,4 +141,23 @@ fn a_note_changes_no_item() {
     let received = receiver.receive(channel(3), note_on(60), 1, |_| None);
     assert_eq!(received.changed, ItemSet::EMPTY);
     assert_eq!(received.channels, Set::from([channel(3)]));
+}
+
+/// A Control Change changes its own item and, for an LSB, the item of the MSB whose value it
+/// completes (MIDI 1.0 Detailed Specification 4.2.1 p.11).
+#[test]
+fn an_lsb_changes_the_item_of_its_msb_too() {
+    let item = |number: u8| {
+        let controller = ControllerNumber::new(number).unwrap();
+        ChannelItem::Controller(DataController::new(controller).unwrap())
+    };
+    let mut receiver = Receiver::<u32>::new(Group::MIN, POLY);
+    for (number, expected) in [(7, vec![item(7)]), (39, vec![item(7), item(39)])] {
+        let received = receiver.receive(channel(0), control_change(number, 100), 1, |_| None);
+        assert_eq!(
+            received.changed.iter().collect::<Vec<_>>(),
+            expected,
+            "CC {number}"
+        );
+    }
 }

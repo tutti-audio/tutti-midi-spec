@@ -437,6 +437,12 @@ impl ChannelSettings {
         self.pairs |= 1 << number;
     }
 
+    /// Returns the value of `msb`, 0 to 31, and whether it is read as a 14-bit pair.
+    pub(crate) fn pair_of(&self, msb: DataController) -> (ControlValue, bool) {
+        let number = msb.get().get();
+        (self.controllers[usize::from(number)], self.is_pair(number))
+    }
+
     /// Whether MSB `number`, 0 to 31, is read as a 14-bit pair.
     fn is_pair(&self, number: u8) -> bool {
         self.pairs & (1 << number) != 0
@@ -1031,7 +1037,7 @@ impl ChannelSettings {
                     }
                 } else if controller
                     .paired_msb()
-                    .is_none_or(|msb| !items.contains(msb))
+                    .is_none_or(|msb| !items.contains(ChannelItem::Controller(msb)))
                 {
                     send(item);
                 }
@@ -1536,14 +1542,12 @@ impl Channel {
 
 impl DataController {
     /// The MSB controller whose pair this one is the LSB of.
-    fn paired_msb(self) -> Option<ChannelItem> {
+    pub(crate) fn paired_msb(self) -> Option<Self> {
         let number = self.get().get();
         if !(LSB_OFFSET..2 * LSB_OFFSET).contains(&number) {
             return None;
         }
-        ControllerNumber::new(number - LSB_OFFSET)
-            .and_then(DataController::new)
-            .map(ChannelItem::Controller)
+        ControllerNumber::new(number - LSB_OFFSET).and_then(DataController::new)
     }
 }
 

@@ -2517,17 +2517,20 @@ impl<Id: Copy + Eq> Receiver<Id> {
         value: ControlValue,
     ) {
         let index = channel.index();
-        let before = self.channels[index];
+        let data = DataController::new(controller);
+        // An LSB is part of the value of its MSB, so it can change that item too. No other item
+        // changes with one controller.
+        let msb = data.and_then(DataController::paired_msb);
+        let before = msb.map(|msb| self.channels[index].pair_of(msb));
         self.channels[index].set_controller(controller, value);
-        let Some(data) = DataController::new(controller) else {
+        let Some(data) = data else {
             return;
         };
         self.mark_moved(channel, ChannelItem::Controller(data));
-        // An LSB makes a pair with its MSB, whose value it is part of.
-        let mut items = ItemSet::EMPTY;
-        self.channels[index].differences(&before, &mut items);
-        for item in items.iter() {
-            self.mark_moved(channel, item);
+        if let Some(msb) = msb
+            && before != Some(self.channels[index].pair_of(msb))
+        {
+            self.mark_moved(channel, ChannelItem::Controller(msb));
         }
     }
 
