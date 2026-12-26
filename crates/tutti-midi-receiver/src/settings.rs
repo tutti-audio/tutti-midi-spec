@@ -1,4 +1,4 @@
-use crate::items::{ChannelItem, DataController, Generator, ItemSet, LAST_RANK, Scalar, rank};
+use crate::items::{ChannelItem, DataController, Generator, ItemSet, LAST_RANK, Scalar};
 use crate::per_note::{sensitivity_data, sensitivity_range};
 use crate::soundfont_selector::UNMOVED;
 use tutti_midi1::control_change::{ChannelState as ResetState, ControllerNumber, StateValue};
@@ -33,7 +33,7 @@ const fn has_value(controller: ControllerNumber) -> bool {
 }
 
 /// The 14 bits of a pair's word.
-fn fourteen(word: ControlValue) -> U14 {
+fn to_u14(word: ControlValue) -> U14 {
     BendValue::new(word.get()).to_u14()
 }
 
@@ -74,7 +74,7 @@ pub enum Changed {
 /// use tutti_ump::midi2::ControlValue;
 /// use tutti_ump::tutti_units::Normalized;
 ///
-/// channel.control(ControllerNumber::CHANNEL_VOLUME, ControlValue::MIN);
+/// channel.set_controller(ControllerNumber::CHANNEL_VOLUME, ControlValue::MIN);
 /// assert_eq!(channel.volume(), Normalized::MIN);
 /// ```
 ///
@@ -82,7 +82,7 @@ pub enum Changed {
 ///
 /// Feed it what arrives, then read it while making sound:
 ///
-/// - [`control`](ChannelSettings::control) takes a knob or pedal message (a *Control Change*).
+/// - [`set_controller`](ChannelSettings::set_controller) takes a knob or pedal message (a *Control Change*).
 /// - [`set_wheel`](ChannelSettings::set_wheel) and [`set_pressure`](ChannelSettings::set_pressure)
 ///   take the pitch wheel and channel pressure.
 /// - [`set_registered`](ChannelSettings::set_registered) takes a standard setting, such as how
@@ -161,8 +161,8 @@ pub struct ChannelSettings {
     program: Option<Program>,
     /// The Per-Note Pitch Bend Sensitivity (RPN 7).
     per_note_bend_range: Semitones,
-    /// The last value of each controller number that keeps none above, at [`unkept_slot`].
-    unkept: [U7; UNKEPT],
+    /// The last value of each controller number that keeps none above, at [`translator_slot`].
+    translator_values: [U7; TRANSLATOR_CONTROLLERS],
 }
 
 impl ChannelSettings {
@@ -194,7 +194,7 @@ impl ChannelSettings {
             tuning_program: U7::MIN,
             program: None,
             per_note_bend_range: Semitones::new(48.0),
-            unkept: [U7::MIN; UNKEPT],
+            translator_values: [U7::MIN; TRANSLATOR_CONTROLLERS],
         };
         let mut number = *SOUND_CONTROLLERS.start();
         while number <= *SOUND_CONTROLLERS.end() {
@@ -209,7 +209,7 @@ impl ChannelSettings {
     };
 
     /// Returns these settings with `controller` given the MIDI 1.0 value `value`, as
-    /// [`control_midi1`](Self::control_midi1) gives it.
+    /// [`set_controller_midi1`](Self::set_controller_midi1) gives it.
     ///
     /// # Examples
     ///
@@ -325,16 +325,16 @@ impl ChannelSettings {
     /// # let mut channel = initial;
     /// use tutti_ump::midi2::ControlValue;
     ///
-    /// channel.control(ControllerNumber::DAMPER_PEDAL, ControlValue::MAX);
+    /// channel.set_controller(ControllerNumber::DAMPER_PEDAL, ControlValue::MAX);
     /// assert_eq!(channel.controller(ControllerNumber::DAMPER_PEDAL), ControlValue::MAX);
     /// // Data Entry has no value of its own.
-    /// channel.control(ControllerNumber::DATA_ENTRY_MSB, ControlValue::MAX);
+    /// channel.set_controller(ControllerNumber::DATA_ENTRY_MSB, ControlValue::MAX);
     /// assert_eq!(channel.controller(ControllerNumber::DATA_ENTRY_MSB), ControlValue::MIN);
     /// ```
-    pub fn control(&mut self, controller: ControllerNumber, value: ControlValue) {
+    pub fn set_controller(&mut self, controller: ControllerNumber, value: ControlValue) {
         let number = controller.get();
-        if let Some(slot) = unkept_slot(controller) {
-            self.unkept[slot] = value.to_u7();
+        if let Some(slot) = translator_slot(controller) {
+            self.translator_values[slot] = value.to_u7();
             return;
         }
         self.controllers[usize::from(number)] = value;
@@ -350,9 +350,9 @@ impl ChannelSettings {
 
     /// Applies a MIDI 1.0 Control Change: `controller` moved to `value`.
     ///
-    /// This is [`control`](Self::control), except for 14-bit controllers. Their MSB and LSB are
-    /// read as the 14 bits they are, not scaled up. An MSB sets the LSB to zero (MIDI 1.0 Detailed
-    /// Specification 4.2.1 p.11).
+    /// This is [`set_controller`](Self::set_controller), except for 14-bit controllers. Their MSB
+    /// and LSB are read as the 14 bits they are, not scaled up. An MSB sets the LSB to zero (MIDI
+    /// 1.0 Detailed Specification 4.2.1 p.11).
     ///
     /// # Examples
     ///
@@ -368,16 +368,16 @@ impl ChannelSettings {
     /// use tutti_midi_receiver::midi1::U14;
     ///
     /// let lsb = ControllerNumber::new(39).unwrap();
-    /// channel.control_midi1(ControllerNumber::CHANNEL_VOLUME, U7::new(100).unwrap());
-    /// channel.control_midi1(lsb, U7::new(5).unwrap());
+    /// channel.set_controller_midi1(ControllerNumber::CHANNEL_VOLUME, U7::new(100).unwrap());
+    /// channel.set_controller_midi1(lsb, U7::new(5).unwrap());
     /// let pair = ControlValue::from(U14::new((100 << 7) | 5).unwrap());
     /// assert_eq!(channel.controller(ControllerNumber::CHANNEL_VOLUME), pair);
     /// ```
-    pub fn control_midi1(&mut self, controller: ControllerNumber, value: U7) {
+    pub fn set_controller_midi1(&mut self, controller: ControllerNumber, value: U7) {
         if controller.lsb().is_some() && has_value(controller) {
             self.set_msb(controller.get(), value);
         } else {
-            self.control(controller, ControlValue::from(value));
+            self.set_controller(controller, ControlValue::from(value));
         }
     }
 
@@ -397,7 +397,7 @@ impl ChannelSettings {
     ///
     /// let volume = ControllerNumber::CHANNEL_VOLUME;
     /// let start = channel.controller(volume);
-    /// channel.control(volume, ControlValue::MIN);
+    /// channel.set_controller(volume, ControlValue::MIN);
     /// channel.reset_controller(volume, &initial);
     /// assert_eq!(channel.controller(volume), start);
     /// ```
@@ -457,14 +457,14 @@ impl ChannelSettings {
     /// use tutti_midi_receiver::midi1::control_change::ControllerNumber;
     ///
     /// let mut channel = ChannelSettings::DEFAULT;
-    /// channel.control_midi1(ControllerNumber::DATA_ENTRY_MSB, U7::new(12).unwrap());
+    /// channel.set_controller_midi1(ControllerNumber::DATA_ENTRY_MSB, U7::new(12).unwrap());
     /// assert_eq!(channel.last_value(ControllerNumber::DATA_ENTRY_MSB).get(), 12);
     /// assert_eq!(channel.last_value(ControllerNumber::CHANNEL_VOLUME).get(), 100);
     /// ```
     #[must_use]
     pub fn last_value(&self, number: ControllerNumber) -> U7 {
-        match unkept_slot(number) {
-            Some(slot) => self.unkept[slot],
+        match translator_slot(number) {
+            Some(slot) => self.translator_values[slot],
             None => self.controller(number).to_u7(),
         }
     }
@@ -477,7 +477,7 @@ impl ChannelSettings {
     ///
     /// # Examples
     ///
-    /// See the example on [`control`](Self::control).
+    /// See the example on [`set_controller`](Self::set_controller).
     #[must_use]
     pub fn controller(&self, controller: ControllerNumber) -> ControlValue {
         self.controllers[usize::from(controller.get())]
@@ -487,7 +487,7 @@ impl ChannelSettings {
     fn position(&self, number: u8) -> Normalized {
         let value = self.controllers[usize::from(number)];
         if self.is_pair(number) {
-            Normalized::clamped(f64::from(fourteen(value).get()) / f64::from(U14::MAX.get()))
+            Normalized::clamped(f64::from(to_u14(value).get()) / f64::from(U14::MAX.get()))
         } else {
             Normalized::round_from(value)
         }
@@ -499,7 +499,7 @@ impl ChannelSettings {
     fn steps(&self, number: u8) -> f64 {
         let value = self.controllers[usize::from(number)];
         if self.is_pair(number) {
-            f64::from(fourteen(value).get())
+            f64::from(to_u14(value).get())
         } else {
             (f64::from(value.get()) / f64::from(1_u32 << 18)).min(f64::from(U14::MAX.get()))
         }
@@ -524,7 +524,7 @@ impl ChannelSettings {
     ///
     /// let brightness = ControllerNumber::SOUND_CONTROLLER_5;
     /// assert_eq!(channel.sound_controller(brightness).unwrap().get(), 0.0);
-    /// channel.control(brightness, ControlValue::MAX);
+    /// channel.set_controller(brightness, ControlValue::MAX);
     /// assert_eq!(channel.sound_controller(brightness).unwrap().get(), 1.0);
     /// assert_eq!(channel.sound_controller(ControllerNumber::PAN), None);
     /// ```
@@ -846,8 +846,8 @@ impl ChannelSettings {
     ///
     /// These MIDI 1.0 messages (CC 96 and 97) step a selected setting up or down by one
     /// ([`DataStep::apply`]). MIDI 2.0 gives them no such job (M2-104 Appendix D.3.3), so
-    /// [`control`](Self::control) ignores them. A MIDI 1.0 input asks here, for the setting it has
-    /// selected. Nothing is stored.
+    /// [`set_controller`](Self::set_controller) ignores them. A MIDI 1.0 input asks here, for the
+    /// setting it has selected. Nothing is stored.
     ///
     /// # Examples
     ///
@@ -891,8 +891,8 @@ impl ChannelSettings {
     /// use tutti_ump::midi2::ControlValue;
     /// use tutti_ump::tutti_units::Normalized;
     ///
-    /// channel.control(ControllerNumber::MODULATION_WHEEL, ControlValue::MAX);
-    /// channel.control(ControllerNumber::CHANNEL_VOLUME, ControlValue::MIN);
+    /// channel.set_controller(ControllerNumber::MODULATION_WHEEL, ControlValue::MAX);
+    /// channel.set_controller(ControllerNumber::CHANNEL_VOLUME, ControlValue::MIN);
     /// channel.reset_all_controllers();
     /// assert_eq!(channel.modulation(), Normalized::MIN);
     /// // Volume is not reset.
@@ -902,7 +902,7 @@ impl ChannelSettings {
         for state in ResetState::RESET_ALL_CONTROLLERS {
             match state.reset_value() {
                 Some(StateValue::Controller { controller, value }) => {
-                    self.control_midi1(controller, value);
+                    self.set_controller_midi1(controller, value);
                 }
                 Some(StateValue::ChannelPressure(value)) => {
                     self.set_pressure(Normalized::round_from(ControlValue::from(value)));
@@ -937,7 +937,7 @@ impl ChannelSettings {
     /// let volume = ControllerNumber::CHANNEL_VOLUME;
     /// let fresh = initial;
     /// assert_eq!(channel.chased_msb(&fresh, volume), None);
-    /// channel.control_midi1(volume, U7::new(90).unwrap());
+    /// channel.set_controller_midi1(volume, U7::new(90).unwrap());
     /// let msb = ControlValue::from(U7::new(90).unwrap());
     /// assert_eq!(channel.chased_msb(&fresh, volume), Some(msb));
     /// ```
@@ -984,7 +984,7 @@ impl ChannelSettings {
     ///
     /// let fresh = initial;
     /// let volume = ControllerNumber::CHANNEL_VOLUME;
-    /// channel.control(volume, ControlValue::MAX);
+    /// channel.set_controller(volume, ControlValue::MAX);
     ///
     /// let mut sent = Vec::new();
     /// channel.chase(&fresh, |message| sent.push(message));
@@ -1009,7 +1009,7 @@ impl ChannelSettings {
             }
         };
         for now in ranks {
-            for item in items.iter().filter(|&item| rank(item) == now) {
+            for item in items.iter().filter(|&item| item.rank() == now) {
                 let ChannelItem::Controller(controller) = item else {
                     send(item);
                     continue;
@@ -1029,7 +1029,10 @@ impl ChannelSettings {
                         }
                         send(item);
                     }
-                } else if msb_of(controller).is_none_or(|msb| !items.contains(msb)) {
+                } else if controller
+                    .paired_msb()
+                    .is_none_or(|msb| !items.contains(msb))
+                {
                     send(item);
                 }
             }
@@ -1054,7 +1057,7 @@ impl ChannelSettings {
             program,
             per_note_bend_range,
             // No item: what a number with no value of its own was last told.
-            unkept: _,
+            translator_values: _,
         } = self;
         let scalars = [
             (Scalar::Program, *program != from.program),
@@ -1093,7 +1096,7 @@ impl ChannelSettings {
                 }
                 ChannelItem::Controller(controller) => {
                     // An LSB is compared with its MSB.
-                    if msb_of(controller).is_some() {
+                    if controller.paired_msb().is_some() {
                         continue;
                     }
                     let number = controller.get().get();
@@ -1258,7 +1261,7 @@ impl ChannelSettings {
     /// use tutti_ump::midi2::ControlValue;
     /// use tutti_ump::tutti_units::Normalized;
     ///
-    /// channel.control(ControllerNumber::MODULATION_WHEEL, ControlValue::MAX);
+    /// channel.set_controller(ControllerNumber::MODULATION_WHEEL, ControlValue::MAX);
     /// assert_eq!(channel.modulation(), Normalized::MAX);
     /// ```
     #[must_use]
@@ -1372,7 +1375,7 @@ impl ChannelSettings {
     /// # use tutti_ump::tutti_units::{Cents, Semitones};
     /// # let initial = ChannelSettings::DEFAULT;
     /// # let mut channel = initial;
-    /// channel.control_midi1(ControllerNumber::PORTAMENTO_TIME, U7::new(1).unwrap());
+    /// channel.set_controller_midi1(ControllerNumber::PORTAMENTO_TIME, U7::new(1).unwrap());
     /// assert_eq!(channel.portamento_time_steps(), 128.0);
     /// ```
     #[must_use]
@@ -1383,10 +1386,10 @@ impl ChannelSettings {
 
 /// How many controller numbers have no value of their own: CC 0, 6, 32, 38, 98 to 101 and 120
 /// to 127.
-const UNKEPT: usize = 16;
+const TRANSLATOR_CONTROLLERS: usize = 16;
 
 /// Where [`ChannelSettings`] keeps the last value of `controller`, if it keeps no value of it.
-pub(crate) const fn unkept_slot(controller: ControllerNumber) -> Option<usize> {
+pub(crate) const fn translator_slot(controller: ControllerNumber) -> Option<usize> {
     let number = controller.get();
     Some(match number {
         0 => 0,
@@ -1397,17 +1400,6 @@ pub(crate) const fn unkept_slot(controller: ControllerNumber) -> Option<usize> {
         120.. => 8 + (number - 120) as usize,
         _ => return None,
     })
-}
-
-/// The MSB controller whose pair `controller` is the LSB of.
-fn msb_of(controller: DataController) -> Option<ChannelItem> {
-    let number = controller.get().get();
-    if !(LSB_OFFSET..2 * LSB_OFFSET).contains(&number) {
-        return None;
-    }
-    ControllerNumber::new(number - LSB_OFFSET)
-        .and_then(DataController::new)
-        .map(ChannelItem::Controller)
 }
 
 /// A channel as its items see it: the settings and the mode.
@@ -1539,6 +1531,19 @@ impl Channel {
     /// See the example on [`Channel`].
     pub fn step(&mut self, item: ChannelItem, delta: i32) -> bool {
         self.settings.step(item, delta)
+    }
+}
+
+impl DataController {
+    /// The MSB controller whose pair this one is the LSB of.
+    fn paired_msb(self) -> Option<ChannelItem> {
+        let number = self.get().get();
+        if !(LSB_OFFSET..2 * LSB_OFFSET).contains(&number) {
+            return None;
+        }
+        ControllerNumber::new(number - LSB_OFFSET)
+            .and_then(DataController::new)
+            .map(ChannelItem::Controller)
     }
 }
 

@@ -397,14 +397,14 @@ fn a_note_off_that_is_ignored_leaves_the_note_sounding_and_makes_its_eviction_no
 #[test]
 fn a_note_is_started_and_ended_by_its_parts() {
     let mut receiver = Receiver::<u32>::new(Group::MIN, POLY);
-    let started = receiver.note_on(channel(0), key(60), DATA, 7);
+    let started = receiver.receive_note_on(channel(0), key(60), DATA, 7);
     assert_eq!(started.note, Some(7));
     assert_eq!(receiver.pitch(7), Some(Semitones::new(60.0)));
-    let ended = receiver.note_off(channel(0), key(60), DATA, |_| None);
+    let ended = receiver.receive_note_off(channel(0), key(60), DATA, |_| None);
     assert_eq!(ended.note, Some(7));
     assert!(ended.events.contains(&release(7)));
     // A second Note Off of the key ends nothing.
-    let again = receiver.note_off(channel(0), key(60), DATA, |_| None);
+    let again = receiver.receive_note_off(channel(0), key(60), DATA, |_| None);
     assert_eq!(again.note, None);
     assert!(again.events.is_empty());
 }

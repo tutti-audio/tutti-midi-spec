@@ -76,7 +76,7 @@ impl Pedal {
     }
 
     /// The pedal `controller` is, if it is one.
-    fn of(controller: Option<ControllerNumber>) -> Option<Self> {
+    fn from_controller(controller: Option<ControllerNumber>) -> Option<Self> {
         Self::all().find(|pedal| Some(pedal.controller()) == controller)
     }
 
@@ -198,7 +198,7 @@ impl Zone {
 
     /// The pedal a Channel routes, with its value, when that is apart from the zone's.
     fn own(&self, channel: MidiChannel) -> Option<(Pedal, ControlValue)> {
-        let pedal = Pedal::of(self.routes[channel.index()])?;
+        let pedal = Pedal::from_controller(self.routes[channel.index()])?;
         let value = self.values[channel.index()][pedal.index()];
         (self.positions[channel.index()][pedal.index()] != ControlValue::MIN
             && value != self.last[pedal.index()])
@@ -209,7 +209,7 @@ impl Zone {
     fn take(&mut self, channel: MidiChannel, controller: ControllerNumber) {
         let at = channel.index();
         if self.now_routes[at] != Some(controller)
-            && let Some(before) = Pedal::of(self.now_routes[at])
+            && let Some(before) = Pedal::from_controller(self.now_routes[at])
         {
             self.now[at][before.index()] = ControlValue::MIN;
         }
@@ -220,7 +220,7 @@ impl Zone {
     fn hear(&mut self, pedal: Pedal, value: ControlValue) {
         for channel in self.all() {
             let at = channel.index();
-            if Pedal::of(self.now_routes[at]) != Some(pedal) || !is_down(value) {
+            if Pedal::from_controller(self.now_routes[at]) != Some(pedal) || !is_down(value) {
                 self.now[at][pedal.index()] = value;
             }
         }
@@ -290,7 +290,7 @@ impl<Id: Copy + Eq, L: Layout, F: FnMut(Ump)> Walk<'_, Id, L, F> {
         }
         let returned = self.zone.returned(manager);
         // Its routed pedal at the default while the zone's position is not: returned too.
-        let routed = Pedal::of(self.zone.routes[at]).filter(|pedal| {
+        let routed = Pedal::from_controller(self.zone.routes[at]).filter(|pedal| {
             self.zone.values[at][pedal.index()] == ControlValue::MIN
                 && self.zone.positions[at][pedal.index()] != ControlValue::MIN
         });
@@ -355,7 +355,7 @@ impl<Id: Copy + Eq, L: Layout, F: FnMut(Ump)> Walk<'_, Id, L, F> {
         let Some(routed) = self.zone.routes[at] else {
             return;
         };
-        let pedal = Pedal::of(Some(routed));
+        let pedal = Pedal::from_controller(Some(routed));
         if let Some(pedal) = pedal {
             let value = self.zone.values[at][pedal.index()];
             if self.zone.positions[at][pedal.index()] != ControlValue::MIN
@@ -398,7 +398,7 @@ impl<Id: Copy + Eq, L: Layout, F: FnMut(Ump)> Walk<'_, Id, L, F> {
         let Some(routed) = self.zone.routes[at] else {
             return;
         };
-        let pedal = Pedal::of(Some(routed));
+        let pedal = Pedal::from_controller(Some(routed));
         let mut returned = self.zone.returned(channel);
         let right = pedal.is_none_or(|pedal| {
             self.zone.now[at][pedal.index()] == self.zone.values[at][pedal.index()]
@@ -507,7 +507,7 @@ impl Order {
             .iter()
             .filter(|channel| {
                 let at = channel.index();
-                Pedal::of(zone.routes[at]).is_some_and(|pedal| {
+                Pedal::from_controller(zone.routes[at]).is_some_and(|pedal| {
                     zone.positions[at][pedal.index()] != ControlValue::MIN
                         && is_down(zone.values[at][pedal.index()])
                 })
@@ -516,7 +516,9 @@ impl Order {
         let told_down_of = |pedal| {
             told_down
                 .iter()
-                .filter(move |channel| Pedal::of(zone.routes[channel.index()]) == Some(pedal))
+                .filter(move |channel| {
+                    Pedal::from_controller(zone.routes[channel.index()]) == Some(pedal)
+                })
                 .map(Node::Routing)
         };
         for channel in zone.members {
@@ -536,14 +538,14 @@ impl Order {
                 && routed != own
             {
                 order.after(node, Node::ManagerRouting);
-                if let Some(pedal) = Pedal::of(Some(routed))
+                if let Some(pedal) = Pedal::from_controller(Some(routed))
                     && zone.positions[channel.index()][pedal.index()] != ControlValue::MIN
                 {
                     order.after(Node::LastMessage(pedal), Node::ManagerRouting);
                 }
             }
         }
-        let Some(pedal) = Pedal::of(routed) else {
+        let Some(pedal) = Pedal::from_controller(routed) else {
             order.close();
             return order;
         };
@@ -684,9 +686,9 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
         let mut other = *state;
         let unlike = |of| ControlValue::new(!state.controller(of).get());
         if let Some(lsb) = controller.lsb() {
-            other.control(lsb, unlike(lsb));
+            other.set_controller(lsb, unlike(lsb));
         }
-        other.control(controller, unlike(controller));
+        other.set_controller(controller, unlike(controller));
         state.chase(&other, |voice| {
             if matches!(voice, ChannelVoice::ControlChange { controller: of, .. }
                 if of == controller || controller.lsb() == Some(of))

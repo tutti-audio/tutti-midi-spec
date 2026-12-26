@@ -170,32 +170,6 @@ pub enum ChannelItem {
     Generator(Generator),
 }
 
-/// The place of `item` in a chase: modes, the program, ranges and tunings, generators,
-/// controllers, the glide source, the wheel, pressure and last the pedals.
-pub(crate) fn rank(item: ChannelItem) -> u8 {
-    match item {
-        ChannelItem::Scalar(Scalar::Omni | Scalar::Mono) => 0,
-        ChannelItem::Scalar(Scalar::Program) => 1,
-        ChannelItem::Scalar(
-            Scalar::BendRange
-            | Scalar::FineTuning
-            | Scalar::CoarseTuning
-            | Scalar::TuningProgram
-            | Scalar::TuningBank
-            | Scalar::ModulationRange
-            | Scalar::PerNoteBendRange,
-        ) => 2,
-        ChannelItem::Generator(_) => 3,
-        ChannelItem::Controller(controller) if matches!(controller.get().get(), 64..=69) => {
-            LAST_RANK
-        }
-        ChannelItem::Controller(_) => 4,
-        ChannelItem::Scalar(Scalar::PortamentoSource) => 5,
-        ChannelItem::Scalar(Scalar::Wheel) => 6,
-        ChannelItem::Scalar(Scalar::Pressure) => 7,
-    }
-}
-
 /// The rank of the pedals, the last.
 pub(crate) const LAST_RANK: u8 = 8;
 
@@ -208,6 +182,30 @@ const _: () = assert!(Scalar::ALL.len() <= CONTROLLER_BITS);
 const _: () = assert!(GENERATOR_BITS + soundfont_nrpn::GENERATORS <= BITS);
 
 impl ChannelItem {
+    /// The place of the item in a chase: modes, the program, ranges and tunings, generators,
+    /// controllers, the glide source, the wheel, pressure and last the pedals.
+    pub(crate) fn rank(self) -> u8 {
+        match self {
+            Self::Scalar(Scalar::Omni | Scalar::Mono) => 0,
+            Self::Scalar(Scalar::Program) => 1,
+            Self::Scalar(
+                Scalar::BendRange
+                | Scalar::FineTuning
+                | Scalar::CoarseTuning
+                | Scalar::TuningProgram
+                | Scalar::TuningBank
+                | Scalar::ModulationRange
+                | Scalar::PerNoteBendRange,
+            ) => 2,
+            Self::Generator(_) => 3,
+            Self::Controller(controller) if matches!(controller.get().get(), 64..=69) => LAST_RANK,
+            Self::Controller(_) => 4,
+            Self::Scalar(Scalar::PortamentoSource) => 5,
+            Self::Scalar(Scalar::Wheel) => 6,
+            Self::Scalar(Scalar::Pressure) => 7,
+        }
+    }
+
     /// Returns every item, the scalars first.
     ///
     /// # Examples

@@ -56,7 +56,7 @@ pub struct Pieces {
 impl Pieces {
     /// The pieces of a chase. Program 0 of bank 0 comes with the others only when
     /// `store_first`, and else after the System message.
-    pub(super) fn of_chase(capacity: Capacity, store_first: bool) -> Self {
+    pub(super) fn chase(capacity: Capacity, store_first: bool) -> Self {
         let again = (!store_first).then_some(Piece::Tuning {
             bank: U7::MIN,
             program: U7::MIN,
@@ -71,11 +71,7 @@ impl Pieces {
     }
 
     /// The pieces that return the programs of `banks` and `programs`.
-    pub(super) fn of_returns(
-        capacity: Capacity,
-        banks: Set<Number>,
-        programs: Set<Number>,
-    ) -> Self {
+    pub(super) fn returns(capacity: Capacity, banks: Set<Number>, programs: Set<Number>) -> Self {
         Self {
             first: Some(Piece::System),
             programs: 0..every_program(capacity),

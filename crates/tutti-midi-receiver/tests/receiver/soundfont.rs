@@ -169,31 +169,31 @@ fn a_reset_receiver_has_no_selection_and_no_offsets() {
 #[test]
 fn an_assignable_controller_of_bank_120_moves_its_generator_and_is_chased() {
     let nrpn = Nrpn::new(U7::new(120).unwrap(), U7::new(8).unwrap());
-    let mut a = Rig::new(NRPNS);
-    a.send(
+    let mut source = Rig::new(NRPNS);
+    source.send(
         2,
         ChannelVoice::AssignableController {
             controller: nrpn,
             value: ControlValue::from(tutti_midi1::U14::new(0x2001).unwrap()),
         },
     );
-    assert_eq!(moved(&a, 2, 8), 1);
-    a.send(
+    assert_eq!(moved(&source, 2, 8), 1);
+    source.send(
         2,
         ChannelVoice::RelativeAssignableController {
             controller: nrpn,
             data: 5 << 18,
         },
     );
-    assert_eq!(moved(&a, 2, 8), 6);
-    let mut b = Rig::new(NRPNS);
-    a.receiver.chase(|ump| match ump.decode() {
+    assert_eq!(moved(&source, 2, 8), 6);
+    let mut successor = Rig::new(NRPNS);
+    source.receiver.chase(|ump| match ump.decode() {
         Ok(Message::Midi2ChannelVoice(address, voice)) => {
-            b.send(address.channel.get(), voice);
+            successor.send(address.channel.get(), voice);
         }
         other => panic!("{other:?}"),
     });
-    assert_eq!(moved(&b, 2, 8), 6);
+    assert_eq!(moved(&successor, 2, 8), 6);
 }
 
 /// Section 9.6.3: a range of more than 8192 units is halved until it is 8192 or less, and a

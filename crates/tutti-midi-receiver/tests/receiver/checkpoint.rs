@@ -142,7 +142,7 @@ fn stream(mut seed: u64, length: usize, lowest: u8) -> Vec<Step> {
 
 /// Applies `step`, a Note On as the strike `id`, and writes down what came of it.
 fn apply(receiver: &mut Receiver<u32>, step: Step, id: u32) -> String {
-    let choose = |mut keys: midi1::KeysDown<'_, u32, NoteData>| keys.next_back().map(|k| k.id);
+    let choose = |mut keys: midi1::KeysDown<'_, u32, NoteData>| keys.next_back().map(|key| key.id);
     match step {
         Step::Voice(on, message) => {
             format!("{:?}", receiver.receive(channel(on), message, id, choose))
@@ -192,7 +192,7 @@ fn end_notes(receiver: &mut Receiver<u32>, ids: u32) {
 }
 
 /// What the receiver says of its channels, and what it would tell a fresh one.
-fn told(receiver: &Receiver<u32>) -> (Vec<String>, Vec<Ump>) {
+fn sent(receiver: &Receiver<u32>) -> (Vec<String>, Vec<Ump>) {
     let channels = MidiChannel::all()
         .map(|on| {
             let notes = receiver.channel_notes();
@@ -236,7 +236,7 @@ fn a_restored_receiver_goes_on_as_the_one_that_read_everything() {
         assert_eq!(jumped.channel_notes().sounding_notes().count(), 0);
         assert_eq!(jumped.checkpoint(), checkpoint);
         end_notes(&mut full, PREFIX);
-        assert_eq!(told(&jumped), told(&full), "at {split}");
+        assert_eq!(sent(&jumped), sent(&full), "at {split}");
         for (id, &step) in (PREFIX + 1..).zip(&follow_up) {
             assert_eq!(
                 apply(&mut jumped, step, id),

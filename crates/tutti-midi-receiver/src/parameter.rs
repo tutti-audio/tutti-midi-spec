@@ -39,40 +39,20 @@ enum Number {
 /// use tutti_midi_receiver::midi1::parameter_number::{Nrpn, Rpn};
 ///
 /// let number = Nrpn::new(U7::new(3).unwrap(), U7::new(4).unwrap());
-/// let parameter = Parameter::assignable(number).unwrap();
-/// assert_eq!(parameter.as_assignable(), Some(number));
-/// assert_eq!(parameter.as_registered(), None);
-/// assert_eq!(Parameter::registered(Rpn::PITCH_BEND_SENSITIVITY), None);
+/// let parameter = Parameter::try_from(number).unwrap();
+/// assert_eq!(parameter.nrpn(), Some(number));
+/// assert_eq!(parameter.rpn(), None);
+/// assert!(Parameter::try_from(Rpn::PITCH_BEND_SENSITIVITY).is_err());
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Parameter(Number);
 
 impl Parameter {
-    /// Returns the registered parameter `rpn`, or `None` if it is an item of its own or the Null
-    /// Function.
-    ///
-    /// See the [type's example](Self#examples).
-    #[must_use]
-    pub fn registered(rpn: Rpn) -> Option<Self> {
-        (!rpn.is_null() && !SCALARS.contains(&rpn)).then_some(Self(Number::Registered(rpn)))
-    }
-
-    /// Returns the assignable parameter `nrpn`, or `None` if it is a SoundFont [`Generator`] or
-    /// the Null Function.
-    ///
-    /// See the [type's example](Self#examples).
-    #[must_use]
-    pub fn assignable(nrpn: Nrpn) -> Option<Self> {
-        let generator =
-            nrpn.bank() == soundfont_nrpn::BANK && Generator::new(nrpn.index().get()).is_some();
-        (!nrpn.is_null() && !generator).then_some(Self(Number::Assignable(nrpn)))
-    }
-
     /// Returns the registered number, or `None` for an assignable parameter.
     ///
     /// See the [type's example](Self#examples).
     #[must_use]
-    pub const fn as_registered(self) -> Option<Rpn> {
+    pub const fn rpn(self) -> Option<Rpn> {
         match self.0 {
             Number::Registered(rpn) => Some(rpn),
             Number::Assignable(_) => None,
@@ -83,7 +63,7 @@ impl Parameter {
     ///
     /// See the [type's example](Self#examples).
     #[must_use]
-    pub const fn as_assignable(self) -> Option<Nrpn> {
+    pub const fn nrpn(self) -> Option<Nrpn> {
         match self.0 {
             Number::Assignable(nrpn) => Some(nrpn),
             Number::Registered(_) => None,
@@ -109,7 +89,7 @@ impl Parameter {
     }
 
     /// Returns the parameter a pool keeps with `owner` under `id`.
-    pub(crate) fn at(owner: usize, id: u16) -> Option<Self> {
+    pub(crate) fn from_place(owner: usize, id: u16) -> Option<Self> {
         let number = U14::new(id)?;
         let (bank, index): (U7, U7) = (number.msb(), number.lsb());
         Some(Self(if owner.is_multiple_of(2) {
@@ -119,6 +99,69 @@ impl Parameter {
         }))
     }
 }
+
+impl TryFrom<Rpn> for Parameter {
+    type Error = ParameterError;
+
+    /// Fails for the Null Function and for a number that is an item of its own.
+    fn try_from(rpn: Rpn) -> Result<Self, Self::Error> {
+        if rpn.is_null() {
+            return Err(ParameterError::Null);
+        }
+        if SCALARS.contains(&rpn) {
+            return Err(ParameterError::HasItem);
+        }
+        Ok(Self(Number::Registered(rpn)))
+    }
+}
+
+impl TryFrom<Nrpn> for Parameter {
+    type Error = ParameterError;
+
+    /// Fails for the Null Function and for the number of a SoundFont [`Generator`].
+    fn try_from(nrpn: Nrpn) -> Result<Self, Self::Error> {
+        if nrpn.is_null() {
+            return Err(ParameterError::Null);
+        }
+        if nrpn.bank() == soundfont_nrpn::BANK && Generator::new(nrpn.index().get()).is_some() {
+            return Err(ParameterError::HasItem);
+        }
+        Ok(Self(Number::Assignable(nrpn)))
+    }
+}
+
+/// Why a number names no [`Parameter`].
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi_receiver::midi1::parameter_number::Rpn;
+/// use tutti_midi_receiver::{Parameter, ParameterError};
+///
+/// assert_eq!(Parameter::try_from(Rpn::NULL), Err(ParameterError::Null));
+/// assert_eq!(
+///     Parameter::try_from(Rpn::PITCH_BEND_SENSITIVITY),
+///     Err(ParameterError::HasItem),
+/// );
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum ParameterError {
+    /// The number is the Null Function.
+    Null,
+    /// The receiver reads the number as a [`Scalar`](crate::Scalar) or a [`Generator`].
+    HasItem,
+}
+
+impl core::fmt::Display for ParameterError {
+    fn fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        formatter.write_str(match self {
+            Self::Null => "the Null Function names no parameter",
+            Self::HasItem => "the number is read as an item of its own",
+        })
+    }
+}
+
+impl core::error::Error for ParameterError {}
 
 /// One thing a channel has a value of: what a message changed, or what to return to its start.
 ///

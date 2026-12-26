@@ -101,23 +101,23 @@ fn a_glide_between_keys_is_100_cents_to_the_key() {
 fn the_laws_read_a_32_bit_value() {
     let mut c = general_midi_channel();
     let position = |c: &ChannelSettings| pan::stereo_position_from_steps(c.pan_steps());
-    c.control(ControllerNumber::PAN, ControlValue::MAX);
+    c.set_controller(ControllerNumber::PAN, ControlValue::MAX);
     assert_eq!(position(&c), Pan::RIGHT);
-    c.control(ControllerNumber::PAN, ControlValue::CENTER);
+    c.set_controller(ControllerNumber::PAN, ControlValue::CENTER);
     assert_eq!(position(&c), Pan::NEUTRAL);
-    c.control(ControllerNumber::PAN, ControlValue::new(0x4000_0000));
+    c.set_controller(ControllerNumber::PAN, ControlValue::new(0x4000_0000));
     let left_of_centre = position(&c);
-    c.control(ControllerNumber::PAN, ControlValue::new(0x4000_0001));
+    c.set_controller(ControllerNumber::PAN, ControlValue::new(0x4000_0001));
     assert!(position(&c) > left_of_centre);
     let glide = |c: &ChannelSettings| {
         portamento_time::glide_time_between(note(48), note(60), c.portamento_time_steps())
     };
-    c.control(
+    c.set_controller(
         ControllerNumber::PORTAMENTO_TIME,
         ControlValue::new(0x4000_0000),
     );
     let shorter = glide(&c);
-    c.control(
+    c.set_controller(
         ControllerNumber::PORTAMENTO_TIME,
         ControlValue::new(0x4000_0001),
     );

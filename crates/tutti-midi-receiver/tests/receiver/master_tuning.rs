@@ -35,19 +35,28 @@ fn the_master_tuning_is_part_of_each_channels_pitch_and_each_notes() {
 #[test]
 fn a_channel_the_master_tuning_leaves_out_keeps_its_pitch() {
     let mut rig = Rig::new(POLY);
-    let melodic: Set<MidiChannel> = MidiChannel::all().filter(|c| c.get() != 9).collect();
+    let melodic: Set<MidiChannel> = MidiChannel::all()
+        .filter(|channel| channel.get() != 9)
+        .collect();
     let events = rig
         .receiver
         .set_master_tuning(Semitones::new(12.0), melodic)
         .to_vec();
     let moved = channel_pitches(&events);
     assert_eq!(moved.len(), 15);
-    assert!(moved.iter().all(|&(c, pitch)| c != 9 && pitch == 12.0));
+    assert!(
+        moved
+            .iter()
+            .all(|&(channel, pitch)| channel != 9 && pitch == 12.0)
+    );
     assert_eq!(rig.channel_pitch(9), 0.0);
     assert_eq!(rig.receiver.master_tuning(channel(9)).get(), 0.0);
     assert_eq!(rig.receiver.master_tuning(channel(0)).get(), 12.0);
 
-    let without_0: Set<MidiChannel> = melodic.iter().filter(|c| c.get() != 0).collect();
+    let without_0: Set<MidiChannel> = melodic
+        .iter()
+        .filter(|channel| channel.get() != 0)
+        .collect();
     let events = rig
         .receiver
         .set_master_tuning(Semitones::new(12.0), without_0)

@@ -224,14 +224,14 @@ fn reset_all_controllers_zeroes_poly_pressure_and_leaves_the_other_per_note_valu
     );
     rig.send(0, note_on(60));
     let events = rig.send(0, control_change(121, 0));
-    let told: Vec<_> = events
+    let retuned: Vec<_> = events
         .iter()
         .filter_map(|event| match event {
             Event::PerNote(NoteEvent::Control { control, .. }) => Some(*control),
             _ => None,
         })
         .collect();
-    assert_eq!(told, [NoteControl::Pressure(ControlValue::MIN)]);
+    assert_eq!(retuned, [NoteControl::Pressure(ControlValue::MIN)]);
 }
 
 /// M2-104 sections 7.4.8 and 7.4.13: a relative change of RPN 00/07 moves a bent note.

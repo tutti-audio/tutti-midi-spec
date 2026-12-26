@@ -23,7 +23,7 @@ fn chase(rig: &Rig) -> Vec<(u8, ChannelVoice)> {
 /// Control and modes.
 #[test]
 fn a_fresh_receiver_fed_the_chase_has_the_same_channels() {
-    let mut a = Rig::new(POLY);
+    let mut source = Rig::new(POLY);
     for (on, controller, value) in [
         (0, 7, 33),
         (0, 39, 5),
@@ -42,48 +42,55 @@ fn a_fresh_receiver_fed_the_chase_has_the_same_channels() {
         (4, 126, 1),
         (15, 42, 99),
     ] {
-        a.send(on, control_change(controller, value));
+        source.send(on, control_change(controller, value));
     }
-    a.send(2, registered(0, (7 << 25) | (25 << 18)));
-    a.send(2, registered(1, 0x1234 << 18));
-    a.send(2, registered(2, 70 << 25));
-    a.send(2, registered(3, 5 << 25));
-    a.send(2, registered(4, 2 << 25));
-    a.send(2, registered(5, (3 << 25) | (64 << 18)));
-    a.send(2, bend(0xC000_0000));
-    a.send(
+    source.send(2, registered(0, (7 << 25) | (25 << 18)));
+    source.send(2, registered(1, 0x1234 << 18));
+    source.send(2, registered(2, 70 << 25));
+    source.send(2, registered(3, 5 << 25));
+    source.send(2, registered(4, 2 << 25));
+    source.send(2, registered(5, (3 << 25) | (64 << 18)));
+    source.send(2, bend(0xC000_0000));
+    source.send(
         2,
         ChannelVoice::ChannelPressure(ControlValue::new(0x4000_0000)),
     );
 
-    let messages = chase(&a);
-    assert!(messages.len() <= a.receiver.config().chase_messages());
-    let mut b = Rig::new(POLY);
+    let messages = chase(&source);
+    assert!(messages.len() <= source.receiver.config().chase_messages());
+    let mut successor = Rig::new(POLY);
     for (on, voice) in messages {
-        b.send(on, voice);
+        successor.send(on, voice);
     }
     for number in 0..16 {
         let on = channel(number);
-        assert_eq!(b.receiver.channel(on), a.receiver.channel(on), "{number}");
-        let (a, b) = (a.receiver.channel_notes(), b.receiver.channel_notes());
+        assert_eq!(
+            successor.receiver.channel(on),
+            source.receiver.channel(on),
+            "{number}"
+        );
+        let (source, successor) = (
+            source.receiver.channel_notes(),
+            successor.receiver.channel_notes(),
+        );
         assert_eq!(
             (
-                b.mode(on),
-                b.is_damper_down(on),
-                b.is_soft_down(on),
-                b.is_portamento_on(on),
-                b.is_hold_2_down(on),
-                b.is_legato_on(on),
-                b.portamento_source(on),
+                successor.mode(on),
+                successor.is_damper_down(on),
+                successor.is_soft_down(on),
+                successor.is_portamento_on(on),
+                successor.is_hold_2_down(on),
+                successor.is_legato_on(on),
+                successor.portamento_source(on),
             ),
             (
-                a.mode(on),
-                a.is_damper_down(on),
-                a.is_soft_down(on),
-                a.is_portamento_on(on),
-                a.is_hold_2_down(on),
-                a.is_legato_on(on),
-                a.portamento_source(on),
+                source.mode(on),
+                source.is_damper_down(on),
+                source.is_soft_down(on),
+                source.is_portamento_on(on),
+                source.is_hold_2_down(on),
+                source.is_legato_on(on),
+                source.portamento_source(on),
             ),
             "{number}"
         );
@@ -110,16 +117,16 @@ fn a_moved_mode_of_the_basic_channel_is_chased() {
         ..POLY
     };
     for (moved, mode) in [(125, Mode::OmniOnPoly), (126, Mode::OmniOffMono)] {
-        let mut a = Rig::new(one(Mode::OmniOffPoly));
-        a.send(2, control_change(moved, 1));
-        let mut b = Rig::new(one(Mode::OmniOffPoly));
-        for (on, voice) in chase(&a) {
-            b.send(on, voice);
+        let mut source = Rig::new(one(Mode::OmniOffPoly));
+        source.send(2, control_change(moved, 1));
+        let mut successor = Rig::new(one(Mode::OmniOffPoly));
+        for (on, voice) in chase(&source) {
+            successor.send(on, voice);
         }
-        assert_eq!(b.receiver.channel_notes().mode(channel(2)), mode);
-        b.receiver.reset();
+        assert_eq!(successor.receiver.channel_notes().mode(channel(2)), mode);
+        successor.receiver.reset();
         assert_eq!(
-            b.receiver.channel_notes().mode(channel(2)),
+            successor.receiver.channel_notes().mode(channel(2)),
             Mode::OmniOffPoly
         );
     }
@@ -135,28 +142,32 @@ fn a_chase_from_a_status_brings_a_successor_in_that_status_here() {
         const { U7::new(10).unwrap() },
     );
     let every: Set<MidiChannel> = MidiChannel::all().collect();
-    let mut a = Rig::new(POLY);
-    a.send(4, control_change(126, 1));
-    let mut b = Rig::new(POLY);
+    let mut source = Rig::new(POLY);
+    source.send(4, control_change(126, 1));
+    let mut successor = Rig::new(POLY);
     for on in MidiChannel::all() {
-        b.receiver.reset_channel(on, &status);
-        b.receiver.set_mono(on, true);
+        successor.receiver.reset_channel(on, &status);
+        successor.receiver.set_mono(on, true);
     }
     let mut messages = Vec::new();
-    a.receiver
+    source
+        .receiver
         .chase_from(&status, every, |ump| messages.push(ump));
     for ump in messages {
         let Ok(Message::Midi2ChannelVoice(address, voice)) = ump.decode() else {
             panic!("a chase message is MIDI 2.0 channel voice")
         };
-        b.send(address.channel.get(), voice);
+        successor.send(address.channel.get(), voice);
     }
     for on in MidiChannel::all() {
-        let differs = b.receiver.items(on).differences(&a.receiver.items(on));
+        let differs = successor
+            .receiver
+            .items(on)
+            .differences(&source.receiver.items(on));
         assert!(differs.is_empty(), "{on:?}: {differs:?}");
         assert_eq!(
-            b.receiver.channel_notes().mode(on),
-            a.receiver.channel_notes().mode(on),
+            successor.receiver.channel_notes().mode(on),
+            source.receiver.channel_notes().mode(on),
             "{on:?}"
         );
     }
@@ -166,26 +177,34 @@ fn a_chase_from_a_status_brings_a_successor_in_that_status_here() {
 /// channel was told where that says the same, and not at all once the position was forgotten.
 #[test]
 fn a_pedal_is_chased_in_the_position_the_notes_have_it() {
-    let mut a = Rig::new(POLY);
-    a.send(0, control_change(64, 100));
-    a.send(0, control_change(66, 90));
-    let successor = |a: &Rig| {
-        let mut b = Rig::new(POLY);
-        for (on, voice) in chase(a) {
-            b.send(on, voice);
+    let mut source = Rig::new(POLY);
+    source.send(0, control_change(64, 100));
+    source.send(0, control_change(66, 90));
+    let fed_from = |source: &Rig| {
+        let mut successor = Rig::new(POLY);
+        for (on, voice) in chase(source) {
+            successor.send(on, voice);
         }
-        b
+        successor
     };
-    let b = successor(&a);
-    let notes = b.receiver.channel_notes();
+    let successor = fed_from(&source);
+    let notes = successor.receiver.channel_notes();
     assert!(notes.is_damper_down(channel(0)) && notes.is_sostenuto_down(channel(0)));
     for controller in [ControllerNumber::DAMPER_PEDAL, ControllerNumber::SOSTENUTO] {
         assert_eq!(
-            b.receiver.channel(channel(0)).controller(controller),
-            a.receiver.channel(channel(0)).controller(controller)
+            successor
+                .receiver
+                .channel(channel(0))
+                .controller(controller),
+            source.receiver.channel(channel(0)).controller(controller)
         );
     }
-    a.receiver.forget_notes();
-    let b = successor(&a);
-    assert!(!b.receiver.channel_notes().is_damper_down(channel(0)));
+    source.receiver.forget_notes();
+    let successor = fed_from(&source);
+    assert!(
+        !successor
+            .receiver
+            .channel_notes()
+            .is_damper_down(channel(0))
+    );
 }

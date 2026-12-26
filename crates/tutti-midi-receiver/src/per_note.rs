@@ -158,18 +158,18 @@ pub enum NoteEvent<Id> {
 
 /// A controller of a note and the value it was last told.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Told {
+enum NoteValue {
     /// Registered Per-Note Controller #3.
     Pitch(Pitch),
     /// Per-Note Pitch Bend.
     Bend(BendValue),
     Pressure(ControlValue),
-    /// A Registered Per-Note Controller other than #3 (which is [`Told::Pitch`]).
+    /// A Registered Per-Note Controller other than #3 (which is [`NoteValue::Pitch`]).
     Registered(RegisteredPerNoteController, ControlValue),
     Assignable(u8, ControlValue),
 }
 
-impl Told {
+impl NoteValue {
     /// A Registered Per-Note Controller's value: #3 is the pitch, its word Q7.25.
     fn registered(controller: RegisteredPerNoteController, value: ControlValue) -> Self {
         match controller {
@@ -184,20 +184,20 @@ impl Told {
             (Self::Pitch(_), Self::Pitch(_))
             | (Self::Bend(_), Self::Bend(_))
             | (Self::Pressure(_), Self::Pressure(_)) => true,
-            (Self::Registered(a, _), Self::Registered(b, _)) => a == b,
-            (Self::Assignable(a, _), Self::Assignable(b, _)) => a == b,
+            (Self::Registered(left, _), Self::Registered(right, _)) => left == right,
+            (Self::Assignable(left, _), Self::Assignable(right, _)) => left == right,
             _ => false,
         }
     }
 
     /// What a note reads of it; the pitch and its bend are read through the
     /// sounding pitch, so they are none.
-    fn control(self) -> Option<NoteControl> {
+    fn note_control(self) -> Option<NoteControl> {
         match self {
             Self::Pitch(_) | Self::Bend(_) => None,
-            Self::Pressure(v) => Some(NoteControl::Pressure(v)),
-            Self::Registered(c, v) => Some(NoteControl::Registered(c, v)),
-            Self::Assignable(i, v) => Some(NoteControl::Assignable(i, v)),
+            Self::Pressure(value) => Some(NoteControl::Pressure(value)),
+            Self::Registered(controller, value) => Some(NoteControl::Registered(controller, value)),
+            Self::Assignable(index, value) => Some(NoteControl::Assignable(index, value)),
         }
     }
 }
@@ -206,23 +206,23 @@ impl Told {
 #[derive(Debug, Clone, Copy)]
 struct Values {
     len: usize,
-    set: [Told; NOTE_CONTROLS],
+    set: [NoteValue; NOTE_CONTROLS],
 }
 
 impl Values {
     const NONE: Values = Values {
         len: 0,
-        set: [Told::Pressure(ControlValue::MIN); NOTE_CONTROLS],
+        set: [NoteValue::Pressure(ControlValue::MIN); NOTE_CONTROLS],
     };
 
-    /// Records `told`, the most recent. The oldest goes if the table is full: whether one
+    /// Records `value`, the most recent. The oldest goes if the table is full: whether one
     /// did.
-    fn set(&mut self, told: Told) -> bool {
-        if let Some(e) = self.set[..self.len]
+    fn set_value(&mut self, value: NoteValue) -> bool {
+        if let Some(stored) = self.set[..self.len]
             .iter_mut()
-            .find(|e| e.same_controller(told))
+            .find(|stored| stored.same_controller(value))
         {
-            *e = told;
+            *stored = value;
             return false;
         }
         let full = self.len == NOTE_CONTROLS;
@@ -230,32 +230,32 @@ impl Values {
             self.set.copy_within(1.., 0);
             self.len -= 1;
         }
-        self.set[self.len] = told;
+        self.set[self.len] = value;
         self.len += 1;
         full
     }
 
-    fn told(&self) -> &[Told] {
+    fn recorded(&self) -> &[NoteValue] {
         &self.set[..self.len]
     }
 
     fn pitch(&self) -> Option<Pitch> {
-        self.told().iter().find_map(|t| match t {
-            Told::Pitch(p) => Some(*p),
+        self.recorded().iter().find_map(|value| match value {
+            NoteValue::Pitch(pitch) => Some(*pitch),
             _ => None,
         })
     }
 
     fn bend(&self) -> Option<BendValue> {
-        self.told().iter().find_map(|t| match t {
-            Told::Bend(b) => Some(*b),
+        self.recorded().iter().find_map(|value| match value {
+            NoteValue::Bend(bend) => Some(*bend),
             _ => None,
         })
     }
 
     fn pressure(&self) -> Option<ControlValue> {
-        self.told().iter().find_map(|t| match t {
-            Told::Pressure(v) => Some(*v),
+        self.recorded().iter().find_map(|value| match value {
+            NoteValue::Pressure(value) => Some(*value),
             _ => None,
         })
     }
@@ -265,7 +265,7 @@ impl Values {
 #[derive(Debug, Clone, Copy)]
 struct Entry<Id> {
     id: Id,
-    told: Option<Pitch>,
+    own_pitch: Option<Pitch>,
     /// How far its key sounds from equal temperament: the caller's tuning.
     tuning: Semitones,
     /// The Per-Note Pitch Bend it sounds with, in semitones (`None`: never bent, or reset).
@@ -292,16 +292,22 @@ impl<Id: Copy + Eq> Live<Id> {
         self.notes
             .into_iter()
             .flatten()
-            .filter(|e| !e.detached)
-            .map(|e| e.id)
+            .filter(|stored| !stored.detached)
+            .map(|stored| stored.id)
     }
 
     fn responding_mut(&mut self) -> impl Iterator<Item = &mut Entry<Id>> {
-        self.notes.iter_mut().flatten().filter(|e| !e.detached)
+        self.notes
+            .iter_mut()
+            .flatten()
+            .filter(|stored| !stored.detached)
     }
 
-    fn entry(&mut self, id: Id) -> Option<&mut Entry<Id>> {
-        self.notes.iter_mut().flatten().find(|e| e.id == id)
+    fn note_mut(&mut self, id: Id) -> Option<&mut Entry<Id>> {
+        self.notes
+            .iter_mut()
+            .flatten()
+            .find(|stored| stored.id == id)
     }
 
     /// Removes the note at `at`; the later ones move up.
@@ -317,10 +323,10 @@ impl<Id: Copy + Eq> Live<Id> {
     fn push(&mut self, entry: Entry<Id>) -> bool {
         let mut lost = false;
         if self.notes.iter().all(Option::is_some) {
-            lost = self.notes[0].is_some_and(|e| !e.released);
+            lost = self.notes[0].is_some_and(|stored| !stored.released);
             self.remove_at(0);
         }
-        if let Some(free) = self.notes.iter_mut().find(|e| e.is_none()) {
+        if let Some(free) = self.notes.iter_mut().find(|stored| stored.is_none()) {
             *free = Some(entry);
         }
         lost
@@ -330,15 +336,19 @@ impl<Id: Copy + Eq> Live<Id> {
         while let Some(at) = self
             .notes
             .iter()
-            .position(|e| e.is_some_and(|e| e.id == id))
+            .position(|stored| stored.is_some_and(|stored| stored.id == id))
         {
             self.remove_at(at);
         }
     }
 
     /// The oldest note without a Note Off takes one.
-    fn note_off(&mut self) -> Option<Id> {
-        let entry = self.notes.iter_mut().flatten().find(|e| !e.released)?;
+    fn take_note_off(&mut self) -> Option<Id> {
+        let entry = self
+            .notes
+            .iter_mut()
+            .flatten()
+            .find(|stored| !stored.released)?;
         entry.released = true;
         Some(entry.id)
     }
@@ -350,27 +360,27 @@ impl<Id: Copy + Eq> Live<Id> {
     }
 
     /// Every responding note is told `pitch`.
-    fn tell_all(&mut self, pitch: Pitch) {
+    fn set_pitch_of_all(&mut self, pitch: Pitch) {
         for entry in self.responding_mut() {
-            entry.told = Some(pitch);
+            entry.own_pitch = Some(pitch);
         }
     }
 
     /// Every responding note forgets the pitch and the bend it was told.
     fn reset(&mut self) {
         for entry in self.responding_mut() {
-            entry.told = None;
+            entry.own_pitch = None;
             entry.bend = None;
         }
     }
 }
 
-/// The pitch of a note of `key` before any bend, as a note number: the one it was `told`,
+/// The pitch of a note of `key` before any bend, as a note number: its `own_pitch`,
 /// else its key moved by `tuning`. A told pitch stands for both: M2-104 sections 7.4.15.2
 /// (Pitch 7.25) and 7.4.15.3 (Attribute Pitch 7.9) have it override what the MIDI Tuning
 /// Standard set.
-fn key_pitch(key: NoteNumber, told: Option<Pitch>, tuning: Semitones) -> Semitones {
-    match told {
+fn key_pitch(key: NoteNumber, own_pitch: Option<Pitch>, tuning: Semitones) -> Semitones {
+    match own_pitch {
         Some(pitch) => pitch.to_semitones(),
         None => Semitones::new(f64::from(key.get()) + tuning.get()),
     }
@@ -385,11 +395,11 @@ fn per_note_bend(bend: Option<Semitones>) -> Semitones {
 /// (M2-104 section 7.4.15), in Q7.25.
 fn sounding(
     key: NoteNumber,
-    told: Option<Pitch>,
+    own_pitch: Option<Pitch>,
     tuning: Semitones,
     bend: Option<Semitones>,
 ) -> Pitch {
-    let sum = key_pitch(key, told, tuning).get() + per_note_bend(bend).get();
+    let sum = key_pitch(key, own_pitch, tuning).get() + per_note_bend(bend).get();
     Pitch::from_q7_25(0).offset_by(Semitones::new(sum))
 }
 
@@ -400,7 +410,7 @@ fn sounding(
 ///
 /// # Examples
 ///
-/// Press a key, lean on it, and release:
+/// Press a key, press harder, and release:
 ///
 /// ```
 /// # use tutti_ump::function_block::GroupsSpanned;
@@ -416,10 +426,10 @@ fn sounding(
 /// assert_eq!(notes.start(address, note, Attribute::NoAttributeData, 7),
 ///            [NoteEvent::Started { id: 7, address, note }]);
 /// // The player leans on it.
-/// let lean = ChannelVoice::PolyPressure { note, value: ControlValue::MAX };
-/// assert_eq!(notes.receive(address, lean).len(), 1);
+/// let press = ChannelVoice::PolyPressure { note, value: ControlValue::MAX };
+/// assert_eq!(notes.receive(address, press).len(), 1);
 /// // Released: the note still sounds its tail until you end it.
-/// assert_eq!(notes.note_off(address, note), Some(7));
+/// assert_eq!(notes.receive_note_off(address, note), Some(7));
 /// notes.end(address, note, 7);
 /// ```
 ///
@@ -512,7 +522,7 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
     /// default). This is the only call that allocates.
     ///
     /// A message or note for a Group past `groups` is ignored: the calls return no events, and
-    /// [`note_off`](Self::note_off) returns `None`.
+    /// [`receive_note_off`](Self::receive_note_off) returns `None`.
     ///
     /// # Examples
     ///
@@ -624,7 +634,7 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
     ///
     /// It takes the per-note controllers, key pressure, per-note bend, Per-Note Management and RPN
     /// 00/07 (also its relative form). Every other message returns nothing. A Note On is yours to
-    /// [`start`](Self::start), and a Note Off yours to match with [`note_off`](Self::note_off).
+    /// [`start`](Self::start), and a Note Off yours to match with [`receive_note_off`](Self::receive_note_off).
     ///
     /// The returned events are valid until the next call. A registered per-note controller number
     /// that Appendix A reserves is ignored.
@@ -662,34 +672,34 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
                 note,
                 controller: MaybeReserved::Value(controller),
                 value,
-            } => self.control(address, note, Told::registered(controller, value)),
+            } => self.set_note_value(address, note, NoteValue::registered(controller, value)),
             ChannelVoice::AssignablePerNoteController {
                 note,
                 controller,
                 value,
-            } => self.control(address, note, Told::Assignable(controller, value)),
+            } => self.set_note_value(address, note, NoteValue::Assignable(controller, value)),
             ChannelVoice::PerNotePitchBend { note, value } => {
-                self.control(address, note, Told::Bend(value));
+                self.set_note_value(address, note, NoteValue::Bend(value));
             }
             ChannelVoice::PolyPressure { note, value } => {
-                self.control(address, note, Told::Pressure(value));
+                self.set_note_value(address, note, NoteValue::Pressure(value));
             }
             ChannelVoice::PerNoteManagement { note, management } => {
-                self.management(address, note, management);
+                self.receive_management(address, note, management);
             }
             ChannelVoice::RegisteredController { controller, value }
                 if controller == Rpn::SENSITIVITY_OF_PER_NOTE_PITCH_BEND =>
             {
                 // Q7.25 semitones (M2-104 section 7.4.13), as a Pitch is.
                 let range = Pitch::from_q7_25(value.get()).to_semitones();
-                self.sensitivity(address, |_| range);
+                self.change_sensitivity(address, |_| range);
             }
             ChannelVoice::RelativeRegisteredController { controller, data }
                 if controller == Rpn::SENSITIVITY_OF_PER_NOTE_PITCH_BEND =>
             {
                 // A delta in the word's units (section 7.4.8), which stops at
                 // either end of the word.
-                self.sensitivity(address, |now| {
+                self.change_sensitivity(address, |now| {
                     let word = sensitivity_data(now).saturating_add_signed(data);
                     Pitch::from_q7_25(word.get()).to_semitones()
                 });
@@ -761,11 +771,11 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
         };
         let values = self.values[at];
         // The attribute overrides what the number has, for this note alone.
-        let told = attribute.pitch().or_else(|| values.pitch());
-        let bend = self.bend_of(at, address);
+        let own_pitch = attribute.pitch().or_else(|| values.pitch());
+        let bend = self.slot_bend(at, address);
         let evicted = self.live[at].push(Entry {
             id,
-            told,
+            own_pitch,
             tuning,
             bend,
             released: false,
@@ -773,12 +783,16 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
         });
         self.losses += Losses::evicted(u64::from(evicted));
         self.out.push(NoteEvent::Started { id, address, note });
-        for control in values.told().iter().filter_map(|t| t.control()) {
+        for control in values
+            .recorded()
+            .iter()
+            .filter_map(|value| value.note_control())
+        {
             self.out.push(NoteEvent::Control { id, note, control });
         }
         // A note told nothing sounds at its tuned key, which is the
         // instrument's own default: no event.
-        let now = sounding(note, told, tuning, bend);
+        let now = sounding(note, own_pitch, tuning, bend);
         if now != sounding(note, None, tuning, None) {
             let control = NoteControl::Pitch(now);
             self.out.push(NoteEvent::Control { id, note, control });
@@ -822,11 +836,11 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
         let Some(at) = self.slot(address, note) else {
             return &self.out;
         };
-        if let Some(entry) = self.live[at].entry(id)
+        if let Some(entry) = self.live[at].note_mut(id)
             && entry.tuning != tuning
         {
             entry.tuning = tuning;
-            if entry.told.is_none() && entry.bend.is_some() {
+            if entry.own_pitch.is_none() && entry.bend.is_some() {
                 let control = NoteControl::Pitch(sounding(note, None, tuning, entry.bend));
                 self.out.push(NoteEvent::Control { id, note, control });
             }
@@ -855,23 +869,23 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
     /// # let note = NoteNumber::new(60).unwrap();
     /// notes.start(address, note, Attribute::NoAttributeData, 1);
     /// notes.start(address, note, Attribute::NoAttributeData, 2);
-    /// assert_eq!(notes.note_off(address, note), Some(1));
-    /// assert_eq!(notes.note_off(address, note), Some(2));
-    /// assert_eq!(notes.note_off(address, note), None);
+    /// assert_eq!(notes.receive_note_off(address, note), Some(1));
+    /// assert_eq!(notes.receive_note_off(address, note), Some(2));
+    /// assert_eq!(notes.receive_note_off(address, note), None);
     /// ```
-    pub fn note_off(&mut self, address: Address, note: NoteNumber) -> Option<Id> {
+    pub fn receive_note_off(&mut self, address: Address, note: NoteNumber) -> Option<Id> {
         let at = self.slot(address, note)?;
-        self.live[at].note_off()
+        self.live[at].take_note_off()
     }
 
     /// The number's stored Per-Note Pitch Bend over the channel's sensitivity.
-    fn bend_of(&self, at: usize, address: Address) -> Option<Semitones> {
+    fn slot_bend(&self, at: usize, address: Address) -> Option<Semitones> {
         let range = self
             .channel_index(address)
-            .map_or(self.default_range, |c| self.ranges[c]);
+            .map_or(self.default_range, |channel| self.ranges[channel]);
         self.values[at]
             .bend()
-            .map(|v| range * Bipolar::round_from(v).get())
+            .map(|value| range * Bipolar::round_from(value).get())
     }
 
     /// The Note Number of slot `at`.
@@ -884,17 +898,17 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
 
     /// A controller arrives: it becomes the number's stored value and moves
     /// every live note of the number.
-    fn control(&mut self, address: Address, note: NoteNumber, told: Told) {
+    fn set_note_value(&mut self, address: Address, note: NoteNumber, value: NoteValue) {
         let Some(at) = self.slot(address, note) else {
             return;
         };
-        let evicted = self.values[at].set(told);
+        let evicted = self.values[at].set_value(value);
         self.losses += Losses::evicted(u64::from(evicted));
-        match told {
-            Told::Pitch(pitch) => self.live[at].tell_all(pitch),
-            Told::Bend(_) => {}
+        match value {
+            NoteValue::Pitch(pitch) => self.live[at].set_pitch_of_all(pitch),
+            NoteValue::Bend(_) => {}
             _ => {
-                let Some(control) = told.control() else {
+                let Some(control) = value.note_control() else {
                     return;
                 };
                 for id in self.live[at].responding() {
@@ -903,22 +917,27 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
                 return;
             }
         }
-        self.sound_all(at, address);
+        self.send_pitches(at, address);
     }
 
     /// Each live note of slot `at` is told its sounding pitch.
-    fn sound_all(&mut self, at: usize, address: Address) {
+    fn send_pitches(&mut self, at: usize, address: Address) {
         let note = Self::key(at);
-        let bend = self.bend_of(at, address);
+        let bend = self.slot_bend(at, address);
         for entry in self.live[at].responding_mut() {
             entry.bend = bend;
-            let control = NoteControl::Pitch(sounding(note, entry.told, entry.tuning, bend));
+            let control = NoteControl::Pitch(sounding(note, entry.own_pitch, entry.tuning, bend));
             let id = entry.id;
             self.out.push(NoteEvent::Control { id, note, control });
         }
     }
 
-    fn management(&mut self, address: Address, note: NoteNumber, management: PerNoteManagement) {
+    fn receive_management(
+        &mut self,
+        address: Address,
+        note: NoteNumber,
+        management: PerNoteManagement,
+    ) {
         let Some(at) = self.slot(address, note) else {
             return;
         };
@@ -935,14 +954,18 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
     }
 
     /// The channel's sensitivity becomes `change` of what it is.
-    fn sensitivity(&mut self, address: Address, change: impl FnOnce(Semitones) -> Semitones) {
-        let Some(c) = self.channel_index(address) else {
+    fn change_sensitivity(
+        &mut self,
+        address: Address,
+        change: impl FnOnce(Semitones) -> Semitones,
+    ) {
+        let Some(channel) = self.channel_index(address) else {
             return;
         };
-        self.ranges[c] = change(self.ranges[c]);
-        for at in c * KEYS..(c + 1) * KEYS {
+        self.ranges[channel] = change(self.ranges[channel]);
+        for at in channel * KEYS..(channel + 1) * KEYS {
             if self.values[at].bend().is_some() {
-                self.sound_all(at, address);
+                self.send_pitches(at, address);
             }
         }
     }
@@ -972,16 +995,16 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
     /// ```
     pub fn reset_pressure(&mut self, address: Address) -> &[NoteEvent<Id>] {
         self.out.clear();
-        let Some(c) = self.channel_index(address) else {
+        let Some(channel) = self.channel_index(address) else {
             return &self.out;
         };
         for (key, number) in (0..).map_while(NoteNumber::new).enumerate() {
-            let at = c * KEYS + key;
+            let at = channel * KEYS + key;
             if self.values[at]
                 .pressure()
-                .is_some_and(|v| v != ControlValue::MIN)
+                .is_some_and(|value| value != ControlValue::MIN)
             {
-                self.control(address, number, Told::Pressure(ControlValue::MIN));
+                self.set_note_value(address, number, NoteValue::Pressure(ControlValue::MIN));
             }
         }
         &self.out
@@ -1007,8 +1030,8 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
     /// notes.start(address, note, Attribute::NoAttributeData, 1);
     /// notes.start(address, note, Attribute::NoAttributeData, 2);
     /// notes.end(address, note, 1);
-    /// let lean = ChannelVoice::PolyPressure { note, value: ControlValue::MAX };
-    /// assert_eq!(notes.receive(address, lean).len(), 1);
+    /// let press = ChannelVoice::PolyPressure { note, value: ControlValue::MAX };
+    /// assert_eq!(notes.receive(address, press).len(), 1);
     /// ```
     pub fn end(&mut self, address: Address, note: NoteNumber, id: Id) {
         if let Some(at) = self.slot(address, note) {
@@ -1038,32 +1061,38 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
         let Some(channel) = self.channel_index(address) else {
             return;
         };
-        self.channel_slots(address).fill(Live::NONE);
+        self.channel_slots_mut(address).fill(Live::NONE);
         self.values[channel * KEYS..(channel + 1) * KEYS].fill(Values::NONE);
         self.ranges[channel] = self.default_range;
     }
 
     /// The numbers of `address`'s channel, or none for a Group the state is not sized for.
-    fn channel_slots(&mut self, address: Address) -> &mut [Live<Id>] {
+    fn channel_slots_mut(&mut self, address: Address) -> &mut [Live<Id>] {
         match self.channel_index(address) {
-            Some(c) => &mut self.live[c * KEYS..(c + 1) * KEYS],
+            Some(channel) => &mut self.live[channel * KEYS..(channel + 1) * KEYS],
             None => &mut [],
         }
     }
 
     /// The Note Number note `id` of `address` was started on.
     pub(crate) fn note_number(&self, address: Address, id: Id) -> Option<NoteNumber> {
-        let c = self.channel_index(address)?;
-        (c * KEYS..(c + 1) * KEYS)
-            .find(|&at| self.live[at].notes.iter().flatten().any(|e| e.id == id))
+        let channel = self.channel_index(address)?;
+        (channel * KEYS..(channel + 1) * KEYS)
+            .find(|&at| {
+                self.live[at]
+                    .notes
+                    .iter()
+                    .flatten()
+                    .any(|stored| stored.id == id)
+            })
             .map(Self::key)
     }
 
     /// The pitch note `id` of `note` on `address` sounds at, without the channel's Pitch Bend
     /// and Channel Tuning.
     pub(crate) fn pitch(&self, address: Address, note: NoteNumber, id: Id) -> Option<Pitch> {
-        let e = self.entry(address, note, id)?;
-        Some(sounding(note, e.told, e.tuning, e.bend))
+        let stored = self.live_note(address, note, id)?;
+        Some(sounding(note, stored.own_pitch, stored.tuning, stored.bend))
     }
 
     /// The [`key_pitch`] of note `id`.
@@ -1073,8 +1102,8 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
         note: NoteNumber,
         id: Id,
     ) -> Option<Semitones> {
-        let e = self.entry(address, note, id)?;
-        Some(key_pitch(note, e.told, e.tuning))
+        let stored = self.live_note(address, note, id)?;
+        Some(key_pitch(note, stored.own_pitch, stored.tuning))
     }
 
     /// The [`per_note_bend`] of note `id`.
@@ -1084,19 +1113,23 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
         note: NoteNumber,
         id: Id,
     ) -> Option<Semitones> {
-        let e = self.entry(address, note, id)?;
-        Some(per_note_bend(e.bend))
+        let stored = self.live_note(address, note, id)?;
+        Some(per_note_bend(stored.bend))
     }
 
-    fn entry(&self, address: Address, note: NoteNumber, id: Id) -> Option<&Entry<Id>> {
+    fn live_note(&self, address: Address, note: NoteNumber, id: Id) -> Option<&Entry<Id>> {
         let at = self.slot(address, note)?;
-        self.live[at].notes.iter().flatten().find(|e| e.id == id)
+        self.live[at]
+            .notes
+            .iter()
+            .flatten()
+            .find(|stored| stored.id == id)
     }
 
     /// Every note of `address`'s channel that `is_down` does not answer for has had its Note
     /// Off.
     pub(crate) fn release_unless(&mut self, address: Address, is_down: impl Fn(Id) -> bool) {
-        for live in self.channel_slots(address) {
+        for live in self.channel_slots_mut(address) {
             for entry in live.notes.iter_mut().flatten() {
                 entry.released |= !is_down(entry.id);
             }
@@ -1105,8 +1138,8 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
 
     /// Note `id` of `address` has had its Note Off.
     pub(crate) fn release(&mut self, address: Address, id: Id) {
-        for live in self.channel_slots(address) {
-            if let Some(entry) = live.entry(id) {
+        for live in self.channel_slots_mut(address) {
+            if let Some(entry) = live.note_mut(id) {
                 entry.released = true;
             }
         }
@@ -1114,7 +1147,7 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
 
     /// Every note of `address`'s channel has ended. The values stay.
     pub(crate) fn end_channel(&mut self, address: Address) {
-        self.channel_slots(address).fill(Live::NONE);
+        self.channel_slots_mut(address).fill(Live::NONE);
     }
 
     /// Every note has ended. The values and the sensitivities stay.

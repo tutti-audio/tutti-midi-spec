@@ -2230,7 +2230,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// ```
     #[must_use]
     pub fn chase_pieces(&self) -> Pieces {
-        Pieces::of_chase(self.universal.tuning().capacity(), self.stores_first())
+        Pieces::chase(self.universal.tuning().capacity(), self.stores_first())
     }
 
     /// Writes one `piece` of the chase.

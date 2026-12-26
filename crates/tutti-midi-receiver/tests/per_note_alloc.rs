@@ -65,12 +65,12 @@ fn per_note_state_is_allocation_free() {
                     value: ControlValue::new((round % 48) << 25),
                 },
             ];
-            for &m in &messages {
-                std::hint::black_box(state.receive(address, m));
-                std::hint::black_box(twin.receive(address, m));
+            for &message in &messages {
+                std::hint::black_box(state.receive(address, message));
+                std::hint::black_box(twin.receive(address, message));
             }
             std::hint::black_box(state.start(address, note, Attribute::NoAttributeData, round));
-            std::hint::black_box(state.note_off(address, note));
+            std::hint::black_box(state.receive_note_off(address, note));
             std::hint::black_box(state.reset_pressure(address));
             state.end(address, note, round);
             if round % 131 == 130 {

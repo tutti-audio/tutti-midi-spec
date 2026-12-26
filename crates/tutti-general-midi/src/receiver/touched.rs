@@ -454,7 +454,7 @@ impl<Id: Copy + Eq + core::fmt::Debug> Receiver<Id> {
     #[must_use]
     pub fn chase_return_pieces(&self, touched: &Touched) -> Pieces {
         let tunings = &touched.tunings;
-        Pieces::of_returns(self.config.tuning, tunings.banks, tunings.programs)
+        Pieces::returns(self.config.tuning, tunings.banks, tunings.programs)
     }
 
     /// Writes one `piece` of the returns of `touched`.

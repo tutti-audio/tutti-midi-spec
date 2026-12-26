@@ -13,7 +13,7 @@ use super::*;
 const WORD: ControlValue = ControlValue::new(0x1234_5678);
 
 /// The message that gives `item` a value it does not start with.
-fn told(item: ChannelItem) -> ChannelVoice {
+fn sent(item: ChannelItem) -> ChannelVoice {
     // A Registered Controller's MSB is the top 7 bits of its word.
     let msb = |number: u8, value: u32| registered(number, value << 25);
     match item {
@@ -75,7 +75,7 @@ fn every_item_goes_through_every_operation() {
         let on = channel(0);
         let other = channel(1);
 
-        let received = receiver.receive(on, told(item), 1, |_| None);
+        let received = receiver.receive(on, sent(item), 1, |_| None);
         assert!(received.changed.contains(item), "{item:?}");
         assert!(received.channels.contains(on), "{item:?}");
         assert!(receiver.moved(on).contains(item), "{item:?}");

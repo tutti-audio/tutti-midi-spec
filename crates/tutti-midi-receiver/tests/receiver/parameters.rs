@@ -22,12 +22,12 @@ fn number(bank: u8, index: u8) -> (U7, U7) {
 
 fn registered_parameter(bank: u8, index: u8) -> Parameter {
     let (bank, index) = number(bank, index);
-    Parameter::registered(Rpn::new(bank, index)).unwrap()
+    Parameter::try_from(Rpn::new(bank, index)).unwrap()
 }
 
 fn assignable_parameter(bank: u8, index: u8) -> Parameter {
     let (bank, index) = number(bank, index);
-    Parameter::assignable(Nrpn::new(bank, index)).unwrap()
+    Parameter::try_from(Nrpn::new(bank, index)).unwrap()
 }
 
 fn assignable(bank: u8, index: u8, value: u32) -> ChannelVoice {
@@ -71,13 +71,13 @@ fn a_parameter_kept_by_number_goes_through_every_operation() {
     assert_eq!(received.entry, Some(Item::Parameter(own)));
     assert!(received.changed.is_empty());
     let message = ChannelVoice::RegisteredController {
-        controller: registered_one.as_registered().unwrap(),
+        controller: registered_one.rpn().unwrap(),
         value: ControlValue::new(5),
     };
     let _ = receiver.receive(on, message, 1, |_| None);
-    let told: Vec<_> = receiver.parameters(on).collect();
+    let chased: Vec<_> = receiver.parameters(on).collect();
     assert_eq!(
-        told,
+        chased,
         [
             (registered_one, ControlValue::new(5)),
             (own, ControlValue::new(77))
@@ -92,10 +92,10 @@ fn a_parameter_kept_by_number_goes_through_every_operation() {
     receiver.reset();
     assert_eq!(receiver.parameters(on).count(), 0);
     let _ = receiver.restore(&into).unwrap();
-    assert_eq!(receiver.parameters(on).collect::<Vec<_>>(), told);
+    assert_eq!(receiver.parameters(on).collect::<Vec<_>>(), chased);
 
     let _ = receiver.copy_channel(on, other, |_, _| Semitones::new(0.0));
-    assert_eq!(receiver.parameters(other).collect::<Vec<_>>(), told);
+    assert_eq!(receiver.parameters(other).collect::<Vec<_>>(), chased);
 
     let mut successor = fresh.clone();
     let mut messages = Vec::new();
@@ -106,7 +106,7 @@ fn a_parameter_kept_by_number_goes_through_every_operation() {
         };
         let _ = successor.receive(address.channel, voice, 2, |_| None);
     }
-    assert_eq!(successor.parameters(on).collect::<Vec<_>>(), told);
+    assert_eq!(successor.parameters(on).collect::<Vec<_>>(), chased);
 
     let _ = receiver.return_item(on, own, &POLY.start, |_, _| Semitones::new(0.0));
     assert_eq!(receiver.parameter(on, own), None);

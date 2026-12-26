@@ -14,7 +14,7 @@ use crate::items::{ChannelItem, DataController, Generator, ItemSet, LAST_RANK, S
 use crate::parameter::{Item, Parameter, ParameterCapacity};
 use crate::per_note::{MAX_EVENTS, NoteEvent, PerNoteState, sensitivity_data};
 use crate::pool::Pool;
-use crate::settings::{Changed, Channel, ChannelSettings, unkept_slot};
+use crate::settings::{Changed, Channel, ChannelSettings, translator_slot};
 use crate::soundfont_selector::Selector;
 use tutti_ump::function_block::GroupsSpanned;
 use tutti_ump::midi2::{Attribute, ChannelVoice, ControlValue, Velocity};
@@ -160,7 +160,7 @@ impl<Id: Copy + Eq> Output<Id> {
         true
     }
 
-    fn per_note(&mut self, events: impl Fn(&mut PerNoteState<Id>) -> &[NoteEvent<Id>]) {
+    fn push_per_note(&mut self, events: impl Fn(&mut PerNoteState<Id>) -> &[NoteEvent<Id>]) {
         let events = events(&mut self.per_note);
         self.out.extend(
             events
@@ -172,7 +172,7 @@ impl<Id: Copy + Eq> Output<Id> {
 
     /// Reports the channel note receiver's `events` of a message read on `channel`, and keeps
     /// the per-note state to the notes they leave sounding.
-    fn notes(
+    fn push_notes(
         &mut self,
         channel: MidiChannel,
         events: &[midi1::Event<Id, NoteData>],
@@ -209,7 +209,7 @@ impl<Id: Copy + Eq> Output<Id> {
                 // A key that returns is the same strike: it is kept once.
                 self.per_note.end(address, note.key, note.id);
                 let offset = tuning(note.channel, note.key);
-                self.per_note(|state| {
+                self.push_per_note(|state| {
                     state.start_tuned(address, note.key, note.velocity.attribute, offset, note.id)
                 });
             }
@@ -478,17 +478,17 @@ impl<Id: Copy + Eq> Receiver<Id> {
         };
         // The Translator takes these up; they are read back by number.
         if let channel_voice::Message::ControlChange { controller, value } = message
-            && unkept_slot(controller).is_some()
+            && translator_slot(controller).is_some()
             && let Some(read) = self.notes.voice_channel(channel)
         {
-            self.channels[read.index()].control_midi1(controller, value);
+            self.channels[read.index()].set_controller_midi1(controller, value);
         }
         let read = self.notes.voice_channel(channel);
         let mut selects = false;
         let mut generator = None;
         if let channel_voice::Message::ControlChange { controller, value } = message {
             generator = self.soundfont[channel.index()]
-                .control_change(controller, value)
+                .receive_control_change(controller, value)
                 .map(|(index, data)| ChannelVoice::AssignableController {
                     controller: Nrpn::new(soundfont_nrpn::BANK, index),
                     value: ControlValue::from(data),
@@ -496,7 +496,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
             selects = SELECTS.contains(&controller);
             if let Some(step) = DataStep::from_controller(controller)
                 && let Some(read) = read
-                && let Some(voice) = self.stepped(address, read, step)
+                && let Some(voice) = self.step_selected(address, read, step)
             {
                 return Some(voice);
             }
@@ -508,7 +508,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
             _ => None,
         });
         if selects && let Some(read) = read {
-            self.offer_data_msb(address, read, translated);
+            self.set_translator_data_msb(address, read, translated);
         }
         // SoundFont's Data Entry is read by its own rule, not by the Default Translation's.
         generator
@@ -524,13 +524,18 @@ impl<Id: Copy + Eq> Receiver<Id> {
 
     /// The setting a Data Increment or Decrement of the parameter `address` has selected makes
     /// of the value `read` has (RP-018). A parameter with no value yet steps from 0.
-    fn stepped(&self, address: Address, read: MidiChannel, step: DataStep) -> Option<ChannelVoice> {
+    fn step_selected(
+        &self,
+        address: Address,
+        read: MidiChannel,
+        step: DataStep,
+    ) -> Option<ChannelVoice> {
         let now = |parameter| {
             self.parameter(read, parameter)
                 .map_or(DataEntry::from(ControlValue::MIN), DataEntry::from)
         };
         if let Some(rpn) = self.translator.selected_registered(address) {
-            let value = match Parameter::registered(rpn) {
+            let value = match Parameter::try_from(rpn).ok() {
                 Some(parameter) => ControlValue::from_registered(
                     rpn.index(),
                     step.apply(rpn, now(parameter)).to_u14(),
@@ -543,7 +548,9 @@ impl<Id: Copy + Eq> Receiver<Id> {
             });
         }
         let nrpn = self.translator.selected_assignable(address)?;
-        let parameter = Parameter::assignable(nrpn).filter(|_| self.config.reads_nrpn)?;
+        let parameter = Parameter::try_from(nrpn)
+            .ok()
+            .filter(|_| self.config.reads_nrpn)?;
         // No registered number's own step: one of the 14 bits.
         let data = step.apply(Rpn::NULL, now(parameter));
         Some(ChannelVoice::AssignableController {
@@ -555,7 +562,12 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// A select has named a parameter: gives the Translator the MSB of the value `read` has of
     /// it, so that a lone LSB fine-tunes that parameter and not the one before. `sent` is what
     /// the select made the Translator send, which `read` has not been told yet.
-    fn offer_data_msb(&mut self, address: Address, read: MidiChannel, sent: Option<ChannelVoice>) {
+    fn set_translator_data_msb(
+        &mut self,
+        address: Address,
+        read: MidiChannel,
+        sent: Option<ChannelVoice>,
+    ) {
         let settings = &self.channels[read.index()];
         let data = if let Some(rpn) = self.translator.selected_registered(address) {
             if matches!(sent, Some(ChannelVoice::RegisteredController { controller, .. })
@@ -563,7 +575,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
             {
                 return;
             }
-            match Parameter::registered(rpn) {
+            match Parameter::try_from(rpn).ok() {
                 Some(parameter) => self.parameter(read, parameter).map(DataEntry::from),
                 None => settings.registered_data(rpn),
             }
@@ -573,7 +585,8 @@ impl<Id: Copy + Eq> Receiver<Id> {
             {
                 return;
             }
-            Parameter::assignable(nrpn)
+            Parameter::try_from(nrpn)
+                .ok()
                 .and_then(|parameter| self.parameter(read, parameter))
                 .map(DataEntry::from)
         } else {
@@ -603,7 +616,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// use tutti_midi_receiver::midi1::parameter_number::Nrpn;
     ///
     /// let number = Nrpn::new(U7::new(3).unwrap(), U7::new(4).unwrap());
-    /// let parameter = Parameter::assignable(number).unwrap();
+    /// let parameter = Parameter::try_from(number).unwrap();
     /// assert_eq!(receiver.parameter(channel, parameter), None);
     ///
     /// let message = ChannelVoice::AssignableController {
@@ -634,7 +647,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
             .flat_map(|owner| {
                 self.parameters
                     .iter(owner)
-                    .filter_map(move |(id, value)| Some((Parameter::at(owner, id)?, value)))
+                    .filter_map(move |(id, value)| Some((Parameter::from_place(owner, id)?, value)))
             })
     }
 
@@ -642,8 +655,9 @@ impl<Id: Copy + Eq> Receiver<Id> {
     ///
     /// On a Mono channel (one note at a time) with other keys still down, a Note Off asks `choose`
     /// which key sounds next, as in
-    /// [`midi1::receiver::Receiver::note_off`](tutti_midi1::receiver::Receiver::note_off). Keys
-    /// are in equal temperament; for another tuning use [`receive_tuned`](Self::receive_tuned).
+    /// [`midi1::receiver::Receiver::note_off`](tutti_midi1::receiver::Receiver::note_off).
+    /// Keys are in equal temperament; for another tuning use
+    /// [`receive_tuned`](Self::receive_tuned).
     ///
     /// See the [type's example](Self#examples).
     pub fn receive(
@@ -685,9 +699,9 @@ impl<Id: Copy + Eq> Receiver<Id> {
     ///     velocity: Velocity::new(0x8000),
     ///     attribute: Attribute::NoAttributeData,
     /// };
-    /// assert_eq!(receiver.note_on(channel, key, data, 1).note, Some(1));
+    /// assert_eq!(receiver.receive_note_on(channel, key, data, 1).note, Some(1));
     /// ```
-    pub fn note_on(
+    pub fn receive_note_on(
         &mut self,
         channel: MidiChannel,
         key: NoteNumber,
@@ -731,10 +745,10 @@ impl<Id: Copy + Eq> Receiver<Id> {
     ///     velocity: Velocity::new(0x8000),
     ///     attribute: Attribute::NoAttributeData,
     /// };
-    /// assert_eq!(receiver.note_on(channel, key, data, 1).note, Some(1));
-    /// assert_eq!(receiver.note_off(channel, key, data, |_| None).note, Some(1));
+    /// assert_eq!(receiver.receive_note_on(channel, key, data, 1).note, Some(1));
+    /// assert_eq!(receiver.receive_note_off(channel, key, data, |_| None).note, Some(1));
     /// ```
-    pub fn note_off(
+    pub fn receive_note_off(
         &mut self,
         channel: MidiChannel,
         key: NoteNumber,
@@ -750,7 +764,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
             let tuning = |_, _| Semitones::new(0.0);
             let before = self.notes.mode_settings(read);
             let note = self.end_note(channel, read, key, data, &tuning, choose);
-            self.mode_moved(read, before);
+            self.mark_mode_moved(read, before);
             note
         });
         Received {
@@ -817,14 +831,14 @@ impl<Id: Copy + Eq> Receiver<Id> {
                 if let ChannelVoice::ControlChange { controller, value } = message
                     && self.is_basic(channel)
                 {
-                    self.mode_message(channel, controller, value, &tuning);
+                    self.receive_mode_message(channel, controller, value, &tuning);
                 }
                 None
             }
-            Some(read) => self.voice_message(channel, read, message, id, &tuning, choose),
+            Some(read) => self.receive_voice(channel, read, message, id, &tuning, choose),
             None => None,
         };
-        self.mode_moved(read, before);
+        self.mark_mode_moved(read, before);
         Received {
             note,
             events: &self.output.out,
@@ -900,14 +914,14 @@ impl<Id: Copy + Eq> Receiver<Id> {
                 };
                 mode.copy_item(&from, item);
                 let events = self.notes.set_mode_settings(read, mode.mode);
-                self.output.notes(read, events, &tuning);
+                self.output.push_notes(read, events, &tuning);
             }
             ChannelItem::Controller(controller) => {
                 // Every pedal and switch starts off.
                 let events = self
                     .notes
                     .control_change(channel, controller.get(), U7::MIN);
-                self.output.notes(read, events, &tuning);
+                self.output.push_notes(read, events, &tuning);
                 self.channels[index].copy_item(start, item);
             }
             ChannelItem::Scalar(scalar) => {
@@ -917,7 +931,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
                     self.send_per_note_range(read);
                 }
                 if self.channels[index].pitch() != pitch {
-                    self.channel_pitch_moved(read);
+                    self.report_channel_pitch(read);
                 }
             }
             ChannelItem::Generator(_) => self.channels[index].copy_item(start, item),
@@ -1001,7 +1015,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
         self.output.out.clear();
         if let Some((address, number)) = self.locate(id) {
             self.output
-                .per_note(|state| state.retune(address, number, id, tuning));
+                .push_per_note(|state| state.retune(address, number, id, tuning));
         }
         &self.output.out
     }
@@ -1051,7 +1065,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
         for channel in MidiChannel::all() {
             let left = tuned.contains(channel) && before != Semitones::new(0.0);
             if channels.contains(channel) || left {
-                self.channel_pitch_moved(channel);
+                self.report_channel_pitch(channel);
             }
         }
         &self.output.out
@@ -1090,7 +1104,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
     pub fn set_pitch_control(&mut self, channel: MidiChannel, pitch: Semitones) -> &[Event<Id>] {
         self.output.out.clear();
         self.pitch_control[channel.index()] = pitch;
-        self.channel_pitch_moved(channel);
+        self.report_channel_pitch(channel);
         &self.output.out
     }
 
@@ -1246,7 +1260,9 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// ```
     pub fn receive_ignored_note_off(&mut self, channel: MidiChannel, key: NoteNumber) {
         if let Some(read) = self.notes.voice_channel(channel) {
-            self.output.per_note.note_off(Address::from(read), key);
+            self.output
+                .per_note
+                .receive_note_off(Address::from(read), key);
         }
     }
 
@@ -1303,7 +1319,8 @@ impl<Id: Copy + Eq> Receiver<Id> {
         self.output.out.clear();
         let read = self.notes.voice_channel(channel).unwrap_or(channel);
         let events = self.notes.recapture(channel);
-        self.output.notes(read, events, &|_, _| Semitones::new(0.0));
+        self.output
+            .push_notes(read, events, &|_, _| Semitones::new(0.0));
         &self.output.out
     }
 
@@ -1486,7 +1503,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
             .map(|controller| (controller, self.channels[index].controller(controller)));
         self.reset_values(channel);
         for (controller, value) in switches {
-            self.channels[index].control(controller, value);
+            self.channels[index].set_controller(controller, value);
         }
         &self.output.out
     }
@@ -1535,11 +1552,11 @@ impl<Id: Copy + Eq> Receiver<Id> {
         let address = Address::from(channel);
         let events = self.notes.clear_channel(channel);
         self.output
-            .notes(channel, events, &|_, _| Semitones::new(0.0));
+            .push_notes(channel, events, &|_, _| Semitones::new(0.0));
         self.output.per_note.clear_channel(address);
         self.send_per_note_range(channel);
         self.pitch_control[channel.index()] = Semitones::new(0.0);
-        self.channel_pitch_moved(channel);
+        self.report_channel_pitch(channel);
         &self.output.out
     }
 
@@ -1600,7 +1617,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
             && source != read
         {
             let events = self.notes.copy_channel(from, to);
-            self.output.notes(read, events, &tuning);
+            self.output.push_notes(read, events, &tuning);
             self.channels[read.index()] = self.channels[source.index()];
             self.moved[read.index()] = self.moved[source.index()];
             let owners = Parameter::owners(source.index());
@@ -1609,7 +1626,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
                 self.refused += Losses::lost(refused);
             }
             self.send_per_note_range(read);
-            self.channel_pitch_moved(read);
+            self.report_channel_pitch(read);
         }
         &self.output.out
     }
@@ -1676,7 +1693,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
         for channel in MidiChannel::all() {
             let events = self.notes.turn_voices_off(channel);
             self.output
-                .notes(channel, events, &|_, _| Semitones::new(0.0));
+                .push_notes(channel, events, &|_, _| Semitones::new(0.0));
         }
         &self.output.out
     }
@@ -2173,20 +2190,20 @@ impl<Id: Copy + Eq> Receiver<Id> {
                     ControllerNumber::LEGATO_FOOTSWITCH,
                 ),
             ] {
-                let told = state.controller(controller);
-                let value = match (on, told.is_on()) {
+                let current = state.controller(controller);
+                let value = match (on, current.is_on()) {
                     (true, false) => ControlValue::MAX,
-                    (false, false) if told == start.controller(controller) => continue,
+                    (false, false) if current == start.controller(controller) => continue,
                     (false, true) => continue,
-                    _ => told,
+                    _ => current,
                 };
                 send(ChannelVoice::control_change(controller, value));
             }
             for (parameter, value) in self.parameters(channel) {
-                if let Some(controller) = parameter.as_registered() {
+                if let Some(controller) = parameter.rpn() {
                     send(ChannelVoice::RegisteredController { controller, value });
                 }
-                if let Some(controller) = parameter.as_assignable() {
+                if let Some(controller) = parameter.nrpn() {
                     send(ChannelVoice::AssignableController { controller, value });
                 }
             }
@@ -2260,21 +2277,21 @@ impl<Id: Copy + Eq> Receiver<Id> {
     }
 
     /// A Channel Mode message (Control Changes 120 to 127) on the Basic Channel `channel`.
-    fn mode_message(
+    fn receive_mode_message(
         &mut self,
         channel: MidiChannel,
         controller: ControllerNumber,
         value: ControlValue,
         tuning: &impl Fn(MidiChannel, NoteNumber) -> Semitones,
     ) {
-        self.channels[channel.index()].control(controller, value);
+        self.channels[channel.index()].set_controller(controller, value);
         // Read before the message can move the mode.
         let omni = self.notes.is_omni_on(channel);
         let address = Address::from(channel);
         let events = self
             .notes
             .control_change(channel, controller, value.to_u7());
-        self.output.notes(channel, events, tuning);
+        self.output.push_notes(channel, events, tuning);
         match controller.stop() {
             // Every sound of the channel is over, a tail's too.
             Some(Stop::Cut) => self.output.per_note.end_channel(address),
@@ -2298,9 +2315,9 @@ impl<Id: Copy + Eq> Receiver<Id> {
         let before = self.channels[channel.index()];
         self.channels[channel.index()].reset_all_controllers();
         self.channels[channel.index()].differences(&before, &mut self.output.changed);
-        self.channel_pitch_moved(channel);
+        self.report_channel_pitch(channel);
         self.output
-            .per_note(|state| state.reset_pressure(Address::from(channel)));
+            .push_per_note(|state| state.reset_pressure(Address::from(channel)));
     }
 
     /// Ends the note of `key` on `channel`, whose events are `read`'s.
@@ -2318,12 +2335,12 @@ impl<Id: Copy + Eq> Receiver<Id> {
         if let Some(ended) = received.note {
             self.output.per_note.release(Address::from(read), ended);
         }
-        self.output.notes(read, received.events, tuning);
+        self.output.push_notes(read, received.events, tuning);
         received.note
     }
 
     /// A Channel Voice message on `channel` that is read as `read`'s.
-    fn voice_message(
+    fn receive_voice(
         &mut self,
         channel: MidiChannel,
         read: MidiChannel,
@@ -2345,7 +2362,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
                     attribute,
                 };
                 let received = self.notes.note_on(channel, note, data, id);
-                self.output.notes(read, received.events, tuning);
+                self.output.push_notes(read, received.events, tuning);
                 return received.note;
             }
             ChannelVoice::NoteOff {
@@ -2363,17 +2380,17 @@ impl<Id: Copy + Eq> Receiver<Id> {
                 let events = self
                     .notes
                     .control_change(channel, controller, value.to_u7());
-                self.output.notes(read, events, tuning);
-                self.control(read, controller, value);
+                self.output.push_notes(read, events, tuning);
+                self.set_controller(read, controller, value);
             }
             ChannelVoice::ChannelPressure(value) => {
                 self.channels[index].set_pressure(Normalized::round_from(value));
-                self.mark(read, ChannelItem::Scalar(Scalar::Pressure));
+                self.mark_moved(read, ChannelItem::Scalar(Scalar::Pressure));
             }
             ChannelVoice::PitchBend(value) => {
                 self.channels[index].set_wheel(Bipolar::round_from(value));
-                self.mark(read, ChannelItem::Scalar(Scalar::Wheel));
-                self.channel_pitch_moved(read);
+                self.mark_moved(read, ChannelItem::Scalar(Scalar::Wheel));
+                self.report_channel_pitch(read);
             }
             // RPN 00/07 is the per-note state's.
             ChannelVoice::RegisteredController { controller, .. }
@@ -2381,22 +2398,22 @@ impl<Id: Copy + Eq> Receiver<Id> {
                 if controller == Rpn::SENSITIVITY_OF_PER_NOTE_PITCH_BEND =>
             {
                 self.output
-                    .per_note(|state| state.receive(address, message));
+                    .push_per_note(|state| state.receive(address, message));
                 let range = self.output.per_note.sensitivities()[index];
                 self.channels[index].set_per_note_bend_range(range);
-                self.mark(read, ChannelItem::Scalar(Scalar::PerNoteBendRange));
+                self.mark_moved(read, ChannelItem::Scalar(Scalar::PerNoteBendRange));
             }
             ChannelVoice::RegisteredController { controller, value } => {
-                self.registered(read, controller, value);
+                self.set_registered_value(read, controller, value);
             }
             ChannelVoice::RelativeRegisteredController { controller, data } => {
                 // A parameter kept by number steps from 0 until it has a value.
-                let value = match Parameter::registered(controller) {
-                    Some(parameter) => Some(self.relative(read, parameter, data)),
+                let value = match Parameter::try_from(controller).ok() {
+                    Some(parameter) => Some(self.relative_parameter(read, parameter, data)),
                     None => self.channels[index].relative_value(controller, data),
                 };
                 if let Some(value) = value {
-                    self.registered(read, controller, value);
+                    self.set_registered_value(read, controller, value);
                 }
             }
             ChannelVoice::RegisteredPerNoteController { .. }
@@ -2405,33 +2422,33 @@ impl<Id: Copy + Eq> Receiver<Id> {
             | ChannelVoice::PolyPressure { .. }
             | ChannelVoice::PerNoteManagement { .. } => {
                 self.output
-                    .per_note(|state| state.receive(address, message));
+                    .push_per_note(|state| state.receive(address, message));
             }
             // The state keeps SoundFont's; the others have no function of their own here.
             ChannelVoice::AssignableController { controller, value } => {
-                self.assignable(read, controller, value);
+                self.set_assignable_value(read, controller, value);
             }
             ChannelVoice::RelativeAssignableController { controller, data } => {
-                let value = match Parameter::assignable(controller) {
-                    Some(parameter) => Some(self.relative(read, parameter, data)),
+                let value = match Parameter::try_from(controller).ok() {
+                    Some(parameter) => Some(self.relative_parameter(read, parameter, data)),
                     None => self.channels[index].relative_assignable(controller, data),
                 };
                 if let Some(value) = value {
-                    self.assignable(read, controller, value);
+                    self.set_assignable_value(read, controller, value);
                 }
             }
             ChannelVoice::ProgramChange { program, bank } => {
                 self.channels[index].set_program(program, bank);
-                self.mark(read, ChannelItem::Scalar(Scalar::Program));
+                self.mark_moved(read, ChannelItem::Scalar(Scalar::Program));
             }
         }
         None
     }
 
     /// Registered Controller `rpn` of `channel` took `value`.
-    fn registered(&mut self, channel: MidiChannel, rpn: Rpn, value: ControlValue) {
-        if let Some(parameter) = Parameter::registered(rpn) {
-            self.keep(channel, parameter, value);
+    fn set_registered_value(&mut self, channel: MidiChannel, rpn: Rpn, value: ControlValue) {
+        if let Ok(parameter) = Parameter::try_from(rpn) {
+            self.set_parameter(channel, parameter, value);
             return;
         }
         let data = DataEntry::from(value);
@@ -2451,7 +2468,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
                     return;
                 };
                 if changed == Changed::Pitch {
-                    self.channel_pitch_moved(channel);
+                    self.report_channel_pitch(channel);
                 }
                 match rpn {
                     Rpn::PITCH_BEND_SENSITIVITY => Scalar::BendRange,
@@ -2461,11 +2478,16 @@ impl<Id: Copy + Eq> Receiver<Id> {
                 }
             }
         };
-        self.mark(channel, ChannelItem::Scalar(scalar));
+        self.mark_moved(channel, ChannelItem::Scalar(scalar));
     }
 
     /// The value a relative change of `delta` gives `parameter`.
-    fn relative(&self, channel: MidiChannel, parameter: Parameter, delta: i32) -> ControlValue {
+    fn relative_parameter(
+        &self,
+        channel: MidiChannel,
+        parameter: Parameter,
+        delta: i32,
+    ) -> ControlValue {
         self.parameter(channel, parameter)
             .unwrap_or(ControlValue::MIN)
             .saturating_add_signed(delta)
@@ -2473,7 +2495,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
 
     /// A message told `channel` the value of `parameter`; a new one is refused and counted when
     /// the room is full.
-    fn keep(&mut self, channel: MidiChannel, parameter: Parameter, value: ControlValue) {
+    fn set_parameter(&mut self, channel: MidiChannel, parameter: Parameter, value: ControlValue) {
         let (owner, id) = parameter.place(channel.index());
         if self.parameters.insert(owner, id, value) {
             self.output.entry = Some(Item::Parameter(parameter));
@@ -2483,30 +2505,35 @@ impl<Id: Copy + Eq> Receiver<Id> {
     }
 
     /// Records that a message told `channel` its `item`.
-    fn mark(&mut self, channel: MidiChannel, item: ChannelItem) {
+    fn mark_moved(&mut self, channel: MidiChannel, item: ChannelItem) {
         self.moved[channel.index()].insert(item);
         self.output.changed.insert(item);
     }
 
-    fn control(&mut self, channel: MidiChannel, controller: ControllerNumber, value: ControlValue) {
+    fn set_controller(
+        &mut self,
+        channel: MidiChannel,
+        controller: ControllerNumber,
+        value: ControlValue,
+    ) {
         let index = channel.index();
         let before = self.channels[index];
-        self.channels[index].control(controller, value);
+        self.channels[index].set_controller(controller, value);
         let Some(data) = DataController::new(controller) else {
             return;
         };
-        self.mark(channel, ChannelItem::Controller(data));
+        self.mark_moved(channel, ChannelItem::Controller(data));
         // An LSB makes a pair with its MSB, whose value it is part of.
         let mut items = ItemSet::EMPTY;
         self.channels[index].differences(&before, &mut items);
         for item in items.iter() {
-            self.mark(channel, item);
+            self.mark_moved(channel, item);
         }
     }
 
-    fn assignable(&mut self, channel: MidiChannel, nrpn: Nrpn, value: ControlValue) {
-        if let Some(parameter) = Parameter::assignable(nrpn) {
-            self.keep(channel, parameter, value);
+    fn set_assignable_value(&mut self, channel: MidiChannel, nrpn: Nrpn, value: ControlValue) {
+        if let Ok(parameter) = Parameter::try_from(nrpn) {
+            self.set_parameter(channel, parameter, value);
             return;
         }
         let index = channel.index();
@@ -2514,12 +2541,12 @@ impl<Id: Copy + Eq> Receiver<Id> {
         if nrpn.bank() == soundfont_nrpn::BANK
             && let Some(generator) = Generator::new(nrpn.index().get())
         {
-            self.mark(channel, ChannelItem::Generator(generator));
+            self.mark_moved(channel, ChannelItem::Generator(generator));
         }
     }
 
     /// Marks what of the mode a message changed: it is kept by the notes.
-    fn mode_moved(&mut self, channel: MidiChannel, before: ModeSettings) {
+    fn mark_mode_moved(&mut self, channel: MidiChannel, before: ModeSettings) {
         let after = self.notes.mode_settings(channel);
         for (scalar, changed) in [
             (Scalar::Omni, after.omni != before.omni),
@@ -2527,7 +2554,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
             (Scalar::PortamentoSource, after.source != before.source),
         ] {
             if changed {
-                self.mark(channel, ChannelItem::Scalar(scalar));
+                self.mark_moved(channel, ChannelItem::Scalar(scalar));
             }
         }
     }
@@ -2541,11 +2568,11 @@ impl<Id: Copy + Eq> Receiver<Id> {
                 value: sensitivity_data(range),
             };
             self.output
-                .per_note(|state| state.receive(Address::from(channel), message));
+                .push_per_note(|state| state.receive(Address::from(channel), message));
         }
     }
 
-    fn channel_pitch_moved(&mut self, channel: MidiChannel) {
+    fn report_channel_pitch(&mut self, channel: MidiChannel) {
         let pitch = self.channel_pitch(channel);
         self.output.out.push(Event::ChannelPitch { channel, pitch });
     }

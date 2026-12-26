@@ -25,15 +25,15 @@ fn receiver() -> Receiver<u32> {
     Receiver::new(Group::new(0).unwrap(), Config::new(notes, INITIAL))
 }
 
-fn receive(c: &mut Criterion) {
+fn receive(criterion: &mut Criterion) {
     let channel = MidiChannel::new(0).unwrap();
     let note = NoteNumber::new(tutti_midi1::U7::new(60).unwrap().into());
     let mut run = |name: &str, messages: &[ChannelVoice]| {
         let mut receiver = receiver();
         let mut n = 0u32;
         let mut i = 0;
-        c.bench_function(name, |b| {
-            b.iter(|| {
+        criterion.bench_function(name, |bencher| {
+            bencher.iter(|| {
                 let message = messages[i % messages.len()];
                 i += 1;
                 n += 1;
@@ -44,10 +44,13 @@ fn receive(c: &mut Criterion) {
             })
         });
     };
-    let cc = |value| {
+    let control_change = |value| {
         ChannelVoice::control_change(ControllerNumber::CHANNEL_VOLUME, ControlValue::new(value))
     };
-    run("receive/control_change", &[cc(1 << 30), cc(1 << 31)]);
+    run(
+        "receive/control_change",
+        &[control_change(1 << 30), control_change(1 << 31)],
+    );
     run(
         "receive/pitch_bend",
         &[

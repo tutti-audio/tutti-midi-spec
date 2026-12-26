@@ -184,7 +184,7 @@ mod settings;
 mod soundfont_selector;
 
 pub use items::{ChannelItem, DataController, Family, Generator, ItemSet, Scalar};
-pub use parameter::{Item, Parameter, ParameterCapacity};
+pub use parameter::{Item, Parameter, ParameterCapacity, ParameterError};
 pub use per_note::{
     LIVE_NOTES, MAX_EVENTS as MAX_PER_NOTE_EVENTS, NOTE_CONTROLS, NoteControl, NoteEvent,
     PerNoteState, sensitivity_data,

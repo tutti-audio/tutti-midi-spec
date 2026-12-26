@@ -38,7 +38,7 @@ fn rpn_0_changes_the_range_and_the_pitch_with_it() {
 /// Spec: m2-115/4#1
 #[test]
 fn rpn0_cents_are_hundredths_of_a_semitone() {
-    for (semitones, cents, low, want) in [
+    for (semitones, cents, low, expected) in [
         (12, 50, 0, 12.5f64),
         (12, 64, 0, 12.64),
         (2, 0, 0, 2.0),
@@ -47,7 +47,7 @@ fn rpn0_cents_are_hundredths_of_a_semitone() {
         let mut rig = Rig::new(POLY);
         rig.send(1, registered(0, semitones << 25 | cents << 18 | low));
         let up = channel_pitches(&rig.send(1, bend(u32::MAX)));
-        assert!((up[0].1 - want).abs() < 1e-12, "{up:?} {want}");
+        assert!((up[0].1 - expected).abs() < 1e-12, "{up:?} {expected}");
         assert_eq!(rig.channel_pitch(1), up[0].1);
     }
 }
@@ -151,9 +151,9 @@ fn channel_tuning_retunes_the_channel() {
     assert_eq!(channel_pitches(&events), [(2, 3.5)]);
     assert_eq!(rig.channel_pitch(3), 0.0);
     // The tuning alone, without the bend.
-    let told = rig.receiver.channel(channel(2));
-    assert_eq!(told.channel_tuning().get(), 1.5);
-    assert_eq!(told.pitch().get(), 3.5);
+    let copied = rig.receiver.channel(channel(2));
+    assert_eq!(copied.channel_tuning().get(), 1.5);
+    assert_eq!(copied.pitch().get(), 3.5);
 }
 
 /// M2-104 section 7.4.7.1: Coarse Tuning carries its semitones in the top 7 bits and ignores
@@ -214,11 +214,11 @@ fn reset_all_controllers_returns_every_listed_state_and_keeps_the_rest() {
     let fresh = *Rig::new(POLY).receiver.channel(channel(0));
     for state in ResetState::RESET_ALL_CONTROLLERS {
         let disturbed = match state {
-            ResetState::Controller(c) if c == ControllerNumber::EXPRESSION => {
-                ChannelVoice::control_change(c, ControlValue::new(0x4000_0000))
+            ResetState::Controller(controller) if controller == ControllerNumber::EXPRESSION => {
+                ChannelVoice::control_change(controller, ControlValue::new(0x4000_0000))
             }
-            ResetState::Controller(c) => {
-                ChannelVoice::control_change(c, ControlValue::new(0xC000_0000))
+            ResetState::Controller(controller) => {
+                ChannelVoice::control_change(controller, ControlValue::new(0xC000_0000))
             }
             ResetState::ChannelPressure => ChannelVoice::ChannelPressure(ControlValue::MAX),
             ResetState::PitchBend => bend(u32::MAX),
@@ -284,12 +284,12 @@ fn channel_pressure_is_per_channel() {
 struct SplitMix64(u64);
 
 impl SplitMix64 {
-    fn below(&mut self, n: u64) -> u64 {
+    fn below(&mut self, bound: u64) -> u64 {
         self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
-        let mut z = self.0;
-        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-        (z ^ (z >> 31)) % n
+        let mut bits = self.0;
+        bits = (bits ^ (bits >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        bits = (bits ^ (bits >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+        (bits ^ (bits >> 31)) % bound
     }
 }
 
@@ -298,21 +298,21 @@ impl SplitMix64 {
 #[test]
 fn random_bend_streams_match_the_model() {
     for stream in 0..200u64 {
-        let mut rng = SplitMix64(0xA5A5_1234_5678_9ABC ^ (stream + 1));
+        let mut random = SplitMix64(0xA5A5_1234_5678_9ABC ^ (stream + 1));
         let mut rig = Rig::new(POLY);
         let mut wheel = [0.0f64; 16];
         let mut range = [2.0f64; 16];
         for _ in 0..40 {
-            let on = rng.below(16) as u8;
+            let on = random.below(16) as u8;
             let i = usize::from(on);
-            let events = match rng.below(4) {
+            let events = match random.below(4) {
                 0 | 1 => {
-                    let raw = rng.below(1 << 32) as u32;
+                    let raw = random.below(1 << 32) as u32;
                     wheel[i] = (f64::from(raw) - 2_147_483_648.0) / 2_147_483_648.0;
                     rig.send(on, bend(raw))
                 }
                 2 => {
-                    let semitones = rng.below(24) as u32;
+                    let semitones = random.below(24) as u32;
                     range[i] = f64::from(semitones);
                     rig.send(on, registered(0, semitones << 25))
                 }
@@ -323,11 +323,11 @@ fn random_bend_streams_match_the_model() {
             };
             let moved = channel_pitches(&events);
             assert_eq!(moved.len(), 1, "stream {stream}: {events:?}");
-            let want = wheel[i] * range[i];
+            let expected = wheel[i] * range[i];
             assert_eq!(moved[0].0, on);
             assert!(
-                (moved[0].1 - want).abs() < 1e-3,
-                "stream {stream}: channel {on} at {}, the model says {want}",
+                (moved[0].1 - expected).abs() < 1e-3,
+                "stream {stream}: channel {on} at {}, the model says {expected}",
                 moved[0].1
             );
         }
@@ -491,7 +491,7 @@ fn returning_the_controllers_alone_keeps_the_pedals_values() {
 /// bend and pedals. The pedals it is given sustain its notes, one that lifts releases what it
 /// alone had down, and its notes are not given.
 #[test]
-fn a_copied_channel_is_told_what_the_other_was() {
+fn a_copied_channel_is_sent_what_the_other_was() {
     let mut rig = Rig::new(POLY);
     for message in [
         control_change(7, 30),

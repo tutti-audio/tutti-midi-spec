@@ -36,7 +36,7 @@ impl Selector {
 
     /// Reads one Control Change. A Data Entry MSB for a selected generator returns its number
     /// and the 14-bit value.
-    pub(crate) fn control_change(
+    pub(crate) fn receive_control_change(
         &mut self,
         controller: ControllerNumber,
         value: U7,
