@@ -39,9 +39,10 @@ mod sealed {
 
 pub(crate) use sealed::Ops;
 
-/// A type that can store a [`Set`](crate::Set): one of `u16`, `u32`, `u64`, `u128` or
-/// `[u128; 2]`. This trait is sealed: you cannot implement it for other types. A
-/// [`Slot`](crate::Slot) names the narrowest of them that holds its range.
+/// An integer a [`Set`](crate::Set) can be stored in: `u16`, `u32`, `u64`, `u128` or `[u128; 2]`.
+///
+/// You choose one in [`Slot::Bits`](crate::Slot::Bits). The trait is sealed, so no other type can
+/// implement it.
 pub trait Bits: sealed::Ops {}
 
 impl<I: sealed::Ops> Bits for I {}

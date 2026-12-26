@@ -1,14 +1,25 @@
 # tutti-midi-set
 
-[![crates.io](https://img.shields.io/crates/v/tutti-midi-set.svg)](https://crates.io/crates/tutti-midi-set)
-[![docs.rs](https://docs.rs/tutti-midi-set/badge.svg)](https://docs.rs/tutti-midi-set)
-[![license](https://img.shields.io/crates/l/tutti-midi-set.svg)](#license)
+![license](https://img.shields.io/badge/license-MIT%2FApache--2.0-blue)
+![rust](https://img.shields.io/badge/rust-1.100%2B-orange)
 
-`Set`, a `Copy` bit set over the members of one small, numbered MIDI range (the sixteen channels or groups, the thirty-two Function Blocks, the 128 notes, the 256 SysEx8 Stream IDs), and `Slot`, the trait a member implements to name its slot. No MIDI specification defines it: it is the container the MIDI crates share.
+A small set of numbered things, such as the MIDI channels or notes that are in use.
 
-A set of drum pads:
+- One bit for each member, so a set is as cheap to copy as an integer.
+- Members come out lowest first.
+- Union, intersection and difference.
+- No allocation, and no `std`.
 
+## Example
+
+```toml
+[dependencies]
+tutti-midi-set = { git = "https://github.com/tutti-audio/tutti-midi-spec" }
 ```
+
+Which of eight drum pads were hit:
+
+```rust
 use tutti_midi_set::{Set, Slot};
 
 /// A drum pad, numbered 0 to 7.
@@ -26,22 +37,17 @@ impl Slot for Pad {
     }
 }
 
-let mut pads = Set::<Pad>::default();
-assert!(pads.insert(Pad(3)));
-assert!(!pads.insert(Pad(3)));
-pads.insert(Pad(1));
-assert_eq!(pads.len(), 2);
-assert_eq!(pads.iter().collect::<Vec<_>>(), [Pad(1), Pad(3)]);
-assert_eq!(pads.bits(), 0b1010);
+let mut hit = Set::<Pad>::EMPTY;
+hit.insert(Pad(3));
+hit.insert(Pad(1));
+assert_eq!(hit.iter().collect::<Vec<_>>(), [Pad(1), Pad(3)]);
 ```
 
-It depends on no MIDI crate: [`tutti-midi1`](https://docs.rs/tutti-midi1) and [`tutti-ump`](https://docs.rs/tutti-ump) depend on it and implement `Slot` beside the slot types they own. `no_std`, no allocation.
+The optional `serde` feature saves and loads a set. It needs Rust 1.100 or later; that minimum is raised only in a minor release.
 
-## Features
+More in the documentation: `cargo doc --open -p tutti-midi-set`.
 
-- `serde`: `Serialize` and `Deserialize` on `Set`; a set is its bits.
-
-Part of [tutti-midi-spec](https://github.com/tutti-audio/tutti-midi-spec): the MIDI specification crates for Rust.
+Part of [tutti-midi-spec](https://github.com/tutti-audio/tutti-midi-spec), the MIDI specifications for Rust.
 
 ## License
 

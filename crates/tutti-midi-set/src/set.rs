@@ -9,15 +9,17 @@ use core::{
 
 use crate::{Iter, Slot, bits::Ops};
 
-/// A set of values from a small numbered range, stored as one bit for each possible member: the 16
-/// channels or groups, the 32 Function Block numbers, the 128 note numbers, the 256 SysEx 8 Stream
-/// IDs, or any other [`Slot`].
+/// A set of values from a small numbered range, such as the 16 MIDI channels.
 ///
-/// Its methods are like those of std's `BTreeSet`, and members are
-/// visited lowest first. `Set` is `Copy` and does not allocate, so most methods take `self` by
-/// value.
+/// Each possible member is one bit of an integer. The set is `Copy`, never allocates, and always
+/// visits its members lowest first.
+///
+/// Its methods are like those of std's `BTreeSet`. Because it is `Copy`, most take `self` by value.
+/// The member type implements [`Slot`].
 ///
 /// # Examples
+///
+/// Making a member type, then filling a set:
 ///
 /// ```
 /// use tutti_midi_set::{Set, Slot};
@@ -39,36 +41,110 @@ use crate::{Iter, Slot, bits::Ops};
 /// let mut pads: Set<Pad> = Set::EMPTY;
 /// assert!(pads.insert(Pad(2)));
 /// assert!(pads.contains(Pad(2)));
-/// assert_eq!(pads.union(Set::ALL).len(), 8);
+/// ```
+///
+/// `ALL` is every member of the range, here the eight pads:
+///
+/// ```
+/// # use tutti_midi_set::{Set, Slot};
+/// # #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// # struct Pad(u8);
+/// # impl Slot for Pad {
+/// #     type Bits = u16;
+/// #     const SLOTS: u16 = 0x00FF;
+/// #     fn position(self) -> u8 {
+/// #         self.0
+/// #     }
+/// #     fn from_position(slot: u8) -> Option<Self> {
+/// #         (slot < 8).then_some(Pad(slot))
+/// #     }
+/// # }
+/// assert_eq!(Set::<Pad>::ALL.len(), 8);
 /// ```
 pub struct Set<T: Slot>(T::Bits, PhantomData<fn() -> T>);
 
 impl<T: Slot> Set<T> {
-    /// No member.
+    /// The set with no members.
     pub const EMPTY: Self = Self(<T::Bits as Ops>::EMPTY, PhantomData);
-    /// Every member of the range.
+    /// The set with every member of the range.
     pub const ALL: Self = Self(T::SLOTS, PhantomData);
 
-    /// Creates a set from raw bits, where bit `n` stands for the member in slot `n`. Returns
-    /// `None` if a bit is set that is not a slot of the range ([`Slot::SLOTS`]).
+    /// Creates a set from raw bits, where bit `n` stands for the member at position `n`.
+    ///
+    /// Returns `None` if a bit is set that has no member (see [`Slot::SLOTS`]). Use
+    /// [`masked`](Self::masked) to drop such bits instead.
+    ///
+    /// # Examples
+    ///
+    /// The range has eight pads, so bit 8 has no member:
+    ///
+    /// ```
+    /// # use tutti_midi_set::{Set, Slot};
+    /// # #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    /// # struct Pad(u8);
+    /// # impl Slot for Pad {
+    /// #     type Bits = u16;
+    /// #     const SLOTS: u16 = 0x00FF;
+    /// #     fn position(self) -> u8 {
+    /// #         self.0
+    /// #     }
+    /// #     fn from_position(slot: u8) -> Option<Self> {
+    /// #         (slot < 8).then_some(Pad(slot))
+    /// #     }
+    /// # }
+    /// let set = Set::<Pad>::new(0b0000_0101).unwrap();
+    /// assert_eq!(set.iter().collect::<Vec<_>>(), [Pad(0), Pad(2)]);
+    /// assert_eq!(Set::<Pad>::new(0x0100), None);
+    ///
+    /// // `masked` ignores that bit.
+    /// assert!(Set::<Pad>::masked(0x0100).is_empty());
+    /// ```
     #[must_use]
     pub fn new(bits: T::Bits) -> Option<Self> {
         (bits.and(T::SLOTS) == bits).then_some(Self(bits, PhantomData))
     }
 
-    /// Creates a set from raw bits, ignoring bits that are not slots of the range.
+    /// Creates a set from raw bits, ignoring bits that have no member.
+    ///
+    /// See [`new`](Self::new) for an example of both.
     #[must_use]
     pub fn masked(bits: T::Bits) -> Self {
         Self(bits.and(T::SLOTS), PhantomData)
     }
 
-    /// The bits: bit `n` is the member of slot `n`.
+    /// Returns the raw bits: bit `n` is the member at position `n`.
     #[must_use]
     pub const fn bits(self) -> T::Bits {
         self.0
     }
 
-    /// Adds `item` to the set. Returns `true` if the set did not already contain it.
+    /// Adds `item` to the set.
+    ///
+    /// Returns `true` if the set did not already contain it.
+    ///
+    /// # Examples
+    ///
+    /// A second insert changes nothing:
+    ///
+    /// ```
+    /// # use tutti_midi_set::{Set, Slot};
+    /// # #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    /// # struct Pad(u8);
+    /// # impl Slot for Pad {
+    /// #     type Bits = u16;
+    /// #     const SLOTS: u16 = 0x00FF;
+    /// #     fn position(self) -> u8 {
+    /// #         self.0
+    /// #     }
+    /// #     fn from_position(slot: u8) -> Option<Self> {
+    /// #         (slot < 8).then_some(Pad(slot))
+    /// #     }
+    /// # }
+    /// let mut pads = Set::<Pad>::EMPTY;
+    /// assert!(pads.insert(Pad(3)));
+    /// assert!(!pads.insert(Pad(3)));
+    /// assert_eq!(pads.len(), 1);
+    /// ```
     #[inline]
     pub fn insert(&mut self, item: T) -> bool {
         let was = self.contains(item);
@@ -76,7 +152,32 @@ impl<T: Slot> Set<T> {
         !was
     }
 
-    /// Removes `item`. Returns `true` if it was in the set.
+    /// Removes `item` from the set.
+    ///
+    /// Returns `true` if it was in the set.
+    ///
+    /// # Examples
+    ///
+    /// The second removal finds nothing:
+    ///
+    /// ```
+    /// # use tutti_midi_set::{Set, Slot};
+    /// # #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    /// # struct Pad(u8);
+    /// # impl Slot for Pad {
+    /// #     type Bits = u16;
+    /// #     const SLOTS: u16 = 0x00FF;
+    /// #     fn position(self) -> u8 {
+    /// #         self.0
+    /// #     }
+    /// #     fn from_position(slot: u8) -> Option<Self> {
+    /// #         (slot < 8).then_some(Pad(slot))
+    /// #     }
+    /// # }
+    /// let mut pads = Set::from([Pad(3)]);
+    /// assert!(pads.remove(Pad(3)));
+    /// assert!(!pads.remove(Pad(3)));
+    /// ```
     #[inline]
     pub fn remove(&mut self, item: T) -> bool {
         let was = self.contains(item);
@@ -85,40 +186,106 @@ impl<T: Slot> Set<T> {
     }
 
     /// Returns `true` if the set contains `item`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use tutti_midi_set::{Set, Slot};
+    /// # #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    /// # struct Pad(u8);
+    /// # impl Slot for Pad {
+    /// #     type Bits = u16;
+    /// #     const SLOTS: u16 = 0x00FF;
+    /// #     fn position(self) -> u8 {
+    /// #         self.0
+    /// #     }
+    /// #     fn from_position(slot: u8) -> Option<Self> {
+    /// #         (slot < 8).then_some(Pad(slot))
+    /// #     }
+    /// # }
+    /// let pads = Set::from([Pad(3)]);
+    /// assert!(pads.contains(Pad(3)));
+    /// assert!(!pads.contains(Pad(4)));
+    /// ```
     #[inline]
     #[must_use]
     pub fn contains(self, item: T) -> bool {
         self.0.has(item.position())
     }
 
-    /// Whether there is no member.
+    /// Returns `true` if the set has no members.
     #[inline]
     #[must_use]
     pub fn is_empty(self) -> bool {
         self.0 == <T::Bits as Ops>::EMPTY
     }
 
-    /// How many members there are.
+    /// Returns the number of members.
     #[inline]
     #[must_use]
     pub fn len(self) -> usize {
         self.0.count() as usize
     }
 
-    /// Empties the set.
+    /// Removes every member.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use tutti_midi_set::{Set, Slot};
+    /// # #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    /// # struct Pad(u8);
+    /// # impl Slot for Pad {
+    /// #     type Bits = u16;
+    /// #     const SLOTS: u16 = 0x00FF;
+    /// #     fn position(self) -> u8 {
+    /// #         self.0
+    /// #     }
+    /// #     fn from_position(slot: u8) -> Option<Self> {
+    /// #         (slot < 8).then_some(Pad(slot))
+    /// #     }
+    /// # }
+    /// let mut pads = Set::<Pad>::ALL;
+    /// pads.clear();
+    /// assert!(pads.is_empty());
+    /// ```
     #[inline]
     pub fn clear(&mut self) {
         self.0 = <T::Bits as Ops>::EMPTY;
     }
 
-    /// The lowest member.
+    /// Returns the lowest member, or `None` if the set is empty.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use tutti_midi_set::{Set, Slot};
+    /// # #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    /// # struct Pad(u8);
+    /// # impl Slot for Pad {
+    /// #     type Bits = u16;
+    /// #     const SLOTS: u16 = 0x00FF;
+    /// #     fn position(self) -> u8 {
+    /// #         self.0
+    /// #     }
+    /// #     fn from_position(slot: u8) -> Option<Self> {
+    /// #         (slot < 8).then_some(Pad(slot))
+    /// #     }
+    /// # }
+    /// let pads = Set::from([Pad(5), Pad(2)]);
+    /// assert_eq!(pads.first(), Some(Pad(2)));
+    /// assert_eq!(pads.last(), Some(Pad(5)));
+    /// assert_eq!(Set::<Pad>::EMPTY.first(), None);
+    /// ```
     #[inline]
     #[must_use]
     pub fn first(self) -> Option<T> {
         self.0.lowest().and_then(T::from_position)
     }
 
-    /// The highest member.
+    /// Returns the highest member, or `None` if the set is empty.
+    ///
+    /// See [`first`](Self::first) for an example.
     #[inline]
     #[must_use]
     pub fn last(self) -> Option<T> {
@@ -126,34 +293,111 @@ impl<T: Slot> Set<T> {
     }
 
     /// Returns an iterator over the members, lowest first.
+    ///
+    /// # Examples
+    ///
+    /// The order of insertion does not matter:
+    ///
+    /// ```
+    /// # use tutti_midi_set::{Set, Slot};
+    /// # #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    /// # struct Pad(u8);
+    /// # impl Slot for Pad {
+    /// #     type Bits = u16;
+    /// #     const SLOTS: u16 = 0x00FF;
+    /// #     fn position(self) -> u8 {
+    /// #         self.0
+    /// #     }
+    /// #     fn from_position(slot: u8) -> Option<Self> {
+    /// #         (slot < 8).then_some(Pad(slot))
+    /// #     }
+    /// # }
+    /// let pads = Set::from([Pad(5), Pad(2)]);
+    /// assert_eq!(pads.iter().collect::<Vec<_>>(), [Pad(2), Pad(5)]);
+    /// assert_eq!(pads.iter().next_back(), Some(Pad(5)));
+    /// ```
     #[inline]
     #[must_use]
     pub fn iter(self) -> Iter<T> {
         Iter::new(self.0)
     }
 
-    /// The members at or above `from`, lowest first.
+    /// Returns an iterator over the members at or above `from`, lowest first.
+    ///
+    /// `from` does not have to be in the set.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use tutti_midi_set::{Set, Slot};
+    /// # #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    /// # struct Pad(u8);
+    /// # impl Slot for Pad {
+    /// #     type Bits = u16;
+    /// #     const SLOTS: u16 = 0x00FF;
+    /// #     fn position(self) -> u8 {
+    /// #         self.0
+    /// #     }
+    /// #     fn from_position(slot: u8) -> Option<Self> {
+    /// #         (slot < 8).then_some(Pad(slot))
+    /// #     }
+    /// # }
+    /// let pads = Set::from([Pad(1), Pad(4), Pad(6)]);
+    /// assert_eq!(pads.iter_from(Pad(2)).collect::<Vec<_>>(), [Pad(4), Pad(6)]);
+    /// ```
     #[inline]
     #[must_use]
     pub fn iter_from(self, from: T) -> Iter<T> {
         Iter::new(self.0.at_or_above(from.position()))
     }
 
-    /// The members of either set.
+    /// Returns the members that are in either set.
+    ///
+    /// `a | b` is the same.
+    ///
+    /// # Examples
+    ///
+    /// The three ways to combine two sets, side by side:
+    ///
+    /// ```
+    /// # use tutti_midi_set::{Set, Slot};
+    /// # #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    /// # struct Pad(u8);
+    /// # impl Slot for Pad {
+    /// #     type Bits = u16;
+    /// #     const SLOTS: u16 = 0x00FF;
+    /// #     fn position(self) -> u8 {
+    /// #         self.0
+    /// #     }
+    /// #     fn from_position(slot: u8) -> Option<Self> {
+    /// #         (slot < 8).then_some(Pad(slot))
+    /// #     }
+    /// # }
+    /// let a = Set::from([Pad(1), Pad(2)]);
+    /// let b = Set::from([Pad(2), Pad(3)]);
+    ///
+    /// assert_eq!(a.union(b), Set::from([Pad(1), Pad(2), Pad(3)]));
+    /// assert_eq!(a.intersection(b), Set::from([Pad(2)]));
+    /// assert_eq!(a.difference(b), Set::from([Pad(1)]));
+    /// ```
     #[inline]
     #[must_use]
     pub fn union(self, other: Self) -> Self {
         Self(self.0.or(other.0), PhantomData)
     }
 
-    /// The members of both sets.
+    /// Returns the members that are in both sets.
+    ///
+    /// `a & b` is the same. See [`union`](Self::union) for an example.
     #[inline]
     #[must_use]
     pub fn intersection(self, other: Self) -> Self {
         Self(self.0.and(other.0), PhantomData)
     }
 
-    /// The members of this set that `other` lacks.
+    /// Returns the members of this set that are not in `other`.
+    ///
+    /// `a - b` is the same. See [`union`](Self::union) for an example.
     #[inline]
     #[must_use]
     pub fn difference(self, other: Self) -> Self {
@@ -161,6 +405,31 @@ impl<T: Slot> Set<T> {
     }
 
     /// Returns `true` if every member of `self` is also in `other`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use tutti_midi_set::{Set, Slot};
+    /// # #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    /// # struct Pad(u8);
+    /// # impl Slot for Pad {
+    /// #     type Bits = u16;
+    /// #     const SLOTS: u16 = 0x00FF;
+    /// #     fn position(self) -> u8 {
+    /// #         self.0
+    /// #     }
+    /// #     fn from_position(slot: u8) -> Option<Self> {
+    /// #         (slot < 8).then_some(Pad(slot))
+    /// #     }
+    /// # }
+    /// let small = Set::from([Pad(1)]);
+    /// let big = Set::from([Pad(1), Pad(2)]);
+    ///
+    /// assert!(small.is_subset(big));
+    /// assert!(big.is_superset(small));
+    /// assert!(!big.is_subset(small));
+    /// assert!(small.is_disjoint(Set::from([Pad(7)])));
+    /// ```
     #[inline]
     #[must_use]
     pub fn is_subset(self, other: Self) -> bool {
@@ -168,6 +437,8 @@ impl<T: Slot> Set<T> {
     }
 
     /// Returns `true` if every member of `other` is also in `self`.
+    ///
+    /// See [`is_subset`](Self::is_subset) for an example.
     #[inline]
     #[must_use]
     pub fn is_superset(self, other: Self) -> bool {
@@ -175,6 +446,8 @@ impl<T: Slot> Set<T> {
     }
 
     /// Returns `true` if the two sets have no member in common.
+    ///
+    /// See [`is_subset`](Self::is_subset) for an example.
     #[inline]
     #[must_use]
     pub fn is_disjoint(self, other: Self) -> bool {
@@ -183,13 +456,15 @@ impl<T: Slot> Set<T> {
 }
 
 impl<T: Slot<Bits = u16>> Set<T> {
-    /// [`new`](Set::new) in a `const`, for a range of at most 16 slots, such as the MIDI
-    /// channels or groups.
+    /// Creates a set from raw bits in a `const`.
+    ///
+    /// This is [`new`](Set::new) for ranges of at most 16 positions, such as the MIDI channels.
+    ///
+    /// # Examples
     ///
     /// ```
-    /// use tutti_midi_set::{Set, Slot};
-    ///
-    /// # #[derive(Clone, Copy)]
+    /// # use tutti_midi_set::{Set, Slot};
+    /// # #[derive(Clone, Copy, Debug, PartialEq, Eq)]
     /// # struct Pad(u8);
     /// # impl Slot for Pad {
     /// #     type Bits = u16;
