@@ -52,6 +52,23 @@ pub const MAX_SETTINGS: usize = 8;
 ))]
 pub struct ControllerNumber(u8);
 
+/// An assignment value the table leaves reserved (section 2.3.2).
+///
+/// # Examples
+///
+/// ```
+/// use tutti_universal_sysex::visual_control::ReservedAssignment;
+///
+/// assert_eq!(ReservedAssignment::new(0x20).map(ReservedAssignment::get), Some(0x20));
+/// assert_eq!(ReservedAssignment::new(0x40), None); // `40` is Control Change 0x40.
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Unit)]
+#[unit(range(
+    what = "a reserved MVC assignment (not 01 to 1F, 40 to 5F, D0, E0 or FF)",
+    valid = |raw| !matches!(raw, 0x01..=0x1F | 0x40..=0x5F | 0xD0 | 0xE0 | 0xFF)
+))]
+pub struct ReservedAssignment(u8);
+
 /// Which MIDI message drives a visual control.
 ///
 /// It is one 8-bit value, sent as two data bytes: its high and then its low four bits (section
@@ -68,7 +85,8 @@ pub struct ControllerNumber(u8);
 /// assert_eq!(Assignment::from_raw(0x40), pedal);
 /// assert_eq!(pedal.to_raw(), 0x40);
 /// // A value the table leaves reserved is kept.
-/// assert_eq!(Assignment::from_raw(0x20), Assignment::Reserved(0x20));
+/// assert_eq!(Assignment::from_raw(0x20).to_raw(), 0x20);
+/// assert!(matches!(Assignment::from_raw(0x20), Assignment::Reserved(_)));
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Assignment {
@@ -81,7 +99,7 @@ pub enum Assignment {
     /// A Control Change number.
     ControlChange(ControllerNumber),
     /// A value the table leaves reserved, as read.
-    Reserved(u8),
+    Reserved(ReservedAssignment),
 }
 
 impl Assignment {
@@ -94,7 +112,8 @@ impl Assignment {
             0xD0 => Self::Aftertouch,
             0xE0 => Self::PitchBend,
             0xFF => Self::NotAssigned,
-            _ => ControllerNumber::new(raw).map_or(Self::Reserved(raw), Self::ControlChange),
+            _ => ControllerNumber::new(raw)
+                .map_or(Self::Reserved(ReservedAssignment(raw)), Self::ControlChange),
         }
     }
 
@@ -108,7 +127,7 @@ impl Assignment {
             Self::PitchBend => 0xE0,
             Self::NotAssigned => 0xFF,
             Self::ControlChange(controller) => controller.get(),
-            Self::Reserved(raw) => raw,
+            Self::Reserved(reserved) => reserved.get(),
         }
     }
 }

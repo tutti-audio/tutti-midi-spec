@@ -618,6 +618,7 @@ mod global_parameter_tests {
 
 mod visual_control_tests {
     use super::*;
+    use tutti_test_support::range_contract::{RangeContract, check_range_contract};
 
     fn sum(body: &[u8]) -> u8 {
         let total: u32 = body.iter().map(|b| u32::from(*b)).sum();
@@ -740,6 +741,20 @@ mod visual_control_tests {
                 ),
             ))),
         );
+    }
+
+    /// A value the table gives a meaning (section 2.3.2) is no reserved assignment, and every
+    /// other one is.
+    #[test]
+    fn a_defined_value_is_no_reserved_assignment() {
+        let (valid, invalid): (Vec<u8>, Vec<u8>) = (0..=u8::MAX)
+            .partition(|&raw| !matches!(raw, 0x01..=0x1F | 0x40..=0x5F | 0xD0 | 0xE0 | 0xFF));
+        check_range_contract(&RangeContract {
+            new: visual_control::ReservedAssignment::new,
+            get: visual_control::ReservedAssignment::get,
+            valid: &valid,
+            invalid: &invalid,
+        });
     }
 
     /// A wrong checksum is read as the message with its error, not as a message.
