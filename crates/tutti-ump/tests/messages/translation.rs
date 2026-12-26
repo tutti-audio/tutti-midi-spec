@@ -243,9 +243,11 @@ fn the_other_messages_are_their_bytes() {
 /// every value on every channel, except the Note On at velocity 0 that
 /// `tutti_ump::midi2::ChannelVoice::try_from` turns into a Note Off (Appendix D.3.1), and the Control Changes a MIDI 2.0
 /// receiver ignores, which it refuses.
-/// Spec: m2-104/d.1.1#2, m2-104/d.1.2#1
+/// Spec: m2-104/d.1.1#2, m2-104/d.1.2#1, m2-104/d#1
 #[test]
 fn to_midi1_returns_what_to_midi2_was_given() {
+    // The Default Translation Mode is the one that needs no asking for.
+    assert_eq!(Translation::default(), Translation::Default);
     for d1 in 0..128u8 {
         for d2 in 0..128u8 {
             let (note, v) = (NoteNumber::new(d1).unwrap(), U7::new(d2).unwrap());

@@ -82,12 +82,12 @@ m2-104/7.1.5#3 | sender | permitted | M2-104 §7.1.5 | covered | a Product Insta
 m2-104/7.1.5#4 | sender | required | M2-104 §7.1.5 | covered | the Product Instance Id is ASCII text with codes 32 to 126 |
 m2-104/7.1.5#5 | both | permitted | M2-104 §7.1.5 | covered | the Product Instance Id can span several packets |
 m2-104/7.1.5#6 | sender | required | M2-104 §7.1.5 | covered | a Product Instance Id is at most 42 bytes: Complete, or Start, optional Continue, End |
-m2-104/7.1.5#7 | sender | required | M2-104 §7.1.5 | missing | Product Instance Id data left over in the last packet is zero-filled |
-m2-104/7.1.5#8 | sender | required | M2-104 §7.1.5 | missing | that zero fill happens only in an End or Complete packet |
+m2-104/7.1.5#7 | sender | required | M2-104 §7.1.5 | covered | Product Instance Id data left over in the last packet is zero-filled |
+m2-104/7.1.5#8 | sender | required | M2-104 §7.1.5 | covered | that zero fill happens only in an End or Complete packet |
 m2-104/7.1.6.1#2 | both | required | M2-104 §7.1.6.1 | covered | Receiver answers discovery with Endpoint Info then Stream Configuration; Sender asks from what was declared |
 m2-104/7.1.6.1#6 | receiver | required | M2-104 §7.1.6.1 | covered | a configuration request is answered with the granted setup, or the current one for parts it cannot change |
 m2-104/7.1.6.2#1 | sender | recommended | M2-104 §7.1.6.2 | covered | do not use the requested protocol until the Stream Configuration Notification reply arrives |
-m2-104/7.1.6.2#2 | both | recommended | M2-104 §7.1.6.2 | missing | after selection all data uses the selected protocol, except a MIDI 1.0 block on a MIDI 2.0 endpoint |
+m2-104/7.1.6.2#2 | both | recommended | M2-104 §7.1.6.2 | covered | after selection all data uses the selected protocol, except a MIDI 1.0 block on a MIDI 2.0 endpoint |
 m2-104/7.1.6.2#3 | sender | required | M2-104 §7.1.6.2 | missing | after requesting JR timestamps at the peer, send none until the notification reply arrives |
 m2-104/7.1.6.2#4 | receiver | required | M2-104 §7.1.6.2 | missing | when asked to transmit JR timestamps, prefix every message with one | the Endpoint records the request and leaves the prefixing to the caller
 m2-104/7.1.6.2#5 | receiver | recommended | M2-104 §7.1.6.2 | missing | after asking the peer to send JR timestamps, expect none until the notification reply arrives |
@@ -108,8 +108,8 @@ m2-104/7.1.9#2 | sender | required | M2-104 §7.1.9 | covered | a name request f
 m2-104/7.1.9#3 | sender | permitted | M2-104 §7.1.9 | covered | a name notification can be sent any time unless blocks are declared static |
 m2-104/7.1.9#4 | both | permitted | M2-104 §7.1.9 | covered | a block name can span several packets |
 m2-104/7.1.9#5 | sender | required | M2-104 §7.1.9 | covered | a block name is at most 91 bytes: Complete, or Start, up to five Continue, End |
-m2-104/7.1.9#6 | sender | required | M2-104 §7.1.9 | missing | block name data left over in the last packet is zero-filled |
-m2-104/7.1.9#7 | sender | required | M2-104 §7.1.9 | missing | that zero fill happens only in an End or Complete packet |
+m2-104/7.1.9#6 | sender | required | M2-104 §7.1.9 | covered | block name data left over in the last packet is zero-filled |
+m2-104/7.1.9#7 | sender | required | M2-104 §7.1.9 | covered | that zero fill happens only in an End or Complete packet |
 m2-104/7.1.9#8 | sender | recommended | M2-104 §7.1.9 | instrument | consider small displays and limited character sets when choosing a name | it is how the maker words a name (M2-104 l.1824-1825 p.42)
 m2-104/7.1.10#1 | sender | required | M2-104 §7.1.10 | covered | in a clip file, Start of Clip is preceded by a Delta Clockstamp |
 m2-104/7.1.10#2 | sender | recommended | M2-104 §7.1.10 | covered | musical clip content starts its first bar at the Start of Clip |
@@ -290,7 +290,7 @@ m2-104/7.9.1#4 | sender | recommended | M2-104 §7.9.1 | missing | a sender out 
 m2-104/c.3#1 | receiver | required | M2-104 §C.3 | covered | receivers respond to both per-note pitch methods |
 m2-104/c.3#2 | receiver | required | M2-104 §C.3 | covered | receivers implement Per-Note Management |
 m2-104/c.3#3 | sender | recommended | M2-104 §C.3 | instrument | continuous per-note pitch uses Registered Per-Note Controller 3 | which message a controller's surface drives is its design (M2-104 App. C.3)
-m2-104/d#1 | both | required | M2-104 §D | missing | compliance needs the Default Translation Mode following every rule of the translation appendix |
+m2-104/d#1 | both | required | M2-104 §D | covered | compliance needs the Default Translation Mode following every rule of the translation appendix |
 m2-104/d#2 | both | permitted | M2-104 §D | covered | devices can offer Alternate Translation Modes |
 m2-104/d.1#1 | both | recommended | M2-104 §D.1 | covered | if this spec and the scaling spec disagree, the scaling spec rules |
 m2-104/d.1.1#1 | both | required | M2-104 §D.1.1 | covered | default value translation scales to the full range |

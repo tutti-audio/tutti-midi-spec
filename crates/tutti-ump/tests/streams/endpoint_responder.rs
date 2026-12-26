@@ -1183,3 +1183,51 @@ fn respond_takes_a_packet_and_ignores_one_that_is_no_stream_message() {
     };
     assert_eq!(from_packet.len(), 5);
 }
+
+/// Text that ends inside a packet leaves zeros after it, and only the last packet of the text, an
+/// End or a Complete, has any.
+/// Spec: m2-104/7.1.5#7, m2-104/7.1.5#8
+#[test]
+fn a_product_instance_id_is_zero_filled_in_its_last_packet_only() {
+    // 14 bytes a packet.
+    for length in [1, 15, 29] {
+        let id = "7".repeat(length);
+        let mut endpoint = Endpoint::builder(capabilities(), Protocol::Midi1)
+            .product_instance_id(ProductInstanceId::new(&id).unwrap())
+            .build()
+            .unwrap();
+        let packets = ask(&mut endpoint, discovery(ASK_INSTANCE_ID));
+        let form = first_words(&packets).last().unwrap() >> 26 & 0x3;
+        assert_eq!(form, if length <= 14 { 0 } else { 3 });
+        assert_eq!(
+            text(&packets, 2),
+            padded(id.as_bytes(), length.div_ceil(14) * 14),
+            "{length} bytes"
+        );
+    }
+}
+
+/// The same of a Function Block Name, whose packets hold 13 bytes of it.
+/// Spec: m2-104/7.1.9#6, m2-104/7.1.9#7
+#[test]
+fn a_block_name_is_zero_filled_in_its_last_packet_only() {
+    for length in [1, 14, 27] {
+        let name = "b".repeat(length);
+        let block = named(
+            function_block::Block::new(function_block::Direction::Input, range(0, 1)),
+            FunctionBlockName::new(&name).unwrap(),
+        );
+        let mut endpoint = Endpoint::builder(capabilities(), Protocol::Midi1)
+            .block(block)
+            .build()
+            .unwrap();
+        let packets = ask(&mut endpoint, block_discovery(0, 2));
+        let form = first_words(&packets).last().unwrap() >> 26 & 0x3;
+        assert_eq!(form, if length <= 13 { 0 } else { 3 });
+        assert_eq!(
+            text(&packets, 3),
+            padded(name.as_bytes(), length.div_ceil(13) * 13),
+            "{length} bytes"
+        );
+    }
+}
