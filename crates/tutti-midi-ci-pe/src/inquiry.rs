@@ -1,8 +1,9 @@
 //! The requests an Initiator can make: read a Resource, change it, or ask to hear of changes.
 //!
-//! The Initiator is the device that asks, and a Resource is one named thing that can be read or set.
-//! You build a [`Get`] or a [`Set`] for a [`Target`], then give it to an [`Initiator`](crate::Initiator).
-//! A Subscription (hearing of changes) starts from a [`Get`] too (M2-103 §7.2, §8.5, §8.6.2, §10, §11).
+//! The Initiator is the device that asks, and a Resource is one named thing that can be read or
+//! set. You build a [`Get`] or a [`Set`] for a [`Target`], then give it to an
+//! [`Initiator`](crate::Initiator). A Subscription (hearing of changes) starts from a [`Get`] too
+//! (M2-103 §7.2, §8.5, §8.6.2, §10, §11).
 //!
 //! # Examples
 //!
@@ -46,7 +47,8 @@ use crate::resource::resource_list::ResIdUse;
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error, Hash)]
 #[non_exhaustive]
 pub enum RefusedError {
-    /// The request names no `resId`, and the Resource or its `ResourceList` entry requires one (M2-103 §8.5).
+    /// The request names no `resId`, and the Resource or its `ResourceList` entry requires one
+    /// (M2-103 §8.5).
     #[error("{0} needs a resId")]
     ResIdRequired(resource::Resource),
     /// The request names a `resId`, and the Resource takes none.
@@ -113,7 +115,8 @@ fn in_scope(scope: Change) -> &'static str {
 
 /// What a request is about: a Resource, and one of its entries if it has several (M2-103 §8.5).
 ///
-/// A Resource with entries is always named with one, by its `resId`. A Resource without entries takes none.
+/// A Resource with entries is always named with one, by its `resId`. A Resource without entries
+/// takes none.
 ///
 /// # Examples
 ///
@@ -179,7 +182,8 @@ impl Target {
 
     /// Creates the target of the entry `res_id` of a Resource.
     ///
-    /// A Resource with no Rust type may or may not have entries, so both this and `try_from` accept it.
+    /// A Resource with no Rust type may or may not have entries, so both this and `try_from` accept
+    /// it.
     ///
     /// # Errors
     ///
@@ -502,13 +506,15 @@ impl Get {
 pub enum SetBody {
     /// The whole data, in the form a Get returns it.
     Full(property::Data),
-    /// Changes only (a Partial Set, `setPartial`): each a JSON Pointer (a path into the data) and a new value.
+    /// Changes only (a Partial Set, `setPartial`): each a JSON Pointer (a path into the data) and a
+    /// new value.
     Partial(PartialUpdate),
 }
 
 /// A request to change a Resource (M2-103 §10).
 ///
-/// Use [`full`](Self::full) to replace all of its data, or [`partial`](Self::partial) to change parts.
+/// Use [`full`](Self::full) to replace all of its data, or [`partial`](Self::partial) to change
+/// parts.
 ///
 /// # Examples
 ///
@@ -724,15 +730,16 @@ impl Set {
         .check(entry)
     }
 
-    /// Creates the Set that a `selectorAction` Link asks for, once the user has chosen (M2-103 §13.1.2).
+    /// Creates the Set that a `selectorAction` Link asks for, once the user has chosen (M2-103
+    /// §13.1.2).
     ///
     /// The Link offers the entries of a List Resource as choices. `chosen` is the entry picked.
     /// The value of its `selectedProperty` becomes the data of the Resource to set.
     ///
     /// # Errors
     ///
-    /// Returns [`ActionError`] if the Link is not a `selectorAction`, if `chosen` lacks the property,
-    /// or if the value or `resId` does not fit the Resource to set.
+    /// Returns [`ActionError`] if the Link is not a `selectorAction`, if `chosen` lacks the
+    /// property, or if the value or `resId` does not fit the Resource to set.
     ///
     /// # Examples
     ///

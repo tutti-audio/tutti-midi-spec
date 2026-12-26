@@ -513,7 +513,8 @@ pub struct Alteration {
     pub degree: U4,
 }
 
-/// A note of a chord with its sharp or flat, such as B flat (M2-104 section 7.5.8, Tables 13 and 15).
+/// A note of a chord with its sharp or flat, such as B flat (M2-104 section 7.5.8, Tables 13 and
+/// 15).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct ChordPitch {

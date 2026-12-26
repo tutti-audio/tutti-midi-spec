@@ -257,10 +257,10 @@ proptest! {
 proptest! {
     #![proptest_config(common::config(100_000))]
 
-    /// `Ump::is_note_off` and `decode` agree on every packet: a note-off is exactly a MIDI 1.0 Note Off, a MIDI 1.0 Note On at
-    /// velocity 0, or a MIDI 2.0 Note Off, and a MIDI 2.0 Note On at velocity 0
-    /// is not one (M2-104 §7.4.2). The packets are random, with the message
-    /// type forced to the two channel voice types half the time.
+    /// `Ump::is_note_off` and `decode` agree on every packet: a note-off is exactly a MIDI 1.0 Note
+    /// Off, a MIDI 1.0 Note On at velocity 0, or a MIDI 2.0 Note Off, and a MIDI 2.0 Note On at
+    /// velocity 0 is not one (M2-104 §7.4.2). The packets are random, with the message type forced
+    /// to the two channel voice types half the time.
     #[test]
     fn is_note_off_agrees_with_decode(mut w in any::<[u32; 4]>(), force in 0u8..4) {
         match force {

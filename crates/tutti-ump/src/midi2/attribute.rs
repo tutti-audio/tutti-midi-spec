@@ -31,8 +31,8 @@ pub enum Attribute {
     ProfileSpecific(u16),
     /// Type `0x03`: the pitch of the note.
     ///
-    /// The message carries 16 bits: 7 for whole semitones and 9 for the fraction. Encoding keeps the
-    /// top 16 bits of the [`Pitch`] ([`Pitch::q7_9`]) and drops a finer fraction.
+    /// The message carries 16 bits: 7 for whole semitones and 9 for the fraction. Encoding keeps
+    /// the top 16 bits of the [`Pitch`] ([`Pitch::q7_9`]) and drops a finer fraction.
     Pitch7_9(Pitch),
     /// A type `0x04` to `0xFF`, which the specification does not define.
     ///

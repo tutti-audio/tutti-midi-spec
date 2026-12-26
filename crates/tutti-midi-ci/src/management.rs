@@ -21,8 +21,8 @@ pub use text::MessageText;
 /// "Here I am, and this is what I support." Sent to everybody (M2-101 §5.5).
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Discovery {
-    /// The sender, Device ID and Message Format Version of the message. The Device ID is the Function
-    /// Block (`0x7F`), and the version says whether the body has the Output Path ID.
+    /// The sender, Device ID and Message Format Version of the message. The Device ID is the
+    /// Function Block (`0x7F`), and the version says whether the body has the Output Path ID.
     pub header: Header,
     /// Who the sender is and what it supports.
     pub data: DiscoveryData,
@@ -36,8 +36,8 @@ impl Discovery {
 /// "I am here too." The same facts, sent back to the asker (M2-101 §5.6).
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct ReplyToDiscovery {
-    /// The sender, Device ID and Message Format Version of the message. The version says whether the
-    /// body has the Version 2 fields.
+    /// The sender, Device ID and Message Format Version of the message. The version says whether
+    /// the body has the Version 2 fields.
     pub header: Header,
     /// The device that sent the Discovery.
     pub destination: Muid,

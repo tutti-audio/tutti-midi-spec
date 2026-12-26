@@ -25,11 +25,11 @@
 //! ```
 //!
 //! Every rule is a function over `&mut &[u8]` that reads its field and gives a [`MalformedError`]
-//! when it cannot, and a choice is a `match` on the byte that decides it. A data byte is 7-bit before it
-//! gets here (`tutti_ump::sysex7::Message` checked it), and a field is read as the unit type
-//! that holds it, so no rule masks or shifts a byte. A message that matches no
-//! rule is not an error to the caller: [`parse`] returns [`Read::Unrecognized`], and
-//! [`read()`](fn@super::read) says whether it was Universal at all.
+//! when it cannot, and a choice is a `match` on the byte that decides it. A data byte is 7-bit
+//! before it gets here (`tutti_ump::sysex7::Message` checked it), and a field is read as the unit
+//! type that holds it, so no rule masks or shifts a byte. A message that matches no rule is not an
+//! error to the caller: [`parse`] returns [`Read::Unrecognized`], and [`read()`](fn@super::read)
+//! says whether it was Universal at all.
 
 use crate::bits::{address_sum, xor};
 use crate::mtc;

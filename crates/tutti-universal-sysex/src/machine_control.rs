@@ -1,9 +1,9 @@
 //! Remote control of a tape machine or recorder over MIDI: play, stop, record, locate to a time.
 //!
 //! This is MIDI Machine Control (MMC). A *controller* (a mixing desk, a sequencer) tells a *device*
-//! (a tape machine, a hard disk recorder) what to do, and the device can report back what it is doing.
-//! These are MIDI System Exclusive (SysEx) messages: bytes that start with `F0`, end
-//! with `F7` and hold only values below 128 in between.
+//! (a tape machine, a hard disk recorder) what to do, and the device can report back what it is
+//! doing. These are MIDI System Exclusive (SysEx) messages: bytes that start with `F0`, end with
+//! `F7` and hold only values below 128 in between.
 //!
 //! A [`Command`] is what the controller says, such as PLAY. An [`InformationField`] is one value of
 //! the device, such as its record status. It comes back in a *response*, and a controller can also
@@ -32,27 +32,30 @@
 //!
 //! [`read()`](fn@crate::read) turns a received message into one of three things:
 //!
-//! - [`MachineControl`](crate::universal::RealTime::MachineControl): the commands, all of them good.
+//! - [`MachineControl`](crate::universal::RealTime::MachineControl): the commands, all of them
+//!   good.
 //! - [`Read::MachineControlResponse`](crate::universal::Read::MachineControlResponse): a device's
 //!   information fields.
-//! - [`Read::MachineControlErrors`](crate::universal::Read::MachineControlErrors): commands of which
-//!   at least one is in error, as a [`CommandString`].
+//! - [`Read::MachineControlErrors`](crate::universal::Read::MachineControlErrors): commands of
+//!   which at least one is in error, as a [`CommandString`].
 //!
-//! A list holds its own copy of the message bytes, so reading allocates nothing and the list is `Copy`.
+//! A list holds its own copy of the message bytes, so reading allocates nothing and the list is
+//! `Copy`.
 //!
 //! # Who a message is for
 //!
 //! Each message has a device ID (RP-013 p.5). In a command it names the [`Recipient`]: `0x7F` means
-//! all devices, and any other value is one device or a group of them, set up with the GROUP command.
+//! all devices, and any other value is one device or a group of them, set up with the GROUP
+//! command.
 //!
-//! In a response it names the sender, which is always one device's own [`DeviceId`]. A response from
-//! `7F` does not read.
+//! In a response it names the sender, which is always one device's own [`DeviceId`]. A response
+//! from `7F` does not read.
 //!
 //! # Commands in error
 //!
-//! A [`CommandString`] yields, in order, each command that reads and a [`CommandError`] for each that
-//! does not. A major error ends the string. After any other error it goes on at the next command
-//! (RP-013 pp.52 and 53).
+//! A [`CommandString`] yields, in order, each command that reads and a [`CommandError`] for each
+//! that does not. A major error ends the string. After any other error it goes on at the next
+//! command (RP-013 pp.52 and 53).
 //!
 //! A device in its default state takes every good command and passes over the errors (p.6):
 //!
@@ -76,7 +79,8 @@
 //! information field of pp.16 and 44 to 74 is a variant of [`InformationField`].
 //!
 //! A code the specification leaves undefined is kept as a [`ReservedCommand`] or an [`OtherField`].
-//! Its code says how many bytes to skip (p.6), including in the extension sets (`00 nn`, `00 00 nn`).
+//! Its code says how many bytes to skip (p.6), including in the extension sets (`00 nn`,
+//! `00 00 nn`).
 //!
 //! # Limits
 //!
@@ -84,7 +88,8 @@
 //! is not a whole number of well-formed fields, is
 //! [`Read::Malformed`](crate::universal::Read::Malformed). So is a command message with no command.
 //!
-//! A longer list is sent in pieces, with [`Segments`] on one side and a [`Reassembler`] on the other.
+//! A longer list is sent in pieces, with [`Segments`] on one side and a [`Reassembler`] on the
+//! other.
 
 mod command;
 mod command_string;
@@ -164,7 +169,8 @@ pub enum BytesError {
     /// (RP-013 p.40).
     #[error("a command segment is the only command of its message")]
     SegmentNotAlone,
-    /// A receiver would read the command as in error. It holds the error code the receiver would give.
+    /// A receiver would read the command as in error. It holds the error code the receiver would
+    /// give.
     ///
     /// Examples are a PROCEDURE or EVENT definition holding a command it may not (`46` to `49`), an
     /// EVENT without exactly one command (`42`), or a COMMAND SEGMENT inside a definition (`09`)
@@ -345,8 +351,8 @@ impl Item for Recipient {}
 /// assert_eq!(list.iter().collect::<Vec<_>>(), [Command::Stop, Command::Rewind]);
 /// ```
 ///
-/// Specification: RP-013 section "Command Message Syntax" (`<command string>`) and "Response Message
-/// Syntax" (`<response string>`).
+/// Specification: RP-013 section "Command Message Syntax" (`<command string>`) and "Response
+/// Message Syntax" (`<response string>`).
 pub struct Sequence<T> {
     bytes: Bytes,
     item: PhantomData<fn() -> T>,
@@ -406,9 +412,10 @@ impl<T: Item> Sequence<T> {
     ///
     /// - [`BytesError::TooLong`] if the item does not fit in [`MAX_DATA`] bytes.
     /// - [`BytesError::NotSevenBit`] if it holds a byte above 127.
-    /// - [`BytesError::SegmentNotAlone`] if a COMMAND SEGMENT would share the list with another command.
-    /// - [`BytesError::CommandInError`] if it is a command that a receiver would read as in error, such
-    ///   as a definition that nests (RP-013 pp.34 to 37).
+    /// - [`BytesError::SegmentNotAlone`] if a COMMAND SEGMENT would share the list with another
+    ///   command.
+    /// - [`BytesError::CommandInError`] if it is a command that a receiver would read as in error,
+    ///   such as a definition that nests (RP-013 pp.34 to 37).
     ///
     /// # Examples
     ///
@@ -604,8 +611,8 @@ impl Sequence<Command> {
 
     /// Returns the bytes of the Command message to `destination`, without the `F0` and `F7`.
     ///
-    /// `destination` is one device, a group, or all devices. The bytes are `7F`, the device ID, `06` and
-    /// the commands. Send them as SysEx7 with
+    /// `destination` is one device, a group, or all devices. The bytes are `7F`, the device ID,
+    /// `06` and the commands. Send them as SysEx7 with
     /// [`sysex7::Packets::from_payload`](tutti_ump::sysex7::Packets::from_payload).
     ///
     /// # Examples
@@ -626,7 +633,8 @@ impl Sequence<Command> {
 }
 
 impl Sequence<InformationField> {
-    /// Returns the bytes of the Response message from the device `source`, without the `F0` and `F7`.
+    /// Returns the bytes of the Response message from the device `source`, without the `F0` and
+    /// `F7`.
     ///
     /// The bytes are `7F`, the device ID, `07` and the fields.
     ///
@@ -651,8 +659,8 @@ impl Sequence<InformationField> {
 
 /// The bytes of one Machine Control message, without the `F0` and `F7`.
 ///
-/// They are `7F`, a device ID, the sub-ID and up to [`MAX_DATA`] data bytes. They are stored inline,
-/// so building and sending one allocates nothing.
+/// They are `7F`, a device ID, the sub-ID and up to [`MAX_DATA`] data bytes. They are stored
+/// inline, so building and sending one allocates nothing.
 ///
 /// Specification: RP-013 section "Universal System Exclusive Format".
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]

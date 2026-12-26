@@ -325,9 +325,8 @@ fn an_endpoint_discovery_of_a_lower_version_is_not_answered() {
 }
 
 /// A Discovery of a higher version is read by the fields of 1.1, and "any reserved values and bits"
-/// are ignored (7.1.1): the reserved bits set in a Filter bitmap ask for nothing, and a message that
-/// sets only them is answered with nothing.
-/// Spec: m2-104/7.1.1#3
+/// are ignored (7.1.1): the reserved bits set in a Filter bitmap ask for nothing, and a message
+/// that sets only them is answered with nothing. Spec: m2-104/7.1.1#3
 #[test]
 fn reserved_filter_bits_of_a_discovery_are_ignored() {
     let mut endpoint = fixture();
@@ -893,9 +892,9 @@ fn changed(endpoint: &mut Endpoint, change: discovery::Change) -> Vec<Ump> {
 
 /// "A UMP Endpoint should send an Endpoint Info Notification when any property in this message has
 /// changed" (7.1.2) and "shall send a Stream Configuration Notification ... when any property in
-/// this message has changed" (7.1.6.3): a Capabilities change that removes the Protocol the Endpoint
-/// is in sends the Info, then the configuration, which names the Protocol that remains and no JR.
-/// Spec: m2-104/7.1.2#1, m2-104/7.1.6.3#2, m2-104/7.1.2#2
+/// this message has changed" (7.1.6.3): a Capabilities change that removes the Protocol the
+/// Endpoint is in sends the Info, then the configuration, which names the Protocol that remains and
+/// no JR. Spec: m2-104/7.1.2#1, m2-104/7.1.6.3#2, m2-104/7.1.2#2
 #[test]
 fn losing_the_active_protocol_notifies_info_then_configuration() {
     let mut endpoint = fixture();

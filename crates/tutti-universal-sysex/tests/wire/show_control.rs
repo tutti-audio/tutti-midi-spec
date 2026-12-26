@@ -296,8 +296,8 @@ fn reserved_and_undefined_codes_are_unrecognized() {
     );
 }
 
-/// MSC section 2.2: a device id of `00` to `6F` is an individual, `70` to `7E` a group and `7F`
-/// the all-call; with command_format All-types the all-call resets a whole system: `7F 7F 02 7F 0A`.
+/// MSC section 2.2: a device id of `00` to `6F` is an individual, `70` to `7E` a group and `7F` the
+/// all-call; with command_format All-types the all-call resets a whole system: `7F 7F 02 7F 0A`.
 ///
 /// Spec: rp-002/2.2#1
 #[test]
@@ -608,9 +608,10 @@ fn a_status_code_is_s1_times_four_plus_s2_times_512() {
     assert!(show_control::StatusCode::new(0xFFFC).is_some());
 }
 
-/// MSC section 5, 20 to 26: the two-phase commit messages carry `cc cc` (the checksum, which the writer
-/// computes and the reader verifies) and `nn nn` (the sequence number), 14 bits LSB first, and STANDBY and GO_2PC four cue data values; the
-/// example of section 6.9.1 sends ABORT for sequence 7 with `80 40`.
+/// MSC section 5, 20 to 26: the two-phase commit messages carry `cc cc` (the checksum, which the
+/// writer computes and the reader verifies) and `nn nn` (the sequence number), 14 bits LSB first,
+/// and STANDBY and GO_2PC four cue data values; the example of section 6.9.1 sends ABORT for
+/// sequence 7 with `80 40`.
 ///
 /// Spec: rp-002/5#2
 #[test]

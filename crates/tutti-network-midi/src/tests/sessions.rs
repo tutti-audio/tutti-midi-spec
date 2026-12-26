@@ -347,8 +347,8 @@ fn secret_sim(client_secret: &str) -> Sim {
     )
 }
 
-/// Spec: m2-124/6.7#1, m2-124/6.7#3, m2-124/6.7#4, m2-124/6.7#12, m2-124/6.9#1, m2-124/6.9#3, m2-124/6.4#6,
-/// m2-124/6.4#10
+/// Spec: m2-124/6.7#1, m2-124/6.7#3, m2-124/6.7#4, m2-124/6.7#12, m2-124/6.9#1, m2-124/6.9#3,
+/// m2-124/6.4#6, m2-124/6.4#10
 #[test]
 fn the_right_shared_secret_establishes_the_session() {
     let mut sim = secret_sim("5483");
@@ -1475,8 +1475,8 @@ fn a_session_reset_at_a_full_queue_evicts_a_ump_and_is_delivered() {
     assert_eq!(events.len(), 2);
 }
 
-/// An event comes with the `now` of the call that queued it: the Established event at the Client
-/// is queued by the call that fed it the Host's reply, a later UMP by the call that fed it the data.
+/// An event comes with the `now` of the call that queued it: the Established event at the Client is
+/// queued by the call that fed it the Host's reply, a later UMP by the call that fed it the data.
 #[test]
 fn an_event_comes_with_the_time_of_the_call_that_queued_it() {
     let mut host = host_with_fixed_nonce(host_config(identity("Studio", "HOST-1")));
@@ -1930,7 +1930,8 @@ fn data_outside_a_session_gets_a_bye_for_session_not_established() {
 
 // ---- Session reset ----
 
-/// Spec: m2-124/6.11#4, m2-124/6.11#8, m2-124/6.11#10, m2-124/6.11#11, m2-124/6.11#12, m2-124/6.12#1, m2-124/6.12#2
+/// Spec: m2-124/6.11#4, m2-124/6.11#8, m2-124/6.11#10, m2-124/6.11#11, m2-124/6.11#12,
+/// m2-124/6.12#1, m2-124/6.12#2
 #[test]
 fn a_reset_zeroes_both_sequence_numbers_and_flushes_the_buffers() {
     let mut sim = established();

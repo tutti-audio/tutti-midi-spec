@@ -70,7 +70,8 @@ pub struct ReceivableMaximumSysExMessageSize(u32);
 impl ReceivableMaximumSysExMessageSize {
     /// The smallest size, 128 bytes (M2-101 §5.5.3).
     pub const MIN: u32 = 128;
-    /// The smallest for a device that starts Profile or Property Exchange conversations, 512 (§5.5.3).
+    /// The smallest for a device that starts Profile or Property Exchange conversations, 512
+    /// (§5.5.3).
     pub const INITIATOR_MIN: u32 = 512;
     /// The largest, 28 bits.
     pub const MAX: u32 = U28::MAX.get();
@@ -114,8 +115,8 @@ pub struct DiscoveryData {
     pub categories: Categories,
     /// The longest message it can take in (§5.5.3).
     pub receivable_maximum_sysex_message_size: ReceivableMaximumSysExMessageSize,
-    /// Which of the sender's outputs this went out of. A device with several uses a different number
-    /// for each (M2-101 §5.5.4).
+    /// Which of the sender's outputs this went out of. A device with several uses a different
+    /// number for each (M2-101 §5.5.4).
     ///
     /// `None` is a Message Format Version 1 message, which has no such field. It is not path 0.
     pub output_path_id: Option<U7>,
@@ -172,7 +173,8 @@ pub struct ReplyData {
     pub categories: Categories,
     /// The longest message it can take in (§5.5.3).
     pub receivable_maximum_sysex_message_size: ReceivableMaximumSysExMessageSize,
-    /// The Version 2 fields, or `None` from a Message Format Version 1 device, whose message ends first.
+    /// The Version 2 fields, or `None` from a Message Format Version 1 device, whose message ends
+    /// first.
     pub version_2: Option<ReplyVersion2>,
 }
 
@@ -188,7 +190,8 @@ pub struct ReplyVersion2 {
 }
 
 impl ReplyData {
-    /// Creates a reply for a device with one output (Output Path ID 0, §5.5.4) and no Function Block.
+    /// Creates a reply for a device with one output (Output Path ID 0, §5.5.4) and no Function
+    /// Block.
     #[must_use]
     pub fn new(
         identity: IdentityReply,
@@ -208,8 +211,8 @@ impl ReplyData {
 
     /// Creates the reply to `discovery` from the device whose facts are `own`.
     ///
-    /// It sends back the Discovery's Output Path ID (§5.6.1), or 0 if it had none (§5.5.4). It names no
-    /// Function Block. `own`'s path ID is ignored.
+    /// It sends back the Discovery's Output Path ID (§5.6.1), or 0 if it had none (§5.5.4). It
+    /// names no Function Block. `own`'s path ID is ignored.
     ///
     /// # Examples
     ///

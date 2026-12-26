@@ -1,5 +1,6 @@
-//! The allocation count the docs promise: `message::Message::encode_into` into a reserved buffer allocates nothing. A counting allocator counts what the thread under
-//! test allocates, so the tests of this binary do not disturb one another.
+//! The allocation count the docs promise: `message::Message::encode_into` into a reserved buffer
+//! allocates nothing. A counting allocator counts what the thread under test allocates, so the
+//! tests of this binary do not disturb one another.
 
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;

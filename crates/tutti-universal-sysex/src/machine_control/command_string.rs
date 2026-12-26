@@ -75,8 +75,8 @@ pub struct CommandError {
     /// The command at fault and the offset in it of the byte in error. A command longer than one
     /// COMMAND ERROR field holds is cut short.
     ///
-    /// `None` for a receive buffer overflow (`01`) and a command sysex length error (`02`), which name
-    /// no command (p.52).
+    /// `None` for a receive buffer overflow (`01`) and a command sysex length error (`02`), which
+    /// name no command (p.52).
     pub command: Option<ErrorCommand>,
     /// The error was found while checking the commands of a PROCEDURE \[ASSEMBLE\] (flag `b`).
     pub procedure_error: bool,
@@ -106,8 +106,8 @@ impl CommandError {
 
     /// Returns how the bytes are wrong: cut off, or holding a bad value.
     ///
-    /// It is [`MalformedError::Truncated`] for a string that ends inside a command (`02` and `03`), and
-    /// [`MalformedError::Field`] otherwise. The [type's example](Self#examples) shows one.
+    /// It is [`MalformedError::Truncated`] for a string that ends inside a command (`02` and `03`),
+    /// and [`MalformedError::Field`] otherwise. The [type's example](Self#examples) shows one.
     #[must_use]
     pub const fn cause(&self) -> MalformedError {
         match self.error {
@@ -120,7 +120,8 @@ impl CommandError {
 /// An iterator over a received command string: each good command, and a [`CommandError`] for each
 /// bad one.
 ///
-/// It ends after a major error. A [`CommandString`] and a [`Reassembler`](super::Reassembler) return it.
+/// It ends after a major error. A [`CommandString`] and a [`Reassembler`](super::Reassembler)
+/// return it.
 ///
 /// Specification: RP-013 pp.6 and 52 to 53.
 #[derive(Clone)]

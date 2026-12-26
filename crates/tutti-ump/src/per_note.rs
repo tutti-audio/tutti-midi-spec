@@ -131,8 +131,8 @@ pub enum NoteControl {
 pub enum NoteEvent<Id> {
     /// A note started.
     ///
-    /// The note number's stored values follow as [`Control`](Self::Control)s, in the order they were
-    /// sent. Then comes its pitch, if it is not the key's.
+    /// The note number's stored values follow as [`Control`](Self::Control)s, in the order they
+    /// were sent. Then comes its pitch, if it is not the key's.
     Started {
         /// Your name for the note.
         id: Id,
@@ -555,8 +555,8 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
     /// Returns how much was pushed out by the bounds [`NOTE_CONTROLS`] and [`LIVE_NOTES`].
     ///
     /// A controller value pushed out of a full note number is [counted](Losses::evicted). So is a
-    /// note pushed out before its Note Off, which can then never find it. A released note pushed out
-    /// is not: its Note Off has been matched.
+    /// note pushed out before its Note Off, which can then never find it. A released note pushed
+    /// out is not: its Note Off has been matched.
     ///
     /// The count only grows, and [`clear`](Self::clear) keeps it.
     ///
@@ -702,9 +702,9 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
 
     /// Starts a note under your `id`, and returns what it begins with.
     ///
-    /// Call it for a Note On. An instrument that moves a sounding voice to a new key (*legato*) calls
-    /// it for the new key too. The answer is [`NoteEvent::Started`], then the number's stored values,
-    /// then the pitch if the `attribute` or a bend gives one.
+    /// Call it for a Note On. An instrument that moves a sounding voice to a new key (*legato*)
+    /// calls it for the new key too. The answer is [`NoteEvent::Started`], then the number's stored
+    /// values, then the pitch if the `attribute` or a bend gives one.
     ///
     /// The key is tuned in equal temperament. [`start_tuned`](Self::start_tuned) says otherwise.
     ///

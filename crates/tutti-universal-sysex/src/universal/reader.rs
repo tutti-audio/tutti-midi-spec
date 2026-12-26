@@ -122,12 +122,13 @@ impl Reader {
 
     /// Takes one UMP packet, and returns a message if this packet completed one for this device.
     ///
-    /// A packet of another group is skipped. Every packet of this group is taken, because a message of
-    /// the group that is not a continuation ends an open SysEx message (M2-104 section 7.7.1).
+    /// A packet of another group is skipped. Every packet of this group is taken, because a message
+    /// of the group that is not a continuation ends an open SysEx message (M2-104 section 7.7.1).
     ///
-    /// You get a [`Received::Message`], or a [`Received::CommandErrors`] for a Machine Control command
-    /// message with an error. It never returns a Machine Control Response. A message it cannot deliver
-    /// is counted in [`losses`](Self::losses). See [the type's example](Self#examples).
+    /// You get a [`Received::Message`], or a [`Received::CommandErrors`] for a Machine Control
+    /// command message with an error. It never returns a Machine Control Response. A message it
+    /// cannot deliver is counted in [`losses`](Self::losses). See
+    /// [the type's example](Self#examples).
     pub fn push(&mut self, ump: Ump) -> Option<Received> {
         if ump.group().is_some_and(|g| g != self.group) {
             return None;
@@ -186,8 +187,8 @@ impl Reader {
     ///
     /// # What is counted
     ///
-    /// - A message dropped whole while being put together: too long, cut off by another message of the
-    ///   group, or half received at a [`reset`](Self::reset).
+    /// - A message dropped whole while being put together: too long, cut off by another message of
+    ///   the group, or half received at a [`reset`](Self::reset).
     /// - A complete message for this device or for all that is not returned: its checksum failed
     ///   ([`Read::BadChecksum`]) or its body does not parse ([`Read::Malformed`]).
     /// - A message cut before its device ID ([`Read::HeaderTruncated`]), since it may be yours.
@@ -195,12 +196,12 @@ impl Reader {
     /// # What is not counted
     ///
     /// - A message for another device.
-    /// - A sub-ID the reader does not read ([`Read::Unrecognized`], such as MIDI-CI), which a receiver
-    ///   ignores.
+    /// - A sub-ID the reader does not read ([`Read::Unrecognized`], such as MIDI-CI), which a
+    ///   receiver ignores.
     /// - A manufacturer's System Exclusive ([`Read::Manufacturer`]).
     /// - A Machine Control Response ([`Read::MachineControlResponse`]). It is valid, but it is a
-    ///   device's to send, and [`Universal`](super::Universal) holds only messages an application can
-    ///   send.
+    ///   device's to send, and [`Universal`](super::Universal) holds only messages an application
+    ///   can send.
     #[must_use]
     pub fn losses(&self) -> Losses {
         self.assembler.losses() + self.undelivered

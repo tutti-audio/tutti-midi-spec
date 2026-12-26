@@ -71,8 +71,8 @@ impl TryFrom<(MidiChannel, Rpn, DataEntry)> for Message {
 
     /// Reads the message from its channel, parameter and data.
     ///
-    /// A count of `0` is [`Message::Deactivate`]. The count is the data's upper byte; the lower byte
-    /// "has no function" and is not read.
+    /// A count of `0` is [`Message::Deactivate`]. The count is the data's upper byte; the lower
+    /// byte "has no function" and is not read.
     ///
     /// # Errors
     ///
@@ -152,8 +152,8 @@ impl Message {
 impl From<Message> for (MidiChannel, Rpn, DataEntry) {
     /// The channel, parameter and data that carry the message.
     ///
-    /// The channel is the zone's Manager Channel, which is how a receiver knows which zone is meant. The
-    /// count is in the data's upper byte, `0` for [`Message::Deactivate`].
+    /// The channel is the zone's Manager Channel, which is how a receiver knows which zone is
+    /// meant. The count is in the data's upper byte, `0` for [`Message::Deactivate`].
     fn from(mcm: Message) -> Self {
         let count = match mcm {
             Message::Configure(configuration) => U7::from(configuration.member_count()),

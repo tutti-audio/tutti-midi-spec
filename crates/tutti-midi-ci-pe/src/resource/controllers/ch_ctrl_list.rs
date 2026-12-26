@@ -44,10 +44,12 @@ impl ChCtrlEntry {
         }
     }
 
-    /// Creates an entry for a Control Change that follows the Default Control Change Mapping Profile.
+    /// Creates an entry for a Control Change that follows the Default Control Change Mapping
+    /// Profile.
     ///
-    /// The Profile is an agreed meaning for the standard controller numbers, and `defaultCCMap` says this
-    /// one follows it at Level 1. The controller of `ctrl` is replaced by the Control Change `index`.
+    /// The Profile is an agreed meaning for the standard controller numbers, and `defaultCCMap`
+    /// says this one follows it at Level 1. The controller of `ctrl` is replaced by the Control
+    /// Change `index`.
     ///
     /// # Examples
     ///
@@ -100,8 +102,8 @@ impl TryFrom<Vec<ChCtrlEntry>> for EntryList<ChCtrlEntry> {
     ///
     /// # Errors
     ///
-    /// Returns [`ControllerListError`] if a controller is listed twice. It may appear twice only as one
-    /// entry for what the device sends and one for what it recognizes.
+    /// Returns [`ControllerListError`] if a controller is listed twice. It may appear twice only as
+    /// one entry for what the device sends and one for what it recognizes.
     ///
     /// # Examples
     ///

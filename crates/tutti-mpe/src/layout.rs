@@ -24,8 +24,8 @@ pub trait Layout: Copy {
 
     /// Stores a pitch bend range that was received on `channel`.
     ///
-    /// It is called for a range that [`filter_received`](Self::filter_received) accepted, and stores it
-    /// for every channel the specification says it applies to.
+    /// It is called for a range that [`filter_received`](Self::filter_received) accepted, and
+    /// stores it for every channel the specification says it applies to.
     fn set_pitch_bend_sensitivity(
         &mut self,
         channel: MidiChannel,
@@ -37,8 +37,8 @@ pub trait Layout: Copy {
 
     /// Returns what a Control Change `controller` on `channel` switches the zone to.
     ///
-    /// `true` is one note on each Member Channel, `false` is many, and `None` means the message switches
-    /// nothing.
+    /// `true` is one note on each Member Channel, `false` is many, and `None` means the message
+    /// switches nothing.
     fn mode_switch(&self, channel: MidiChannel, controller: ControllerNumber) -> Option<bool>;
 
     /// Returns `voice`, received on `channel` of a zone, as the zone takes it.
@@ -54,20 +54,20 @@ pub trait Layout: Copy {
 
     /// Prepares these zones to replace `before`, the zones in force (`None` for none).
     ///
-    /// It is called when the application sets new zones. It decides which state of the old zones the
-    /// receiver keeps. What the application set in the new ones is left as it is.
+    /// It is called when the application sets new zones. It decides which state of the old zones
+    /// the receiver keeps. What the application set in the new ones is left as it is.
     fn take_over(&mut self, before: Option<&Self>);
 
     /// Returns the zones that result when an MPE Configuration Message reaches `current`.
     ///
-    /// `None` inside means no zone, before or after. The outer `None` means these rules have no such
-    /// message.
+    /// `None` inside means no zone, before or after. The outer `None` means these rules have no
+    /// such message.
     fn apply_configuration(current: Option<Self>, message: mcm::Message) -> Option<Option<Self>>;
 
     /// Returns the MPE Configuration Messages that give a receiver these zones.
     ///
-    /// A *chase* uses them: it brings a freshly started receiver to the present state. The default is
-    /// none, for rules whose zones are not set by this message.
+    /// A *chase* uses them: it brings a freshly started receiver to the present state. The default
+    /// is none, for rules whose zones are not set by this message.
     #[must_use]
     fn configuration_messages(&self) -> [Option<mcm::Message>; 2] {
         [None, None]
@@ -75,16 +75,16 @@ pub trait Layout: Copy {
 
     /// Returns `voice` as a sender sends it on `channel` of a zone.
     ///
-    /// Returns `None` when it is not sent there: the specification forbids it on that channel, or the
-    /// zone's receiver does not use that form. A receiver that takes Channel Pressure or Control Change
-    /// 74 in another form (M2-120 section 4.8) is given that form.
+    /// Returns `None` when it is not sent there: the specification forbids it on that channel, or
+    /// the zone's receiver does not use that form. A receiver that takes Channel Pressure or
+    /// Control Change 74 in another form (M2-120 section 4.8) is given that form.
     fn filter_transmitted(&self, channel: MidiChannel, voice: ChannelVoice)
     -> Option<ChannelVoice>;
 
     /// Returns a message from a sender's input as the message it stands for.
     ///
-    /// A controller that replaces Channel Pressure or Control Change 74 (M2-120 section 4.8) comes back
-    /// as that message. The default returns `voice` unchanged.
+    /// A controller that replaces Channel Pressure or Control Change 74 (M2-120 section 4.8) comes
+    /// back as that message. The default returns `voice` unchanged.
     #[must_use]
     fn control_change_form(voice: ChannelVoice) -> ChannelVoice {
         voice

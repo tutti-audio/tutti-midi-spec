@@ -13,15 +13,15 @@
 //! assembling a message.
 //!
 //! A packet that is not a message of several is a message on its own, as is a continuation or an
-//! end with no start before it. A message of several packets ends when every sequence opened inside it
-//! has closed: SysEx8 streams, and sequences on different Groups, interleave (M2-104 section 7.7.1: other
-//! Groups and the groupless messages may be interspersed with a System Exclusive message), so the
-//! message holds them all. A Utility packet (a JR Timestamp or Clock), a System Real Time message
-//! (section 7.7.1 allows them inside a SysEx sequence; section 7.5.2 inside Flex text) and a packet of a Group with
-//! no sequence open pass through an open sequence and belong to the message, so a cut never falls between a
-//! packet and the timestamp that precedes the next. A packet of a Group that has a sequence open and
-//! is not part of it ends the message before it (section 7.7.1: it "shall terminate the System
-//! Exclusive Message").
+//! end with no start before it. A message of several packets ends when every sequence opened inside
+//! it has closed: SysEx8 streams, and sequences on different Groups, interleave (M2-104 section
+//! 7.7.1: other Groups and the groupless messages may be interspersed with a System Exclusive
+//! message), so the message holds them all. A Utility packet (a JR Timestamp or Clock), a System
+//! Real Time message (section 7.7.1 allows them inside a SysEx sequence; section 7.5.2 inside Flex
+//! text) and a packet of a Group with no sequence open pass through an open sequence and belong to
+//! the message, so a cut never falls between a packet and the timestamp that precedes the next. A
+//! packet of a Group that has a sequence open and is not part of it ends the message before it
+//! (section 7.7.1: it "shall terminate the System Exclusive Message").
 
 use crate::flex;
 use crate::function_block;

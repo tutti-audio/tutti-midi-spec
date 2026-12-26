@@ -57,14 +57,16 @@ pub struct ValueWidth(u8);
 
 /// One step of a slot path (`sh sl`): a 14-bit slot number, sent upper byte first.
 ///
-/// Specification: CA-024, section "Global Parameter Control", fields `sh sl` "Slot Number MSB" and "Slot Number LSB".
+/// Specification: CA-024, section "Global Parameter Control", fields `sh sl` "Slot Number MSB" and
+/// "Slot Number LSB".
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct SlotNumber(pub U14);
 
 /// The way down the device's tree to the object whose parameters are edited. Empty for
 /// top-level parameters.
 ///
-/// Specification: CA-024, section "Global Parameter Control", field `sw` "Slot Path Length" and the slot path.
+/// Specification: CA-024, section "Global Parameter Control", field `sw` "Slot Path Length" and the
+/// slot path.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct SlotPath(InlineList<SlotNumber, MAX_SLOT_PATH>);
 
@@ -100,7 +102,8 @@ impl SlotPath {
 
 /// One parameter and its new value.
 ///
-/// Specification: CA-024, section "Global Parameter Control", fields `pp vv` "Parameter ID" and "Parameter Value".
+/// Specification: CA-024, section "Global Parameter Control", fields `pp vv` "Parameter ID" and
+/// "Parameter Value".
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Parameter {
     /// The parameter's number (`pp`).
@@ -111,7 +114,8 @@ pub struct Parameter {
 
 /// Why a pair cannot be added to a [`Message`].
 ///
-/// Specification: CA-024, section "Global Parameter Control" (a pair that does not fit is the pair alone ignored).
+/// Specification: CA-024, section "Global Parameter Control" (a pair that does not fit is the pair
+/// alone ignored).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
 pub enum Error {

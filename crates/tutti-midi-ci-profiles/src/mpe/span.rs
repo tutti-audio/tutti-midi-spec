@@ -58,8 +58,8 @@ pub fn number_of_channels(span: profile::Zone) -> NumberOfChannels {
 
 /// Returns what a receiver does on each Channel of `span` when the Profile turns on or off.
 ///
-/// Notes stop, as with All Sound Off, and controls go back to reasonable defaults, as with Reset All
-/// Controllers (M2-120 section 3.3). The two Channel Mode messages name the effects. A receiver
+/// Notes stop, as with All Sound Off, and controls go back to reasonable defaults, as with Reset
+/// All Controllers (M2-120 section 3.3). The two Channel Mode messages name the effects. A receiver
 /// applies them itself, and no message is sent.
 ///
 /// # Examples

@@ -34,7 +34,8 @@ pub enum Error {
     /// The Resource was never declared.
     #[error("{0} has no entry declared")]
     NotDeclared(resource::Resource),
-    /// A `resId` (the id of one entry) was given where none is taken, or left out where one is required.
+    /// A `resId` (the id of one entry) was given where none is taken, or left out where one is
+    /// required.
     #[error("the entry of {resource} says requireResId is {required}")]
     ResIdDisagrees {
         /// The Resource.
@@ -42,10 +43,12 @@ pub enum Error {
         /// Whether the declared entry requires a `resId`.
         required: bool,
     },
-    /// A button or choice in the data would set a Resource that was never declared (M2-103 §13.1.1).
+    /// A button or choice in the data would set a Resource that was never declared (M2-103
+    /// §13.1.1).
     #[error("an action Link names {0}, which has no entry declared")]
     ActionNotDeclared(resource::Resource),
-    /// A `selectorAction` Link (a choice) takes its options from a Resource that is not a List Resource (M2-103 §13.1.2).
+    /// A `selectorAction` Link (a choice) takes its options from a Resource that is not a List
+    /// Resource (M2-103 §13.1.2).
     #[error("the options Resource {0} of a selector is not a List Resource")]
     OptionsNotAList(resource::Resource),
 }
@@ -137,7 +140,8 @@ impl Store {
     /// - [`Error::NotDeclared`] if the Resource was not declared.
     /// - [`Error::ResIdDisagrees`] if `res_id` is given and not taken, or required and not given.
     /// - [`Error::ActionNotDeclared`] if an action Link in the data sets an undeclared Resource.
-    /// - [`Error::OptionsNotAList`] if a selector Link takes options from a Resource that is not a list.
+    /// - [`Error::OptionsNotAList`] if a selector Link takes options from a Resource that is not a
+    ///   list.
     ///
     /// # Examples
     ///

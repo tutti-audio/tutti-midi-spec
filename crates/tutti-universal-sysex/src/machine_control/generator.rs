@@ -40,7 +40,8 @@ pub struct Tally {
     pub success: CommandSuccess,
 }
 
-/// What the generator takes its frame timing from while running (`nnn` of GENERATOR SET UP, RP-013 p.68).
+/// What the generator takes its frame timing from while running (`nnn` of GENERATOR SET UP, RP-013
+/// p.68).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
 pub enum RunReference {
     /// `000`: the internal crystal clock, standard.
@@ -60,7 +61,8 @@ pub enum RunReference {
     Local,
 }
 
-/// What the generator takes its frame timing from in copy or jam mode (`yyy` of GENERATOR SET UP, RP-013 p.68).
+/// What the generator takes its frame timing from in copy or jam mode (`yyy` of GENERATOR SET UP,
+/// RP-013 p.68).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
 pub enum JamReference {
     /// `000`: the frame edges of the source time code.
@@ -92,7 +94,8 @@ pub struct SetUp {
     pub run: RunReference,
     /// The frame reference for copy or jam mode.
     pub jam: JamReference,
-    /// The time code to copy or jam: `01` selected time code, `02` selected master code, `7F` as defined locally.
+    /// The time code to copy or jam: `01` selected time code, `02` selected master code, `7F` as
+    /// defined locally.
     pub source: InformationFieldName,
     /// What happens when the source stops.
     pub mode: JamMode,
@@ -131,7 +134,8 @@ impl SetUp {
             .byte()
     }
 
-    /// The sequence and jam references of a byte, `None` when a reserved bit is set or one is undefined.
+    /// The sequence and jam references of a byte, `None` when a reserved bit is set or one is
+    /// undefined.
     pub(super) fn references(byte: U7) -> Option<(RunReference, JamReference)> {
         let bits = Bits::new(byte);
         if bits.is_set(3) || bits.is_set(7) {

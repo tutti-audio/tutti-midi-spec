@@ -81,13 +81,13 @@ impl SessionConfig {
     /// - `repeat_timeout`: how long an unanswered command is repeated before giving up.
     /// - `pending_timeout`: how long a pending invitation or login stays open.
     /// - `idle_interval_limit`: when to stop announcing silence (M2-124 section 7.2.1).
-    /// - `out_of_order_window`: how many sequence numbers ahead of the expected one a packet may be and
-    ///   still wait for those between. Past it the gap is given up at once.
-    /// - `outstanding_pings`: how many Pings may be unanswered before the oldest is forgotten, so a late
-    ///   reply to it is not matched.
+    /// - `out_of_order_window`: how many sequence numbers ahead of the expected one a packet may be
+    ///   and still wait for those between. Past it the gap is given up at once.
+    /// - `outstanding_pings`: how many Pings may be unanswered before the oldest is forgotten, so a
+    ///   late reply to it is not matched.
     ///
-    /// The other settings start as M2-124 gives them, and each has a method of its name. There are no
-    /// error-recovery copies ([`fec`](Self::fec)), no stored packets
+    /// The other settings start as M2-124 gives them, and each has a method of its name. There are
+    /// no error-recovery copies ([`fec`](Self::fec)), no stored packets
     /// ([`retransmit_buffer`](Self::retransmit_buffer)) and no requests for lost packets
     /// ([`retransmit_request_limit`](Self::retransmit_request_limit)).
     ///
@@ -134,8 +134,8 @@ impl SessionConfig {
 
     /// Sets how many earlier packets each new one carries again, for error recovery.
     ///
-    /// This is *forward error correction* (M2-124 section 7.2.2): a lost UDP packet can be rebuilt from
-    /// the next. Two copies is the recommended number. `None` turns it off.
+    /// This is *forward error correction* (M2-124 section 7.2.2): a lost UDP packet can be rebuilt
+    /// from the next. Two copies is the recommended number. `None` turns it off.
     ///
     /// # Examples
     ///
@@ -155,8 +155,8 @@ impl SessionConfig {
         self
     }
 
-    /// Sets how many sent packets are kept, to send again when asked. `None` keeps none, so a request
-    /// is refused.
+    /// Sets how many sent packets are kept, to send again when asked. `None` keeps none, so a
+    /// request is refused.
     ///
     /// # Examples
     ///

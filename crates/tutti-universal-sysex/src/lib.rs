@@ -92,8 +92,9 @@
 //!   codes, frame rates, tuning values and the capacity of a tuning store.
 //!
 //! The crate is `no_std` and needs `alloc`. Reading a message, writing one and feeding a
-//! [`universal::Reader`] do not allocate. Creating a `Reader` allocates its buffer once, and turning a
-//! `tuning::KeyTable` or `tuning::KeyChanges` into a `Vec` (their `serde` form) allocates.
+//! [`universal::Reader`] do not allocate. Creating a `Reader` allocates its buffer once, and
+//! turning a `tuning::KeyTable` or `tuning::KeyChanges` into a `Vec` (their `serde` form)
+//! allocates.
 
 #![forbid(unsafe_code)]
 #![cfg_attr(not(test), no_std)]

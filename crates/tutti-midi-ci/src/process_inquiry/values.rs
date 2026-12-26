@@ -13,7 +13,8 @@ use tutti_midi1::MidiChannel;
 use crate::header::DeviceId;
 
 bitflags! {
-    /// The parts of Process Inquiry a device supports (M2-101 Table 42). Bits D1 to D6 are reserved.
+    /// The parts of Process Inquiry a device supports (M2-101 Table 42). Bits D1 to D6 are
+    /// reserved.
     ///
     /// # Examples
     ///
@@ -46,7 +47,8 @@ bitflags! {
 }
 
 bitflags! {
-    /// Which controllers of a Channel a report covers (M2-101 §9.5, Table 43). Bits D6 and D7 are reserved.
+    /// Which controllers of a Channel a report covers (M2-101 §9.5, Table 43). Bits D6 and D7 are
+    /// reserved.
     #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
     pub struct ChannelControllerMessages: u8 {
         /// Pitch Bend.
@@ -65,8 +67,8 @@ bitflags! {
 }
 
 bitflags! {
-    /// Which note messages a report covers. Bits D5 to D7 are reserved. Asking for the notes that are
-    /// playing is for compliance testing only (§9.5).
+    /// Which note messages a report covers. Bits D5 to D7 are reserved. Asking for the notes that
+    /// are playing is for compliance testing only (§9.5).
     #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
     pub struct NoteDataMessages: u8 {
         /// Notes: Note On and Note Off.
@@ -142,7 +144,8 @@ pub enum ReportScope {
 }
 
 impl ReportScope {
-    /// Returns a scope at `address` covering nothing. A device with nothing to report answers with it.
+    /// Returns a scope at `address` covering nothing. A device with nothing to report answers with
+    /// it.
     ///
     /// See the [`ReportScope`] example.
     #[must_use]
@@ -168,8 +171,8 @@ impl ReportScope {
 
     /// Creates the scope from a message's Device ID and three bitmap bytes.
     ///
-    /// Returns `None` for System Messages at a Device ID other than the Function Block's. A reserved
-    /// bit is dropped (M2-101 §5.3).
+    /// Returns `None` for System Messages at a Device ID other than the Function Block's. A
+    /// reserved bit is dropped (M2-101 §5.3).
     ///
     /// # Examples
     ///

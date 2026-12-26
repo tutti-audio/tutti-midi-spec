@@ -189,8 +189,8 @@ impl stream::TextAssembler {
 
     /// Takes one Stream message, and returns the text it completes, if any.
     ///
-    /// The text ends at the first zero byte. A message that is not a name returns `None` and changes
-    /// nothing.
+    /// The text ends at the first zero byte. A message that is not a name returns `None` and
+    /// changes nothing.
     ///
     /// # Examples
     ///
@@ -534,8 +534,8 @@ mod tests {
         assert_eq!(a.losses, Losses::lost(1));
     }
 
-    /// An orphan `Continue` is counted once, and the packets up to its `End` are skipped, not counted
-    /// again; the next message is read as usual.
+    /// An orphan `Continue` is counted once, and the packets up to its `End` are skipped, not
+    /// counted again; the next message is read as usual.
     #[test]
     fn the_rest_of_an_orphaned_message_is_skipped_and_counted_once() {
         let mut a = Collector::<8>::new();
@@ -552,8 +552,8 @@ mod tests {
         assert_eq!(a.losses, Losses::lost(1));
     }
 
-    /// The zero padding ends the text: a byte after it, in the same packet or a later one, makes the
-    /// message invalid, dropped whole and counted.
+    /// The zero padding ends the text: a byte after it, in the same packet or a later one, makes
+    /// the message invalid, dropped whole and counted.
     #[test]
     fn a_byte_after_the_zero_padding_makes_the_message_invalid() {
         let mut a = Collector::<8>::new();

@@ -86,8 +86,8 @@
 //!
 //! The exceptions are:
 //!
-//! - what both kinds of channel have (M1-100 section 2.3.2): Pitch Bend, Channel Pressure and CC 74,
-//!   combined for each note, RPN 0 and the MPE Configuration Message;
+//! - what both kinds of channel have (M1-100 section 2.3.2): Pitch Bend, Channel Pressure and CC
+//!   74, combined for each note, RPN 0 and the MPE Configuration Message;
 //! - Portamento Control (CC 84), which names the source of one channel's next note;
 //! - the Legato Footswitch (CC 68), which would make the channels Mono apart from MPE's Mode 4.
 //!
@@ -111,19 +111,19 @@
 //! **A routed Control Change does only what its message says** (General MIDI 2 section 4.6.2). In a
 //! zone too, a routed controller of the Manager Channel does its own job on no channel.
 //!
-//! **A routed CC 74 is not the third dimension.** Each note's stays where it was, and no event tells
-//! it. M1-100 section 2.2.8 has a receiver respond to CC 74 and combine both channels' values for
-//! each note, but leaves what it controls to the maker. So the two still combine, and stop at the
-//! Note Off, as the position of [`routed_control`](Receiver::routed_control).
+//! **A routed CC 74 is not the third dimension.** Each note's stays where it was, and no event
+//! tells it. M1-100 section 2.2.8 has a receiver respond to CC 74 and combine both channels' values
+//! for each note, but leaves what it controls to the maker. So the two still combine, and stop at
+//! the Note Off, as the position of [`routed_control`](Receiver::routed_control).
 //!
 //! **Pitch Control is by note** where Channel Pressure or CC 74 is its source: each note's own
-//! combined value times the range. A routed Channel Pressure stays the note's pressure, as outside a
-//! zone (section 3.7 has it add to the sound's own response).
+//! combined value times the range. A routed Channel Pressure stays the note's pressure, as outside
+//! a zone (section 3.7 has it add to the sound's own response).
 //!
 //! # General MIDI inside a zone
 //!
-//! A zone is one instrument, with the Manager Channel's program (M1-100 section 2.3.3). Its keys are
-//! pitches, so every channel of a zone plays melody, Channel 10 too: a Bank Select for drums
+//! A zone is one instrument, with the Manager Channel's program (M1-100 section 2.3.3). Its keys
+//! are pitches, so every channel of a zone plays melody, Channel 10 too: a Bank Select for drums
 //! changes nothing there. Neither M1-100 nor M2-120 speaks of General MIDI, and General MIDI 2 not
 //! of MPE. A GM System message resets notes, controllers and tuning as always, but leaves the zones
 //! and their Pitch Bend Sensitivities, which are MPE's own settings.
@@ -136,13 +136,13 @@
 //!
 //! A Member Channel that enters a zone later, as it grows or takes channels from the other, is
 //! first cleared as above. Then it gets what the Manager Channel has been told (M1-100 sections
-//! 1.5.1, 2.1 and 2.3.1): pedals, controllers, numbered settings, program, routings, tuning program,
-//! bank and equal temperament.
+//! 1.5.1, 2.1 and 2.3.1): pedals, controllers, numbered settings, program, routings, tuning
+//! program, bank and equal temperament.
 //!
 //! Its Pitch Bend, Channel Pressure and CC 74 are combined with the new channel's own. The Pitch
-//! Bend Sensitivities are what the MPE Configuration Message sets (section 2.2.5), or what the zones
-//! keep. A Manager Channel that enters MPE control itself has nothing to give, so it is cleared too.
-//! M1-100 has no clause on a channel that joins a zone.
+//! Bend Sensitivities are what the MPE Configuration Message sets (section 2.2.5), or what the
+//! zones keep. A Manager Channel that enters MPE control itself has nothing to give, so it is
+//! cleared too. M1-100 has no clause on a channel that joins a zone.
 //!
 //! # Capacity
 //!
@@ -191,8 +191,8 @@ pub enum Event<Id> {
     ///
     /// It is the note's [pitch](NoteControl::Pitch), the whole of it, its
     /// [pressure](NoteControl::Pressure), or its third dimension, as the registered Per-Note
-    /// Controller Sound Controller 5. A note that no event has given a value has its key's pitch, no
-    /// pressure and a centred third dimension.
+    /// Controller Sound Controller 5. A note that no event has given a value has its key's pitch,
+    /// no pressure and a centred third dimension.
     Expression(NoteEvent<Id>),
 }
 
@@ -203,8 +203,8 @@ pub struct Received<'a, Id> {
     pub note: Option<Id>,
     /// The channels that the message reaches, or `None` when the zones have a receiver ignore it.
     ///
-    /// If you read a message yourself, such as a Program Change, apply it to these channels: those of
-    /// the zone for [`Scope::Zone`], and the one it arrived on for [`Scope::Member`] and
+    /// If you read a message yourself, such as a Program Change, apply it to these channels: those
+    /// of the zone for [`Scope::Zone`], and the one it arrived on for [`Scope::Member`] and
     /// [`Scope::Conventional`].
     pub scope: Option<Scope>,
     /// What to do, in order.
@@ -402,7 +402,8 @@ fn zone_pitch<Id: Copy + Eq, L: Layout>(
 }
 
 impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
-    /// Returns the most packets [`chase`](Self::chase) writes for a receiver with room for `tuning`.
+    /// Returns the most packets [`chase`](Self::chase) writes for a receiver with room for
+    /// `tuning`.
     ///
     /// # Examples
     ///
@@ -454,12 +455,12 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
 
     /// Returns this receiver with `layout` as the zones that your instrument sets up, or `None`.
     ///
-    /// They apply from now on, and [`reset`](Self::reset) returns to them, as GM System Off (section
-    /// 4.9.3) returns to
-    /// the [`InitializedMode`](crate::receiver::InitializedMode). A device may be in MPE mode when it
-    /// starts (M1-100 section 2.2.2). An MPE Configuration Message and [`set_layout`](Self::set_layout)
-    /// change the zones in use, not these. Call it before the receiver reads anything: notes of a
-    /// channel that changes zone are stopped with no event.
+    /// They apply from now on, and [`reset`](Self::reset) returns to them, as GM System Off
+    /// (section 4.9.3) returns to the [`InitializedMode`](crate::receiver::InitializedMode). A
+    /// device may be in MPE mode when it starts (M1-100 section 2.2.2). An MPE Configuration
+    /// Message and [`set_layout`](Self::set_layout) change the zones in use, not these. Call it
+    /// before the receiver reads anything: notes of a channel that changes zone are stopped with no
+    /// event.
     ///
     /// # Examples
     ///
@@ -487,8 +488,8 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
     /// Returns the most events that one call of a receiver built with `config` can report.
     ///
     /// It is the General MIDI 2 receiver's figure ([`Config::max_events`]), plus what a Manager
-    /// Channel's message adds by being read on each channel of its zone and, for each note, the values
-    /// of its zone. Size a buffer with it if you copy events out.
+    /// Channel's message adds by being read on each channel of its zone and, for each note, the
+    /// values of its zone. Size a buffer with it if you copy events out.
     ///
     /// # Examples
     ///
@@ -546,8 +547,8 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
 
     /// Turns a MIDI 1.0 message of `channel` into MIDI 2.0, ready for [`receive`](Self::receive).
     ///
-    /// A Data Increment or Decrement of RPN 0 on a channel of a zone steps the zone's sensitivity. See
-    /// [`general_midi::Receiver::translate`](crate::receiver::Receiver::translate).
+    /// A Data Increment or Decrement of RPN 0 on a channel of a zone steps the zone's sensitivity.
+    /// See [`general_midi::Receiver::translate`](crate::receiver::Receiver::translate).
     pub fn translate(
         &mut self,
         channel: MidiChannel,
@@ -565,8 +566,8 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
     /// Reads one channel message, and says what to do.
     ///
     /// A Note On starts the note `id`. `choose` is as in
-    /// [`general_midi::Receiver::receive`](crate::receiver::Receiver::receive). The [module page](self)
-    /// says what a channel of a zone does.
+    /// [`general_midi::Receiver::receive`](crate::receiver::Receiver::receive). The
+    /// [module page](self) says what a channel of a zone does.
     pub fn receive(
         &mut self,
         channel: MidiChannel,
@@ -630,7 +631,8 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
     }
 
     /// Reads one system message for this device, as
-    /// [`general_midi::Receiver::receive_universal`](crate::receiver::Receiver::receive_universal) does.
+    /// [`general_midi::Receiver::receive_universal`](crate::receiver::Receiver::receive_universal)
+    /// does.
     ///
     /// A tuning message moves the notes of a zone as any others.
     ///
@@ -760,14 +762,14 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
         Some(expression)
     }
 
-    /// Returns the routed Control Change of the channel of note `id` of a zone, with where it is for
-    /// that note, or `None` if the channel routes none.
+    /// Returns the routed Control Change of the channel of note `id` of a zone, with where it is
+    /// for that note, or `None` if the channel routes none.
     ///
     /// For CC 74, the position is the Member Channel's and Manager Channel's combined, as the third
     /// dimension is. For any other controller, it is the channel's. What it adds to the pitch is in
     /// [`pitch`](Self::pitch) already, and the other effects are your instrument's.
-    /// [`controller_destinations`](general_midi::Receiver::controller_destinations) gives the ranges,
-    /// but on a zone's channel not where CC 74 is, which is by note.
+    /// [`controller_destinations`](general_midi::Receiver::controller_destinations) gives the
+    /// ranges, but on a zone's channel not where CC 74 is, which is by note.
     ///
     /// # Examples
     ///
@@ -806,7 +808,8 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
         Some(routed)
     }
 
-    /// Returns the General MIDI 2 receiver: the notes, pedals, controllers, tuning and Master settings.
+    /// Returns the General MIDI 2 receiver: the notes, pedals, controllers, tuning and Master
+    /// settings.
     #[must_use]
     pub fn general_midi(&self) -> &general_midi::Receiver<Id> {
         &self.general_midi
@@ -854,11 +857,11 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
         self.zones.end(id);
     }
 
-    /// Turns off every voice of every channel, as for an input that went quiet (General MIDI 2 section
-    /// 5.1).
+    /// Turns off every voice of every channel, as for an input that went quiet (General MIDI 2
+    /// section 5.1).
     ///
-    /// See [`general_midi::Receiver::turn_voices_off`](crate::receiver::Receiver::turn_voices_off) and
-    /// [`active_sensing::Monitor`](tutti_midi1::active_sensing::Monitor).
+    /// See [`general_midi::Receiver::turn_voices_off`](crate::receiver::Receiver::turn_voices_off)
+    /// and [`active_sensing::Monitor`](tutti_midi1::active_sensing::Monitor).
     pub fn turn_voices_off(&mut self) -> &[Event<Id>] {
         self.begin();
         self.zones.turn_voices_off();
@@ -879,11 +882,11 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
     /// [`receive`](Self::receive) reads channel messages only, so call this when your input sees a
     /// System Reset of this receiver's Group.
     ///
-    /// A device may be in MPE mode at power-up (M1-100 section 2.2.2). So the zones return to those of
-    /// [`with_initialized_layout`](Self::with_initialized_layout), at their default Pitch Bend
-    /// Sensitivities, or to none. An instrument that starts in MPE mode gives there the Lower Zone of
-    /// Member Channels 2 to 16 that the section recommends. General MIDI 2 says nothing about System
-    /// Reset, so the rest is as [`new`](Self::new) made it, keeping what
+    /// A device may be in MPE mode at power-up (M1-100 section 2.2.2). So the zones return to those
+    /// of [`with_initialized_layout`](Self::with_initialized_layout), at their default Pitch Bend
+    /// Sensitivities, or to none. An instrument that starts in MPE mode gives there the Lower Zone
+    /// of Member Channels 2 to 16 that the section recommends. General MIDI 2 says nothing about
+    /// System Reset, so the rest is as [`new`](Self::new) made it, keeping what
     /// [`general_midi::Receiver::reset`](crate::receiver::Receiver::reset) keeps.
     ///
     /// The events are a Stop for every sounding note, then [`general_midi::Event::Reset`] of
@@ -978,26 +981,26 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
         self.general_midi.set_name(bank, program, name)
     }
 
-    /// Writes the messages that bring a fresh receiver with the same configuration to this one's zones
-    /// and channels.
+    /// Writes the messages that bring a fresh receiver with the same configuration to this one's
+    /// zones and channels.
     ///
-    /// It writes at most [`chase_messages`](Self::chase_messages) packets. Feed the new receiver every
-    /// one in order, as
-    /// [`general_midi::Receiver::chase`](crate::receiver::Receiver::chase) says.
+    /// It writes at most [`chase_messages`](Self::chase_messages) packets. Feed the new receiver
+    /// every one in order, as [`general_midi::Receiver::chase`](crate::receiver::Receiver::chase)
+    /// says.
     ///
-    /// The zones come first, since entering one resets a channel. There is an MPE Configuration Message
-    /// for each, and before them one that turns off each
-    /// [initialized](Self::with_initialized_layout) zone this receiver no longer has. Zones that no such
-    /// message configures (the MPE Profile's) you give to the new receiver with
+    /// The zones come first, since entering one resets a channel. There is an MPE Configuration
+    /// Message for each, and before them one that turns off each
+    /// [initialized](Self::with_initialized_layout) zone this receiver no longer has. Zones that no
+    /// such message configures (the MPE Profile's) you give to the new receiver with
     /// [`set_layout`](Self::set_layout) before the first packet.
     ///
-    /// Then comes the General MIDI 2 receiver's chase, the Manager Channels and the channels in no zone
-    /// before the Member Channels. Then what each Member Channel has apart from its Manager Channel.
-    /// Then the CC 74 that keeps each routed channel's third dimension where it is, and the Controller
-    /// Destination Settings with the pedals they shape, in an order where no later message disturbs a
-    /// channel (General MIDI 2 section 4.6.2, M1-100 section 2.3.1). What the routings return to a
-    /// default is written again. Last comes each zone channel's sensitivity, mode, Pitch Bend, Channel
-    /// Pressure and CC 74.
+    /// Then comes the General MIDI 2 receiver's chase, the Manager Channels and the channels in no
+    /// zone before the Member Channels. Then what each Member Channel has apart from its Manager
+    /// Channel. Then the CC 74 that keeps each routed channel's third dimension where it is, and
+    /// the Controller Destination Settings with the pedals they shape, in an order where no later
+    /// message disturbs a channel (General MIDI 2 section 4.6.2, M1-100 section 2.3.1). What the
+    /// routings return to a default is written again. Last comes each zone channel's sensitivity,
+    /// mode, Pitch Bend, Channel Pressure and CC 74.
     ///
     /// # Examples
     ///

@@ -1,10 +1,10 @@
 //! Reading a device's answer about the optional parts of a Profile.
 //!
 //! A device can be asked what a Profile's optional features are, or how many Channels it uses. Its
-//! answer is a *Reply to Profile Details Inquiry* (M2-101 section 7.7), a few bytes with no label of
-//! their own. What they mean follows from the Profile Id and the *Inquiry Target*, the number that
-//! said which detail was asked (section 7.6). [`Reply::decode`] reads the bytes by that pair, never
-//! by their length.
+//! answer is a *Reply to Profile Details Inquiry* (M2-101 section 7.7), a few bytes with no label
+//! of their own. What they mean follows from the Profile Id and the *Inquiry Target*, the number
+//! that said which detail was asked (section 7.6). [`Reply::decode`] reads the bytes by that pair,
+//! never by their length.
 
 use crate::common::{Levels, Profile};
 use crate::mpe;

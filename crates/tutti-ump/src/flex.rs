@@ -222,8 +222,8 @@ impl Iso8601Date {
     ///
     /// # Errors
     ///
-    /// Returns [`Iso8601DateError`] for a form not listed below, or for a part out of range, such as
-    /// month 13, 29 February outside a leap year, or week 53 in a year of 52.
+    /// Returns [`Iso8601DateError`] for a form not listed below, or for a part out of range, such
+    /// as month 13, 29 February outside a leap year, or week 53 in a year of 52.
     ///
     /// # Examples
     ///
@@ -306,8 +306,8 @@ impl AsRef<str> for SyllableBody {
 #[derive(Error, Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum SyllableError {
-    /// A space, carriage return or line feed: these end a word, a line or a paragraph, and a message
-    /// holds one syllable.
+    /// A space, carriage return or line feed: these end a word, a line or a paragraph, and a
+    /// message holds one syllable.
     #[error("a syllable holds no space, carriage return or line feed")]
     Separator,
     /// It holds a NUL or a leading byte order mark, or is over 382 bytes.

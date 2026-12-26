@@ -1,5 +1,5 @@
-//! An Endpoint answers, announces, changes and is read without allocating, in the largest case M2-104
-//! section 7.1 allows.
+//! An Endpoint answers, announces, changes and is read without allocating, in the largest case
+//! M2-104 section 7.1 allows.
 
 use assert_no_alloc::assert_no_alloc;
 use tutti_ump::discovery;

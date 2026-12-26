@@ -1,9 +1,9 @@
 //! What is inside a UDP packet of Network MIDI (M2-124 section 5).
 //!
 //! A packet starts with a signature and then has *Command Packets*, each a short message such as an
-//! invitation or a packet of MIDI. This module has the names a program needs: the [`CommandCode`] of
-//! a command (section 5.5), the [`SequenceNumber`] that counts MIDI packets (section 5.6) and the
-//! largest packet size, [`MAX_PACKET_SIZE`] (section 5.1.1).
+//! invitation or a packet of MIDI. This module has the names a program needs: the [`CommandCode`]
+//! of a command (section 5.5), the [`SequenceNumber`] that counts MIDI packets (section 5.6) and
+//! the largest packet size, [`MAX_PACKET_SIZE`] (section 5.1.1).
 
 use alloc::vec;
 use alloc::vec::Vec;
@@ -140,8 +140,8 @@ impl SequenceNumber {
 
     /// Returns how far `self` is ahead of `earlier`.
     ///
-    /// It is positive when `self` is newer, zero when equal and negative when older. It covers half the
-    /// numbers each way, and a gap of exactly `0x8000` counts as behind.
+    /// It is positive when `self` is newer, zero when equal and negative when older. It covers half
+    /// the numbers each way, and a gap of exactly `0x8000` counts as behind.
     ///
     /// # Examples
     ///

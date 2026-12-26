@@ -64,8 +64,8 @@
 //!
 //! **A device that reads messages**
 //!
-//! The `receiver` module, behind the `receiver` feature, reads a stream of messages and keeps all of
-//! the above for 16 channels. The `mpe` module, behind the `mpe` feature, does the same for
+//! The `receiver` module, behind the `receiver` feature, reads a stream of messages and keeps all
+//! of the above for 16 channels. The `mpe` module, behind the `mpe` feature, does the same for
 //! controllers that bend and press each note on its own.
 //!
 //! # Crate features
@@ -117,9 +117,9 @@ pub const POLYPHONY: usize = 32;
 
 /// What a channel is set to on a General MIDI 2 device before any message arrives.
 ///
-/// Volume is 100, pan is 64 (the centre) and expression is 127. The reverb send is 40 and the chorus
-/// send is 0. The pitch wheel reaches 2 semitones (two keys) and the modulation wheel 50 cents
-/// (half a key). Sections 3.3.4 to 3.3.6, 3.3.19, 3.3.20, 3.4.1 and 3.4.4 give these.
+/// Volume is 100, pan is 64 (the centre) and expression is 127. The reverb send is 40 and the
+/// chorus send is 0. The pitch wheel reaches 2 semitones (two keys) and the modulation wheel 50
+/// cents (half a key). Sections 3.3.4 to 3.3.6, 3.3.19, 3.3.20, 3.4.1 and 3.4.4 give these.
 ///
 /// The values that a [`ControllerState`](tutti_ump::controller_state::ControllerState) starts at
 /// zero, off or centre are General MIDI 2's defaults too (sections 3.3, 3.6 and 3.7). General MIDI

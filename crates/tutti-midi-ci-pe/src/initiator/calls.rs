@@ -3,7 +3,8 @@ use crate::inquiry;
 use alloc::vec::Vec;
 
 impl Initiator {
-    /// Starts `inquiry` as `operation`: the operation is kept before the actions that send it are mapped.
+    /// Starts `inquiry` as `operation`: the operation is kept before the actions that send it are
+    /// mapped.
     pub(super) fn start(
         &mut self,
         inquiry: transaction::Inquiry,
@@ -25,11 +26,12 @@ impl Initiator {
     ///
     /// # Caching
     ///
-    /// A reply may say it stays good for some time (`cacheTime`, M2-103 §7.4.3). Until then, the same
-    /// request (Resource, entry and page) sends nothing and reports the saved data at once.
+    /// A reply may say it stays good for some time (`cacheTime`, M2-103 §7.4.3). Until then, the
+    /// same request (Resource, entry and page) sends nothing and reports the saved data at once.
     ///
-    /// A Subscription update of the Resource drops what is saved for it, every page. A successful change
-    /// made from here does too, which the spec does not ask for: the saved data is the old data.
+    /// A Subscription update of the Resource drops what is saved for it, every page. A successful
+    /// change made from here does too, which the spec does not ask for: the saved data is the old
+    /// data.
     ///
     /// # Errors
     ///
@@ -153,16 +155,16 @@ impl Initiator {
     ///
     /// If the device's entry does not allow paging, one request reads it all.
     ///
-    /// The next page starts after the entries received, until `totalCount` of them have arrived. A reply
-    /// without `totalCount`, or an empty page before the end, fails the inquiry.
+    /// The next page starts after the entries received, until `totalCount` of them have arrived. A
+    /// reply without `totalCount`, or an empty page before the end, fails the inquiry.
     ///
-    /// Each page is cached like a [`get`](Self::get): a page still good is not asked for again, and one with
-    /// a `cacheTime` is kept for it (§7.4.3).
+    /// Each page is cached like a [`get`](Self::get): a page still good is not asked for again, and
+    /// one with a `cacheTime` is kept for it (§7.4.3).
     ///
     /// # Errors
     ///
-    /// Those of [`get`](Self::get), and [`inquiry::RefusedError::NotPaginable`] for a Resource that is no
-    /// list.
+    /// Those of [`get`](Self::get), and [`inquiry::RefusedError::NotPaginable`] for a Resource that
+    /// is no list.
     ///
     /// # Examples
     ///
@@ -421,12 +423,13 @@ impl Initiator {
 
     /// Asks to be told when a Resource changes.
     ///
-    /// Once the Subscription starts the data is read and kept, and every change is an [`Event::Updated`].
+    /// Once the Subscription starts the data is read and kept, and every change is an
+    /// [`Event::Updated`].
     ///
     /// # Errors
     ///
-    /// As for [`get`](Self::get), and [`inquiry::RefusedError::CannotSubscribe`] if the entry does not allow
-    /// subscribing.
+    /// As for [`get`](Self::get), and [`inquiry::RefusedError::CannotSubscribe`] if the entry does
+    /// not allow subscribing.
     ///
     /// # Examples
     ///

@@ -1,4 +1,5 @@
-//! notation_information::Message Information (M1 pp.54 to 56): the Bar Number and the Time Signature.
+//! notation_information::Message Information (M1 pp.54 to 56): the Bar Number and the Time
+//! Signature.
 
 use tutti_music::TimeSignature;
 use tutti_ump::sysex7;

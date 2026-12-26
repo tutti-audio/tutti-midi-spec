@@ -28,9 +28,9 @@ pub enum NoteStart {
 }
 
 impl ChannelResponse {
-    /// Returns what a new note does on a Member Channel that has `sounding` notes: with a polyphonic
-    /// response it starts a note of its own (M2-120 §3.6.1), and with a monophonic one it stops
-    /// the older note when one is playing (§3.6.2).
+    /// Returns what a new note does on a Member Channel that has `sounding` notes: with a
+    /// polyphonic response it starts a note of its own (M2-120 §3.6.1), and with a monophonic one
+    /// it stops the older note when one is playing (§3.6.2).
     ///
     /// # Examples
     ///

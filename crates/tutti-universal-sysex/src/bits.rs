@@ -18,8 +18,8 @@ pub(crate) fn xor(bytes: impl Iterator<Item = u8>) -> U7 {
     U7::masked(bytes.fold(0, |sum, byte| sum ^ byte))
 }
 
-/// The checksum a MIDI Visual Control data set ends with: the byte that makes `bytes` and itself sum
-/// to zero in their low seven bits (RP-050 section 2.3.2).
+/// The checksum a MIDI Visual Control data set ends with: the byte that makes `bytes` and itself
+/// sum to zero in their low seven bits (RP-050 section 2.3.2).
 pub(crate) fn address_sum(bytes: impl Iterator<Item = u8>) -> U7 {
     U7::masked(bytes.fold(0, u8::wrapping_add).wrapping_neg())
 }

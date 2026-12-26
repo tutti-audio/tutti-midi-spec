@@ -186,8 +186,8 @@ pub enum PerNoteManagement {
     Detach,
     /// S: the knobs go back to their default values.
     Reset,
-    /// D and S: detach first, then reset. Sounding notes keep their values, and future notes get the
-    /// defaults.
+    /// D and S: detach first, then reset. Sounding notes keep their values, and future notes get
+    /// the defaults.
     DetachAndReset,
 }
 
@@ -284,8 +284,8 @@ pub enum ChannelVoice {
         note: NoteNumber,
         /// Which knob, `0..=255`.
         ///
-        /// This is not a [`ControllerNumber`], which stops at 127. The field is a full byte with 256
-        /// controllers (section 7.4.4).
+        /// This is not a [`ControllerNumber`], which stops at 127. The field is a full byte with
+        /// 256 controllers (section 7.4.4).
         controller: u8,
         /// The new value.
         value: ControlValue,
@@ -537,8 +537,8 @@ impl ChannelVoice {
 
     /// Returns the note number a message is about, or `None` for a message about the whole channel.
     ///
-    /// That covers Note On and Off, key pressure, the per-note messages and Per-Note Management: the
-    /// note in byte 3 (M2-104 section 7.4).
+    /// That covers Note On and Off, key pressure, the per-note messages and Per-Note Management:
+    /// the note in byte 3 (M2-104 section 7.4).
     ///
     /// # Examples
     ///

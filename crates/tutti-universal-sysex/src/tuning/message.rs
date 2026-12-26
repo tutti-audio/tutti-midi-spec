@@ -10,9 +10,9 @@ use super::{KeyChanges, KeyTable, Name};
 
 /// How much to raise or lower each of the twelve note names, C to B.
 ///
-/// `Offsets<U7>` is the 1-byte form and `Offsets<U14>` the finer 2-byte form. The values are as they
-/// appear in the message (CA-021); [`offset`](Offsets::offset) reads them in cents (hundredths of a
-/// semitone).
+/// `Offsets<U7>` is the 1-byte form and `Offsets<U14>` the finer 2-byte form. The values are as
+/// they appear in the message (CA-021); [`offset`](Offsets::offset) reads them in cents (hundredths
+/// of a semitone).
 ///
 /// # Examples
 ///
@@ -54,8 +54,8 @@ impl Offsets<U14> {
     /// No change: equal temperament.
     pub const ZERO: Self = Self([U14::CENTER; 12]);
 
-    /// Returns the offset of `class` in cents: `00 00` is -100, `40 00` is 0 and `7F 7F` is +100, in
-    /// steps of 0.012207 cents (200 cents over 16,384).
+    /// Returns the offset of `class` in cents: `00 00` is -100, `40 00` is 0 and `7F 7F` is +100,
+    /// in steps of 0.012207 cents (200 cents over 16,384).
     ///
     /// See [the type's example](Self#examples).
     #[must_use]

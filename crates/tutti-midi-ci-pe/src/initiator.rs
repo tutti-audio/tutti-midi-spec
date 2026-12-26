@@ -1,7 +1,8 @@
 //! Read and change another device's Resources, as typed Rust values.
 //!
 //! The [`Initiator`] here is the device that asks. It checks each request against the list of
-//! Resources the other device (the *Responder*) published, before sending it (M2-103 §3.2, §8 to §11, §14).
+//! Resources the other device (the *Responder*) published, before sending it (M2-103 §3.2, §8 to
+//! §11, §14).
 //!
 //! Each answer is reported as an [`Event`]. See the [crate page](crate#quick-start) for a whole
 //! conversation.
@@ -182,7 +183,8 @@ pub enum PaginationError {
 #[derive(Clone, Debug, PartialEq, thiserror::Error)]
 #[non_exhaustive]
 pub enum Error {
-    /// The request did not end in a successful reply; a failed reply's status and message are inside.
+    /// The request did not end in a successful reply; a failed reply's status and message are
+    /// inside.
     #[error("the transaction did not end in a reply of success: {0:?}")]
     Peer(Box<TransactionError>),
     /// The body is not JSON.
@@ -498,8 +500,8 @@ struct Sub {
 
 /// Reads and changes the Resources of one other device.
 ///
-/// The device that asks is the *Initiator*. A *Resource* is one named thing that can be read or set,
-/// such as whether local control is on.
+/// The device that asks is the *Initiator*. A *Resource* is one named thing that can be read or
+/// set, such as whether local control is on.
 ///
 /// It reports results as [`Event`]s, typed. Use [`transaction::Initiator`] instead for raw bytes.
 ///
@@ -589,11 +591,11 @@ struct Sub {
 ///
 /// # The list of Resources
 ///
-/// After the device says what it can do, its list of Resources is read on its own (M2-103 §3.2). Every
-/// inquiry is then checked against the entry there.
+/// After the device says what it can do, its list of Resources is read on its own (M2-103 §3.2).
+/// Every inquiry is then checked against the entry there.
 ///
-/// The check covers reading, changing, partial changes, subscribing, `resId`, paging, encoding and Flow
-/// Control. Before the list arrives only the rules of the Resource itself apply.
+/// The check covers reading, changing, partial changes, subscribing, `resId`, paging, encoding and
+/// Flow Control. Before the list arrives only the rules of the Resource itself apply.
 ///
 /// # Long lists
 ///
@@ -604,8 +606,8 @@ struct Sub {
 /// [`subscribe`](Self::subscribe) keeps the data current for you. It reads the Resource once, then
 /// applies each update.
 ///
-/// It reads again after a `notify`, or after an update it cannot use (M2-103 §11.2). Every change is an
-/// [`Event::Updated`].
+/// It reads again after a `notify`, or after an update it cannot use (M2-103 §11.2). Every change
+/// is an [`Event::Updated`].
 #[derive(Debug)]
 pub struct Initiator {
     transactions: transaction::Initiator,
@@ -623,8 +625,8 @@ pub struct Initiator {
 impl Initiator {
     /// Creates an initiator for the device with MUID `peer`, speaking as MUID `own`.
     ///
-    /// The first message to send, which asks what the device can do, is added to `out`. `now` is the current
-    /// time.
+    /// The first message to send, which asks what the device can do, is added to `out`. `now` is
+    /// the current time.
     ///
     /// See the [crate quick start](crate#quick-start) for the loop that follows.
     pub fn new(
@@ -651,7 +653,8 @@ impl Initiator {
 
     /// Chooses whether cached replies of one Resource expire separately or together.
     ///
-    /// The default is [`cache::Scope::PerRequest`] (M2-103 §7.4.3). Call it just after [`new`](Self::new).
+    /// The default is [`cache::Scope::PerRequest`] (M2-103 §7.4.3). Call it just after
+    /// [`new`](Self::new).
     ///
     /// # Examples
     ///
@@ -1176,7 +1179,8 @@ fn apply_partial(kept: &property::Data, bytes: &[u8]) -> Option<property::Data> 
 }
 
 impl Initiator {
-    /// Returns when [`on_timeout`](Self::on_timeout) must next be called, or `None` if nothing waits.
+    /// Returns when [`on_timeout`](Self::on_timeout) must next be called, or `None` if nothing
+    /// waits.
     ///
     /// The time is measured from the same origin as the `now` you pass in.
     ///

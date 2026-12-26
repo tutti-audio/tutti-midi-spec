@@ -171,8 +171,8 @@ impl Tunings {
 /// The settings that messages have set, of those that a [`chase`](Receiver::chase) can tell.
 ///
 /// It only grows. Fill it with [`record`](Self::record) and
-/// [`record_universal`](Self::record_universal), from the messages a receiver is given, and join two
-/// with `|=`. Per-note values are not in it, since no chase tells them.
+/// [`record_universal`](Self::record_universal), from the messages a receiver is given, and join
+/// two with `|=`. Per-note values are not in it, since no chase tells them.
 ///
 /// # Examples
 ///
@@ -234,8 +234,8 @@ impl Touched {
 
     /// Records what the system message `heard` sets on the device `device`.
     ///
-    /// `device` is the [`Config::device`] of the receiver it is for. A message to another device sets
-    /// nothing there.
+    /// `device` is the [`Config::device`] of the receiver it is for. A message to another device
+    /// sets nothing there.
     ///
     /// # Examples
     ///
@@ -352,8 +352,8 @@ impl BitOrAssign for Touched {
 }
 
 impl<Id: Copy + Eq + core::fmt::Debug> Receiver<Id> {
-    /// Returns the most packets [`chase_returns`](Self::chase_returns) writes for a receiver with room
-    /// for `tuning`.
+    /// Returns the most packets [`chase_returns`](Self::chase_returns) writes for a receiver with
+    /// room for `tuning`.
     ///
     /// It counts a tuning dump of every program and one Scale/Octave Tuning message. Per channel it
     /// counts two Program Changes, two mode messages, 128 Control Changes, Channel Pressure and the
@@ -380,18 +380,19 @@ impl<Id: Copy + Eq + core::fmt::Debug> Receiver<Id> {
     /// Writes messages that return the settings in `touched` to a fresh receiver's values.
     ///
     /// Give them to a receiver that was told nothing outside `touched`, and then a
-    /// [`chase`](Self::chase): it then matches a fresh receiver given the chase alone. Feed them as a
-    /// chase is fed. At most [`chase_return_messages`](Self::chase_return_messages) packets are written,
-    /// whatever this receiver has been told.
+    /// [`chase`](Self::chase): it then matches a fresh receiver given the chase alone. Feed them as
+    /// a chase is fed. At most [`chase_return_messages`](Self::chase_return_messages) packets are
+    /// written, whatever this receiver has been told.
     ///
-    /// Where a GM System message was touched, the messages start with GM System Off (section 4.9.3),
-    /// which returns a device to its own mode. A routed Control Change is returned by routing Control
-    /// Change 3, which has no job of its own, to nothing. A Program Change returns a channel's drum
-    /// settings.
+    /// Where a GM System message was touched, the messages start with GM System Off (section
+    /// 4.9.3), which returns a device to its own mode. A routed Control Change is returned by
+    /// routing Control Change 3, which has no job of its own, to nothing. A Program Change returns
+    /// a channel's drum settings.
     ///
     /// A touched tuning program returns to equal temperament, and to a blank name where a dump was
     /// touched. So a receiver given other tables with [`set_table`](Self::set_table) loses them.
-    /// Programs and banks are recorded apart, so every pair of a touched bank and program is returned.
+    /// Programs and banks are recorded apart, so every pair of a touched bank and program is
+    /// returned.
     ///
     /// # Examples
     ///
@@ -417,7 +418,8 @@ impl<Id: Copy + Eq + core::fmt::Debug> Receiver<Id> {
         }
     }
 
-    /// Returns the pieces of [`chase_returns`](Self::chase_returns), to write it over several calls.
+    /// Returns the pieces of [`chase_returns`](Self::chase_returns), to write it over several
+    /// calls.
     ///
     /// [`chase_return_piece`](Self::chase_return_piece) of each, in order, writes the same packets.
     /// There is a [`Piece::Tuning`] for each touched program.
@@ -458,8 +460,8 @@ impl<Id: Copy + Eq + core::fmt::Debug> Receiver<Id> {
 
     /// Writes one `piece` of the returns of `touched`.
     ///
-    /// A [`Piece::Tuning`] returns that program, at most 68 packets, and writes nothing if `touched`
-    /// does not name it.
+    /// A [`Piece::Tuning`] returns that program, at most 68 packets, and writes nothing if
+    /// `touched` does not name it.
     ///
     /// # Examples
     ///

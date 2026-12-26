@@ -1,8 +1,8 @@
 //! The two General MIDI 2 Profiles: a whole Function Block, or one Channel.
 //!
 //! *General MIDI 2* is a standard set of sounds and controls, so that a song plays the same on any
-//! synthesizer that follows it. A *Function Block* is a part of a device with its own Channels, such
-//! as one sound engine. [`FunctionBlock`] is the Profile for a whole one (M2-118) and
+//! synthesizer that follows it. A *Function Block* is a part of a device with its own Channels,
+//! such as one sound engine. [`FunctionBlock`] is the Profile for a whole one (M2-118) and
 //! [`SingleChannel`] for one Channel (M2-119).
 //!
 //! The sounds, controllers and mode messages are those of the General MIDI 2 specification, which
@@ -93,7 +93,8 @@ impl FunctionBlock {
         }
     }
 
-    /// Returns `true` if the peer that `table` describes has the Profile enabled on its Function Block.
+    /// Returns `true` if the peer that `table` describes has the Profile enabled on its Function
+    /// Block.
     ///
     /// # Examples
     ///

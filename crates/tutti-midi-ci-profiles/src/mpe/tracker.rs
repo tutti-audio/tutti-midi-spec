@@ -8,8 +8,8 @@ use tutti_units::Semitones;
 
 use crate::mpe::{ExpressionController, Zone};
 
-/// The latest value of each expression control one Channel received (M2-120 §4.3 to §4.5): `None` for one it has not
-/// received.
+/// The latest value of each expression control one Channel received (M2-120 §4.3 to §4.5): `None`
+/// for one it has not received.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct ControlValues {
     /// Pitch Bend (§4.3).
@@ -140,8 +140,8 @@ impl ControlTracker {
             .then(|| self.channels[usize::from(channel.get())])
     }
 
-    /// Returns what a note starting on `member` has: the Manager Channel's and `member`'s latest values.
-    /// `None` when `member` is not a Member Channel of the zone.
+    /// Returns what a note starting on `member` has: the Manager Channel's and `member`'s latest
+    /// values. `None` when `member` is not a Member Channel of the zone.
     ///
     /// # Examples
     ///
@@ -156,9 +156,9 @@ impl ControlTracker {
         })
     }
 
-    /// Returns the Pitch Bend a note on `member` has, the sum of the Manager Channel's and the Member
-    /// Channel's in [`Zone::range`] units, a Channel with no Pitch Bend yet counting as
-    /// the centre (Appendix C.3). `None` when `member` is not a Member Channel of the zone.
+    /// Returns the Pitch Bend a note on `member` has, the sum of the Manager Channel's and the
+    /// Member Channel's in [`Zone::range`] units, a Channel with no Pitch Bend yet counting as the
+    /// centre (Appendix C.3). `None` when `member` is not a Member Channel of the zone.
     ///
     /// # Examples
     ///

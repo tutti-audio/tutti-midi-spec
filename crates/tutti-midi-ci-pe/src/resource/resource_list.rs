@@ -69,7 +69,8 @@ pub enum EntryError {
     /// Pages or columns for a Resource that is not a List Resource (M2-103 §14.2.1).
     #[error("{0} is not a List Resource")]
     NotAList(String),
-    /// A manufacturer's JSON Resource with a schema that lacks a `title` or a `type` (M2-103 §14.4).
+    /// A manufacturer's JSON Resource with a schema that lacks a `title` or a `type` (M2-103
+    /// §14.4).
     #[error("the schema of {0} lacks a title or a type")]
     SchemaIncomplete(String),
     /// A `type` in the schema of a Resource whose data is not JSON (M2-103 §14.6).
@@ -198,8 +199,8 @@ impl Entry {
 
     /// Returns the entry of `State` with the defaults of M2-111 §3.4.
     ///
-    /// It allows Get and a full Set, one state per `resId`, with Mcoded7 (8-bit data packed into 7-bit)
-    /// and `application/octet-stream`.
+    /// It allows Get and a full Set, one state per `resId`, with Mcoded7 (8-bit data packed into
+    /// 7-bit) and `application/octet-stream`.
     ///
     /// # Examples
     ///

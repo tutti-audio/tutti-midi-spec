@@ -1,7 +1,8 @@
-//! The MIDI-CI grammar: the preamble of a message (M2-101 §3.3, Table 1) and the
-//! bodies of Discovery, its reply, Inquiry: Endpoint and its reply, ACK and NAK (§5.5 to §5.8, §5.10, §5.11) and the Process Inquiry messages (§9).
-//! Each field and rule is a function over `&mut &[u8]` that reads it from the front and answers
-//! `Option`; a body is read through [`discovery_body`], [`status_body`] and their siblings.
+//! The MIDI-CI grammar: the preamble of a message (M2-101 §3.3, Table 1) and the bodies of
+//! Discovery, its reply, Inquiry: Endpoint and its reply, ACK and NAK (§5.5 to §5.8, §5.10, §5.11)
+//! and the Process Inquiry messages (§9). Each field and rule is a function over `&mut &[u8]` that
+//! reads it from the front and answers `Option`; a body is read through [`discovery_body`],
+//! [`status_body`] and their siblings.
 //!
 //! ```text
 //! preamble  := 7E device_id 0D sub_id2 version muid muid          -- source, destination

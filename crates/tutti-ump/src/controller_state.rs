@@ -247,8 +247,8 @@ impl ControllerState {
 
     /// Applies a MIDI 2.0 Control Change: `controller` moved to `value`.
     ///
-    /// All 32 bits are kept. The LSB controllers, 33 to 63, also put the top 7 bits of `value` under
-    /// the top 7 bits of their MSB's value.
+    /// All 32 bits are kept. The LSB controllers, 33 to 63, also put the top 7 bits of `value`
+    /// under the top 7 bits of their MSB's value.
     ///
     /// Bank Select, Data Entry, the selects and the Channel Mode messages change nothing (see the
     /// [module docs](self)). A MIDI 1.0 input translated by M2-104 appendix D.3 goes here too.
@@ -291,8 +291,8 @@ impl ControllerState {
 
     /// Applies a MIDI 1.0 Control Change: `controller` moved to `value`.
     ///
-    /// This is [`control`](Self::control), except for 14-bit controllers. Their MSB and LSB are read
-    /// as the 14 bits they are, not scaled up. An MSB sets the LSB to zero (MIDI 1.0 Detailed
+    /// This is [`control`](Self::control), except for 14-bit controllers. Their MSB and LSB are
+    /// read as the 14 bits they are, not scaled up. An MSB sets the LSB to zero (MIDI 1.0 Detailed
     /// Specification 4.2.1 p.11).
     ///
     /// # Examples
@@ -384,8 +384,8 @@ impl ControllerState {
     /// Returns the value of `controller` as 32 bits.
     ///
     /// A MIDI 2.0 value comes back as given and a MIDI 1.0 value scaled up (M2-115 section 3). An
-    /// MSB given in MIDI 1.0 returns the 14 bits of its pair. [`ControlValue::to_u7`] gives the MIDI
-    /// 1.0 value. A controller with no value here (see the [module docs](self)) reads 0.
+    /// MSB given in MIDI 1.0 returns the 14 bits of its pair. [`ControlValue::to_u7`] gives the
+    /// MIDI 1.0 value. A controller with no value here (see the [module docs](self)) reads 0.
     ///
     /// # Examples
     ///
@@ -630,8 +630,8 @@ impl ControllerState {
 
     /// Returns the value a Relative Assignable Controller of `delta` would give a stored parameter.
     ///
-    /// A relative message moves a setting up or down (M2-104 section 7.4.8). It stops at the ends of
-    /// the range. Returns `None` for a parameter that is not kept. Nothing is stored.
+    /// A relative message moves a setting up or down (M2-104 section 7.4.8). It stops at the ends
+    /// of the range. Returns `None` for a parameter that is not kept. Nothing is stored.
     ///
     /// # Examples
     ///
@@ -807,8 +807,8 @@ impl ControllerState {
     /// [`InitialValues`].
     ///
     /// Everything else stays. That is what RP-015 says not to reset, and what it does not name,
-    /// where it allows documented behaviour. The tunings and settings stay too. What the pedals do to
-    /// notes is the note receiver's job.
+    /// where it allows documented behaviour. The tunings and settings stay too. What the pedals do
+    /// to notes is the note receiver's job.
     ///
     /// # Examples
     ///
@@ -851,12 +851,12 @@ impl ControllerState {
 
     /// Returns the MSB value that [`chase`](Self::chase) writes before the LSB of `controller`.
     ///
-    /// It is the top 7 bits of the value, scaled back to 32 bits. Returns `None` when `chase` writes
-    /// no pair there: `controller` is no MSB (0 to 31), was last given as a 32-bit value, or equals
-    /// `fresh`'s.
+    /// It is the top 7 bits of the value, scaled back to 32 bits. Returns `None` when `chase`
+    /// writes no pair there: `controller` is no MSB (0 to 31), was last given as a 32-bit value, or
+    /// equals `fresh`'s.
     ///
-    /// Another receiver reads any value with those top 7 bits the same once the LSB follows. So if you
-    /// keep more of the MSB message than that, you can write yours instead.
+    /// Another receiver reads any value with those top 7 bits the same once the LSB follows. So if
+    /// you keep more of the MSB message than that, you can write yours instead.
     ///
     /// # Examples
     ///

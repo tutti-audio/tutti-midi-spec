@@ -22,19 +22,19 @@ use super::*;
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Piece {
-    /// The start: in a chase the General MIDI System message. In the returns, GM System Off, the reverb
-    /// and chorus settings and the Master settings.
+    /// The start: in a chase the General MIDI System message. In the returns, GM System Off, the
+    /// reverb and chorus settings and the Master settings.
     System,
-    /// One tuning program: at most the 68 system packets of a Key-Based Tuning Dump (`08 04`), or none
-    /// if there is nothing to write.
+    /// One tuning program: at most the 68 system packets of a Key-Based Tuning Dump (`08 04`), or
+    /// none if there is nothing to write.
     Tuning {
         /// Its tuning bank.
         bank: U7,
         /// Its tuning program.
         program: U7,
     },
-    /// The rest: in a chase, everything after the System message and tuning programs; in the returns,
-    /// the Scale/Octave offsets and the channels.
+    /// The rest: in a chase, everything after the System message and tuning programs; in the
+    /// returns, the Scale/Octave offsets and the channels.
     Settings,
 }
 

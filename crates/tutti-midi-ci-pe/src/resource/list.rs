@@ -28,8 +28,8 @@ use crate::resource::{channels, controllers::CtrlMapEntry, mode_list, program_li
 /// CtrlMapList (M2-117 §4), ProgramList (M2-107 §2.2), ModeList (M2-106 §2.2) and StateList
 /// (M2-111 §2.3).
 ///
-/// Most entry types make a list with `From`. The two controller lists use `TryFrom`, which refuses a
-/// controller listed twice.
+/// Most entry types make a list with `From`. The two controller lists use `TryFrom`, which refuses
+/// a controller listed twice.
 #[derive(Clone, Debug, PartialEq)]
 pub struct EntryList<T>(Vec<T>);
 

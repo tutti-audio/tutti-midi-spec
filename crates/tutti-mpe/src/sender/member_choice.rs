@@ -122,9 +122,9 @@ impl MemberChoice for LeastActive {
 /// Neither specification names a policy: the Sender determines the allocation (M1-100 Appendix
 /// A.3, page 17; M2-120 Appendix B, page 27).
 ///
-/// - Both require a controller to use an unused channel before sharing one (M1-100 section
-///   2.2.4.1, page 13; M2-120 section 3.6.1, page 26). The oldest last Note Off among unused ones is
-///   A.3's and Appendix B's simplest way, as in [`LeastActive`].
+/// - Both require a controller to use an unused channel before sharing one (M1-100 section 2.2.4.1,
+///   page 13; M2-120 section 3.6.1, page 26). The oldest last Note Off among unused ones is A.3's
+///   and Appendix B's simplest way, as in [`LeastActive`].
 /// - A.3 aims to keep identical notes apart, because stacked identical notes sound bad. Both
 ///   documents also say two channels may rightly play one note, and this choice allows it.
 /// - Preferring the oldest Note On between shared channels is this crate's own rule.

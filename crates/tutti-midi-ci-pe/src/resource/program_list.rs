@@ -89,7 +89,8 @@ impl Entry {
 }
 
 impl Entry {
-    /// Returns the categories that are among those M2-107 Appendix A suggests, in the entry's order.
+    /// Returns the categories that are among those M2-107 Appendix A suggests, in the entry's
+    /// order.
     ///
     /// Other categories are the device's own and are skipped.
     ///

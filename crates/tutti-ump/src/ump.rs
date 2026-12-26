@@ -356,8 +356,8 @@ impl Ump {
 
     /// Returns `true` if this packet releases a note.
     ///
-    /// That is a Note Off of either protocol, or a MIDI 1.0 Note On with velocity 0, which means the
-    /// same. A MIDI 2.0 Note On with velocity 0 is a Note On (M2-104 section 7.4.2).
+    /// That is a Note Off of either protocol, or a MIDI 1.0 Note On with velocity 0, which means
+    /// the same. A MIDI 2.0 Note On with velocity 0 is a Note On (M2-104 section 7.4.2).
     ///
     /// # Examples
     ///

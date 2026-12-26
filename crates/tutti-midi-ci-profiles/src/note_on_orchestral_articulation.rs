@@ -1,9 +1,9 @@
 //! The Note On Orchestral Articulation Profile: saying how a note is played.
 //!
 //! An *articulation* is the way a note is played, such as plucked, short or with a mute. While this
-//! Profile is on for a Channel, the extra field of a Note On, its *attribute*, carries one. [`NoteOn`]
-//! types it, and [`NoteOn::read`] reads it only then: with the Profile off, the Profile defines
-//! nothing and the receiver chooses (M2-123 section 5.1). [`NoteOff`] says how a note ends.
+//! Profile is on for a Channel, the extra field of a Note On, its *attribute*, carries one.
+//! [`NoteOn`] types it, and [`NoteOn::read`] reads it only then: with the Profile off, the Profile
+//! defines nothing and the receiver chooses (M2-123 section 5.1). [`NoteOff`] says how a note ends.
 //!
 //! The Profile has one Channel per Profile and one level (M2-123 sections 3.1 and 3.2.2).
 //! [`NoteOn::is_enabled_on`](crate::common::Profile::is_enabled_on) says whether another device has
@@ -14,14 +14,14 @@
 //! A device answers two questions about its sounds (M2-123 section 9).
 //! [`OptionalFeaturesSupported`] is the answer for Inquiry Target `0x01`: its optional features and
 //! the *Variations* (alternative recordings) of each articulation of the eight standard
-//! *Classifications* (families). [`ManufacturerSpecificSounds`] is the answer for Target `0x40`: the
-//! six families a maker defines. [`SoundSet`] combines the two and picks a substitute for a sound
-//! the device does not have (section 6.1).
+//! *Classifications* (families). [`ManufacturerSpecificSounds`] is the answer for Target `0x40`:
+//! the six families a maker defines. [`SoundSet`] combines the two and picks a substitute for a
+//! sound the device does not have (section 6.1).
 //!
 //! # Mutes and playing position
 //!
-//! [`MuteMessage`] and [`MuteState`] handle the mute controls, and [`PlayingPosition`] says where on
-//! the instrument a note sounds (section 8).
+//! [`MuteMessage`] and [`MuteState`] handle the mute controls, and [`PlayingPosition`] says where
+//! on the instrument a note sounds (section 8).
 
 use tutti_midi1::data_types::U4;
 use tutti_midi1::{MidiChannel, U7};

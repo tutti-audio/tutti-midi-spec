@@ -79,7 +79,8 @@ pub struct Capabilities {
 }
 
 impl Capabilities {
-    /// Creates the capabilities of a device that takes `requests` at once and follows Common Rules 1.1.
+    /// Creates the capabilities of a device that takes `requests` at once and follows Common Rules
+    /// 1.1.
     ///
     /// See the [`Capabilities`] example.
     #[must_use]

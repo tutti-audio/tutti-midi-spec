@@ -21,7 +21,8 @@ pub enum Reason {
     /// 0x01: the receiver does not implement the command.
     #[wire(0x01)]
     CommandNotSupported,
-    /// 0x02: the receiver knows the command but did not expect it now, such as an unasked Ping Reply.
+    /// 0x02: the receiver knows the command but did not expect it now, such as an unasked Ping
+    /// Reply.
     #[wire(0x02)]
     CommandNotExpected,
     /// 0x03: the command's content is missing or cannot be read.

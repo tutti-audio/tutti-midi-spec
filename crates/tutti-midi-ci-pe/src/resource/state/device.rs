@@ -14,7 +14,8 @@ use crate::property;
 pub enum Arrival<'a> {
     /// The start of the decoded data, while more is still coming.
     ///
-    /// An encoding that cannot be read in part (zlib) gives no prefix, and the device sees only the whole.
+    /// An encoding that cannot be read in part (zlib) gives no prefix, and the device sees only the
+    /// whole.
     Prefix(&'a [u8]),
     /// The whole data, decoded.
     Whole(&'a Body),
@@ -29,15 +30,15 @@ pub enum StateCheck {
     Valid,
     /// The data is wrong.
     ///
-    /// While it is still arriving, the Responder ends the transfer (M2-103 §12.1.1) and drops the rest.
-    /// Once it is all in, it answers 400 (bad request).
+    /// While it is still arriving, the Responder ends the transfer (M2-103 §12.1.1) and drops the
+    /// rest. Once it is all in, it answers 400 (bad request).
     Invalid,
 }
 
 /// Your device's say over the states an Initiator sends it.
 ///
-/// Implement it to check a state before it is accepted, and to give each accepted one a revision and a
-/// time (M2-111 §3.3). Give it to a [`Responder`](crate::responder::Responder) with
+/// Implement it to check a state before it is accepted, and to give each accepted one a revision
+/// and a time (M2-111 §3.3). Give it to a [`Responder`](crate::responder::Responder) with
 /// [`state_device`](crate::responder::Responder::state_device). It is [`Send`] so the Responder can
 /// move between threads.
 ///
@@ -79,8 +80,8 @@ pub trait StateDevice: core::fmt::Debug + Send {
     /// Checks the data of the state `id` that an Initiator is setting.
     ///
     /// It is called with the growing prefix until you return [`Valid`](StateCheck::Valid) or
-    /// [`Invalid`](StateCheck::Invalid), and once more with the whole data. [`Undecided`](StateCheck::Undecided)
-    /// at the end accepts it.
+    /// [`Invalid`](StateCheck::Invalid), and once more with the whole data.
+    /// [`Undecided`](StateCheck::Undecided) at the end accepts it.
     fn check(&mut self, id: &StateId, arrival: Arrival<'_>) -> StateCheck;
 
     /// Returns the revision and time of the state `id` just accepted.
@@ -155,12 +156,13 @@ impl store::Store {
 
     /// Puts a state in the store and in the StateList, replacing one with the same id.
     ///
-    /// A size, revision or time that `entry` leaves empty is taken from `state`. One that `entry` gives is
-    /// kept.
+    /// A size, revision or time that `entry` leaves empty is taken from `state`. One that `entry`
+    /// gives is kept.
     ///
     /// # Errors
     ///
-    /// Returns [`store::Error::NotDeclared`] unless [`declare_states`](Self::declare_states) was called.
+    /// Returns [`store::Error::NotDeclared`] unless [`declare_states`](Self::declare_states) was
+    /// called.
     ///
     /// # Examples
     ///

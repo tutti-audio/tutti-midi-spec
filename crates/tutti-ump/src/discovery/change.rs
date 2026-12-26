@@ -40,8 +40,8 @@ pub enum Change {
     /// What it is using falls back to what is left: a Protocol still supported, and no JR direction
     /// that is not.
     Capabilities(Capabilities),
-    /// The Endpoint now uses this Protocol and these JR Timestamp directions (a Stream Configuration,
-    /// section 7.1.6.3). A reserved Protocol is refused.
+    /// The Endpoint now uses this Protocol and these JR Timestamp directions (a Stream
+    /// Configuration, section 7.1.6.3). A reserved Protocol is refused.
     ///
     /// Use it when something other than a peer's Request chose them. Section 7.1.6 says that "Some
     /// devices, interfaces, APIs, or transports might have additional means for discovering or
@@ -96,13 +96,13 @@ impl Endpoint {
     ///
     /// - **Capabilities**: the Endpoint Info, plus the Stream Configuration if what is in use fell
     ///   back. Section 7.1.2: "should send ... when any property in this message has changed".
-    /// - **Active**: the Stream Configuration. Section 7.1.6.3: "shall send ... as a notification when
-    ///   any property in this message has changed".
+    /// - **Active**: the Stream Configuration. Section 7.1.6.3: "shall send ... as a notification
+    ///   when any property in this message has changed".
     /// - **Identity, Name, Instance Id**: the matching message, which an Endpoint may send "at any
     ///   time" (sections 7.1.3 to 7.1.5).
-    /// - **Block**: the Function Block Info if its properties changed (sections 7.1.8 and 6.1.2), and
-    ///   the Function Block Name if the name did (section 7.1.9). A block may become inactive, since
-    ///   section 7.1.2 lets an Endpoint "change the number of active Function Blocks".
+    /// - **Block**: the Function Block Info if its properties changed (sections 7.1.8 and 6.1.2),
+    ///   and the Function Block Name if the name did (section 7.1.9). A block may become inactive,
+    ///   since section 7.1.2 lets an Endpoint "change the number of active Function Blocks".
     ///
     /// # Errors
     ///

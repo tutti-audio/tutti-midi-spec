@@ -86,7 +86,8 @@ impl Schedule {
 
     /// Records another send at `now` and starts waiting `timeout` for its reply.
     ///
-    /// It does not refuse a send past the last one: check [`is_exhausted`](Self::is_exhausted) first.
+    /// It does not refuse a send past the last one: check [`is_exhausted`](Self::is_exhausted)
+    /// first.
     ///
     /// See the example on [`Schedule`].
     pub fn resend(&mut self, now: Instant) {

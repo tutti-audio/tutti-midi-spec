@@ -1,7 +1,7 @@
 //! Function Blocks: how a device says what its ports do.
 //!
-//! A connection carries up to 16 separate streams of notes, called *Groups*. A *Function Block* is a
-//! named run of neighbouring Groups with a direction, such as "Synth, Groups 1 to 4, sends and
+//! A connection carries up to 16 separate streams of notes, called *Groups*. A *Function Block* is
+//! a named run of neighbouring Groups with a direction, such as "Synth, Groups 1 to 4, sends and
 //! receives" (M2-104 sections 6.1 and 7.1.8).
 //!
 //! To describe your own block, make a [`Block`] and give it to an
@@ -339,8 +339,8 @@ impl Builder {
 
     /// Creates a builder for a MIDI 1.0 port on one `group`, with `bandwidth`.
     ///
-    /// M2-104 section 7.1.8: "If this is a MIDI 1.0 Port, then Number of Groups Spanned shall be 1".
-    /// Everything else is as in [`new`](Self::new).
+    /// M2-104 section 7.1.8: "If this is a MIDI 1.0 Port, then Number of Groups Spanned shall be
+    /// 1". Everything else is as in [`new`](Self::new).
     ///
     /// See the example on [`Builder`].
     pub const fn midi1_port(direction: Direction, group: Group, bandwidth: Midi1Bandwidth) -> Self {
@@ -349,8 +349,8 @@ impl Builder {
         Self(block)
     }
 
-    /// Sets whether the block is in use (Function Block Active, section 7.1.8). An Endpoint with static
-    /// blocks refuses an inactive one.
+    /// Sets whether the block is in use (Function Block Active, section 7.1.8). An Endpoint with
+    /// static blocks refuses an inactive one.
     ///
     /// See the example on [`Builder`].
     pub const fn active(mut self, active: bool) -> Self {
@@ -395,10 +395,10 @@ impl Builder {
     ///
     /// # Errors
     ///
-    /// Returns [`UserInterfaceHintError`] if the hint contradicts the direction. M2-104 section 7.1.8:
-    /// an "Output" block "shall not set the User Interface Hint field to declare that 'Function Block
-    /// is primarily a Receiver'", and an Input block likewise for Sender. The specification calls
-    /// these "nonsensical settings that conflict with the Direction field".
+    /// Returns [`UserInterfaceHintError`] if the hint contradicts the direction. M2-104 section
+    /// 7.1.8: an "Output" block "shall not set the User Interface Hint field to declare that
+    /// 'Function Block is primarily a Receiver'", and an Input block likewise for Sender. The
+    /// specification calls these "nonsensical settings that conflict with the Direction field".
     ///
     /// See the [type's example](Self#examples).
     pub const fn build(self) -> Result<Block, UserInterfaceHintError> {
@@ -423,8 +423,8 @@ impl From<Block> for Builder {
 impl Block {
     /// Creates a block over `groups`.
     ///
-    /// It is active, is not a MIDI 1.0 port, has no hint, no MIDI-CI, no SysEx 8 streams and an empty
-    /// name. [`Builder`] sets the options.
+    /// It is active, is not a MIDI 1.0 port, has no hint, no MIDI-CI, no SysEx 8 streams and an
+    /// empty name. [`Builder`] sets the options.
     ///
     /// See the example on [`Block`].
     #[must_use]
@@ -536,13 +536,13 @@ impl From<(Number, &Block)> for Info {
 impl TryFrom<Info> for (Number, Block) {
     type Error = Error;
 
-    /// Returns the number and block that a Function Block Info describes, with an empty name (the name
-    /// is its own message, section 7.1.9).
+    /// Returns the number and block that a Function Block Info describes, with an empty name (the
+    /// name is its own message, section 7.1.9).
     ///
     /// # Errors
     ///
-    /// Returns an [`Error`] naming a field with a reserved value, or saying that the Groups run past
-    /// the last one, a MIDI 1.0 port covers more than one Group, or the hint contradicts the
+    /// Returns an [`Error`] naming a field with a reserved value, or saying that the Groups run
+    /// past the last one, a MIDI 1.0 port covers more than one Group, or the hint contradicts the
     /// direction.
     fn try_from(info: Info) -> Result<Self, Error> {
         let id = value(info.number, Error::ReservedNumber)?;

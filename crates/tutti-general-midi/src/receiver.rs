@@ -156,7 +156,8 @@
 //! # Key-Based Instrument Control
 //!
 //! A message sets the Volume, Pan, Reverb Send and Chorus Send of one drum (section 4.8). The
-//! setting stays until the channel gets another kit, changes between melody and drums, or System On.
+//! setting stays until the channel gets another kit, changes between melody and drums, or System
+//! On.
 //!
 //! A melody channel does not respond to it, as section 4.8 recommends. The Key-Based Instrument
 //! Controllers are for drum channels alone. Drum channels do not respond to Controller Destination
@@ -264,8 +265,8 @@ pub struct InitializedMode {
 impl InitializedMode {
     /// Returns General MIDI 2's starting settings.
     ///
-    /// These are [`INITIAL_VALUES`], Mode 3 (many notes at once) and drums on Channel 10 (sections 2.4,
-    /// 2.5 and 3). A device that is only General MIDI starts here.
+    /// These are [`INITIAL_VALUES`], Mode 3 (many notes at once) and drums on Channel 10 (sections
+    /// 2.4, 2.5 and 3). A device that is only General MIDI starts here.
     ///
     /// # Examples
     ///
@@ -311,12 +312,13 @@ pub struct Config {
     pub notes: NonZeroUsize,
     /// What a Mono channel does when a new note starts while one plays.
     pub mono_overlap: Overlap,
-    /// Whether the Sostenuto pedal (CC 66) sustains notes, as General MIDI 2 requires (section 3.3.9).
+    /// Whether the Sostenuto pedal (CC 66) sustains notes, as General MIDI 2 requires (section
+    /// 3.3.9).
     pub sostenuto: bool,
     /// Whether pressing the damper pedal after a Note Off catches the fading note again.
     ///
-    /// This is an [`midi1::Event::Recapture`]. General MIDI 2 requires it of pianos and similar sounds
-    /// (section 3.3.7). Apply it to those, and to a note louder than its sustain level.
+    /// This is an [`midi1::Event::Recapture`]. General MIDI 2 requires it of pianos and similar
+    /// sounds (section 3.3.7). Apply it to those, and to a note louder than its sustain level.
     pub redamper: bool,
     /// The channels that a Program Change with bank 78H or 79H switches between drums and melody.
     ///
@@ -340,10 +342,12 @@ pub struct Config {
 }
 
 impl Config {
-    /// Creates the usual choices for a device that is only General MIDI 2, with room for `notes` notes.
+    /// Creates the usual choices for a device that is only General MIDI 2, with room for `notes`
+    /// notes.
     ///
-    /// A Mono channel plays a new note legato, Sostenuto and re-damper are on, channels 10 and 11 can
-    /// switch, drum channels ignore what is recommended, and the device ID is [`DeviceId::DEFAULT`].
+    /// A Mono channel plays a new note legato, Sostenuto and re-damper are on, channels 10 and 11
+    /// can switch, drum channels ignore what is recommended, and the device ID is
+    /// [`DeviceId::DEFAULT`].
     ///
     /// # Examples
     ///
@@ -521,8 +525,8 @@ impl Config {
     /// Returns the most events that one call of a receiver built with this can report.
     ///
     /// Size a buffer with it if you copy the events out. It is the universal receiver's figure
-    /// ([`universal_receiver::Config::max_events`]), or one role and one pitch for every channel and one
-    /// more pitch for a Pitch Control, whichever is larger.
+    /// ([`universal_receiver::Config::max_events`]), or one role and one pitch for every channel
+    /// and one more pitch for a Pitch Control, whichever is larger.
     ///
     /// # Examples
     ///
@@ -581,7 +585,8 @@ impl Config {
 pub enum Event<Id> {
     /// Start, move, release, retune or stop a note.
     Universal(universal_receiver::Event<Id>),
-    /// A channel changed between melody and drums, so its Program Changes pick from the other sounds.
+    /// A channel changed between melody and drums, so its Program Changes pick from the other
+    /// sounds.
     Role {
         /// The channel.
         channel: MidiChannel,
@@ -591,8 +596,8 @@ pub enum Event<Id> {
     /// The device was reset by a GM System message, or by an MPE receiver's System Reset.
     ///
     /// Mute every sound, tails too, without a click, within
-    /// [`RESET_DEADLINE`](crate::system_message::RESET_DEADLINE). The receiver has already forgotten
-    /// every note, pedal and controller, so read every channel's pitch and level again.
+    /// [`RESET_DEADLINE`](crate::system_message::RESET_DEADLINE). The receiver has already
+    /// forgotten every note, pedal and controller, so read every channel's pitch and level again.
     Reset(Status),
 }
 
@@ -717,8 +722,8 @@ struct Route {
 /// keeps what lasts beyond the notes: the universal receiver's
 /// [`Checkpoint`](universal_receiver::Checkpoint), the device's status, each channel's role,
 /// program and Bank Select, routings and controller positions, the settings of single drums, and
-/// the reverb and chorus. Its size is fixed by the receiver's tuning capacity. The drum settings are
-/// on the heap, so it is not `Copy`.
+/// the reverb and chorus. Its size is fixed by the receiver's tuning capacity. The drum settings
+/// are on the heap, so it is not `Copy`.
 #[derive(Clone, Debug)]
 pub struct Checkpoint {
     universal: universal_receiver::Checkpoint,
@@ -822,13 +827,14 @@ impl<Id: Copy + Eq> Clone for Receiver<Id> {
 }
 
 impl<Id: Copy + Eq> Receiver<Id> {
-    /// Returns the most packets [`chase`](Self::chase) writes for a receiver with room for `tuning`.
+    /// Returns the most packets [`chase`](Self::chase) writes for a receiver with room for
+    /// `tuning`.
     ///
     /// It counts the channel receiver's own packets, a tuning dump of every program and the sixteen
-    /// Scale/Octave Tuning messages there can be. It adds two Program Changes per channel, one packet
-    /// for a GM System message, seven for the reverb and chorus and six for the Master settings. Per
-    /// channel it adds two routings, the positions of the routable controllers and a setting for every
-    /// drum key.
+    /// Scale/Octave Tuning messages there can be. It adds two Program Changes per channel, one
+    /// packet for a GM System message, seven for the reverb and chorus and six for the Master
+    /// settings. Per channel it adds two routings, the positions of the routable controllers and a
+    /// setting for every drum key.
     ///
     /// # Examples
     ///
@@ -900,8 +906,8 @@ impl<Id: Copy + Eq> Receiver<Id> {
 
     /// Turns a MIDI 1.0 message of `channel` into MIDI 2.0, ready for [`receive`](Self::receive).
     ///
-    /// A Bank Select is kept until the next Program Change, and comes with it. A Control Change that the
-    /// channel routes is read as itself, and so is a Data Entry. See
+    /// A Bank Select is kept until the next Program Change, and comes with it. A Control Change
+    /// that the channel routes is read as itself, and so is a Data Entry. See
     /// [`channel_voice::Receiver::translate`](tutti_ump::receiver::Receiver::translate).
     pub fn translate(
         &mut self,
@@ -1186,8 +1192,8 @@ impl<Id: Copy + Eq> Receiver<Id> {
 
     /// Reads one system message for this device, as a [`universal::Reader`] returns it.
     ///
-    /// A GM System message resets the device (see [the module page](self)). Every other message goes to
-    /// [`universal_receiver::Receiver::receive_universal`].
+    /// A GM System message resets the device (see [the module page](self)). Every other message
+    /// goes to [`universal_receiver::Receiver::receive_universal`].
     ///
     /// # Examples
     ///
@@ -1369,8 +1375,8 @@ impl<Id: Copy + Eq> Receiver<Id> {
 
     /// Returns where drum `key` of `channel` sits between left and right.
     ///
-    /// A message's pan wins over the kit's own ([`percussion::preset_pan`]). It is `None` on a melody
-    /// channel, and for a key that sounds nothing and was given no pan.
+    /// A message's pan wins over the kit's own ([`percussion::preset_pan`]). It is `None` on a
+    /// melody channel, and for a key that sounds nothing and was given no pan.
     ///
     /// # Examples
     ///
@@ -1403,7 +1409,8 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// Copies what the receiver has been told, to [`restore`](Self::restore) later. It allocates.
     ///
     /// A system message split over several packets is the [`universal::Reader`]'s to keep
-    /// ([`is_receiving`](universal::Reader::is_receiving)). Take no checkpoint while one is part way.
+    /// ([`is_receiving`](universal::Reader::is_receiving)). Take no checkpoint while one is part
+    /// way.
     ///
     /// # Examples
     ///
@@ -1458,9 +1465,9 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// Stops every note and returns to how things were when `checkpoint` was taken.
     ///
     /// Use it to jump to another place in what is played. The receiver must be built with the same
-    /// [`Config`]. Each event is a [`Stop`](tutti_midi1::receiver::Event::Stop). None says what moved,
-    /// so read each channel's role, pitch and controllers again. [`losses`](Self::losses) stay. It does
-    /// not allocate.
+    /// [`Config`]. Each event is a [`Stop`](tutti_midi1::receiver::Event::Stop). None says what
+    /// moved, so read each channel's role, pitch and controllers again. [`losses`](Self::losses)
+    /// stay. It does not allocate.
     ///
     /// # Errors
     ///
@@ -1521,8 +1528,8 @@ impl<Id: Copy + Eq> Receiver<Id> {
 
     /// Says that note `id` has gone silent, so the receiver forgets it.
     ///
-    /// See [`universal_receiver::Receiver::end`]. A drum note that takes no Note Off is forgotten this
-    /// way.
+    /// See [`universal_receiver::Receiver::end`]. A drum note that takes no Note Off is forgotten
+    /// this way.
     ///
     /// # Examples
     ///
@@ -1555,9 +1562,9 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// Makes `channel` play melody or drums, as your instrument decides.
     ///
     /// It does what a Program Change with bank 78H or 79H does on a
-    /// [switchable channel](Config::switchable_channels), but with no program, on any channel. No note
-    /// is released and no controller reset. You get an [`Event::Role`] only when the role changes. A GM
-    /// System message returns every channel to its starting role.
+    /// [switchable channel](Config::switchable_channels), but with no program, on any channel. No
+    /// note is released and no controller reset. You get an [`Event::Role`] only when the role
+    /// changes. A GM System message returns every channel to its starting role.
     ///
     /// # Examples
     ///
@@ -1619,10 +1626,11 @@ impl<Id: Copy + Eq> Receiver<Id> {
         self.universal.set_mono(channel, mono);
     }
 
-    /// Returns the controllers of `channel` to their starting values, as Reset All Controllers does.
+    /// Returns the controllers of `channel` to their starting values, as Reset All Controllers
+    /// does.
     ///
-    /// It leaves the pedals. An MPE zone does this to a Member Channel, whose pedals are the Manager
-    /// Channel's. See [`universal_receiver::Receiver::reset_controllers`].
+    /// It leaves the pedals. An MPE zone does this to a Member Channel, whose pedals are the
+    /// Manager Channel's. See [`universal_receiver::Receiver::reset_controllers`].
     ///
     /// # Examples
     ///
@@ -1664,8 +1672,8 @@ impl<Id: Copy + Eq> Receiver<Id> {
 
     /// Stops every note of `channel` and returns it to what the device's status gives it.
     ///
-    /// That covers its role, mode, program, pedals, controllers, routings and drum settings. Use it for a
-    /// channel whose use changes, such as one that joins or leaves an MPE zone. See
+    /// That covers its role, mode, program, pedals, controllers, routings and drum settings. Use it
+    /// for a channel whose use changes, such as one that joins or leaves an MPE zone. See
     /// [`universal_receiver::Receiver::clear_channel`].
     ///
     /// # Examples
@@ -1882,11 +1890,11 @@ impl<Id: Copy + Eq> Receiver<Id> {
 
     /// Returns the instrument that `channel` plays (sections 3.2 and 3.3.1).
     ///
-    /// Every channel starts at program 0 of bank 79H/00H, a drum channel of bank 78H/00H. A GM System
-    /// message and [`reset`](Self::reset) return it there.
+    /// Every channel starts at program 0 of bank 79H/00H, a drum channel of bank 78H/00H. A GM
+    /// System message and [`reset`](Self::reset) return it there.
     ///
-    /// A Bank Select counts only with the Program Change that follows it, so CC 0 and CC 32 alone change
-    /// nothing. A Program Change with no bank keeps the LSB. The MSB is always the role's:
+    /// A Bank Select counts only with the Program Change that follows it, so CC 0 and CC 32 alone
+    /// change nothing. A Program Change with no bank keeps the LSB. The MSB is always the role's:
     ///
     /// - A bank that is neither 78H nor 79H gives its LSB within the role's set.
     /// - So does 78H on a melody channel that cannot switch.
@@ -1936,13 +1944,13 @@ impl<Id: Copy + Eq> Receiver<Id> {
 
     /// Returns whether `channel` is a drum channel that ignores `message`.
     ///
-    /// General MIDI 2 recommends this, and [`Config::recommended_ignores`] turns it on. The messages are
-    /// Modulation Depth, Portamento On/Off, the damper, Sostenuto and Soft pedals, the Sound
-    /// Controllers, RPN 0, 1, 2 and 5, Pitch Bend and Channel Pressure. A pedal or switch at a value
-    /// that lifts it is not ignored.
+    /// General MIDI 2 recommends this, and [`Config::recommended_ignores`] turns it on. The
+    /// messages are Modulation Depth, Portamento On/Off, the damper, Sostenuto and Soft pedals, the
+    /// Sound Controllers, RPN 0, 1, 2 and 5, Pitch Bend and Channel Pressure. A pedal or switch at
+    /// a value that lifts it is not ignored.
     ///
-    /// [`receive`](Self::receive) already drops these. If your instrument applies a message without this
-    /// receiver, ask here first.
+    /// [`receive`](Self::receive) already drops these. If your instrument applies a message without
+    /// this receiver, ask here first.
     ///
     /// # Examples
     ///
@@ -2086,16 +2094,16 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// Writes the messages that bring a fresh receiver with the same configuration up to date.
     ///
     /// This carries each channel's role, drum kit and mode, and what
-    /// [`channel_voice::Receiver::chase`](tutti_ump::receiver::Receiver::chase) carries. It writes at
-    /// most [`chase_messages`](Self::chase_messages) packets.
+    /// [`channel_voice::Receiver::chase`](tutti_ump::receiver::Receiver::chase) carries. It writes
+    /// at most [`chase_messages`](Self::chase_messages) packets.
     ///
     /// Feed the new receiver every packet in order. Give it a channel message through
     /// [`receive`](Self::receive), and a system packet through a [`universal::Reader`] to
     /// [`receive_universal`](Self::receive_universal). The packets come in four parts.
     ///
     /// 1. Device settings:
-    ///    - A tuning dump of each program that is not in plain equal temperament with a blank name, or
-    ///      the Single Note Tuning Change of its keys where that is shorter. These are
+    ///    - A tuning dump of each program that is not in plain equal temperament with a blank name,
+    ///      or the Single Note Tuning Change of its keys where that is shorter. These are
     ///      non-real-time, so they move no sounding note. 4 to 68 packets a program.
     ///    - If a GM1 or GM2 System On is the last thing read (no System Off or
     ///      [`reset`](Self::reset) since), that System On, to all devices. It alone gives a channel
@@ -2104,21 +2112,22 @@ impl<Id: Copy + Eq> Receiver<Id> {
     ///    - System Off only when channels play equal temperament where program 0 of bank 0 holds
     ///      another tuning, since no other message says so. That program goes after the System
     ///      message when no channel does, because storing into it ends that equal temperament.
-    ///    - For each effect not as it starts, the Global Parameter Control to all devices: its type if
-    ///      not the first one, and each setting that is not the type's.
-    ///    - Each Master Volume, Balance and Tuning not at its default, to the ID it was set on. They
-    ///      belong to the device, and no channel message carries them.
+    ///    - For each effect not as it starts, the Global Parameter Control to all devices: its type
+    ///      if not the first one, and each setting that is not the type's.
+    ///    - Each Master Volume, Balance and Tuning not at its default, to the ID it was set on.
+    ///      They belong to the device, and no channel message carries them.
     ///    - Each channel's Scale/Octave Tuning, with channels of one tuning in one message.
     /// 2. A Program Change with bank 79H for each switchable channel that the new receiver has as a
     ///    drum channel by then, but that is melody here or has been told something.
-    /// 3. What the channels have been told, mode first. Then the program of each other melody channel
-    ///    that has one, each channel's routings, the positions of routable controllers not yet carried,
-    ///    and last a setting for each drum key that was changed.
-    /// 4. A Program Change with bank 78H for each drum channel here whose role or kit the new receiver
-    ///    does not have by then.
+    /// 3. What the channels have been told, mode first. Then the program of each other melody
+    ///    channel that has one, each channel's routings, the positions of routable controllers not
+    ///    yet carried, and last a setting for each drum key that was changed.
+    /// 4. A Program Change with bank 78H for each drum channel here whose role or kit the new
+    ///    receiver does not have by then.
     ///
-    /// Parts 2 to 4 are in that order because a drum channel ignores some messages. The new receiver
-    /// acts on a Mono Mode On, the wheel or a pedal only while that channel is melody there.
+    /// Parts 2 to 4 are in that order because a drum channel ignores some messages. The new
+    /// receiver acts on a Mono Mode On, the wheel or a pedal only while that channel is melody
+    /// there.
     ///
     /// # Examples
     ///
@@ -2141,8 +2150,8 @@ impl<Id: Copy + Eq> Receiver<Id> {
 
     /// Returns the pieces of the [`chase`](Self::chase), to write it over several calls.
     ///
-    /// [`chase_piece`](Self::chase_piece) of each, in order, writes the same packets as `chase`, as long
-    /// as the receiver is told nothing in between.
+    /// [`chase_piece`](Self::chase_piece) of each, in order, writes the same packets as `chase`, as
+    /// long as the receiver is told nothing in between.
     ///
     /// # Examples
     ///
@@ -2171,8 +2180,8 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// Writes one `piece` of the chase.
     ///
     /// A [`Piece::Tuning`] writes that program's tuning, at most 68 packets, and nothing if a fresh
-    /// receiver already has it so. A player that sends some programs late, those no channel has chosen,
-    /// asks for each on its own. The other pieces are written whole.
+    /// receiver already has it so. A player that sends some programs late, those no channel has
+    /// chosen, asks for each on its own. The other pieces are written whole.
     ///
     /// # Examples
     ///

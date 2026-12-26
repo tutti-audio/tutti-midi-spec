@@ -15,8 +15,8 @@ const COARSE_CENTRE: U7 = U7::new(0x40).unwrap();
 ///
 /// # Examples
 ///
-/// Volume is kept separately for "all devices" and for this device, and the output is their product.
-/// Turning all devices down does not forget this device's own level:
+/// Volume is kept separately for "all devices" and for this device, and the output is their
+/// product. Turning all devices down does not forget this device's own level:
 ///
 /// ```
 /// use tutti_midi1::{U7, U14};

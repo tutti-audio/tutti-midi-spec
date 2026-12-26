@@ -347,7 +347,8 @@ impl Responder {
     ///
     /// - [`PublishError::NoData`] if the store holds nothing for `target`.
     /// - [`PublishError::Change`] if the change cannot be made.
-    /// - [`PublishError::Data`] if the data has no JSON form, or the result is not valid for the Resource.
+    /// - [`PublishError::Data`] if the data has no JSON form, or the result is not valid for the
+    ///   Resource.
     /// - [`PublishError::Store`] if the store refuses the result.
     ///
     /// # Examples

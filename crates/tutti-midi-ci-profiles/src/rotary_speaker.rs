@@ -6,8 +6,8 @@
 //! the controller, how its value is read and its default. This crate only describes the controls;
 //! your program connects them to its own sound.
 //!
-//! [`Profile::is_enabled_on`](crate::common::Profile::is_enabled_on) says whether another device has
-//! the Profile on for a Channel.
+//! [`Profile::is_enabled_on`](crate::common::Profile::is_enabled_on) says whether another device
+//! has the Profile on for a Channel.
 
 use tutti_midi_derive::WireEnum;
 use tutti_midi1::U7;
@@ -107,8 +107,9 @@ pub enum RegisteredController {
 }
 
 impl Profile {
-    /// What a Reset All Controllers message sets (M2-122 §3.2.3.1): every control the Device supports, to its
-    /// [`default_value`](RegisteredController::default_value). A Device resets the ones it supports.
+    /// What a Reset All Controllers message sets (M2-122 §3.2.3.1): every control the Device
+    /// supports, to its [`default_value`](RegisteredController::default_value). A Device resets the
+    /// ones it supports.
     pub fn reset_all_controllers() -> impl Iterator<Item = (RegisteredController, ControlValue)> {
         RegisteredController::ALL
             .into_iter()

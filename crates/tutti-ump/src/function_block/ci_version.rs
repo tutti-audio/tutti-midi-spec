@@ -29,8 +29,8 @@ use crate::reserved::MaybeReserved;
 use tutti_units::Unit;
 
 impl MidiCiVersion {
-    /// Reads the byte of a Function Block Info: `None` for `0` (no MIDI-CI), else the version, or the
-    /// reserved number as read.
+    /// Reads the byte of a Function Block Info: `None` for `0` (no MIDI-CI), else the version, or
+    /// the reserved number as read.
     ///
     /// # Examples
     ///
@@ -50,7 +50,8 @@ impl MidiCiVersion {
         (raw != 0).then(|| MaybeReserved::from_raw(raw))
     }
 
-    /// Returns the Function Block Info byte for `version`, the inverse of [`from_raw`](Self::from_raw).
+    /// Returns the Function Block Info byte for `version`, the inverse of
+    /// [`from_raw`](Self::from_raw).
     ///
     /// # Examples
     ///

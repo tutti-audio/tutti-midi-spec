@@ -1,9 +1,9 @@
 //! Settings of a whole device: master volume, balance and tuning (Universal Real Time `04`).
 //!
 //! "Master" means that it covers everything the device plays, not one channel. Master Volume and
-//! Balance are from M1 p.57, the two Master Tunings from CA-025, and Global Parameter Control, which
-//! edits settings such as a reverb's, from CA-024 ([`global_parameter_control`]). A receiver keeps
-//! the first four with [`master::Master`].
+//! Balance are from M1 p.57, the two Master Tunings from CA-025, and Global Parameter Control,
+//! which edits settings such as a reverb's, from CA-024 ([`global_parameter_control`]). A receiver
+//! keeps the first four with [`master::Master`].
 
 pub mod global_parameter_control;
 pub mod master;

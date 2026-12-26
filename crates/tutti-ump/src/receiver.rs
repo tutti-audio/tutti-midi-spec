@@ -6,9 +6,9 @@
 //! bend the pitch, press a pedal or move a knob. A [`Receiver`] reads them all and tells you which
 //! notes to start, change and stop. It makes no sound.
 //!
-//! It speaks the MIDI 2.0 Protocol (M2-104 section 7.4), with the MIDI 1.0 rules for notes. MIDI 1.0
-//! messages go through [`translate`](Receiver::translate) first, which feeds a [`Translator`]. One receiver serves one Group
-//! (section 2.1.2), and you give it only that Group's messages.
+//! It speaks the MIDI 2.0 Protocol (M2-104 section 7.4), with the MIDI 1.0 rules for notes. MIDI
+//! 1.0 messages go through [`translate`](Receiver::translate) first, which feeds a [`Translator`].
+//! One receiver serves one Group (section 2.1.2), and you give it only that Group's messages.
 //!
 //! # Quick start
 //!
@@ -67,8 +67,8 @@
 //!
 //! # Ids, threads and time
 //!
-//! You choose each note's id, unique among the notes the receiver keeps. The receiver owns no voice,
-//! starts no thread, takes no time and never waits.
+//! You choose each note's id, unique among the notes the receiver keeps. The receiver owns no
+//! voice, starts no thread, takes no time and never waits.
 //!
 //! # What it keeps
 //!
@@ -227,8 +227,8 @@ impl Config {
         }
     }
 
-    /// Returns the most events one call of a [`Receiver`] can report, to size a buffer you copy them
-    /// into.
+    /// Returns the most events one call of a [`Receiver`] can report, to size a buffer you copy
+    /// them into.
     ///
     /// It is the note rules'
     /// ([`midi1::receiver::Config::max_events`](crate::midi1::receiver::Config::max_events)), one
@@ -246,14 +246,15 @@ pub enum Event<Id> {
     Note(midi1::Event<Id, NoteData>),
     /// A value of one note changed: a [`NoteEvent::Control`] or a [`NoteEvent::Reset`].
     ///
-    /// A [`NoteControl::Pitch`](crate::per_note::NoteControl::Pitch) is the note's own pitch, without
-    /// its channel's. The values a note starts with follow its start.
+    /// A [`NoteControl::Pitch`](crate::per_note::NoteControl::Pitch) is the note's own pitch,
+    /// without its channel's. The values a note starts with follow its start.
     PerNote(NoteEvent<Id>),
     /// Every note of a channel now sounds this far from its own pitch.
     ChannelPitch {
         /// The channel.
         channel: MidiChannel,
-        /// The Pitch Bend over its sensitivity, the Channel Tuning, the Master Tuning and the Pitch Control.
+        /// The Pitch Bend over its sensitivity, the Channel Tuning, the Master Tuning and the Pitch
+        /// Control.
         pitch: Semitones,
     },
 }
@@ -457,8 +458,8 @@ impl<Id: Copy + Eq> Clone for Receiver<Id> {
 impl<Id: Copy + Eq> Receiver<Id> {
     /// The most messages [`chase`](Self::chase) writes.
     ///
-    /// For each channel that is the [`ControllerState`]'s, which count the pedals and switches, plus two
-    /// Mode messages, a Portamento Control and the per-note bend range.
+    /// For each channel that is the [`ControllerState`]'s, which count the pedals and switches,
+    /// plus two Mode messages, a Portamento Control and the per-note bend range.
     pub const CHASE_MESSAGES: usize = 16 * (ControllerState::CHASE_MESSAGES + 4);
 
     /// Creates a receiver for the channels of `group`.
@@ -498,9 +499,9 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// A registered parameter is complete at its Data Entry MSB, and again at its LSB. A Data
     /// Increment or Decrement (RP-018) of one the channel keeps comes back as the value it makes.
     ///
-    /// An NRPN of bank 120 is read as SoundFont 2.04 section 9.6 has it ([`soundfont_nrpn`]), not as
-    /// the Default Translation does: the Assignable Controller comes at the Data Entry MSB alone, with
-    /// the LSB sent before it.
+    /// An NRPN of bank 120 is read as SoundFont 2.04 section 9.6 has it ([`soundfont_nrpn`]), not
+    /// as the Default Translation does: the Assignable Controller comes at the Data Entry MSB
+    /// alone, with the LSB sent before it.
     ///
     /// # Examples
     ///
@@ -593,8 +594,8 @@ impl<Id: Copy + Eq> Receiver<Id> {
     ///
     /// On a Mono channel (one note at a time) with other keys still down, a Note Off asks `choose`
     /// which key sounds next, as in
-    /// [`midi1::receiver::Receiver::note_off`](crate::midi1::receiver::Receiver::note_off). Keys are
-    /// in equal temperament; for another tuning use [`receive_tuned`](Self::receive_tuned).
+    /// [`midi1::receiver::Receiver::note_off`](crate::midi1::receiver::Receiver::note_off). Keys
+    /// are in equal temperament; for another tuning use [`receive_tuned`](Self::receive_tuned).
     ///
     /// See the [type's example](Self#examples).
     pub fn receive(
@@ -609,8 +610,8 @@ impl<Id: Copy + Eq> Receiver<Id> {
 
     /// Like [`receive`](Self::receive), for keys tuned away from equal temperament.
     ///
-    /// `tuning` says how far `key` of `channel` sounds from equal temperament. It is asked when a note
-    /// starts.
+    /// `tuning` says how far `key` of `channel` sounds from equal temperament. It is asked when a
+    /// note starts.
     ///
     /// # Examples
     ///
@@ -807,8 +808,8 @@ impl<Id: Copy + Eq> Receiver<Id> {
     ///
     /// The offset is CA-025's sum of Master Fine and Coarse Tuning. Leave out the channel of a
     /// key-based instrument such as drums, whose keys are not pitches: CA-025 asks that the message
-    /// not shift notes there. Returns an [`Event::ChannelPitch`] for each channel of `channels`, and
-    /// for each one that a tuning no longer moves.
+    /// not shift notes there. Returns an [`Event::ChannelPitch`] for each channel of `channels`,
+    /// and for each one that a tuning no longer moves.
     ///
     /// # Examples
     ///
@@ -865,8 +866,8 @@ impl<Id: Copy + Eq> Receiver<Id> {
 
     /// Adds `pitch` to the notes of `channel`, for a controller you have assigned to pitch.
     ///
-    /// This is CA-022's Controller Destination Setting. Which controller it is and how far it reaches
-    /// are yours to decide, and you pass the total here. It becomes part of the
+    /// This is CA-022's Controller Destination Setting. Which controller it is and how far it
+    /// reaches are yours to decide, and you pass the total here. It becomes part of the
     /// [`channel_pitch`](Self::channel_pitch). Returns the [`Event::ChannelPitch`].
     ///
     /// # Examples
@@ -909,7 +910,8 @@ impl<Id: Copy + Eq> Receiver<Id> {
         &self.output.out
     }
 
-    /// Returns what [`set_pitch_control`](Self::set_pitch_control) last gave `channel`, 0 until then.
+    /// Returns what [`set_pitch_control`](Self::set_pitch_control) last gave `channel`, 0 until
+    /// then.
     ///
     /// See the example on [`set_pitch_control`](Self::set_pitch_control).
     #[must_use]
@@ -917,8 +919,8 @@ impl<Id: Copy + Eq> Receiver<Id> {
         self.pitch_control[channel.index()]
     }
 
-    /// Returns the [Master Tuning](Self::set_master_tuning) that moves the notes of `channel`: 0 until
-    /// it is set, and on a channel it does not move.
+    /// Returns the [Master Tuning](Self::set_master_tuning) that moves the notes of `channel`: 0
+    /// until it is set, and on a channel it does not move.
     ///
     /// See the example on [`set_master_tuning`](Self::set_master_tuning).
     #[must_use]
@@ -933,8 +935,8 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// Releases note `id` by a rule of your own.
     ///
     /// No pedal keeps it down and its key counts as up
-    /// ([`midi1::receiver::Receiver::release`](crate::midi1::receiver::Receiver::release)). It still
-    /// sounds until you call [`end`](Self::end).
+    /// ([`midi1::receiver::Receiver::release`](crate::midi1::receiver::Receiver::release)). It
+    /// still sounds until you call [`end`](Self::end).
     ///
     /// # Examples
     ///
@@ -983,8 +985,8 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// Marks note `id` as fading out by a rule of your own.
     ///
     /// The note rules then treat it as silent, as after [`end`](Self::end): no later note takes it
-    /// over and no glide moves it. It still follows its number's per-note values until `end` (M2-104
-    /// section 7.4.5), and All Sound Off still stops it.
+    /// over and no glide moves it. It still follows its number's per-note values until `end`
+    /// (M2-104 section 7.4.5), and All Sound Off still stops it.
     ///
     /// You must call `end` when the sound ends. A note never ended is counted in
     /// [`losses`](Self::losses) when it is forgotten to make room. A key that is still down stays
@@ -1042,8 +1044,8 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// Records a Note Off that you do not pass to [`receive`](Self::receive), as for a General MIDI
     /// drum channel.
     ///
-    /// The note goes on as before. Because its Note Off has arrived, making room by dropping it for a
-    /// later strike of the same note number is not counted as a loss (M2-104 section 7.4.5).
+    /// The note goes on as before. Because its Note Off has arrived, making room by dropping it for
+    /// a later strike of the same note number is not counted as a loss (M2-104 section 7.4.5).
     ///
     /// # Examples
     ///
@@ -1093,8 +1095,8 @@ impl<Id: Copy + Eq> Receiver<Id> {
 
     /// Tells the receiver that the sound of note `id` has ended.
     ///
-    /// Nothing reaches the note after this. A key that is still down stays down, with no sound. Call
-    /// it for the `from` of a Retarget or Retrigger event too, once nothing of it sounds.
+    /// Nothing reaches the note after this. A key that is still down stays down, with no sound.
+    /// Call it for the `from` of a Retarget or Retrigger event too, once nothing of it sounds.
     ///
     /// The [`release`](Self::release) example shows it.
     pub fn end(&mut self, id: Id) {
@@ -1204,8 +1206,8 @@ impl<Id: Copy + Eq> Receiver<Id> {
         self.notes.ignore_note_off(id);
     }
 
-    /// Puts the Basic Channel of `channel` in Mono (one note at a time) or Poly, without an All Notes
-    /// Off
+    /// Puts the Basic Channel of `channel` in Mono (one note at a time) or Poly, without an All
+    /// Notes Off
     /// ([`midi1::receiver::Receiver::set_mono`](crate::midi1::receiver::Receiver::set_mono)).
     ///
     /// # Examples
@@ -1260,9 +1262,9 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// Puts the knobs and sliders of `channel` to what a fresh receiver with `initial_values` has,
     /// whatever [`Config::initial_values`] says.
     ///
-    /// It is for layers that return a device to some status. Notes, pedals, modes and per-note values
-    /// stay. [`chase`](Self::chase) still writes the difference from a fresh receiver of this
-    /// configuration.
+    /// It is for layers that return a device to some status. Notes, pedals, modes and per-note
+    /// values stay. [`chase`](Self::chase) still writes the difference from a fresh receiver of
+    /// this configuration.
     ///
     /// # Examples
     ///
@@ -1309,8 +1311,8 @@ impl<Id: Copy + Eq> Receiver<Id> {
         self.channels[channel.index()] = ControllerState::new(initial_values);
     }
 
-    /// Resets the settings of `channel` as Reset All Controllers does (RP-015), but leaves the pedals
-    /// and switches.
+    /// Resets the settings of `channel` as Reset All Controllers does (RP-015), but leaves the
+    /// pedals and switches.
     ///
     /// Each stored Poly Pressure becomes 0, and the pedals and switches keep their values and the
     /// notes go on. It suits a channel whose pedals another channel controls, as in an MPE zone.
@@ -1434,14 +1436,15 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// Gives `to` the settings and pedals of `from`, but not its notes.
     ///
     /// That is its [`ControllerState`] (the tuning selection and SoundFont's NRPN values among it),
-    /// and each pedal and switch (CC 64 to 69) down or up as `from` has it. A lifted one releases what
-    /// it alone kept down on `to`, and a Sostenuto pedal pressed here catches the keys down on `to`.
-    /// It is for a layer that makes `to` one instrument with `from`, as an MPE zone does a channel
-    /// that enters it. `tuning` is as in [`receive_tuned`](Self::receive_tuned).
+    /// and each pedal and switch (CC 64 to 69) down or up as `from` has it. A lifted one releases
+    /// what it alone kept down on `to`, and a Sostenuto pedal pressed here catches the keys down on
+    /// `to`. It is for a layer that makes `to` one instrument with `from`, as an MPE zone does a
+    /// channel that enters it. `tuning` is as in [`receive_tuned`](Self::receive_tuned).
     ///
-    /// Not copied: the notes, the modes, the note a Portamento Control named, the per-note values and
-    /// per-note bend range (RPN 00/07), the Master Tuning and the Pitch Control. With Omni on (the
-    /// receiver listens to every channel as one), both are read as one channel and nothing changes.
+    /// Not copied: the notes, the modes, the note a Portamento Control named, the per-note values
+    /// and per-note bend range (RPN 00/07), the Master Tuning and the Pitch Control. With Omni on
+    /// (the receiver listens to every channel as one), both are read as one channel and nothing
+    /// changes.
     ///
     /// # Examples
     ///
@@ -1516,8 +1519,8 @@ impl<Id: Copy + Eq> Receiver<Id> {
 
     /// Returns the registered parameter that the MIDI 1.0 input of `channel` has selected.
     ///
-    /// It is for a layer that keeps a parameter's value itself, and so works out a Data Increment or
-    /// Decrement of it before [`translate`](Self::translate) would.
+    /// It is for a layer that keeps a parameter's value itself, and so works out a Data Increment
+    /// or Decrement of it before [`translate`](Self::translate) would.
     ///
     /// # Examples
     ///
@@ -1590,7 +1593,8 @@ impl<Id: Copy + Eq> Receiver<Id> {
         &self.output.out
     }
 
-    /// Returns where the MIDI 1.0 input stands, for [`restore_parser_state`](Self::restore_parser_state).
+    /// Returns where the MIDI 1.0 input stands, for
+    /// [`restore_parser_state`](Self::restore_parser_state).
     ///
     /// See the example on [`restore_parser_state`](Self::restore_parser_state).
     #[must_use]
@@ -1662,7 +1666,8 @@ impl<Id: Copy + Eq> Receiver<Id> {
         self.soundfont = state.soundfont;
     }
 
-    /// Takes a snapshot of what it has been told apart from its notes, for [`restore`](Self::restore).
+    /// Takes a snapshot of what it has been told apart from its notes, for
+    /// [`restore`](Self::restore).
     #[must_use]
     pub fn checkpoint(&self) -> Checkpoint {
         let Self {
@@ -1763,8 +1768,8 @@ impl<Id: Copy + Eq> Receiver<Id> {
         &self.output.out
     }
 
-    /// Forgets every note, key and pedal position, and keeps the modes, switches, channel settings and
-    /// per-note values.
+    /// Forgets every note, key and pedal position, and keeps the modes, switches, channel settings
+    /// and per-note values.
     pub fn forget_notes(&mut self) {
         self.notes.forget_notes();
         self.output.per_note.end_all();
@@ -1782,14 +1787,15 @@ impl<Id: Copy + Eq> Receiver<Id> {
         self.pitch_control = [Semitones::new(0.0); 16];
     }
 
-    /// Returns the note rules' state: the keys down, the notes sounding, what keeps each, the modes, pedals and switches.
+    /// Returns the note rules' state: the keys down, the notes sounding, what keeps each, the
+    /// modes, pedals and switches.
     #[must_use]
     pub fn channel_notes(&self) -> &midi1::Receiver<Id, NoteData> {
         &self.notes
     }
 
-    /// Returns what `channel` has been told apart from its notes. With Omni on, only the Basic Channel
-    /// is told anything.
+    /// Returns what `channel` has been told apart from its notes. With Omni on, only the Basic
+    /// Channel is told anything.
     ///
     /// # Examples
     ///
@@ -1847,8 +1853,8 @@ impl<Id: Copy + Eq> Receiver<Id> {
         self.channels[index].pitch() + self.pitch_control[index] + self.master_tuning(channel)
     }
 
-    /// Returns the pitch note `id` sounds at, as a note number, or `None` if the note has ended or its
-    /// number no longer keeps it.
+    /// Returns the pitch note `id` sounds at, as a note number, or `None` if the note has ended or
+    /// its number no longer keeps it.
     ///
     /// It is the note's own pitch plus its channel's (see [Pitch](crate::receiver#pitch)).
     ///
@@ -1902,14 +1908,14 @@ impl<Id: Copy + Eq> Receiver<Id> {
         Some(own.to_semitones() + self.channel_pitch(address.channel))
     }
 
-    /// Returns the pitch of note `id`'s key, without bend or anything of its channel's, or `None` as
-    /// [`pitch`](Self::pitch) does.
+    /// Returns the pitch of note `id`'s key, without bend or anything of its channel's, or `None`
+    /// as [`pitch`](Self::pitch) does.
     ///
-    /// It is the pitch the note was told (Registered Per-Note Controller #3, Pitch 7.25, or Attribute
-    /// Pitch 7.9), else its note number moved by the tuning it was given
-    /// ([`receive_tuned`](Self::receive_tuned)). A note's own pitch stands for key and tuning both, as
-    /// M2-104 sections 7.4.15.2 and 7.4.15.3 have it override the MIDI Tuning Standard. A tuning that
-    /// changes afterwards does not take it back.
+    /// It is the pitch the note was told (Registered Per-Note Controller #3, Pitch 7.25, or
+    /// Attribute Pitch 7.9), else its note number moved by the tuning it was given
+    /// ([`receive_tuned`](Self::receive_tuned)). A note's own pitch stands for key and tuning both,
+    /// as M2-104 sections 7.4.15.2 and 7.4.15.3 have it override the MIDI Tuning Standard. A tuning
+    /// that changes afterwards does not take it back.
     ///
     /// See the example on [`pitch`](Self::pitch).
     #[must_use]
@@ -1921,8 +1927,8 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// Returns how far the per-note pitch bend of note `id` moves it, or `None` as
     /// [`pitch`](Self::pitch) does.
     ///
-    /// It is over its channel's per-note bend range (RPN 00/07), and 0 for a note never bent. A note
-    /// sounds at its [`key_pitch`](Self::key_pitch), plus this, plus its
+    /// It is over its channel's per-note bend range (RPN 00/07), and 0 for a note never bent. A
+    /// note sounds at its [`key_pitch`](Self::key_pitch), plus this, plus its
     /// [`channel_pitch`](Self::channel_pitch).
     ///
     /// See the example on [`pitch`](Self::pitch).
@@ -1932,8 +1938,8 @@ impl<Id: Copy + Eq> Receiver<Id> {
         self.output.per_note.per_note_bend(address, number, id)
     }
 
-    /// Writes the messages that tell a fresh receiver of the same configuration what the channels have
-    /// been told.
+    /// Writes the messages that tell a fresh receiver of the same configuration what the channels
+    /// have been told.
     ///
     /// Use it to bring a new listener up to date. It writes:
     ///
@@ -1942,8 +1948,8 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// - a per-note bend range (RPN 00/07) that differs from the configured one;
     /// - a waiting Portamento Control.
     ///
-    /// A pedal or switch (CC 64 to 69) is written as the position the note rules have it in, with the
-    /// value the channel was told where that says the same. There are at most
+    /// A pedal or switch (CC 64 to 69) is written as the position the note rules have it in, with
+    /// the value the channel was told where that says the same. There are at most
     /// [`CHASE_MESSAGES`](Self::CHASE_MESSAGES).
     ///
     /// Not carried: the notes, the keys Sostenuto caught, the controllers that are events, the
@@ -2005,8 +2011,8 @@ impl<Id: Copy + Eq> Receiver<Id> {
         self.chase_from(self.config.initial_values, mono, emit);
     }
 
-    /// Like [`chase`](Self::chase), for a receiver whose channels do not start as [`new`](Self::new)
-    /// leaves them.
+    /// Like [`chase`](Self::chase), for a receiver whose channels do not start as
+    /// [`new`](Self::new) leaves them.
     ///
     /// There each [`ControllerState`] has `initial_values`, and the Basic Channels in `mono` are in
     /// Mono, the others in Poly. Omni is as configured. It is for a layer that puts a device in a

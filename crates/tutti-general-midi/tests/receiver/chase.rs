@@ -578,8 +578,8 @@ fn pair_reading(rig: &mut Rig, controller: u8) -> (u32, u32, u32) {
 /// A successor fed the chase has each pair's 14 bits, and each controller's position, as the
 /// receiver that played the messages does: of the controllers a chase writes with the channel's
 /// (Modulation, Portamento Time, Volume, Pan, Expression) and of those it writes a position of,
-/// Balance with its centre among them, over every three of an MSB with bits below its top 7, one without, one
-/// of another value, an LSB and Reset All Controllers.
+/// Balance with its centre among them, over every three of an MSB with bits below its top 7, one
+/// without, one of another value, an LSB and Reset All Controllers.
 #[test]
 fn a_chase_gives_a_pair_as_the_messages_made_it() {
     let msb = |controller, word| {

@@ -280,11 +280,11 @@ enum Handled {
 
 /// Answers other devices' questions about your Resources.
 ///
-/// The device that answers is the *Responder*. Put your data in a [`store::Store`], and pass it to each
-/// call.
+/// The device that answers is the *Responder*. Put your data in a [`store::Store`], and pass it to
+/// each call.
 ///
-/// It must first learn who is asking: see [`add_peer`](Self::add_peer). It sends nothing and reads no
-/// clock: you pass it messages and the time, and send what it returns.
+/// It must first learn who is asking: see [`add_peer`](Self::add_peer). It sends nothing and reads
+/// no clock: you pass it messages and the time, and send what it returns.
 ///
 /// # Examples
 ///
@@ -384,24 +384,25 @@ enum Handled {
 /// A Get of a Resource with `fcOnGet` is answered a piece at a time, each waiting for an
 /// acknowledgement (M2-103 §15).
 ///
-/// A requested resend is honoured. A piece not acknowledged in 3 seconds is sent again, at most three
-/// times, before a Terminate NAK. A Set with `flowControl` is acknowledged piece by piece.
+/// A requested resend is honoured. A piece not acknowledged in 3 seconds is sent again, at most
+/// three times, before a Terminate NAK. A Set with `flowControl` is acknowledged piece by piece.
 ///
 /// # Busy Resources
 ///
 /// [`begin_timeout_wait`](Self::begin_timeout_wait) says a Resource cannot be answered yet
 /// (M2-103 §12.2.1). The request is kept and the sender asked to wait.
 ///
-/// [`end_timeout_wait`](Self::end_timeout_wait) answers what was kept. A sender's own request to wait
-/// extends how long a message of yours waits.
+/// [`end_timeout_wait`](Self::end_timeout_wait) answers what was kept. A sender's own request to
+/// wait extends how long a message of yours waits.
 ///
 /// # Subscription messages
 ///
 /// A device takes only so many requests at once (§5.3). Messages that cannot go yet are queued, one
 /// item for each Subscription.
 ///
-/// Later changes are folded into a queued `partial`. If they cannot merge, or exceed 64, it becomes a
-/// `full` of the current data, or a `notify` if that does not fit one message. Nothing is dropped.
+/// Later changes are folded into a queued `partial`. If they cannot merge, or exceed 64, it becomes
+/// a `full` of the current data, or a `notify` if that does not fit one message. Nothing is
+/// dropped.
 #[derive(Debug)]
 pub struct Responder {
     own: Muid,
@@ -631,8 +632,8 @@ impl Responder {
 
     /// Lets your device accept or refuse the States other devices send (M2-111 §3.3).
     ///
-    /// It also gives each accepted State its revision and time. Without it every State is accepted, with no
-    /// stamp.
+    /// It also gives each accepted State its revision and time. Without it every State is accepted,
+    /// with no stamp.
     ///
     /// See [`StateDevice`] for what you implement, with an example.
     #[must_use]
@@ -817,8 +818,9 @@ impl Responder {
     ///
     /// Both come from MIDI-CI Discovery. Messages from a device that was never added are ignored.
     ///
-    /// Adding a known device again only updates the size. Its Subscriptions stay. Only an Invalidate MUID
-    /// ends them without a message (M2-103 §11.5); see [`invalidate_muid`](Self::invalidate_muid).
+    /// Adding a known device again only updates the size. Its Subscriptions stay. Only an
+    /// Invalidate MUID ends them without a message (M2-103 §11.5); see
+    /// [`invalidate_muid`](Self::invalidate_muid).
     ///
     /// # Examples
     ///
@@ -1018,8 +1020,8 @@ impl Responder {
 
     /// Says that `target` cannot be answered yet.
     ///
-    /// A request for it is kept, and the sender is asked to wait `wait` more (M2-103 §12.2.1), as often as
-    /// needed, until [`end_timeout_wait`](Self::end_timeout_wait).
+    /// A request for it is kept, and the sender is asked to wait `wait` more (M2-103 §12.2.1), as
+    /// often as needed, until [`end_timeout_wait`](Self::end_timeout_wait).
     ///
     /// # Examples
     ///
@@ -1136,7 +1138,8 @@ impl Responder {
         }
     }
 
-    /// Returns when [`on_timeout`](Self::on_timeout) must next be called, or `None` if nothing waits.
+    /// Returns when [`on_timeout`](Self::on_timeout) must next be called, or `None` if nothing
+    /// waits.
     ///
     /// The time is measured from the same origin as the `now` you pass in.
     ///
@@ -1384,8 +1387,8 @@ impl Responder {
 
     /// Handles one MIDI-CI message received from another device.
     ///
-    /// Messages addressed elsewhere, or from a device not [added](Self::add_peer), are ignored. What to do
-    /// next is added to `out`.
+    /// Messages addressed elsewhere, or from a device not [added](Self::add_peer), are ignored.
+    /// What to do next is added to `out`.
     ///
     /// See the [type example](Responder#examples), where `talk` feeds it.
     pub fn on_message(

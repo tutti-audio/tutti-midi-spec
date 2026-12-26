@@ -1,10 +1,10 @@
 //! The mute and playing position controls of the articulation Profile (M2-123 section 8).
 //!
-//! A *mute* dampens an instrument's sound. [`MuteType`] chooses which mute and [`MuteAmount`] how far
-//! it is closed; [`MuteState`] is a receiver's current choice. [`PlayingPosition`] says where on the
-//! instrument a note sounds. Choosing a Mute Type also closes the mute fully, and only the amount
-//! changes it afterwards (M2-123 sections 8.1.1 and 8.1.2). A reserved Mute Type value is refused,
-//! never read as a default.
+//! A *mute* dampens an instrument's sound. [`MuteType`] chooses which mute and [`MuteAmount`] how
+//! far it is closed; [`MuteState`] is a receiver's current choice. [`PlayingPosition`] says where
+//! on the instrument a note sounds. Choosing a Mute Type also closes the mute fully, and only the
+//! amount changes it afterwards (M2-123 sections 8.1.1 and 8.1.2). A reserved Mute Type value is
+//! refused, never read as a default.
 
 use tutti_midi_derive::WireEnum;
 use tutti_midi1::U7;

@@ -243,8 +243,8 @@ impl Zones {
 
     /// Returns the set with `zone` added, replacing the zone of the same kind.
     ///
-    /// Use [`apply`](Self::apply) instead to handle an MPE Configuration Message, where the newer zone
-    /// takes channels from the older one.
+    /// Use [`apply`](Self::apply) instead to handle an MPE Configuration Message, where the newer
+    /// zone takes channels from the older one.
     ///
     /// # Errors
     ///
@@ -276,9 +276,9 @@ impl Zones {
     ///
     /// # How the newer message wins
     ///
-    /// [`mcm::Message::Configure`] sets the zone of its kind, with the default pitch bend ranges. Any
-    /// channels it takes are removed from the other zone, from the end that meets it. That zone keeps
-    /// its bend ranges. If it has no Member Channel left, it is turned off.
+    /// [`mcm::Message::Configure`] sets the zone of its kind, with the default pitch bend ranges.
+    /// Any channels it takes are removed from the other zone, from the end that meets it. That zone
+    /// keeps its bend ranges. If it has no Member Channel left, it is turned off.
     ///
     /// [`mcm::Message::Deactivate`] removes the zone of its kind.
     ///
@@ -306,8 +306,8 @@ impl Zones {
     /// ```
     ///
     /// Specification: M1-100 sections 2.2.1 ("the most recent message shall take precedence (those
-    /// MIDI Channels are reassigned to the newer Zone)" and "If this results in a Zone having no Member
-    /// Channels, that Zone shall be deactivated") and 2.2.5.
+    /// MIDI Channels are reassigned to the newer Zone)" and "If this results in a Zone having no
+    /// Member Channels, that Zone shall be deactivated") and 2.2.5.
     #[must_use]
     pub fn apply(zones: Option<Self>, message: mcm::Message) -> Option<Self> {
         match message {

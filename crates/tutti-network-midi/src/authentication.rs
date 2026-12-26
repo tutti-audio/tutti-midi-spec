@@ -1,9 +1,9 @@
 //! Checking a Client's password before connecting (M2-124 sections 6.7 to 6.10).
 //!
-//! A Host that wants this sends a random string, a [`CryptoNonce`] (section 6.7). The Client answers
-//! with a SHA-256 *digest*, a fingerprint, of that string and its secret (section 6.9). For a
-//! username and password it covers the string, the [`Username`] and the password (section 6.10). The
-//! password itself never crosses the network.
+//! A Host that wants this sends a random string, a [`CryptoNonce`] (section 6.7). The Client
+//! answers with a SHA-256 *digest*, a fingerprint, of that string and its secret (section 6.9). For
+//! a username and password it covers the string, the [`Username`] and the password (section 6.10).
+//! The password itself never crosses the network.
 //!
 //! A Client keeps its [`Credentials`], and a Host's [`Admission`] says what it asks for. The
 //! [`State`] in a Host's reply says why it asks again (Tables 15 and 17).
@@ -56,8 +56,8 @@ impl CryptoNonce {
         Digest::hash(&[&self.0, username.as_str().as_bytes(), password.as_bytes()])
     }
 
-    /// Creates a CryptoNonce from 16 bytes, or `None` unless all are printable ASCII (32 to 126), as
-    /// M2-124 section 6.7 requires of a sender.
+    /// Creates a CryptoNonce from 16 bytes, or `None` unless all are printable ASCII (32 to 126),
+    /// as M2-124 section 6.7 requires of a sender.
     ///
     /// # Examples
     ///
@@ -167,8 +167,8 @@ impl CryptoNonceSource for fn() -> Result<CryptoNonce, CryptoNonceError> {
 
 /// A username for logging in (M2-124 section 6.10, Table 19): 1 to 988 bytes.
 ///
-/// The name is not changed in any way, not even Unicode-normalised, because the digest is taken over
-/// its exact bytes.
+/// The name is not changed in any way, not even Unicode-normalised, because the digest is taken
+/// over its exact bytes.
 ///
 /// # Examples
 ///

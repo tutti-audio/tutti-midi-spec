@@ -52,8 +52,8 @@ impl TryFrom<Vec<AllCtrlEntry>> for EntryList<AllCtrlEntry> {
     ///
     /// # Errors
     ///
-    /// Returns [`ControllerListError`] if a controller is listed twice on a Channel. It may appear twice
-    /// only as one entry for what the device sends and one for what it recognizes.
+    /// Returns [`ControllerListError`] if a controller is listed twice on a Channel. It may appear
+    /// twice only as one entry for what the device sends and one for what it recognizes.
     ///
     /// # Examples
     ///
@@ -78,9 +78,10 @@ impl TryFrom<Vec<AllCtrlEntry>> for EntryList<AllCtrlEntry> {
 impl EntryList<AllCtrlEntry> {
     /// Returns the entries that a message the device sent or received belongs to (M2-117 §2.3).
     ///
-    /// Entries match by Channel and by controller, so one for what the controller sends and one for what
-    /// it recognizes both match. `first_group` is the first MIDI Group of the Function Block, which numbers
-    /// its Channels (M2-105 Table 10). A message with no Channel, or from an earlier Group, matches nothing.
+    /// Entries match by Channel and by controller, so one for what the controller sends and one for
+    /// what it recognizes both match. `first_group` is the first MIDI Group of the Function Block,
+    /// which numbers its Channels (M2-105 Table 10). A message with no Channel, or from an earlier
+    /// Group, matches nothing.
     ///
     /// # Examples
     ///

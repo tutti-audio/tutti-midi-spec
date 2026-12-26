@@ -1,9 +1,9 @@
 //! The settings of the shared chorus effect (General MIDI 2 section 4.5; CA-024).
 //!
-//! A *chorus* makes one sound seem like several by playing slightly delayed copies and wobbling
-//! the delay. A message called Global Parameter Control changes the settings below, at the address
-//! [`slot_path::chorus`]. Each setting is a value from 0 to 127, and the functions here turn it into
-//! real units. The waveform and the stereo spread are up to your synthesizer.
+//! A *chorus* makes one sound seem like several by playing slightly delayed copies and wobbling the
+//! delay. A message called Global Parameter Control changes the settings below, at the address
+//! [`slot_path::chorus`]. Each setting is a value from 0 to 127, and the functions here turn it
+//! into real units. The waveform and the stereo spread are up to your synthesizer.
 //!
 //! [`slot_path::chorus`]: crate::slot_path::chorus
 

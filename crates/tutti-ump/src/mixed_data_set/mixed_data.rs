@@ -250,7 +250,8 @@ struct Skip {
 /// (M2-104 section 7.9.1).
 ///
 /// Its chunks are numbered 1, 2, 3 and so on. Each is a header and then the number of payload
-/// packets its size says ([`ValidBytes::payload_umps`](crate::mixed_data_set::ValidBytes::payload_umps)).
+/// packets its size says
+/// ([`ValidBytes::payload_umps`](crate::mixed_data_set::ValidBytes::payload_umps)).
 ///
 /// The set ends at the chunk whose number equals the chunk count in its header. While headers
 /// give no count (`None`), it goes on until one states a count equal to its own number.

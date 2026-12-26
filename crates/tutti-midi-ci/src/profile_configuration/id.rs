@@ -29,8 +29,8 @@ pub struct StandardDefined {
 }
 
 impl StandardDefined {
-    /// Creates the Id from its four bytes. Any values are accepted: each Profile's specification says
-    /// what they mean, and `level` is its Profile Level (M2-102 §3.2).
+    /// Creates the Id from its four bytes. Any values are accepted: each Profile's specification
+    /// says what they mean, and `level` is its Profile Level (M2-102 §3.2).
     ///
     /// See the [`StandardDefined`] example.
     #[must_use]
@@ -75,7 +75,8 @@ impl StandardDefined {
         self.level
     }
 
-    /// The Level that asks for the best the receiver has: `0x7F`, "Highest Possible" (M2-102 §3.2, Table 13).
+    /// The Level that asks for the best the receiver has: `0x7F`, "Highest Possible" (M2-102 §3.2,
+    /// Table 13).
     pub const HIGHEST_POSSIBLE_LEVEL: U7 = U7::new(0x7F).unwrap();
 
     /// Returns this Profile asking for the highest Level the receiver has.
@@ -232,8 +233,8 @@ impl Id {
         }
     }
 
-    /// Returns the Id of five bytes, or `None` for a byte of 128 or more, or a bad manufacturer id (a
-    /// one-byte id is followed by two zeroes, §7.3.1).
+    /// Returns the Id of five bytes, or `None` for a byte of 128 or more, or a bad manufacturer id
+    /// (a one-byte id is followed by two zeroes, §7.3.1).
     ///
     /// See the [`Id`] example.
     #[must_use]

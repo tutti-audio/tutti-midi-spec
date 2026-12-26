@@ -114,8 +114,8 @@ impl Controller {
 
     /// Returns whether `message` is one this controller describes.
     ///
-    /// It compares `ctrlType` and `ctrlIndex` (M2-117 §2.3, §3.3) and ignores the Channel. Use the list's
-    /// `matching` to compare Channels too.
+    /// It compares `ctrlType` and `ctrlIndex` (M2-117 §2.3, §3.3) and ignores the Channel. Use the
+    /// list's `matching` to compare Channels too.
     ///
     /// # Examples
     ///
@@ -143,9 +143,10 @@ impl Controller {
     ///
     /// # Which messages match
     ///
-    /// A MIDI 2.0 Registered or Assignable Controller, absolute or relative, matches `rpn` or `nrpn`
-    /// with the same Bank and Index. In MIDI 1.0 those controllers are sequences of Control Changes, so each
-    /// of those messages matches as `cc`. Notes, Program Change and Per-Note Management match nothing.
+    /// A MIDI 2.0 Registered or Assignable Controller, absolute or relative, matches `rpn` or
+    /// `nrpn` with the same Bank and Index. In MIDI 1.0 those controllers are sequences of Control
+    /// Changes, so each of those messages matches as `cc`. Notes, Program Change and Per-Note
+    /// Management match nothing.
     #[must_use]
     pub fn covers(self, message: &Message) -> bool {
         let controls_number = |number: ControllerNumber| match self {

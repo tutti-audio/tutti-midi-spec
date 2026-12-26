@@ -139,9 +139,9 @@ pub enum Requirement {
 }
 
 impl Requirement {
-    /// Returns `true` if a receiver answers a message with this requirement: it does for a message it shall,
-    /// should or may answer, and does not for one it should not answer, shall not answer, or the
-    /// Profile does not define.
+    /// Returns `true` if a receiver answers a message with this requirement: it does for a message
+    /// it shall, should or may answer, and does not for one it should not answer, shall not answer,
+    /// or the Profile does not define.
     ///
     /// # Examples
     ///
@@ -168,8 +168,8 @@ pub enum Reach {
 }
 
 impl Reach {
-    /// Returns `true` if a note that has had its Note Off, and still sounds, is affected: it is by a
-    /// Manager Channel message and is not by a Member Channel one (§4.3, §4.4, §4.5).
+    /// Returns `true` if a note that has had its Note Off, and still sounds, is affected: it is by
+    /// a Manager Channel message and is not by a Member Channel one (§4.3, §4.4, §4.5).
     ///
     /// # Examples
     ///
@@ -235,8 +235,8 @@ impl MessagesUsed {
         }
     }
 
-    /// Returns what the Profile asks of `direction` for `message` on a Channel of role `role` (Table 15,
-    /// §4.1 to §4.11).
+    /// Returns what the Profile asks of `direction` for `message` on a Channel of role `role`
+    /// (Table 15, §4.1 to §4.11).
     ///
     /// Program Change and Bank Select on a Member Channel depend on the Channel Response: they
     /// are prohibited with a polyphonic one and optional with a monophonic one (§4.6).
@@ -269,9 +269,10 @@ impl MessagesUsed {
             .map(|role| self.requirement(role, Direction::Transmit, Message::from(voice)))
     }
 
-    /// Returns the notes a receiver is to apply `voice` to when it arrives on `channel`, or `None` when
-    /// the receiver does not answer it: the Channel is outside the zone, or the Profile makes the
-    /// message one a receiver should not, shall not or need not answer ([`Requirement::responds`]).
+    /// Returns the notes a receiver is to apply `voice` to when it arrives on `channel`, or `None`
+    /// when the receiver does not answer it: the Channel is outside the zone, or the Profile makes
+    /// the message one a receiver should not, shall not or need not answer
+    /// ([`Requirement::responds`]).
     #[must_use]
     pub fn receiver_reach(
         &self,
@@ -291,7 +292,7 @@ impl MessagesUsed {
 #[cfg(test)]
 mod tests;
 
-/// Table 1's requirement of `message` on a Channel of `role`, for the rows no response type
+/// Table 15's requirement of `message` on a Channel of `role`, for the rows no response type
 /// changes (a Polyphonic zone's for the one that one does).
 const fn requirement(role: Role, direction: Direction, message: Message) -> Requirement {
     use Direction::{Receive, Transmit};

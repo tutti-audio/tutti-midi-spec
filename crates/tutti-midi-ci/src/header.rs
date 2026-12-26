@@ -133,8 +133,8 @@ pub struct Header {
 }
 
 impl Header {
-    /// Creates a header from `source` to the whole Function Block at [`MESSAGE_FORMAT_VERSION`], the
-    /// usual one for a question and its answer (M2-101 §5.2.1).
+    /// Creates a header from `source` to the whole Function Block at [`MESSAGE_FORMAT_VERSION`],
+    /// the usual one for a question and its answer (M2-101 §5.2.1).
     ///
     /// # Examples
     ///

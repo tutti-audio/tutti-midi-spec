@@ -28,8 +28,8 @@ pub use request_ids::RequestIds;
 
 /// Which side of an exchange: the Initiator asks, the Responder answers.
 ///
-/// It names who ends a Subscription (`endedBy`, M2-103 §11.1, Table 39) and who a Terminate NAK says
-/// ends an exchange (M2-103 §12.1: status data 0 is the Responder, 1 the Initiator).
+/// It names who ends a Subscription (`endedBy`, M2-103 §11.1, Table 39) and who a Terminate NAK
+/// says ends an exchange (M2-103 §12.1: status data 0 is the Responder, 1 the Initiator).
 ///
 /// # Examples
 ///
@@ -158,7 +158,8 @@ pub struct SubscriptionReply {
     pub chunk: Chunk,
 }
 
-/// A status report for a request (sub-ID#2 `0x3F`, M2-101 §8.13, Table 39). A device should not send one. One that arrives is read as M2-103 §12 says.
+/// A status report for a request (sub-ID#2 `0x3F`, M2-101 §8.13, Table 39). A device should not
+/// send one. One that arrives is read as M2-103 §12 says.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Notify {
     /// The sender and version. The Device ID is the Function Block (`0x7F`) (M2-101 §8.2).
@@ -294,7 +295,8 @@ impl Message {
         }
     }
 
-    /// Returns which of the six chunked messages this is, or `None` for the Capabilities messages and Notify.
+    /// Returns which of the six chunked messages this is, or `None` for the Capabilities messages
+    /// and Notify.
     #[must_use]
     pub const fn kind(&self) -> Option<MessageKind> {
         match self {

@@ -146,12 +146,13 @@ pub struct Replies<'a> {
 }
 
 impl Replies<'_> {
-    /// The most packets a reply from [`Endpoint::respond`](crate::discovery::Endpoint::respond) has.
+    /// The most packets a reply from [`Endpoint::respond`](crate::discovery::Endpoint::respond)
+    /// has.
     ///
     /// That is a Function Block Discovery asking for descriptions and names of all 32 blocks, each
     /// with a 91-byte name: 32 descriptions and 32 names of 7 packets (M2-104 section 7.1.9).
-    /// [`Endpoint::announce`](crate::discovery::Endpoint::announce) can return more, when you ask it
-    /// for the Endpoint's own messages and every block at once.
+    /// [`Endpoint::announce`](crate::discovery::Endpoint::announce) can return more, when you ask
+    /// it for the Endpoint's own messages and every block at once.
     pub const MAX: usize = 256;
 }
 

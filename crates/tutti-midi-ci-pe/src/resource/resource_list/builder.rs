@@ -3,8 +3,8 @@ use alloc::vec::Vec;
 
 /// Builds an [`Entry`] step by step, then checks it (M2-103 §14).
 ///
-/// `R` is [`Defined`] for a standard Resource, which offers only what the spec lets you change. It is
-/// [`Other`] for any other Resource, which can set its own flags too.
+/// `R` is [`Defined`] for a standard Resource, which offers only what the spec lets you change. It
+/// is [`Other`] for any other Resource, which can set its own flags too.
 ///
 /// # Examples
 ///
@@ -163,10 +163,10 @@ impl EntryBuilder<Defined> {
     ///
     /// - [`EntryError::ListsItself`] for `ResourceList`.
     /// - [`EntryError::NotAList`] for columns on a Resource that is not a List Resource.
-    /// - [`EntryError::FlowControlWithoutTransaction`] for Flow Control on a Get or Set the Resource does
-    ///   not take.
-    /// - [`EntryError::Empty`] for no encoding or no media type, and [`EntryError::Duplicate`] for one
-    ///   listed twice.
+    /// - [`EntryError::FlowControlWithoutTransaction`] for Flow Control on a Get or Set the
+    ///   Resource does not take.
+    /// - [`EntryError::Empty`] for no encoding or no media type, and [`EntryError::Duplicate`] for
+    ///   one listed twice.
     ///
     /// # Examples
     ///
@@ -290,12 +290,12 @@ impl EntryBuilder<Other> {
     /// Returns the first rule broken:
     ///
     /// - [`EntryError::NotAList`] for pages or columns on a Resource that is not a List Resource.
-    /// - [`EntryError::FlowControlWithoutTransaction`] for Flow Control on a Get or Set the Resource does
-    ///   not take.
-    /// - [`EntryError::Empty`] for no encoding or no media type, and [`EntryError::Duplicate`] for one
-    ///   listed twice.
-    /// - [`EntryError::SchemaIncomplete`] for a schema with no `title`, or a JSON one with no `type` (a
-    ///   string or an array).
+    /// - [`EntryError::FlowControlWithoutTransaction`] for Flow Control on a Get or Set the
+    ///   Resource does not take.
+    /// - [`EntryError::Empty`] for no encoding or no media type, and [`EntryError::Duplicate`] for
+    ///   one listed twice.
+    /// - [`EntryError::SchemaIncomplete`] for a schema with no `title`, or a JSON one with no
+    ///   `type` (a string or an array).
     /// - [`EntryError::SchemaTypedNonJson`] for a `type` when the media types leave out
     ///   `application/json`. An empty array counts as no `type`.
     ///

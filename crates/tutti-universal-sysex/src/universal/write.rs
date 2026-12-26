@@ -22,9 +22,9 @@ pub const MAX_PAYLOAD: usize = 7 + 4 * MAX_KEY_CHANGES;
 /// The bytes every payload starts with: `7F <device ID>`.
 pub(crate) const ADDRESS: usize = 2;
 
-/// How many `item`-byte entries follow a header of `header` bytes (after [`ADDRESS`]) in the longest payload: the
-/// bound of a list the specification leaves open, which no message can pass because it would not
-/// fit the payload.
+/// How many `item`-byte entries follow a header of `header` bytes (after [`ADDRESS`]) in the
+/// longest payload: the bound of a list the specification leaves open, which no message can pass
+/// because it would not fit the payload.
 pub(crate) const fn items_fitting(header: usize, item: usize) -> usize {
     (MAX_PAYLOAD - ADDRESS - header) / item
 }
@@ -43,8 +43,8 @@ pub struct Payload {
 impl Payload {
     /// Returns the bytes, each a 7-bit value.
     ///
-    /// [`sysex7::Packets::from_part`](tutti_ump::sysex7::Packets::from_part) packs them into UMP packets
-    /// as they are.
+    /// [`sysex7::Packets::from_part`](tutti_ump::sysex7::Packets::from_part) packs them into UMP
+    /// packets as they are.
     #[must_use]
     pub fn as_slice(&self) -> &[U7] {
         &self.buffer[..self.len]

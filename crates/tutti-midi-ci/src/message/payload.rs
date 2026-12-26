@@ -65,8 +65,8 @@ impl Payload {
         sysex7::Payload::try_from(&self.0[..]).expect("`new` checked the bytes are seven-bit")
     }
 
-    /// Returns the message as MIDI 2.0 packets on `group` (M2-104 §7.7): one packet, or a start, some
-    /// middle ones and an end. Nothing is allocated.
+    /// Returns the message as MIDI 2.0 packets on `group` (M2-104 §7.7): one packet, or a start,
+    /// some middle ones and an end. Nothing is allocated.
     ///
     /// See the [`Payload`] example.
     #[must_use]

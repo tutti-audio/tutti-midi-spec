@@ -95,8 +95,8 @@ pub fn local_hostname(hostname: &str) -> Result<String, HostnameError> {
 
 /// Reads the name and ID of a Host that was found on the network (M2-124 section 4.4).
 ///
-/// `lookup` returns the bytes stored under a field name, or `None`. Both fields are required, must be
-/// UTF-8 and must be valid ([`identity_from_txt`]).
+/// `lookup` returns the bytes stored under a field name, or `None`. Both fields are required, must
+/// be UTF-8 and must be valid ([`identity_from_txt`]).
 ///
 /// # Errors
 ///

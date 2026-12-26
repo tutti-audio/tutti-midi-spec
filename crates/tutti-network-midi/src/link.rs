@@ -376,8 +376,8 @@ impl Link {
         received
     }
 
-    /// The peer answered a Retransmit Request with a NAK, Command Not Supported: no more are sent, and the gap in hand is given up at the next
-    /// timeout.
+    /// The peer answered a Retransmit Request with a NAK, Command Not Supported: no more are sent,
+    /// and the gap in hand is given up at the next timeout.
     pub(crate) fn on_retransmit_not_supported(&mut self, now: Instant) {
         self.peer_retransmit = PeerRetransmit::NotSupported;
         if let Some(gap) = &mut self.gap {

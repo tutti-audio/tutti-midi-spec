@@ -1,8 +1,8 @@
 //! Tells other devices what yours is, and asks them what they are.
 //!
 //! When you press a key on a keyboard, the computer receives a *packet*: a few 32-bit words saying
-//! which note was pressed and how hard. The UMP (Universal MIDI Packet) format of MIDI 2.0 also lets
-//! two devices introduce themselves before any note is played. Each one is a *UMP Endpoint*, a
+//! which note was pressed and how hard. The UMP (Universal MIDI Packet) format of MIDI 2.0 also
+//! lets two devices introduce themselves before any note is played. Each one is a *UMP Endpoint*, a
 //! device's connection point for these packets. It can say which version of MIDI it speaks, what it
 //! is called and what its ports do.
 //!
@@ -34,8 +34,9 @@
 //! # Which type do you need?
 //!
 //! **To describe your own device**, build an [`Endpoint`] with [`Endpoint::builder`].
-//! [`Endpoint::respond`] answers the questions a *peer* (the device at the other end) asks about it, [`Endpoint::announce`] sends the
-//! same answers unasked, and [`Endpoint::change`] updates it and says what to tell peers.
+//! [`Endpoint::respond`] answers the questions a *peer* (the device at the other end) asks about
+//! it, [`Endpoint::announce`] sends the same answers unasked, and [`Endpoint::change`] updates it
+//! and says what to tell peers.
 //!
 //! **To ask another device**, use an [`Initiator`]. It sends the questions, waits, asks again, and
 //! ends when the peer has answered or stayed silent.
@@ -87,9 +88,10 @@ const VACANT_BUILDER: function_block::Builder = function_block::Builder::new(
 
 /// A description of a UMP Endpoint: what it supports, what it is called and what its ports do.
 ///
-/// This is what your device tells a peer about itself (M2-104 section 7.1). It has [`Capabilities`],
-/// the configuration it is in now, an optional identity, name and instance id, and 0 to 32
-/// [Function Blocks](crate::function_block) (its ports). Build one with [`Endpoint::builder`].
+/// This is what your device tells a peer about itself (M2-104 section 7.1). It has
+/// [`Capabilities`], the configuration it is in now, an optional identity, name and instance id,
+/// and 0 to 32 [Function Blocks](crate::function_block) (its ports). Build one with
+/// [`Endpoint::builder`].
 ///
 /// An `Endpoint` always satisfies the specification's rules:
 ///
@@ -153,13 +155,14 @@ impl fmt::Debug for Endpoint {
 impl Endpoint {
     /// The UMP version an Endpoint reports: 1.1.
     ///
-    /// M2-104 section 7.1.2: "For this revision of the specification, set UMP Version Major to 0x01 and
-    /// UMP Minor to 0x01".
+    /// M2-104 section 7.1.2: "For this revision of the specification, set UMP Version Major to 0x01
+    /// and UMP Minor to 0x01".
     pub const VERSION: UmpVersion = UmpVersion::V1_1;
 
     /// Creates a builder for an Endpoint with `capabilities` that starts out speaking `protocol`.
     ///
-    /// JR Timestamps start off. Call [`Builder::build`] to finish; its example shows the whole chain.
+    /// JR Timestamps start off. Call [`Builder::build`] to finish; its example shows the whole
+    /// chain.
     pub const fn builder(capabilities: Capabilities, protocol: Protocol) -> Builder {
         Builder {
             capabilities,
@@ -184,8 +187,8 @@ impl Endpoint {
 
     /// Returns what this Endpoint is using now: its Protocol and which way JR Timestamps go.
     ///
-    /// It is what a Stream Configuration Notification reports (M2-104 section 7.1.6.3), and is always
-    /// within [`capabilities`](Self::capabilities).
+    /// It is what a Stream Configuration Notification reports (M2-104 section 7.1.6.3), and is
+    /// always within [`capabilities`](Self::capabilities).
     #[must_use]
     pub const fn configuration(&self) -> stream::Configuration {
         stream::Configuration {
@@ -432,8 +435,8 @@ impl Builder {
 
     /// Sets exactly `count` Function Blocks, where block `id` is `block(id)`.
     ///
-    /// It replaces any added before. A [`Count`](crate::function_block::Count) is at most 32, so there
-    /// cannot be too many.
+    /// It replaces any added before. A [`Count`](crate::function_block::Count) is at most 32, so
+    /// there cannot be too many.
     ///
     /// # Examples
     ///
@@ -544,8 +547,8 @@ pub enum Error {
     /// The starting Protocol is not one the Capabilities support.
     #[error("the starting Protocol {0:?} is not one the Endpoint supports")]
     ProtocolNotSupported(Protocol),
-    /// A JR Timestamp direction starts on that the Capabilities do not support (the `RXJR` and `TXJR`
-    /// bits of section 7.1.2).
+    /// A JR Timestamp direction starts on that the Capabilities do not support (the `RXJR` and
+    /// `TXJR` bits of section 7.1.2).
     #[error(
         "JR Timestamps start on for a direction the Endpoint does not support (receive: {rx}, transmit: {tx})"
     )]

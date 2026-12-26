@@ -1,7 +1,7 @@
 //! Chunks: the pieces a long Property Exchange message is sent in (M2-101 §8.3, M2-103 §5.2).
 //!
-//! A list of 500 sounds does not fit one message. It is cut into numbered chunks that carry the same
-//! Request ID, so the receiver can join them.
+//! A list of 500 sounds does not fit one message. It is cut into numbered chunks that carry the
+//! same Request ID, so the receiver can join them.
 
 use alloc::vec::Vec;
 use tutti_midi1::data_format::first_non_seven_bit;
@@ -97,8 +97,8 @@ impl ChunkNumber {
     /// The first chunk.
     pub const FIRST: Self = Self::new(1).unwrap();
 
-    /// Returns the total a wire value names, or `None` for 0: the sender does not know it yet, and the
-    /// last chunk will say.
+    /// Returns the total a wire value names, or `None` for 0: the sender does not know it yet, and
+    /// the last chunk will say.
     ///
     /// See the [`ChunkNumber`] example.
     #[must_use]
@@ -259,8 +259,8 @@ impl Chunk {
     /// # Errors
     ///
     /// Returns [`ChunkError::HeaderDataNotInFirstChunk`] for header text outside chunk 1,
-    /// [`ChunkError::HeaderTooLong`] or [`ChunkError::DataTooLong`] for a field that is too long, and
-    /// [`ChunkError::NotSevenBit`] for a byte of 128 or more. See the [type page](Chunk).
+    /// [`ChunkError::HeaderTooLong`] or [`ChunkError::DataTooLong`] for a field that is too long,
+    /// and [`ChunkError::NotSevenBit`] for a byte of 128 or more. See the [type page](Chunk).
     pub fn new(
         request_id: RequestId,
         total: Option<ChunkNumber>,
@@ -320,7 +320,8 @@ impl Chunk {
         &self.data
     }
 
-    /// Returns the length of the whole message, `F0` and `F7` included, which must fit the receiver.
+    /// Returns the length of the whole message, `F0` and `F7` included, which must fit the
+    /// receiver.
     #[must_use]
     pub fn sysex_len(&self) -> usize {
         MESSAGE_OVERHEAD + self.header.len() + self.data.len()

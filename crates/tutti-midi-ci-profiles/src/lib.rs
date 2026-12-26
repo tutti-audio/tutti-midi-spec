@@ -2,8 +2,8 @@
 //!
 //! MIDI says which notes to play, but not what a knob or a key should do. A *Profile* is an agreed
 //! answer for one kind of instrument, so that two devices need no setup by hand. The MIDI-CI
-//! messages that turn Profiles on are in `tutti-midi-ci`. This crate says what each standard Profile
-//! means: its Id, the controls it assigns and what a device can say it has.
+//! messages that turn Profiles on are in `tutti-midi-ci`. This crate says what each standard
+//! Profile means: its Id, the controls it assigns and what a device can say it has.
 //!
 //! # Examples
 //!
@@ -53,8 +53,8 @@
 //! - [`mpe::MessagesUsed`] says what is asked of each kind of message on each Channel (Table 15).
 //! - [`mpe::ControlTracker`] keeps the values a new note starts from, and [`mpe::Zone`] has the
 //!   Pitch Bend equations (Appendix C).
-//! - A [`tutti_mpe::receiver::Receiver`] over an [`mpe::ZoneSet`] applies these rules to the notes it
-//!   receives.
+//! - A [`tutti_mpe::receiver::Receiver`] over an [`mpe::ZoneSet`] applies these rules to the notes
+//!   it receives.
 //!
 //! **Channel Mode messages**
 //!
@@ -63,9 +63,9 @@
 //!
 //! # Unused values
 //!
-//! Reading refuses a value that a specification keeps unused. The one exception is the unused stroke
-//! direction of an orchestral Note On, which is kept so that a program passing the message on can
-//! write it back unchanged.
+//! Reading refuses a value that a specification keeps unused. The one exception is the unused
+//! stroke direction of an orchestral Note On, which is kept so that a program passing the message
+//! on can write it back unchanged.
 //!
 //! # Crate features
 //!

@@ -1,8 +1,8 @@
 //! Sending a sampler's recorded sound over MIDI: the Sample Dump Standard (M1 pp.35 to 39) and its
 //! extensions (M1 pp.37 and 38, CA-019).
 //!
-//! A *sample* is a recorded sound that an instrument plays back. To copy one from a device, you send
-//! a [dump header](Header) that says how long and how precise it is, then the sound in
+//! A *sample* is a recorded sound that an instrument plays back. To copy one from a device, you
+//! send a [dump header](Header) that says how long and how precise it is, then the sound in
 //! [data packets](DataPacket). The receiver answers each packet with a [handshake](Handshake), such
 //! as "got it" or "send it again". Loop points and names have their own messages.
 //!
@@ -31,10 +31,10 @@
 //! # Loop points
 //!
 //! A *loop* is the part of a sample that repeats while a note lasts. `05 01` and `05 02` (M1 p.38)
-//! define and request one, loop number `00 00` being the sustain loop of the Dump Header and `7F 7F`
-//! all loops ([`LoopTarget`]). CA-019 adds `05 03` and `05 04` (sample name), `05 05` (an extended
-//! header, with 35-bit lengths and a fixed-point sample rate) and `05 06` and `05 07` (extended loop
-//! points).
+//! define and request one, loop number `00 00` being the sustain loop of the Dump Header and
+//! `7F 7F` all loops ([`LoopTarget`]). CA-019 adds `05 03` and `05 04` (sample name), `05 05` (an
+//! extended header, with 35-bit lengths and a fixed-point sample rate) and `05 06` and `05 07`
+//! (extended loop points).
 
 mod read;
 mod write;
@@ -321,8 +321,8 @@ impl DataPacket {
 
     /// Returns word `index` of a packet of `format`, or `None` past the packet's words.
     ///
-    /// The value is moved down to the low bits (M1 p.39: the word `FFF` of a 12-bit format is sent as
-    /// `7F 7C`). See [the type's example](Self#examples).
+    /// The value is moved down to the low bits (M1 p.39: the word `FFF` of a 12-bit format is sent
+    /// as `7F 7C`). See [the type's example](Self#examples).
     #[must_use]
     pub fn word(&self, format: Format, index: usize) -> Option<U28> {
         let width = format.bytes_per_word();

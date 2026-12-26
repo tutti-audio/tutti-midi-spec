@@ -179,10 +179,9 @@ fn a_start_packet_never_holds_a_zero() {
     }
 }
 
-/// A space, CR or CR LF at the end of the text is part of it: the reader
-/// returns it, so the end of a word, line or paragraph is not lost to the
-/// zero padding that follows.
-/// Spec: m2-104/7.5.10#7, m2-104/7.5.10#8, m2-104/7.5.10#9, m2-104/7.5.12#7, m2-104/7.5.12#8, m2-104/7.5.12#9
+/// A space, CR or CR LF at the end of the text is part of it: the reader returns it, so the end of
+/// a word, line or paragraph is not lost to the zero padding that follows. Spec: m2-104/7.5.10#7,
+/// m2-104/7.5.10#8, m2-104/7.5.10#9, m2-104/7.5.12#7, m2-104/7.5.12#8, m2-104/7.5.12#9
 #[test]
 fn a_trailing_space_cr_or_cr_lf_is_kept() {
     for kind in KINDS {

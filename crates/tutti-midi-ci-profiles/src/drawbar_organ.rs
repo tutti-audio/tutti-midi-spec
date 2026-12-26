@@ -166,9 +166,9 @@ impl Level {
         TwoState::from(value) == TwoState::High
     }
 
-    /// The gain Volume (Control Change 7) and Expression (Control Change 11) give together: each sets its own gain along
-    /// the curve of [`volume_gain`] and the resulting volume depends on both, so the gains add in
-    /// dB (M2-121 §5.1.3.1 and §5.1.3.2).
+    /// The gain Volume (Control Change 7) and Expression (Control Change 11) give together: each
+    /// sets its own gain along the curve of [`volume_gain`] and the resulting volume depends on
+    /// both, so the gains add in dB (M2-121 §5.1.3.1 and §5.1.3.2).
     ///
     /// # Examples
     ///

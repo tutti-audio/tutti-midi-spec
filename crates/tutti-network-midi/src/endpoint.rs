@@ -170,9 +170,10 @@ fn feed_uninvited(session: &mut Session<HostRole>, now: Instant, udp_packet: &[u
 /// 1. Call [`connect`](Self::connect) once to send the invitation.
 /// 2. Send every UDP packet that [`next_transmit`](Self::next_transmit) returns to the Host's
 ///    address, until it returns `None`.
-/// 3. Handle every [`Event`] that [`next_event`](Self::next_event) returns, until it returns `None`.
-/// 4. Wait until a UDP packet arrives from the Host or until [`deadline`](Self::deadline), whichever
-///    is first. Give a packet to [`on_udp_packet`](Self::on_udp_packet), or call
+/// 3. Handle every [`Event`] that [`next_event`](Self::next_event) returns, until it returns
+///    `None`.
+/// 4. Wait until a UDP packet arrives from the Host or until [`deadline`](Self::deadline),
+///    whichever is first. Give a packet to [`on_udp_packet`](Self::on_udp_packet), or call
 ///    [`on_timeout`](Self::on_timeout) once the deadline passes. Then go back to step 2.
 ///
 /// The time is an [`Instant`], measured from a starting point you choose. Every call must use the
@@ -224,8 +225,8 @@ pub struct Client {
 impl Client {
     /// Creates a Client that will invite the Host at address `host`.
     ///
-    /// Nothing is sent until [`connect`](Self::connect). At most `events` events are kept for you to
-    /// read; [`losses`](Self::losses) says what happens past that.
+    /// Nothing is sent until [`connect`](Self::connect). At most `events` events are kept for you
+    /// to read; [`losses`](Self::losses) says what happens past that.
     ///
     /// # Examples
     ///
@@ -248,14 +249,14 @@ impl Client {
 
     /// Queues the invitation to the Host (M2-124 section 6.4).
     ///
-    /// Send it with [`next_transmit`](Self::next_transmit). It is repeated until the Host answers or
-    /// the [`RepeatTimeout`](crate::config::RepeatTimeout) passes.
+    /// Send it with [`next_transmit`](Self::next_transmit). It is repeated until the Host answers
+    /// or the [`RepeatTimeout`](crate::config::RepeatTimeout) passes.
     ///
     /// # Panics
     ///
-    /// Panics if `now` is so close to the largest [`Instant`] (`u64::MAX` microseconds) that adding a
-    /// timer to it overflows. Times from a real clock, measured from a recent start, are never that
-    /// large.
+    /// Panics if `now` is so close to the largest [`Instant`] (`u64::MAX` microseconds) that adding
+    /// a timer to it overflows. Times from a real clock, measured from a recent start, are never
+    /// that large.
     ///
     /// # Examples
     ///
@@ -397,8 +398,8 @@ impl Client {
     /// Ends the connection with a goodbye message, a Bye (M2-124 section 6.16).
     ///
     /// While the invitation is still pending, the Bye says
-    /// [`InvitationCanceled`](bye::Reason::InvitationCanceled) instead of `reason`: "the Client shall
-    /// terminate the Invitation with a Bye Command with reason 0x80" (section 6.4).
+    /// [`InvitationCanceled`](bye::Reason::InvitationCanceled) instead of `reason`: "the Client
+    /// shall terminate the Invitation with a Bye Command with reason 0x80" (section 6.4).
     ///
     /// # Panics
     ///
@@ -529,8 +530,8 @@ impl Client {
     /// Lets the passing of time act: call it once [`deadline`](Self::deadline) has passed.
     ///
     /// It repeats unanswered commands, sends a Ping when the other side has been silent, asks for
-    /// missing packets, and ends the connection if the other side does not respond. Calling it early
-    /// does no harm.
+    /// missing packets, and ends the connection if the other side does not respond. Calling it
+    /// early does no harm.
     ///
     /// # Panics
     ///
@@ -605,8 +606,8 @@ impl Client {
 
     /// Takes the next [`Event`], with the time it was queued, or `None` if there is none.
     ///
-    /// The time is the `now` of the call that queued it. Call it until it returns `None` after every
-    /// call that can queue one.
+    /// The time is the `now` of the call that queued it. Call it until it returns `None` after
+    /// every call that can queue one.
     ///
     /// # Examples
     ///
@@ -647,11 +648,11 @@ impl Client {
     ///   [`next_event`](Self::next_event) was not called often enough;
     /// - a Bye or NAK from the other side had text that was partly unreadable (the command still
     ///   acts);
-    /// - a UMP Data Command was given up as lost on the network (an [`Event::UmpDataLost`] reports the
-    ///   gap).
+    /// - a UMP Data Command was given up as lost on the network (an [`Event::UmpDataLost`] reports
+    ///   the gap).
     ///
-    /// A count goes to `evicted` when an event was removed from a full queue to make room for a later
-    /// one that changes or ends the connection.
+    /// A count goes to `evicted` when an event was removed from a full queue to make room for a
+    /// later one that changes or ends the connection.
     ///
     /// # Examples
     ///
@@ -685,8 +686,8 @@ impl Client {
         self.outbox.losses
     }
 
-    /// Returns when [`on_timeout`](Self::on_timeout) next needs to be called, or `None` if nothing is
-    /// waiting.
+    /// Returns when [`on_timeout`](Self::on_timeout) next needs to be called, or `None` if nothing
+    /// is waiting.
     ///
     /// It is measured from the same starting point as the `now` you pass in.
     ///
@@ -897,8 +898,8 @@ pub struct Host {
 impl Host {
     /// Creates a Host that accepts Clients as `config` says.
     ///
-    /// `nonce_source` supplies the random strings, *CryptoNonces*, used to check passwords. Use real
-    /// random bytes in your application.
+    /// `nonce_source` supplies the random strings, *CryptoNonces*, used to check passwords. Use
+    /// real random bytes in your application.
     ///
     /// # Examples
     ///
@@ -1103,15 +1104,15 @@ impl Host {
     /// Accepts no new connections from now on, for a Host that is going away.
     ///
     /// Each pending invitation, whether unanswered or waiting for a password, ends with a Bye whose
-    /// reason is [`PowerDown`](bye::Reason::PowerDown) (0x02). M2-124 section 6.4 lets the Host "reject
-    /// the invitation and end the session with Bye Command with a suitable reason", and section 6.16
-    /// has a Host send one "to end a Session or to terminate a pending Invitation". The Bye is repeated
-    /// until answered.
+    /// reason is [`PowerDown`](bye::Reason::PowerDown) (0x02). M2-124 section 6.4 lets the Host
+    /// "reject the invitation and end the session with Bye Command with a suitable reason", and
+    /// section 6.16 has a Host send one "to end a Session or to terminate a pending Invitation".
+    /// The Bye is repeated until answered.
     ///
-    /// For a device it has no connection with, the Host then answers only a Bye and a Ping, which M2-124
-    /// has a device answer either way (sections 6.16 and 8). It ignores every other command, also from a
-    /// Client whose connection ends later. Established connections go on until each is ended, for
-    /// instance with [`close`](Self::close).
+    /// For a device it has no connection with, the Host then answers only a Bye and a Ping, which
+    /// M2-124 has a device answer either way (sections 6.16 and 8). It ignores every other command,
+    /// also from a Client whose connection ends later. Established connections go on until each is
+    /// ended, for instance with [`close`](Self::close).
     ///
     /// # Panics
     ///
@@ -1153,7 +1154,8 @@ impl Host {
         }
     }
 
-    /// Asks the Client at `peer` to restart the packet numbering at both ends (M2-124 section 6.11).
+    /// Asks the Client at `peer` to restart the packet numbering at both ends (M2-124 section
+    /// 6.11).
     ///
     /// # Panics
     ///
@@ -1249,8 +1251,9 @@ impl Host {
     /// included.
     ///
     /// A Host holds one connection per Client (M2-124 sections 3.2 and 8). End one with
-    /// [`close`](Self::close); M2-124 section 6.16 has no command that ends all. The addresses come in
-    /// ascending order, as [`SocketAddr`] orders them: IPv4 before IPv6, then by address, then by port.
+    /// [`close`](Self::close); M2-124 section 6.16 has no command that ends all. The addresses come
+    /// in ascending order, as [`SocketAddr`] orders them: IPv4 before IPv6, then by address, then
+    /// by port.
     ///
     /// # Examples
     ///
@@ -1359,9 +1362,9 @@ impl Host {
     /// Lets the passing of time act: call it once [`deadline`](Self::deadline) has passed.
     ///
     /// It repeats unanswered commands, sends a Ping when a Client has been silent, asks for missing
-    /// packets, and ends a connection that does not respond. Calling it early does no harm. Clients are
-    /// handled in the order of [`sessions`](Self::sessions), so their packets and events are queued in
-    /// that order.
+    /// packets, and ends a connection that does not respond. Calling it early does no harm. Clients
+    /// are handled in the order of [`sessions`](Self::sessions), so their packets and events are
+    /// queued in that order.
     ///
     /// # Panics
     ///

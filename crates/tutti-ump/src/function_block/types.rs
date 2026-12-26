@@ -61,7 +61,8 @@ impl function_block::Count {
     /// The most blocks, as an array's length.
     pub(crate) const MOST: usize = Self::MAX.0 as usize;
 
-    /// Returns the block numbers of an Endpoint with this many blocks, from 0 (M2-104 section 7.1.2).
+    /// Returns the block numbers of an Endpoint with this many blocks, from 0 (M2-104 section
+    /// 7.1.2).
     ///
     /// # Examples
     ///
@@ -210,8 +211,8 @@ pub enum Midi1Bandwidth {
 }
 
 impl Midi1Bandwidth {
-    /// Reads the byte of a Function Block Info: `None` for `0` (no MIDI 1.0 port), else the bandwidth,
-    /// or the reserved number as read.
+    /// Reads the byte of a Function Block Info: `None` for `0` (no MIDI 1.0 port), else the
+    /// bandwidth, or the reserved number as read.
     ///
     /// # Examples
     ///
@@ -231,7 +232,8 @@ impl Midi1Bandwidth {
         (raw != 0).then(|| MaybeReserved::from_raw(raw))
     }
 
-    /// Returns the Function Block Info byte for `port`, the inverse of [`from_raw`](Self::from_raw).
+    /// Returns the Function Block Info byte for `port`, the inverse of
+    /// [`from_raw`](Self::from_raw).
     ///
     /// # Examples
     ///

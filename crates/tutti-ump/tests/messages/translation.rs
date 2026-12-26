@@ -238,11 +238,10 @@ fn the_other_messages_are_their_bytes() {
     );
 }
 
-/// Translating a MIDI 1.0 voice message to MIDI 2.0 and back returns it, for
-/// every value on every channel, except the Note On at velocity 0 that
-/// `tutti_ump::midi2::ChannelVoice::try_from` turns into a Note Off (Appendix D.3.1), and the Control Changes a MIDI 2.0
-/// receiver ignores, which it refuses.
-/// Spec: m2-104/d.1.1#2, m2-104/d.1.2#1
+/// Translating a MIDI 1.0 voice message to MIDI 2.0 and back returns it, for every value on every
+/// channel, except the Note On at velocity 0 that `tutti_ump::midi2::ChannelVoice::try_from` turns
+/// into a Note Off (Appendix D.3.1), and the Control Changes a MIDI 2.0 receiver ignores, which it
+/// refuses. Spec: m2-104/d.1.1#2, m2-104/d.1.2#1
 #[test]
 fn to_midi1_returns_what_to_midi2_was_given() {
     for d1 in 0..128u8 {

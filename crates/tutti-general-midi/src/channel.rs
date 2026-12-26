@@ -28,8 +28,8 @@ impl Role {
     /// Returns the role that a bank number asks for, or `None` if it asks for none.
     ///
     /// The role changes at the next Program Change, which is the message that picks an instrument.
-    /// The argument is the high half of Bank Select (its MSB). 78H asks for drums, 79H for melody, and any
-    /// other bank leaves the role as it was (section 3.3.1).
+    /// The argument is the high half of Bank Select (its MSB). 78H asks for drums, 79H for melody,
+    /// and any other bank leaves the role as it was (section 3.3.1).
     ///
     /// # Examples
     ///

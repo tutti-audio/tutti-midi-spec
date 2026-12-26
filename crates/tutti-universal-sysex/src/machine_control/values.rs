@@ -23,7 +23,8 @@ pub enum Direction {
     Reverse,
 }
 
-/// Whether a time code is below zero, as a time offset can be (the `g` bit of the frames byte, RP-013 pp.8 and 9).
+/// Whether a time code is below zero, as a time offset can be (the `g` bit of the frames byte,
+/// RP-013 pp.8 and 9).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
 pub enum Sign {
     /// `0`: zero or above.
@@ -39,7 +40,8 @@ pub enum Sign {
 #[unit(range(what = "a subframe count (0 to 99)", valid = |raw| raw < 100))]
 pub struct Subframes(u8);
 
-/// A time written as hours, minutes, seconds and frames, with the flags stored beside it (RP-013 p.8).
+/// A time written as hours, minutes, seconds and frames, with the flags stored beside it (RP-013
+/// p.8).
 ///
 /// The time and its frame rate (frames per second) are an [`mtc::TimeCode`]. A message carries the
 /// rate as a two-bit code in the hours byte. A **blank** label stands
@@ -122,7 +124,8 @@ impl TimeLabel {
         }
     }
 
-    /// Returns this label with `sign`. Use [`Sign::Negative`] only where the field permits signed time code.
+    /// Returns this label with `sign`. Use [`Sign::Negative`] only where the field permits signed
+    /// time code.
     ///
     /// See [the type's example](Self#examples).
     #[must_use]
@@ -318,9 +321,9 @@ pub(super) const fn sign_of(bits: Bits) -> Sign {
 
 /// A time code as a time code field carries it: five bytes (RP-013 p.8).
 ///
-/// *Drop frame* counting skips some frame numbers to keep pace with 29.97 frames a second. A skipped
-/// label read from a message becomes the next one that exists (p.10, "Drop Frame Notes", note 2),
-/// with its subframes or status as sent.
+/// *Drop frame* counting skips some frame numbers to keep pace with 29.97 frames a second. A
+/// skipped label read from a message becomes the next one that exists (p.10, "Drop Frame Notes",
+/// note 2), with its subframes or status as sent.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct StandardTimeCode {
     /// The hours, minutes, seconds and frames.
@@ -350,8 +353,8 @@ impl StandardTimeCode {
 
 /// A point in time down to a hundredth of a frame, as a LOCATE target uses it.
 ///
-/// It is a time code whose last byte is subframes (type `{ff}`), which is also what a general purpose
-/// register holds. A [`StandardTimeCode`] converts into it with `try_from`.
+/// It is a time code whose last byte is subframes (type `{ff}`), which is also what a general
+/// purpose register holds. A [`StandardTimeCode`] converts into it with `try_from`.
 ///
 /// Specification: RP-013 section "Standard Time Code" (p.8).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -363,11 +366,12 @@ pub struct Position {
 }
 
 impl Position {
-    /// Creates the position `whole` frames plus `fraction` of a frame after `00:00:00:00` at `rate`.
+    /// Creates the position `whole` frames plus `fraction` of a frame after `00:00:00:00` at
+    /// `rate`.
     ///
-    /// Returns `None` if `whole` is not a frame of the day: below zero, or `24:00:00:00` and later, since
-    /// a locate there would name another time of day. The fraction is cut to whole hundredths and clamped
-    /// to `0` to `99`.
+    /// Returns `None` if `whole` is not a frame of the day: below zero, or `24:00:00:00` and later,
+    /// since a locate there would name another time of day. The fraction is cut to whole hundredths
+    /// and clamped to `0` to `99`.
     ///
     /// # Panics
     ///
@@ -743,7 +747,8 @@ impl StandardTrackBitmap {
     /// The set with no tracks.
     pub const NONE: Self = Self(Fragment(Bytes::EMPTY));
 
-    /// Creates the bitmap from its bytes, or returns `None` for a reserved bit set or more than [`MAX_TRACK_BITMAP_BYTES`] bytes.
+    /// Creates the bitmap from its bytes, or returns `None` for a reserved bit set or more than
+    /// [`MAX_TRACK_BITMAP_BYTES`] bytes.
     ///
     /// # Examples
     ///
@@ -860,8 +865,8 @@ pub enum Extension {
 
 /// The code that names a command or information field (RP-013 pp.5 and 6).
 ///
-/// On the wire it is one to three bytes: zero, one or two `00` bytes, then a byte from `01` to `7F`.
-/// Three zeros are not a name.
+/// On the wire it is one to three bytes: zero, one or two `00` bytes, then a byte from `01` to
+/// `7F`. Three zeros are not a name.
 ///
 /// # Examples
 ///

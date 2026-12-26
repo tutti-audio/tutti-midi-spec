@@ -83,8 +83,8 @@ pub enum Response<'a> {
     Discovery(Replies<'a>),
     /// The answer to a request to change the Protocol or JR Timestamps.
     ///
-    /// Section 7.1.6.3: an Endpoint "shall send a Stream Configuration Notification ... as a reply to
-    /// a Stream Configuration Request message".
+    /// Section 7.1.6.3: an Endpoint "shall send a Stream Configuration Notification ... as a reply
+    /// to a Stream Configuration Request message".
     Configuration {
         /// What the request changed.
         notification: Notification,
@@ -107,21 +107,21 @@ impl<'a> IntoIterator for Response<'a> {
 impl Endpoint {
     /// Handles one received packet and returns the reply, if any.
     ///
-    /// It returns `None` for a message an Endpoint does not answer, including a packet that is not a
-    /// UMP Stream message. A request to change the Protocol or JR Timestamps also changes this
+    /// It returns `None` for a message an Endpoint does not answer, including a packet that is not
+    /// a UMP Stream message. A request to change the Protocol or JR Timestamps also changes this
     /// Endpoint's [`configuration`](Self::configuration). The `packet` is a [`Ump`] or a
     /// [`Stream`].
     ///
     /// # Which messages are answered
     ///
-    /// - **Endpoint Discovery** (M2-104 section 7.1.1): one message for each Filter bit set: Endpoint
-    ///   Info (section 7.1.2), Device Identity (7.1.3), Endpoint Name (7.1.4), Product Instance Id
-    ///   (7.1.5) and Stream Configuration (7.1.6.3). Identity and the names come only if set. A
-    ///   Discovery of a version below 1.1 gets `None`, since UMP 1.0 defines no Stream message. A
-    ///   higher version gets the 1.1 fields.
+    /// - **Endpoint Discovery** (M2-104 section 7.1.1): one message for each Filter bit set:
+    ///   Endpoint Info (section 7.1.2), Device Identity (7.1.3), Endpoint Name (7.1.4), Product
+    ///   Instance Id (7.1.5) and Stream Configuration (7.1.6.3). Identity and the names come only
+    ///   if set. A Discovery of a version below 1.1 gets `None`, since UMP 1.0 defines no Stream
+    ///   message. A higher version gets the 1.1 fields.
     /// - **Function Block Discovery** (sections 7.1.7 to 7.1.9): the description and name of the
-    ///   block asked for, where `0xFF` asks for every block. A number the Endpoint does not have, or
-    ///   a reserved one, gets a reply with no packets. The specification has no negative reply.
+    ///   block asked for, where `0xFF` asks for every block. A number the Endpoint does not have,
+    ///   or a reserved one, gets a reply with no packets. The specification has no negative reply.
     /// - **Stream Configuration Request** (section 7.1.6.1): always a Stream Configuration
     ///   Notification. See [`Notification`].
     ///
@@ -189,7 +189,8 @@ impl Endpoint {
         }
     }
 
-    /// Returns messages about this Endpoint to send without being asked, for example after a rename.
+    /// Returns messages about this Endpoint to send without being asked, for example after a
+    /// rename.
     ///
     /// `endpoint` picks the Endpoint's own messages, as an Endpoint Discovery's Filter does.
     /// `blocks` picks Function Block descriptions and names: which block, and which of the two.

@@ -209,8 +209,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, const N: usize> TextAssembler<B, N> {
     ///
     /// # Errors
     ///
-    /// Returns a [`CapacityError`] if `simultaneous` is more than 16, or if `buffer` is shorter than
-    /// `simultaneous * N` bytes.
+    /// Returns a [`CapacityError`] if `simultaneous` is more than 16, or if `buffer` is shorter
+    /// than `simultaneous * N` bytes.
     ///
     /// # Examples
     ///

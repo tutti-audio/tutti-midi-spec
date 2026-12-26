@@ -45,8 +45,8 @@ pub struct StateSize(u64);
 
 /// The id of a state: 1 to 36 ASCII letters, digits or `_` (M2-111 §2.3).
 ///
-/// The spec says lowercase only, but its own examples such as `fullState` have capitals. So capitals
-/// are accepted, and the characters are those of a Resource ID.
+/// The spec says lowercase only, but its own examples such as `fullState` have capitals. So
+/// capitals are accepted, and the characters are those of a Resource ID.
 ///
 /// # Examples
 ///

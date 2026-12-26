@@ -151,8 +151,8 @@ impl KeyTable {
 
     /// Sets the pitch of `key`.
     ///
-    /// [`FrequencyData::NO_CHANGE`] changes nothing: the specification has the instrument keep what it
-    /// has stored.
+    /// [`FrequencyData::NO_CHANGE`] changes nothing: the specification has the instrument keep what
+    /// it has stored.
     ///
     /// # Examples
     ///

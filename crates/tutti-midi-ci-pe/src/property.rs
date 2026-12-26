@@ -1,7 +1,8 @@
 //! The data of each Resource as a Rust type: [`Data`] (M2-103 §6, §8).
 //!
-//! A Resource (one named thing that can be read or set) carries its value as Property Data, mostly JSON.
-//! You read that data into a [`Data`], or build a [`Data`] and turn it back into JSON or bytes.
+//! A Resource (one named thing that can be read or set) carries its value as Property Data, mostly
+//! JSON. You read that data into a [`Data`], or build a [`Data`] and turn it back into JSON or
+//! bytes.
 //!
 //! # Examples
 //!
@@ -167,8 +168,8 @@ impl NonJson {
 
 /// The data of a Resource this crate has no Rust type for.
 ///
-/// Such a Resource is a manufacturer's own, or one that no standard this crate covers defines (M2-103 §8.4).
-/// [`Data::Other`] carries it.
+/// Such a Resource is a manufacturer's own, or one that no standard this crate covers defines
+/// (M2-103 §8.4). [`Data::Other`] carries it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct OtherData {
     resource: Other,
@@ -192,7 +193,8 @@ impl OtherData {
     /// assert_eq!(data.body(), &OtherBody::Json(Json::from("red")));
     /// ```
     ///
-    /// A standard Resource has a type, so its data is another [`Data`] variant. This does not compile:
+    /// A standard Resource has a type, so its data is another [`Data`] variant. This does not
+    /// compile:
     ///
     /// ```compile_fail,E0277
     /// use tutti_midi_ci_pe::resource::Defined;
@@ -246,7 +248,8 @@ impl OtherData {
 
 /// The data of one Resource, as a Rust type (M2-103 §8).
 ///
-/// A Get answers with a `Data`, and a Set sends one. There is one variant for each Resource this crate knows.
+/// A Get answers with a `Data`, and a Set sends one. There is one variant for each Resource this
+/// crate knows.
 ///
 /// # Examples
 ///

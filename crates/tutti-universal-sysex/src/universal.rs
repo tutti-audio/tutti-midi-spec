@@ -54,8 +54,9 @@
 //! Every message names who it is for. `7F` is the *all-call*: every device responds, whatever its
 //! own ID (M1 p.40). Any other ID is for the device that has it.
 //!
-//! A device with no ID set uses [`DeviceId::DEFAULT`]. An instrument takes the messages addressed to
-//! it or to all ([`Recipient`]). Master Volume and Balance keep the two apart, as M1 p.57 requires.
+//! A device with no ID set uses [`DeviceId::DEFAULT`]. An instrument takes the messages addressed
+//! to it or to all ([`Recipient`]). Master Volume and Balance keep the two apart, as M1 p.57
+//! requires.
 
 /// Which Universal id a message opens with: `7E` Non-Real Time or `7F` Real Time (M1 p.34).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -180,11 +181,11 @@ pub enum RealTime {
 /// Any Universal message that an application can send.
 ///
 /// The first level is Non-Real Time (`7E`) or Real Time (`7F`), then there is one variant for each
-/// kind of message (M1 p.34, Table VIIa). Values are stored as they appear in the message; what they
-/// do to sound or timing is up to your application.
+/// kind of message (M1 p.34, Table VIIa). Values are stored as they appear in the message; what
+/// they do to sound or timing is up to your application.
 ///
-/// Messages that only a device sends, such as a Machine Control Response, are not here, and nor is a
-/// command message with an error in it: see [`Read`].
+/// Messages that only a device sends, such as a Machine Control Response, are not here, and nor is
+/// a command message with an error in it: see [`Read`].
 #[allow(clippy::large_enum_variant)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Universal {
@@ -271,8 +272,8 @@ pub struct BadChecksum {
 /// Why the body of a known Universal message does not parse ([`Read::Malformed`]).
 ///
 /// A field value the specification does not define, or a count that disagrees with the bytes, ends
-/// here, and the message is not returned. You still have the `tutti_ump::sysex7::Message` you read it
-/// from, so a forwarder can pass it on unchanged.
+/// here, and the message is not returned. You still have the `tutti_ump::sysex7::Message` you read
+/// it from, so a forwarder can pass it on unchanged.
 ///
 /// Where a specification reserves a value that a receiver should keep, the field is a
 /// [`MaybeReserved`](tutti_ump::reserved::MaybeReserved) that holds it as
@@ -424,18 +425,20 @@ pub enum Read {
         /// The commands and errors.
         commands: machine_control::CommandString,
     },
-    /// A message whose checksum is wrong: a tuning dump (MTS, Checksum Calculation), a Sample or File
-    /// Dump data packet (M1 pp.37 and 42), or a Show Control two-phase commit message (MSC section
-    /// 6.5).
+    /// A message whose checksum is wrong: a tuning dump (MTS, Checksum Calculation), a Sample or
+    /// File Dump data packet (M1 pp.37 and 42), or a Show Control two-phase commit message (MSC
+    /// section 6.5).
     ///
-    /// What a receiver should do differs. The tuning specification says nothing; a Sample or File Dump
-    /// receiver sends a NAK ("not received", M1 p.39); a Show Control device sends an ABORT with
-    /// [`StatusCode::CHECKSUM_ERROR`](crate::show_control::StatusCode::CHECKSUM_ERROR). An instrument
-    /// does not apply the message ([`Reader`] counts it, see [`losses`](Reader::losses)).
+    /// What a receiver should do differs. The tuning specification says nothing; a Sample or File
+    /// Dump receiver sends a NAK ("not received", M1 p.39); a Show Control device sends an ABORT
+    /// with [`StatusCode::CHECKSUM_ERROR`](crate::show_control::StatusCode::CHECKSUM_ERROR). An
+    /// instrument does not apply the message ([`Reader`] counts it, see
+    /// [`losses`](Reader::losses)).
     BadChecksum(BadChecksum),
     /// Universal (`7E` or `7F`) with a sub-ID this crate does not read: MIDI-CI (`0D`), an MSC
-    /// command format or command the specification leaves undefined and the rest. A receiver that does not recognise the
-    /// ID ignores the message (M1, Universal System Exclusive), so it is no loss.
+    /// command format or command the specification leaves undefined and the rest. A receiver that
+    /// does not recognise the ID ignores the message (M1, Universal System Exclusive), so it is no
+    /// loss.
     Unrecognized,
     /// Universal (`7E` or `7F`) with a sub-ID this crate reads, whose body does not parse:
     /// cut short, with bytes after its end, or a field out of range. A message that ends

@@ -75,7 +75,8 @@ pub enum Conflict {
     /// A `property`, in a table column that also has a `link`.
     #[error("property")]
     Property,
-    /// A `stepCount` (how many positions a controller has), beside a range that already fixes the values.
+    /// A `stepCount` (how many positions a controller has), beside a range that already fixes the
+    /// values.
     #[error("stepCount")]
     StepCount,
     /// Another entry of the same Resource.
@@ -183,13 +184,15 @@ pub enum InvalidValueError {
     /// A `ctrlIndex` (which controller) that does not fit its `ctrlType` (M2-117 Table 5).
     #[error(transparent)]
     ControllerIndex(#[from] ControllerIndexError),
-    /// A `paramPath` that is not a JSON Pointer (a path into JSON) of at most 256 bytes (M2-117 Table 5).
+    /// A `paramPath` that is not a JSON Pointer (a path into JSON) of at most 256 bytes (M2-117
+    /// Table 5).
     #[error(transparent)]
     ParamPath(#[from] ParamPathError),
     /// A `minMax` range whose minimum is above its maximum (M2-117 Table 5).
     #[error("the minimum is above the maximum")]
     MinAboveMax,
-    /// A `defaultCCMap` flag on a controller that is not a Control Change message (M2-117 Table 20).
+    /// A `defaultCCMap` flag on a controller that is not a Control Change message (M2-117 Table
+    /// 20).
     #[error("only a Control Change takes the flag")]
     NotControlChange,
     /// A `selectorAction` Link whose options Resource is not a List Resource (M2-103 §13.1.2).

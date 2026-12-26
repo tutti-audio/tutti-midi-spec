@@ -1,8 +1,8 @@
 //! [`Initiator`]: asks another device which Profiles it has, and turns them on or off.
 //!
-//! A *Profile* is an agreed way of behaving, such as "I act as a drawbar organ", with a meaning
-//! for each controller. A *Channel* is one of the 16 separate streams on a MIDI connection, and a Profile can
-//! be on at one Channel, a whole Group or the whole Function Block.
+//! A *Profile* is an agreed way of behaving, such as "I act as a drawbar organ", with a meaning for
+//! each controller. A *Channel* is one of the 16 separate streams on a MIDI connection, and a
+//! Profile can be on at one Channel, a whole Group or the whole Function Block.
 //!
 //! Make one [`Initiator`] for each device that Discovery finds
 //! ([`device::Event::Discovered`](crate::device::Event::Discovered)). Pass it every message that
@@ -137,8 +137,8 @@ pub enum Reply {
     Report {
         /// On or off.
         state: profile_configuration::State,
-        /// The Number of Channels of the Report: 0 for a Group or Function Block, `None` from a device
-        /// that uses the older Message Format Version 1.
+        /// The Number of Channels of the Report: 0 for a Group or Function Block, `None` from a
+        /// device that uses the older Message Format Version 1.
         channels: Option<profile_configuration::NumberOfChannels>,
     },
     /// The detail asked for, as bytes.
@@ -212,8 +212,8 @@ pub enum RequestError {
     /// Profile count as the same request.
     #[error("a request for that Profile at that address is already pending")]
     AlreadyPending,
-    /// You asked for more Channels than the peer said the Profile can use (M2-102 §2.5.1; M2-120 §3.1,
-    /// §A.3).
+    /// You asked for more Channels than the peer said the Profile can use (M2-102 §2.5.1; M2-120
+    /// §3.1, §A.3).
     #[error("{} Channels requested, past the declared maximum {}", .requested.get(), .max.get())]
     OverMaximum {
         /// How many you asked for.
@@ -257,7 +257,8 @@ impl Entry {
         self.max
     }
 
-    /// Returns `true` if `channels` is within the maximum. Any count is allowed while it is unknown.
+    /// Returns `true` if `channels` is within the maximum. Any count is allowed while it is
+    /// unknown.
     ///
     /// # Examples
     ///
@@ -406,7 +407,8 @@ pub struct Table {
 }
 
 impl Table {
-    /// Returns the addresses that have a Profile: Channels first, then the Group, then the Function Block.
+    /// Returns the addresses that have a Profile: Channels first, then the Group, then the Function
+    /// Block.
     pub fn addresses(&self) -> impl Iterator<Item = DeviceId> + '_ {
         self.addresses.keys().copied()
     }
@@ -633,10 +635,11 @@ impl Initiator {
         &self.table
     }
 
-    /// Returns `true` once the peer has sent its last Reply, so the [`table`](Self::table) is complete.
+    /// Returns `true` once the peer has sent its last Reply, so the [`table`](Self::table) is
+    /// complete.
     ///
-    /// While a new question is waiting, the table mixes old and new data, because each Reply replaces
-    /// one address at a time.
+    /// While a new question is waiting, the table mixes old and new data, because each Reply
+    /// replaces one address at a time.
     #[must_use]
     pub fn has_reply_to_profile_inquiry(&self) -> bool {
         matches!(self.inquiry, Handshake::Reply(()))
@@ -723,8 +726,9 @@ impl Initiator {
     /// # Errors
     ///
     /// Returns [`RequestError::AlreadyPending`] while a request for that Profile at that address is
-    /// waiting. Returns [`RequestError::OverMaximum`] if `target` asks for more Channels than the peer
-    /// allows ([`Entry::max`]). Nothing is sent either way. An unknown maximum refuses nothing.
+    /// waiting. Returns [`RequestError::OverMaximum`] if `target` asks for more Channels than the
+    /// peer allows ([`Entry::max`]). Nothing is sent either way. An unknown maximum refuses
+    /// nothing.
     ///
     /// # Examples
     ///
@@ -1011,8 +1015,8 @@ impl Initiator {
 
     /// Asks how many Channels each Profile on a Channel can use, where you do not know yet.
     ///
-    /// [`set_profile_on`](Self::set_profile_on) then refuses a request that is too large. A question
-    /// already waiting is not repeated. Nothing is sent when every maximum is known.
+    /// [`set_profile_on`](Self::set_profile_on) then refuses a request that is too large. A
+    /// question already waiting is not repeated. Nothing is sent when every maximum is known.
     ///
     /// # Examples
     ///

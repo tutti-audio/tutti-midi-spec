@@ -36,9 +36,10 @@ pub fn stereo_position(value: U14) -> Pan {
 
 /// Returns where the sound goes, from a pan value between the 14-bit steps.
 ///
-/// This is [`stereo_position`] for values finer than 14 bits, as MIDI 2.0 sends them. `steps` is
-/// on the 14-bit scale, `0.0..=16383.0`.
-/// [`ControllerState::pan_steps`](tutti_ump::controller_state::ControllerState::pan_steps) gives it.
+/// This is [`stereo_position`] for values finer than 14 bits, as MIDI 2.0 sends them. `steps` is on
+/// the 14-bit scale, `0.0..=16383.0`.
+/// [`ControllerState::pan_steps`](tutti_ump::controller_state::ControllerState::pan_steps) gives
+/// it.
 ///
 /// # Examples
 ///

@@ -51,11 +51,11 @@ impl Protocol {
     /// # Background
     ///
     /// The rules are M2-104 sections 3.2 to 3.3.2. For MIDI 1.0, "UMP MIDI 1.0 Devices may use any
-    /// of the Message Types listed in Section 3.2.1.1", which are `0x1` (System Real Time and System
-    /// Common), `0x2` (Channel Voice) and `0x3` (Data Messages for System Exclusive). They "may also
-    /// use" the types of section 3.2.1.2: `0x0` (Utility), `0x5` (SysEx 8 and Mixed Data Set), `0xD`
-    /// (Flex Data) and `0xF` (UMP Stream). They "shall NOT use any messages from Message Type 0x4,
-    /// MIDI 2.0 Channel Voice Messages."
+    /// of the Message Types listed in Section 3.2.1.1", which are `0x1` (System Real Time and
+    /// System Common), `0x2` (Channel Voice) and `0x3` (Data Messages for System Exclusive). They
+    /// "may also use" the types of section 3.2.1.2: `0x0` (Utility), `0x5` (SysEx 8 and Mixed Data
+    /// Set), `0xD` (Flex Data) and `0xF` (UMP Stream). They "shall NOT use any messages from
+    /// Message Type 0x4, MIDI 2.0 Channel Voice Messages."
     ///
     /// For MIDI 2.0 (section 3.3.1), the types are `0x0`, `0x1`, `0x3`, `0x4`, `0x5`, `0xD` and
     /// `0xF`, and "MIDI 2.0 Protocol Devices shall not use any messages from Message Type 0x2, MIDI
@@ -114,8 +114,8 @@ mod tests {
     use super::*;
     use crate::Ump;
 
-    /// Every type nibble against both Protocols (M2-104 sections 3.2.1 and 3.3.1): MIDI 1.0
-    /// may use `0x0` to `0x3`, `0x5`, `0xD` and `0xF`, not `0x4`; MIDI 2.0 may use `0x0`, `0x1`, `0x3`,
+    /// Every type nibble against both Protocols (M2-104 sections 3.2.1 and 3.3.1): MIDI 1.0 may use
+    /// `0x0` to `0x3`, `0x5`, `0xD` and `0xF`, not `0x4`; MIDI 2.0 may use `0x0`, `0x1`, `0x3`,
     /// `0x4`, `0x5`, `0xD` and `0xF`, not `0x2`; a reserved type is allowed to neither.
     #[test]
     fn each_protocol_allows_its_own_message_types() {

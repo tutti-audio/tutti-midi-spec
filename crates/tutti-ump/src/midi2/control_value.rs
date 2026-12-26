@@ -94,8 +94,8 @@ impl ControlValue {
 
     /// Returns this value changed by `delta`, stopping at the ends of the range.
     ///
-    /// This is what a Relative Controller message does (M2-104 section 7.4.8). The specification says
-    /// nothing about the ends, so this stops there instead of wrapping around.
+    /// This is what a Relative Controller message does (M2-104 section 7.4.8). The specification
+    /// says nothing about the ends, so this stops there instead of wrapping around.
     ///
     /// # Examples
     ///
@@ -155,8 +155,8 @@ impl ControlValue {
     /// Use it for a formula written for MIDI 1.0 numbers. A 7-bit value that was scaled up reads as
     /// itself, and a value between two of them reads between them.
     ///
-    /// It undoes the Min-Center-Max scaling of M2-115 section 3 without truncating. Up to the middle
-    /// one step is `1 << 25`; from the middle to the top there are 63 steps.
+    /// It undoes the Min-Center-Max scaling of M2-115 section 3 without truncating. Up to the
+    /// middle one step is `1 << 25`; from the middle to the top there are 63 steps.
     ///
     /// # Examples
     ///

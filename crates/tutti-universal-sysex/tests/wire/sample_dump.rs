@@ -751,8 +751,8 @@ fn the_sample_dump_ranges_refuse_what_the_wire_cannot_hold() {
     assert!(LoopNumber::new(0x3FFE).is_some() && LoopNumber::new(0x3FFF).is_none());
 }
 
-/// M1 p.37: the loop type is `00` forward, `01` backward/forward or `7F` off; any other byte
-/// names none of them, and a header that carries one is kept as read, so a forwarder writes it back.
+/// M1 p.37: the loop type is `00` forward, `01` backward/forward or `7F` off; any other byte names
+/// none of them, and a header that carries one is kept as read, so a forwarder writes it back.
 ///
 /// Spec: m1/p.37#40
 #[test]

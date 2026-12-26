@@ -1,8 +1,9 @@
-//! The controller Resources: which knobs, sliders and wheels a device has, and what they do (M2-117).
+//! The controller Resources: which knobs, sliders and wheels a device has, and what they do
+//! (M2-117).
 //!
-//! A *controller* is a MIDI message that changes a sound while it plays, such as a Control Change or
-//! Pitch Bend. `AllCtrlList` lists them for every Channel, `ChCtrlList` for one Channel. `CtrlMapList`
-//! names the values of one controller.
+//! A *controller* is a MIDI message that changes a sound while it plays, such as a Control Change
+//! or Pitch Bend. `AllCtrlList` lists them for every Channel, `ChCtrlList` for one Channel.
+//! `CtrlMapList` names the values of one controller.
 //!
 //! # Examples
 //!

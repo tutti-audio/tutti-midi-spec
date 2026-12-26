@@ -10,8 +10,8 @@ use crate::bits::Bits;
 /// A position such as 01:02:03:04, at one of the four frame rates MTC can carry.
 ///
 /// The four numbers (the *labels*: hours, minutes, seconds, frames) are checked, so a `TimeCode` is
-/// always a position that a clock can show. Drop-frame counting skips frames 0 and 1 at the start of
-/// every minute but each tenth (RP-013 p.10, "Drop Frame Notes"), and those are refused too.
+/// always a position that a clock can show. Drop-frame counting skips frames 0 and 1 at the start
+/// of every minute but each tenth (RP-013 p.10, "Drop Frame Notes"), and those are refused too.
 ///
 /// MTC Full Messages and the Machine Control [`TimeLabel`](crate::machine_control::TimeLabel) both
 /// state one. An MMC [`StandardTimeCode`](crate::machine_control::StandardTimeCode) is different:
@@ -89,8 +89,8 @@ impl TryFrom<SmpteTimecode> for TimeCode {
     ///
     /// # Errors
     ///
-    /// Returns [`TimeCodeError`] if its rate has no MTC code (MTC carries 24, 25, 29.97 drop-frame and
-    /// 30 frames only), or drop-frame counting skips its position.
+    /// Returns [`TimeCodeError`] if its rate has no MTC code (MTC carries 24, 25, 29.97 drop-frame
+    /// and 30 frames only), or drop-frame counting skips its position.
     fn try_from(timecode: SmpteTimecode) -> Result<Self, TimeCodeError> {
         let rate = Rate::try_from(timecode.frame_rate())?;
         // A skipped label counts as the next one, so its count is another label's.
@@ -146,7 +146,8 @@ impl TimeCode {
             .and_then(|timecode| Self::try_from(timecode).ok())
     }
 
-    /// Like [`new`](Self::new), but moves a position that drop-frame counting skips to the next one.
+    /// Like [`new`](Self::new), but moves a position that drop-frame counting skips to the next
+    /// one.
     ///
     /// `00:22:00:00` becomes `00:22:00:02`. Returns `None` if a number is out of its range. Machine
     /// Control and Show Control ask for this (see [`new`](Self::new)).
@@ -233,8 +234,8 @@ impl TimeCode {
 
     /// Returns the eight Quarter Frames that send this position (M1 p.53, T-9).
     ///
-    /// In order they are: frames low and high, seconds low and high, minutes low and high, hours byte
-    /// low and high.
+    /// In order they are: frames low and high, seconds low and high, minutes low and high, hours
+    /// byte low and high.
     ///
     /// # Examples
     ///
@@ -259,9 +260,9 @@ impl TimeCode {
     /// Returns the position a full cycle of Quarter Frames states.
     ///
     /// It is the reverse of [`quarter_frames`](Self::quarter_frames). The bits the specification
-    /// reserves are ignored: the top bits of each number, and the top bit of the last piece above its
-    /// rate code. Returns `None` for a position no clock shows (hour 24, frame 31, or one drop-frame
-    /// counting skips).
+    /// reserves are ignored: the top bits of each number, and the top bit of the last piece above
+    /// its rate code. Returns `None` for a position no clock shows (hour 24, frame 31, or one
+    /// drop-frame counting skips).
     ///
     /// See [the type's example](Self#examples).
     #[must_use]

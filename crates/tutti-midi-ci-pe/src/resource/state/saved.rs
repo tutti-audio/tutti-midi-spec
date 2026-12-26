@@ -11,8 +11,8 @@ use alloc::string::String;
 
 /// A state saved from a device, to put back later (M2-111 §3.1.1).
 ///
-/// It keeps the device's identity, the state's id, and the data with its revision and time. Only the
-/// same model and version can use the data, so [`restore`](Self::restore) refuses a different
+/// It keeps the device's identity, the state's id, and the data with its revision and time. Only
+/// the same model and version can use the data, so [`restore`](Self::restore) refuses a different
 /// identity. With the `serde` feature your app can store it in any format.
 ///
 /// # Examples
@@ -109,12 +109,13 @@ impl SavedState {
 
     /// Returns the Set request that puts the state back on `peer`.
     ///
-    /// [`Initiator::restore_state`](crate::Initiator::restore_state) does this and sends it. See the
-    /// [type's example](Self).
+    /// [`Initiator::restore_state`](crate::Initiator::restore_state) does this and sends it. See
+    /// the [type's example](Self).
     ///
     /// # Errors
     ///
-    /// Returns [`RestoreError::WrongDevice`] unless `peer` is the identity the state was saved with.
+    /// Returns [`RestoreError::WrongDevice`] unless `peer` is the identity the state was saved
+    /// with.
     pub fn restore(&self, peer: &IdentityReply) -> Result<inquiry::Set, RestoreError> {
         if self.device != *peer {
             return Err(StateDeviceError {

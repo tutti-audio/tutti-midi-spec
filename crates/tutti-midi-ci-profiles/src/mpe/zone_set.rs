@@ -50,9 +50,9 @@ pub enum ZoneSetError {
 /// Channel, no two sharing a channel (M2-120 §3.4). Sixteen channels hold at
 /// most [`MAX`](Self::MAX) zones of two.
 ///
-/// No two zones may share a Channel: [`with`](Self::with) refuses one that does. `ZoneSet<profile::Zone>`
-/// is the Channels a Group's enabled zones occupy, and `ZoneSet<Zone>` is the same zones with
-/// the range, response and features a MIDI-CI peer set.
+/// No two zones may share a Channel: [`with`](Self::with) refuses one that does.
+/// `ZoneSet<profile::Zone>` is the Channels a Group's enabled zones occupy, and `ZoneSet<Zone>` is
+/// the same zones with the range, response and features a MIDI-CI peer set.
 ///
 /// The zones are kept in order of their Manager, so equal sets compare equal whatever order
 /// their zones were added in. There is no empty set: [`single`](Self::single) and

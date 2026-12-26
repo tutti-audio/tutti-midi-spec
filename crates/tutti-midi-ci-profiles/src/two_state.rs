@@ -4,9 +4,9 @@ use tutti_ump::midi2::ControlValue;
 
 /// A controller value read as a switch with two positions.
 ///
-/// MIDI 2.0 sends a 32-bit number even for a switch. The lower half of the range means one state and
-/// the upper half the other (M2-121 sections 6.1.1 and 6.1.2; M2-122 Tables 5 and 6). What the two
-/// states mean depends on the control: see [`SwitchMeaning`].
+/// MIDI 2.0 sends a 32-bit number even for a switch. The lower half of the range means one state
+/// and the upper half the other (M2-121 sections 6.1.1 and 6.1.2; M2-122 Tables 5 and 6). What the
+/// two states mean depends on the control: see [`SwitchMeaning`].
 ///
 /// # Examples
 ///

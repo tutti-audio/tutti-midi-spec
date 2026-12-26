@@ -137,8 +137,8 @@ impl discovery::Reader {
 
     /// Reads one packet, a [`Ump`] or a [`Stream`].
     ///
-    /// Nothing changes for a repeat, part of an unfinished name, a refused message or a packet that is
-    /// not a description. See [the type's example](Self#examples).
+    /// Nothing changes for a repeat, part of an unfinished name, a refused message or a packet that
+    /// is not a description. See [the type's example](Self#examples).
     pub fn push(&mut self, packet: impl Into<Ump>) {
         let Ok(Message::Stream(stream)) = packet.into().decode() else {
             return;
@@ -336,9 +336,9 @@ impl discovery::Reader {
 
     /// Builds the [`Endpoint`] the peer described.
     ///
-    /// It needs the Endpoint Info, the Stream Configuration and a valid description of each Function
-    /// Block the Info counts. A block whose name never came gets an empty one, which is what a peer
-    /// with no name sends (M2-104 section 7.1.9).
+    /// It needs the Endpoint Info, the Stream Configuration and a valid description of each
+    /// Function Block the Info counts. A block whose name never came gets an empty one, which is
+    /// what a peer with no name sends (M2-104 section 7.1.9).
     ///
     /// # Errors
     ///

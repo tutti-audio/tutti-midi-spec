@@ -5,8 +5,9 @@ use assert_no_alloc::assert_no_alloc;
 use tutti_ump::sysex7;
 use tutti_universal_sysex::universal;
 
-/// Reading and writing the Show Control (a two-phase commit message with its checksum included), Sample Dump, notation_information::Message, MTC cueing, File Dump and MTC User Bits messages allocates
-/// nothing: a payload is inline and a parse builds values on the stack. Each is Universal
+/// Reading and writing the Show Control (a two-phase commit message with its checksum included),
+/// Sample Dump, notation_information::Message, MTC cueing, File Dump and MTC User Bits messages
+/// allocates nothing: a payload is inline and a parse builds values on the stack. Each is Universal
 /// System Exclusive, `F0 <ID> <device ID> <sub-ID#1> <sub-ID#2> .. F7` (M1 p.35), the Identity
 /// Request `06 01` of Device Inquiry among them (M1 p.40), and is written back as it came.
 ///

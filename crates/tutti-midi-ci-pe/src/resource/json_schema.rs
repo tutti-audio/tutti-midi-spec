@@ -1,4 +1,5 @@
-//! The `JSONSchema` Resource: a description of data that a ResourceList entry points to (M2-105 §5).
+//! The `JSONSchema` Resource: a description of data that a ResourceList entry points to (M2-105
+//! §5).
 //!
 //! A *JSON Schema* is a JSON object that says what shape other JSON takes.
 //!

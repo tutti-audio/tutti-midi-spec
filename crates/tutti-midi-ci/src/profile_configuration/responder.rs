@@ -80,8 +80,8 @@ pub struct SupportedProfile {
 impl SupportedProfile {
     /// Creates an entry that is off and can use at most `max` Channels.
     ///
-    /// Use 1 for a Profile on one Channel. For a Group or Function Block the count means nothing: use
-    /// 0 (M2-102 §2.5.1). Peers may switch the Profile until you call [`fixed`](Self::fixed).
+    /// Use 1 for a Profile on one Channel. For a Group or Function Block the count means nothing:
+    /// use 0 (M2-102 §2.5.1). Peers may switch the Profile until you call [`fixed`](Self::fixed).
     ///
     /// See the [`SupportedProfile`] example.
     #[must_use]
@@ -204,7 +204,8 @@ pub enum SupportedProfilesError {
         /// The Profile.
         profile: id::Id,
     },
-    /// You gave details for [`InquiryTarget::NUMBER_OF_CHANNELS`], which is answered from the entry.
+    /// You gave details for [`InquiryTarget::NUMBER_OF_CHANNELS`], which is answered from the
+    /// entry.
     #[error("the Number of MIDI Channels is answered from the entry")]
     NumberOfChannelsDetails,
 }
@@ -408,15 +409,16 @@ impl SupportedProfiles {
 impl TryFrom<Vec<(DeviceId, id::Id, SupportedProfile)>> for SupportedProfiles {
     type Error = SupportedProfilesError;
 
-    /// Creates the list from `entries`. A later entry replaces an earlier one for the same Profile and
-    /// address.
+    /// Creates the list from `entries`. A later entry replaces an earlier one for the same Profile
+    /// and address.
     ///
     /// A Group or Function Block has no Channel count, so its entry's counts become 0.
     ///
     /// # Errors
     ///
     /// Returns [`SupportedProfilesError::NoChannels`] for a Channel entry with no Channels, and
-    /// [`SupportedProfilesError::OverMaximum`] for one on with more than its maximum (M2-102 §2.5.1).
+    /// [`SupportedProfilesError::OverMaximum`] for one on with more than its maximum (M2-102
+    /// §2.5.1).
     fn try_from(
         entries: Vec<(DeviceId, id::Id, SupportedProfile)>,
     ) -> Result<Self, SupportedProfilesError> {

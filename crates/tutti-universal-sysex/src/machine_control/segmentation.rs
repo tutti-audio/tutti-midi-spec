@@ -1,5 +1,6 @@
 //! Segmentation (RP-013 p.5, COMMAND SEGMENT p.40, RESPONSE SEGMENT p.73): a string of commands or
-//! fields longer than one message goes out as [`Segment`]s and is joined again by a [`Reassembler`].
+//! fields longer than one message goes out as [`Segment`]s and is joined again by a
+//! [`Reassembler`].
 
 use core::fmt;
 use core::marker::PhantomData;
@@ -121,7 +122,8 @@ impl core::iter::FusedIterator for Segments<'_> {}
 /// Why a segment does not fit the string being joined, or why the finished string is not valid.
 ///
 /// The string in progress is cancelled. A segment that does not fit is the "Segmentation Error" of
-/// COMMAND ERROR, [`ErrorKind::Segmentation`](super::ErrorKind::Segmentation) (RP-013 p.40 c and d).
+/// COMMAND ERROR, [`ErrorKind::Segmentation`](super::ErrorKind::Segmentation) (RP-013 p.40 c and
+/// d).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
 pub enum SegmentError {
@@ -130,8 +132,8 @@ pub enum SegmentError {
     MissingFirst,
     /// A first segment came while a string was in progress.
     ///
-    /// That string is cancelled and this segment is not kept. [`push`](Reassembler::push) it again to
-    /// start its string.
+    /// That string is cancelled and this segment is not kept. [`push`](Reassembler::push) it again
+    /// to start its string.
     #[error("a first segment arrived inside a string")]
     FirstInsideString,
     /// A later segment's count is not the next one down.
@@ -151,8 +153,8 @@ pub enum SegmentError {
 
 /// A list of commands or fields that may be longer than one message, borrowed from its bytes.
 ///
-/// It is what a [`Reassembler`] of fields returns. It is checked when created, so iterating it cannot
-/// fail.
+/// It is what a [`Reassembler`] of fields returns. It is checked when created, so iterating it
+/// cannot fail.
 ///
 /// # Examples
 ///
@@ -189,7 +191,8 @@ impl<T> fmt::Debug for Text<'_, T> {
 }
 
 impl<'a, T: Item> Text<'a, T> {
-    /// Creates the list from `bytes`, or returns `None` if they are not a whole number of well-formed items.
+    /// Creates the list from `bytes`, or returns `None` if they are not a whole number of
+    /// well-formed items.
     ///
     /// See [the type's example](Self#examples).
     #[must_use]
@@ -228,8 +231,8 @@ impl<'a, T: Item> IntoIterator for Text<'a, T> {
 
 /// Joins the segments of a long string back together (RP-013 p.40).
 ///
-/// [`push`](Reassembler::push) each segment as it arrives. The last one returns the whole string: its
-/// [`Commands`], or a [`Text`] of fields, borrowed until the next call.
+/// [`push`](Reassembler::push) each segment as it arrives. The last one returns the whole string:
+/// its [`Commands`], or a [`Text`] of fields, borrowed until the next call.
 ///
 /// # Examples
 ///
@@ -251,8 +254,8 @@ impl<'a, T: Item> IntoIterator for Text<'a, T> {
 ///
 /// # When a string is dropped
 ///
-/// A segment is accepted only if it is a first segment with no string in progress, or if its count is
-/// one below that of the segment before. Any other segment cancels the string in progress.
+/// A segment is accepted only if it is a first segment with no string in progress, or if its count
+/// is one below that of the segment before. Any other segment cancels the string in progress.
 ///
 /// A message that is not a segment also ends a string (p.40). The reassembler does not see such
 /// messages, so call [`cancel`](Self::cancel) when one arrives.
@@ -358,8 +361,8 @@ impl<T: Item> Reassembler<T> {
 impl Reassembler<Command> {
     /// Adds `segment` to the string.
     ///
-    /// Returns `Ok(None)` while the string is incomplete. With the last segment it returns the commands
-    /// and errors, the same as if they had arrived in one message (RP-013 p.40).
+    /// Returns `Ok(None)` while the string is incomplete. With the last segment it returns the
+    /// commands and errors, the same as if they had arrived in one message (RP-013 p.40).
     ///
     /// # Errors
     ///
@@ -381,8 +384,8 @@ impl Reassembler<InformationField> {
     ///
     /// # Errors
     ///
-    /// Returns a [`SegmentError`] if the segment does not fit, or if the finished string is not a whole
-    /// number of well-formed fields. The string in progress is cancelled.
+    /// Returns a [`SegmentError`] if the segment does not fit, or if the finished string is not a
+    /// whole number of well-formed fields. The string in progress is cancelled.
     ///
     /// # Examples
     ///

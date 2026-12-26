@@ -353,14 +353,14 @@ impl<Id: Copy + Eq, L: Layout> Clone for Receiver<Id, L> {
 impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
     /// The most packets [`chase`](Self::chase) writes.
     ///
-    /// That is two MPE Configuration Messages and, for each of the 16 channels, its sensitivity, mode,
-    /// Pitch Bend, Channel Pressure and Control Change 74, the last twice when it is routed.
+    /// That is two MPE Configuration Messages and, for each of the 16 channels, its sensitivity,
+    /// mode, Pitch Bend, Channel Pressure and Control Change 74, the last twice when it is routed.
     pub const CHASE_MESSAGES: usize = 2 + 16 * 6;
 
     /// Returns the most events one call reports, for a receiver that keeps `capacity` notes.
     ///
-    /// Use it to size your own buffer. It covers three values of every note, or every note stopped and
-    /// every channel reset, plus the four events of a new note.
+    /// Use it to size your own buffer. It covers three values of every note, or every note stopped
+    /// and every channel reset, plus the four events of a new note.
     ///
     /// # Examples
     ///
@@ -442,10 +442,10 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
 
     /// Returns the message that sets the range a Data Increment or Decrement gives `channel`.
     ///
-    /// `controller` is one of those two Control Changes (RP-018), which step a setting up or down. Call
-    /// this only when you know Pitch Bend Sensitivity (RPN 0) is selected on the channel. Returns
-    /// `None` for another controller or a channel in no zone. It changes nothing: pass the result to
-    /// [`receive`](Self::receive).
+    /// `controller` is one of those two Control Changes (RP-018), which step a setting up or down.
+    /// Call this only when you know Pitch Bend Sensitivity (RPN 0) is selected on the channel.
+    /// Returns `None` for another controller or a channel in no zone. It changes nothing: pass the
+    /// result to [`receive`](Self::receive).
     #[must_use]
     pub fn sensitivity_after_step(
         &self,
@@ -467,10 +467,10 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
     /// [`start`](Self::start) or [`note_off`](Self::note_off). The translation is the Default
     /// Translation (M2-104 Appendix D.3): for example, a Note On at velocity 0 is a Note Off.
     ///
-    /// Returns `None` while a message is one part of a sequence that is not yet complete. The sequences
-    /// for Pitch Bend Sensitivity (RPN 0) and the MPE Configuration Message (RPN 6) are complete at
-    /// their Data Entry MSB, since neither needs the second half. A Data Increment or Decrement
-    /// (RP-018) of RPN 0 comes back as the range it makes.
+    /// Returns `None` while a message is one part of a sequence that is not yet complete. The
+    /// sequences for Pitch Bend Sensitivity (RPN 0) and the MPE Configuration Message (RPN 6) are
+    /// complete at their Data Entry MSB, since neither needs the second half. A Data Increment or
+    /// Decrement (RP-018) of RPN 0 comes back as the range it makes.
     ///
     /// # Examples
     ///
@@ -529,9 +529,9 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
 
     /// Reads one message received on `channel`.
     ///
-    /// It takes the zone configuration, note controls, pitch bend ranges and mode messages. A Note On or
-    /// Note Off does nothing here: pass them to [`start`](Self::start), which takes your id for the
-    /// note, and [`note_off`](Self::note_off).
+    /// It takes the zone configuration, note controls, pitch bend ranges and mode messages. A Note
+    /// On or Note Off does nothing here: pass them to [`start`](Self::start), which takes your id
+    /// for the note, and [`note_off`](Self::note_off).
     ///
     /// An MPE Configuration Message (M1-100 section 2.2.1) is read on any channel it may arrive on,
     /// even one in no zone, when the [`Layout`] has one.
@@ -548,13 +548,13 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
 
     /// Starts a note, under your `id`, with the values its channels already have.
     ///
-    /// It reports [`NoteEvent::Started`], then each value that is not the neutral one. A pitch carried
-    /// in the Note On's [`Attribute`] replaces the key's pitch, before any bend (M2-104 section
-    /// 7.4.15).
+    /// It reports [`NoteEvent::Started`], then each value that is not the neutral one. A pitch
+    /// carried in the Note On's [`Attribute`] replaces the key's pitch, before any bend (M2-104
+    /// section 7.4.15).
     ///
     /// On a channel in no zone ([`Scope::Conventional`]), or for a note the zone does not take
-    /// (`None`), nothing is kept. On a Member Channel that plays one note at a time, the older notes of
-    /// the channel are stopped first.
+    /// (`None`), nothing is kept. On a Member Channel that plays one note at a time, the older
+    /// notes of the channel are stopped first.
     ///
     /// See [the type's example](Self#examples).
     pub fn start(
@@ -574,8 +574,8 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
 
     /// Releases the oldest sounding note of key `note` on `channel`, and returns its id.
     ///
-    /// The note keeps its Member Channel's values from here on, and still follows the Manager Channel.
-    /// Returns `None` when there is no such note.
+    /// The note keeps its Member Channel's values from here on, and still follows the Manager
+    /// Channel. Returns `None` when there is no such note.
     ///
     /// # Examples
     ///
@@ -645,8 +645,8 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
 
     /// Releases every note of every zone, and returns an [`Event::Release`] for each.
     ///
-    /// Call it when a port's *Active Sensing* (a regular "still here" signal) stops (MIDI 1.0 Detailed
-    /// Specification, Active Sensing). The zones and the channels' values stay.
+    /// Call it when a port's *Active Sensing* (a regular "still here" signal) stops (MIDI 1.0
+    /// Detailed Specification, Active Sensing). The zones and the channels' values stay.
     pub fn turn_voices_off(&mut self) -> &[Event<Id>] {
         self.out.clear();
         for manager in MidiChannel::all() {
@@ -660,8 +660,8 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
     /// Returns the receiver to its new state, as a System Reset (`FF`) message asks.
     ///
     /// A System Reset returns a device to its power-up condition and turns its voices off (MIDI 1.0
-    /// Detailed Specification, System Reset). [`receive`](Self::receive) does not read it, so call this
-    /// when one arrives on the receiver's Group.
+    /// Detailed Specification, System Reset). [`receive`](Self::receive) does not read it, so call
+    /// this when one arrives on the receiver's Group.
     ///
     /// # What is cleared
     ///
@@ -675,8 +675,8 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
     ///
     /// # Zones on power-up
     ///
-    /// M1-100 has no clause on System Reset. A device may be in MPE Mode on power-up (section 2.2.2).
-    /// If yours is, give its zones to [`set_layout`](Self::set_layout) after this.
+    /// M1-100 has no clause on System Reset. A device may be in MPE Mode on power-up (section
+    /// 2.2.2). If yours is, give its zones to [`set_layout`](Self::set_layout) after this.
     pub fn system_reset(&mut self) -> &[Event<Id>] {
         self.out.clear();
         self.apply(None);
@@ -735,19 +735,20 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
         Some(self.channels.pitch_bend(note))
     }
 
-    /// Takes Control Change 74 of `channel` away from the timbre, or (`routed` false) gives it back.
+    /// Takes Control Change 74 of `channel` away from the timbre, or (`routed` false) gives it
+    /// back.
     ///
     /// Use it when a message assigns the controller to something else, as a Controller Destination
     /// Setting does: "it will now only control what the most recent Controller Destination Setting
-    /// message specifies" (General MIDI 2 section 4.6.2). MPE has a receiver respond to Control Change
-    /// 74 and combine both channels' values, and leaves what it controls to the manufacturer (M1-100
-    /// section 2.2.8). So a routed controller is still received and combined, as the
+    /// message specifies" (General MIDI 2 section 4.6.2). MPE has a receiver respond to Control
+    /// Change 74 and combine both channels' values, and leaves what it controls to the manufacturer
+    /// (M1-100 section 2.2.8). So a routed controller is still received and combined, as the
     /// [routed position](Self::routed_position).
     ///
-    /// Routing leaves each note's timbre where it was, and starts the position there. Giving it back
-    /// returns the channel's timbre to the centre ("that controller will be reset to its default",
-    /// section 4.6.2) and returns the events for the notes. A channel that joins or leaves a zone has
-    /// nothing routed. For a channel in no zone this does nothing.
+    /// Routing leaves each note's timbre where it was, and starts the position there. Giving it
+    /// back returns the channel's timbre to the centre ("that controller will be reset to its
+    /// default", section 4.6.2) and returns the events for the notes. A channel that joins or
+    /// leaves a zone has nothing routed. For a channel in no zone this does nothing.
     ///
     /// # Examples
     ///
@@ -798,9 +799,9 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
 
     /// Returns where Control Change 74 is for note `id`, or `None` if the note is not kept.
     ///
-    /// The Member and Manager Channels are combined as for the timbre, and after a Note Off the Member
-    /// Channel's part stays as it was (M1-100 section 2.2.8). While nothing is routed this equals the
-    /// timbre. See [`route_timbre`](Self::route_timbre) for an example.
+    /// The Member and Manager Channels are combined as for the timbre, and after a Note Off the
+    /// Member Channel's part stays as it was (M1-100 section 2.2.8). While nothing is routed this
+    /// equals the timbre. See [`route_timbre`](Self::route_timbre) for an example.
     #[must_use]
     pub fn routed_position(&self, id: Id) -> Option<ControlValue> {
         let note = self.notes.iter().find(|note| note.id == id)?;
@@ -812,11 +813,11 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
     /// This is a *chase*: use it when playback jumps, or when another receiver takes over. It calls
     /// `emit` with at most [`CHASE_MESSAGES`](Self::CHASE_MESSAGES) MIDI 2.0 packets, for
     /// [`receive`](Self::receive). It runs [`chase_configuration`](Self::chase_configuration),
-    /// [`chase_kept_timbre`](Self::chase_kept_timbre) and [`chase_controls`](Self::chase_controls) in
-    /// that order.
+    /// [`chase_kept_timbre`](Self::chase_kept_timbre) and [`chase_controls`](Self::chase_controls)
+    /// in that order.
     ///
-    /// Notes are not carried. Nor is [routing](Self::route_timbre), which is not a MIDI message: if you
-    /// route, apply it to the new receiver between the last two steps.
+    /// Notes are not carried. Nor is [routing](Self::route_timbre), which is not a MIDI message: if
+    /// you route, apply it to the new receiver between the last two steps.
     ///
     /// # Examples
     ///
@@ -888,10 +889,10 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
 
     /// Writes the values the channels of each zone have.
     ///
-    /// These are: the pitch bend range of each Manager Channel and, on its lowest Member Channel, of the
-    /// Member Channels; a mode the zone was switched to; and each Pitch Bend, Channel Pressure and
-    /// Control Change 74 that is not neutral. For a [routed](Self::route_timbre) channel, Control Change
-    /// 74 is written where it differs from the kept timbre.
+    /// These are: the pitch bend range of each Manager Channel and, on its lowest Member Channel,
+    /// of the Member Channels; a mode the zone was switched to; and each Pitch Bend, Channel
+    /// Pressure and Control Change 74 that is not neutral. For a [routed](Self::route_timbre)
+    /// channel, Control Change 74 is written where it differs from the kept timbre.
     ///
     /// See the example of [`chase`](Self::chase).
     pub fn chase_controls(&self, mut emit: impl FnMut(Ump)) {
@@ -965,8 +966,8 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
 
     /// Returns the ids of the notes `scope` reaches, oldest first.
     ///
-    /// For a zone that is every note; for a Member Channel, the notes that have had no Note Off. For
-    /// [`Scope::Conventional`] it returns none, since the receiver does not keep those notes.
+    /// For a zone that is every note; for a Member Channel, the notes that have had no Note Off.
+    /// For [`Scope::Conventional`] it returns none, since the receiver does not keep those notes.
     ///
     /// # Examples
     ///

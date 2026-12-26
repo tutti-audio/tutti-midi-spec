@@ -114,8 +114,8 @@ impl<const N: usize> Name<N> {
     /// # Errors
     ///
     /// Returns [`NameError::Text`] with [`BoundedTextError::Nul`] for a NUL,
-    /// [`BoundedTextError::Bom`] for a leading byte order mark, or [`BoundedTextError::TooLong`] for
-    /// more than `N` bytes. Returns [`NameError::NotNfc`] for text that is not in NFC.
+    /// [`BoundedTextError::Bom`] for a leading byte order mark, or [`BoundedTextError::TooLong`]
+    /// for more than `N` bytes. Returns [`NameError::NotNfc`] for text that is not in NFC.
     ///
     /// # Examples
     ///

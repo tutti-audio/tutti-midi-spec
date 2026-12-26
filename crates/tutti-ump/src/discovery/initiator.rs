@@ -44,9 +44,9 @@ pub struct Timing {
 impl Timing {
     /// Creates a timing.
     ///
-    /// Each question waits `step` for its answer before it is sent again, and is sent `attempts` times
-    /// in all, the first included. The last question is about the peer's ports. Once each port's
-    /// description is in, their names have `name_timeout` to follow.
+    /// Each question waits `step` for its answer before it is sent again, and is sent `attempts`
+    /// times in all, the first included. The last question is about the peer's ports. Once each
+    /// port's description is in, their names have `name_timeout` to follow.
     ///
     /// See the example on [`Timing`].
     #[must_use]
@@ -93,8 +93,8 @@ pub enum ExitStatus {
     Finished,
     /// A question got no answer after every attempt. Only what [`Initiator::reader`] has is known.
     Unanswered,
-    /// The peer's Endpoint Info reports neither MIDI 1.0 nor MIDI 2.0, so there is no Protocol to ask
-    /// for (M2-104 section 7.1.2). The Endpoint Info is in [`Initiator::reader`].
+    /// The peer's Endpoint Info reports neither MIDI 1.0 nor MIDI 2.0, so there is no Protocol to
+    /// ask for (M2-104 section 7.1.2). The Endpoint Info is in [`Initiator::reader`].
     NoProtocol,
 }
 
@@ -108,8 +108,8 @@ pub enum Event {
     /// After a [`Finished`](ExitStatus::Finished) discovery, the peer reported something new.
     ///
     /// [`Initiator::reader`] has changed: a different Stream Configuration Notification, or a
-    /// different Function Block description or name. Blocks are followed only if the peer did not mark
-    /// them static.
+    /// different Function Block description or name. Blocks are followed only if the peer did not
+    /// mark them static.
     Changed,
 }
 
@@ -227,9 +227,9 @@ impl Initiator {
     /// Starts a discovery at `now` and puts the first packet to send in `out`.
     ///
     /// `wanted` is the configuration you would like, as a Stream Configuration Request carries it:
-    /// `rx_jr` is the peer receiving JR Timestamps and `tx_jr` the peer sending them. Parts the peer
-    /// does not support are dropped from the request, and a reserved Protocol asks for MIDI 2.0. It
-    /// waits for answers as `timing` says.
+    /// `rx_jr` is the peer receiving JR Timestamps and `tx_jr` the peer sending them. Parts the
+    /// peer does not support are dropped from the request, and a reserved Protocol asks for MIDI
+    /// 2.0. It waits for answers as `timing` says.
     ///
     /// See the [type's examples](Self#examples).
     #[must_use]
@@ -252,9 +252,9 @@ impl Initiator {
 
     /// Returns what the peer has reported so far, exactly as received.
     ///
-    /// That is the Endpoint Info, Device Identity, names, last Stream Configuration Notification and
-    /// Function Blocks that arrived. Nothing is filled in or repaired. [`Reader::endpoint`] turns it
-    /// into an [`Endpoint`](super::Endpoint).
+    /// That is the Endpoint Info, Device Identity, names, last Stream Configuration Notification
+    /// and Function Blocks that arrived. Nothing is filled in or repaired. [`Reader::endpoint`]
+    /// turns it into an [`Endpoint`](super::Endpoint).
     #[must_use]
     pub const fn reader(&self) -> &Reader {
         &self.reader
@@ -263,7 +263,8 @@ impl Initiator {
     /// Returns how many messages from the peer were refused or lost.
     ///
     /// These are a name that lost a packet, an Endpoint Info with a reserved number of Function
-    /// Blocks, and a block description or name numbered outside the count the Endpoint Info reported.
+    /// Blocks, and a block description or name numbered outside the count the Endpoint Info
+    /// reported.
     #[must_use]
     pub fn losses(&self) -> Losses {
         self.reader.losses()
@@ -298,8 +299,8 @@ impl Initiator {
 
     /// Handles one message from the peer, and adds any [`Event`] to `out`.
     ///
-    /// Messages that are not UMP Stream messages (the messages about the connection itself), or that
-    /// the current step is not waiting for, are ignored.
+    /// Messages that are not UMP Stream messages (the messages about the connection itself), or
+    /// that the current step is not waiting for, are ignored.
     ///
     /// # After the discovery
     ///
@@ -308,11 +309,11 @@ impl Initiator {
     ///
     /// - A Stream Configuration Notification is what is in use whenever it comes (M2-104
     ///   section 7.1.6.1 step 3).
-    /// - A Function Block description or name is read only if the peer did not mark its blocks static.
-    ///   A static Endpoint's blocks never change (sections 6.1.1, 7.1.8 and 7.1.9).
+    /// - A Function Block description or name is read only if the peer did not mark its blocks
+    ///   static. A static Endpoint's blocks never change (sections 6.1.1, 7.1.8 and 7.1.9).
     ///
-    /// A block outside the count the Endpoint Info reported is never read (section 7.1.2). After any
-    /// other ending, everything is ignored.
+    /// A block outside the count the Endpoint Info reported is never read (section 7.1.2). After
+    /// any other ending, everything is ignored.
     ///
     /// # Examples
     ///
@@ -342,9 +343,9 @@ impl Initiator {
 
     /// Handles the passing of time, and adds any [`Event`] to `out`.
     ///
-    /// A question that has waited [`Timing::step`] is sent again. After [`Timing::attempts`] sends the
-    /// discovery gives up (see [`ExitStatus`]). Calling it before [`deadline`](Self::deadline) does
-    /// nothing.
+    /// A question that has waited [`Timing::step`] is sent again. After [`Timing::attempts`] sends
+    /// the discovery gives up (see [`ExitStatus`]). Calling it before [`deadline`](Self::deadline)
+    /// does nothing.
     ///
     /// See the [type's examples](Self#examples).
     pub fn on_timeout(&mut self, now: Instant, out: &mut impl Extend<Event>) {

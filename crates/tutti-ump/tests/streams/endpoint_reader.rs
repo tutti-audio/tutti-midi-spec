@@ -1,5 +1,5 @@
-//! The tutti_ump::discovery::Reader reads the notifications of M2-104 section 7.1.2 to 7.1.9 back into the
-//! Endpoint that wrote them, and counts what it refuses.
+//! The tutti_ump::discovery::Reader reads the notifications of M2-104 section 7.1.2 to 7.1.9 back
+//! into the Endpoint that wrote them, and counts what it refuses.
 
 use crate::common::endpoint::{
     block_number, blocks, capabilities, fixture, identity, named, stream,

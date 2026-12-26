@@ -2,28 +2,28 @@
 //! channel's Scale/Octave offsets.
 //!
 //! A key's *offset* is how far it sounds from equal temperament, in semitones: the stored pitch
-//! minus the key number, plus the channel's Scale/Octave offset for the key's note name. Nothing here
-//! is in hertz, so the reference pitch (A440 at note 69) is the Master Tuning's alone. Which
+//! minus the key number, plus the channel's Scale/Octave offset for the key's note name. Nothing
+//! here is in hertz, so the reference pitch (A440 at note 69) is the Master Tuning's alone. Which
 //! sounding notes follow a change is the receiver's to decide (`receiver::Receiver`, feature
 //! `receiver`).
 //!
 //! # What is stored
 //!
-//! Each program is a table of 128 pitches and a 16-character name. A dump stores both; a Single Note
-//! Tuning Change keeps the name. A program no dump has named is [`Name::BLANK`].
+//! Each program is a table of 128 pitches and a 16-character name. A dump stores both; a Single
+//! Note Tuning Change keeps the name. A program no dump has named is [`Name::BLANK`].
 //!
 //! Every program starts in equal temperament (RP-020: the initial tuning, in Bank 0H and Preset
-//! 0H). A message with no bank byte (the original Bulk Tuning Dump and Single Note Tuning Change) is
-//! for bank 0.
+//! 0H). A message with no bank byte (the original Bulk Tuning Dump and Single Note Tuning Change)
+//! is for bank 0.
 //!
-//! The Scale/Octave offsets belong to channels, not programs. Each message offsets from the original
-//! preset, not from the modified tuning, so it replaces the channel's twelve offsets.
+//! The Scale/Octave offsets belong to channels, not programs. Each message offsets from the
+//! original preset, not from the modified tuning, so it replaces the channel's twelve offsets.
 //!
 //! # How many programs
 //!
-//! MTS allows up to 128 programs; an instrument may have fewer, and ignores a program or bank number
-//! it has none for. You choose with a [`Capacity`]; the default is one bank of 128 programs, about
-//! 64 KiB. A message for a missing bank or program changes nothing and is counted
+//! MTS allows up to 128 programs; an instrument may have fewer, and ignores a program or bank
+//! number it has none for. You choose with a [`Capacity`]; the default is one bank of 128 programs,
+//! about 64 KiB. A message for a missing bank or program changes nothing and is counted
 //! ([`Store::losses`]).
 
 use alloc::boxed::Box;
@@ -310,8 +310,8 @@ impl Store {
     ///
     /// # Errors
     ///
-    /// Returns [`NoSuchTuning`] if there is no room for that bank or program. It is not counted, since
-    /// you get the error.
+    /// Returns [`NoSuchTuning`] if there is no room for that bank or program. It is not counted,
+    /// since you get the error.
     pub fn set_name(&mut self, bank: U7, program: U7, name: Name) -> Result<(), NoSuchTuning> {
         let i = self
             .index(bank, program)
@@ -351,8 +351,8 @@ impl Store {
     ///
     /// # Errors
     ///
-    /// Returns [`NoSuchTuning`] if there is no room for that bank or program. It is not counted, since
-    /// you get the error.
+    /// Returns [`NoSuchTuning`] if there is no room for that bank or program. It is not counted,
+    /// since you get the error.
     ///
     /// # Examples
     ///
@@ -445,8 +445,8 @@ impl Store {
 
     /// Stores what a Non-Real Time message carries, and returns what changed.
     ///
-    /// Such a change moves no sounding note (CA-020, CA-021). `None` means nothing was stored: a dump
-    /// request asks for a reply, which is not the store's to give.
+    /// Such a change moves no sounding note (CA-020, CA-021). `None` means nothing was stored: a
+    /// dump request asks for a reply, which is not the store's to give.
     ///
     /// See [the type's example](Self#examples).
     pub fn apply_non_real_time(&mut self, message: &NonRealTime) -> Option<Changed> {

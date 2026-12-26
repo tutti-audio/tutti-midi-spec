@@ -506,9 +506,9 @@ impl<'a> Packets<'a> {
     /// [`End`](Form::End). [`Complete`](Form::Complete) is a whole message in one piece. Send the
     /// pieces in order.
     ///
-    /// The first packet of a `Start` part is marked `Start`, and the last packet of an `End` part is
-    /// marked `End`. Every packet between is a `Continue`. A part with no bytes is one packet with
-    /// none.
+    /// The first packet of a `Start` part is marked `Start`, and the last packet of an `End` part
+    /// is marked `End`. Every packet between is a `Continue`. A part with no bytes is one packet
+    /// with none.
     ///
     /// # Examples
     ///
@@ -905,8 +905,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Assembler<B> {
 
     /// Returns how many messages have been lost since this assembler was made.
     ///
-    /// Each is counted once, when it is lost, and [`reset`](Self::reset) does not set the count back
-    /// to zero. A message is lost if it:
+    /// Each is counted once, when it is lost, and [`reset`](Self::reset) does not set the count
+    /// back to zero. A message is lost if it:
     ///
     /// - is longer than [`max_payload`](Self::max_payload),
     /// - is interrupted by another packet of its Group,
@@ -922,8 +922,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Assembler<B> {
 
     /// Returns how many packets have gone into messages that are still open.
     ///
-    /// These are neither delivered nor counted in [`losses`](Self::losses) yet. If your source stops
-    /// here, they are what it sent and nobody received.
+    /// These are neither delivered nor counted in [`losses`](Self::losses) yet. If your source
+    /// stops here, they are what it sent and nobody received.
     ///
     /// # Examples
     ///
@@ -978,8 +978,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Assembler<B> {
         self.extend(g, empty, payload);
     }
 
-    /// Append the packet's `payload` to Group `g`'s message `open`, or, past the message's capacity, drop it whole and skip
-    /// the rest of it.
+    /// Append the packet's `payload` to Group `g`'s message `open`, or, past the message's
+    /// capacity, drop it whole and skip the rest of it.
     fn extend(&mut self, g: usize, open: Open, payload: &[u8]) {
         let new_len = open.len + payload.len();
         if new_len > self.max_payload() {

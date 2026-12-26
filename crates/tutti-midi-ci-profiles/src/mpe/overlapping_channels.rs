@@ -1,10 +1,11 @@
 //! Reading the zones another device has on, and refusing zones that share a Channel (M2-120 section
 //! 3.4).
 //!
-//! [`OverlappingChannels`] implements the [`Rule`](tutti_midi_ci::profile_configuration::rule::Rule)
-//! that a device asks before it turns an MPE Profile on. [`enabled_zones`] skips an entry that is not
-//! a valid zone, which suits live input. [`strict_enabled_zones`] returns an error for it, for when
-//! you must refuse a device you cannot understand.
+//! [`OverlappingChannels`] implements the
+//! [`Rule`](tutti_midi_ci::profile_configuration::rule::Rule) that a device asks before it turns an
+//! MPE Profile on. [`enabled_zones`] skips an entry that is not a valid zone, which suits live
+//! input. [`strict_enabled_zones`] returns an error for it, for when you must refuse a device you
+//! cannot understand.
 
 use alloc::vec::Vec;
 use tutti_midi_ci::header::DeviceId;
@@ -18,7 +19,8 @@ use tutti_mpe::profile;
 use crate::common::Profile;
 use crate::mpe::{self, ZoneSet};
 
-/// The MPE Profile zones that a [`tutti_midi_ci::profile_configuration::initiator::Table`] has enabled, and the ones left out.
+/// The MPE Profile zones that a [`tutti_midi_ci::profile_configuration::initiator::Table`] has
+/// enabled, and the ones left out.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub struct EnabledZones {
     /// The zones kept together, or `None` with no zone.
@@ -121,7 +123,8 @@ pub fn enabled_zones(table: &ci_profile_initiator::Table) -> EnabledZones {
     kept_together(zones_by_manager(table).map(|(_, zone)| zone))
 }
 
-/// Why the MPE Profiles enabled in a [`tutti_midi_ci::profile_configuration::initiator::Table`] are not a set of zones.
+/// Why the MPE Profiles enabled in a [`tutti_midi_ci::profile_configuration::initiator::Table`] are
+/// not a set of zones.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
 pub enum TableError {
@@ -221,8 +224,9 @@ pub fn strict_enabled_zones(
     Ok(zones)
 }
 
-/// A [`tutti_midi_ci::profile_configuration::rule::Rule`] that refuses to enable an MPE zone that overlaps
-/// another enabled zone, or that is not a zone (M2-120 §3.4). It admits every other Profile.
+/// A [`tutti_midi_ci::profile_configuration::rule::Rule`] that refuses to enable an MPE zone that
+/// overlaps another enabled zone, or that is not a zone (M2-120 §3.4). It admits every other
+/// Profile.
 ///
 /// This type has no fields; pass `OverlappingChannels` to a device's `profile_rule`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]

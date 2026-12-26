@@ -233,16 +233,16 @@ impl<L: Layout, C: MemberChoice> Sender<L, C> {
     /// sender should set up the synthesizer itself.
     ///
     /// The notes of a zone that went away, or whose channels changed, are forgotten, since the
-    /// synthesizer stops them (M1-100 section 2.2.3, M2-120 section 3.3). A zone that stays keeps its
-    /// notes, even if its range or message forms changed. A zone's bend range is sent before its first
-    /// note.
+    /// synthesizer stops them (M1-100 section 2.2.3, M2-120 section 3.3). A zone that stays keeps
+    /// its notes, even if its range or message forms changed. A zone's bend range is sent before
+    /// its first note.
     ///
     /// # Together with `configure`
     ///
-    /// While a Group has such a layout, the zones of [`configure`](Self::configure) are kept and not
-    /// used. When the layout goes (`None`), they apply again, and their Configuration Messages are sent
-    /// ahead of the next packet fed on the Group. Each zone is sent one, since the synthesizer's state
-    /// is no longer known.
+    /// While a Group has such a layout, the zones of [`configure`](Self::configure) are kept and
+    /// not used. When the layout goes (`None`), they apply again, and their Configuration Messages
+    /// are sent ahead of the next packet fed on the Group. Each zone is sent one, since the
+    /// synthesizer's state is no longer known.
     ///
     /// # Examples
     ///
@@ -266,12 +266,13 @@ impl<L: Layout, C: MemberChoice> Sender<L, C> {
         self.apply(group);
     }
 
-    /// Returns whether `group` has MPE zones, so that input in them is translated and not passed on.
+    /// Returns whether `group` has MPE zones, so that input in them is translated and not passed
+    /// on.
     ///
-    /// The MIDI 2.0 specification calls this an Alternate Translation Mode and has a product tell its
-    /// user when one is active (M2-104 Appendix D.4 and D.4.2). It is so whether the zones came from
-    /// [`set_layout`](Self::set_layout), [`configure`](Self::configure) or a Configuration Message in
-    /// the input.
+    /// The MIDI 2.0 specification calls this an Alternate Translation Mode and has a product tell
+    /// its user when one is active (M2-104 Appendix D.4 and D.4.2). It is so whether the zones came
+    /// from [`set_layout`](Self::set_layout), [`configure`](Self::configure) or a Configuration
+    /// Message in the input.
     ///
     /// # Examples
     ///
@@ -292,16 +293,17 @@ impl<L: Layout, C: MemberChoice> Sender<L, C> {
         self.groups[group.index()].active().is_some()
     }
 
-    /// Sets the MPE 1.1 zones of `group`, and calls `out` with the messages that tell the synthesizer.
+    /// Sets the MPE 1.1 zones of `group`, and calls `out` with the messages that tell the
+    /// synthesizer.
     ///
-    /// Each zone that starts or changes its Member Channels gets an MPE Configuration Message (M1-100
-    /// section 2.2.1). Each zone that goes away gets one with no Member Channels. A zone that stays the
-    /// same keeps its notes and gets no message.
+    /// Each zone that starts or changes its Member Channels gets an MPE Configuration Message
+    /// (M1-100 section 2.2.1). Each zone that goes away gets one with no Member Channels. A zone
+    /// that stays the same keeps its notes and gets no message.
     ///
     /// The notes of a zone that went away, or whose channels changed, are forgotten, since the
-    /// synthesizer stops them (section 2.2.3). A zone's Member Channel bend range is sent before its
-    /// first note. While the Group has a layout from [`set_layout`](Self::set_layout), these zones are
-    /// kept and nothing is sent.
+    /// synthesizer stops them (section 2.2.3). A zone's Member Channel bend range is sent before
+    /// its first note. While the Group has a layout from [`set_layout`](Self::set_layout), these
+    /// zones are kept and nothing is sent.
     ///
     /// See [the type's example](Self#examples).
     pub fn configure(&mut self, group: UmpGroup, zones: Option<Zones>, mut out: impl FnMut(Ump)) {
@@ -327,9 +329,10 @@ impl<L: Layout, C: MemberChoice> Sender<L, C> {
 
     /// Sends the zones of `group` again, ahead of the next packet fed on it.
     ///
-    /// Call it when the synthesizer may not have the zones it was sent, for instance after the device
-    /// refused a Configuration Message. Both sides get their zone, or no zone, again. The notes of the
-    /// Group's zones are forgotten, since the synthesizer stops them (M1-100 section 2.2.3).
+    /// Call it when the synthesizer may not have the zones it was sent, for instance after the
+    /// device refused a Configuration Message. Both sides get their zone, or no zone, again. The
+    /// notes of the Group's zones are forgotten, since the synthesizer stops them (M1-100 section
+    /// 2.2.3).
     ///
     /// See [the type's example](Self#examples).
     pub fn resend_configuration(&mut self, group: UmpGroup) {
@@ -375,11 +378,13 @@ impl<L: Layout, C: MemberChoice> Sender<L, C> {
     ///
     /// # What happens to each packet
     ///
-    /// - A channel message in a zone is translated. A MIDI 1.0 message follows the rules of the MIDI
-    ///   2.0 one it means ([`Translator`]).
+    /// - A channel message in a zone is translated. A MIDI 1.0 message follows the rules of the
+    ///   MIDI 2.0 one it means ([`Translator`]).
     /// - A System Reset first returns its Group to power-up (see [`Sender`]), then passes.
-    /// - An MPE Configuration Message changes the sender's zones, or gives `false` (see [`Sender`]).
-    /// - Anything else that is not a channel message, or is on a channel in no zone, passes unchanged.
+    /// - An MPE Configuration Message changes the sender's zones, or gives `false` (see
+    ///   [`Sender`]).
+    /// - Anything else that is not a channel message, or is on a channel in no zone, passes
+    ///   unchanged.
     ///
     /// Zones waiting to be sent again are written first. See [the type's example](Sender#examples).
     pub fn feed(&mut self, packet: Ump, mut out: impl FnMut(Ump)) -> bool {

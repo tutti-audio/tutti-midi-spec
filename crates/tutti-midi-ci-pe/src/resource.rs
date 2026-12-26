@@ -4,9 +4,8 @@
 //! The *Initiator* is the device that asks, and the *Responder* is the device that answers.
 //! Property Exchange (M2-103 §8) sends each Resource's data, its *Property Data*, as JSON.
 //!
-//! Each family of Resources has a module here with the Rust type of its data. You name a Resource with
-//! [`Defined`] or [`Resource`], and describe one you offer with a
-//! [`resource_list::Entry`].
+//! Each family of Resources has a module here with the Rust type of its data. You name a Resource
+//! with [`Defined`] or [`Resource`], and describe one you offer with a [`resource_list::Entry`].
 //!
 //! # Examples
 //!
@@ -89,9 +88,9 @@ impl Custom {
 
 /// A standard Resource: one the MIDI specifications define and this crate has a type for.
 ///
-/// These are the Resources of M2-103 and its companion documents. How each may be used is fixed by the
-/// spec, so a ResourceList entry never changes `canGet`, `canSet`, `requireResId`, `canPaginate` or
-/// `schema` for them (M2-103 §14.3).
+/// These are the Resources of M2-103 and its companion documents. How each may be used is fixed by
+/// the spec, so a ResourceList entry never changes `canGet`, `canSet`, `requireResId`,
+/// `canPaginate` or `schema` for them (M2-103 §14.3).
 ///
 /// # Examples
 ///
@@ -222,7 +221,8 @@ impl Defined {
         }
     }
 
-    /// Returns whether the Resource is a List Resource, one whose name ends in `List` (M2-103 §8.6).
+    /// Returns whether the Resource is a List Resource, one whose name ends in `List` (M2-103
+    /// §8.6).
     ///
     /// # Examples
     ///
@@ -239,8 +239,8 @@ impl Defined {
 
     /// Returns whether a request for this Resource must say which entry it means, with a `resId`.
     ///
-    /// `ProgramList`, `ChCtrlList`, `CtrlMapList`, `JSONSchema` and `State` each have several entries.
-    /// The other standard Resources have none.
+    /// `ProgramList`, `ChCtrlList`, `CtrlMapList`, `JSONSchema` and `State` each have several
+    /// entries. The other standard Resources have none.
     ///
     /// # Examples
     ///
@@ -289,8 +289,8 @@ fn names_a_list(name: &str) -> bool {
 
 /// The name of a Resource that is neither standard nor a manufacturer's own.
 ///
-/// Another specification may define it, so its ResourceList entry says for itself how it can be used
-/// (M2-103 §8.3).
+/// Another specification may define it, so its ResourceList entry says for itself how it can be
+/// used (M2-103 §8.3).
 ///
 /// # Examples
 ///
@@ -334,8 +334,9 @@ impl Unrecognized {
 
 /// A Resource this crate has no Rust type for.
 ///
-/// It is a manufacturer's own, or one that another specification defines. Its data is kept as JSON or
-/// bytes ([`OtherData`](crate::property::OtherData)), and its ResourceList entry says how it can be used.
+/// It is a manufacturer's own, or one that another specification defines. Its data is kept as JSON
+/// or bytes ([`OtherData`](crate::property::OtherData)), and its ResourceList entry says how it can
+/// be used.
 ///
 /// # Examples
 ///
@@ -475,7 +476,8 @@ impl Resource {
         }
     }
 
-    /// Returns whether the Resource is a List Resource, one whose name ends in `List` (M2-103 §8.6).
+    /// Returns whether the Resource is a List Resource, one whose name ends in `List` (M2-103
+    /// §8.6).
     ///
     /// # Examples
     ///

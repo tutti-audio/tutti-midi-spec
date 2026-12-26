@@ -24,7 +24,8 @@ impl Run {
     };
 
     /// Takes a data byte; the packet it pushes out when the sequence is full: a seventh byte shows
-    /// the message is longer than one packet, so the sequence goes out as a `Start` or a `Continue`.
+    /// the message is longer than one packet, so the sequence goes out as a `Start` or a
+    /// `Continue`.
     fn push(&mut self, byte: U7) -> Option<sysex7::Packet> {
         let full = (self.len == sysex7::Packet::CAPACITY).then(|| {
             let form = if self.started {

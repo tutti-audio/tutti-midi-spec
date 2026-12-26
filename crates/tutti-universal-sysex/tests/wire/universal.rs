@@ -303,8 +303,9 @@ fn the_hours_byte_is_the_rate_over_the_hours_in_every_encoding() {
     }
 }
 
-/// RP-004 p.5: the type travels with the hours, so a time code holds its rate once: the SMPTE position it reads as is counted
-/// at the rate it was made with, and the position's labels are its own.
+/// RP-004 p.5: the type travels with the hours, so a time code holds its rate once: the SMPTE
+/// position it reads as is counted at the rate it was made with, and the position's labels are its
+/// own.
 ///
 /// Spec: m1/p.53#11
 #[test]
@@ -843,13 +844,13 @@ fn the_reader_allocates_nothing_for_a_full_dump_an_overlong_message_and_a_bad_ch
     assert_eq!(r.losses(), Losses::lost(2));
 }
 
-/// **A message the reader cannot deliver and that is for it is counted once**: a Universal
-/// message of a sub-ID it reads that does not parse (Master Volume with one data byte, where M1 p.57 gives two;
-/// trailing bytes after a whole message; a cut tuning or MTC Full Message), a Universal header
+/// **A message the reader cannot deliver and that is for it is counted once**: a Universal message
+/// of a sub-ID it reads that does not parse (Master Volume with one data byte, where M1 p.57 gives
+/// two; trailing bytes after a whole message; a cut tuning or MTC Full Message), a Universal header
 /// cut before its Device ID. One for another device, a manufacturer's message, a sub-ID it does not
-/// recognise (MIDI-CI `0D`, which a receiver ignores, M1; GM System On `09 01` is delivered) and a Machine
-/// Control Response (RP-013 p.2, a device answering its controller, which no `Universal` can
-/// hold) are not losses.
+/// recognise (MIDI-CI `0D`, which a receiver ignores, M1; GM System On `09 01` is delivered) and a
+/// Machine Control Response (RP-013 p.2, a device answering its controller, which no `Universal`
+/// can hold) are not losses.
 ///
 /// Spec: m1/p.57#2
 #[test]
@@ -911,8 +912,8 @@ fn a_universal_message_the_reader_cannot_deliver_is_counted_when_it_is_for_it() 
     assert_eq!(r.losses(), Losses::lost(3));
 }
 
-/// **`reset` between blocks drops the open message, counted once**, as the assembler's does (M2-104 7.7:
-/// a gap upstream must not splice a later block's packets onto it): the packets after the gap
+/// **`reset` between blocks drops the open message, counted once**, as the assembler's does (M2-104
+/// 7.7: a gap upstream must not splice a later block's packets onto it): the packets after the gap
 /// start nothing and the next whole message is read.
 ///
 /// Spec: m2-104/7.7#3
@@ -3151,9 +3152,9 @@ mod properties {
         }
 
         /// The eight Quarter Frames make one time whether they come ascending, as sent running
-        /// forward, or descending, as sent in reverse (RP-004 p.3); any order folds the same. A cycle that reads as a position
-        /// reads back from that position's own cycle, as the Full Message of the same
-        /// position, with a frame below its rate's labels per second.
+        /// forward, or descending, as sent in reverse (RP-004 p.3); any order folds the same. A
+        /// cycle that reads as a position reads back from that position's own cycle, as the Full
+        /// Message of the same position, with a frame below its rate's labels per second.
         ///
         /// Spec: rp-004/mtc#7
         #[test]

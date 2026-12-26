@@ -70,10 +70,10 @@
 //!
 //! # Function Blocks
 //!
-//! A *Function Block* is a part of a device with its own MIDI ports. This device sends with Device ID
-//! `0x7F`, and its Reply to Discovery names no Function Block unless you set one with
-//! [`Builder::function_block`]. A device with Function Blocks must send a Function Block Info Notification
-//! (M2-104 §7.1.8) when its MUID changes (§3.3.1). Do that on [`Event::MuidChanged`].
+//! A *Function Block* is a part of a device with its own MIDI ports. This device sends with Device
+//! ID `0x7F`, and its Reply to Discovery names no Function Block unless you set one with
+//! [`Builder::function_block`]. A device with Function Blocks must send a Function Block Info
+//! Notification (M2-104 §7.1.8) when its MUID changes (§3.3.1). Do that on [`Event::MuidChanged`].
 
 use crate::discovery::{Categories, DiscoveryData, ReceivableMaximumSysExMessageSize, ReplyData};
 use crate::header::{Destination, DeviceId, Header, Muid};
@@ -145,9 +145,9 @@ pub enum Event {
     },
     /// A peer asked for the current controller and note state (M2-101 §9.5).
     ///
-    /// This crate keeps no MIDI state, so you send the answer: the Reply to MIDI Message Report, the
-    /// messages, then the End of MIDI Message Report, in that order, on the scope's Device ID (§9.6
-    /// to §9.8). Only a device that declares Process Inquiry gets this event.
+    /// This crate keeps no MIDI state, so you send the answer: the Reply to MIDI Message Report,
+    /// the messages, then the End of MIDI Message Report, in that order, on the scope's Device ID
+    /// (§9.6 to §9.8). Only a device that declares Process Inquiry gets this event.
     MidiMessageReportInquiry {
         /// The peer that asked, and the one to send the report to.
         peer: Muid,
@@ -214,8 +214,8 @@ impl Peer {
 
     /// Returns the Product Instance Id of the peer's UMP Endpoint, if it has sent one.
     ///
-    /// This is text such as a serial number. Only a peer whose Reply named a Function Block is asked
-    /// for it.
+    /// This is text such as a serial number. Only a peer whose Reply named a Function Block is
+    /// asked for it.
     #[must_use]
     pub fn product_instance_id(&self) -> Option<&ProductInstanceId> {
         self.instance_id.as_ref()
@@ -449,9 +449,9 @@ impl Builder {
 
     /// Sets the Product Instance Id of the UMP Endpoint this device belongs to.
     ///
-    /// The device gives it to a peer that asks (M2-101 §5.8.3.1). A [`Device`] of this crate asks only
-    /// a peer that also names a [Function Block](Self::function_block). It must be the one the Endpoint
-    /// reports itself. Without it the device answers the question with a NAK.
+    /// The device gives it to a peer that asks (M2-101 §5.8.3.1). A [`Device`] of this crate asks
+    /// only a peer that also names a [Function Block](Self::function_block). It must be the one the
+    /// Endpoint reports itself. Without it the device answers the question with a NAK.
     ///
     /// # Examples
     ///
@@ -527,8 +527,8 @@ impl Builder {
     ///
     /// # Hangs
     ///
-    /// This call never returns if `entropy` stops giving usable numbers, for example if it returns the
-    /// same value every time. The device draws new MUIDs the same way later, in
+    /// This call never returns if `entropy` stops giving usable numbers, for example if it returns
+    /// the same value every time. The device draws new MUIDs the same way later, in
     /// [`on_message`](Device::on_message), so the closure must keep giving fresh numbers.
     ///
     /// # Examples
@@ -785,8 +785,8 @@ impl<R: FnMut() -> u32> Device<R> {
     ///
     /// # Errors
     ///
-    /// Returns [`DiscoveryPendingError`] while the last Discovery still waits for replies. Nothing is
-    /// pushed into `out`; [`deadline`](Self::deadline) says when to try again.
+    /// Returns [`DiscoveryPendingError`] while the last Discovery still waits for replies. Nothing
+    /// is pushed into `out`; [`deadline`](Self::deadline) says when to try again.
     ///
     /// # Examples
     ///
@@ -873,8 +873,8 @@ impl<R: FnMut() -> u32> Device<R> {
 
     /// Handles one MIDI-CI message that arrived, and pushes what to do into `out`.
     ///
-    /// A message for another device is ignored. The exception is one that shows somebody else is using
-    /// this device's MUID. See the [crate page](crate#quick-start) for a whole exchange.
+    /// A message for another device is ignored. The exception is one that shows somebody else is
+    /// using this device's MUID. See the [crate page](crate#quick-start) for a whole exchange.
     pub fn on_message(
         &mut self,
         decoded: &Decoded,
@@ -1280,8 +1280,8 @@ impl<R: FnMut() -> u32> Device<R> {
 
     /// Returns the NAK for a Property Exchange message your Responder did not accept.
     ///
-    /// A device that declares Property Exchange leaves those messages to your Responder. Send this for
-    /// a sender it turns away (M2-101 §5.11, Table 16). Returns `None` for any other message.
+    /// A device that declares Property Exchange leaves those messages to your Responder. Send this
+    /// for a sender it turns away (M2-101 §5.11, Table 16). Returns `None` for any other message.
     ///
     /// # Examples
     ///

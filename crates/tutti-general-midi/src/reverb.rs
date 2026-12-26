@@ -163,8 +163,8 @@ impl Parameters {
 
     /// Changes one setting, given its parameter number and value.
     ///
-    /// Selecting a kind, even the current one, resets the length to that kind's own (section 4.4.1). A
-    /// parameter number or kind that the specification does not list changes nothing.
+    /// Selecting a kind, even the current one, resets the length to that kind's own (section
+    /// 4.4.1). A parameter number or kind that the specification does not list changes nothing.
     ///
     /// # Examples
     ///

@@ -1,10 +1,11 @@
 //! The articulation inside a Note On and a Note Off.
 //!
-//! While the Profile is on, the attribute type `0x10` to `0x1F` of a Note On is the *Classification*
-//! (the family of articulation), and the 16 bits of attribute data hold the *Subclass*, Variation,
-//! bow or hand direction, a restart flag and the string (M2-123 section 4.1, Figure 1). [`NoteOn`]
-//! types all of them, so a value the specification keeps unused cannot be written. Reading one from
-//! a message refuses it with an [`Error`]. [`NoteOff`] is the Note Off's side (section 7, Figure 2).
+//! While the Profile is on, the attribute type `0x10` to `0x1F` of a Note On is the
+//! *Classification* (the family of articulation), and the 16 bits of attribute data hold the
+//! *Subclass*, Variation, bow or hand direction, a restart flag and the string (M2-123 section 4.1,
+//! Figure 1). [`NoteOn`] types all of them, so a value the specification keeps unused cannot be
+//! written. Reading one from a message refuses it with an [`Error`]. [`NoteOff`] is the Note Off's
+//! side (section 7, Figure 2).
 //!
 //! The Profile's controllers (section 8), the mutes and the playing position, are next to these.
 
@@ -26,8 +27,8 @@ const fn other_attribute(kind: u8, data: u16) -> Attribute {
     }
 }
 
-/// One of the six Classifications `0x1A` to `0x1F` for custom, library or device
-/// specific sounds (M2-123 §4.1, Attribute Classifications 11 to 16), whose Subclass the manufacturer indexes.
+/// One of the six Classifications `0x1A` to `0x1F` for custom, library or device specific sounds
+/// (M2-123 §4.1, Attribute Classifications 11 to 16), whose Subclass the manufacturer indexes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
 pub enum CustomClassification {
     /// Custom Classification 11 (attribute type `0x1A`).

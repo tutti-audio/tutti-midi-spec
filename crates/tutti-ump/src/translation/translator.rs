@@ -364,8 +364,8 @@ impl translation::Translator {
 
     /// [`reset`](Self::reset) for the sixteen channels of `group` alone.
     ///
-    /// A Group is a separate set of channels (M2-104 section 2.1.2), so sequences in progress on the
-    /// other Groups stay.
+    /// A Group is a separate set of channels (M2-104 section 2.1.2), so sequences in progress on
+    /// the other Groups stay.
     ///
     /// # Examples
     ///
@@ -434,8 +434,8 @@ impl translation::Translator {
     /// [`reset_group`](Self::reset_group), a System Reset or a Reset All Controllers, and counted
     /// once. The count is never reset.
     ///
-    /// A Data Entry after the Null Function, or with nothing selected, is not a loss: D.3.3 does not
-    /// translate it.
+    /// A Data Entry after the Null Function, or with nothing selected, is not a loss: D.3.3 does
+    /// not translate it.
     ///
     /// # Examples
     ///
@@ -537,8 +537,8 @@ impl translation::Translator {
     /// Data Entry or Bank Select that completes none. It also returns `None` for a MIDI 2.0 Control
     /// Change the Protocol ignores (CC 0, 6, 32, 38, 98 to 101).
     ///
-    /// Otherwise it returns the converted packet. A select or CC 6 that completes a sequence returns
-    /// that sequence's message, and is itself absorbed.
+    /// Otherwise it returns the converted packet. A select or CC 6 that completes a sequence
+    /// returns that sequence's message, and is itself absorbed.
     ///
     /// # Examples
     ///

@@ -33,8 +33,8 @@ pub struct Channel(u16);
 impl Channel {
     /// Returns the Channel number of a MIDI message's `address` within a Function Block.
     ///
-    /// `first_group` is the block's first MIDI Group. The result is `None` if `address` is in an earlier
-    /// Group (M2-105 Table 10).
+    /// `first_group` is the block's first MIDI Group. The result is `None` if `address` is in an
+    /// earlier Group (M2-105 Table 10).
     ///
     /// # Examples
     ///
@@ -89,9 +89,9 @@ pub struct BankPc {
 impl BankPc {
     /// Returns the three messages that recall the Program, in the order to send them.
     ///
-    /// They are Bank Select MSB (Control Change 0), Bank Select LSB (Control Change 32), then Program
-    /// Change (M2-107 §2.3). Send them on the Channel of the ChannelList entry that linked the
-    /// ProgramList.
+    /// They are Bank Select MSB (Control Change 0), Bank Select LSB (Control Change 32), then
+    /// Program Change (M2-107 §2.3). Send them on the Channel of the ChannelList entry that linked
+    /// the ProgramList.
     ///
     /// # Examples
     ///
@@ -134,7 +134,8 @@ pub enum ClusterType {
     /// `other`: any Cluster.
     #[text("other")]
     Other,
-    /// `profile`: a Cluster set up by a MIDI-CI Profile (an agreed way of using MIDI), MPE's included.
+    /// `profile`: a Cluster set up by a MIDI-CI Profile (an agreed way of using MIDI), MPE's
+    /// included.
     #[text("profile")]
     Profile,
     /// `mpe1`: an MPE zone of MPE 1.x, not the Profile. MPE gives each note its own Channel.

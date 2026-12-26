@@ -1,10 +1,10 @@
 //! Read and change another instrument's settings over a MIDI cable.
 //!
-//! Two instruments are connected and introduce themselves. One can then ask the other what it has, such as
-//! its name, its list of sounds or its whole set of knob positions, and change some of it.
+//! Two instruments are connected and introduce themselves. One can then ask the other what it has,
+//! such as its name, its list of sounds or its whole set of knob positions, and change some of it.
 //!
-//! The introduction is *MIDI-CI* (MIDI Capability Inquiry), and the reading and writing is its *Property
-//! Exchange* (M2-101 and M2-103). Settings travel as JSON.
+//! The introduction is *MIDI-CI* (MIDI Capability Inquiry), and the reading and writing is its
+//! *Property Exchange* (M2-101 and M2-103). Settings travel as JSON.
 //!
 //! # Words
 //!
@@ -18,8 +18,8 @@
 //!
 //! # Quick start
 //!
-//! A keyboard reads one setting of a synth and turns it off. The two devices are in one program here, so
-//! `talk` stands in for the cable:
+//! A keyboard reads one setting of a synth and turns it off. The two devices are in one program
+//! here, so `talk` stands in for the cable:
 //!
 //! ```
 //! use tutti_midi_ci::Muid;
@@ -127,14 +127,16 @@
 //! **To ask a device**, use an [`Initiator`]. It checks each request against the device's list of
 //! Resources before sending it.
 //!
-//! **To answer as a device**, declare your Resources in a [`Store`] and answer from it with a [`Responder`].
+//! **To answer as a device**, declare your Resources in a [`Store`] and answer from it with a
+//! [`Responder`].
 //!
 //! **To say what a request is**, build an [`inquiry::Get`] or an [`inquiry::Set`].
 //!
 //! **To read what comes back**, match on [`property::Data`]. It has one variant per Resource.
 //!
-//! **To describe a Resource you offer**, build a [`resource_list::Entry`](resource::resource_list::Entry).
-//! Each family of Resources has a module under [`resource`].
+//! **To describe a Resource you offer**, build a
+//! [`resource_list::Entry`](resource::resource_list::Entry). Each family of Resources has a module
+//! under [`resource`].
 //!
 //! **To save and restore a device's sound**, see [`Initiator::get_state`].
 //!
@@ -142,7 +144,8 @@
 //!
 //! Most programs never need these. They are the steps under [`Initiator`] and [`Responder`]:
 //!
-//! - [`transaction`]: requests and replies, with their headers as raw fields and their bodies as bytes.
+//! - [`transaction`]: requests and replies, with their headers as raw fields and their bodies as
+//!   bytes.
 //! - [`header`]: the small JSON header each message starts with.
 //! - [`chunk`]: a long message is sent in pieces; these cut it up and join it again.
 //! - [`encoding`]: how bytes that are not plain text are packed into 7-bit MIDI data.
@@ -151,7 +154,8 @@
 //!
 //! # Which documents
 //!
-//! The Resources are in M2-103 sections 8 to 14, and in M2-105 to M2-109, M2-111, M2-112 and M2-117.
+//! The Resources are in M2-103 sections 8 to 14, and in M2-105 to M2-109, M2-111, M2-112 and
+//! M2-117.
 //!
 //! # Crate features
 //!

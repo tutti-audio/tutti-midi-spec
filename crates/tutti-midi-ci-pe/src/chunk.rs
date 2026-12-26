@@ -528,8 +528,9 @@ impl Reassembler {
     /// last piece is ignored. Under Flow Control it is acknowledged again, because a sender repeats
     /// a piece whose ACK was lost (M2-103 §15.5).
     ///
-    /// The last piece is the one whose total equals its own number. A sender may end early by giving
-    /// a smaller total. One that gave 0 (unknown) ends by giving the real total (M2-101 §8.3).
+    /// The last piece is the one whose total equals its own number. A sender may end early by
+    /// giving a smaller total. One that gave 0 (unknown) ends by giving the real total (M2-101
+    /// §8.3).
     ///
     /// `reply_flow` turns Flow Control on for a reply, whose header cannot say. A request says it
     /// with `flowControl`, and either one turns it on (M2-103 §15).
@@ -541,8 +542,8 @@ impl Reassembler {
     ///
     /// # Errors
     ///
-    /// Returns a [`RefusedError`] that says what to send back. The message is dropped if the piece is
-    /// out of order, gives a total that disagrees, passes the byte limit or has a bad header.
+    /// Returns a [`RefusedError`] that says what to send back. The message is dropped if the piece
+    /// is out of order, gives a total that disagrees, passes the byte limit or has a bad header.
     ///
     /// It is kept if the piece is a first piece for an id in use. A first piece beyond the
     /// [`MessageLimit`] leaves the others as they are.
@@ -984,7 +985,8 @@ impl Reassembler {
 
     /// Returns the request to send the latest piece again, or `None` if the message is not tracked.
     ///
-    /// Use it for a piece you could not read. It names the last piece that did arrive (M2-103 §15.4).
+    /// Use it for a piece you could not read. It names the last piece that did arrive (M2-103
+    /// §15.4).
     ///
     /// # Examples
     ///

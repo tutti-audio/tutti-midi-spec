@@ -1,7 +1,7 @@
 //! Device Inquiry: asking a device what it is (Universal Non-Real Time `06`, M1 p.40).
 //!
-//! An *Identity Request* asks, and the device answers with an *Identity Reply* that names its maker,
-//! model and software version. [`Inquiry`] is the asking side.
+//! An *Identity Request* asks, and the device answers with an *Identity Reply* that names its
+//! maker, model and software version. [`Inquiry`] is the asking side.
 
 mod inquiry;
 

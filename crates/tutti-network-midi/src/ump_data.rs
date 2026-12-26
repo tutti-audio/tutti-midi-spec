@@ -42,9 +42,9 @@ const IDLE_INTERVAL_MAX: Duration = Duration::from_millis(300);
 pub struct IdleInterval(Duration);
 
 impl IdleInterval {
-    /// 300 ms, the most section 7.2.1 allows for the first empty packet: "That first Zero Length UMP
-    /// Data Command shall be sent within 300ms after the most recent UMP Data Command which had a
-    /// non-zero length."
+    /// 300 ms, the most section 7.2.1 allows for the first empty packet: "That first Zero Length
+    /// UMP Data Command shall be sent within 300ms after the most recent UMP Data Command which had
+    /// a non-zero length."
     pub const MAX: Self = Self(IDLE_INTERVAL_MAX);
 }
 

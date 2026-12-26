@@ -113,7 +113,8 @@ fn utility_messages_have_the_spec_words() {
 }
 
 // F.1.2, Table 27, group 5: MT 1, group in 27-24, status byte in 23-16.
-/// Spec: m2-104/msg/1/f1, m2-104/msg/1/f2, m2-104/msg/1/f3, m2-104/msg/1/f6, m2-104/msg/1/f8, m2-104/msg/1/fa, m2-104/msg/1/fb, m2-104/msg/1/fc, m2-104/msg/1/fe, m2-104/msg/1/ff
+/// Spec: m2-104/msg/1/f1, m2-104/msg/1/f2, m2-104/msg/1/f3, m2-104/msg/1/f6, m2-104/msg/1/f8,
+/// m2-104/msg/1/fa, m2-104/msg/1/fb, m2-104/msg/1/fc, m2-104/msg/1/fe, m2-104/msg/1/ff
 #[test]
 fn system_messages_have_the_spec_words() {
     let sys = |s| Message::System(numbered_group(5), s);
@@ -169,7 +170,8 @@ fn system_messages_have_the_spec_words() {
 
 // F.1.3, Table 28, group 3 channel 5: MT 2, group, opcode in 23-20, channel in
 // 19-16, byte 3 in 15-8, byte 4 in 7-0.
-/// Spec: m2-104/msg/2/8, m2-104/msg/2/9, m2-104/msg/2/a, m2-104/msg/2/b, m2-104/msg/2/c, m2-104/msg/2/d, m2-104/msg/2/e
+/// Spec: m2-104/msg/2/8, m2-104/msg/2/9, m2-104/msg/2/a, m2-104/msg/2/b, m2-104/msg/2/c,
+/// m2-104/msg/2/d, m2-104/msg/2/e
 #[test]
 fn midi1_channel_voice_messages_have_the_spec_words() {
     let voice = |v| Message::Midi1ChannelVoice(addr(3, 5), v);
@@ -410,7 +412,8 @@ fn midi2_note_and_pressure_messages_have_the_spec_words() {
     );
 }
 
-/// Spec: m2-104/msg/4/0, m2-104/msg/4/1, m2-104/msg/4/2, m2-104/msg/4/3, m2-104/msg/4/4, m2-104/msg/4/5, m2-104/msg/4/b, m2-104/msg/4/d, m2-104/msg/4/e, m2-104/msg/4/f
+/// Spec: m2-104/msg/4/0, m2-104/msg/4/1, m2-104/msg/4/2, m2-104/msg/4/3, m2-104/msg/4/4,
+/// m2-104/msg/4/5, m2-104/msg/4/b, m2-104/msg/4/d, m2-104/msg/4/e, m2-104/msg/4/f
 #[test]
 fn midi2_per_note_and_controller_messages_have_the_spec_words() {
     let voice = |v| Message::Midi2ChannelVoice(addr(1, 2), v);
@@ -711,7 +714,8 @@ fn flex_key_and_chord_messages_have_the_spec_words() {
     );
 }
 
-/// Spec: m2-104/msg/d/01.01, m2-104/msg/d/01.04, m2-104/msg/d/01.0c, m2-104/msg/d/02.01, m2-104/msg/d/02.03, m2-104/msg/d/02.04
+/// Spec: m2-104/msg/d/01.01, m2-104/msg/d/01.04, m2-104/msg/d/01.0c, m2-104/msg/d/02.01,
+/// m2-104/msg/d/02.03, m2-104/msg/d/02.04
 #[test]
 fn flex_text_messages_have_the_spec_words() {
     let text = |address, kind, form, bytes| {

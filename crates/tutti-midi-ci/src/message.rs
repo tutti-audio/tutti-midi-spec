@@ -306,8 +306,8 @@ impl Message {
         }
     }
 
-    /// Returns the message as bytes, to carry inside a System Exclusive message. They start at `0x7E`
-    /// and leave out the `0xF0` and `0xF7` around it.
+    /// Returns the message as bytes, to carry inside a System Exclusive message. They start at
+    /// `0x7E` and leave out the `0xF0` and `0xF7` around it.
     ///
     /// [`Payload::packets`] cuts the bytes into MIDI 2.0 packets.
     /// [`encode_into`](Self::encode_into) writes them into a buffer of your own.

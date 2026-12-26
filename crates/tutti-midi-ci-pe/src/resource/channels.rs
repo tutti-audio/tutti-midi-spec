@@ -1,7 +1,7 @@
 //! The `ChannelList` Resource: the Channels a device is using (M2-105 §4).
 //!
-//! A *Function Block* is one part of a device that has MIDI Channels of its own. A list entry names one
-//! Channel, or a *Cluster*: neighbouring Channels that work together.
+//! A *Function Block* is one part of a device that has MIDI Channels of its own. A list entry names
+//! one Channel, or a *Cluster*: neighbouring Channels that work together.
 //!
 //! # Examples
 //!
@@ -129,21 +129,22 @@ impl Cluster {
 
 /// Where an entry's Channel sits relative to its Cluster (M2-105 §4.4).
 ///
-/// It decides what the Channel may be. A *Basic Channel* is the one a device listens to for its mode
-/// settings. A *Global* or *Manager Channel* controls a whole Cluster from outside it.
+/// It decides what the Channel may be. A *Basic Channel* is the one a device listens to for its
+/// mode settings. A *Global* or *Manager Channel* controls a whole Cluster from outside it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum ChannelPlacement {
-    /// The entry has no Cluster. The Channel is a Basic Channel, or both a Basic and a Manager Channel.
+    /// The entry has no Cluster. The Channel is a Basic Channel, or both a Basic and a Manager
+    /// Channel.
     Single,
     /// The Channel starts the Cluster.
     ///
-    /// It is the Basic Channel of a Mode 3 or 4 Cluster. No member of a Cluster is a Global or Manager
-    /// Channel.
+    /// It is the Basic Channel of a Mode 3 or 4 Cluster. No member of a Cluster is a Global or
+    /// Manager Channel.
     FirstOfCluster,
     /// The Channel is a member after the first.
     ///
-    /// It is not a Global or Manager Channel, nor the Basic Channel of a Mode 3 or 4 Cluster. In Mode 1
-    /// or 2 the Basic Channel may be any member, and the entry sits on it.
+    /// It is not a Global or Manager Channel, nor the Basic Channel of a Mode 3 or 4 Cluster. In
+    /// Mode 1 or 2 the Basic Channel may be any member, and the entry sits on it.
     LaterInCluster,
     /// The Channel is not a member.
     ///
@@ -216,8 +217,8 @@ impl Entry {
 
     /// Returns the entry's Basic Channel (M2-105 §4.4).
     ///
-    /// That is `channel` itself with no Cluster or a Mode 1 or 2 Cluster. For a Mode 3 or 4 Cluster it is
-    /// the Cluster's first Channel.
+    /// That is `channel` itself with no Cluster or a Mode 1 or 2 Cluster. For a Mode 3 or 4 Cluster
+    /// it is the Cluster's first Channel.
     ///
     /// # Examples
     ///
@@ -239,7 +240,8 @@ impl Entry {
         }
     }
 
-    /// Checks the entry's Cluster against the rules that need only this entry (M2-105 §4.4, Table 10).
+    /// Checks the entry's Cluster against the rules that need only this entry (M2-105 §4.4, Table
+    /// 10).
     ///
     /// It cannot check what the entry's Channel is used for, because the data does not say. Use
     /// [`placement`](Self::placement) to see what the rules still allow.
@@ -247,7 +249,8 @@ impl Entry {
     /// # Errors
     ///
     /// Returns [`ClusterRuleError::PastLastChannel`] if the Cluster runs past Channel 256, and
-    /// [`ClusterRuleError::NotOneGroup`] if a Mode 1 or 2 Cluster is not the 16 Channels of one Group.
+    /// [`ClusterRuleError::NotOneGroup`] if a Mode 1 or 2 Cluster is not the 16 Channels of one
+    /// Group.
     ///
     /// # Examples
     ///

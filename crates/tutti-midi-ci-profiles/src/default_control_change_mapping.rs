@@ -245,9 +245,10 @@ pub enum InitialValue {
     DeviceSpecific,
 }
 
-/// The destination the Default Control Change Mapping Profile assigns to one Control Change
-/// number (M2-113 Appendix A, "List of Control Change Message Destinations (and Reset Values)"): what it does, how its value is read, whether it is the high
-/// (MSB) or low (LSB) half of a 14-bit value, and what Reset All Controllers sets it to.
+/// The destination the Default Control Change Mapping Profile assigns to one Control Change number
+/// (M2-113 Appendix A, "List of Control Change Message Destinations (and Reset Values)"): what it
+/// does, how its value is read, whether it is the high (MSB) or low (LSB) half of a 14-bit value,
+/// and what Reset All Controllers sets it to.
 ///
 /// # Examples
 ///

@@ -167,8 +167,8 @@ impl<A, D> Slot<A, D> {
 /// has and the most regions it lends.
 const MAX_REGIONS: usize = 16;
 
-/// An entry of the stream `key` (a SysEx8 Stream ID, an MDS id) of a Group: the slot of an assembler keyed by
-/// stream.
+/// An entry of the stream `key` (a SysEx8 Stream ID, an MDS id) of a Group: the slot of an
+/// assembler keyed by stream.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Entry<K, Q> {
     pub(crate) group: Group,
@@ -372,10 +372,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, R: Copy> RegionPool<B, R> {
         })
     }
 
-    /// Slot `i`'s message ends without its `End` (another packet of its
-    /// Group, or a gap upstream): counted if it was being collected, and
-    /// its remaining packets are skipped silently up to its `End` or the next
-    /// message's `Start` (a `Complete` ends nothing). An entry already skipping, or no entry, changes nothing.
+    /// Slot `i`'s message ends without its `End` (another packet of its Group, or a gap upstream):
+    /// counted if it was being collected, and its remaining packets are skipped silently up to its
+    /// `End` or the next message's `Start` (a `Complete` ends nothing). An entry already skipping,
+    /// or no entry, changes nothing.
     pub(crate) fn lose(&mut self, i: usize) {
         if let Some(entry) = self.slots[i].as_ref().and_then(self.lost) {
             self.slots[i] = Some(entry);

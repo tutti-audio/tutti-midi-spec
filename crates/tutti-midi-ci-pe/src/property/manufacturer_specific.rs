@@ -1,7 +1,8 @@
 use super::*;
 use alloc::vec::Vec;
 
-/// The extra properties a manufacturer adds to an object, whose names start with `x-` (M2-103 §6.1.4).
+/// The extra properties a manufacturer adds to an object, whose names start with `x-` (M2-103
+/// §6.1.4).
 ///
 /// They are kept when data is read, and written out unchanged.
 ///
@@ -224,7 +225,8 @@ impl<'a> Fields<'a> {
         self.finish_as(ManufacturerSpecific::default())
     }
 
-    /// [`finish`](Self::finish) for an object that is not in a list: its extra properties take any JSON value.
+    /// [`finish`](Self::finish) for an object that is not in a list: its extra properties take any
+    /// JSON value.
     pub(crate) fn finish_unrestricted(self) -> Result<ManufacturerSpecific, Error> {
         self.finish_as(ManufacturerSpecific {
             items: Vec::new(),

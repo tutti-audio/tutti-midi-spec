@@ -34,8 +34,8 @@ pub enum IdentityError {
         #[source]
         source: BoundedTextError,
     },
-    /// The name holds a NUL byte or a leading Byte Order Mark, or is not in Unicode Normalization Form
-    /// C.
+    /// The name holds a NUL byte or a leading Byte Order Mark, or is not in Unicode Normalization
+    /// Form C.
     #[error("the Endpoint Name is invalid")]
     InvalidEndpointName(#[source] NameError),
     /// The ID holds a character that is not printable ASCII (`32..=126`).
@@ -71,9 +71,9 @@ impl EndpointIdentity {
     ///
     /// # Errors
     ///
-    /// [`IdentityError`] says which of the two is empty, too long (more than 98 bytes for the name, 42
-    /// for the ID) or otherwise invalid. A name may not hold a NUL or a leading Byte Order Mark and must
-    /// be in Unicode Normalization Form C. An ID must be printable ASCII.
+    /// [`IdentityError`] says which of the two is empty, too long (more than 98 bytes for the name,
+    /// 42 for the ID) or otherwise invalid. A name may not hold a NUL or a leading Byte Order Mark
+    /// and must be in Unicode Normalization Form C. An ID must be printable ASCII.
     ///
     /// # Examples
     ///
@@ -104,7 +104,8 @@ impl EndpointIdentity {
         Self::from_parts(endpoint_name, product_instance_id)
     }
 
-    /// The identity of two already checked texts, which only the emptiness of each remains to check.
+    /// The identity of two already checked texts, which only the emptiness of each remains to
+    /// check.
     pub(crate) fn from_parts(
         endpoint_name: EndpointName,
         product_instance_id: ProductInstanceId,

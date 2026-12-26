@@ -75,11 +75,11 @@ impl ReportRequest {
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum Event {
-    /// The question about support ended: an answer, a refusal (no Process Inquiry there) or no reply
-    /// in time.
+    /// The question about support ended: an answer, a refusal (no Process Inquiry there) or no
+    /// reply in time.
     Capabilities(Result<SupportedFeatures, InquiryError>),
-    /// The report moved on. An error ends it, complete or not: the device refused, or no reply or end
-    /// came in time.
+    /// The report moved on. An error ends it, complete or not: the device refused, or no reply or
+    /// end came in time.
     Report(Result<ReportEvent, InquiryError>),
 }
 
@@ -176,8 +176,8 @@ pub struct Initiator {
 impl Initiator {
     /// Creates an Initiator for the device `peer`, and asks it what it supports.
     ///
-    /// `own` is your MUID. The question is pushed into `out`. M2-101 gives no time limit for Process
-    /// Inquiry, so you choose `reply_timeout`.
+    /// `own` is your MUID. The question is pushed into `out`. M2-101 gives no time limit for
+    /// Process Inquiry, so you choose `reply_timeout`.
     ///
     /// The [type page](Initiator) has an example.
     pub fn new(
@@ -245,11 +245,11 @@ impl Initiator {
         })]);
     }
 
-    /// Asks the device for a report of its state. The question is pushed into `out`, and the answers
-    /// arrive as [`Event`]s.
+    /// Asks the device for a report of its state. The question is pushed into `out`, and the
+    /// answers arrive as [`Event`]s.
     ///
-    /// A request made before the device has said what it supports is sent anyway, since the spec does
-    /// not require asking first.
+    /// A request made before the device has said what it supports is sent anyway, since the spec
+    /// does not require asking first.
     ///
     /// # Errors
     ///

@@ -1,10 +1,12 @@
 //! Requests and replies with one device, with bodies as raw bytes.
 //!
 //! This is the layer under [`crate::Initiator`], which you should use unless you need raw bytes.
-//! Its [`Initiator`] asks one device (the *Responder*) to read or set a named thing, and follows each answer.
+//! Its [`Initiator`] asks one device (the *Responder*) to read or set a named thing, and follows
+//! each answer.
 //!
 //! A request travels as a small JSON header and a body, cut into as many MIDI messages as it needs.
-//! It sends nothing and reads no clock: you carry its messages and pass it the time (M2-101 §8, M2-103 §5, §9 to §12, §15).
+//! It sends nothing and reads no clock: you carry its messages and pass it the time (M2-101 §8,
+//! M2-103 §5, §9 to §12, §15).
 //!
 //! # Examples
 //!
@@ -40,8 +42,8 @@
 //!
 //! # Words
 //!
-//! A *Resource* is one named thing that can be read or set. The *MUID* is the 28-bit random address a device gives itself.
-//! A *Subscription* asks to be told when a Resource changes.
+//! A *Resource* is one named thing that can be read or set. The *MUID* is the 28-bit random address
+//! a device gives itself. A *Subscription* asks to be told when a Resource changes.
 
 use alloc::boxed::Box;
 use alloc::vec::Vec;
@@ -125,14 +127,15 @@ pub struct Get {
     pub res_id: Option<ResourceId>,
     /// Which part of a list to send (M2-103 §8.6.2).
     pub page: Option<header::Page>,
-    /// How the reply's body should be encoded. ASCII, the default, is left out of the header (§6.1.6).
+    /// How the reply's body should be encoded. ASCII, the default, is left out of the header
+    /// (§6.1.6).
     pub mutual_encoding: Mutual,
     /// Whether the reply waits for an acknowledgement of each piece (*Flow Control*, M2-103 §15.2).
     pub flow_control: FlowControl,
     /// The largest reply body this request takes, or `None` for no limit of its own.
     ///
-    /// A reply that grows past it ends the request with [`TransactionError::TooLarge`], and the other
-    /// device is told to stop (M2-103 §10.2).
+    /// A reply that grows past it ends the request with [`TransactionError::TooLarge`], and the
+    /// other device is told to stop (M2-103 §10.2).
     pub body_limit: Option<BodyLimit>,
 }
 
@@ -196,7 +199,8 @@ pub struct Set {
 }
 
 impl Set {
-    /// Creates a request that replaces the data of `resource` with `body`, in ASCII, with no Flow Control.
+    /// Creates a request that replaces the data of `resource` with `body`, in ASCII, with no Flow
+    /// Control.
     ///
     /// See [`Set`] for an example.
     #[must_use]
@@ -243,7 +247,8 @@ pub enum Inquiry {
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error, Hash)]
 #[non_exhaustive]
 pub enum Error {
-    /// The other device has not yet answered the first question, so nothing else may be asked (M2-103 §3.2).
+    /// The other device has not yet answered the first question, so nothing else may be asked
+    /// (M2-103 §3.2).
     #[error("the peer's Property Exchange Capabilities are not known yet")]
     CapabilitiesPending,
     /// The first question timed out or was refused.
@@ -324,7 +329,8 @@ pub enum TransactionError {
     /// The other device may send it, or this one after a piece was never acknowledged.
     #[error("the transaction was terminated by the {0:?}")]
     Terminated(Role),
-    /// The reply grew past the request's body limit, and the other device was told to stop (M2-103 §10.2).
+    /// The reply grew past the request's body limit, and the other device was told to stop (M2-103
+    /// §10.2).
     #[error("the reply is over the body limit")]
     TooLarge(BodyLimit),
     /// The other device sent a NAK for another failure: out of sequence, malformed or a timeout.
@@ -360,7 +366,8 @@ pub enum Subscription {
         resource: ResourceName,
         /// The decoded change, or why it did not decode.
         ///
-        /// The message is still answered as a success. Get the Resource again to stay in step (§11.2).
+        /// The message is still answered as a success. Get the Resource again to stay in step
+        /// (§11.2).
         data: Result<Vec<u8>, BodyError>,
         /// The media type of a body that is not JSON (§7.5).
         media_type: Option<MediaType>,
@@ -394,8 +401,8 @@ pub enum Subscription {
 
 /// Something that happened, for your program to act on (M2-103 §5.1).
 ///
-/// An [`Initiator`] puts these in the actions it returns. Code that wraps one passes on those it does
-/// not handle.
+/// An [`Initiator`] puts these in the actions it returns. Code that wraps one passes on those it
+/// does not handle.
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 pub enum Event {
@@ -473,13 +480,14 @@ struct InFlight {
 /// Make one per device whose Discovery Reply says it speaks Property Exchange. Route to it every
 /// decoded message of that connection's Group.
 ///
-/// Send each [`Action::Send`], and call [`on_timeout`](Self::on_timeout) at [`deadline`](Self::deadline).
-/// Drop it when the device is lost or its MUID changes. An Invalidate MUID ends every Subscription
-/// without a message (M2-103 §11.5).
+/// Send each [`Action::Send`], and call [`on_timeout`](Self::on_timeout) at
+/// [`deadline`](Self::deadline). Drop it when the device is lost or its MUID changes. An Invalidate
+/// MUID ends every Subscription without a message (M2-103 §11.5).
 ///
 /// # Examples
 ///
-/// Asking a synth whether local control is on. `talk` carries messages, as in the crate's quick start:
+/// Asking a synth whether local control is on. `talk` carries messages, as in the crate's quick
+/// start:
 ///
 /// ```
 /// # use tutti_midi_ci::Muid;
@@ -560,41 +568,42 @@ struct InFlight {
 ///
 /// # Asking first
 ///
-/// [`new`](Self::new) asks what the device can do (Inquiry: Property Exchange Capabilities). Nothing
-/// else may be asked until it answers (M2-101 §8.5, M2-103 §3.2).
+/// [`new`](Self::new) asks what the device can do (Inquiry: Property Exchange Capabilities).
+/// Nothing else may be asked until it answers (M2-101 §8.5, M2-103 §3.2).
 ///
 /// The answer says how many requests it takes at once, and which version it follows.
 ///
 /// # Request numbers
 ///
-/// Each request gets one of 128 numbers, the *Request ID* (M2-103 §5.3). No two requests in progress
-/// share one.
+/// Each request gets one of 128 numbers, the *Request ID* (M2-103 §5.3). No two requests in
+/// progress share one.
 ///
-/// The number comes free when the request ends. The next given is the one after the last, so numbers are
-/// reused as late as possible.
+/// The number comes free when the request ends. The next given is the one after the last, so
+/// numbers are reused as late as possible.
 ///
 /// # Timing
 ///
 /// A reply, or the next piece of one, must arrive within [`TIMEOUT`], 3 seconds (M2-103 §12.2). A
 /// message that arrives exactly at the deadline is late.
 ///
-/// The other device may ask for more time (*Timeout Wait*), which is added to what is left (§12.2.1).
-/// A request left unanswered ends [`TransactionError::TimedOut`], and a NAK says so (§12.2.3).
+/// The other device may ask for more time (*Timeout Wait*), which is added to what is left
+/// (§12.2.1). A request left unanswered ends [`TransactionError::TimedOut`], and a NAK says so
+/// (§12.2.3).
 ///
 /// # Flow Control
 ///
-/// Under *Flow Control* each piece of a Set waits for the device to ask for the next (M2-103 §15.3).
-/// The reply acknowledges the last.
+/// Under *Flow Control* each piece of a Set waits for the device to ask for the next (M2-103
+/// §15.3). The reply acknowledges the last.
 ///
-/// A piece is sent again if the device asks (§15.4), or after [`TIMEOUT`]. When a third resend fails,
-/// a Terminate NAK ends the request (§15.5).
+/// A piece is sent again if the device asks (§15.4), or after [`TIMEOUT`]. When a third resend
+/// fails, a Terminate NAK ends the request (§15.5).
 ///
 /// # Subscriptions
 ///
 /// Starting one looks like a Get (M2-103 §11). The reply names a Subscription Id.
 ///
-/// The device's later messages are answered for you (§11.2) and reported as [`Subscription`]. An end by
-/// either side removes the Subscription.
+/// The device's later messages are answered for you (§11.2) and reported as [`Subscription`]. An
+/// end by either side removes the Subscription.
 ///
 /// # The old Notify message
 ///
@@ -610,8 +619,8 @@ struct InFlight {
 ///
 /// # Messages that are ignored
 ///
-/// A message from another device, or not addressed to this one, changes nothing. A piece that cannot be
-/// read never arrives here, so its request times out.
+/// A message from another device, or not addressed to this one, changes nothing. A piece that
+/// cannot be read never arrives here, so its request times out.
 #[derive(Debug)]
 pub struct Initiator {
     link: Link,
@@ -632,8 +641,8 @@ pub struct Initiator {
 impl Initiator {
     /// Creates an initiator for the device with MUID `peer`, speaking as MUID `own`.
     ///
-    /// The first message to send, which asks what the device can do, is added to `out`. `now` is the current
-    /// time, from any origin you keep to.
+    /// The first message to send, which asks what the device can do, is added to `out`. `now` is
+    /// the current time, from any origin you keep to.
     ///
     /// See the [module example](self#examples).
     pub fn new(
@@ -997,8 +1006,8 @@ impl Initiator {
 
     /// Makes a request, and returns its Request ID.
     ///
-    /// The ID names the request in [`Event::Reply`]. The messages to send are added to `out`. A refused
-    /// request uses no ID.
+    /// The ID names the request in [`Event::Reply`]. The messages to send are added to `out`. A
+    /// refused request uses no ID.
     ///
     /// # Errors
     ///
@@ -1193,7 +1202,8 @@ impl Initiator {
         })
     }
 
-    /// Returns when [`on_timeout`](Self::on_timeout) must next be called, or `None` if nothing waits.
+    /// Returns when [`on_timeout`](Self::on_timeout) must next be called, or `None` if nothing
+    /// waits.
     ///
     /// The time is measured from the same origin as the `now` you pass in.
     ///
@@ -1421,7 +1431,8 @@ impl Initiator {
 
     /// Handles one MIDI-CI message received from the other device.
     ///
-    /// Messages from other devices, and undecoded ones, are ignored. What to do next is added to `out`.
+    /// Messages from other devices, and undecoded ones, are ignored. What to do next is added to
+    /// `out`.
     ///
     /// See the [type example](Initiator#examples), where `talk` feeds it.
     pub fn on_message(

@@ -171,8 +171,8 @@ fn a_dump_that_is_short_of_a_word_is_unread() {
     );
 }
 
-/// `08 04 bb tt <name> [xx yy zz] x128 chksum`, the same as the Bulk Tuning Dump with a bank select byte added; for this
-/// message the checksum is the XOR of every byte between `F0` and itself.
+/// `08 04 bb tt <name> [xx yy zz] x128 chksum`, the same as the Bulk Tuning Dump with a bank select
+/// byte added; for this message the checksum is the XOR of every byte between `F0` and itself.
 ///
 /// Spec: ca-020#1
 #[test]

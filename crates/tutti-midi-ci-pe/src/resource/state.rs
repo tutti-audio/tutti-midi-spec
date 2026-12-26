@@ -1,8 +1,8 @@
 //! The `StateList` and `State` Resources: saving a device's sound and putting it back (M2-111).
 //!
-//! A *state* is a snapshot of a device's settings. The data is the device's own, so only that device,
-//! or one of the same model and version, can use it. An Initiator lists the states, gets one, and sets
-//! it again later.
+//! A *state* is a snapshot of a device's settings. The data is the device's own, so only that
+//! device, or one of the same model and version, can use it. An Initiator lists the states, gets
+//! one, and sets it again later.
 //!
 //! # Examples
 //!

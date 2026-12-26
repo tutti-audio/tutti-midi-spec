@@ -61,8 +61,9 @@ impl initiator::Initiator {
     /// Asks the device for the list of its states.
     ///
     /// The answer is an [`initiator::Event::Get`] with a
-    /// [`property::Data::StateList`](crate::property::Data::StateList). The list is asked for in pages of
-    /// `page_size` if the device pages it. See [`get_state`](Self::get_state) for an example.
+    /// [`property::Data::StateList`](crate::property::Data::StateList). The list is asked for in
+    /// pages of `page_size` if the device pages it. See [`get_state`](Self::get_state) for an
+    /// example.
     ///
     /// # Errors
     ///
@@ -81,8 +82,8 @@ impl initiator::Initiator {
     /// Asks the device for the state that `entry` of the StateList names.
     ///
     /// The answer is an [`initiator::Event::Get`] with a
-    /// [`property::Data::State`](crate::property::Data::State). If the data grows past `limit` while it
-    /// arrives, the Responder is told to stop. The answer is then a
+    /// [`property::Data::State`](crate::property::Data::State). If the data grows past `limit`
+    /// while it arrives, the Responder is told to stop. The answer is then a
     /// [`TransactionError::TooLarge`](crate::transaction::TransactionError::TooLarge) failure
     /// (M2-111 §3.2).
     ///
@@ -90,13 +91,13 @@ impl initiator::Initiator {
     ///
     /// # Errors
     ///
-    /// Returns [`GetStateError::TooLarge`] before sending anything if `entry` gives a size past `limit`,
-    /// and [`GetStateError::Inquiry`] as for [`get`](Self::get).
+    /// Returns [`GetStateError::TooLarge`] before sending anything if `entry` gives a size past
+    /// `limit`, and [`GetStateError::Inquiry`] as for [`get`](Self::get).
     ///
     /// # Examples
     ///
-    /// A keyboard saves a synth's state and puts it back. The hidden code is the same stand-in cable as in
-    /// the [crate example](crate#quick-start):
+    /// A keyboard saves a synth's state and puts it back. The hidden code is the same stand-in
+    /// cable as in the [crate example](crate#quick-start):
     ///
     /// ```
     /// # use core::num::NonZeroU32;
@@ -238,8 +239,8 @@ impl initiator::Initiator {
     ///
     /// # Errors
     ///
-    /// Returns [`RestoreError::WrongDevice`] before sending anything if `peer` is not the device the state
-    /// came from, and [`RestoreError::Inquiry`] as for [`set`](Self::set).
+    /// Returns [`RestoreError::WrongDevice`] before sending anything if `peer` is not the device
+    /// the state came from, and [`RestoreError::Inquiry`] as for [`set`](Self::set).
     pub fn restore_state(
         &mut self,
         saved: &SavedState,

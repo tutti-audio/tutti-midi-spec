@@ -36,7 +36,8 @@ pub enum TextError {
         /// The most bytes allowed.
         max: usize,
     },
-    /// The text has more than `max` characters. Some standard Resources limit characters instead of bytes.
+    /// The text has more than `max` characters. Some standard Resources limit characters instead of
+    /// bytes.
     #[error("the text has more than {max} characters")]
     TooManyChars {
         /// The most characters allowed.

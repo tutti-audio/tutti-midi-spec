@@ -1,9 +1,9 @@
 //! What pressing harder, or one other knob, changes on a channel (General MIDI 2 section 4.6;
 //! CA-022).
 //!
-//! A device can route two inputs to a few effects: *Channel Pressure* (how hard the keys are pressed
-//! down) and one Control Change of your choice. A message called Controller Destination Setting
-//! sets how far each effect goes. The message is
+//! A device can route two inputs to a few effects: *Channel Pressure* (how hard the keys are
+//! pressed down) and one Control Change of your choice. A message called Controller Destination
+//! Setting sets how far each effect goes. The message is
 //! [`tutti_universal_sysex::controller_destination_setting`].
 //!
 //! Each setting is a *range*: what the input reaches at full strength. It is added to what the
@@ -71,9 +71,9 @@ impl Default for Ranges {
 impl Ranges {
     /// Returns the ranges that a message's pairs of parameter and value set.
     ///
-    /// A message replaces what its input did before, so every parameter it leaves out goes back to the
-    /// default. A pair with a parameter the table lacks, or a pitch value outside [`PITCH_RANGES`],
-    /// sets nothing.
+    /// A message replaces what its input did before, so every parameter it leaves out goes back to
+    /// the default. A pair with a parameter the table lacks, or a pitch value outside
+    /// [`PITCH_RANGES`], sets nothing.
     ///
     /// # Examples
     ///
@@ -283,8 +283,8 @@ pub struct Routing {
     pub channel_pressure: Ranges,
     /// The Control Change that has effects, if any.
     ///
-    /// It controls its effects and nothing else. A message for another controller takes its place and
-    /// returns this one to its default (section 4.6.2).
+    /// It controls its effects and nothing else. A message for another controller takes its place
+    /// and returns this one to its default (section 4.6.2).
     pub control_change: Option<ControlChange>,
 }
 

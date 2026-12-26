@@ -139,9 +139,9 @@ impl Configuration {
 
     /// Returns the lowest numbered Member Channel.
     ///
-    /// It is the first of [`member_channels`](Self::member_channels), and always exists. MPE gives it a
-    /// job of its own: the messages that switch a zone to one note a channel are sent there (M1-100
-    /// section 2.2.4.3).
+    /// It is the first of [`member_channels`](Self::member_channels), and always exists. MPE gives
+    /// it a job of its own: the messages that switch a zone to one note a channel are sent there
+    /// (M1-100 section 2.2.4.3).
     ///
     /// # Examples
     ///

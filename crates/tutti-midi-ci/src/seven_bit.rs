@@ -89,7 +89,8 @@ impl<L: LengthField> TryFrom<Vec<u8>> for SevenBitData<L> {
     ///
     /// # Errors
     ///
-    /// Returns [`DataError`] for a byte of 128 or more, or more than [`MAX_LEN`](Self::MAX_LEN) bytes.
+    /// Returns [`DataError`] for a byte of 128 or more, or more than [`MAX_LEN`](Self::MAX_LEN)
+    /// bytes.
     fn try_from(bytes: Vec<u8>) -> Result<Self, DataError> {
         L::from_len(bytes.len()).ok_or(DataError::TooLong)?;
         if first_non_seven_bit(&bytes).is_some() {

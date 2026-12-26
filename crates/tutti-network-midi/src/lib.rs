@@ -157,8 +157,8 @@
 //! **Finding each other**
 //!
 //! - [`discovery`]: the names that a Host publishes on the network. This crate does not look them
-//!   up; `tutti-network-midi-udp` does. It also runs a Client or Host over a UDP socket and gives a Host
-//!   random CryptoNonces from the operating system.
+//!   up; `tutti-network-midi-udp` does. It also runs a Client or Host over a UDP socket and gives a
+//!   Host random CryptoNonces from the operating system.
 //!
 //! **Details of the exchange**
 //!
@@ -167,8 +167,8 @@
 //!
 //! # The words of the specification
 //!
-//! M2-124 calls a packet that starts with the signature a *UDP packet* (section 5). A *command* is a
-//! Command Packet inside it, and a *packet* is one UMP.
+//! M2-124 calls a packet that starts with the signature a *UDP packet* (section 5). A *command* is
+//! a Command Packet inside it, and a *packet* is one UMP.
 //!
 //! # Finding out what the other side has
 //!

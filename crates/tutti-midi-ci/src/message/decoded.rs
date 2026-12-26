@@ -78,8 +78,8 @@ pub enum Reason {
     MessageNotSupported,
     /// An Endpoint question or answer with a reserved Status (`0x01..=0x7F`, Table 10).
     ReservedStatus,
-    /// The message went to the wrong kind of address (§3.3.3): a broadcast one sent to one device, or
-    /// the reverse.
+    /// The message went to the wrong kind of address (§3.3.3): a broadcast one sent to one device,
+    /// or the reverse.
     WrongDestination,
     /// The body is broken: too short, a byte of 128 or more, or a field out of range.
     Malformed,
@@ -106,8 +106,8 @@ impl Reason {
 impl NotUnderstood {
     /// Returns the refusal to send back from your address `own`.
     ///
-    /// Returns `None` if the sender is unknown, or if the message is itself an ACK or a NAK. Without
-    /// that rule two devices could refuse each other forever. The spec does not say so.
+    /// Returns `None` if the sender is unknown, or if the message is itself an ACK or a NAK.
+    /// Without that rule two devices could refuse each other forever. The spec does not say so.
     ///
     /// The NAK goes to the sender on the Device ID it used, or the Function Block if that was
     /// reserved. It is written in [`MESSAGE_FORMAT_VERSION`] (M2-101 §5.4). Its status follows

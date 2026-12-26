@@ -124,7 +124,8 @@ pub struct Request {
     pub flow_control: FlowControl,
     /// Which part of a list (`offset` and `limit`).
     pub page: Option<Page>,
-    /// Whether a Set replaces all the data or some of it (`setPartial`, M2-103 §10; absent means all).
+    /// Whether a Set replaces all the data or some of it (`setPartial`, M2-103 §10; absent means
+    /// all).
     pub set_scope: Change,
     /// The type of data that is not JSON (`mediaType`, M2-103 §7.5).
     pub media_type: Option<MediaType>,
@@ -295,7 +296,8 @@ pub struct Reply {
     pub mutual_encoding: Option<Mutual>,
     /// How long the data may be reused (`cacheTime`, M2-103 §7.4.3).
     pub cache_time: Option<CacheTime>,
-    /// How many entries the whole list has, whichever part was asked for (`totalCount`, M2-103 §8.6.2).
+    /// How many entries the whole list has, whichever part was asked for (`totalCount`, M2-103
+    /// §8.6.2).
     pub total_count: Option<u32>,
     /// The id given to a new Subscription (`subscribeId`, M2-103 §11.1).
     pub subscribe_id: Option<SubscribeId>,
@@ -423,7 +425,8 @@ pub enum Subscription {
     ///
     /// The rest of the header is that of a Get. The Responder picks the Subscription Id.
     Start(Request),
-    /// `partial`, from the Responder: the data that follows changes some properties, as a Partial Set does.
+    /// `partial`, from the Responder: the data that follows changes some properties, as a Partial
+    /// Set does.
     Partial(Update),
     /// `full`, from the Responder: the data that follows is all of it, as in a reply to a Get.
     Full(Update),

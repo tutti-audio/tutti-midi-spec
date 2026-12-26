@@ -1,7 +1,8 @@
-//! Links from one piece of data to another, and the columns of a list on screen (M2-103 §13, §14.5).
+//! Links from one piece of data to another, and the columns of a list on screen (M2-103 §13,
+//! §14.5).
 //!
-//! A *Link* names another Resource that says more about an object. A *Column* says what one column of a
-//! table made from a List Resource shows.
+//! A *Link* names another Resource that says more about an object. A *Column* says what one column
+//! of a table made from a List Resource shows.
 //!
 //! # Examples
 //!
@@ -144,7 +145,8 @@ pub struct SelectorAction {
     pub action_resource: resource::Resource,
     /// Which entry of it (`actionResId`).
     pub action_res_id: Option<ResourceId>,
-    /// The property of the chosen entry whose value is the data to set (`selectedProperty`, required).
+    /// The property of the chosen entry whose value is the data to set (`selectedProperty`,
+    /// required).
     pub selected_property: PropertyName,
 }
 

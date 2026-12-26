@@ -14,9 +14,9 @@ use crate::{EndpointIdentity, bye, nak};
 
 /// Something that happened to a connection.
 ///
-/// [`Client::next_event`](crate::Client::next_event) and [`Host::next_event`](crate::Host::next_event)
-/// return it. Each variant is one of the changes in a connection's life that M2-124 section 6
-/// describes.
+/// [`Client::next_event`](crate::Client::next_event) and
+/// [`Host::next_event`](crate::Host::next_event) return it. Each variant is one of the changes in a
+/// connection's life that M2-124 section 6 describes.
 ///
 /// # Examples
 ///
@@ -109,13 +109,14 @@ impl Event {
     /// Returns `true` if you may need to stop notes that are left sounding after this event.
     ///
     /// It is `true` for [`SessionReset`](Self::SessionReset) and for every
-    /// [`UmpDataLost`](Self::UmpDataLost), since it loses MIDI data, and `false` otherwise. M2-124 says
-    /// so in two places. Section 6.11: "Both Devices might perform other actions to reset their own
-    /// state such as notifying the application layer, so it can reset state such as stop hanging notes,
-    /// for example by issuing an All Notes Off." Section 7.2.4: "If a Device receives the Retransmit
-    /// Error Command, the requested UMP data is probably lost and cannot be retrieved. The Device may
-    /// determine a recovery process appropriate to its own implementation and the unique circumstances,
-    /// such as triggering an all-notes off." Both are optional ("might", "may").
+    /// [`UmpDataLost`](Self::UmpDataLost), since it loses MIDI data, and `false` otherwise. M2-124
+    /// says so in two places. Section 6.11: "Both Devices might perform other actions to reset
+    /// their own state such as notifying the application layer, so it can reset state such as stop
+    /// hanging notes, for example by issuing an All Notes Off." Section 7.2.4: "If a Device
+    /// receives the Retransmit Error Command, the requested UMP data is probably lost and cannot be
+    /// retrieved. The Device may determine a recovery process appropriate to its own implementation
+    /// and the unique circumstances, such as triggering an all-notes off." Both are optional
+    /// ("might", "may").
     ///
     /// # Examples
     ///

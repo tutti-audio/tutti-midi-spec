@@ -4,8 +4,9 @@
 //! ([`tutti_ump::discovery::Initiator`]) needs Function Blocks, which such a port lacks (M2-104
 //! Appendix I).
 //!
-//! [`Inquiry`] sends nothing and reads no clock itself. Each method adds [`Action`]s to a collection
-//! you pass in, and you carry them out. Methods that depend on time take the current [`Instant`].
+//! [`Inquiry`] sends nothing and reads no clock itself. Each method adds [`Action`]s to a
+//! collection you pass in, and you carry them out. Methods that depend on time take the current
+//! [`Instant`].
 //!
 //! The specification sets no timeout or retry count, so you choose both. A request with no reply
 //! within the timeout is sent again, up to your number of attempts. A device that never answers is
@@ -82,8 +83,8 @@ pub struct Inquiry {
 impl Inquiry {
     /// Starts an inquiry on `group` at `now`, and adds the first request to `out`.
     ///
-    /// A request with no reply within `timeout` is sent again, up to `attempts` sends in all, the first
-    /// included. See [the type's example](Self#examples).
+    /// A request with no reply within `timeout` is sent again, up to `attempts` sends in all, the
+    /// first included. See [the type's example](Self#examples).
     #[must_use]
     #[expect(
         clippy::missing_panics_doc,

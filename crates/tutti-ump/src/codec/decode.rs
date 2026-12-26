@@ -80,19 +80,18 @@ impl Ump {
     /// # Reserved values and bits
     ///
     /// A reserved value in a field with a fixed set of values does not fail. It is kept, as
-    /// [`MaybeReserved::Reserved`] or the reserved variant
-    /// of its enum, and encodes back unchanged. Such variants are
+    /// [`MaybeReserved::Reserved`] or the reserved variant of its enum, and encodes back unchanged.
+    /// Such variants are
     /// [`ReservedTicksPerQuarterNote`](crate::utility::DeltaClockstamp::ReservedTicksPerQuarterNote),
-    /// [`BarAccents::Reserved`] and
-    /// [`Attribute::Other`] (a type past M2-104's four, which a
+    /// [`BarAccents::Reserved`] and [`Attribute::Other`] (a type past M2-104's four, which a
     /// Profile may use).
     ///
     /// Bits the specification marks reserved are ignored (M2-104 section 2.1.3).
     ///
     /// # Translating
     ///
-    /// Decoding never translates. A MIDI 1.0 Note On with velocity 0 decodes as a Note On. To read it
-    /// as a Note Off, or to scale between the protocols, use `midi2::ChannelVoice::try_from`,
+    /// Decoding never translates. A MIDI 1.0 Note On with velocity 0 decodes as a Note On. To read
+    /// it as a Note Off, or to scale between the protocols, use `midi2::ChannelVoice::try_from`,
     /// [`Message::to_midi1`] or [`Message::to_midi2`].
     ///
     /// # Examples

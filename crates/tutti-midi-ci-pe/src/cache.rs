@@ -63,8 +63,8 @@ pub enum Scope {
     /// All replies for one Resource entry are kept and expire together.
     ///
     /// They expire at the earliest of their `cacheTime`s. A later reply with a shorter time brings
-    /// that forward, and none pushes it back. A reply arriving after that time finds the earlier ones
-    /// dropped.
+    /// that forward, and none pushes it back. A reply arriving after that time finds the earlier
+    /// ones dropped.
     PerResource,
 }
 

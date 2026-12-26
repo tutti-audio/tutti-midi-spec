@@ -8,7 +8,8 @@ use crate::inline_list::InlineList;
 
 /// One key and its new pitch (`kk xx yy zz`).
 ///
-/// Specification: MIDI Tuning Updated Specification, section "SINGLE NOTE TUNING CHANGE (REAL-TIME)" (`kk xx yy zz`).
+/// Specification: MIDI Tuning Updated Specification, section "SINGLE NOTE TUNING CHANGE
+/// (REAL-TIME)" (`kk xx yy zz`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct KeyChange {

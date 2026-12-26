@@ -9,8 +9,8 @@ pub(super) const FRACTION_STEPS: u32 = U14::MAX.get() as u32 + 1;
 
 /// The pitch a key is tuned to, as MTS sends it: a semitone and a fraction above it.
 ///
-/// The range runs from MIDI note 0 to just under note 128, in steps of about 0.0061 cents (a cent is
-/// a hundredth of a semitone). One value, [`NO_CHANGE`](Self::NO_CHANGE) (`7F 7F 7F`, the raw
+/// The range runs from MIDI note 0 to just under note 128, in steps of about 0.0061 cents (a cent
+/// is a hundredth of a semitone). One value, [`NO_CHANGE`](Self::NO_CHANGE) (`7F 7F 7F`, the raw
 /// `0x1F_FFFF`), means "leave this key alone"; its [`pitch`](Self::pitch) is `None`.
 ///
 /// The raw number is `semitone << 14 | fraction`, and `new` refuses a bit above the 21st.
@@ -121,9 +121,9 @@ impl FrequencyData {
 
     /// Returns the value nearest `pitch` (semitones above note 0), or `None` if there is none.
     ///
-    /// There is none when the nearest step is below note 0 or above [`TOP`](Self::TOP), or `pitch` is a
-    /// NaN. It never returns [`NO_CHANGE`](Self::NO_CHANGE). Unlike [`nearest`](Self::nearest), it does
-    /// not clamp.
+    /// There is none when the nearest step is below note 0 or above [`TOP`](Self::TOP), or `pitch`
+    /// is a NaN. It never returns [`NO_CHANGE`](Self::NO_CHANGE). Unlike
+    /// [`nearest`](Self::nearest), it does not clamp.
     ///
     /// # Examples
     ///

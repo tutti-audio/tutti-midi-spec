@@ -1,5 +1,5 @@
-//! Information fields: the values a device reports in a response, and that WRITE loads (RP-013 pp.44
-//! to 74).
+//! Information fields: the values a device reports in a response, and that WRITE loads (RP-013
+//! pp.44 to 74).
 
 use crate::machine_control::generator;
 use crate::machine_control::mtc;
@@ -73,7 +73,8 @@ impl From<TimeCodeName> for InformationFieldName {
     }
 }
 
-/// How the device's transport state is going (`aaa` of the tally's status byte, RP-013 pp.56 and 57).
+/// How the device's transport state is going (`aaa` of the tally's status byte, RP-013 pp.56 and
+/// 57).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
 pub enum McsSuccess {
     /// `000`: still changing to the state.
@@ -226,7 +227,8 @@ pub enum FastMode {
     Local,
 }
 
-/// RECORD MODE (`4C`, RP-013 p.60): what recording does. ATR is an audio tape recorder, VTR a video one.
+/// RECORD MODE (`4C`, RP-013 p.60): what recording does. ATR is an audio tape recorder, VTR a video
+/// one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
 pub enum RecordMode {
     /// `00`: recording is off.
@@ -333,7 +335,8 @@ pub enum PlaySpeedReference {
     Local,
 }
 
-/// LIFTER DEFEAT (`57`, RP-013 p.66): whether the tape lifters, which hold tape off the heads while winding, are disabled.
+/// LIFTER DEFEAT (`57`, RP-013 p.66): whether the tape lifters, which hold tape off the heads while
+/// winding, are disabled.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
 pub enum LifterDefeat {
     /// `00`: the lifters work.
@@ -403,7 +406,8 @@ pub enum CommandSuccess {
     Failure,
 }
 
-/// VITC INSERT ENABLE (`63`, RP-013 p.72): whether time code is written into the video picture, and on which lines.
+/// VITC INSERT ENABLE (`63`, RP-013 p.72): whether time code is written into the video picture, and
+/// on which lines.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct VitcInsertEnable {
     /// `00` disable, `01` enable, `7F` as selected locally.
@@ -503,7 +507,8 @@ pub struct Segment {
 }
 
 impl Segment {
-    /// Creates the segment holding `bytes`, at `place`, with `remaining` segments after it (the last has `0`).
+    /// Creates the segment holding `bytes`, at `place`, with `remaining` segments after it (the
+    /// last has `0`).
     ///
     /// # Examples
     ///
@@ -548,8 +553,8 @@ impl Segment {
 
 /// The error codes of COMMAND ERROR (RP-013 pp.52 and 53).
 ///
-/// `01` to `09` are major errors, `20` to `26` are errors met while carrying out a command, and `40`
-/// to `63` depend on what the device implements.
+/// `01` to `09` are major errors, `20` to `26` are errors met while carrying out a command, and
+/// `40` to `63` depend on what the device implements.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
 pub enum ErrorKind {
     /// `01`: a message is too long to receive.
@@ -649,8 +654,8 @@ pub enum ErrorKind {
 
 /// The error code of a COMMAND ERROR field.
 ///
-/// It is either a code from the table or one from an extension set. The specification reserves those
-/// and classes each by its final byte (RP-013 p.52).
+/// It is either a code from the table or one from an extension set. The specification reserves
+/// those and classes each by its final byte (RP-013 p.52).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum ErrorCode {
     /// A code from the table.
@@ -723,7 +728,8 @@ pub struct ErrorReport {
 pub struct SupportBitmap(Fragment);
 
 impl SupportBitmap {
-    /// Creates the bitmap from its bytes, or returns `None` for more than [`Fragment::MAX`] of them.
+    /// Creates the bitmap from its bytes, or returns `None` for more than [`Fragment::MAX`] of
+    /// them.
     ///
     /// # Examples
     ///
@@ -797,8 +803,8 @@ pub struct Signature {
 
 /// A field whose code the specification leaves undefined.
 ///
-/// Its code gives its length (RP-013 p.6), so a response holding it can be read past without knowing
-/// what it means.
+/// Its code gives its length (RP-013 p.6), so a response holding it can be read past without
+/// knowing what it means.
 ///
 /// Writing puts out the name and data as they are, with a count only for codes `40` to `77`. Codes
 /// `01` to `1F` must hold 5 bytes and `20` to `3F` 2 bytes. Other lengths are not refused, and the
@@ -880,7 +886,8 @@ pub enum InformationField {
     StepLength(U7),
     /// PLAY SPEED REFERENCE (`55`).
     PlaySpeedReference(PlaySpeedReference),
-    /// FIXED SPEED (`56`): `3F` next lower, `40` medium, `41` next higher, `7F` as selected locally.
+    /// FIXED SPEED (`56`): `3F` next lower, `40` medium, `41` next higher, `7F` as selected
+    /// locally.
     FixedSpeed(U7),
     /// LIFTER DEFEAT (`57`).
     LifterDefeat(LifterDefeat),

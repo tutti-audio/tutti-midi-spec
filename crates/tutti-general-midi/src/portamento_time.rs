@@ -7,7 +7,8 @@ use tutti_midi1::U14;
 use tutti_midi1::channel_voice::NoteNumber;
 use tutti_units::{Cents, Seconds, Semitones};
 
-/// The recommended glide speed at seven settings of the knob, as `(setting, cents per millisecond)`.
+/// The recommended glide speed at seven settings of the knob, as
+/// `(setting, cents per millisecond)`.
 ///
 /// The points are read from the figure in section 3.3.3, which has a logarithmic axis. The two
 /// ends are the ends of the figure's axis, 1,000 and 0.01, and the others are where the curve

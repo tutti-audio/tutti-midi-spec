@@ -33,7 +33,8 @@ impl Velocity {
     /// Velocity 0.
     pub const MIN: Self = Self(0);
 
-    /// The middle, `0x8000`, which is what a MIDI 1.0 velocity of 64 scales up to (M2-115 section 3).
+    /// The middle, `0x8000`, which is what a MIDI 1.0 velocity of 64 scales up to (M2-115 section
+    /// 3).
     pub const CENTER: Self = Self(0x8000);
 
     /// The hardest strike, `0xFFFF`.
@@ -61,8 +62,8 @@ impl Velocity {
 impl Velocity {
     /// Returns the velocity on the MIDI 1.0 scale: the top 7 bits (M2-115 section 3.4).
     ///
-    /// A small non-zero velocity, below `0x0200`, becomes 0. MIDI 1.0 reads a Note On of 0 as a Note
-    /// Off, so use [`to_note_on_u7`](Self::to_note_on_u7) for a Note On.
+    /// A small non-zero velocity, below `0x0200`, becomes 0. MIDI 1.0 reads a Note On of 0 as a
+    /// Note Off, so use [`to_note_on_u7`](Self::to_note_on_u7) for a Note On.
     ///
     /// # Examples
     ///

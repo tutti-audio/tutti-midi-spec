@@ -42,9 +42,9 @@ pub struct UserBits {
 impl UserBits {
     /// Returns the user bits carrying four 8-bit `characters`, with both flags clear.
     ///
-    /// The groups "should be reassembled as four 8-bit characters in the order: hhhhgggg ffffeeee dddd
-    /// cccc bbbbaaaa", so the first character's upper half is Group 8 and the last one's lower half
-    /// Group 1.
+    /// The groups "should be reassembled as four 8-bit characters in the order: hhhhgggg ffffeeee
+    /// dddd cccc bbbbaaaa", so the first character's upper half is Group 8 and the last one's lower
+    /// half Group 1.
     ///
     /// See [the type's example](Self#examples).
     #[must_use]

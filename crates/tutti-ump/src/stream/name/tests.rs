@@ -49,8 +49,8 @@ fn a_nul_cannot_be_in_a_name_because_it_ends_one() {
     assert_eq!(EndpointName::new("Pièce 5").unwrap().as_str(), "Pièce 5");
 }
 
-/// M2-104 section 1.8: MIDI messages carry only NFC-normalized UTF-8 text. A name is kept as given: text in NFC
-/// is kept, text that is not is refused, never composed.
+/// M2-104 section 1.8: MIDI messages carry only NFC-normalized UTF-8 text. A name is kept as given:
+/// text in NFC is kept, text that is not is refused, never composed.
 #[test]
 fn a_name_is_refused_unless_it_is_in_nfc() {
     // "e" and a combining acute accent are not NFC: the one character "é" is.

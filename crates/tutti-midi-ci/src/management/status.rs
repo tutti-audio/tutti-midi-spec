@@ -105,8 +105,8 @@ impl StatusDetails {
         Self(profile.to_bytes().map(U7::masked))
     }
 
-    /// Creates the details of a Property Exchange message: its Request ID and the Chunk number (none
-    /// is 0).
+    /// Creates the details of a Property Exchange message: its Request ID and the Chunk number
+    /// (none is 0).
     ///
     /// See the [`StatusDetails`] example.
     #[must_use]

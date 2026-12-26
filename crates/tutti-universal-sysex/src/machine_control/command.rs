@@ -98,8 +98,8 @@ pub enum Event {
         event: Slot,
         /// When it triggers.
         flags: EventFlags,
-        /// The time code to compare against: `01` selected time code, `02` selected master code, `06`
-        /// generator time code, `07` MIDI time code input.
+        /// The time code to compare against: `01` selected time code, `02` selected master code,
+        /// `06` generator time code, `07` MIDI time code input.
         trigger_source: InformationFieldName,
         /// The register holding the trigger time, `08` to `0F`.
         time: InformationFieldName,
@@ -203,10 +203,10 @@ pub enum Command {
     ///
     /// # Time code rates
     ///
-    /// A device ignores the frame rate bits written to SELECTED TIME CODE (once time code has been read)
-    /// and to REQUESTED OFFSET (RP-013 Appendix B). Where such a field's frame number does not exist at
-    /// the rate its bits name, it is read at 30 frames non-drop, number unchanged. The other time code
-    /// fields are written with their rate.
+    /// A device ignores the frame rate bits written to SELECTED TIME CODE (once time code has been
+    /// read) and to REQUESTED OFFSET (RP-013 Appendix B). Where such a field's frame number does
+    /// not exist at the rate its bits name, it is read at 30 frames non-drop, number unchanged. The
+    /// other time code fields are written with their rate.
     Write(Sequence<InformationField>),
     /// `41`: change some bits of a field.
     MaskedWrite(MaskedWrite),

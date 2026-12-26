@@ -26,8 +26,9 @@ pub(crate) const TIMER_MAX: Duration = Duration::from_secs(60 * 60);
 
 /// Whether `raw` is a session timer's length: from 1 ms to 1 h.
 ///
-/// The bounds are this crate's, not the specification's (M2-124 section 6.13 and the other
-/// timers give no bound): no timer is zero, so a caller waiting until the deadline never spins, and none is past an hour, so an `Instant` plus a timer never overflows.
+/// The bounds are this crate's, not the specification's (M2-124 section 6.13 and the other timers
+/// give no bound): no timer is zero, so a caller waiting until the deadline never spins, and none
+/// is past an hour, so an `Instant` plus a timer never overflows.
 const fn is_timer_in_range(raw: Duration) -> bool {
     raw.as_nanos() >= TIMER_MIN.as_nanos() && raw.as_nanos() <= TIMER_MAX.as_nanos()
 }

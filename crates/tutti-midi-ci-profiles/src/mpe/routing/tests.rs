@@ -235,9 +235,9 @@ fn a_manager_message_reaches_all_notes_and_a_member_message_its_channels_notes()
     assert!(!Reach::MemberNotes(channel(3)).affects_released_notes());
 }
 
-/// M2-120 §4.7: All Sounds Off is answered on both kinds of Channel, and Reset All Controllers
-/// and All Notes Off on the Manager Channel only; Omni and Mono/Poly are never answered.
-/// Spec: m2-120/4.7#2, m2-120/4.7#4, m2-120/4.7#5, m2-120/4.7#7, m2-120/4.7#8, m2-120/rx/mode-messages
+/// M2-120 §4.7: All Sounds Off is answered on both kinds of Channel, and Reset All Controllers and
+/// All Notes Off on the Manager Channel only; Omni and Mono/Poly are never answered. Spec:
+/// m2-120/4.7#2, m2-120/4.7#4, m2-120/4.7#5, m2-120/4.7#7, m2-120/4.7#8, m2-120/rx/mode-messages
 #[test]
 fn mode_messages_are_answered_where_section_4_7_says() {
     let routing = routing(ChannelResponse::Polyphonic);

@@ -80,8 +80,8 @@ pub enum Untranslatable {
     /// A Control Change of controller 0, 6, 32, 38 or 98 to 101
     /// ([`is_ignored_by_midi2_receivers`]).
     ///
-    /// A MIDI 2.0 receiver ignores it (M2-104 section 7.4.6), so it is not the MIDI 1.0 controller of
-    /// that number. Bank Select and the settings come from Program Change and the Registered and
+    /// A MIDI 2.0 receiver ignores it (M2-104 section 7.4.6), so it is not the MIDI 1.0 controller
+    /// of that number. Bank Select and the settings come from Program Change and the Registered and
     /// Assignable Controllers (D.2.3, D.2.4).
     #[error("a Control Change a MIDI 2.0 receiver ignores has no MIDI 1.0 message")]
     Ignored(#[source] IgnoredInMidi2Error),
@@ -290,8 +290,8 @@ impl Translation {
 
     /// Converts the 32-bit data of a device-specific setting to 14 bits.
     ///
-    /// Also used for a Registered Controller that is scaled from its middle. The result is the top 14
-    /// bits, as [`BendValue::to_u14`] gives, with this mode applied.
+    /// Also used for a Registered Controller that is scaled from its middle. The result is the top
+    /// 14 bits, as [`BendValue::to_u14`] gives, with this mode applied.
     ///
     /// # Examples
     ///
@@ -331,9 +331,10 @@ impl Translation {
         (byte, prefixed.then_some(low))
     }
 
-    /// The MIDI 1.0 messages of the MIDI 2.0 `voice` on `address`, with this mode's
-    /// extremes (D.1.5): one for a plain voice message, two for a Note On or Off with a
-    /// velocity prefix, three for a Program Change with a bank, four for a Registered or Assignable Controller (D.2.3).
+    /// The MIDI 1.0 messages of the MIDI 2.0 `voice` on `address`, with this mode's extremes
+    /// (D.1.5): one for a plain voice message, two for a Note On or Off with a velocity prefix,
+    /// three for a Program Change with a bank, four for a Registered or Assignable Controller
+    /// (D.2.3).
     fn voice(
         self,
         address: Address,
@@ -550,8 +551,8 @@ impl TryFrom<tutti_midi1::channel_voice::Message> for midi2::ChannelVoice {
 impl Message {
     /// Converts a MIDI 1.0 note or knob message to MIDI 2.0, leaving every other message as it is.
     ///
-    /// The address is kept, and the conversion is that of `crate::midi2::ChannelVoice::try_from`. It
-    /// sees one message only. So a Control Change that belongs to a Bank Select, Data Entry or
+    /// The address is kept, and the conversion is that of `crate::midi2::ChannelVoice::try_from`.
+    /// It sees one message only. So a Control Change that belongs to a Bank Select, Data Entry or
     /// parameter sequence is refused. A [`Translator`] converts those.
     ///
     /// # Errors
@@ -618,8 +619,8 @@ impl Message {
     /// Appendix D.2).
     ///
     /// It keeps no state, so it suits an output that speaks only MIDI 1.0. `extremes` says how the
-    /// lowest and highest values convert (see [`Translation`]). At most four messages of three bytes
-    /// each come out.
+    /// lowest and highest values convert (see [`Translation`]). At most four messages of three
+    /// bytes each come out.
     ///
     /// # What comes out
     ///
@@ -633,8 +634,8 @@ impl Message {
     ///
     /// # Velocity
     ///
-    /// The prefix carries the low 7 bits of the top 14, and the note the top 7. The prefix is
-    /// left out when those low bits are 0. It is also left out when the velocity is one a 7-bit value
+    /// The prefix carries the low 7 bits of the top 14, and the note the top 7. The prefix is left
+    /// out when those low bits are 0. It is also left out when the velocity is one a 7-bit value
     /// scales up to, so that such a value comes back unchanged (D.1.2). A [`Translator`] reads the
     /// prefix back.
     ///
@@ -654,8 +655,8 @@ impl Message {
     ///
     /// # Errors
     ///
-    /// Returns [`Untranslatable`], naming the kind of message. A MIDI 2.0 Control Change of CC 0, 6,
-    /// 32, 38 or 98 to 101 is refused, because as MIDI 1.0 it would select a bank or a setting
+    /// Returns [`Untranslatable`], naming the kind of message. A MIDI 2.0 Control Change of CC 0,
+    /// 6, 32, 38 or 98 to 101 is refused, because as MIDI 1.0 it would select a bank or a setting
     /// (M2-104 section 7.4.6). So are per-note and relative controllers, per-note management, and
     /// every Utility, SysEx7, Data 128, Flex and Stream message. A SysEx7 payload goes out through
     /// [`frame`](crate::midi1::data_format::system_exclusive).
