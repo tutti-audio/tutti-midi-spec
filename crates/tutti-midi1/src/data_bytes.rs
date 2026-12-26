@@ -20,6 +20,7 @@ use crate::U7;
 /// use tutti_midi1::{U7, data_types::DataBytes};
 ///
 /// let number = DataBytes::new(0x1234, 3).unwrap();
+/// assert_eq!((number.get(), number.width()), (0x1234, 3));
 /// let bytes: Vec<u8> = number.to_le_bytes().map(U7::get).collect();
 /// assert_eq!(bytes, [0x34, 0x24, 0x00]);
 /// assert_eq!(DataBytes::new(0x4000, 2), None);
@@ -41,7 +42,7 @@ impl DataBytes {
     ///
     /// # Examples
     ///
-    /// See [`DataBytes`].
+    /// See [`DataBytes`](DataBytes#examples) for an example.
     #[must_use]
     pub const fn new(value: u64, width: u8) -> Option<Self> {
         if width == 0 || width > Self::MAX_WIDTH || value >> (7 * width as u32) != 0 {
@@ -52,12 +53,16 @@ impl DataBytes {
     }
 
     /// Returns the number.
+    ///
+    /// See [`DataBytes`](DataBytes#examples) for an example.
     #[must_use]
     pub const fn get(self) -> u64 {
         self.value
     }
 
     /// Returns how many data bytes carry it.
+    ///
+    /// See [`DataBytes`](DataBytes#examples) for an example.
     #[must_use]
     pub const fn width(self) -> u8 {
         self.width
@@ -178,7 +183,7 @@ impl DataBytes {
     ///
     /// # Examples
     ///
-    /// See [`DataBytes`].
+    /// See [`DataBytes`](DataBytes#examples) for an example.
     pub fn to_le_bytes(self) -> impl ExactSizeIterator<Item = U7> + DoubleEndedIterator + Clone {
         (0..self.width).map(move |place| {
             U7::masked(u8::try_from(self.value >> (7 * u32::from(place)) & 0x7F).unwrap_or(0))

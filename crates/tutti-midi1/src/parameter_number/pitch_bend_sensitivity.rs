@@ -45,8 +45,10 @@ impl Cents {
 ///
 /// let range = PitchBendSensitivity::new(U7::new(2).unwrap(), Cents::new(50).unwrap());
 /// assert_eq!(range.range().get(), 2.5);
+/// assert_eq!(range.cents().get(), 50);
 /// let data = DataEntry::from(range);
 /// assert_eq!((data.msb().get(), data.lsb().get()), (2, 50));
+/// assert_eq!(range.to_data_entry(), data);
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
@@ -60,7 +62,7 @@ impl PitchBendSensitivity {
     ///
     /// # Examples
     ///
-    /// See [`PitchBendSensitivity`].
+    /// See [`PitchBendSensitivity`](PitchBendSensitivity#examples) for an example.
     #[must_use]
     pub const fn new(semitones: U7, cents: Cents) -> Self {
         Self { semitones, cents }
@@ -82,6 +84,8 @@ impl PitchBendSensitivity {
     }
 
     /// Returns the cents part of the range, 0 to 99.
+    ///
+    /// See [`PitchBendSensitivity`](PitchBendSensitivity#examples) for an example.
     #[must_use]
     pub const fn cents(self) -> Cents {
         self.cents
@@ -102,7 +106,7 @@ impl PitchBendSensitivity {
     ///
     /// # Examples
     ///
-    /// See [`PitchBendSensitivity`].
+    /// See [`PitchBendSensitivity`](PitchBendSensitivity#examples) for an example.
     #[must_use]
     pub const fn to_data_entry(self) -> DataEntry {
         DataEntry::new(self.semitones, U7::masked(self.cents.get()))

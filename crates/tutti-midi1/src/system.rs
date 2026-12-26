@@ -51,7 +51,7 @@ impl QuarterFrame {
     ///
     /// # Examples
     ///
-    /// See [`QuarterFrame`].
+    /// See [`QuarterFrame`](QuarterFrame#examples) for an example.
     #[must_use]
     pub const fn from_data(data: U7) -> Self {
         Self(data)
@@ -74,18 +74,24 @@ impl QuarterFrame {
     }
 
     /// Returns the data byte, `0nnndddd`.
+    ///
+    /// See [`QuarterFrame`](QuarterFrame#examples) for an example.
     #[must_use]
     pub const fn data(self) -> U7 {
         self.0
     }
 
     /// Returns the Message Type, which says which piece of the time code this is.
+    ///
+    /// See [`QuarterFrame`](QuarterFrame#examples) for an example.
     #[must_use]
     pub const fn message_type(self) -> MessageType {
         MessageType::masked(self.0.get() >> 4)
     }
 
     /// Returns the four bits of time code it carries, 0 to 15.
+    ///
+    /// See [`QuarterFrame`](QuarterFrame#examples) for an example.
     #[must_use]
     pub const fn nibble(self) -> U4 {
         U4::masked(self.0.get())

@@ -29,6 +29,8 @@ use super::{Mode, NumberOfChannels};
 /// let one = U7::new(1).unwrap();
 /// assert!(receiver.receive(MidiChannel::MIN, ControllerNumber::MONO_MODE_ON, one));
 /// assert_eq!(receiver.mode(), Mode::OmniOffMono);
+/// assert_eq!(receiver.basic_channel(), MidiChannel::MIN);
+/// assert_eq!(receiver.channels().get(), 1);
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Receiver {
@@ -51,18 +53,24 @@ impl Receiver {
     }
 
     /// Returns the Basic Channel.
+    ///
+    /// See [`Receiver`](Receiver#examples) for an example.
     #[must_use]
     pub const fn basic_channel(self) -> MidiChannel {
         self.basic
     }
 
     /// Returns the mode it is in.
+    ///
+    /// See [`Receiver`](Receiver#examples) for an example.
     #[must_use]
     pub const fn mode(self) -> Mode {
         self.mode
     }
 
     /// Returns the channel count the last Mono Mode On asked for.
+    ///
+    /// See [`Receiver`](Receiver#examples) for an example.
     #[must_use]
     pub const fn channels(self) -> NumberOfChannels {
         self.channels

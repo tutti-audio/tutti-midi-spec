@@ -65,7 +65,7 @@ impl IdentityReply {
     ///
     /// # Examples
     ///
-    /// See [`IdentityReply`].
+    /// See [`IdentityReply`](IdentityReply#examples) for an example.
     #[must_use]
     pub const fn from_bytes(bytes: [u8; Self::BYTES]) -> Option<Self> {
         let [a, b, c, f, g, m, n, r, s, t, u] = bytes;
@@ -186,6 +186,8 @@ impl From<SoftwareRevisionLevel> for [U7; 4] {
 
 impl SoftwareRevisionLevel {
     /// Returns the four bytes.
+    ///
+    /// See [`SoftwareRevisionLevel`](SoftwareRevisionLevel#examples) for an example.
     #[must_use]
     pub const fn get(self) -> [U7; 4] {
         self.0

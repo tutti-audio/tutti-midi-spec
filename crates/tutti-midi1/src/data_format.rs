@@ -451,7 +451,7 @@ impl Parser {
 
     /// Reads one byte, and returns the message it completes, if any.
     ///
-    /// See [`Parser`] for examples.
+    /// See [`Parser`](Parser#examples) for an example.
     #[must_use]
     pub fn push(&mut self, byte: u8) -> Option<Message> {
         match byte {
@@ -467,7 +467,7 @@ impl Parser {
 
     /// Reads every byte of `bytes`, returning an iterator over the messages they complete.
     ///
-    /// The bytes are read as the iterator is used. See [`Parser`] for examples.
+    /// The bytes are read as the iterator is used. See [`Parser`](Parser#examples) for an example.
     pub fn push_all<'a>(&'a mut self, bytes: &'a [u8]) -> impl Iterator<Item = Message> + 'a {
         bytes.iter().filter_map(|&b| self.push(b))
     }

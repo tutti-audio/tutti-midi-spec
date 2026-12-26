@@ -202,6 +202,8 @@ impl U14 {
     }
 
     /// Returns the upper seven bits: the second data byte of a pitch bend or song position.
+    ///
+    /// See [`U14::from_msb_lsb`](Self::from_msb_lsb) for an example.
     #[inline]
     #[must_use]
     pub const fn msb(self) -> U7 {
@@ -209,6 +211,8 @@ impl U14 {
     }
 
     /// Returns the lower seven bits: the first data byte.
+    ///
+    /// See [`U14::from_msb_lsb`](Self::from_msb_lsb) for an example.
     #[inline]
     #[must_use]
     pub const fn lsb(self) -> U7 {
@@ -581,18 +585,70 @@ impl U7 {
 }
 
 impl U14 {
-    /// Returns the value of the four data bytes that start `input`, low byte first, and the rest.
+    /// Returns the value of the two data bytes that start `input`, low byte first, and the rest.
     ///
-    /// A MUID is read this way.
+    /// Returns `None` if `input` has fewer than two bytes, or one of the two has its top bit set.
     ///
     /// # Examples
     ///
-    /// ```
-    /// use tutti_midi1::data_types::U28;
+    /// A pitch wheel at rest, then one more byte. The low byte comes first (MIDI 1.0 Pitch Bend
+    /// Change):
     ///
-    /// let (value, rest) = U28::split_first_le_bytes(&[1, 0, 0, 0, 7]).unwrap();
-    /// assert_eq!((value.get(), rest), (1, &[7][..]));
-    /// assert_eq!(U28::split_first_le_bytes(&[1, 2, 3]), None);
+    /// ```
+    /// use tutti_midi1::U14;
+    ///
+    /// let (bend, rest) = U14::split_first_le_bytes(&[0x00, 0x40, 7]).unwrap();
+    /// assert_eq!((bend, rest), (U14::CENTER, &[7][..]));
+    /// assert_eq!(U14::split_first_le_bytes(&[0x00]), None);
+    /// // The high byte first gives the same value from the bytes the other way round.
+    /// let (same, _) = U14::split_first_be_bytes(&[0x40, 0x00]).unwrap();
+    /// assert_eq!(same, U14::CENTER);
+    /// ```
+    #[must_use]
+    pub const fn split_first_le_bytes(input: &[u8]) -> Option<(Self, &[u8])> {
+        match input.split_first_chunk() {
+            Some((&bytes, rest)) => match Self::from_le_bytes(bytes) {
+                Some(value) => Some((value, rest)),
+                None => None,
+            },
+            None => None,
+        }
+    }
+
+    /// Returns the value of the two data bytes that start `input`, high byte first, and the rest.
+    ///
+    /// Returns `None` if `input` has fewer than two bytes, or one of the two has its top bit set.
+    /// See [`split_first_le_bytes`](Self::split_first_le_bytes) for an example.
+    #[must_use]
+    pub const fn split_first_be_bytes(input: &[u8]) -> Option<(Self, &[u8])> {
+        match input.split_first_chunk() {
+            Some((&[msb, lsb], rest)) => match Self::from_le_bytes([lsb, msb]) {
+                Some(value) => Some((value, rest)),
+                None => None,
+            },
+            None => None,
+        }
+    }
+}
+
+impl U21 {
+    /// Returns the value of the three data bytes that start `input`, low byte first, and the rest.
+    ///
+    /// A Sample Dump number is in this order. Returns `None` if `input` has fewer than three bytes,
+    /// or one of the three has its top bit set.
+    ///
+    /// # Examples
+    ///
+    /// A sample period of 22 675 ns, the period at 44.1 kHz, then one more byte:
+    ///
+    /// ```
+    /// use tutti_midi1::data_types::U21;
+    ///
+    /// let (period, rest) = U21::split_first_le_bytes(&[0x13, 0x31, 0x01, 7]).unwrap();
+    /// assert_eq!((period.get(), rest), (22_675, &[7][..]));
+    /// let (same, _) = U21::split_first_be_bytes(&[0x01, 0x31, 0x13]).unwrap();
+    /// assert_eq!(same, period);
+    /// assert_eq!(U21::split_first_le_bytes(&[0x13, 0x31]), None);
     /// ```
     #[must_use]
     pub const fn split_first_le_bytes(input: &[u8]) -> Option<(Self, &[u8])> {
@@ -607,36 +663,9 @@ impl U14 {
 
     /// Returns the value of the three data bytes that start `input`, high byte first, and the rest.
     ///
-    /// A MIDI Tuning channel mask is in this order. See
+    /// A MIDI Tuning channel mask is in this order. Returns `None` if `input` has fewer than three
+    /// bytes, or one of the three has its top bit set. See
     /// [`split_first_le_bytes`](Self::split_first_le_bytes) for an example.
-    #[must_use]
-    pub const fn split_first_be_bytes(input: &[u8]) -> Option<(Self, &[u8])> {
-        match input.split_first_chunk() {
-            Some((&[msb, lsb], rest)) => match Self::from_le_bytes([lsb, msb]) {
-                Some(value) => Some((value, rest)),
-                None => None,
-            },
-            None => None,
-        }
-    }
-}
-
-impl U21 {
-    /// The value of the three data bytes that open `input`, least significant first (a Sample
-    /// Dump number), and the bytes after them.
-    #[must_use]
-    pub const fn split_first_le_bytes(input: &[u8]) -> Option<(Self, &[u8])> {
-        match input.split_first_chunk() {
-            Some((&bytes, rest)) => match Self::from_le_bytes(bytes) {
-                Some(value) => Some((value, rest)),
-                None => None,
-            },
-            None => None,
-        }
-    }
-
-    /// The value of the three data bytes that open `input`, most significant first (a MIDI Tuning
-    /// channel mask), and the bytes after them.
     #[must_use]
     pub const fn split_first_be_bytes(input: &[u8]) -> Option<(Self, &[u8])> {
         match input.split_first_chunk() {
@@ -650,8 +679,20 @@ impl U21 {
 }
 
 impl U28 {
-    /// The value of the four data bytes that open `input`, least significant first (a MUID), and
-    /// the bytes after them.
+    /// Returns the value of the four data bytes that start `input`, low byte first, and the rest.
+    ///
+    /// A MUID, the number a MIDI-CI device goes by, is read this way. Returns `None` if `input` has
+    /// fewer than four bytes, or one of the four has its top bit set.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi1::data_types::U28;
+    ///
+    /// let (value, rest) = U28::split_first_le_bytes(&[1, 0, 0, 0, 7]).unwrap();
+    /// assert_eq!((value.get(), rest), (1, &[7][..]));
+    /// assert_eq!(U28::split_first_le_bytes(&[1, 2, 3]), None);
+    /// ```
     #[must_use]
     pub const fn split_first_le_bytes(input: &[u8]) -> Option<(Self, &[u8])> {
         match input.split_first_chunk() {

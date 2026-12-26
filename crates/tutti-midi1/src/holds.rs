@@ -24,6 +24,8 @@ impl Release {
     }
 
     /// Returns `true` if the note should be released now.
+    ///
+    /// See [`Holds::redamp`](Holds::redamp) for an example.
     #[must_use]
     pub const fn is_now(self) -> bool {
         matches!(self, Self::Now)
@@ -44,6 +46,7 @@ impl Release {
 ///
 /// let mut note = Holds::struck();
 /// assert_eq!(note.key_up(true), Release::Kept);
+/// assert!(note.is_kept_by_pedal() && note.is_sustained());
 /// assert_eq!(note.sustain_up(), Release::Now);
 ///
 /// // Without the pedal, releasing the key releases the note.
@@ -77,7 +80,7 @@ impl Holds {
     ///
     /// # Examples
     ///
-    /// See [`Holds`].
+    /// See [`Holds`](Holds#examples) for an example.
     pub fn key_up(&mut self, pedal_down: bool) -> Release {
         self.key = false;
         if pedal_down {
@@ -151,6 +154,7 @@ impl Holds {
     ///
     /// let mut note = Holds::struck();
     /// note.sostenuto_down();
+    /// assert!(note.is_caught_by_sostenuto());
     /// assert_eq!(note.key_up(true), Release::Kept);
     /// assert_eq!(note.sustain_up(), Release::Kept);
     /// assert_eq!(note.sostenuto_up(), Release::Now);
@@ -173,24 +177,32 @@ impl Holds {
     }
 
     /// Returns `true` if the key is down.
+    ///
+    /// See [`Holds::sustain_up`](Holds::sustain_up) for an example.
     #[must_use]
     pub const fn is_key_down(self) -> bool {
         self.key
     }
 
     /// Returns `true` if a pedal keeps the note, whether or not the key does.
+    ///
+    /// See [`Holds`](Holds#examples) for an example.
     #[must_use]
     pub const fn is_kept_by_pedal(self) -> bool {
         self.sustain || self.sostenuto
     }
 
     /// Returns `true` if the sustain pedal keeps the note.
+    ///
+    /// See [`Holds`](Holds#examples) for an example.
     #[must_use]
     pub const fn is_sustained(self) -> bool {
         self.sustain
     }
 
     /// Returns `true` if sostenuto keeps the note.
+    ///
+    /// See [`Holds::sostenuto_down`](Holds::sostenuto_down) for an example.
     #[must_use]
     pub const fn is_caught_by_sostenuto(self) -> bool {
         self.sostenuto
@@ -224,13 +236,15 @@ impl SostenutoPedal {
     ///
     /// # Examples
     ///
-    /// See [`SostenutoPedal`].
+    /// See [`SostenutoPedal`](SostenutoPedal#examples) for an example.
     #[must_use]
     pub fn set_down(&mut self, down: bool) -> bool {
         core::mem::replace(&mut self.down, down) != down
     }
 
     /// Returns `true` if the pedal is down.
+    ///
+    /// See [`SostenutoPedal`](SostenutoPedal#examples) for an example.
     #[must_use]
     pub const fn is_down(self) -> bool {
         self.down

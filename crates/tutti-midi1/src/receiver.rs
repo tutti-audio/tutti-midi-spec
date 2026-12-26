@@ -1211,7 +1211,7 @@ impl<Id: Copy + Eq, V: Copy> Receiver<Id, V> {
     ///
     /// # Examples
     ///
-    /// See [`voice_channel`](Self::voice_channel).
+    /// See [`voice_channel`](Self::voice_channel) for an example.
     #[must_use]
     pub fn is_omni_on(&self, channel: MidiChannel) -> bool {
         self.mode(channel).is_omni_on()

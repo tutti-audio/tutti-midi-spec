@@ -108,6 +108,7 @@ impl Rpn {
     /// assert!(!Rpn::PITCH_BEND_SENSITIVITY.is_null());
     /// let tuned = Rpn::PITCH_BEND_SENSITIVITY.with_index(U7::new(1).unwrap());
     /// assert_eq!(tuned, Rpn::CHANNEL_FINE_TUNING);
+    /// assert_eq!(tuned.index().get(), 1);
     /// assert_eq!(tuned.with_bank(U7::new(3).unwrap()).bank().get(), 3);
     /// ```
     #[inline]
@@ -117,6 +118,8 @@ impl Rpn {
     }
 
     /// Returns the bank (the RPN high byte).
+    ///
+    /// See [`Rpn::is_null`](Self::is_null) for an example.
     #[inline]
     #[must_use]
     pub const fn bank(self) -> U7 {
@@ -124,6 +127,8 @@ impl Rpn {
     }
 
     /// Returns the index (the RPN low byte).
+    ///
+    /// See [`Rpn::is_null`](Self::is_null) for an example.
     #[inline]
     #[must_use]
     pub const fn index(self) -> U7 {
@@ -204,6 +209,8 @@ impl Nrpn {
     }
 
     /// Returns the bank (the NRPN high byte).
+    ///
+    /// See [`Nrpn`](Nrpn#examples) for an example.
     #[inline]
     #[must_use]
     pub const fn bank(self) -> U7 {
@@ -211,6 +218,8 @@ impl Nrpn {
     }
 
     /// Returns the index (the NRPN low byte).
+    ///
+    /// See [`Nrpn`](Nrpn#examples) for an example.
     #[inline]
     #[must_use]
     pub const fn index(self) -> U7 {
@@ -262,7 +271,7 @@ impl DataEntry {
     ///
     /// # Examples
     ///
-    /// See [`DataEntry`].
+    /// See [`DataEntry`](DataEntry#examples) for an example.
     #[must_use]
     pub const fn new(msb: U7, lsb: U7) -> Self {
         Self { msb, lsb }
@@ -296,12 +305,16 @@ impl DataEntry {
     }
 
     /// Returns the high byte.
+    ///
+    /// See [`DataEntry`](DataEntry#examples) for an example.
     #[must_use]
     pub const fn msb(self) -> U7 {
         self.msb
     }
 
     /// Returns the low byte.
+    ///
+    /// See [`DataEntry`](DataEntry#examples) for an example.
     #[must_use]
     pub const fn lsb(self) -> U7 {
         self.lsb

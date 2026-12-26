@@ -62,6 +62,8 @@ impl Instant {
     }
 
     /// Returns the number of microseconds since the origin.
+    ///
+    /// See [`Instant::from_micros`](Self::from_micros) for an example.
     #[must_use]
     pub const fn as_micros(self) -> u64 {
         self.0
@@ -153,6 +155,8 @@ impl Instant {
     /// Returns the time from `earlier` to this instant, or zero if `earlier` is later.
     ///
     /// It is [`saturating_duration_since`](Self::saturating_duration_since), and does not panic.
+    ///
+    /// See [`Instant`](Instant#examples) for an example.
     #[must_use]
     pub const fn duration_since(self, earlier: Self) -> Duration {
         self.saturating_duration_since(earlier)

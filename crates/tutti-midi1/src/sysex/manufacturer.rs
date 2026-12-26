@@ -95,7 +95,7 @@ impl ManufacturerId {
     ///
     /// # Examples
     ///
-    /// See [`ManufacturerId`].
+    /// See [`ManufacturerId`](ManufacturerId#examples) for an example.
     #[must_use]
     pub const fn new(bytes: [u8; 3]) -> Option<Self> {
         let [Some(first), Some(second), Some(third)] =
@@ -233,6 +233,8 @@ impl ManufacturerId {
     }
 
     /// Returns `true` for a three-byte id.
+    ///
+    /// See [`ManufacturerId`](ManufacturerId#examples) for an example.
     #[inline]
     #[must_use]
     pub const fn is_extended(self) -> bool {

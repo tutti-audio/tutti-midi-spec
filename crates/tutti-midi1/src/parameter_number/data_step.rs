@@ -58,7 +58,7 @@ impl DataStep {
     ///
     /// # Examples
     ///
-    /// See [`DataStep`].
+    /// See [`DataStep`](DataStep#examples) for an example.
     #[must_use]
     pub fn apply(self, rpn: Rpn, data: DataEntry) -> DataEntry {
         let by: i32 = match self {
