@@ -107,7 +107,7 @@ rp-013/p.5#7 | sender | permitted | RP-013 p.5 Segmentation | covered | Long str
 rp-013/p.5#8 | sender | required | RP-013 p.40 | covered | the segment down counter has six bits |
 rp-013/p.5#9 | receiver | required | RP-013 p.40 | covered | the longest segmented string is rejoined whole |
 rp-013/p.6#1 | receiver | required | RP-013 p.6 Data Lengths and Command Message Syntax | covered | Code ranges fix the length: none below 40, counted from 40 to 77, 00 for extensions |
-rp-013/p.6#78 | receiver | required | RP-013 p.6 Data Lengths and Command Message Syntax | missing | codes 78 to 7F carry no count byte |
+rp-013/p.6#78 | receiver | required | RP-013 p.6 Data Lengths and Command Message Syntax | covered | codes 78 to 7F carry no count byte |
 rp-013/p.6#2 | receiver | required | RP-013 p.6 Command Message Syntax | covered | A counted command must carry its count and data |
 rp-013/p.6#3 | receiver | required | RP-013 p.6 Error Handling | covered | By default command errors are passed over and the error-free commands are processed |
 rp-013/p.6#4 | both | required | RP-013 p.6 Error Handling | covered | Command error handling has all of COMMAND ERROR, COMMAND ERROR LEVEL and COMMAND ERROR RESET |
@@ -563,7 +563,7 @@ rp-013/p.5#10 | sender | permitted | RP-013 p.5 Data Lengths | informative | a l
 rp-013/p.8#11 | receiver | required | RP-013 p.8 Standard Time Code | missing | a device copies the color frame flag from the bit of the time code stream |
 rp-013/p.9#3 | both | required | RP-013 p.9 Standard Time Code | covered | the invalid code flag is ignored when the estimated code flag is set |
 rp-013/p.8#12 | receiver | required | RP-013 p.8 Standard Time Code | missing | a device sets the blank bit, with all numbers zero, in a field never loaded since power up or MMC RESET |
-rp-013/p.9#4 | both | required | RP-013 pp.9-10 Standard User Bits | missing | user bits are nine bytes: groups 1 to 8 in the low nibble of a byte each, then flags 00000tji |
+rp-013/p.9#4 | both | required | RP-013 pp.9-10 Standard User Bits | covered | user bits are nine bytes: groups 1 to 8 in the low nibble of a byte each, then flags 00000tji |
 rp-013/p.10#3 | receiver | required | RP-013 p.10 Standard User Bits note 2 | covered | time code put in the user bits, flagged by t, is BCD with frames, seconds, minutes and hours as units then tens from group 1 |
 rp-013/p.10#4 | both | recommended | RP-013 p.10 Standard User Bits note 3 | covered | 8-bit data in the groups is reassembled as four bytes in the order hg fe dc ba |
 rp-013/p.10#5 | both | required | RP-013 p.10 Standard User Bits note 4 | na-app | user bit digits are displayed from group 8 down to group 1 | p.10 Standard User Bits note 4: the order digits are shown in to a user
@@ -652,7 +652,7 @@ rp-013/p.25#12 | receiver | required | RP-013 p.25 MMC RESET | missing | MMC RES
 rp-013/p.25#13 | receiver | required | RP-013 p.25 MMC RESET | missing | MMC RESET sets the tally motion process to none active |
 rp-013/p.25#14 | receiver | required | RP-013 p.25 MMC RESET | missing | MMC RESET cancels a command de-segmentation in progress |
 rp-013/p.26#2 | receiver | required | RP-013 p.26 WRITE | missing | WRITE loads each named field with the data that follows its name |
-rp-013/p.26#3 | both | required | RP-013 p.26 MASKED WRITE | missing | MASKED WRITE is 41, a count, the field name, the byte number counted from 0 after the count, a mask and the data |
+rp-013/p.26#3 | both | required | RP-013 p.26 MASKED WRITE | covered | MASKED WRITE is 41, a count, the field name, the byte number counted from 0 after the count, a mask and the data |
 rp-013/p.26#4 | receiver | required | RP-013 p.26 MASKED WRITE | missing | only the bits set in the mask change in the target byte |
 rp-013/p.26#5 | receiver | required | RP-013 p.26 MASKED WRITE and note 1 | covered | only a field of count and data whose bitmap starts after the count, today a track bitmap, takes a masked write |
 rp-013/p.26#6 | receiver | required | RP-013 p.26 READ | missing | READ makes the device send the content of each named field |
@@ -694,19 +694,19 @@ rp-013/p.30#12 | receiver | recommended | RP-013 pp.30-31 ASSIGN SYSTEM MASTER |
 rp-013/p.31#1 | receiver | required | RP-013 p.31 ASSIGN SYSTEM MASTER | missing | a device whose ID is named becomes master or stays it, and one whose ID is not named releases the status if it had it | the truth table columns are damaged in the scan
 rp-013/p.31#2 | sender | required | RP-013 p.31 ASSIGN SYSTEM MASTER | covered | ASSIGN SYSTEM MASTER goes to the all-call ID |
 rp-013/p.31#3 | sender | required | RP-013 p.31 ASSIGN SYSTEM MASTER | covered | a group ID is not assigned as system master |
-rp-013/p.31#4 | both | required | RP-013 p.31 ASSIGN SYSTEM MASTER | missing | ASSIGN SYSTEM MASTER is 49 01 and a device ID, where 7F leaves no master |
-rp-013/p.31#5 | both | required | RP-013 p.31 GENERATOR COMMAND | missing | GENERATOR COMMAND is 4A 01 and an action: 00 stop, 01 start, 02 copy/jam |
+rp-013/p.31#4 | both | required | RP-013 p.31 ASSIGN SYSTEM MASTER | covered | ASSIGN SYSTEM MASTER is 49 01 and a device ID, where 7F leaves no master |
+rp-013/p.31#5 | both | required | RP-013 p.31 GENERATOR COMMAND | covered | GENERATOR COMMAND is 4A 01 and an action: 00 stop, 01 start, 02 copy/jam |
 rp-013/p.31#6 | receiver | required | RP-013 p.31 GENERATOR COMMAND | missing | action 00 stops the generator and 01 starts it, frame locked as GENERATOR SET UP asks |
 rp-013/p.31#7 | receiver | required | RP-013 p.31 GENERATOR COMMAND | missing | copy/jam moves the source time code into GENERATOR TIME CODE while generating, as GENERATOR SET UP says |
-rp-013/p.31#8 | both | required | RP-013 p.31 MIDI TIME CODE COMMAND | missing | MIDI TIME CODE COMMAND is 4B 01 and 00 for off or 02 to follow |
+rp-013/p.31#8 | both | required | RP-013 p.31 MIDI TIME CODE COMMAND | covered | MIDI TIME CODE COMMAND is 4B 01 and 00 for off or 02 to follow |
 rp-013/p.31#9 | receiver | required | RP-013 p.31 MIDI TIME CODE COMMAND | missing | off stops MIDI time code and follow produces it from the source of MIDI TIME CODE SET UP |
-rp-013/p.32#1 | both | required | RP-013 p.32 MOVE | missing | MOVE is 4C, a count, the destination name and the source name |
+rp-013/p.32#1 | both | required | RP-013 p.32 MOVE | covered | MOVE is 4C, a count, the destination name and the source name |
 rp-013/p.32#2 | receiver | required | RP-013 p.32 MOVE | missing | MOVE copies the source to the destination, from any field 01 to 1F into a read/write one of them |
 rp-013/p.32#3 | receiver | required | RP-013 pp.32-33 MOVE, ADD | missing | subframes count as zero in a source that has none and are lost in a destination that has none |
 rp-013/p.32#4 | receiver | required | RP-013 p.32 MOVE | missing | MOVE copies the status flags of the source to the destination |
 rp-013/p.32#5 | receiver | required | RP-013 p.32 MOVE note 1 | missing | MOVE from a status field to a subframe field sets i to 0 and subframes to zero |
 rp-013/p.32#6 | receiver | required | RP-013 p.32 MOVE note 1 | missing | MOVE from a subframe field to a status field sets i 1, e 0, v 0, n 1 and d as determined |
-rp-013/p.32#7 | both | required | RP-013 pp.32-33 ADD, SUBTRACT | missing | ADD and SUBTRACT are 4D and 4E, a count, the destination and two source names |
+rp-013/p.32#7 | both | required | RP-013 pp.32-33 ADD, SUBTRACT | covered | ADD and SUBTRACT are 4D and 4E, a count, the destination and two source names |
 rp-013/p.32#8 | receiver | required | RP-013 p.32 ADD | missing | ADD puts the sum of two source fields, each any of 01 to 1F, into a read/write destination |
 rp-013/p.32#9 | receiver | required | RP-013 p.32 ADD | missing | the result is a time code within plus or minus one day, negative only if the destination allows sign |
 rp-013/p.32#10 | receiver | required | RP-013 p.32 ADD | missing | the result of ADD or SUBTRACT is non-drop even when the sources are drop frame |
@@ -719,7 +719,7 @@ rp-013/p.33#5 | receiver | permitted | RP-013 p.33 ADD notes 4 and 5 | informati
 rp-013/p.33#6 | receiver | required | RP-013 p.33 SUBTRACT | missing | SUBTRACT puts source 1 minus source 2 into the destination under all the rules of ADD |
 rp-013/p.33#7 | receiver | required | RP-013 p.33 DROP FRAME ADJUST | missing | DROP FRAME ADJUST converts the named read/write time code field to drop frame |
 rp-013/p.33#8 | receiver | required | RP-013 p.33 DROP FRAME ADJUST | missing | DROP FRAME ADJUST does nothing unless the field is 30 frame non-drop |
-rp-013/p.34#3 | both | required | RP-013 p.34 DROP FRAME ADJUST | missing | DROP FRAME ADJUST is 4F, a count and a field name |
+rp-013/p.34#3 | both | required | RP-013 p.34 DROP FRAME ADJUST | covered | DROP FRAME ADJUST is 4F, a count and a field name |
 rp-013/p.34#4 | receiver | required | RP-013 p.34 DROP FRAME ADJUST note | missing | the rate of the field comes from its own status bits, not from TIME STANDARD |
 rp-013/p.34#5 | receiver | required | RP-013 p.34 PROCEDURE | missing | an assembled procedure is stored until PROCEDURE DELETE or MMC RESET |
 rp-013/p.34#6 | receiver | required | RP-013 p.34 PROCEDURE | missing | assembling a name again deletes the earlier procedure first |
@@ -784,7 +784,7 @@ rp-013/p.45#3 | receiver | required | RP-013 p.45 ACTUAL OFFSET | missing | ACTU
 rp-013/p.46#1 | receiver | required | RP-013 p.46 LOCK DEVIATION | missing | LOCK DEVIATION is ACTUAL OFFSET minus REQUESTED OFFSET, always a non-drop-frame number, within plus or minus 12 hours | the sentence on its drop status is unreadable in the scan, also for both offsets (Appendix B gives non-drop)
 rp-013/p.46#2 | receiver | required | RP-013 p.46 GENERATOR TIME CODE | missing | GENERATOR TIME CODE is the present value of the generator |
 rp-013/p.46#3 | receiver | required | RP-013 p.46 MIDI TIME CODE INPUT | missing | MIDI TIME CODE INPUT is the latest MIDI time code received |
-rp-013/p.47#1 | receiver | required | RP-013 p.47 GP0 note 2 | missing | a general purpose register can have signed time code |
+rp-013/p.47#1 | receiver | required | RP-013 p.47 GP0 note 2 | covered | a general purpose register can have signed time code |
 rp-013/p.47#2 | sender | required | RP-013 p.47 Short fields | covered | the short fields 21 to 2F are read only |
 rp-013/p.48#1 | receiver | required | RP-013 p.48 SIGNATURE | missing | a bit of the SIGNATURE is set for a function supported wholly or in part |
 rp-013/p.48#2 | receiver | required | RP-013 p.48 SIGNATURE | missing | the version bytes are 01 00 for this version and the two extension bytes are 00 |
@@ -803,14 +803,14 @@ rp-013/p.54#3 | receiver | required | RP-013 p.54 note 1 | missing | after power
 rp-013/p.54#4 | sender | recommended | RP-013 p.54 COMMAND ERROR LEVEL note 2 | covered | errors are left disabled in an open loop |
 rp-013/p.55#1 | receiver | required | RP-013 p.55 TIME STANDARD | missing | TIME STANDARD is the nominal time code type of the device and a field can override it with its own |
 rp-013/p.55#2 | sender | recommended | RP-013 p.55 TIME STANDARD note 2 | covered | a clean change of time standard sends MMC RESET and then TIME STANDARD |
-rp-013/p.55#3 | both | required | RP-013 p.55 SELECTED TIME CODE SOURCE | missing | the source is 46 01 and 00 LTC, 01 VITC, 02 tape counter, 04 auto VITC/LTC or 7F as set locally |
+rp-013/p.55#3 | both | required | RP-013 p.55 SELECTED TIME CODE SOURCE | covered | the source is 46 01 and 00 LTC, 01 VITC, 02 tape counter, 04 auto VITC/LTC or 7F as set locally |
 rp-013/p.55#4 | receiver | recommended | RP-013 p.55 SELECTED TIME CODE SOURCE | missing | the default source is the tape counter with no access to time code and otherwise LTC |
 rp-013/p.55#5 | receiver | recommended | RP-013 p.55 SOURCE note 1 | instrument | pilot tone or bi-phase readers present synthesized time code as LTC | RP-013 p.55 source note 1: how a machine reads a pilot tone or bi-phase signal from its tape
 rp-013/p.55#6 | receiver | permitted | RP-013 p.55 SOURCE note 2 | informative | LTC, VITC and auto can be updated by tachometer pulses when the code is absent | RP-013 p.55 source note 2: permitted; tachometer updating is transport mechanics and no test is needed
 rp-013/p.55#7 | receiver | required | RP-013 p.55 SOURCE note 3 | missing | with no VITC a selection of VITC or auto falls back to LTC |
 rp-013/p.55#8 | receiver | permitted | RP-013 p.55 SOURCE note 4 | informative | the switching of auto VITC/LTC is decided locally | p.55 note 4: leaves the choice open with no testable rule
 rp-013/p.55#9 | both | required | RP-013 pp.55, 58-68, 70, 72 mode fields | covered | a 7F selecting the local choice is written only and never read back |
-rp-013/p.56#2 | both | required | RP-013 p.56 SELECTED TIME CODE USERBITS | missing | USERBITS 47 is count 09 and the standard user bits |
+rp-013/p.56#2 | both | required | RP-013 p.56 SELECTED TIME CODE USERBITS | covered | USERBITS 47 is count 09 and the standard user bits |
 rp-013/p.56#3 | receiver | required | RP-013 p.56 SELECTED TIME CODE USERBITS | missing | the field gives the user bits last read from the selected time code source |
 rp-013/p.56#4 | receiver | required | RP-013 p.56 MOTION CONTROL TALLY | missing | STOP success is 000 in transition, 001 stopped, 010 failure or 011 deduced motion |
 rp-013/p.57#1 | receiver | required | RP-013 p.57 MOTION CONTROL TALLY | missing | FAST FORWARD, REWIND and unresolved PLAY use 000 transition, 001 achieved, 010 failure and 011 deduced |
@@ -827,23 +827,23 @@ rp-013/p.58#2 | receiver | required | RP-013 p.58 note 5 | missing | parked, val
 rp-013/p.58#3 | receiver | required | RP-013 p.58 note 6 | missing | a motion command with a major or implementation error never appears in the last-activated bytes |
 rp-013/p.58#4 | receiver | required | RP-013 p.58 note 6 | missing | a motion command with an immediate operational error appears with success failure |
 rp-013/p.58#5 | receiver | permitted | RP-013 p.58 note 7 | informative | motion commands after EJECT will likely fail until an operator acts | p.58 note 7: describes what is likely
-rp-013/p.58#6 | both | required | RP-013 p.58 VELOCITY TALLY | missing | VELOCITY TALLY is 49 03 and a standard speed |
+rp-013/p.58#6 | both | required | RP-013 p.58 VELOCITY TALLY | covered | VELOCITY TALLY is 49 03 and a standard speed |
 rp-013/p.58#7 | receiver | required | RP-013 p.58 VELOCITY TALLY | missing | the tally gives the actual transport velocity at all times whatever the motion state or process |
-rp-013/p.58#8 | both | required | RP-013 p.58 STOP MODE | missing | STOP MODE is 4A 01 and 00 no monitoring, 01 monitoring or 7F local |
+rp-013/p.58#8 | both | required | RP-013 p.58 STOP MODE | covered | STOP MODE is 4A 01 and 00 no monitoring, 01 monitoring or 7F local |
 rp-013/p.58#9 | receiver | required | RP-013 p.58 STOP MODE | instrument | STOP MODE says whether a device stopped by STOP monitors the recorded material | RP-013 p.58 STOP MODE: monitoring while stopped
 rp-013/p.58#10 | receiver | required | RP-013 p.58 STOP MODE note 1 | missing | STOP with monitoring acts as PAUSE but with no record-pause, and recording tracks always leave record |
 rp-013/p.59#1 | receiver | permitted | RP-013 p.59 note 2 | informative | a device that cannot monitor while stopped need not support STOP MODE | RP-013 p.59 note 2: permitted; which fields a product supports
 rp-013/p.59#2 | receiver | required | RP-013 p.59 note 4 | instrument | changing STOP MODE does not affect a stop already in place | RP-013 p.59 notes 4 and 5: STOP MODE only chooses monitoring while stopped, so when it applies is monitoring
 rp-013/p.59#3 | receiver | required | RP-013 p.59 note 5 | instrument | STOP MODE governs every STOP from the controller and none from the device panel or automatic in a process | RP-013 p.59 notes 4 and 5: STOP MODE only chooses monitoring while stopped, so when it applies is monitoring
 rp-013/p.59#4 | receiver | required | RP-013 p.59 note 5 | instrument | a process that ends stopped honors STOP MODE at its end | RP-013 p.59 notes 4 and 5: STOP MODE only chooses monitoring while stopped, so when it applies is monitoring
-rp-013/p.59#5 | both | required | RP-013 p.59 FAST MODE | missing | FAST MODE is 4B 01 and 00 full speed unmonitored, 01 monitored or 7F local |
+rp-013/p.59#5 | both | required | RP-013 p.59 FAST MODE | covered | FAST MODE is 4B 01 and 00 full speed unmonitored, 01 monitored or 7F local |
 rp-013/p.59#6 | receiver | required | RP-013 p.59 FAST MODE | instrument | FAST MODE sets the monitoring of later FAST FORWARD and REWIND: 00 greatest speed, 01 the greatest with recognizable monitoring | RP-013 p.59 FAST MODE: speed and monitoring of a winding transport
 rp-013/p.59#7 | receiver | permitted | RP-013 p.59 note 1 | informative | a device need only support FAST MODE if it has both alternatives while moving fast | RP-013 p.59 FAST MODE note 1: permitted; which fields a product supports
 rp-013/p.59#8 | receiver | required | RP-013 p.59 note 2 | instrument | changing FAST MODE does not affect a fast move in progress | RP-013 p.59 notes 2 and 3: FAST MODE only chooses speed and monitoring while winding
 rp-013/p.59#9 | receiver | required | RP-013 p.59 note 3 | instrument | FAST MODE governs commands from the controller only, not the device panel or a motion process | RP-013 p.59 notes 2 and 3: FAST MODE only chooses speed and monitoring while winding
 rp-013/p.59#10 | receiver | required | RP-013 p.59 note 5 | instrument | with picture and sound the picture follows FAST MODE and audio monitoring is the choice of the maker | p.59 note 5: what the product outputs
 rp-013/p.59#11 | receiver | recommended | RP-013 p.59 note 6 | instrument | FAST MODE does not work the tape lifter unless audio stays at comfortable levels, and a recorder without controlled monitoring does not support it | p.59 note 6: a tape mechanism and its audio level
-rp-013/p.60#1 | both | required | RP-013 p.60 RECORD MODE | missing | RECORD MODE is 4C 01 and 00 disabled, 01 record or insert, 02 assemble, 04 rehearse, 05 crash record or 7F local |
+rp-013/p.60#1 | both | required | RP-013 p.60 RECORD MODE | covered | RECORD MODE is 4C 01 and 00 disabled, 01 record or insert, 02 assemble, 04 rehearse, 05 crash record or 7F local |
 rp-013/p.60#2 | receiver | required | RP-013 p.60 RECORD MODE | missing | RECORD MODE sets what later record strobes do and a change does not touch tracks already recording |
 rp-013/p.60#3 | receiver | required | RP-013 p.60 RECORD MODE | missing | ATR record writes the tracks named by TRACK RECORD READY |
 rp-013/p.60#4 | receiver | required | RP-013 p.60 RECORD MODE | instrument | rehearse monitors as insert record does without erasing or recording | RP-013 p.60 rehearse: what is monitored, erased and recorded; the rehearsing status is rp-013/p.61#2
@@ -855,7 +855,7 @@ rp-013/p.60#9 | receiver | required | RP-013 p.60 RECORD MODE | missing | crash 
 rp-013/p.60#10 | receiver | required | RP-013 pp.60, 62 notes | missing | assemble and crash modes override TRACK RECORD READY without changing it |
 rp-013/p.60#11 | receiver | permitted | RP-013 p.60 note 5 | informative | non-video devices with control tracks can use the VTR modes | RP-013 p.60 note 5: permitted
 rp-013/p.60#12 | receiver | permitted | RP-013 p.60 note 2 | informative | rehearse and record can start with different delays | p.60 note 2: describes existing devices
-rp-013/p.61#1 | both | required | RP-013 p.61 RECORD STATUS | missing | RECORD STATUS is 4D 01 and 0dcbaaaa: activity 0, 1, 2, 4, 5 or 6, record and rehearse inhibit, no tracks active |
+rp-013/p.61#1 | both | required | RP-013 p.61 RECORD STATUS | covered | RECORD STATUS is 4D 01 and 0dcbaaaa: activity 0, 1, 2, 4, 5 or 6, record and rehearse inhibit, no tracks active |
 rp-013/p.61#2 | receiver | required | RP-013 p.61 RECORD STATUS | missing | RECORD STATUS reports the record and rehearse operations actually taking place |
 rp-013/p.61#3 | receiver | permitted | RP-013 p.61 note 2 | informative | the local inhibit flags can follow operator action or a record tab | RP-013 p.61 note 2: permitted
 rp-013/p.61#4 | receiver | required | RP-013 p.61 RECORD STATUS d bit and note 3 | missing | No Tracks Active is the negated OR of the TRACK RECORD STATUS bits and is valid only while activity is non-zero |
@@ -864,11 +864,11 @@ rp-013/p.61#6 | sender | permitted | RP-013 p.61 note 3 | informative | a contro
 rp-013/p.61#7 | receiver | required | RP-013 p.61 TRACK RECORD STATUS | missing | TRACK RECORD STATUS sets the bit of each track now recording or rehearsing |
 rp-013/p.61#8 | receiver | required | RP-013 pp.61-62 TRACK RECORD READY and note 1 | missing | with record enabled, the next strobe puts ready tracks in record and takes recording tracks not ready out |
 rp-013/p.62#1 | receiver | required | RP-013 p.62 TRACK RECORD READY | missing | changing TRACK RECORD READY alone starts or ends no recording |
-rp-013/p.62#2 | both | required | RP-013 p.62 GLOBAL MONITOR | missing | GLOBAL MONITOR is 50 01 and 00 synchronous playback, 01 input, 02 repro or 7F local |
+rp-013/p.62#2 | both | required | RP-013 p.62 GLOBAL MONITOR | covered | GLOBAL MONITOR is 50 01 and 00 synchronous playback, 01 input, 02 repro or 7F local |
 rp-013/p.62#3 | receiver | required | RP-013 p.62 GLOBAL MONITOR | instrument | GLOBAL MONITOR sets playback or input monitoring for all tracks, overridden track by track | RP-013 p.62 GLOBAL MONITOR: what a transport lets its tracks output
 rp-013/p.62#4 | receiver | required | RP-013 p.62 note 1 | missing | synchronous playback is the default under MMC even where repro is the native mode |
 rp-013/p.62#5 | receiver | required | RP-013 p.62 note 2 | missing | repro falls back to synchronous playback where unsupported |
-rp-013/p.63#1 | both | required | RP-013 p.63 RECORD MONITOR | missing | RECORD MONITOR is 51 01 and 00 record only, 01 record or non-play, 02 record or record ready, or 7F local |
+rp-013/p.63#1 | both | required | RP-013 p.63 RECORD MONITOR | covered | RECORD MONITOR is 51 01 and 00 record only, 01 record or non-play, 02 record or record ready, or 7F local |
 rp-013/p.63#2 | receiver | required | RP-013 p.63 RECORD MONITOR | instrument | record monitoring applies only to tracks in synchronous playback and not to a time code track | RP-013 p.63 RECORD MONITOR: monitoring of track inputs
 rp-013/p.63#3 | receiver | required | RP-013 p.63 RECORD MONITOR | instrument | record only monitors input while recording and returns to synchronous playback after | RP-013 p.63 RECORD MONITOR: monitoring of track inputs
 rp-013/p.63#4 | receiver | required | RP-013 p.63 RECORD MONITOR | instrument | record or non-play also monitors the input of ready tracks while not in play | RP-013 p.63 RECORD MONITOR: monitoring of track inputs
@@ -876,10 +876,10 @@ rp-013/p.63#5 | receiver | required | RP-013 p.63 RECORD MONITOR | instrument | 
 rp-013/p.63#6 | receiver | required | RP-013 pp.62-64 TRACK SYNC and INPUT MONITOR tables | instrument | per track mute wins over input monitor, input over sync monitor, and sync over GLOBAL MONITOR | RP-013 pp.62-64: which signal a track output carries; monitoring
 rp-013/p.64#1 | receiver | required | RP-013 p.64 notes 4 and 2 | missing | a READ or UPDATE of TRACK SYNC MONITOR or INPUT MONITOR returns that setting, not the monitoring that results |
 rp-013/p.65#1 | both | required | RP-013 pp.30, 65 STEP, STEP LENGTH | missing | STEP LENGTH is 54 01 and hundredths of a frame, default 32, half a frame |
-rp-013/p.65#2 | both | required | RP-013 p.65 PLAY SPEED REFERENCE | missing | PLAY SPEED REFERENCE is 55 01 and 00 internal, 01 external or 7F local |
+rp-013/p.65#2 | both | required | RP-013 p.65 PLAY SPEED REFERENCE | covered | PLAY SPEED REFERENCE is 55 01 and 00 internal, 01 external or 7F local |
 rp-013/p.65#3 | receiver | required | RP-013 p.65 PLAY SPEED REFERENCE | instrument | it says whether standard PLAY takes its speed internally or from an external source | RP-013 p.65 PLAY SPEED REFERENCE: how a transport controls its speed
 rp-013/p.65#4 | receiver | required | RP-013 p.65 PLAY SPEED REFERENCE | instrument | the reference is ignored during CHASE and free resolve play | RP-013 p.65 PLAY SPEED REFERENCE: how a transport controls its speed
-rp-013/p.65#5 | both | required | RP-013 p.65 FIXED SPEED | missing | FIXED SPEED is 56 01 and a speed, 40 standard, 3F one lower and 41 one higher |
+rp-013/p.65#5 | both | required | RP-013 p.65 FIXED SPEED | covered | FIXED SPEED is 56 01 and a speed, 40 standard, 3F one lower and 41 one higher |
 rp-013/p.65#6 | receiver | required | RP-013 p.65 FIXED SPEED | instrument | FIXED SPEED selects the nominal play speed against which other velocities are measured | RP-013 p.65 FIXED SPEED: the play speed of a transport and what its velocities are measured against
 rp-013/p.66#1 | receiver | required | RP-013 p.66 note 1 | missing | a WRITE of a speed out of range takes the nearest one available |
 rp-013/p.66#2 | receiver | required | RP-013 p.66 note 2 | missing | the speed values of a device are contiguous |
@@ -889,27 +889,27 @@ rp-013/p.66#5 | both | required | RP-013 p.66 CONTROL DISABLE | missing | CONTRO
 rp-013/p.66#6 | receiver | required | RP-013 p.66 CONTROL DISABLE | missing | while disabled, commands and WRITEs of the transport control and synchronization types are ignored, also from a procedure or event |
 rp-013/p.66#7 | receiver | required | RP-013 p.66 CONTROL DISABLE | missing | while disabled all other message types work and every field can still be read |
 rp-013/p.66#8 | receiver | required | RP-013 p.66 note 2 | missing | the CONTROL DISABLE field itself is never disabled |
-rp-013/p.67#1 | both | required | RP-013 p.67 RESOLVED PLAY MODE | missing | RESOLVED PLAY MODE is 59 01 and 00 normal, 01 free resolve or 7F local |
+rp-013/p.67#1 | both | required | RP-013 p.67 RESOLVED PLAY MODE | covered | RESOLVED PLAY MODE is 59 01 and 00 normal, 01 free resolve or 7F local |
 rp-013/p.67#2 | receiver | required | RP-013 p.67 RESOLVED PLAY MODE | instrument | normal mode plays as PLAY SPEED REFERENCE says with no relation to any time code | RP-013 p.67 RESOLVED PLAY MODE: how a transport locks its speed
 rp-013/p.67#3 | receiver | required | RP-013 p.67 RESOLVED PLAY MODE | instrument | free resolve locks the frame edges of SELECTED TIME CODE to a local frame reference, whatever the numbers | RP-013 p.67 RESOLVED PLAY MODE: how a transport locks its speed
 rp-013/p.67#4 | receiver | permitted | RP-013 p.67 note 2 | informative | a device that resolves by itself need not support the field | RP-013 p.67 note 2: permitted
-rp-013/p.67#5 | both | required | RP-013 p.67 CHASE MODE | missing | CHASE MODE is 5A 01 and 00 absolute standard, 01 absolute resolve or 7F local |
+rp-013/p.67#5 | both | required | RP-013 p.67 CHASE MODE | covered | CHASE MODE is 5A 01 and 00 absolute standard, 01 absolute resolve or 7F local |
 rp-013/p.67#6 | receiver | required | RP-013 p.67 CHASE MODE | instrument | absolute standard reaches and keeps synchronism from the time code numbers | RP-013 p.67 CHASE MODE: how a transport reaches and keeps synchronism
 rp-013/p.67#7 | receiver | required | RP-013 p.67 CHASE MODE | instrument | absolute resolve reaches synchronism from the numbers and keeps it from frame edges only | RP-013 p.67 CHASE MODE: how a transport reaches and keeps synchronism
-rp-013/p.68#1 | both | required | RP-013 p.68 GENERATOR COMMAND TALLY | missing | GENERATOR COMMAND TALLY is 5B 02, the last command and a status byte 0 0 c b 0 aaa: success level, b loss of source time code during copy or jam, c loss of the external frame reference | the bit letters of the two flags are damaged in the scan
+rp-013/p.68#1 | both | required | RP-013 p.68 GENERATOR COMMAND TALLY | covered | GENERATOR COMMAND TALLY is 5B 02, the last command and a status byte 0 0 c b 0 aaa: success level, b loss of source time code during copy or jam, c loss of the external frame reference | the bit letters of the two flags are damaged in the scan
 rp-013/p.68#2 | receiver | required | RP-013 p.68 GENERATOR COMMAND TALLY | missing | the tally reports the state and success, 000 transition, 001 successful or 010 failure |
 rp-013/p.68#3 | receiver | required | RP-013 p.68 GENERATOR COMMAND TALLY | missing | the status flags report loss of the source time code during copy/jam and of the external frame reference |
-rp-013/p.68#4 | both | required | RP-013 p.68 GENERATOR SET UP | missing | SET UP is 5C, a count, the reference byte 0yyy0nnn, the source and the copy/jam mode |
+rp-013/p.68#4 | both | required | RP-013 p.68 GENERATOR SET UP | covered | SET UP is 5C, a count, the reference byte 0yyy0nnn, the source and the copy/jam mode |
 rp-013/p.68#5 | receiver | required | RP-013 p.68 GENERATOR SET UP | missing | nnn sets the frame reference while generating: internal standard, external, drop A or drop B; 111 is local |
 rp-013/p.68#6 | receiver | required | RP-013 p.68 GENERATOR SET UP | missing | yyy sets the frame reference for copy/jam: source frame edges or external; 111 is local |
 rp-013/p.68#7 | receiver | required | RP-013 p.68 GENERATOR SET UP | missing | the copy/jam source is 01 selected time code (default), 02 master code or 7F local |
 rp-013/p.68#8 | receiver | required | RP-013 p.68 GENERATOR SET UP | missing | copy/jam mode 00 stops the generator when the source stops or disappears |
 rp-013/p.68#9 | receiver | required | RP-013 p.68 GENERATOR SET UP | missing | copy/jam mode 01 goes on with no break in the numbers when the source stops |
 rp-013/p.69#1 | receiver | required | RP-013 p.69 Internal Crystal Rate Table | covered | the internal crystal frame rate is set by the reference and time type: standard 24, 25, 29.97, 30; drop A 24, 25, 29.97, 29.97; drop B 23.976, 24.975, 29.97, 29.97 |
-rp-013/p.69#2 | both | required | RP-013 p.69 GENERATOR USERBITS | missing | USERBITS 5D is count 09 and the standard user bits |
+rp-013/p.69#2 | both | required | RP-013 p.69 GENERATOR USERBITS | covered | USERBITS 5D is count 09 and the standard user bits |
 rp-013/p.69#3 | receiver | required | RP-013 p.69 GENERATOR USERBITS | missing | the field gives the user bits the generator is producing |
-rp-013/p.69#4 | both | required | RP-013 p.69 MIDI TIME CODE COMMAND TALLY | missing | the tally is 5E 02, the last command 00 or 02 and a success level |
-rp-013/p.70#1 | both | required | RP-013 p.70 MIDI TIME CODE SET UP | missing | SET UP is 5F, a count, the flags byte and the source: 01, 02, 06, 07 or 7F local |
+rp-013/p.69#4 | both | required | RP-013 p.69 MIDI TIME CODE COMMAND TALLY | covered | the tally is 5E 02, the last command 00 or 02 and a success level |
+rp-013/p.70#1 | both | required | RP-013 p.70 MIDI TIME CODE SET UP | covered | SET UP is 5F, a count, the flags byte and the source: 01, 02, 06, 07 or 7F local |
 rp-013/p.70#2 | receiver | required | RP-013 p.70 MIDI TIME CODE SET UP | missing | flag a clear stops MTC when the source is seen to stop and set goes on with the type b picks |
 rp-013/p.70#3 | receiver | required | RP-013 p.70 MIDI TIME CODE SET UP | missing | stopped with b clear sends quarter frames with no frame increment and b set Full Messages at intervals |
 rp-013/p.70#4 | receiver | required | RP-013 p.70 MIDI TIME CODE SET UP | missing | flag c clear stops MTC when the source moves at more than twice its frame rate and set goes on with the type d picks |
@@ -923,7 +923,7 @@ rp-013/p.71#4 | receiver | required | RP-013 p.71 PROCEDURE RESPONSE | missing |
 rp-013/p.71#5 | receiver | required | RP-013 p.71 PROCEDURE RESPONSE | missing | 7F is answered when SET was never sent, named an undefined procedure or none is defined |
 rp-013/p.71#6 | receiver | required | RP-013 p.71 EVENT RESPONSE | missing | the response reads back the event that EVENT SET chose, one response each for set all |
 rp-013/p.71#7 | receiver | required | RP-013 p.71 EVENT RESPONSE | missing | 7F is answered when SET was never sent, named an undefined event or none is defined |
-rp-013/p.71#8 | both | required | RP-013 p.71 EVENT RESPONSE | missing | a valid EVENT RESPONSE is the event, flags, trigger source, 5 byte time and the command |
+rp-013/p.71#8 | both | required | RP-013 p.71 EVENT RESPONSE | covered | a valid EVENT RESPONSE is the event, flags, trigger source, 5 byte time and the command |
 rp-013/p.72#1 | receiver | required | RP-013 p.72 TRACK MUTE | instrument | a track whose TRACK MUTE bit is set has its output muted | RP-013 p.72 TRACK MUTE: silencing of a track output
 rp-013/p.72#2 | sender | permitted | RP-013 p.72 note 2 | informative | the video bit of TRACK MUTE is normally zero | p.72 note 2: describes normal use
 rp-013/p.72#3 | receiver | required | RP-013 p.72 VITC INSERT ENABLE | instrument | when enabled, VITC from the generator is put into the incoming video | RP-013 p.72 VITC INSERT ENABLE: insertion of time code into a video signal by the machine
@@ -935,7 +935,7 @@ rp-013/p.73#2 | sender | required | RP-013 p.73 RESPONSE SEGMENT | covered | RES
 rp-013/p.73#3 | sender | required | RP-013 p.73 RESPONSE SEGMENT | covered | WAIT and RESUME arriving while a later segment is due do not cancel it, and another normal sysex of that device is processed and cancels it |
 rp-013/p.73#4 | sender | required | RP-013 p.73 note 1 | covered | a controller keeps one de-segmentation for each device |
 rp-013/p.73#5 | receiver | required | RP-013 p.73 FAILURE | na-app | FAILURE warns of a catastrophic failure that needs an operator at the device | RP-013 p.73 FAILURE: what the controller shows its user when told of a failure; which failures count is the product's
-rp-013/p.73#6 | both | required | RP-013 p.73 FAILURE | missing | FAILURE is 65, a count (00 for none) and ASCII text |
+rp-013/p.73#6 | both | required | RP-013 p.73 FAILURE | covered | FAILURE is 65, a count (00 for none) and ASCII text |
 rp-013/p.73#7 | sender | permitted | RP-013 p.73 FAILURE | informative | the text is optional to display and can be cut to fit | RP-013 p.73 FAILURE: permitted; displaying the text is the app's choice
 rp-013/p.74#1 | receiver | required | RP-013 p.74 WAIT response | covered | a WAIT response makes the controller send no more commands until RESUME from that device |
 rp-013/p.74#2 | sender | required | RP-013 p.74 WAIT response | na-adapter | a command already being sent when the WAIT response arrives goes on to its F7 | the controller gives a whole message by value; the port that writes its bytes finishes it
@@ -1084,5 +1084,5 @@ dls-1/p.8#4 | receiver | recommended | DLS 1.1b p.8 Voice Allocation | instrumen
 dls-2.2/1.5.3#1 | receiver | required | DLS 2.2 §1.5.3 | instrument | a change of a controller that moves gain makes no audible step such as zipper noise | §1.5.3: a property of the audio only
 dls-2.2/1.16#1 | sender | recommended | DLS 2.2 §1.16 | na-app | DLS System Exclusive messages are sent to device ID 7F | DLS 2.2 §1.16 suggests 7F; every message is built with a Recipient the sending app gives
 rp-013/p.48#4 | both | required | RP-013 p.48 SIGNATURE | covered | SIGNATURE is 40, a count, four version bytes, then the command bitmap and the response bitmap, each after its own count |
-rp-013/p.48#5 | both | required | RP-013 pp.48-49 and Appendix C | missing | each 32 names fill four bitmap bytes of seven bits and a fifth of four, lowest name in bit 0 |
+rp-013/p.48#5 | both | required | RP-013 pp.48-49 and Appendix C | covered | each 32 names fill four bitmap bytes of seven bits and a fifth of four, lowest name in bit 0 |
 rp-013/p.61#9 | sender | required | RP-013 p.61 TRACK RECORD STATUS | covered | unused bits of the TRACK RECORD STATUS bitmap are zero |
