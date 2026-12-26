@@ -196,6 +196,77 @@ fn a_cc_38_after_a_sent_sequence_refines_it() {
     assert_eq!(out[4], vec![registered(0, 0, zero_extended(12, 51))]);
 }
 
+/// The sixteen states read out of one translator carry a stream on in another, the selection and
+/// the MSB it is waiting on included.
+#[test]
+fn group_channels_put_back_carry_a_stream_on() {
+    let mut first = translation::Translator::new();
+    run(
+        &mut first,
+        &[
+            control_change(ControllerNumber::RPN_MSB, 0),
+            control_change(ControllerNumber::RPN_LSB, 0),
+            control_change(ControllerNumber::DATA_ENTRY_MSB, 12),
+        ],
+    );
+    let mut second = translation::Translator::new();
+    second.set_group_channels(ADDRESS.group, &first.group_channels(ADDRESS.group));
+    let out = run(
+        &mut second,
+        &[control_change(ControllerNumber::DATA_ENTRY_LSB, 50)],
+    );
+    assert_eq!(out[0], vec![registered(0, 0, zero_extended(12, 50))]);
+}
+
+/// M2-104 Appendix D.3.3: a CC 38 after a new selection completes the latest CC 6, the one sent
+/// for the setting before. `set_data_msb` gives it another.
+/// Spec: m2-104/d.3.3#4
+#[test]
+fn a_lone_cc_38_completes_the_latest_cc_6_unless_an_msb_is_set() {
+    let select_fine_after_a_range_of_12 = [
+        control_change(ControllerNumber::RPN_MSB, 0),
+        control_change(ControllerNumber::RPN_LSB, 0),
+        control_change(ControllerNumber::DATA_ENTRY_MSB, 12),
+        control_change(ControllerNumber::RPN_LSB, 1),
+    ];
+    let lone = [control_change(ControllerNumber::DATA_ENTRY_LSB, 5)];
+
+    let mut t = translation::Translator::new();
+    run(&mut t, &select_fine_after_a_range_of_12);
+    assert_eq!(
+        run(&mut t, &lone)[0],
+        vec![registered(0, 1, zero_extended(12, 5))]
+    );
+
+    let mut t = translation::Translator::new();
+    run(&mut t, &select_fine_after_a_range_of_12);
+    t.set_data_msb(ADDRESS, U7::new(64).unwrap());
+    assert_eq!(
+        run(&mut t, &lone)[0],
+        vec![registered(0, 1, zero_extended(64, 5))]
+    );
+}
+
+/// An MSB that was read and not yet sent is not replaced.
+#[test]
+fn set_data_msb_leaves_a_waiting_msb() {
+    let mut t = translation::Translator::new();
+    run(
+        &mut t,
+        &[
+            control_change(ControllerNumber::RPN_MSB, 0),
+            control_change(ControllerNumber::RPN_LSB, 0),
+            control_change(ControllerNumber::DATA_ENTRY_MSB, 12),
+        ],
+    );
+    t.set_data_msb(ADDRESS, U7::new(64).unwrap());
+    let out = run(
+        &mut t,
+        &[control_change(ControllerNumber::DATA_ENTRY_LSB, 5)],
+    );
+    assert_eq!(out[0], vec![registered(0, 0, zero_extended(12, 5))]);
+}
+
 /// Spec: m1/rx/parameter-selection
 #[test]
 fn the_null_function_ends_a_sequence_and_drops_data_entry_after_it() {

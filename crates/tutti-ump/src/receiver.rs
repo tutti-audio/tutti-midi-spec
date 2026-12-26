@@ -1662,7 +1662,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// ```
     pub fn restore_parser_state(&mut self, state: &ParserState) {
         self.translator
-            .set_group_channels(self.group, state.translator);
+            .set_group_channels(self.group, &state.translator);
         self.soundfont = state.soundfont;
     }
 

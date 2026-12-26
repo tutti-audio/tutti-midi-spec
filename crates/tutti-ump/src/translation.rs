@@ -28,10 +28,8 @@
 //! ```
 
 mod translator;
-#[cfg(feature = "receiver")]
-pub(crate) use translator::Channel as TranslatorChannel;
 
-pub use translator::Translator;
+pub use translator::{Translator, TranslatorChannel};
 
 use crate::midi2;
 use crate::scale;

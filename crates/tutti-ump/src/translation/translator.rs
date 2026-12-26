@@ -35,9 +35,41 @@ enum Entry {
     Sent(U7),
 }
 
-/// One channel's state.
+/// What a [`Translator`] keeps for one channel from one message to the next.
+///
+/// A MIDI 1.0 stream says some things in several messages: which setting a Data Entry changes,
+/// the bank a Program Change is in, the low bits of the next velocity. This is what has been read
+/// of them. Its contents are private: copy it out with [`Translator::group_channels`] and put it
+/// back with [`Translator::set_group_channels`], so that a stream can be resumed where it was.
+///
+/// The default is a channel nothing has been read on.
+///
+/// # Examples
+///
+/// A Data Entry MSB waits for its LSB, and counts as lost if the channel is thrown away now:
+///
+/// ```
+/// use tutti_ump::midi1::{MidiChannel, U7, channel_voice, control_change::ControllerNumber};
+/// use tutti_ump::translation::{Translator, TranslatorChannel};
+/// use tutti_ump::tutti_units::Losses;
+/// use tutti_ump::{Address, Group, Message};
+///
+/// let address = Address { group: Group::MIN, channel: MidiChannel::MIN };
+/// let mut translator = Translator::new();
+/// for (controller, value) in [
+///     (ControllerNumber::RPN_MSB, 0),
+///     (ControllerNumber::RPN_LSB, 0),
+///     (ControllerNumber::DATA_ENTRY_MSB, 12),
+/// ] {
+///     let change = channel_voice::Message::control_change(controller, U7::new(value).unwrap());
+///     assert_eq!(translator.push(Message::Midi1ChannelVoice(address, change).into()), None);
+/// }
+/// let channels = translator.group_channels(Group::MIN);
+/// assert_eq!(channels[0].waiting(), Losses::lost(1));
+/// assert_eq!(TranslatorChannel::default().waiting(), Losses::ZERO);
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub(crate) struct Channel {
+pub struct TranslatorChannel {
     /// The registered and the assignable number, each kept whole: a select of
     /// one half keeps the other half as last selected.
     rpn: Rpn,
@@ -52,7 +84,13 @@ pub(crate) struct Channel {
     velocity_low: Option<U7>,
 }
 
-impl Channel {
+impl Default for TranslatorChannel {
+    fn default() -> Self {
+        Self::EMPTY
+    }
+}
+
+impl TranslatorChannel {
     const EMPTY: Self = Self {
         rpn: Rpn::new(U7::MIN, U7::MIN),
         nrpn: Nrpn::new(U7::MIN, U7::MIN),
@@ -63,7 +101,10 @@ impl Channel {
     };
 
     /// The Data Entry that is still waiting for a trigger, as one lost message.
-    const fn waiting(&self) -> Losses {
+    /// Returns the loss that throwing this state away would be: one if a Data Entry is in it that
+    /// no packet has carried yet, and none otherwise.
+    #[must_use]
+    pub const fn waiting(&self) -> Losses {
         match self.entry {
             Entry::Waiting(_) | Entry::EarlyLsb(_) => Losses::lost(1),
             Entry::Empty | Entry::Sent(_) => Losses::ZERO,
@@ -317,7 +358,7 @@ impl Channel {
 /// stream for a Group.
 #[derive(Clone, Debug)]
 pub struct Translator {
-    channels: [[Channel; 16]; 16],
+    channels: [[TranslatorChannel; 16]; 16],
     losses: Losses,
 }
 
@@ -330,22 +371,103 @@ impl translation::Translator {
     )]
     pub const fn new() -> Self {
         Self {
-            channels: [[Channel::EMPTY; 16]; 16],
+            channels: [[TranslatorChannel::EMPTY; 16]; 16],
             losses: Losses::ZERO,
         }
     }
 
-    /// What is kept of the sixteen channels of `group`.
-    #[cfg(feature = "receiver")]
-    pub(crate) fn group_channels(&self, group: Group) -> [Channel; 16] {
+    /// Returns what is kept of the sixteen channels of `group`, channel 1 first.
+    #[must_use]
+    pub fn group_channels(&self, group: Group) -> [TranslatorChannel; 16] {
         self.channels[group.index()]
     }
 
-    /// Puts the sixteen channels of `group` as [`group_channels`](Self::group_channels) read
-    /// them. A Data Entry kept here until now is no loss: the stream it was of is left.
-    #[cfg(feature = "receiver")]
-    pub(crate) fn set_group_channels(&mut self, group: Group, channels: [Channel; 16]) {
-        self.channels[group.index()] = channels;
+    /// Puts the sixteen channels of `group` back as [`group_channels`](Self::group_channels) read
+    /// them.
+    ///
+    /// A Data Entry that was waiting is replaced without counting as lost: the stream it was part
+    /// of is the one being left.
+    ///
+    /// # Examples
+    ///
+    /// A second translator takes up a stream in the middle of a bank selection:
+    ///
+    /// ```
+    /// use tutti_ump::midi1::{MidiChannel, U7, channel_voice, control_change::ControllerNumber};
+    /// use tutti_ump::translation::Translator;
+    /// use tutti_ump::{Address, Group, Message, Ump};
+    ///
+    /// let address = Address { group: Group::MIN, channel: MidiChannel::MIN };
+    /// let packet = |message| Ump::from(Message::Midi1ChannelVoice(address, message));
+    /// let bank = U7::new(121).unwrap();
+    /// let mut first = Translator::new();
+    /// assert_eq!(
+    ///     first.push(packet(channel_voice::Message::control_change(
+    ///         ControllerNumber::BANK_SELECT,
+    ///         bank,
+    ///     ))),
+    ///     None
+    /// );
+    ///
+    /// let mut second = Translator::new();
+    /// second.set_group_channels(Group::MIN, &first.group_channels(Group::MIN));
+    /// let program = packet(channel_voice::Message::ProgramChange(U7::new(5).unwrap()));
+    /// assert_eq!(second.push(program), first.push(program));
+    /// ```
+    pub fn set_group_channels(&mut self, group: Group, channels: &[TranslatorChannel; 16]) {
+        self.channels[group.index()] = *channels;
+    }
+
+    /// Sets the MSB that a Data Entry LSB (CC 38) with no MSB of its own completes.
+    ///
+    /// A translator completes a lone LSB with the latest CC 6 it read, even one sent for another
+    /// setting (M2-104 Appendix D.3.3). A receiver knows the value of the setting that is
+    /// selected, so it calls this right after a selection to have the LSB fine-tune that value.
+    ///
+    /// Does nothing if no setting is selected on `address`, or if a Data Entry that was read
+    /// there is still waiting to be sent.
+    ///
+    /// # Examples
+    ///
+    /// Fine tuning is selected after a bend range of 12 was entered, then a lone LSB arrives:
+    ///
+    /// ```
+    /// use tutti_ump::midi1::{MidiChannel, U7, channel_voice, control_change::ControllerNumber};
+    /// use tutti_ump::midi1::parameter_number::Rpn;
+    /// use tutti_ump::midi2::{ChannelVoice, ControlValue};
+    /// use tutti_ump::translation::Translator;
+    /// use tutti_ump::{Address, Group, Message, Ump};
+    ///
+    /// let address = Address { group: Group::MIN, channel: MidiChannel::MIN };
+    /// let change = |controller, value| {
+    ///     let change = channel_voice::Message::control_change(controller, U7::new(value).unwrap());
+    ///     Ump::from(Message::Midi1ChannelVoice(address, change))
+    /// };
+    /// let mut translator = Translator::new();
+    /// for packet in [
+    ///     change(ControllerNumber::RPN_MSB, 0),
+    ///     change(ControllerNumber::RPN_LSB, 0),
+    ///     change(ControllerNumber::DATA_ENTRY_MSB, 12),
+    ///     change(ControllerNumber::RPN_LSB, 1),
+    /// ] {
+    ///     let _ = translator.push(packet);
+    /// }
+    /// translator.set_data_msb(address, U7::new(64).unwrap());
+    ///
+    /// let sent = translator.push(change(ControllerNumber::DATA_ENTRY_LSB, 0)).unwrap();
+    /// let centre = ChannelVoice::RegisteredController {
+    ///     controller: Rpn::CHANNEL_FINE_TUNING,
+    ///     value: ControlValue::CENTER,
+    /// };
+    /// assert_eq!(sent.decode(), Ok(Message::Midi2ChannelVoice(address, centre)));
+    /// ```
+    pub fn set_data_msb(&mut self, address: Address, msb: U7) {
+        let channel = &mut self.channels[address.group.index()][address.channel.index()];
+        if channel.selected != Selected::None
+            && matches!(channel.entry, Entry::Empty | Entry::Sent(_))
+        {
+            channel.entry = Entry::Sent(msb);
+        }
     }
 
     /// Forgets every selection, Data Entry and Bank Select, as at [`new`](Self::new).
@@ -392,7 +514,7 @@ impl translation::Translator {
     pub fn reset_group(&mut self, group: Group) {
         for channel in &mut self.channels[group.index()] {
             self.losses += channel.waiting();
-            *channel = Channel::EMPTY;
+            *channel = TranslatorChannel::EMPTY;
         }
     }
 
