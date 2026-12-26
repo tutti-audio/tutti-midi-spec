@@ -9,14 +9,21 @@
 //! ([`Message::FullMessage`]). Cueing messages, which ask for an action at a time, are in
 //! [`cueing`].
 //!
+//! [`Generator`] sends the time code of a position that moves, and [`Follower`] follows the time
+//! code of another device.
+//!
 //! Specification: the MIDI 1.0 Detailed Specification page 53, table T-9, and RP-004.
 
 pub mod cueing;
+mod follower;
+mod generator;
 mod quarter_frame;
 mod rate;
 mod time_code;
 pub mod user_bits;
 
+pub use follower::{Direction, Event, Follower, FollowerCounts, Moment};
+pub use generator::{Due, Generator};
 pub use quarter_frame::QuarterFrameCycle;
 pub use rate::{Rate, RateError};
 pub use time_code::{Labels, TimeCode, TimeCodeError};

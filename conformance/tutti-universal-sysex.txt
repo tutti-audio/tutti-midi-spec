@@ -324,7 +324,7 @@ m1/tuning/bank-apart-from-bank-select | receiver | required | M1 p.50 | missing 
 m1/tuning/link-bank-select | receiver | permitted | M1 p.50 | informative | an instrument may offer the user a link from Bank Select to the tuning bank | M1 p.50: permitted; a feature a product may offer its user
 m1/tuning/next-note-option | receiver | permitted | M1 p.51 | informative | an instrument may offer a switch between retuning at once and from the next Note On | M1 p.51: permitted; a switch a product may offer
 m1/tuning/explain-shared-table | receiver | recommended | M1 p.51 | na-app | how virtual instruments share tuning tables is explained in the manual | M1 p.51: product documentation
-m1/mtc/full-message-to-locate | sender | recommended | M1 pp.52-53 | missing | a time code generator that winds or locates sends a Full Message, not Quarter Frames at high speed |
+m1/mtc/full-message-to-locate | sender | recommended | M1 pp.52-53 | covered | a time code generator that winds or locates sends a Full Message, not Quarter Frames at high speed |
 m1/mtc/pause-after-full | sender | permitted | M1 p.53 | informative | after a Full Message the generator may pause while devices locate, then go on with Quarter Frames | permitted: M1 p.53 says the generator can pause; no present test shows a pause
 m1/notation/default-all-call | sender | recommended | M1 pp.54-55 | na-app | a Notation message goes to the all-call 7F by default | M1 pp.54-55: every message is built with a Recipient the app gives; which one it picks by default is the sending app's
 m1/notation/count-past-8k | sender | required | M1 p.54 | missing | a bar number past the largest that can be sent goes as running with the number not known |
@@ -499,32 +499,32 @@ rp-002/6.8.1#2 | device | required | RP-002 §6.8.1 | missing | a go level over 
 rp-002/6.8.2#1 | both | permitted | RP-002 §6.8.2 | informative | a switch box takes d1 + 128 d2 as switch number and d3 as type 1 close, 2 open, 3 test closed, 4 test open, 10 reset latch, 11 test latch, 20 cue light | permitted: RP-002 §6.8.2, one common use of d1 to d3; no present test reads a switch number or type
 rp-002/6.8.2#2 | device | required | RP-002 §6.8.2 | missing | a failed switch or latch test is answered ABORT deadman interlock not established |
 rp-002/6.9#1 | both | permitted | RP-002 §6.9 | informative | the two-phase commit examples are guidance only | §6.9: "not strictly a part of the protocol definition"
-rp-004/qf#1 | sender | required | RP-004 Quarter Frame Messages | missing | Quarter Frames are sent only while time code is moving |
-rp-004/qf#2 | sender | required | RP-004 Quarter Frame Messages, Implementation | missing | Quarter Frames go out at quarter frame intervals, four a frame, following the source's speed |
-rp-004/qf#3 | sender | required | RP-004 Quarter Frame Implementation | missing | forward, pieces go 0 to 7 and repeat, one set of eight every two frames |
-rp-004/qf#4 | sender | required | RP-004 Quarter Frame Implementation | missing | in reverse, pieces go 7 to 0 |
-rp-004/qf#5 | sender | required | RP-004 Quarter Frame Implementation | missing | at least eight Quarter Frames are sent, also in reverse |
+rp-004/qf#1 | sender | required | RP-004 Quarter Frame Messages | covered | Quarter Frames are sent only while time code is moving |
+rp-004/qf#2 | sender | required | RP-004 Quarter Frame Messages, Implementation | covered | Quarter Frames go out at quarter frame intervals, four a frame, following the source's speed |
+rp-004/qf#3 | sender | required | RP-004 Quarter Frame Implementation | covered | forward, pieces go 0 to 7 and repeat, one set of eight every two frames |
+rp-004/qf#4 | sender | required | RP-004 Quarter Frame Implementation | covered | in reverse, pieces go 7 to 0 |
+rp-004/qf#5 | sender | required | RP-004 Quarter Frame Implementation | covered | at least eight Quarter Frames are sent, also in reverse | a span of two frames or more sends a whole set; a stop ends the Quarter Frames at once (qf#1)
 rp-004/qf#6 | sender | required | RP-004 Quarter Frame Messages, bit fields | covered | a sender sets the reserved bits of each count to zero |
-rp-004/qf#7 | sender | required | RP-004 Quarter Frame Implementation | missing | piece 0 is sent on a frame boundary and the frame count names the frame starting there |
-rp-004/qf#8 | both | required | RP-004 Quarter Frame Implementation | missing | pieces 0 and 4 mark frame boundaries, so each piece gives a position to a quarter frame |
-rp-004/qf#9 | sender | required | RP-004 Quarter Frame Implementation | missing | each following set of eight encodes a time two frames later |
-rp-004/qf#10 | sender | required | RP-004 after the example | missing | at 24, 30 drop and 30 non-drop the frame number of a set is always even | at 25 it may be either and alternates each second
-rp-004/qf#11 | receiver | required | RP-004 Quarter Frame Implementation | missing | after piece 7 the assembled time is two frames old, so a receiver adds two frames for display | the text does not say how the offset applies in reverse beyond piece 0 falling on its frame's boundary
-rp-004/qf#12 | receiver | required | RP-004 Quarter Frame Implementation | missing | a receiver has no time lock until it has read eight pieces from first to last |
-rp-004/qf#13 | receiver | required | RP-004 Quarter Frame Implementation | missing | a receiver takes descending piece numbers as time code moving in reverse |
-rp-004/qf#14 | receiver | recommended | RP-004 after p.3 (verify every set) | missing | a receiver checks the whole time after every set of eight |
-rp-004/qf#15 | receiver | required | RP-004 after p.3 (time code lock) | missing | a receiver waits long enough to lock and keeps the lock until synchronization is dropped |
+rp-004/qf#7 | sender | required | RP-004 Quarter Frame Implementation | covered | piece 0 is sent on a frame boundary and the frame count names the frame starting there |
+rp-004/qf#8 | both | required | RP-004 Quarter Frame Implementation | covered | pieces 0 and 4 mark frame boundaries, so each piece gives a position to a quarter frame |
+rp-004/qf#9 | sender | required | RP-004 Quarter Frame Implementation | covered | each following set of eight encodes a time two frames later |
+rp-004/qf#10 | sender | required | RP-004 after the example | covered | at 24, 30 drop and 30 non-drop the frame number of a set is always even | at 25 it may be either and alternates each second
+rp-004/qf#11 | receiver | required | RP-004 Quarter Frame Implementation | covered | after piece 7 the assembled time is two frames old, so a receiver adds two frames for display | the text does not say how the offset applies in reverse beyond piece 0 falling on its frame's boundary
+rp-004/qf#12 | receiver | required | RP-004 Quarter Frame Implementation | covered | a receiver has no time lock until it has read eight pieces from first to last |
+rp-004/qf#13 | receiver | required | RP-004 Quarter Frame Implementation | covered | a receiver takes descending piece numbers as time code moving in reverse |
+rp-004/qf#14 | receiver | recommended | RP-004 after p.3 (verify every set) | covered | a receiver checks the whole time after every set of eight |
+rp-004/qf#15 | receiver | required | RP-004 after p.3 (time code lock) | covered | a receiver waits long enough to lock and keeps the lock until synchronization is dropped |
 rp-004/qf#16 | receiver | permitted | RP-004 Quarter Frame Messages | informative | a receiver may interpolate between Quarter Frames | permitted: RP-004 Quarter Frame Messages, a device may interpolate; no present test does
-rp-004/sync#1 | sender | recommended | RP-004 after p.3 (synchronization dropped) | missing | a sender sends NAK when synchronization is dropped | the text names no NAK form (handshake 7E or other) and calls the sender the transmitter
-rp-004/sync#2 | receiver | recommended | RP-004 after p.3 (synchronization dropped) | missing | on that NAK a receiver treats the source as stopped and turns off lingering notes |
+rp-004/sync#1 | sender | recommended | RP-004 after p.3 (synchronization dropped) | covered | a sender sends NAK when synchronization is dropped | the NAK is the handshake 7E 7F, packet 0: this crate's reading
+rp-004/sync#2 | receiver | recommended | RP-004 after p.3 (synchronization dropped) | covered | on that NAK a receiver treats the source as stopped and turns off lingering notes |
 rp-004/vitc#1 | sender | required | RP-004 VITC note | na-app | a VITC to MIDI converter reads at least four bits of SMPTE before sending, to know whether the frame advanced | VITC note: the converter's reading of its video signal; frames may then advance by one or not at all
 rp-004/shuttle#4 | sender | permitted | RP-004 Quarter Frame Implementation; Signal Path | informative | during a long shuttle a generator sends a Full Message every so often | permitted: RP-004 Quarter Frame Implementation; how often is not stated and no present test is of a generator in a shuttle
-rp-004/full#1 | receiver | required | RP-004 Full Message; Signal Path | missing | time is running, and a Full Message's time takes effect, only at the first Quarter Frame after it |
-rp-004/full#2 | sender | recommended | RP-004 Full Message, device ID | missing | a Full Message is addressed to 7F, the whole system |
-rp-004/cue-mode#1 | sender | required | RP-004 Signal Path, Play and Cue Mode | missing | when tape direction changes, the order of the pieces changes with it |
+rp-004/full#1 | receiver | required | RP-004 Full Message; Signal Path | covered | time is running, and a Full Message's time takes effect, only at the first Quarter Frame after it |
+rp-004/full#2 | sender | recommended | RP-004 Full Message, device ID | covered | a Full Message is addressed to 7F, the whole system |
+rp-004/cue-mode#1 | sender | required | RP-004 Signal Path, Play and Cue Mode | covered | when tape direction changes, the order of the pieces changes with it |
 rp-004/ub#1 | both | permitted | RP-004 User Bits, BCD use | informative | user bits carrying a time number in BCD have frame units in group 1 and hour tens in group 8 | permitted: RP-004 User Bits, a BCD layout is common practice; no present test reads a BCD time number from the groups
 rp-004/ub#2 | sender | permitted | RP-004 User Bits | informative | a User Bits message may be sent at any time, whatever the transport mode | permitted: RP-004 User Bits, the message is not tied to a mode; no present test is of a sender mode
-rp-004/ub#3 | sender | recommended | RP-004 User Bits, device ID | missing | a User Bits message is addressed to 7F, the whole system |
+rp-004/ub#3 | sender | recommended | RP-004 User Bits, device ID | covered | a User Bits message is addressed to 7F, the whole system |
 rp-004/cue#1 | receiver | required | RP-004 set-up types 01-02 | na-app | punch in and punch out turn record on and off on the track the event number names | RP-004 p.9 types 01-02: turning record on or off is what the unit does with the event it is told; type and track number are read (rp-004/mtc#2) and firing at its time is rp-004/cue#8
 rp-004/cue#2 | both | permitted | RP-004 set-up types 01-02, 05-06, 0B | informative | a cue list keeps several points of one type and event number at different times | permitted: RP-004 p.9, one event number may occur several times; no present test is of a cue list
 rp-004/cue#3 | receiver | required | RP-004 set-up types 03, 04, 09, 0A, 0D | missing | a delete removes the point of its type with the same event number and time |

@@ -12,6 +12,7 @@ mod inquiry;
 mod mmc_codec;
 mod mmc_errors;
 mod mtc_cueing;
+mod mtc_engines;
 mod mtc_user_bits;
 mod notation;
 mod persisted;
