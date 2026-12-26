@@ -224,7 +224,7 @@ m1/sample-dump/ack-packet | receiver | required | M1 p.36 | missing | ACK carrie
 m1/sample-dump/nak-packet | receiver | required | M1 p.36 | missing | NAK carries the number of the packet it rejects and asks for it again |
 m1/sample-dump/cancel-packet | both | required | M1 p.36 | missing | CANCEL aborts the dump and carries the number of the packet where it does |
 m1/sample-dump/request-dump | receiver | required | M1 p.37 | missing | a Dump Request for a sample number in the legal range starts a dump of that sample to the requester |
-m1/sample-dump/request-makes-current | receiver | required | M1 p.37 | na-app | the sample a Dump Request names becomes the current sound number | M1 p.37: which sound an instrument has selected is its own state
+m1/sample-dump/request-makes-current | receiver | required | M1 p.37 | missing | the sample a Dump Request names becomes the current sound number |
 m1/sample-dump/request-out-of-range | receiver | required | M1 p.37 | missing | a Dump Request for a sample number out of range is ignored |
 m1/sample-dump/loop-one-per-message | receiver | required | M1 p.38 | missing | a Loop Points Request or Loop Point Transmission affects one loop, unless it names all loops |
 m1/sample-dump/loop-request-all | receiver | required | M1 p.38 | missing | a Loop Points Request with loop number 7F 7F asks for every loop of the sample |
@@ -275,7 +275,7 @@ m1/file-dump/adapt-name | receiver | recommended | M1 p.42 | na-app | a computer
 m1/file-dump/default-extension | receiver | recommended | M1 pp.41-42 | missing | the extension is what follows the period in the name, and without one the extension recommended for the type |
 m1/file-dump/prompt-name | receiver | recommended | M1 p.42 | na-app | an interactive receiver shows the user the name, to change it or when none or an existing one is given | M1 p.42: user interface
 m1/file-dump/header-prompt-wait | receiver | recommended | M1 p.42 | missing | before asking the user about a Header, the receiver sends WAIT to the sender |
-m1/file-dump/replace-memory | receiver | recommended | M1 p.42 | na-app | a device that only replaces its memory ignores the name and loads a file of a supported type over it | M1 p.42: what is in memory is the application's
+m1/file-dump/replace-memory | receiver | recommended | M1 p.42 | missing | a device that only replaces its memory ignores the name and loads a file of a supported type over it |
 m1/file-dump/packet-count | sender | required | M1 p.43 | missing | packet numbers start at 00, go up by one for each new packet and return to 00 after 7F |
 m1/file-dump/nak-bad-packet | receiver | required | M1 p.44 | missing | a packet of wrong length or checksum is answered with NAK |
 m1/file-dump/nak-expects-same | receiver | required | M1 p.44 | missing | after a NAK the receiver expects the same packet again |
@@ -426,8 +426,8 @@ rp-002/5.standby-2pc#3 | controller | required | RP-002 §5 STANDBY, GO_2PC, §6
 rp-002/5.standby-2pc#4 | controller | required | RP-002 §5 STANDBY, GO_2PC | missing | the d1 to d4 of GO_2PC equal those of its STANDBY |
 rp-002/5.standby-2pc#5 | device | permitted | RP-002 §5 STANDBY, GO_2PC | missing | a device may answer a GO_2PC whose d values differ from the STANDBY with an invalid d value ABORT |
 rp-002/5.standby-2pc#6 | device | required | RP-002 §5 STANDBY, §6.4.2 | missing | a device returns STANDING_BY within two seconds of a STANDBY |
-rp-002/5.standing-by#1 | device | required | RP-002 §5 STANDING_BY | na-app | a device sends STANDING_BY only when it knows the cue and is fully able to execute it at once | §5 STANDING_BY: readiness of the equipment
-rp-002/5.standing-by#2 | device | required | RP-002 §5 STANDING_BY | na-app | the maximum time is never less than the real execution time and includes waiting for an operator | §5 STANDING_BY: a figure of the equipment
+rp-002/5.standing-by#1 | device | required | RP-002 §5 STANDING_BY | missing | a device sends STANDING_BY only when it knows the cue and is fully able to execute it at once |
+rp-002/5.standing-by#2 | device | required | RP-002 §5 STANDING_BY | missing | the maximum time is never less than the real execution time and includes waiting for an operator |
 rp-002/5.standing-by#3 | controller | required | RP-002 §5 STANDING_BY, COMPLETE, §6.6 | missing | cue fields in STANDING_BY or COMPLETE that differ from those sent make the controller treat it as ABORT |
 rp-002/5.go-2pc#1 | device | required | RP-002 §5 GO_2PC | missing | GO_2PC for a cue without a completed STANDBY exchange is answered with ABORT not standing by |
 rp-002/5.go-2pc#2 | device | required | RP-002 §5 STANDING_BY, GO_2PC, §6.8 | missing | a cue is identified by number, list and path, never by d1 to d4 |
@@ -447,7 +447,7 @@ rp-002/5.cancel#7 | device | required | RP-002 §5 CANCEL, §6.4.2 | missing | C
 rp-002/5.cancelled#1 | device | required | RP-002 §5 CANCELLED | missing | CANCELLED carries only completing, paused, terminated, reversed, not standing by or manual override |
 rp-002/5.cancelled#2 | device | required | RP-002 §5 CANCELLED | missing | the status for a CANCEL that came before any GO_2PC is terminated |
 rp-002/5.cancelled#3 | both | required | RP-002 §5 CANCELLED | missing | CANCELLED has no optional fields |
-rp-002/5.abort#1 | device | required | RP-002 §5 ABORT | na-app | the ABORT status names the most severe reason for the failure | §5 ABORT, §6.7: the specification gives no order of severity, the equipment decides
+rp-002/5.abort#1 | device | required | RP-002 §5 ABORT | missing | the ABORT status names the most severe reason for the failure |
 rp-002/5.abort#2 | device | required | RP-002 §5 ABORT, §6.4.3 | missing | ABORT is sent only in answer to STANDBY, GO_2PC or CANCEL |
 rp-002/6.1#1 | both | required | RP-002 §6.1 | missing | a controller sends only STANDBY, GO_2PC and CANCEL, a device only STANDING_BY, COMPLETE, CANCELLED and ABORT |
 rp-002/6.3#1 | device | recommended | RP-002 §6.3 | missing | one device does not support both the plain command set and two-phase commit |
@@ -519,7 +519,7 @@ rp-004/cue-mode#1 | sender | required | RP-004 Signal Path, Play and Cue Mode | 
 rp-004/ub#1 | both | permitted | RP-004 User Bits, BCD use | missing | user bits carrying a time number in BCD have frame units in group 1 and hour tens in group 8 |
 rp-004/ub#2 | sender | permitted | RP-004 User Bits | missing | a User Bits message may be sent at any time, whatever the transport mode |
 rp-004/ub#3 | sender | recommended | RP-004 User Bits, device ID | missing | a User Bits message is addressed to 7F, the whole system |
-rp-004/cue#1 | receiver | required | RP-004 set-up types 01-02 | na-app | punch in and punch out turn record on and off on the track the event number names | p.8: recording is the unit's own function; the engine only fires the point
+rp-004/cue#1 | receiver | required | RP-004 set-up types 01-02 | missing | punch in and punch out turn record on and off on the track the event number names |
 rp-004/cue#2 | both | permitted | RP-004 set-up types 01-02, 05-06, 0B | missing | a cue list keeps several points of one type and event number at different times | the 0B paragraph speaks of Start and Stop times
 rp-004/cue#3 | receiver | required | RP-004 set-up types 03, 04, 09, 0A, 0D | missing | a delete removes the point of its type with the same event number and time |
 rp-004/cue#4 | receiver | required | RP-004 set-up types 09, 0A, 0D | missing | a delete removes the point whether or not it has additional information |

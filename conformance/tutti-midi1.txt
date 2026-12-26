@@ -133,13 +133,13 @@ m1/p.6#4 | sender | recommended | M1 p.6 Undefined Status | na-app | nothing is 
 m1/p.6#5 | sender | required | M1 p.6 Data Bytes | covered | every status is followed by exactly the number of data bytes its table gives |
 m1/p.6#6 | receiver | recommended | M1 p.6 Data Bytes | covered | a message is acted on only once all its data bytes have arrived |
 m1/p.6#7 | receiver | recommended | M1 p.6 Data Bytes | covered | data bytes with no valid status before them are ignored |
-m1/p.7#3 | sender | recommended | M1 p.7 Channel Modes | na-app | a transmitter with no channel selection uses Basic Channel 1 | M1 p.7: the channel a product sends on is its own setting
+m1/p.7#3 | sender | recommended | M1 p.7 Channel Modes | missing | a transmitter with no channel selection uses Basic Channel 1 |
 m1/p.7#4 | sender | required | M1 p.7 Channel Modes | missing | a transmitter in Mode 1 or 3 sends all Voice messages on channel N, and in Mode 2 sends those of one voice on N |
 m1/p.7#6 | both | required | M1 p.7 Channel Modes | covered | a receiver or transmitter is in one Channel Mode at a time |
 m1/p.7#7 | receiver | permitted | M1 p.4, 7 Basic Channel and Multi Mode | covered | one instrument can receive on several channels as several receivers, each with its own Basic Channel and mode |
 m1/p.8#1 | receiver | recommended | M1 p.8 Power-up Default Conditions | missing | the Basic Channel is 1 at power-up | a One Basic Channel config takes the channel from the caller
 m1/p.8#2 | receiver | recommended | M1 p.8 Power-up Default Conditions | missing | the mode at power-up is Omni On, Poly (Mode 1) | Config::new starts every channel in Mode 3
-m1/p.8#3 | receiver | recommended | M1 p.8 Power-up Default Conditions | na-app | power-up conditions are kept, powered off included, until the panel or MIDI changes them; the designer decides | M1 p.8: storage across power cycles is the product's
+m1/p.8#3 | receiver | recommended | M1 p.8 Power-up Default Conditions | missing | power-up conditions are kept, powered off included, until the panel or MIDI changes them; the designer decides |
 m1/p.10#1 | both | required | M1 p.10 Note Number | covered | note numbers run 0 to 127 and middle C is 60 |
 m1/p.10#2 | receiver | permitted | M1 p.10 Velocity | instrument | how velocity is read is the instrument's choice, generally a larger value giving a stronger effect, with its own mapping tables | M1 p.10: a property of the sound
 m1/p.10#3 | receiver | recommended | M1 p.10 Velocity | missing | velocity applied to volume follows an exponential curve |
@@ -203,7 +203,7 @@ m1/p.17#5 | sender | recommended | M1 p.17 Registered and Non-Registered Paramet
 m1/p.17#6 | receiver | permitted | M1 p.17 Registered and Non-Registered Parameter Numbers | covered | Registered Parameter reception can be enabled at power-up |
 m1/p.18#1 | receiver | required | M1 p.18 Pitch Bend Sensitivity | covered | RPN 00 00 sets the bend range both ways, the Data Entry MSB in semitones and the LSB in cents |
 m1/p.18#2 | both | required | M1 p.18 Program Change | covered | program numbers start at 0 and go up by one |
-m1/p.18#3 | receiver | recommended | M1 p.18 Program Change | na-app | a user can reassign the program a Program Change number selects | M1 p.18: a product's patch map and its editing
+m1/p.18#3 | receiver | recommended | M1 p.18 Program Change | missing | a user can reassign the program a Program Change number selects |
 m1/p.19#1 | receiver | recommended | M1 p.19 Program Change | missing | reception of Program Change can be disabled |
 m1/p.19#2 | sender | recommended | M1 p.19 Program Change | na-app | sending of Program Change can be disabled | M1 p.19: whether a product sends on a sound change is its setting
 m1/p.19#3 | both | required | M1 p.19 Pitch Bend Change | covered | Pitch Bend always carries both data bytes, LSB then MSB, with 00 40 meaning no bend |
