@@ -16,13 +16,13 @@
 //!
 //! ```
 //! use core::num::NonZeroUsize;
-//! use tutti_midi1::MidiChannel;
-//! use tutti_midi1::channel_voice::NoteNumber;
 //! use tutti_mpe::Zones;
 //! use tutti_mpe::receiver::Receiver;
+//! use tutti_mpe::tutti_midi1::MidiChannel;
+//! use tutti_mpe::tutti_midi1::channel_voice::NoteNumber;
+//! use tutti_mpe::tutti_ump::Group;
+//! use tutti_mpe::tutti_ump::midi2::{Attribute, BendValue, ChannelVoice};
 //! use tutti_mpe::zone::{Configuration, Kind, MemberCount};
-//! use tutti_ump::Group;
-//! use tutti_ump::midi2::{Attribute, BendValue, ChannelVoice};
 //!
 //! // One zone: Channel 1 manages, Channels 2 to 8 take the notes.
 //! let mut receiver = Receiver::<u32, Zones>::new(Group::MIN, NonZeroUsize::new(16).unwrap());
@@ -79,6 +79,9 @@
 //! - `serde`: `Serialize` and `Deserialize` for the values a project saves (zones and pitch bend
 //!   ranges), each checked as it is read back.
 //!
+//! The other crates whose types appear here are re-exported, such as [`tutti_units`], so your
+//! `Cargo.toml` does not have to list them.
+//!
 //! The crate is `no_std` and needs `alloc`.
 
 #![cfg_attr(docsrs, feature(doc_cfg))]
@@ -106,6 +109,16 @@ mod zones;
 #[cfg_attr(docsrs, doc(cfg(any(feature = "receiver", feature = "sender"))))]
 pub use layout::Layout;
 pub use zones::{Zone, Zones};
+
+/// The MIDI 1.0 numbers and messages this crate takes and returns, re-exported.
+pub use tutti_midi1;
+
+/// The MIDI 2.0 packets the receiver reads and the sender writes, re-exported.
+#[cfg(any(feature = "receiver", feature = "sender"))]
+pub use tutti_ump;
+
+/// The units this crate's methods take and return, re-exported.
+pub use tutti_units;
 
 // The README's examples are compiled as tests.
 #[cfg(doctest)]

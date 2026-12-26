@@ -62,6 +62,9 @@
 //! - `serde`: `Serialize` and `Deserialize` on the value types. A range-checked one is checked
 //!   again when read.
 //!
+//! The other crates whose types appear here are re-exported, such as [`tutti_units`], so your
+//! `Cargo.toml` does not have to list them.
+//!
 //! The crate is `no_std`. Without `receiver` it needs no `alloc`. For MIDI 2.0 packets, see the
 //! `tutti-ump` crate, which builds on this one.
 
@@ -102,3 +105,16 @@ pub use instant::Instant;
 pub use message::Message;
 pub use midi_channel::MidiChannel;
 pub use values::{U7, U14};
+
+/// bytemuck, whose plain-data traits this crate's numbers implement, re-exported.
+pub use bytemuck;
+
+/// The [`Slot`](tutti_midi_set::Slot) trait that lets this crate's numbers go in a set,
+/// re-exported.
+pub use tutti_midi_set;
+
+/// The [`Note`](tutti_music::Note) a key number converts to and from, re-exported.
+pub use tutti_music;
+
+/// The units this crate's methods take and return, re-exported.
+pub use tutti_units;

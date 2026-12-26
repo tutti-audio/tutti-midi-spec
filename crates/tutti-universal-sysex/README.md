@@ -16,14 +16,12 @@ Read and write the MIDI messages every maker shares: timecode, tuning, tape tran
 ```toml
 [dependencies]
 tutti-universal-sysex = { git = "https://github.com/tutti-audio/tutti-midi-spec" }
-tutti-midi1 = { git = "https://github.com/tutti-audio/tutti-midi-spec" }
-tutti-ump = { git = "https://github.com/tutti-audio/tutti-midi-spec" }
 ```
 
 Writing a "master volume" message, and reading it back:
 
 ```rust
-use tutti_midi1::U14;
+use tutti_universal_sysex::tutti_midi1::U14;
 use tutti_universal_sysex::universal::RealTime;
 use tutti_universal_sysex::{Addressed, Read, Recipient, Universal, device_control, read};
 
@@ -43,7 +41,7 @@ fn main() {
 
     // Reading the whole message gives the same value back.
     let wire = [0xF0, 0x7F, 0x7F, 0x04, 0x01, 0x7F, 0x7F, 0xF7];
-    let sysex = tutti_ump::sysex7::Message::try_from(&wire[..]).unwrap();
+    let sysex = tutti_universal_sysex::tutti_ump::sysex7::Message::try_from(&wire[..]).unwrap();
     assert_eq!(read(sysex), Read::Universal(message));
 }
 ```

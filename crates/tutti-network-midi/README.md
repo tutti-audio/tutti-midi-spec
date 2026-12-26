@@ -18,7 +18,6 @@ moves it between two machines over Wi-Fi or Ethernet.
 ```toml
 [dependencies]
 tutti-network-midi = { git = "https://github.com/tutti-audio/tutti-midi-spec" }
-tutti-ump = { git = "https://github.com/tutti-audio/tutti-midi-spec" }
 ```
 
 A Client invites a Host, then sends it one note. The packets travel between them in
@@ -29,7 +28,6 @@ passes in, measured here from the moment it started:
 use std::net::SocketAddr;
 use std::num::{NonZeroU16, NonZeroU8, NonZeroUsize};
 use std::time::Duration;
-use tutti_ump::{Instant, Ump};
 use tutti_network_midi::authentication::{
     Admission, Credentials, CryptoNonce, CryptoNonceError,
 };
@@ -37,6 +35,7 @@ use tutti_network_midi::config::{
     AuthFailureDelay, AuthThrottle, EventCapacity, PendingTimeout, PingInterval, PingTimeout,
     RepeatDelay, RepeatTimeout, RetransmitRequestDelay, IdleIntervalLimit,
 };
+use tutti_network_midi::tutti_ump::{Instant, Ump};
 use tutti_network_midi::ump_data::{Fec, IdleInterval, RetransmitBuffer, RetransmitRequestLimit};
 use tutti_network_midi::{Client, EndpointIdentity, Event, Host, HostConfig, SessionConfig, session};
 

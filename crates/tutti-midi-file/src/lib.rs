@@ -13,10 +13,10 @@
 //! Writing a one-note song to bytes, then reading it back:
 //!
 //! ```
-//! use tutti_midi_file::{Smf, Tick};
 //! use tutti_midi_file::smf::header::{Division, FirstTrack, Format};
 //! use tutti_midi_file::smf::track::Track;
-//! use tutti_midi1::{MidiChannel, U7, channel_voice::NoteNumber};
+//! use tutti_midi_file::tutti_midi1::{MidiChannel, U7, channel_voice::NoteNumber};
+//! use tutti_midi_file::{Smf, Tick};
 //!
 //! // Middle C (60) for one quarter note, at 480 ticks to the quarter note.
 //! let middle_c = NoteNumber::new(60).unwrap();
@@ -218,6 +218,9 @@
 //! let _ = clip.format();
 //! ```
 //!
+//! The other crates whose types appear here are re-exported, such as [`tutti_units`], so your
+//! `Cargo.toml` does not have to list them.
+//!
 //! # Crate features
 //!
 //! None. The crate is `no_std` and needs `alloc`.
@@ -250,6 +253,27 @@ pub use clip::file::Clip;
 pub use midi_file::file::MidiFile;
 pub use smf::standard::Smf;
 pub use smf::tick::Tick;
+
+/// The MIDI 1.0 numbers and messages a file holds, re-exported.
+pub use tutti_midi1;
+
+/// The MIDI-CI messages a file can hold, re-exported.
+pub use tutti_midi_ci;
+
+/// The meter maps and SMPTE timecode this crate takes and returns, re-exported.
+pub use tutti_music;
+
+/// The tempo map this crate reads out of a file, re-exported.
+pub use tutti_tempo;
+
+/// The MIDI 2.0 packets, groups and addresses a clip file holds, re-exported.
+pub use tutti_ump;
+
+/// The units this crate's methods take and return, re-exported.
+pub use tutti_units;
+
+/// The timecode frames this crate takes and returns, re-exported.
+pub use tutti_universal_sysex;
 
 /// Runs the README's example as a doctest.
 #[cfg(doctest)]

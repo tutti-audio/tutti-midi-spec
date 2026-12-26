@@ -18,8 +18,6 @@ each message to the other device, and you pass in the time.
 ```toml
 [dependencies]
 tutti-midi-ci = { git = "https://github.com/tutti-audio/tutti-midi-spec" }
-tutti-midi1 = { git = "https://github.com/tutti-audio/tutti-midi-spec" }
-tutti-ump = { git = "https://github.com/tutti-audio/tutti-midi-spec" }
 ```
 
 A keyboard announces itself (MIDI-CI calls this *Discovery*), and a synthesizer answers:
@@ -29,10 +27,10 @@ use tutti_midi_ci::Action;
 use tutti_midi_ci::device::{Device, Event};
 use tutti_midi_ci::discovery::ReceivableMaximumSysExMessageSize;
 use tutti_midi_ci::message::Message;
-use tutti_midi1::device_inquiry::{IdentityReply, SoftwareRevisionLevel};
-use tutti_midi1::sysex::ManufacturerId;
-use tutti_midi1::{U7, U14};
-use tutti_ump::Instant;
+use tutti_midi_ci::tutti_midi1::device_inquiry::{IdentityReply, SoftwareRevisionLevel};
+use tutti_midi_ci::tutti_midi1::sysex::ManufacturerId;
+use tutti_midi_ci::tutti_midi1::{U7, U14};
+use tutti_midi_ci::tutti_ump::Instant;
 
 fn main() {
     // Who each device is. `7D` is the manufacturer id set aside for tests.

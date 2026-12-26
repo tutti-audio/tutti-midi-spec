@@ -19,20 +19,15 @@ This crate has the rules such a device follows. It makes no sound and stores no 
 ```toml
 [dependencies]
 tutti-general-midi = { git = "https://github.com/tutti-audio/tutti-midi-spec" }
-tutti-midi1 = { git = "https://github.com/tutti-audio/tutti-midi-spec" }
-tutti-ump = { git = "https://github.com/tutti-audio/tutti-midi-spec" }
-tutti-units = { git = "https://github.com/tutti-audio/tutti-units", rev = "3c1b1b05e59207b4966eac702d26c956ed9b8d39" }
 ```
-
-The `rev` must be the one in this repository's [`Cargo.toml`](https://github.com/tutti-audio/tutti-midi-spec/blob/main/Cargo.toml), or the unit types do not match.
 
 The starting point of a General MIDI 2 device:
 
 ```rust
+use tutti_general_midi::tutti_midi1::MidiChannel;
+use tutti_general_midi::tutti_ump::controller_state::ControllerState;
+use tutti_general_midi::tutti_units::Amplitude;
 use tutti_general_midi::{INITIAL_VALUES, channel, channel_volume};
-use tutti_midi1::MidiChannel;
-use tutti_ump::controller_state::ControllerState;
-use tutti_units::Amplitude;
 
 fn main() {
     // Channel 10 plays drums from the start. Code counts channels from 0.

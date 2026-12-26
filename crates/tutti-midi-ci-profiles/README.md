@@ -20,9 +20,6 @@ standard ones, built on the MIDI-CI messages by which devices turn them on.
 ```toml
 [dependencies]
 tutti-midi-ci-profiles = { git = "https://github.com/tutti-audio/tutti-midi-spec" }
-tutti-midi-ci = { git = "https://github.com/tutti-audio/tutti-midi-spec" }
-tutti-midi1 = { git = "https://github.com/tutti-audio/tutti-midi-spec" }
-tutti-ump = { git = "https://github.com/tutti-audio/tutti-midi-spec" }
 ```
 
 A device offers the Rotary Speaker Profile on Channel 1, and another asks which Profiles it
@@ -31,23 +28,23 @@ messages between the two are passed as bytes, as a cable or network would carry 
 
 ```rust
 use std::time::Duration;
-use tutti_midi_ci::Action;
-use tutti_midi_ci::device::Device;
-use tutti_midi_ci::header::DeviceId;
-use tutti_midi_ci::message::Message;
-use tutti_midi_ci::profile_configuration::NumberOfChannels;
-use tutti_midi_ci::profile_configuration::initiator;
-use tutti_midi_ci::profile_configuration::initiator::Initiator;
-use tutti_midi_ci::profile_configuration::responder::SupportedProfiles;
-use tutti_midi_ci::profile_configuration::responder::SupportedProfile;
-use tutti_midi_ci::discovery::ReceivableMaximumSysExMessageSize;
-use tutti_midi_ci::discovery::Categories;
 use tutti_midi_ci_profiles::common::Profile as _;
 use tutti_midi_ci_profiles::rotary_speaker;
-use tutti_midi1::device_inquiry::{IdentityReply, SoftwareRevisionLevel};
-use tutti_midi1::sysex::ManufacturerId;
-use tutti_midi1::{MidiChannel, U7, U14};
-use tutti_ump::Instant;
+use tutti_midi_ci_profiles::tutti_midi1::device_inquiry::{IdentityReply, SoftwareRevisionLevel};
+use tutti_midi_ci_profiles::tutti_midi1::sysex::ManufacturerId;
+use tutti_midi_ci_profiles::tutti_midi1::{MidiChannel, U7, U14};
+use tutti_midi_ci_profiles::tutti_midi_ci::Action;
+use tutti_midi_ci_profiles::tutti_midi_ci::device::Device;
+use tutti_midi_ci_profiles::tutti_midi_ci::discovery::Categories;
+use tutti_midi_ci_profiles::tutti_midi_ci::discovery::ReceivableMaximumSysExMessageSize;
+use tutti_midi_ci_profiles::tutti_midi_ci::header::DeviceId;
+use tutti_midi_ci_profiles::tutti_midi_ci::message::Message;
+use tutti_midi_ci_profiles::tutti_midi_ci::profile_configuration::NumberOfChannels;
+use tutti_midi_ci_profiles::tutti_midi_ci::profile_configuration::initiator;
+use tutti_midi_ci_profiles::tutti_midi_ci::profile_configuration::initiator::Initiator;
+use tutti_midi_ci_profiles::tutti_midi_ci::profile_configuration::responder::SupportedProfile;
+use tutti_midi_ci_profiles::tutti_midi_ci::profile_configuration::responder::SupportedProfiles;
+use tutti_midi_ci_profiles::tutti_ump::Instant;
 
 fn u7(n: u8) -> U7 {
     U7::new(n).unwrap()

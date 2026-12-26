@@ -22,16 +22,16 @@
 //! here, so `talk` stands in for the cable:
 //!
 //! ```
-//! use tutti_midi_ci::Muid;
-//! use tutti_midi_ci::discovery::ReceivableMaximumSysExMessageSize;
-//! use tutti_midi_ci::message::{Decoded, Message};
-//! use tutti_midi_ci::property_exchange::{Capabilities, SimultaneousRequests};
 //! use tutti_midi_ci_pe::chunk::{BufferLimit, MessageLimit, ReassemblyLimits};
 //! use tutti_midi_ci_pe::encoding::BodyLimit;
 //! use tutti_midi_ci_pe::property::Data;
 //! use tutti_midi_ci_pe::resource::{Defined, resource_list};
+//! use tutti_midi_ci_pe::tutti_midi_ci::Muid;
+//! use tutti_midi_ci_pe::tutti_midi_ci::discovery::ReceivableMaximumSysExMessageSize;
+//! use tutti_midi_ci_pe::tutti_midi_ci::message::{Decoded, Message};
+//! use tutti_midi_ci_pe::tutti_midi_ci::property_exchange::{Capabilities, SimultaneousRequests};
+//! use tutti_midi_ci_pe::tutti_ump::Instant;
 //! use tutti_midi_ci_pe::{Initiator, Responder, Store, initiator, inquiry, responder, transaction};
-//! use tutti_ump::Instant;
 //!
 //! // Carries messages between the two devices until neither has more to say.
 //! // Returns what the keyboard learned on the way.
@@ -162,6 +162,9 @@
 //! - `serde` (off by default): `Serialize` and `Deserialize` for
 //!   [`SavedState`](resource::state::SavedState). Reading checks the value.
 //!
+//! The other crates whose types appear here are re-exported, such as [`tutti_units`], so your
+//! `Cargo.toml` does not have to list them.
+//!
 //! The crate is `no_std`, needs `alloc` and has no `unsafe` code.
 #![forbid(unsafe_code)]
 #![cfg_attr(not(test), no_std)]
@@ -184,6 +187,18 @@ pub mod transaction;
 pub use initiator::Initiator;
 pub use responder::Responder;
 pub use store::Store;
+
+/// The MIDI 1.0 numbers and messages this crate takes and returns, re-exported.
+pub use tutti_midi1;
+
+/// The MIDI-CI messages and transactions that property exchange runs on, re-exported.
+pub use tutti_midi_ci;
+
+/// The groups, addresses and values this crate takes and returns, re-exported.
+pub use tutti_ump;
+
+/// The units this crate's methods take and return, re-exported.
+pub use tutti_units;
 
 #[cfg(test)]
 mod testing;

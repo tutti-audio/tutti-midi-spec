@@ -15,14 +15,13 @@ Read and write MIDI files: songs saved as timed notes and settings, not as sound
 ```toml
 [dependencies]
 tutti-midi-file = { git = "https://github.com/tutti-audio/tutti-midi-spec" }
-tutti-midi1 = { git = "https://github.com/tutti-audio/tutti-midi-spec" }
 ```
 
 ```rust
-use tutti_midi_file::{Smf, Tick};
 use tutti_midi_file::smf::header::{Division, FirstTrack, Format};
 use tutti_midi_file::smf::track::Track;
-use tutti_midi1::{MidiChannel, U7, channel_voice::NoteNumber};
+use tutti_midi_file::tutti_midi1::{MidiChannel, U7, channel_voice::NoteNumber};
+use tutti_midi_file::{Smf, Tick};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Middle C (60) for one quarter note, at 480 ticks to the quarter note.

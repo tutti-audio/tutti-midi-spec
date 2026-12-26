@@ -17,23 +17,21 @@ This is *Property Exchange*, part of *MIDI-CI* (MIDI Capability Inquiry). It sen
 ```toml
 [dependencies]
 tutti-midi-ci-pe = { git = "https://github.com/tutti-audio/tutti-midi-spec" }
-tutti-midi-ci = { git = "https://github.com/tutti-audio/tutti-midi-spec" }
-tutti-ump = { git = "https://github.com/tutti-audio/tutti-midi-spec" }
 ```
 
 A keyboard reads one setting of a synth and turns it off. The two devices are in one program here, so `talk` stands in for the cable:
 
 ```rust
-use tutti_midi_ci::Muid;
-use tutti_midi_ci::discovery::ReceivableMaximumSysExMessageSize;
-use tutti_midi_ci::message::{Decoded, Message};
-use tutti_midi_ci::property_exchange::{Capabilities, SimultaneousRequests};
 use tutti_midi_ci_pe::chunk::{BufferLimit, MessageLimit, ReassemblyLimits};
 use tutti_midi_ci_pe::encoding::BodyLimit;
 use tutti_midi_ci_pe::property::Data;
 use tutti_midi_ci_pe::resource::{Defined, resource_list};
+use tutti_midi_ci_pe::tutti_midi_ci::Muid;
+use tutti_midi_ci_pe::tutti_midi_ci::discovery::ReceivableMaximumSysExMessageSize;
+use tutti_midi_ci_pe::tutti_midi_ci::message::{Decoded, Message};
+use tutti_midi_ci_pe::tutti_midi_ci::property_exchange::{Capabilities, SimultaneousRequests};
+use tutti_midi_ci_pe::tutti_ump::Instant;
 use tutti_midi_ci_pe::{Initiator, Responder, Store, initiator, inquiry, responder, transaction};
-use tutti_ump::Instant;
 
 // Carries messages between the two devices until neither has more to say.
 // Returns what the keyboard learned on the way.

@@ -14,11 +14,11 @@
 //! model and software version:
 //!
 //! ```
-//! use tutti_midi1::device_inquiry::{IdentityReply, SoftwareRevisionLevel};
-//! use tutti_midi1::sysex::ManufacturerId;
-//! use tutti_midi1::{U7, U14};
 //! use tutti_midi_ci::Device;
 //! use tutti_midi_ci::discovery::ReceivableMaximumSysExMessageSize;
+//! use tutti_midi_ci::tutti_midi1::device_inquiry::{IdentityReply, SoftwareRevisionLevel};
+//! use tutti_midi_ci::tutti_midi1::sysex::ManufacturerId;
+//! use tutti_midi_ci::tutti_midi1::{U7, U14};
 //!
 //! let zero = U7::MIN;
 //! let identity = IdentityReply {
@@ -146,6 +146,9 @@
 //! - `testing` (off by default): fixed addresses and message builders for tests of code that
 //!   uses this crate.
 //!
+//! The other crates whose types appear here are re-exported, such as [`tutti_units`], so your
+//! `Cargo.toml` does not have to list them.
+//!
 //! The crate is `no_std` with `alloc` and has no `unsafe` code.
 #![forbid(unsafe_code)]
 #![cfg_attr(not(test), no_std)]
@@ -174,6 +177,19 @@ pub use action::Action;
 pub use device::Device;
 pub use header::Muid;
 pub use message::Message;
+
+/// The MIDI 1.0 numbers and identity this crate's messages carry, re-exported.
+pub use tutti_midi1;
+
+/// The [`Slot`](tutti_midi_set::Slot) trait that lets this crate's numbers go in a set,
+/// re-exported.
+pub use tutti_midi_set;
+
+/// The groups, product instance ids and packets this crate takes and returns, re-exported.
+pub use tutti_ump;
+
+/// The units this crate's methods take and return, re-exported.
+pub use tutti_units;
 
 #[cfg(doctest)]
 #[doc = include_str!("../README.md")]

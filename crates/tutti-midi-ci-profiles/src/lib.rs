@@ -11,7 +11,7 @@
 //!
 //! ```
 //! use tutti_midi_ci_profiles::default_control_change_mapping::{Destination, Function};
-//! use tutti_midi1::control_change::ControllerNumber;
+//! use tutti_midi_ci_profiles::tutti_midi1::control_change::ControllerNumber;
 //!
 //! let pan = Destination::from(ControllerNumber::PAN);
 //! assert_eq!(pan.function(), Function::Pan);
@@ -72,6 +72,9 @@
 //! - `serde`: `Serialize` and `Deserialize` for the MPE zones and features, each checked as it is
 //!   read.
 //!
+//! The other crates whose types appear here are re-exported, such as [`tutti_units`], so your
+//! `Cargo.toml` does not have to list them.
+//!
 //! The crate is `no_std` (with `alloc`).
 
 #![forbid(unsafe_code)]
@@ -92,6 +95,30 @@ pub mod note_on_orchestral_articulation;
 pub mod profile_details;
 pub mod rotary_speaker;
 pub mod two_state;
+
+/// The General MIDI channel roles a profile names, re-exported.
+pub use tutti_general_midi;
+
+/// The MIDI 1.0 numbers and messages this crate takes and returns, re-exported.
+pub use tutti_midi1;
+
+/// The MIDI-CI values that profile messages carry, re-exported.
+pub use tutti_midi_ci;
+
+/// The sets of channels and notes this crate takes and returns, re-exported.
+pub use tutti_midi_set;
+
+/// The MPE zones and messages of the MPE profile, re-exported.
+pub use tutti_mpe;
+
+/// The MIDI 2.0 values and messages this crate takes and returns, re-exported.
+pub use tutti_ump;
+
+/// The units this crate's methods take and return, re-exported.
+pub use tutti_units;
+
+/// The Universal System Exclusive values a profile takes, re-exported.
+pub use tutti_universal_sysex;
 
 #[cfg(doctest)]
 #[doc = include_str!("../README.md")]

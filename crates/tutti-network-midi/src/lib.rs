@@ -21,7 +21,6 @@
 //! use std::net::SocketAddr;
 //! use std::num::{NonZeroU16, NonZeroU8, NonZeroUsize};
 //! use std::time::Duration;
-//! use tutti_ump::{Instant, Ump};
 //! use tutti_network_midi::authentication::{
 //!     Admission, Credentials, CryptoNonce, CryptoNonceError,
 //! };
@@ -29,8 +28,11 @@
 //!     AuthFailureDelay, AuthThrottle, EventCapacity, PendingTimeout, PingInterval, PingTimeout,
 //!     RepeatDelay, RepeatTimeout, RetransmitRequestDelay, IdleIntervalLimit,
 //! };
+//! use tutti_network_midi::tutti_ump::{Instant, Ump};
 //! use tutti_network_midi::ump_data::{Fec, IdleInterval, RetransmitBuffer, RetransmitRequestLimit};
-//! use tutti_network_midi::{Client, EndpointIdentity, Event, Host, HostConfig, SessionConfig, session};
+//! use tutti_network_midi::{
+//!     Client, EndpointIdentity, Event, Host, HostConfig, SessionConfig, session,
+//! };
 //!
 //! // The specification leaves most timings to you. `new` takes those with no usual value,
 //! // and a method of each other one's name changes it.
@@ -175,6 +177,9 @@
 //! A connection carries only MIDI messages. To learn which Endpoint and Function Blocks the other
 //! side has, send the discovery messages yourself with [`Client::send`] and read the replies from
 //! [`Event::Ump`].
+//!
+//! The other crates whose types appear here are re-exported, such as [`tutti_units`], so your
+//! `Cargo.toml` does not have to list them.
 //!
 //! # Crate features
 //!

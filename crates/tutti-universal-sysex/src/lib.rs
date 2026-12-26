@@ -11,7 +11,7 @@
 //! Writing a "master volume" message, and reading it back:
 //!
 //! ```
-//! use tutti_midi1::U14;
+//! use tutti_universal_sysex::tutti_midi1::U14;
 //! use tutti_universal_sysex::universal::RealTime;
 //! use tutti_universal_sysex::{Addressed, Read, Recipient, Universal, device_control, read};
 //!
@@ -30,7 +30,7 @@
 //!
 //! // Reading the whole message gives the same value back.
 //! let wire = [0xF0, 0x7F, 0x7F, 0x04, 0x01, 0x7F, 0x7F, 0xF7];
-//! let sysex = tutti_ump::sysex7::Message::try_from(&wire[..]).unwrap();
+//! let sysex = tutti_universal_sysex::tutti_ump::sysex7::Message::try_from(&wire[..]).unwrap();
 //! assert_eq!(read(sysex), Read::Universal(message));
 //! ```
 //!
@@ -91,6 +91,9 @@
 //! - `serde` (off by default): `Serialize` and `Deserialize` for the values a project saves: time
 //!   codes, frame rates, tuning values and the capacity of a tuning store.
 //!
+//! The other crates whose types appear here are re-exported, such as [`tutti_units`], so your
+//! `Cargo.toml` does not have to list them.
+//!
 //! The crate is `no_std` and needs `alloc`. Reading a message, writing one and feeding a
 //! [`universal::Reader`] do not allocate. Creating a `Reader` allocates its buffer once, and
 //! turning a `tuning::KeyTable` or `tuning::KeyChanges` into a `Vec` (their `serde` form)
@@ -129,6 +132,21 @@ pub mod visual_control;
 
 pub use device_id::{DeviceId, Recipient};
 pub use universal::{Addressed, Read, Universal, read};
+
+/// The MIDI 1.0 numbers and messages this crate takes and returns, re-exported.
+pub use tutti_midi1;
+
+/// The sets of channels and notes this crate takes and returns, re-exported.
+pub use tutti_midi_set;
+
+/// The pitch classes and SMPTE timecode this crate takes and returns, re-exported.
+pub use tutti_music;
+
+/// The MIDI 2.0 packets and groups this crate reads and writes, re-exported.
+pub use tutti_ump;
+
+/// The units this crate's methods take and return, re-exported.
+pub use tutti_units;
 
 // The README's examples are compiled as tests.
 #[cfg(doctest)]

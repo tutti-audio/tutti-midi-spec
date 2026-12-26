@@ -16,10 +16,10 @@
 //! A channel as General MIDI 2 starts it:
 //!
 //! ```
+//! use tutti_general_midi::tutti_midi1::MidiChannel;
+//! use tutti_general_midi::tutti_ump::controller_state::ControllerState;
+//! use tutti_general_midi::tutti_units::Amplitude;
 //! use tutti_general_midi::{INITIAL_VALUES, channel, channel_volume};
-//! use tutti_midi1::MidiChannel;
-//! use tutti_ump::controller_state::ControllerState;
-//! use tutti_units::Amplitude;
 //!
 //! // Channel 10 plays drums from the start. Code counts channels from 0.
 //! let tenth = MidiChannel::new(9).unwrap();
@@ -74,6 +74,9 @@
 //! - `mpe`: the `mpe` module, which also turns on `receiver`.
 //! - `serde`: saving and loading of [`channel::Role`] and the reverb and chorus settings.
 //!
+//! The other crates whose types appear here are re-exported, such as [`tutti_units`], so your
+//! `Cargo.toml` does not have to list them.
+//!
 //! The crate is `no_std`. Without its features it allocates nothing.
 
 #![cfg_attr(docsrs, feature(doc_cfg))]
@@ -109,6 +112,26 @@ pub mod receiver;
 pub mod reverb;
 pub mod slot_path;
 pub mod system_message;
+
+/// The MIDI 1.0 numbers and messages this crate takes, re-exported.
+pub use tutti_midi1;
+
+/// The set of channels a receiver is given, re-exported.
+#[cfg(feature = "receiver")]
+pub use tutti_midi_set;
+
+/// The MPE zones and note expression the `mpe` module works with, re-exported.
+#[cfg(feature = "mpe")]
+pub use tutti_mpe;
+
+/// The MIDI 2.0 packets, groups and controller values this crate reads, re-exported.
+pub use tutti_ump;
+
+/// The units this crate's methods take and return, re-exported.
+pub use tutti_units;
+
+/// The Universal System Exclusive messages this crate answers, re-exported.
+pub use tutti_universal_sysex;
 
 /// The fewest notes a General MIDI 2 device can play at once: 32.
 ///

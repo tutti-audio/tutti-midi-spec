@@ -15,21 +15,19 @@ Let every finger on a controller bend its own note, using MIDI Polyphonic Expres
 ```toml
 [dependencies]
 tutti-mpe = { git = "https://github.com/tutti-audio/tutti-midi-spec", features = ["receiver"] }
-tutti-midi1 = { git = "https://github.com/tutti-audio/tutti-midi-spec" }
-tutti-ump = { git = "https://github.com/tutti-audio/tutti-midi-spec" }
 ```
 
 A controller bends one note and leaves the other alone:
 
 ```rust
 use core::num::NonZeroUsize;
-use tutti_midi1::MidiChannel;
-use tutti_midi1::channel_voice::NoteNumber;
 use tutti_mpe::Zones;
 use tutti_mpe::receiver::Receiver;
+use tutti_mpe::tutti_midi1::MidiChannel;
+use tutti_mpe::tutti_midi1::channel_voice::NoteNumber;
+use tutti_mpe::tutti_ump::Group;
+use tutti_mpe::tutti_ump::midi2::{Attribute, BendValue, ChannelVoice};
 use tutti_mpe::zone::{Configuration, Kind, MemberCount};
-use tutti_ump::Group;
-use tutti_ump::midi2::{Attribute, BendValue, ChannelVoice};
 
 fn main() {
     // One zone: Channel 1 manages, Channels 2 to 8 take the notes.

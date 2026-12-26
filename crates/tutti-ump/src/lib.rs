@@ -95,6 +95,8 @@
 //! `tutti_ump::midi1` is the `tutti-midi1` crate, with the MIDI 1.0 values and messages.
 //! [`tutti_units`] and [`tutti_music`] supply types such as `Bpm`, `Seconds` and `Note`. Use
 //! them through this crate so that the versions always agree.
+//! [`tutti_midi_set`] holds the sets of channels and notes, and [`bytemuck`] has the plain-data
+//! traits that [`Ump`] implements.
 //!
 //! # Allocation
 //!
@@ -167,3 +169,9 @@ pub use form::Form;
 pub use message::{Message, Unknown};
 pub use tutti_midi1::Instant;
 pub use ump::{MessageType, Ump, packets};
+
+/// bytemuck, whose plain-data traits [`Ump`] implements, re-exported.
+pub use bytemuck;
+
+/// The sets of channels, groups and notes this crate takes and returns, re-exported.
+pub use tutti_midi_set;
