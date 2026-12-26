@@ -4,45 +4,63 @@ use alloc::collections::VecDeque;
 
 use arrayvec::ArrayVec;
 use tutti_midi1::U7;
+use tutti_midi1::data_types::U4;
 use tutti_midi1::device_inquiry::IdentityReply;
+use tutti_ump::Instant;
 use tutti_universal_sysex::general_information;
 use tutti_universal_sysex::machine_control::{
-    Command, CommandString, ErrorKind, InformationField, InformationFieldName, Payload,
-    Reassembler, Sequence, SupportBitmap, SystemMaster,
+    Arithmetic, Command, CommandString, ErrorKind, InformationField, InformationFieldName, Move,
+    Payload, Reassembler, Sequence, SupportBitmap, SystemMaster, TimeCodeName, TimeCodeSource,
+    Update, UserBitFlags, UserBits,
 };
+use tutti_universal_sysex::mtc::Moment;
 use tutti_universal_sysex::universal::{NonRealTime, RealTime};
 use tutti_universal_sysex::{Addressed, DeviceId, Read, Recipient, Universal};
 
 use crate::config::Config;
 use crate::errors::{Errors, Fault};
 use crate::groups::Groups;
+use crate::registers::{Register, Registers};
 use crate::support;
+use crate::updates::Updates;
 
 /// The commands a device supports.
-const COMMANDS: [u8; 9] = [0x0C, 0x0D, 0x40, 0x42, 0x49, 0x52, 0x53, 0x7C, 0x7F];
+const COMMANDS: [u8; 15] = [
+    0x0C, 0x0D, 0x40, 0x42, 0x43, 0x49, 0x4C, 0x4D, 0x4E, 0x4F, 0x52, 0x53, 0x7C, 0x7F,
+    // MASKED WRITE is for track bitmaps, of which there are none yet.
+    0x41,
+];
 
-/// The information fields a device supports.
-const FIELDS: [u8; 3] = [0x40, 0x43, 0x44];
+/// The information fields a device supports: the time codes `01` to `0F`, their short forms `21`
+/// to `2F`, and the rest.
+const FIELDS: [u8; 37] = [
+    0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0A, 0x0B, 0x0C, 0x0D, 0x0E, 0x0F, 0x21,
+    0x22, 0x23, 0x24, 0x25, 0x26, 0x27, 0x28, 0x29, 0x2A, 0x2B, 0x2C, 0x2D, 0x2E, 0x2F, 0x40, 0x41,
+    0x43, 0x44, 0x45, 0x46, 0x47,
+];
 
-/// The fields of those that a controller can write.
-const WRITABLE: [u8; 1] = [0x44];
+/// The fields a controller can write that are not time codes.
+const WRITABLE: [u8; 4] = [0x41, 0x44, 0x45, 0x46];
 
-/// The outputs of one command that are not responses, at most.
-const OUTPUTS: usize = 4;
+/// The settings one command can change that the application must hear of.
+const OUTPUTS: usize = 3;
 
-/// The names one READ can list.
-const ANSWERS: usize = 48;
+/// The fields that can wait to be sent: every one.
+const ANSWERS: usize = FIELDS.len();
 
 /// Something the application must do, from [`ControlledDevice::poll`].
 ///
 /// Specification: RP-013.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum Output {
     /// Send this response to the controller. An application with no way back drops it.
     Send(Payload),
     /// Send this General Information Identity Reply from the device's ID (RP-013 p.49).
     SendIdentity(IdentityReply),
+    /// The controller changed this field, which the application acts on: SELECTED TIME CODE (set
+    /// the position counter to it), TIME STANDARD or SELECTED TIME CODE SOURCE.
+    Setting(InformationField),
     /// MMC RESET: the device is as at power up, and so should be what the application did for
     /// it.
     Reset,
@@ -55,19 +73,29 @@ pub enum Output {
 #[error("no room for the commands of the message")]
 pub struct QueueFull;
 
+/// A field to send.
+#[derive(Clone, Copy, Debug)]
+struct Answer {
+    code: u8,
+    /// UPDATE asked for it, so what is sent is what later changes are told from.
+    updates: bool,
+}
+
 /// The responses not yet sent. Each name is listed once, so a controller that asks faster than
 /// the answers are taken grows nothing.
 #[derive(Debug, Default)]
 struct Answers {
-    fields: ArrayVec<u8, ANSWERS>,
+    fields: ArrayVec<Answer, ANSWERS>,
     unsupported: Sequence<InformationFieldName>,
 }
 
 impl Answers {
-    fn add_field(&mut self, code: u8) {
-        if !self.fields.contains(&code) {
-            // Every supported field has one place, and there are fewer than `ANSWERS`.
-            let added = self.fields.try_push(code);
+    fn add_field(&mut self, code: u8, updates: bool) {
+        if let Some(answer) = self.fields.iter_mut().find(|answer| answer.code == code) {
+            answer.updates |= updates;
+        } else {
+            // Every supported field has a place.
+            let added = self.fields.try_push(Answer { code, updates });
             debug_assert!(added.is_ok());
         }
     }
@@ -102,6 +130,12 @@ pub struct ControlledDevice {
     /// An enabled error was recorded and its field is not yet sent.
     error_unsent: bool,
     answers: Answers,
+    updates: Updates,
+    registers: Registers,
+    source: TimeCodeSource,
+    user_bits: UserBits,
+    /// The latest instant given.
+    now: Instant,
     identity_asked: bool,
     /// The controller sent WAIT and not yet RESUME.
     controller_waiting: bool,
@@ -128,6 +162,18 @@ impl ControlledDevice {
             errors: Errors::new(),
             error_unsent: false,
             answers: Answers::default(),
+            updates: Updates::new(),
+            registers: Registers::new(config.time_standard),
+            source: default_source(config),
+            user_bits: UserBits {
+                groups: [U4::MIN; 8],
+                flags: UserBitFlags {
+                    secondary_time_code: false,
+                    group_flag_1: false,
+                    group_flag_0: false,
+                },
+            },
+            now: Instant::from_micros(0),
             identity_asked: false,
             controller_waiting: false,
             handshake: None,
@@ -149,7 +195,126 @@ impl ControlledDevice {
         self.system_master
     }
 
-    /// Takes a received message. A message that is not for this device changes nothing.
+    /// Sets where the transport is: SELECTED TIME CODE.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_machine_control::{Config, ControlledDevice};
+    /// use tutti_ump::Instant;
+    /// use tutti_universal_sysex::DeviceId;
+    /// use tutti_universal_sysex::mtc::{Moment, Rate};
+    ///
+    /// let mut device = ControlledDevice::new(Config::new(DeviceId::new(1).unwrap()));
+    /// device.set_position(Moment::wrapping(Rate::Fps25, 250.0), Instant::from_micros(0));
+    /// ```
+    pub fn set_position(&mut self, position: Moment, now: Instant) {
+        self.now = now;
+        let label = position.position().label;
+        self.registers
+            .take(Register::SELECTED, label, !self.config.time_code);
+    }
+
+    /// Sets the time code of the master the device follows: SELECTED MASTER CODE.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_machine_control::ControlledDevice;
+    /// use tutti_ump::Instant;
+    /// use tutti_universal_sysex::mtc::Moment;
+    ///
+    /// # fn follow(device: &mut ControlledDevice, master: Moment, now: Instant) {
+    /// device.set_master(master, now);
+    /// # }
+    /// ```
+    pub fn set_master(&mut self, position: Moment, now: Instant) {
+        self.now = now;
+        let label = position.position().label;
+        self.registers.take(Register::MASTER, label, false);
+    }
+
+    /// Sets the latest MIDI Time Code received: MIDI TIME CODE INPUT.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_machine_control::ControlledDevice;
+    /// use tutti_ump::Instant;
+    /// use tutti_universal_sysex::mtc::Moment;
+    ///
+    /// # fn receive(device: &mut ControlledDevice, time_code: Moment, now: Instant) {
+    /// device.set_time_code_input(time_code, now);
+    /// # }
+    /// ```
+    pub fn set_time_code_input(&mut self, position: Moment, now: Instant) {
+        self.now = now;
+        let label = position.position().label;
+        self.registers.take(Register::INPUT, label, false);
+    }
+
+    /// Sets the user bits last read from the selected time code source.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_machine_control::ControlledDevice;
+    /// use tutti_ump::Instant;
+    /// use tutti_universal_sysex::machine_control::UserBits;
+    ///
+    /// # fn read(device: &mut ControlledDevice, bits: UserBits, now: Instant) {
+    /// device.set_user_bits(bits, now);
+    /// # }
+    /// ```
+    pub fn set_user_bits(&mut self, user_bits: UserBits, now: Instant) {
+        self.now = now;
+        self.user_bits = user_bits;
+    }
+
+    /// Returns when [`on_timeout`](Self::on_timeout) must be called: a field in the UPDATE list
+    /// has changed and waits for the UPDATE RATE. `None` when nothing waits for time.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_machine_control::{Config, ControlledDevice};
+    /// use tutti_universal_sysex::DeviceId;
+    ///
+    /// let device = ControlledDevice::new(Config::new(DeviceId::new(1).unwrap()));
+    /// assert_eq!(device.deadline(), None);
+    /// ```
+    #[must_use]
+    pub fn deadline(&self) -> Option<Instant> {
+        let due = self.updates.due_at()?;
+        let waits = !self.updates.is_due(self.now)
+            && (0..self.updates.len()).any(|place| {
+                self.updates
+                    .changed(place, |code| self.current(code))
+                    .is_some()
+            });
+        waits.then_some(due)
+    }
+
+    /// Says that the time is `now`. Then [`poll`](Self::poll).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_machine_control::ControlledDevice;
+    /// use tutti_ump::Instant;
+    ///
+    /// # fn wake(device: &mut ControlledDevice, now: Instant) {
+    /// device.on_timeout(now);
+    /// while let Some(output) = device.poll() {
+    ///     // Do what `output` asks.
+    /// }
+    /// # }
+    /// ```
+    pub fn on_timeout(&mut self, now: Instant) {
+        self.now = now;
+    }
+
+    /// Takes a message received at `now`. A message that is not for this device changes nothing.
     ///
     /// WAIT and RESUME act at once. Every other command waits for [`poll`](Self::poll).
     ///
@@ -162,7 +327,7 @@ impl ControlledDevice {
     ///
     /// ```
     /// use tutti_machine_control::{Config, ControlledDevice, QueueFull};
-    /// use tutti_ump::sysex7;
+    /// use tutti_ump::{Instant, sysex7};
     /// use tutti_universal_sysex::{DeviceId, read};
     ///
     /// let config = Config::new(DeviceId::new(5).unwrap()).with_command_capacity(1);
@@ -170,10 +335,14 @@ impl ControlledDevice {
     /// // Two commands: COMMAND ERROR RESET and MMC RESET.
     /// let bytes = [0xF0, 0x7F, 0x05, 0x06, 0x0C, 0x0D, 0xF7];
     /// let message = read(sysex7::Message::try_from(&bytes[..])?);
-    /// assert_eq!(device.receive(&message), Err(QueueFull));
+    /// assert_eq!(
+    ///     device.receive(&message, Instant::from_micros(0)),
+    ///     Err(QueueFull)
+    /// );
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
-    pub fn receive(&mut self, message: &Read) -> Result<(), QueueFull> {
+    pub fn receive(&mut self, message: &Read, now: Instant) -> Result<(), QueueFull> {
+        self.now = now;
         if let Read::Universal(Addressed {
             device_id,
             message:
@@ -323,21 +492,43 @@ impl ControlledDevice {
             return self.send(&response);
         }
         // As many fields as one message holds.
-        while let Some(&code) = self.answers.fields.first() {
-            let sent_before = self.errors;
-            let Some(field) = self.field(code) else {
+        while let Some(&Answer { code, updates }) = self.answers.fields.first() {
+            let Some(field) = self.current(code) else {
                 self.answers.fields.remove(0);
                 continue;
             };
             if response.push(&field).is_err() {
-                self.errors = sent_before;
                 if response.is_empty() {
                     self.answers.fields.remove(0);
                     continue;
                 }
-                break;
+                return self.send(&response);
             }
             self.answers.fields.remove(0);
+            self.sent(code);
+            if updates {
+                self.updates.record(long(code), self.full(long(code))?);
+                self.updates.wait(self.now, self.registers.time_standard);
+            }
+        }
+        if self.updates.is_due(self.now) {
+            let mut full = false;
+            for place in 0..self.updates.len() {
+                let changed = self.updates.changed(place, |code| self.current(code));
+                let Some((code, current, field)) = changed else {
+                    continue;
+                };
+                if response.push(&field).is_err() {
+                    // The rest goes at once, in the next message.
+                    full = true;
+                    break;
+                }
+                self.sent(code);
+                self.updates.record(code, current);
+            }
+            if !full && !response.is_empty() {
+                self.updates.wait(self.now, self.registers.time_standard);
+            }
         }
         if response.is_empty() {
             None
@@ -350,14 +541,39 @@ impl ControlledDevice {
         response.payload(self.config.id).ok().map(Output::Send)
     }
 
+    /// The field `code` in full, a short code as its standard one.
+    fn full(&self, code: u8) -> Option<InformationField> {
+        self.current(long(code))
+    }
+
     /// The field `code` as it is now.
-    fn field(&mut self, code: u8) -> Option<InformationField> {
+    fn current(&self, code: u8) -> Option<InformationField> {
+        if let Some(register) = Register::new(code) {
+            return Some(self.registers.field(register, false));
+        }
+        if let Some(register) = Register::from_short(code) {
+            return Some(self.registers.field(register, true));
+        }
         Some(match code {
             0x40 => InformationField::Signature(support::signature(self.commands, self.fields)),
-            0x43 => InformationField::CommandError(self.errors.report(false)),
+            0x41 => InformationField::UpdateRate(self.updates.rate),
+            0x43 => {
+                let mut errors = self.errors;
+                InformationField::CommandError(errors.report(false))
+            }
             0x44 => InformationField::CommandErrorLevel(self.errors.level),
+            0x45 => InformationField::TimeStandard(self.registers.time_standard),
+            0x46 => InformationField::SelectedTimeCodeSource(self.source),
+            0x47 => InformationField::SelectedTimeCodeUserbits(self.user_bits),
             _ => return None,
         })
+    }
+
+    /// Records that the field `code` was sent.
+    fn sent(&mut self, code: u8) {
+        if code == 0x43 {
+            let _ = self.errors.report(false);
+        }
     }
 
     fn raise(&mut self, fault: Fault) {
@@ -380,12 +596,27 @@ impl ControlledDevice {
             Command::Write(fields) => self.write(&command, &fields),
             Command::Read(names) => {
                 for name in names.iter() {
-                    let code = support::code(&name);
-                    if support::supports(self.fields, code) {
-                        self.answers.add_field(code);
-                    } else {
-                        self.answers.add_unsupported(name);
+                    if let Some(code) = self.supported(name) {
+                        self.answers.add_field(code, false);
                     }
+                }
+            }
+            Command::Update(update) => self.update(&update),
+            Command::Move(Move {
+                destination,
+                source,
+            }) => {
+                if let Some([to, from]) = self.registers_of(&command, [destination, source]) {
+                    self.registers.copy(to, from);
+                    self.tell(to);
+                }
+            }
+            Command::Add(sum) => self.calculate(&command, sum, false),
+            Command::Subtract(difference) => self.calculate(&command, difference, true),
+            Command::DropFrameAdjust(name) => {
+                if let Some([register]) = self.registers_of(&command, [name]) {
+                    self.registers.adjust_to_drop_frame(register);
+                    self.tell(register);
                 }
             }
             Command::AssignSystemMaster(master) => {
@@ -412,15 +643,104 @@ impl ControlledDevice {
         }
     }
 
+    /// The code of `name` if the device has that field. Otherwise a RESPONSE ERROR names it.
+    fn supported(&mut self, name: InformationFieldName) -> Option<u8> {
+        let code = support::code(&name);
+        if support::supports(self.fields, code) {
+            Some(code)
+        } else {
+            self.answers.add_unsupported(name);
+            None
+        }
+    }
+
+    fn update(&mut self, update: &Update) {
+        match update {
+            Update::Begin(names) => {
+                for name in names.iter() {
+                    if let Some(code) = self.supported(name) {
+                        // The first response is in full, whichever name asked (p.27).
+                        self.updates.add(long(code));
+                        self.answers.add_field(long(code), true);
+                    }
+                }
+            }
+            Update::End(names) => {
+                for name in names.iter() {
+                    match support::code(&name) {
+                        0x7F => self.updates.clear(),
+                        code => self.updates.remove(long(code)),
+                    }
+                }
+            }
+        }
+    }
+
+    /// The time code fields `names` of an arithmetic command, the first of them written to.
+    fn registers_of<const N: usize>(
+        &mut self,
+        command: &Command,
+        names: [InformationFieldName; N],
+    ) -> Option<[Register; N]> {
+        let mut registers = [Register::SELECTED; N];
+        // The command code and the count come before the first name.
+        for (offset, (name, register)) in (2..).zip(names.into_iter().zip(&mut registers)) {
+            match Register::new(support::code(&name)) {
+                Some(found) if offset > 2 || found.is_writable() => *register = found,
+                _ => {
+                    let error = ErrorKind::UnsupportedFieldInCommandData;
+                    self.raise(Fault::new(error, command, offset));
+                    return None;
+                }
+            }
+        }
+        Some(registers)
+    }
+
+    fn calculate(&mut self, command: &Command, sum: Arithmetic, subtract: bool) {
+        let names = [sum.destination, sum.first, sum.second];
+        if let Some([to, first, second]) = self.registers_of(command, names) {
+            self.registers.add(to, first, second, subtract);
+            self.tell(to);
+        }
+    }
+
+    /// Tells the application that `register` changed, if it acts on it.
+    fn tell(&mut self, register: Register) {
+        if register == Register::SELECTED {
+            let code = self.registers.get(register);
+            self.setting(InformationField::TimeCode(
+                TimeCodeName::SelectedTimeCode,
+                code,
+            ));
+        }
+    }
+
+    /// Asks the application to take `setting`, in place of an earlier one of the same field.
+    fn setting(&mut self, setting: InformationField) {
+        let same = |output: &&mut Output| {
+            matches!(output, Output::Setting(earlier)
+                if support::code(earlier) == support::code(&setting))
+        };
+        if let Some(earlier) = self.outputs.iter_mut().find(same) {
+            *earlier = Output::Setting(setting);
+        } else {
+            let pushed = self.outputs.try_push(Output::Setting(setting));
+            debug_assert!(pushed.is_ok(), "one command gives at most `OUTPUTS`");
+        }
+    }
+
     /// WRITE: a command with a field in error changes nothing (RP-013 p.53).
     fn write(&mut self, command: &Command, fields: &Sequence<InformationField>) {
         // The command code and the count come before the first name.
         let mut before = Sequence::new();
         for field in fields.iter() {
             let code = support::code(&field);
+            let writable =
+                WRITABLE.contains(&code) || Register::new(code).is_some_and(Register::is_writable);
             let error = if !support::supports(self.fields, code) {
                 Some(ErrorKind::WriteToUnsupportedField)
-            } else if !WRITABLE.contains(&code) {
+            } else if !writable {
                 Some(ErrorKind::WriteToReadOnlyField)
             } else {
                 None
@@ -433,9 +753,37 @@ impl ControlledDevice {
             let _ = before.push(&field);
         }
         for field in fields.iter() {
-            if let InformationField::CommandErrorLevel(level) = field {
-                self.errors.level = level;
+            self.load(field);
+        }
+    }
+
+    fn load(&mut self, field: InformationField) {
+        match field {
+            InformationField::CommandErrorLevel(level) => self.errors.level = level,
+            InformationField::UpdateRate(rate) => self.updates.rate = rate,
+            InformationField::TimeStandard(rate) => {
+                self.registers.time_standard = rate;
+                self.setting(field);
             }
+            InformationField::SelectedTimeCodeSource(source) => {
+                self.source = match source {
+                    TimeCodeSource::Local => default_source(self.config),
+                    // With no VITC, a choice that needs it falls back to LTC (p.55).
+                    TimeCodeSource::Vitc | TimeCodeSource::AutoVitcLtc if !self.config.vitc => {
+                        TimeCodeSource::Ltc
+                    }
+                    other => other,
+                };
+                self.setting(InformationField::SelectedTimeCodeSource(self.source));
+            }
+            InformationField::TimeCode(name, code) => {
+                let register = Register::new(support::code(&InformationFieldName::from(name)));
+                if let Some(register) = register {
+                    self.registers.write(register, code);
+                    self.tell(register);
+                }
+            }
+            _ => {}
         }
     }
 
@@ -445,8 +793,25 @@ impl ControlledDevice {
         self.errors = Errors::new();
         self.error_unsent = false;
         self.answers = Answers::default();
+        self.updates = Updates::new();
+        self.registers = Registers::new(self.config.time_standard);
+        self.source = default_source(self.config);
         self.controller_waiting = false;
         let pushed = self.outputs.try_push(Output::Reset);
         debug_assert!(pushed.is_ok(), "one command gives at most `OUTPUTS`");
+    }
+}
+
+/// The standard code of `code`, which may be a time code's short one.
+fn long(code: u8) -> u8 {
+    Register::from_short(code).map_or(code, |_| code - 0x20)
+}
+
+/// The tape counter with no time code to read, and LTC otherwise (RP-013 p.55).
+fn default_source(config: Config) -> TimeCodeSource {
+    if config.time_code {
+        TimeCodeSource::Ltc
+    } else {
+        TimeCodeSource::TapeCounter
     }
 }

@@ -13,14 +13,14 @@
 //!
 //! ```
 //! use tutti_machine_control::{Config, ControlledDevice, Output};
-//! use tutti_ump::sysex7;
+//! use tutti_ump::{Instant, sysex7};
 //! use tutti_universal_sysex::{DeviceId, read};
 //!
 //! let mut device = ControlledDevice::new(Config::new(DeviceId::new(5).unwrap()));
 //! // READ of the COMMAND ERROR LEVEL.
 //! let bytes = [0xF0, 0x7F, 0x05, 0x06, 0x42, 0x01, 0x44, 0xF7];
 //! let message = read(sysex7::Message::try_from(&bytes[..])?);
-//! device.receive(&message)?;
+//! device.receive(&message, Instant::from_micros(0))?;
 //! let Some(Output::Send(response)) = device.poll() else {
 //!     panic!("a response");
 //! };
@@ -44,7 +44,9 @@ mod config;
 mod device;
 mod errors;
 mod groups;
+mod registers;
 mod support;
+mod updates;
 
 pub use config::Config;
 pub use device::{ControlledDevice, Output, QueueFull};

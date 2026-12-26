@@ -5,7 +5,9 @@ mod errors;
 mod groups;
 mod handshake;
 mod identity;
+mod registers;
 mod rig;
+mod updates;
 
 #[global_allocator]
 static ALLOCATOR: assert_no_alloc::AllocDisabler = assert_no_alloc::AllocDisabler;

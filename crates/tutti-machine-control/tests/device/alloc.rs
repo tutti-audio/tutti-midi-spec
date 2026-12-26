@@ -3,7 +3,7 @@
 
 use assert_no_alloc::assert_no_alloc;
 
-use crate::rig::{ID, device, message_to};
+use crate::rig::{ID, at, device, message_to};
 
 #[test]
 fn a_device_takes_and_answers_commands_allocating_nothing() {
@@ -12,13 +12,16 @@ fn a_device_takes_and_answers_commands_allocating_nothing() {
         message_to(ID, &[0x52, 0x03, 0x00, 0x70, ID]),
         message_to(ID, &[0x42, 0x04, 0x40, 0x43, 0x44, 0x01]),
         message_to(ID, &[0x40, 0x03, 0x44, 0x01, 0x7E]),
+        // UPDATE BEGIN of SELECTED TIME CODE and REQUESTED OFFSET, then ADD.
+        message_to(ID, &[0x43, 0x03, 0x00, 0x01, 0x03]),
+        message_to(ID, &[0x4D, 0x03, 0x08, 0x01, 0x03]),
         message_to(ID, &[0x7D]),
         message_to(ID, &[0x0D]),
     ];
     let mut outputs = 0;
     assert_no_alloc(|| {
         for message in &messages {
-            device.receive(message).unwrap();
+            device.receive(message, at(0)).unwrap();
             while device.poll().is_some() {
                 outputs += 1;
             }

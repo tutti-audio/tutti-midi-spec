@@ -2,6 +2,7 @@
 
 use tutti_midi1::device_inquiry::IdentityReply;
 use tutti_universal_sysex::DeviceId;
+use tutti_universal_sysex::mtc::Rate;
 
 /// What a [`ControlledDevice`](crate::ControlledDevice) is made with.
 ///
@@ -23,6 +24,9 @@ pub struct Config {
     pub(crate) groups: usize,
     pub(crate) command_capacity: usize,
     pub(crate) identity: Option<IdentityReply>,
+    pub(crate) time_standard: Rate,
+    pub(crate) time_code: bool,
+    pub(crate) vitc: bool,
 }
 
 impl Config {
@@ -37,7 +41,61 @@ impl Config {
             groups: 16,
             command_capacity: 256,
             identity: None,
+            time_standard: Rate::Fps30,
+            time_code: false,
+            vitc: false,
         }
+    }
+
+    /// Sets the device's nominal time code type, TIME STANDARD at power up. It is 30 frame
+    /// non-drop otherwise.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_machine_control::Config;
+    /// use tutti_universal_sysex::DeviceId;
+    /// use tutti_universal_sysex::mtc::Rate;
+    ///
+    /// let config = Config::new(DeviceId::new(1).unwrap()).with_time_standard(Rate::Fps25);
+    /// ```
+    #[must_use]
+    pub const fn with_time_standard(mut self, rate: Rate) -> Self {
+        self.time_standard = rate;
+        self
+    }
+
+    /// Says that the device's positions are time code. Without this they are a tape counter,
+    /// and SELECTED TIME CODE says that no time code was read.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_machine_control::Config;
+    /// use tutti_universal_sysex::DeviceId;
+    ///
+    /// let config = Config::new(DeviceId::new(1).unwrap()).with_time_code();
+    /// ```
+    #[must_use]
+    pub const fn with_time_code(mut self) -> Self {
+        self.time_code = true;
+        self
+    }
+
+    /// Says that the device can take its time code from the picture (VITC).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_machine_control::Config;
+    /// use tutti_universal_sysex::DeviceId;
+    ///
+    /// let config = Config::new(DeviceId::new(1).unwrap()).with_time_code().with_vitc();
+    /// ```
+    #[must_use]
+    pub const fn with_vitc(mut self) -> Self {
+        self.vitc = true;
+        self
     }
 
     /// Returns the device's ID.

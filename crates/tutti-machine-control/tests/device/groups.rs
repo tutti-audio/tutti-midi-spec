@@ -2,6 +2,7 @@
 
 use tutti_machine_control::{ControlledDevice, Output};
 
+use crate::rig::at;
 use crate::rig::{
     ID, config, device, device_id, error_code, message_to, outputs, read_field, send,
 };
@@ -22,7 +23,7 @@ fn disassign(group: u8, devices: &[u8]) -> Vec<u8> {
 
 /// Whether MMC RESET sent to `group` reaches the device, which leaves it as at power up.
 fn obeys(device: &mut ControlledDevice, group: u8) -> bool {
-    device.receive(&message_to(group, &[0x0D])).unwrap();
+    device.receive(&message_to(group, &[0x0D]), at(0)).unwrap();
     outputs(device) == [Output::Reset]
 }
 
@@ -35,7 +36,7 @@ fn an_assigned_device_answers_to_the_group_until_a_reset() {
     assert!(!obeys(&mut device, GROUP));
     send(&mut device, &assign(GROUP, &[ID])).unwrap();
     device
-        .receive(&message_to(GROUP, &[0x40, 0x03, 0x44, 0x01, 0x11]))
+        .receive(&message_to(GROUP, &[0x40, 0x03, 0x44, 0x01, 0x11]), at(0))
         .unwrap();
     let _ = outputs(&mut device);
     assert_eq!(read_field(&mut device, 0x44), [0x44, 0x01, 0x11]);

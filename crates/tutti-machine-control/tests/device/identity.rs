@@ -5,7 +5,7 @@ use tutti_midi1::device_inquiry::IdentityReply;
 use tutti_ump::sysex7;
 use tutti_universal_sysex::read;
 
-use crate::rig::{ID, ask, config, device, read_field};
+use crate::rig::{ID, ask, at, config, device, read_field};
 
 /// Version `01 00`, two bytes `00 00`, then the command bitmap and the field bitmap, each with
 /// its count. Seven names to a byte, five bytes to 32 names.
@@ -28,10 +28,12 @@ fn the_signature_says_what_is_supported() {
     assert_eq!(commands[0], 0x01);
     let fields = &signature[8 + commands.len()..];
     assert_eq!(usize::from(signature[7 + commands.len()]), fields.len());
-    // No field `00`, and the first 32 names have none.
-    assert_eq!(fields[..5], [0; 5]);
-    // 40 to 46: SIGNATURE 40, COMMAND ERROR 43 and COMMAND ERROR LEVEL 44.
-    assert_eq!(fields[10], 0x19);
+    // The time codes 01 to 0F, and no field `00`.
+    assert_eq!(fields[..5], [0x7E, 0x7F, 0x03, 0, 0]);
+    // Their short forms 21 to 2F.
+    assert_eq!(fields[5..10], [0x7E, 0x7F, 0x03, 0, 0]);
+    // 40 to 46 without the RESPONSE ERROR 42, then 47.
+    assert_eq!(fields[10..12], [0x7B, 0x01]);
 }
 
 /// A device has the Identity Request answered when it was given a reply, to its own ID or to
@@ -48,7 +50,7 @@ fn an_identity_request_is_answered() {
     for (to, answered) in [(ID, true), (0x7F, true), (ID + 1, false)] {
         let bytes = [0xF0, 0x7E, to, 0x06, 0x01, 0xF7];
         let request = read(sysex7::Message::try_from(&bytes[..]).unwrap());
-        device.receive(&request).unwrap();
+        device.receive(&request, at(0)).unwrap();
         assert_eq!(
             device.poll(),
             answered.then_some(Output::SendIdentity(reply)),

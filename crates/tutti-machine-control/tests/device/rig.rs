@@ -1,7 +1,7 @@
 //! Messages written as their bytes, and the device's outputs read back as bytes.
 
 use tutti_machine_control::{Config, ControlledDevice, Output, QueueFull};
-use tutti_ump::sysex7;
+use tutti_ump::{Instant, sysex7};
 use tutti_universal_sysex::{DeviceId, Read, read};
 
 /// The ID of the device under test.
@@ -28,7 +28,12 @@ pub(crate) fn message_to(to: u8, commands: &[u8]) -> Read {
 }
 
 pub(crate) fn send(device: &mut ControlledDevice, commands: &[u8]) -> Result<(), QueueFull> {
-    device.receive(&message_to(ID, commands))
+    device.receive(&message_to(ID, commands), at(0))
+}
+
+/// The instant `micros` after the start.
+pub(crate) fn at(micros: u64) -> Instant {
+    Instant::from_micros(micros)
 }
 
 pub(crate) fn outputs(device: &mut ControlledDevice) -> Vec<Output> {
