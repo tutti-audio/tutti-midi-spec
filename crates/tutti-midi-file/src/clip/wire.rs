@@ -89,22 +89,11 @@ pub(crate) struct ParsedClip {
     pub(crate) header_end: Tick,
 }
 
-/// Why a byte stream failed to parse as a MIDI Clip File (M2-116). Distinguishes
-/// "this isn't a clip file" from "this clip file is malformed" so a caller can
-/// react differently (e.g. try another importer vs. report corruption).
+/// What was wrong with the bytes of a Clip File.
 ///
-/// The structure rules are one variant each: [`DctpqNotFirst`](Self::DctpqNotFirst)
-/// and [`DuplicateDctpq`](Self::DuplicateDctpq) (section 6),
-/// [`DuplicateConfigurationHeaderSetTempo`](Self::DuplicateConfigurationHeaderSetTempo),
-/// [`MisplacedConfigurationHeaderSetTempo`](Self::MisplacedConfigurationHeaderSetTempo),
-/// [`DuplicateConfigurationHeaderSetTimeSignature`](Self::DuplicateConfigurationHeaderSetTimeSignature) and
-/// [`MisplacedConfigurationHeaderSetTimeSignature`](Self::MisplacedConfigurationHeaderSetTimeSignature)
-/// (sections 6.1 to 6.1.2), [`DctpqDeltaClockstamp`](Self::DctpqDeltaClockstamp) and
-/// [`SetProfileOnDeltaClockstamp`](Self::SetProfileOnDeltaClockstamp) (sections 3.2.1 and 6),
-/// [`PropertyExchange`](Self::PropertyExchange) (sections 6.4 and 7.2),
-/// [`SetProfileOn`](Self::SetProfileOn) (section 6.2),
-/// [`DuplicateStartOfClip`](Self::DuplicateStartOfClip) (section 7) and
-/// [`DataAfterEndOfClip`](Self::DataAfterEndOfClip) (section 7.3).
+/// [`FileHeader`](Self::FileHeader) means the bytes are not a Clip File at all, so you might try another reader. The other variants mean a Clip File that is damaged or breaks a rule of M2-116. Each variant's text names the rule.
+///
+/// It is carried by [`ReadError::Parse`](crate::clip::ReadError::Parse) with the word where it was found.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
 pub enum ParseError {
