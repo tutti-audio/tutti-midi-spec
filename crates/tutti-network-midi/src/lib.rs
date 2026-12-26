@@ -19,40 +19,28 @@
 //!
 //! ```
 //! use std::net::SocketAddr;
-//! use std::num::{NonZeroU16, NonZeroU8, NonZeroUsize};
 //! use std::time::Duration;
 //! use tutti_network_midi::authentication::{
 //!     Admission, Credentials, CryptoNonce, CryptoNonceError,
 //! };
-//! use tutti_network_midi::config::{
-//!     AuthFailureDelay, AuthThrottle, EventCapacity, PendingTimeout, PingInterval, PingTimeout,
-//!     RepeatDelay, RepeatTimeout, RetransmitRequestDelay, IdleIntervalLimit,
-//! };
+//! use tutti_network_midi::config::{EventCapacity, RepeatDelay, RetransmitRequestDelay};
 //! use tutti_network_midi::tutti_ump::{Instant, Ump};
 //! use tutti_network_midi::ump_data::{Fec, IdleInterval, RetransmitBuffer, RetransmitRequestLimit};
 //! use tutti_network_midi::{
 //!     Client, EndpointIdentity, Event, Host, HostConfig, SessionConfig, session,
 //! };
 //!
-//! // The specification leaves most timings to you. `new` takes those with no usual value,
-//! // and a method of each other one's name changes it.
+//! // The default takes M2-124's figures and this crate's choices where it has none. This
+//! // example turns error recovery on and makes some waits its own.
 //! let millis = Duration::from_millis;
 //! let session_config = || {
-//!     SessionConfig::new(
-//!         PingInterval::new(millis(2_000)).unwrap(),
-//!         PingTimeout::new(millis(6_000)).unwrap(),
-//!         RepeatTimeout::new(millis(5_000)).unwrap(),
-//!         PendingTimeout::new(millis(60_000)).unwrap(),
-//!         IdleIntervalLimit::new(millis(2_000)).unwrap(),
-//!         NonZeroU16::new(256).unwrap(),
-//!         NonZeroUsize::new(8).unwrap(),
-//!     )
-//!     .fec(Some(Fec::new(2).unwrap()))
-//!     .retransmit_buffer(Some(RetransmitBuffer::new(256).unwrap()))
-//!     .retransmit_request_limit(Some(RetransmitRequestLimit::new(5).unwrap()))
-//!     .idle_interval(IdleInterval::new(millis(10)).unwrap())
-//!     .retransmit_request_delay(RetransmitRequestDelay::new(millis(10)).unwrap())
-//!     .repeat_delay(RepeatDelay::new(millis(500)).unwrap())
+//!     SessionConfig::default()
+//!         .fec(Some(Fec::new(2).unwrap()))
+//!         .retransmit_buffer(Some(RetransmitBuffer::new(256).unwrap()))
+//!         .retransmit_request_limit(Some(RetransmitRequestLimit::new(5).unwrap()))
+//!         .idle_interval(IdleInterval::new(millis(10)).unwrap())
+//!         .retransmit_request_delay(RetransmitRequestDelay::new(millis(10)).unwrap())
+//!         .repeat_delay(RepeatDelay::new(millis(500)).unwrap())
 //! };
 //!
 //! // A real Host draws random bytes from the operating system. This one gives the same
@@ -71,14 +59,7 @@
 //! let now = clock();
 //!
 //! let mut host = Host::new(
-//!     HostConfig::new(
-//!         identity("Studio", "HOST-1"),
-//!         Admission::Open,
-//!         NonZeroUsize::new(16).unwrap(),
-//!         EventCapacity::new(4096).unwrap(),
-//!         session_config(),
-//!         AuthThrottle::new(NonZeroU8::new(5).unwrap(), AuthFailureDelay::new(millis(100)).unwrap()),
-//!     ),
+//!     HostConfig::new(identity("Studio", "HOST-1"), Admission::Open).session(session_config()),
 //!     nonce as fn() -> Result<CryptoNonce, CryptoNonceError>,
 //! );
 //! let mut client = Client::new(
@@ -86,7 +67,7 @@
 //!     Credentials::default(),
 //!     session_config(),
 //!     host_addr,
-//!     EventCapacity::new(4096).unwrap(),
+//!     EventCapacity::default(),
 //!     now,
 //! );
 //! client.connect(now);

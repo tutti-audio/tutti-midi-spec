@@ -359,6 +359,42 @@ impl AuthThrottle {
 #[unit(range(what = "an event count (at least 1)", valid = |raw| raw >= 1))]
 pub struct EventCapacity(usize);
 
+/// 4096 events: this crate's choice (M2-124 gives no figure).
+///
+/// # Examples
+///
+/// ```
+/// use tutti_network_midi::config::EventCapacity;
+///
+/// assert_eq!(EventCapacity::default().get(), 4096);
+/// ```
+impl Default for EventCapacity {
+    fn default() -> Self {
+        Self(4096)
+    }
+}
+
+/// Five wrong answers, this crate's choice (M2-124 section 6.7 gives no figure), and a first
+/// delay of [`AuthFailureDelay::EXAMPLE`], with the figures [`new`](AuthThrottle::new) starts at.
+///
+/// # Examples
+///
+/// ```
+/// use std::num::NonZeroU8;
+/// use tutti_network_midi::config::{AuthFailureDelay, AuthThrottle};
+///
+/// let five = NonZeroU8::new(5).unwrap();
+/// assert_eq!(AuthThrottle::default(), AuthThrottle::new(five, AuthFailureDelay::EXAMPLE));
+/// ```
+impl Default for AuthThrottle {
+    fn default() -> Self {
+        Self::new(
+            const { NonZeroU8::new(5).unwrap() },
+            AuthFailureDelay::EXAMPLE,
+        )
+    }
+}
+
 impl RetransmitRequestDelay {
     /// 10 ms, the example of section 7.2.3: "The Device should delay sending the Retransmit Request
     /// Command for a short duration, for example 10 milliseconds."

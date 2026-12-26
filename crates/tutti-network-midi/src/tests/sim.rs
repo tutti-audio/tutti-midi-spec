@@ -2,15 +2,12 @@
 //! the test lets them, and the test owns the clock.
 
 use std::net::SocketAddr;
-use std::num::{NonZeroU8, NonZeroU16, NonZeroUsize};
+use std::num::{NonZeroU16, NonZeroUsize};
 use std::time::Duration;
 use tutti_ump::Instant;
 
 use crate::authentication::{Admission, Credentials, CryptoNonce, CryptoNonceError};
-use crate::config::{
-    AuthFailureDelay, AuthThrottle, EventCapacity, IdleIntervalLimit, PendingTimeout, PingInterval,
-    PingTimeout, RepeatDelay, RepeatTimeout, RetransmitRequestDelay,
-};
+use crate::config::{EventCapacity, IdleIntervalLimit, RepeatDelay, RetransmitRequestDelay};
 use crate::udp_payload::Commands;
 use crate::ump_data::{Fec, IdleInterval, RetransmitBuffer, RetransmitRequestLimit};
 use crate::{Client, Command, EndpointIdentity, Event, Host, HostConfig, SessionConfig, Transmit};
@@ -31,30 +28,26 @@ pub(crate) fn session_config_with(
     outstanding_pings: usize,
 ) -> SessionConfig {
     let millis = Duration::from_millis;
-    SessionConfig::new(
-        PingInterval::new(millis(2_000)).unwrap(),
-        PingTimeout::new(millis(6_000)).unwrap(),
-        RepeatTimeout::new(millis(5_000)).unwrap(),
-        PendingTimeout::new(millis(60_000)).unwrap(),
-        IdleIntervalLimit::new(millis(idle_interval_limit_ms)).unwrap(),
-        NonZeroU16::new(out_of_order_window).unwrap(),
-        NonZeroUsize::new(outstanding_pings).unwrap(),
-    )
-    .fec(Some(Fec::new(2).unwrap()))
-    .retransmit_buffer(Some(RetransmitBuffer::new(256).unwrap()))
-    .retransmit_request_limit(Some(RetransmitRequestLimit::new(5).unwrap()))
-    .idle_interval(IdleInterval::new(Duration::from_millis(10)).unwrap())
-    .retransmit_request_delay(RetransmitRequestDelay::new(millis(10)).unwrap())
-    .repeat_delay(RepeatDelay::new(millis(500)).unwrap())
+    SessionConfig::default()
+        .idle_interval_limit(IdleIntervalLimit::new(millis(idle_interval_limit_ms)).unwrap())
+        .out_of_order_window(NonZeroU16::new(out_of_order_window).unwrap())
+        .outstanding_pings(NonZeroUsize::new(outstanding_pings).unwrap())
+        .fec(Some(Fec::new(2).unwrap()))
+        .retransmit_buffer(Some(RetransmitBuffer::new(256).unwrap()))
+        .retransmit_request_limit(Some(RetransmitRequestLimit::new(5).unwrap()))
+        .idle_interval(IdleInterval::new(Duration::from_millis(10)).unwrap())
+        .retransmit_request_delay(RetransmitRequestDelay::new(millis(10)).unwrap())
+        .repeat_delay(RepeatDelay::new(millis(500)).unwrap())
 }
 
 /// The events a test endpoint holds for its application.
 pub(crate) fn max_queued_events() -> EventCapacity {
-    EventCapacity::new(4096).unwrap()
+    EventCapacity::default()
 }
 
-/// A Host that accepts every Invitation, serves 16 Clients and slows a Client
-/// that fails authentication from 100 ms, doubling, until the fifth failure.
+/// A Host that accepts every Invitation, with this module's session figures and the crate's
+/// defaults for the rest: 16 Clients, and a Client that fails authentication slowed from 100 ms,
+/// doubling, until the fifth failure.
 pub(crate) fn host_config(identity: EndpointIdentity) -> HostConfig {
     host_config_admitting(identity, Admission::Open)
 }
@@ -64,17 +57,7 @@ pub(crate) fn host_config_admitting(
     identity: EndpointIdentity,
     admission: Admission,
 ) -> HostConfig {
-    HostConfig::new(
-        identity,
-        admission,
-        NonZeroUsize::new(16).unwrap(),
-        max_queued_events(),
-        session_config(),
-        AuthThrottle::new(
-            NonZeroU8::new(5).unwrap(),
-            AuthFailureDelay::new(Duration::from_millis(100)).unwrap(),
-        ),
-    )
+    HostConfig::new(identity, admission).session(session_config())
 }
 
 pub(crate) fn identity(name: &str, id: &str) -> EndpointIdentity {

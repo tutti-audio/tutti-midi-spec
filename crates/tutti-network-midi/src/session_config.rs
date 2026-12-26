@@ -1,6 +1,7 @@
 //! [`SessionConfig`]: the waits and recovery choices of a connection.
 
 use core::num::{NonZeroU16, NonZeroUsize};
+use core::time::Duration;
 
 use crate::config::{
     IdleIntervalLimit, PendingTimeout, PingInterval, PingTimeout, RepeatDelay, RepeatTimeout,
@@ -12,8 +13,9 @@ use crate::ump_data::{Fec, IdleInterval, RetransmitBuffer, RetransmitRequestLimi
 ///
 /// M2-124 gives a number for only a few of them: the first empty packet within 300 ms, a repeat
 /// delay of 300 ms to 2 s, two copies for error recovery, and about 10 ms before asking for a lost
-/// packet. So there is no `Default`. [`new`](Self::new) takes the ones with no number, and a method
-/// of each other setting's name changes it.
+/// packet. [`default`](Self::default) takes M2-124's figure where it has one and this crate's
+/// choice where it has none, and a method of each setting's name changes it.
+/// [`new`](Self::new) takes the settings with no number instead.
 ///
 /// # Examples
 ///
@@ -53,6 +55,48 @@ pub struct SessionConfig {
     pub(crate) idle_interval_limit: IdleIntervalLimit,
     pub(crate) out_of_order_window: NonZeroU16,
     pub(crate) outstanding_pings: NonZeroUsize,
+}
+
+/// A configuration for a local network.
+///
+/// | Setting | Default | Where the figure is from |
+/// |---|---|---|
+/// | [`ping_interval`](SessionConfig::ping_interval) | 2 s | this crate's choice (section 6.13 gives none) |
+/// | [`ping_timeout`](SessionConfig::ping_timeout) | 6 s | this crate's choice (section 6.13 gives none) |
+/// | [`repeat_delay`](SessionConfig::repeat_delay) | 300 ms | the low end of the delays section 6.2 recommends |
+/// | [`repeat_timeout`](SessionConfig::repeat_timeout) | 5 s | this crate's choice (section 6.2 gives none) |
+/// | [`pending_timeout`](SessionConfig::pending_timeout) | 60 s | this crate's choice (section 6.4 gives none) |
+/// | [`idle_interval`](SessionConfig::idle_interval) | 300 ms | the most section 7.2.1 allows |
+/// | [`idle_interval_limit`](SessionConfig::idle_interval_limit) | 2 s | this crate's choice (section 7.2.1 leaves it to the Sender) |
+/// | [`retransmit_request_delay`](SessionConfig::retransmit_request_delay) | 10 ms | the example of section 7.2.3 |
+/// | [`out_of_order_window`](SessionConfig::out_of_order_window) | 256 | this crate's choice (section 7.2.3 gives none) |
+/// | [`outstanding_pings`](SessionConfig::outstanding_pings) | 8 | this crate's choice (section 6.13 gives none) |
+/// | [`fec`](SessionConfig::fec) | off | this crate's choice (section 7.2.2 recommends two copies when on) |
+/// | [`retransmit_buffer`](SessionConfig::retransmit_buffer) | off | this crate's choice |
+/// | [`retransmit_request_limit`](SessionConfig::retransmit_request_limit) | off | this crate's choice |
+///
+/// # Examples
+///
+/// ```
+/// use tutti_network_midi::SessionConfig;
+/// use tutti_network_midi::ump_data::Fec;
+///
+/// let config = SessionConfig::default().fec(Some(Fec::new(2).unwrap()));
+/// assert_ne!(config, SessionConfig::default());
+/// ```
+impl Default for SessionConfig {
+    fn default() -> Self {
+        const SECOND: Duration = Duration::from_secs(1);
+        Self::new(
+            PingInterval::new(2 * SECOND).expect("within 1 ms..=1 h"),
+            PingTimeout::new(6 * SECOND).expect("within 1 ms..=1 h"),
+            RepeatTimeout::new(5 * SECOND).expect("within 1 ms..=1 h"),
+            PendingTimeout::new(60 * SECOND).expect("within 1 ms..=1 h"),
+            IdleIntervalLimit::new(2 * SECOND).expect("within 1 ms..=1 h"),
+            const { NonZeroU16::new(256).unwrap() },
+            const { NonZeroUsize::new(8).unwrap() },
+        )
+    }
 }
 
 impl SessionConfig {
@@ -446,6 +490,37 @@ mod tests {
         assert_eq!(config.idle_interval.get(), MILLIS(300));
         assert_eq!(config.retransmit_request_delay.get(), MILLIS(10));
         assert_eq!(config.repeat_delay.get(), MILLIS(300));
+        assert_eq!(
+            (
+                config.fec_repeats(),
+                config.retransmit_capacity(),
+                config.request_limit()
+            ),
+            (0, 0, 0)
+        );
+    }
+
+    /// M2-124 gives the idle interval (section 7.2.1), the repeat delay (section 6.2) and the
+    /// Retransmit Request delay (section 7.2.3); the rest are this crate's choices.
+    /// Spec: m2-124/7.2.1#1
+    #[test]
+    fn the_default_configuration_has_the_documented_figures() {
+        let config = SessionConfig::default();
+        assert_eq!(
+            [
+                config.ping_interval.get(),
+                config.ping_timeout.get(),
+                config.repeat_delay.get(),
+                config.repeat_timeout.get(),
+                config.pending_timeout.get(),
+                config.idle_interval.get(),
+                config.idle_interval_limit.get(),
+                config.retransmit_request_delay.get(),
+            ],
+            [2_000, 6_000, 300, 5_000, 60_000, 300, 2_000, 10].map(MILLIS)
+        );
+        assert_eq!(config.out_of_order_window.get(), 256);
+        assert_eq!(config.outstanding_pings.get(), 8);
         assert_eq!(
             (
                 config.fec_repeats(),
