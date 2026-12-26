@@ -12,7 +12,7 @@ use tutti_units::{Amplitude, Normalized};
 /// the position, as sections 3.3.4 and 3.3.6 ask. Both knobs full give no change, and either at 0
 /// gives silence. In decibels this is `40 log10` of each position.
 ///
-/// `ControllerState`'s `volume` and `expression`
+/// `ChannelSettings`'s `volume` and `expression`
 /// methods return the positions.
 ///
 /// # Examples

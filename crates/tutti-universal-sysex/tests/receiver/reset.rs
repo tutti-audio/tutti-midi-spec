@@ -2,6 +2,8 @@
 
 use tutti_universal_sysex::tuning::KeyTable;
 
+use tutti_midi_receiver::{ChannelItem, DataController};
+
 use super::*;
 
 /// A Bulk Tuning Dump of `table` into `program`.
@@ -126,7 +128,11 @@ fn returning_the_damper_to_its_default_releases_its_notes() {
     rig.send(0, ChannelVoice::note_off(key(60), Velocity::CENTER));
     let events = rig
         .receiver
-        .reset_controller(channel(0), damper, INITIAL)
+        .return_item(
+            channel(0),
+            ChannelItem::Controller(DataController::new(damper).unwrap()),
+            &INITIAL,
+        )
         .to_vec();
     assert!(
         matches!(

@@ -38,7 +38,7 @@ pub fn stereo_position(value: U14) -> Pan {
 ///
 /// This is [`stereo_position`] for values finer than 14 bits, as MIDI 2.0 sends them. `steps` is on
 /// the 14-bit scale, `0.0..=16383.0`.
-/// `ControllerState::pan_steps` gives
+/// `ChannelSettings::pan_steps` gives
 /// it.
 ///
 /// # Examples

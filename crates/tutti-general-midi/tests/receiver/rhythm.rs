@@ -3,6 +3,8 @@
 
 use tutti_general_midi::percussion::{ORCHESTRA_SET, SFX_SET};
 
+use tutti_midi_receiver::{ChannelItem, Scalar};
+
 use super::*;
 
 /// GM2 sections 2.4 and 3.3.1: Channel 10 starts as a Rhythm Channel and 11 as a Melody
@@ -86,7 +88,7 @@ fn a_program_change_releases_no_note_and_resets_nothing() {
     rig.send(10, control_change(7, 20));
     rig.send(10, bend(u32::MAX));
     rig.send(10, registered(Rpn::CHANNEL_COARSE_TUNING, 0x42 << 25));
-    let before = rig.state(10);
+    let before = rig.items(10);
     for message in [
         program_change(3, None),
         program_change(0, Some(PERCUSSION_BANK)),
@@ -94,7 +96,8 @@ fn a_program_change_releases_no_note_and_resets_nothing() {
     ] {
         assert_eq!(notes(&rig.send(10, message)), [], "{message:?}");
     }
-    assert_eq!(rig.state(10), before);
+    let changed: Vec<_> = rig.items(10).differences(&before).iter().collect();
+    assert_eq!(changed, [ChannelItem::Scalar(Scalar::Program)]);
     assert_eq!(rig.lift(10, 60), [id], "it still takes its Note Off");
 }
 

@@ -20,7 +20,7 @@
 //! ```
 //! use core::num::NonZeroUsize;
 //! use tutti_midi_receiver::tutti_ump::Group;
-//! use tutti_midi_receiver::InitialValues;
+//! use tutti_midi_receiver::ChannelSettings;
 //! use tutti_midi_receiver::midi1::channel_voice::NoteNumber;
 //! use tutti_midi_receiver::midi1::{MidiChannel, U7, receiver as midi1};
 //! use tutti_ump::midi2::{BendValue, ChannelVoice, Velocity};
@@ -30,16 +30,7 @@
 //! // Room for 16 notes, the channel settings at the start, and how far one note can bend.
 //! let config = Config::new(
 //!     midi1::Config::new(NonZeroUsize::new(16).unwrap()),
-//!     InitialValues {
-//!         volume: U7::new(100).unwrap(),
-//!         pan: U7::new(64).unwrap(),
-//!         expression: U7::MAX,
-//!         reverb_send: U7::new(40).unwrap(),
-//!         chorus_send: U7::MIN,
-//!         bend_range: Semitones::new(2.0),
-//!         modulation_range: Cents::new(50.0),
-//!     },
-//!     Semitones::new(48.0),
+//!     ChannelSettings::DEFAULT,
 //! );
 //! let mut receiver = Receiver::<u32>::new(Group::MIN, config);
 //! let channel = MidiChannel::MIN;
@@ -81,7 +72,7 @@
 //!   all-off messages, Mono and Poly (one note at a time, or many), Omni (all channels read as
 //!   one), the Legato Footswitch, Portamento On/Off and Portamento Control. It stores each
 //!   note's [`NoteData`], so a note and its release carry the 16-bit velocity and attribute.
-//! - A [`ControllerState`] for each channel ([`channel`](Receiver::channel)): the value of
+//! - A [`ChannelSettings`] for each channel ([`channel`](Receiver::channel)): the value of
 //!   every Control Change, Channel Pressure, Pitch Bend and the Registered Controllers.
 //! - A [`PerNoteState`] keyed by the same ids: the per-note controllers, Per-Note Pitch Bend,
 //!   Poly Pressure and Per-Note Management.
@@ -140,7 +131,7 @@
 //! - **Tuning** (the MIDI Tuning Standard, Scale/Octave Tuning):
 //!   [`receive_tuned`](Receiver::receive_tuned) takes how far each key sounds from equal
 //!   temperament, asked when a note starts, and [`retune`](Receiver::retune) moves a sounding one.
-//!   The tuning program and bank are in the channel's [`ControllerState`].
+//!   The tuning program and bank are in the channel's [`ChannelSettings`].
 //! - **Master Tuning** (CA-025) belongs to a device and arrives in no channel message. Whatever
 //!   keeps the Master settings passes it to
 //!   [`set_master_tuning`](Receiver::set_master_tuning).
@@ -178,17 +169,19 @@ struct ReadmeDoctests;
 
 extern crate alloc;
 
-mod controller_state;
+mod items;
 mod per_note;
 mod receiver;
+mod settings;
 mod soundfont_selector;
 
-pub use controller_state::{Changed, ControllerState, InitialValues};
+pub use items::{ChannelItem, DataController, Family, Generator, ItemSet, Scalar};
 pub use per_note::{
     LIVE_NOTES, MAX_EVENTS as MAX_PER_NOTE_EVENTS, NOTE_CONTROLS, NoteControl, NoteEvent,
     PerNoteState, sensitivity_data,
 };
 pub use receiver::{Checkpoint, Config, Event, NoteData, ParserState, Received, Receiver};
+pub use settings::{Changed, Channel, ChannelSettings, Program};
 
 pub use tutti_midi_set;
 pub use tutti_midi1 as midi1;

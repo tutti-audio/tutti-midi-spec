@@ -37,6 +37,11 @@ pub fn sensitivity_data(range: Semitones) -> ControlValue {
     ControlValue::new(word as u32)
 }
 
+/// The range an RPN 7 word says, the inverse of [`sensitivity_data`].
+pub(crate) fn sensitivity_range(word: ControlValue) -> Semitones {
+    Semitones::new(f64::from(word.get()) / Q7_25_ONE)
+}
+
 /// The number of per-note controllers a note number remembers.
 ///
 /// M2-104 names 22 registered controllers and 256 assignable ones. A sender that moves more than

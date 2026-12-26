@@ -5,7 +5,7 @@ use core::num::NonZeroUsize;
 use tutti_general_midi::mpe::{Event, Receiver};
 use tutti_general_midi::receiver::{Config, Event as Plain};
 use tutti_midi_receiver as plain_channel_voice;
-use tutti_midi_receiver::ControllerState;
+use tutti_midi_receiver::{Channel, ChannelSettings, ItemSet};
 use tutti_midi_receiver::{NoteControl, NoteEvent};
 use tutti_midi1::channel_voice::{self, NoteNumber};
 use tutti_midi1::control_change::ControllerNumber;
@@ -217,8 +217,22 @@ impl Rig {
             .map(|values| (values.pressure.to_u7().get(), values.timbre.to_u7().get()))
     }
 
+    /// The items of channel `on` of `self` that differ from `other`'s channel `from`. A
+    /// successor is told settings, not the numbers only a controller read gives back.
+    pub(crate) fn differs(&self, on: u8, other: &Self, from: u8) -> ItemSet {
+        self.items(on).differences(&other.items(from))
+    }
+
+    fn items(&self, on: u8) -> Channel {
+        self.receiver
+            .general_midi()
+            .universal_receiver()
+            .channel_voice_receiver()
+            .items(channel(on))
+    }
+
     /// The controllers the General MIDI 2 receiver keeps of channel `on`.
-    pub(crate) fn state(&self, on: u8) -> ControllerState {
+    pub(crate) fn state(&self, on: u8) -> ChannelSettings {
         *self
             .receiver
             .general_midi()

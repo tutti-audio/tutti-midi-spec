@@ -35,7 +35,7 @@
 //!
 //! **What a channel starts with**
 //!
-//! - `INITIAL_VALUES` (feature `receiver`), which a `ControllerState` takes to start a channel.
+//! - `INITIAL_VALUES` (feature `receiver`), which a `ChannelSettings` takes to start a channel.
 //! - [`channel`]: whether a channel plays melody or drums (section 2.4).
 //!
 //! **Turning a knob's value into something you can use.** A knob sends a *Control Change* (CC)
@@ -86,8 +86,10 @@
 extern crate alloc;
 
 #[cfg(feature = "receiver")]
-use tutti_midi_receiver::InitialValues;
+use tutti_midi_receiver::ChannelSettings;
 use tutti_midi1::U14;
+#[cfg(feature = "receiver")]
+use tutti_midi1::control_change::ControllerNumber;
 use tutti_units::Normalized;
 
 pub mod channel;
@@ -148,9 +150,9 @@ pub const POLYPHONY: usize = 32;
 /// chorus send is 0. The pitch wheel reaches 2 semitones (two keys) and the modulation wheel 50
 /// cents (half a key). Sections 3.3.4 to 3.3.6, 3.3.19, 3.3.20, 3.4.1 and 3.4.4 give these.
 ///
-/// The values that a [`ControllerState`](tutti_midi_receiver::ControllerState) starts at
-/// zero, off or centre are General MIDI 2's defaults too (sections 3.3, 3.6 and 3.7). General MIDI
-/// System Level 1 starts with volume 100 and a bend of 2 semitones (RP-003 p.3).
+/// The values that a [`ChannelSettings`] starts at zero, off or centre are General MIDI 2's
+/// defaults too (sections 3.3, 3.6 and 3.7). General MIDI System Level 1 starts with volume 100 and
+/// a bend of 2 semitones (RP-003 p.3).
 ///
 /// # Examples
 ///
@@ -158,23 +160,28 @@ pub const POLYPHONY: usize = 32;
 ///
 /// ```
 /// use tutti_general_midi::INITIAL_VALUES;
-/// use tutti_midi_receiver::ControllerState;
+/// use tutti_midi_receiver::ChannelSettings;
 /// use tutti_units::Cents;
 ///
-/// let state = ControllerState::new(INITIAL_VALUES);
+/// let state = INITIAL_VALUES;
 /// assert_eq!(state.modulation_range(), Cents::new(50.0));
 /// ```
 #[cfg(feature = "receiver")]
 #[cfg_attr(docsrs, doc(cfg(feature = "receiver")))]
-pub const INITIAL_VALUES: InitialValues = InitialValues {
-    volume: channel_volume::DEFAULT,
-    pan: pan::DEFAULT,
-    expression: expression::DEFAULT,
-    reverb_send: effect_send::DEFAULT_REVERB,
-    chorus_send: effect_send::DEFAULT_CHORUS,
-    bend_range: pitch_bend_sensitivity::DEFAULT.range(),
-    modulation_range: modulation_depth_range::DEFAULT,
-};
+pub const INITIAL_VALUES: ChannelSettings = ChannelSettings::DEFAULT
+    .with_midi1(ControllerNumber::CHANNEL_VOLUME, channel_volume::DEFAULT)
+    .with_midi1(ControllerNumber::PAN, pan::DEFAULT)
+    .with_midi1(ControllerNumber::EXPRESSION, expression::DEFAULT)
+    .with_midi1(
+        ControllerNumber::EFFECTS_1_DEPTH,
+        effect_send::DEFAULT_REVERB,
+    )
+    .with_midi1(
+        ControllerNumber::EFFECTS_3_DEPTH,
+        effect_send::DEFAULT_CHORUS,
+    )
+    .with_bend_range(pitch_bend_sensitivity::DEFAULT.range())
+    .with_modulation_range(modulation_depth_range::DEFAULT);
 
 /// The loudness of a channel that no message has changed, as a number from 0 to 1.
 ///

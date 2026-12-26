@@ -1,0 +1,144 @@
+//! Every item of a channel, through every operation that moves one.
+
+use tutti_midi_receiver::{ChannelItem, ItemSet, Scalar};
+use tutti_midi_set::Set;
+use tutti_midi1::channel_mode::Mode;
+use tutti_midi1::channel_voice::Message as Midi1;
+use tutti_ump::Message;
+use tutti_ump::midi2::Bank;
+
+use super::*;
+
+/// The values each item is told: none of them is the channel's starting value.
+const WORD: ControlValue = ControlValue::new(0x1234_5678);
+
+/// The message that gives `item` a value it does not start with.
+fn told(item: ChannelItem) -> ChannelVoice {
+    // A Registered Controller's MSB is the top 7 bits of its word.
+    let msb = |number: u8, value: u32| registered(number, value << 25);
+    match item {
+        ChannelItem::Scalar(scalar) => match scalar {
+            Scalar::Program => ChannelVoice::ProgramChange {
+                program: U7::new(5).unwrap(),
+                bank: Some(Bank {
+                    msb: U7::new(1).unwrap(),
+                    lsb: U7::new(2).unwrap(),
+                }),
+            },
+            Scalar::Pressure => ChannelVoice::ChannelPressure(ControlValue::MAX),
+            Scalar::Wheel => bend(u32::MAX),
+            Scalar::BendRange => msb(0, 12),
+            Scalar::FineTuning => msb(1, 96),
+            Scalar::CoarseTuning => msb(2, 65),
+            Scalar::TuningProgram => msb(3, 3),
+            Scalar::TuningBank => msb(4, 4),
+            Scalar::ModulationRange => msb(5, 1),
+            Scalar::PerNoteBendRange => msb(7, 12),
+            Scalar::Omni => control_change(125, 0),
+            Scalar::Mono => control_change(126, 1),
+            Scalar::PortamentoSource => control_change(84, 30),
+        },
+        ChannelItem::Controller(controller) => ChannelVoice::control_change(controller.get(), WORD),
+        ChannelItem::Generator(generator) => ChannelVoice::AssignableController {
+            controller: tutti_midi1::parameter_number::Nrpn::new(
+                tutti_ump::soundfont_nrpn::BANK,
+                U7::new(generator.get()).unwrap(),
+            ),
+            value: WORD,
+        },
+    }
+}
+
+/// Omni is a mode only of a device with one Basic Channel.
+fn config_for(item: ChannelItem) -> Config {
+    let mut config = POLY;
+    if item == ChannelItem::Scalar(Scalar::Omni) {
+        config.channel_notes =
+            config
+                .channel_notes
+                .with_basic_channels(midi1::BasicChannels::One {
+                    channel: channel(0),
+                    mode: Mode::OmniOffPoly,
+                });
+    }
+    config
+}
+
+/// Each item a message sets is reported, kept through a checkpoint and a reset, copied to
+/// another channel, chased into a fresh receiver and returned to its start.
+#[test]
+fn every_item_goes_through_every_operation() {
+    for item in ChannelItem::all() {
+        let config = config_for(item);
+        let fresh = Receiver::<u32>::new(Group::MIN, config);
+        let mut receiver = fresh.clone();
+        let on = channel(0);
+        let other = channel(1);
+
+        let received = receiver.receive(on, told(item), 1, |_| None);
+        assert!(received.changed.contains(item), "{item:?}");
+        assert!(received.channels.contains(on), "{item:?}");
+        assert!(receiver.moved(on).contains(item), "{item:?}");
+        let set = receiver.items(on);
+        assert!(set.differences(&fresh.items(on)).contains(item), "{item:?}");
+        assert!(set.message(item).is_some(), "{item:?}");
+
+        let saved = receiver.checkpoint();
+        receiver.reset();
+        assert_eq!(receiver.items(on), fresh.items(on), "{item:?}");
+        assert_eq!(receiver.moved(on), ItemSet::EMPTY, "{item:?}");
+        let _ = receiver.restore(&saved);
+        assert_eq!(receiver.items(on), set, "{item:?}");
+        assert!(receiver.moved(on).contains(item), "{item:?}");
+
+        if item != ChannelItem::Scalar(Scalar::Omni) {
+            let _ = receiver.copy_channel(on, other, |_, _| Semitones::new(0.0));
+            let differs = receiver.items(other).differences(&set);
+            assert_eq!(differs, ItemSet::EMPTY, "copied {item:?}");
+            assert!(receiver.moved(other).contains(item), "copied {item:?}");
+        }
+
+        let mut successor = fresh.clone();
+        let mut messages = Vec::new();
+        receiver.chase(|ump| messages.push(ump));
+        for ump in messages {
+            let Ok(Message::Midi2ChannelVoice(address, voice)) = ump.decode() else {
+                panic!("a chase message is MIDI 2.0 channel voice");
+            };
+            let _ = successor.receive(address.channel, voice, 2, |_| None);
+        }
+        let differs = successor.items(on).differences(&set);
+        assert_eq!(differs, ItemSet::EMPTY, "chased {item:?}");
+
+        let _ = receiver.return_item(on, item, &config.start, |_, _| Semitones::new(0.0));
+        let differs = receiver.items(on).differences(&fresh.items(on));
+        assert!(!differs.contains(item), "returned {item:?}");
+        assert!(!receiver.moved(on).contains(item), "returned {item:?}");
+    }
+}
+
+/// A number with no value of its own reads what last arrived, from MIDI 1.0 input too, which
+/// the Translator takes up.
+#[test]
+fn a_controller_the_translator_takes_is_read_by_number() {
+    let mut receiver = Receiver::<u32>::new(Group::MIN, POLY);
+    for (number, value) in [(0, 121), (32, 3), (101, 0), (100, 5), (6, 64), (38, 9)] {
+        let controller = ControllerNumber::new(number).unwrap();
+        let message = Midi1::ControlChange {
+            controller,
+            value: U7::new(value).unwrap(),
+        };
+        let _ = receiver.translate(channel(0), message);
+        let read = receiver.channel(channel(0)).last_value(controller);
+        assert_eq!(read.get(), value, "CC {number}");
+    }
+}
+
+/// What a message reached is what it says: a Note On changes no item.
+#[test]
+fn a_note_changes_no_item() {
+    let mut receiver = Receiver::<u32>::new(Group::MIN, POLY);
+    let received = receiver.receive(channel(3), note_on(60), 1, |_| None);
+    assert_eq!(received.changed, ItemSet::EMPTY);
+    assert_eq!(received.channels, Set::from([channel(3)]));
+}

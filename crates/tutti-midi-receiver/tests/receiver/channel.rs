@@ -1,6 +1,6 @@
 //! What a channel is told: its controllers, pressure, bend and registered parameters.
 
-use tutti_midi_receiver::ControllerState;
+use tutti_midi_receiver::{ChannelItem, ChannelSettings, DataController};
 use tutti_midi1::control_change::ChannelState as ResetState;
 use tutti_midi1::parameter_number::{DataEntry, Nrpn};
 use tutti_units::Normalized;
@@ -343,13 +343,10 @@ fn a_channel_is_reset_to_the_initial_values_given() {
     let volume = control_change(7, 3);
     receiver.receive(channel(0), volume, 2, |_| None);
     receiver.receive(channel(1), volume, 3, |_| None);
-    let given = InitialValues {
-        bend_range: Semitones::new(12.0),
-        ..INITIAL
-    };
-    receiver.reset_channel(channel(0), given);
-    assert_eq!(*receiver.channel(channel(0)), ControllerState::new(given));
-    assert_ne!(*receiver.channel(channel(1)), ControllerState::new(INITIAL));
+    let given = ChannelSettings::DEFAULT.with_bend_range(Semitones::new(12.0));
+    receiver.reset_channel(channel(0), &given);
+    assert_eq!(*receiver.channel(channel(0)), given);
+    assert_ne!(*receiver.channel(channel(1)), INITIAL);
     assert_eq!(receiver.pitch(1), Some(Semitones::new(60.0)));
 }
 
@@ -392,10 +389,10 @@ fn resetting_the_controllers_alone_leaves_the_pedals() {
     assert_eq!(rig.send(1, note_off(60)), []);
 }
 
-/// Clearing a channel stops its notes, returns its controllers to the initial values, forgets
-/// the per-note values of its numbers and lifts its pedals.
+/// Clearing a channel stops its notes, forgets the per-note values of its numbers and lifts its
+/// pedals. Its settings stay: returning them is [`Receiver::reset_channel`]'s.
 #[test]
-fn a_cleared_channel_forgets_its_notes_controllers_and_per_note_values() {
+fn a_cleared_channel_forgets_its_notes_and_per_note_values_and_keeps_its_settings() {
     let mut rig = Rig::new(POLY);
     rig.send(1, control_change(64, 127));
     rig.send(1, control_change(7, 10));
@@ -412,10 +409,7 @@ fn a_cleared_channel_forgets_its_notes_controllers_and_per_note_values() {
         events.contains(&Event::Note(midi1::Event::Stop(1))),
         "{events:?}"
     );
-    assert_eq!(
-        rig.receiver.channel(channel(1)).volume(),
-        ControllerState::new(INITIAL).volume()
-    );
+    assert_ne!(rig.receiver.channel(channel(1)).volume(), INITIAL.volume());
     assert!(!rig.receiver.channel_notes().is_damper_down(channel(1)));
     rig.send(1, note_on(60));
     assert_eq!(rig.pitch(2), Some(60.0));
@@ -452,14 +446,9 @@ fn one_controller_returns_to_its_default() {
     let _ = receiver.receive(on, control_change(10, 3), 1, |_| None);
     let _ = receiver.receive(on, note_on(60), 1, |_| None);
     let _ = receiver.receive(on, note_off(60), 2, |_| None);
-    for kept in [
-        ControllerNumber::PORTAMENTO_CONTROL,
-        ControllerNumber::ALL_SOUND_OFF,
-    ] {
-        assert_eq!(receiver.reset_controller(on, kept, INITIAL, none), []);
-    }
+    let item = |controller| ChannelItem::Controller(DataController::new(controller).unwrap());
     let lifted = receiver
-        .reset_controller(on, ControllerNumber::DAMPER_PEDAL, INITIAL, none)
+        .return_item(on, item(ControllerNumber::DAMPER_PEDAL), &INITIAL, none)
         .to_vec();
     assert!(
         matches!(
@@ -469,8 +458,8 @@ fn one_controller_returns_to_its_default() {
         "{lifted:?}"
     );
     let pan = receiver.channel(on).pan_steps();
-    let _ = receiver.reset_controller(on, ControllerNumber::CHANNEL_VOLUME, INITIAL, none);
-    let fresh = ControllerState::new(INITIAL);
+    let _ = receiver.return_item(on, item(ControllerNumber::CHANNEL_VOLUME), &INITIAL, none);
+    let fresh = INITIAL;
     assert_eq!(receiver.channel(on).volume(), fresh.volume());
     assert_eq!(receiver.channel(on).pan_steps(), pan);
     assert_ne!(pan, fresh.pan_steps());

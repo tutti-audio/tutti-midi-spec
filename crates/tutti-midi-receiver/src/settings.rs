@@ -1,10 +1,13 @@
+use crate::items::{ChannelItem, DataController, ItemSet, LAST_RANK, Scalar, rank};
+use crate::per_note::{sensitivity_data, sensitivity_range};
 use crate::soundfont_selector::UNMOVED;
 use tutti_midi1::control_change::{ChannelState as ResetState, ControllerNumber, StateValue};
 use tutti_midi1::parameter_number::{
     DataEntry, DataStep, Nrpn, PitchBendSensitivity, Rpn, channel_tuning, modulation_depth_range,
 };
+use tutti_midi1::receiver::ModeSettings;
 use tutti_midi1::{U7, U14};
-use tutti_ump::midi2::{BendValue, ChannelVoice, ControlValue};
+use tutti_ump::midi2::{Bank, BendValue, ChannelVoice, ControlValue};
 use tutti_ump::soundfont_nrpn;
 use tutti_ump::translation::is_ignored_by_midi2_receivers;
 use tutti_units::{Bipolar, Cents, Normalized, RoundFrom, Semitones};
@@ -34,50 +37,16 @@ fn fourteen(word: ControlValue) -> U14 {
     BendValue::new(word.get()).to_u14()
 }
 
-/// The values a channel starts with, chosen by the instrument.
-///
-/// Every other value of a [`ControllerState`] starts at zero, off or centre.
-///
-/// # Examples
-///
-/// An instrument with a two-semitone pitch wheel:
-///
-/// ```
-/// use tutti_midi_receiver::{ControllerState, InitialValues};
-/// use tutti_midi_receiver::midi1::U7;
-/// use tutti_ump::tutti_units::{Cents, Semitones};
-///
-/// let initial = InitialValues {
-///     volume: U7::new(100).unwrap(),
-///     pan: U7::new(64).unwrap(), // the middle
-///     expression: U7::MAX,
-///     reverb_send: U7::new(40).unwrap(),
-///     chorus_send: U7::MIN,
-///     bend_range: Semitones::new(2.0),
-///     modulation_range: Cents::new(50.0),
-/// };
-/// let channel = ControllerState::new(initial);
-/// assert_eq!(channel.bend_range(), Semitones::new(2.0));
-/// ```
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct InitialValues {
-    /// Channel Volume (CC 7).
-    pub volume: U7,
-    /// Pan, left to right (CC 10).
-    pub pan: U7,
-    /// Expression, a second volume for playing dynamics (CC 11).
-    pub expression: U7,
-    /// How much is sent to the reverb (CC 91).
-    pub reverb_send: U7,
-    /// How much is sent to the chorus (CC 93).
-    pub chorus_send: U7,
-    /// How far the pitch wheel reaches either way: the Pitch Bend Sensitivity (RPN 0).
-    pub bend_range: Semitones,
-    /// How much a full modulation wheel does: the Modulation Depth Range (RPN 5).
-    pub modulation_range: Cents,
+/// The program a channel plays, with the bank it was chosen in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Program {
+    /// The bank, if a Program Change has named one.
+    pub bank: Option<Bank>,
+    /// The program number.
+    pub number: U7,
 }
 
-/// What a setting changed, as [`set_registered`](ControllerState::set_registered) reports it.
+/// What a setting changed, as [`set_registered`](ChannelSettings::set_registered) reports it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Changed {
     /// The pitch of the channel: the wheel's range or the tuning.
@@ -88,22 +57,20 @@ pub enum Changed {
 
 /// The knobs, pedals, pitch wheel and settings of one channel.
 ///
-/// It is a `Copy` value, so you can hand it on whole.
+/// It is a `Copy` value, so you can hand it on whole. What a channel starts with is one too:
+/// begin from [`DEFAULT`](Self::DEFAULT) and change what your instrument sets otherwise, with the
+/// `with_` methods.
 ///
 /// # Examples
 ///
 /// A volume knob turned down, then read back:
 ///
 /// ```
-/// # use tutti_midi_receiver::{ControllerState, InitialValues};
+/// # use tutti_midi_receiver::ChannelSettings;
 /// # use tutti_midi_receiver::midi1::{U7, control_change::ControllerNumber};
 /// # use tutti_ump::tutti_units::{Cents, Semitones};
-/// # let initial = InitialValues {
-/// #     volume: U7::new(100).unwrap(), pan: U7::new(64).unwrap(), expression: U7::MAX,
-/// #     reverb_send: U7::new(40).unwrap(), chorus_send: U7::MIN,
-/// #     bend_range: Semitones::new(2.0), modulation_range: Cents::new(50.0),
-/// # };
-/// # let mut channel = ControllerState::new(initial);
+/// # let initial = ChannelSettings::DEFAULT;
+/// # let mut channel = initial;
 /// use tutti_ump::midi2::ControlValue;
 /// use tutti_ump::tutti_units::Normalized;
 ///
@@ -115,14 +82,14 @@ pub enum Changed {
 ///
 /// Feed it what arrives, then read it while making sound:
 ///
-/// - [`control`](ControllerState::control) takes a knob or pedal message (a *Control Change*).
-/// - [`set_wheel`](ControllerState::set_wheel) and [`set_pressure`](ControllerState::set_pressure)
+/// - [`control`](ChannelSettings::control) takes a knob or pedal message (a *Control Change*).
+/// - [`set_wheel`](ChannelSettings::set_wheel) and [`set_pressure`](ChannelSettings::set_pressure)
 ///   take the pitch wheel and channel pressure.
-/// - [`set_registered`](ControllerState::set_registered) takes a standard setting, such as how
+/// - [`set_registered`](ChannelSettings::set_registered) takes a standard setting, such as how
 ///   far the wheel bends.
-/// - [`chase`](ControllerState::chase) writes the state out again as messages, to hand it on.
+/// - [`chase`](ChannelSettings::chase) writes the state out again as messages, to hand it on.
 ///
-/// The starting values are yours ([`InitialValues`]), and so is the sound each value makes.
+/// The starting values are yours, and so is the sound each value makes.
 ///
 /// What the notes do about these is the note receiver's job. A Damper or Sostenuto pedal keeps
 /// notes sounding ([`tutti_midi1::holds`]). Portamento On/Off, the Legato Footswitch and
@@ -142,7 +109,7 @@ pub enum Changed {
 ///
 /// A controller starts at 0, with these exceptions:
 ///
-/// - Volume, Pan, Expression and the two send levels come from [`InitialValues`].
+/// - Volume, Pan, Expression and the two send levels come from [`ChannelSettings`].
 /// - The Sound Controllers (CC 70 to 79) start at their centre.
 /// - Balance (CC 8) starts at 64, its neutral position: "64 (40H) = equal balance" (MIDI 1.0
 ///   Detailed Specification 4.2.1, Controller Effect, p.13). The Default Control Change Mapping
@@ -166,10 +133,10 @@ pub enum Changed {
 /// The LSB stays a controller of its own, translated or not (M2-104 appendix D.3.3, p.104). So an
 /// LSB arriving after a 32-bit value makes a 14-bit pair of the top 7 bits of each.
 ///
-/// [`controller`](ControllerState::controller) returns a pair's 14 bits scaled to 32 (M2-115
+/// [`controller`](ChannelSettings::controller) returns a pair's 14 bits scaled to 32 (M2-115
 /// section 3). Its top 7 bits are the MSB and its top 14 the pair.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct ControllerState {
+pub struct ChannelSettings {
     /// The value of each Control Change, by number. For an MSB of `pairs`, the pair's 14 bits
     /// scaled to 32, so that each fact has one reading.
     controllers: [ControlValue; 128],
@@ -190,55 +157,154 @@ pub struct ControllerState {
     /// The tuning bank (RPN 4) and program (RPN 3) the channel plays by.
     tuning_bank: U7,
     tuning_program: U7,
+    /// `None` until a Program Change.
+    program: Option<Program>,
+    /// The Per-Note Pitch Bend Sensitivity (RPN 7).
+    per_note_bend_range: Semitones,
+    /// The last value of each controller number that keeps none above, at [`unkept_slot`].
+    unkept: [U7; UNKEPT],
 }
 
-impl ControllerState {
-    /// The Registered Controllers this state keeps: RPN 0, 1, 2, 3, 4 and 5.
-    const REGISTERED: [Rpn; 6] = [
-        Rpn::PITCH_BEND_SENSITIVITY,
-        Rpn::CHANNEL_FINE_TUNING,
-        Rpn::CHANNEL_COARSE_TUNING,
-        Rpn::TUNING_PROGRAM_SELECT,
-        Rpn::TUNING_BANK_SELECT,
-        Rpn::MODULATION_DEPTH_RANGE,
-    ];
-
-    /// The most messages [`chase`](Self::chase) writes: 216.
+impl ChannelSettings {
+    /// The most messages [`chase`](Self::chase) writes: 218.
     ///
-    /// That is the two halves of 30 pairs, 48 controllers from 64 up, pressure, the wheel, six
-    /// standard settings and 100 assignable ones.
-    pub const CHASE_MESSAGES: usize = 116 + soundfont_nrpn::GENERATORS;
+    /// That is the program, the two halves of 30 pairs, 48 controllers from 64 up, pressure, the
+    /// wheel, seven standard settings and 100 assignable ones.
+    pub const CHASE_MESSAGES: usize = 118 + soundfont_nrpn::GENERATORS;
 
-    /// Creates a channel that has received nothing, with the instrument's `initial` values.
+    /// A channel as the specifications start it.
     ///
-    /// See [`InitialValues`] for an example.
-    #[must_use]
-    pub fn new(initial: InitialValues) -> Self {
+    /// Volume is 100, pan and balance are in the middle and expression is at its most (M2-113
+    /// section 2.4 and its table). The Sound Controllers are in the middle. Nothing is sent to the
+    /// reverb or the chorus. The pitch wheel reaches 2 semitones and the modulation wheel 50 cents.
+    /// A per-note pitch bend reaches 48 semitones, the figure of MPE (RP-053): M2-104 gives none.
+    /// Every other value is zero, off or centre, and no program is chosen.
+    pub const DEFAULT: Self = {
         let mut state = Self {
             controllers: [ControlValue::MIN; 128],
             pairs: u32::MAX,
             pressure: Normalized::MIN,
-            modulation_range: initial.modulation_range,
+            modulation_range: Cents::new(50.0),
             wheel: Bipolar::NEUTRAL,
-            bend_range: initial.bend_range,
+            bend_range: Semitones::new(2.0),
             coarse: Semitones::new(0.0),
             fine: Semitones::new(0.0),
             generators: [UNMOVED; soundfont_nrpn::GENERATORS],
             tuning_bank: U7::MIN,
             tuning_program: U7::MIN,
+            program: None,
+            per_note_bend_range: Semitones::new(48.0),
+            unkept: [U7::MIN; UNKEPT],
         };
-        for number in SOUND_CONTROLLERS {
-            state.controllers[usize::from(number)] = ControlValue::CENTER;
+        let mut number = *SOUND_CONTROLLERS.start();
+        while number <= *SOUND_CONTROLLERS.end() {
+            state.controllers[number as usize] = ControlValue::CENTER;
+            number += 1;
         }
-        state.set_msb(BALANCE, const { U7::new(64).unwrap() });
-        state.set_msb(VOLUME, initial.volume);
-        state.set_msb(PAN, initial.pan);
-        state.set_msb(EXPRESSION, initial.expression);
-        state.controllers[usize::from(ControllerNumber::EFFECTS_1_DEPTH.get())] =
-            ControlValue::from(initial.reverb_send);
-        state.controllers[usize::from(ControllerNumber::EFFECTS_3_DEPTH.get())] =
-            ControlValue::from(initial.chorus_send);
+        state.set_msb(BALANCE, U7::new(64).unwrap());
+        state.set_msb(VOLUME, U7::new(100).unwrap());
+        state.set_msb(PAN, U7::new(64).unwrap());
+        state.set_msb(EXPRESSION, U7::MAX);
         state
+    };
+
+    /// Returns these settings with `controller` given the MIDI 1.0 value `value`, as
+    /// [`control_midi1`](Self::control_midi1) gives it.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_receiver::ChannelSettings;
+    /// use tutti_midi_receiver::midi1::U7;
+    /// use tutti_midi_receiver::midi1::control_change::ControllerNumber;
+    /// use tutti_ump::midi2::ControlValue;
+    ///
+    /// const START: ChannelSettings = ChannelSettings::DEFAULT
+    ///     .with_midi1(ControllerNumber::EFFECTS_1_DEPTH, U7::new(40).unwrap());
+    /// assert_eq!(START.reverb_send(), ControlValue::from(U7::new(40).unwrap()));
+    /// ```
+    #[must_use]
+    pub const fn with_midi1(mut self, controller: ControllerNumber, value: U7) -> Self {
+        let number = controller.get();
+        if controller.lsb().is_some() && has_value(controller) {
+            self.set_msb(number, value);
+        } else if has_value(controller) && (number < LSB_OFFSET || number >= 2 * LSB_OFFSET) {
+            self.controllers[number as usize] = ControlValue::from_u7(value);
+        }
+        self
+    }
+
+    /// Returns these settings with a pitch wheel that reaches `range` either way.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_receiver::ChannelSettings;
+    /// use tutti_ump::tutti_units::Semitones;
+    ///
+    /// let start = ChannelSettings::DEFAULT.with_bend_range(Semitones::new(12.0));
+    /// assert_eq!(start.bend_range(), Semitones::new(12.0));
+    /// ```
+    #[must_use]
+    pub const fn with_bend_range(mut self, range: Semitones) -> Self {
+        self.bend_range = range;
+        self
+    }
+
+    /// Returns these settings with a modulation wheel that reaches `range`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_receiver::ChannelSettings;
+    /// use tutti_ump::tutti_units::Cents;
+    ///
+    /// let start = ChannelSettings::DEFAULT.with_modulation_range(Cents::new(600.0));
+    /// assert_eq!(start.modulation_range(), Cents::new(600.0));
+    /// ```
+    #[must_use]
+    pub const fn with_modulation_range(mut self, range: Cents) -> Self {
+        self.modulation_range = range;
+        self
+    }
+
+    /// Returns these settings with per-note pitch bends that reach `range` either way.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_receiver::ChannelSettings;
+    /// use tutti_ump::tutti_units::Semitones;
+    ///
+    /// let start = ChannelSettings::DEFAULT.with_per_note_bend_range(Semitones::new(2.0));
+    /// assert_eq!(start.per_note_bend_range(), Semitones::new(2.0));
+    /// ```
+    #[must_use]
+    pub const fn with_per_note_bend_range(mut self, range: Semitones) -> Self {
+        self.per_note_bend_range = range;
+        self
+    }
+
+    /// Returns the program the channel plays, or `None` before a Program Change.
+    #[must_use]
+    pub fn program(&self) -> Option<Program> {
+        self.program
+    }
+
+    /// Returns how far a per-note pitch bend reaches either way (RPN 7).
+    #[must_use]
+    pub fn per_note_bend_range(&self) -> Semitones {
+        self.per_note_bend_range
+    }
+
+    /// Takes a Program Change. One that names no bank keeps the bank (M2-104 section 7.4.9).
+    pub(crate) fn set_program(&mut self, number: U7, bank: Option<Bank>) {
+        let bank = bank.or_else(|| self.program.and_then(|program| program.bank));
+        self.program = Some(Program { bank, number });
+    }
+
+    pub(crate) fn set_per_note_bend_range(&mut self, range: Semitones) {
+        self.per_note_bend_range = range;
     }
 
     /// Applies a MIDI 2.0 Control Change: `controller` moved to `value`.
@@ -252,15 +318,11 @@ impl ControllerState {
     /// # Examples
     ///
     /// ```
-    /// # use tutti_midi_receiver::{ControllerState, InitialValues};
+    /// # use tutti_midi_receiver::ChannelSettings;
     /// # use tutti_midi_receiver::midi1::{U7, control_change::ControllerNumber};
     /// # use tutti_ump::tutti_units::{Cents, Semitones};
-    /// # let initial = InitialValues {
-    /// #     volume: U7::new(100).unwrap(), pan: U7::new(64).unwrap(), expression: U7::MAX,
-    /// #     reverb_send: U7::new(40).unwrap(), chorus_send: U7::MIN,
-    /// #     bend_range: Semitones::new(2.0), modulation_range: Cents::new(50.0),
-    /// # };
-    /// # let mut channel = ControllerState::new(initial);
+    /// # let initial = ChannelSettings::DEFAULT;
+    /// # let mut channel = initial;
     /// use tutti_ump::midi2::ControlValue;
     ///
     /// channel.control(ControllerNumber::DAMPER_PEDAL, ControlValue::MAX);
@@ -270,10 +332,11 @@ impl ControllerState {
     /// assert_eq!(channel.controller(ControllerNumber::DATA_ENTRY_MSB), ControlValue::MIN);
     /// ```
     pub fn control(&mut self, controller: ControllerNumber, value: ControlValue) {
-        if !has_value(controller) {
+        let number = controller.get();
+        if let Some(slot) = unkept_slot(controller) {
+            self.unkept[slot] = value.to_u7();
             return;
         }
-        let number = controller.get();
         self.controllers[usize::from(number)] = value;
         if number < LSB_OFFSET {
             self.pairs &= !(1 << number);
@@ -296,15 +359,11 @@ impl ControllerState {
     /// Volume sent in two halves, 100 then 5:
     ///
     /// ```
-    /// # use tutti_midi_receiver::{ControllerState, InitialValues};
+    /// # use tutti_midi_receiver::ChannelSettings;
     /// # use tutti_midi_receiver::midi1::{U7, control_change::ControllerNumber};
     /// # use tutti_ump::tutti_units::{Cents, Semitones};
-    /// # let initial = InitialValues {
-    /// #     volume: U7::new(100).unwrap(), pan: U7::new(64).unwrap(), expression: U7::MAX,
-    /// #     reverb_send: U7::new(40).unwrap(), chorus_send: U7::MIN,
-    /// #     bend_range: Semitones::new(2.0), modulation_range: Cents::new(50.0),
-    /// # };
-    /// # let mut channel = ControllerState::new(initial);
+    /// # let initial = ChannelSettings::DEFAULT;
+    /// # let mut channel = initial;
     /// use tutti_ump::midi2::ControlValue;
     /// use tutti_midi_receiver::midi1::U14;
     ///
@@ -322,40 +381,46 @@ impl ControllerState {
         }
     }
 
-    /// Returns one controller to what [`new`](Self::new) gives it from `initial_values`.
+    /// Returns one controller to the value it has in `start`.
     ///
     /// For an MSB (0 to 31) its LSB goes with it. An LSB (33 to 63) changes nothing by itself.
     ///
     /// # Examples
     ///
     /// ```
-    /// # use tutti_midi_receiver::{ControllerState, InitialValues};
+    /// # use tutti_midi_receiver::ChannelSettings;
     /// # use tutti_midi_receiver::midi1::{U7, control_change::ControllerNumber};
     /// # use tutti_ump::tutti_units::{Cents, Semitones};
-    /// # let initial = InitialValues {
-    /// #     volume: U7::new(100).unwrap(), pan: U7::new(64).unwrap(), expression: U7::MAX,
-    /// #     reverb_send: U7::new(40).unwrap(), chorus_send: U7::MIN,
-    /// #     bend_range: Semitones::new(2.0), modulation_range: Cents::new(50.0),
-    /// # };
-    /// # let mut channel = ControllerState::new(initial);
+    /// # let initial = ChannelSettings::DEFAULT;
+    /// # let mut channel = initial;
     /// use tutti_ump::midi2::ControlValue;
     ///
     /// let volume = ControllerNumber::CHANNEL_VOLUME;
     /// let start = channel.controller(volume);
     /// channel.control(volume, ControlValue::MIN);
-    /// channel.reset_controller(volume, initial);
+    /// channel.reset_controller(volume, &initial);
     /// assert_eq!(channel.controller(volume), start);
     /// ```
-    pub fn reset_controller(
-        &mut self,
-        controller: ControllerNumber,
-        initial_values: InitialValues,
-    ) {
+    pub fn reset_controller(&mut self, controller: ControllerNumber, start: &Self) {
         let number = controller.get();
         if (LSB_OFFSET..2 * LSB_OFFSET).contains(&number) {
             return;
         }
-        let fresh = Self::new(initial_values);
+        self.copy_controller(start, controller);
+    }
+
+    /// Takes `controller`'s value from `from`, with the other half of its pair.
+    pub(crate) fn copy_controller(&mut self, from: &Self, controller: ControllerNumber) {
+        let number = controller.get();
+        let number = if (LSB_OFFSET..2 * LSB_OFFSET).contains(&number) {
+            number - LSB_OFFSET
+        } else {
+            number
+        };
+        let Some(controller) = ControllerNumber::new(number) else {
+            return;
+        };
+        let fresh = from;
         self.controllers[usize::from(number)] = fresh.controller(controller);
         if let Some(lsb) = controller.lsb() {
             self.controllers[usize::from(lsb.get())] = fresh.controller(lsb);
@@ -365,10 +430,10 @@ impl ControllerState {
     }
 
     /// MSB `number`, 0 to 31, at `value`, with its LSB at zero.
-    fn set_msb(&mut self, number: u8, value: U7) {
-        self.controllers[usize::from(number)] =
-            ControlValue::from(U14::from_msb_lsb(value, U7::MIN));
-        self.controllers[usize::from(number + LSB_OFFSET)] = ControlValue::MIN;
+    const fn set_msb(&mut self, number: u8, value: U7) {
+        self.controllers[number as usize] =
+            ControlValue::from_u14(U14::from_msb_lsb(value, U7::MIN));
+        self.controllers[(number + LSB_OFFSET) as usize] = ControlValue::MIN;
         self.pairs |= 1 << number;
     }
 
@@ -377,11 +442,38 @@ impl ControllerState {
         self.pairs & (1 << number) != 0
     }
 
+    /// Returns the last 7-bit value a message gave the controller `number`, whatever the number
+    /// means: for a format that reads controllers by number.
+    ///
+    /// A number that keeps a value reads its top 7 bits, so for a MIDI 1.0 pair the MSB and the
+    /// LSB each read what they were told. Bank Select, Data Entry, the selects and the Channel
+    /// Mode messages read what last arrived, 0 before any.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_receiver::ChannelSettings;
+    /// use tutti_midi_receiver::midi1::U7;
+    /// use tutti_midi_receiver::midi1::control_change::ControllerNumber;
+    ///
+    /// let mut channel = ChannelSettings::DEFAULT;
+    /// channel.control_midi1(ControllerNumber::DATA_ENTRY_MSB, U7::new(12).unwrap());
+    /// assert_eq!(channel.last_value(ControllerNumber::DATA_ENTRY_MSB).get(), 12);
+    /// assert_eq!(channel.last_value(ControllerNumber::CHANNEL_VOLUME).get(), 100);
+    /// ```
+    #[must_use]
+    pub fn last_value(&self, number: ControllerNumber) -> U7 {
+        match unkept_slot(number) {
+            Some(slot) => self.unkept[slot],
+            None => self.controller(number).to_u7(),
+        }
+    }
+
     /// Returns the value of `controller` as 32 bits.
     ///
     /// A MIDI 2.0 value comes back as given and a MIDI 1.0 value scaled up (M2-115 section 3). An
     /// MSB given in MIDI 1.0 returns the 14 bits of its pair. [`ControlValue::to_u7`] gives the
-    /// MIDI 1.0 value. A controller with no value here (see [`ControllerState`]) reads 0.
+    /// MIDI 1.0 value. A controller with no value here (see [`ChannelSettings`]) reads 0.
     ///
     /// # Examples
     ///
@@ -423,15 +515,11 @@ impl ControllerState {
     /// # Examples
     ///
     /// ```
-    /// # use tutti_midi_receiver::{ControllerState, InitialValues};
+    /// # use tutti_midi_receiver::ChannelSettings;
     /// # use tutti_midi_receiver::midi1::{U7, control_change::ControllerNumber};
     /// # use tutti_ump::tutti_units::{Cents, Semitones};
-    /// # let initial = InitialValues {
-    /// #     volume: U7::new(100).unwrap(), pan: U7::new(64).unwrap(), expression: U7::MAX,
-    /// #     reverb_send: U7::new(40).unwrap(), chorus_send: U7::MIN,
-    /// #     bend_range: Semitones::new(2.0), modulation_range: Cents::new(50.0),
-    /// # };
-    /// # let mut channel = ControllerState::new(initial);
+    /// # let initial = ChannelSettings::DEFAULT;
+    /// # let mut channel = initial;
     /// use tutti_ump::midi2::ControlValue;
     ///
     /// let brightness = ControllerNumber::SOUND_CONTROLLER_5;
@@ -454,18 +542,14 @@ impl ControllerState {
     /// # Examples
     ///
     /// ```
-    /// # use tutti_midi_receiver::{ControllerState, InitialValues};
+    /// # use tutti_midi_receiver::ChannelSettings;
     /// # use tutti_midi_receiver::midi1::{U7, control_change::ControllerNumber};
     /// # use tutti_ump::tutti_units::{Cents, Semitones};
-    /// # let initial = InitialValues {
-    /// #     volume: U7::new(100).unwrap(), pan: U7::new(64).unwrap(), expression: U7::MAX,
-    /// #     reverb_send: U7::new(40).unwrap(), chorus_send: U7::MIN,
-    /// #     bend_range: Semitones::new(2.0), modulation_range: Cents::new(50.0),
-    /// # };
-    /// # let mut channel = ControllerState::new(initial);
+    /// # let initial = ChannelSettings::DEFAULT;
+    /// # let mut channel = initial;
     /// use tutti_ump::midi2::ControlValue;
     ///
-    /// assert_eq!(channel.reverb_send(), ControlValue::from(U7::new(40).unwrap()));
+    /// assert_eq!(channel.reverb_send(), ControlValue::MIN);
     /// assert_eq!(channel.chorus_send(), ControlValue::MIN);
     /// ```
     #[must_use]
@@ -484,15 +568,11 @@ impl ControllerState {
     /// # Examples
     ///
     /// ```
-    /// # use tutti_midi_receiver::{ControllerState, InitialValues};
+    /// # use tutti_midi_receiver::ChannelSettings;
     /// # use tutti_midi_receiver::midi1::{U7, control_change::ControllerNumber};
     /// # use tutti_ump::tutti_units::{Cents, Semitones};
-    /// # let initial = InitialValues {
-    /// #     volume: U7::new(100).unwrap(), pan: U7::new(64).unwrap(), expression: U7::MAX,
-    /// #     reverb_send: U7::new(40).unwrap(), chorus_send: U7::MIN,
-    /// #     bend_range: Semitones::new(2.0), modulation_range: Cents::new(50.0),
-    /// # };
-    /// # let mut channel = ControllerState::new(initial);
+    /// # let initial = ChannelSettings::DEFAULT;
+    /// # let mut channel = initial;
     /// use tutti_ump::tutti_units::Normalized;
     ///
     /// channel.set_pressure(Normalized::MAX);
@@ -509,15 +589,11 @@ impl ControllerState {
     /// With a range of two semitones, halfway up is one semitone:
     ///
     /// ```
-    /// # use tutti_midi_receiver::{ControllerState, InitialValues};
+    /// # use tutti_midi_receiver::ChannelSettings;
     /// # use tutti_midi_receiver::midi1::{U7, control_change::ControllerNumber};
     /// # use tutti_ump::tutti_units::{Cents, Semitones};
-    /// # let initial = InitialValues {
-    /// #     volume: U7::new(100).unwrap(), pan: U7::new(64).unwrap(), expression: U7::MAX,
-    /// #     reverb_send: U7::new(40).unwrap(), chorus_send: U7::MIN,
-    /// #     bend_range: Semitones::new(2.0), modulation_range: Cents::new(50.0),
-    /// # };
-    /// # let mut channel = ControllerState::new(initial);
+    /// # let initial = ChannelSettings::DEFAULT;
+    /// # let mut channel = initial;
     /// use tutti_ump::tutti_units::Bipolar;
     ///
     /// channel.set_wheel(Bipolar::new(0.5).unwrap());
@@ -542,15 +618,11 @@ impl ControllerState {
     /// Widening the wheel to 12 semitones:
     ///
     /// ```
-    /// # use tutti_midi_receiver::{ControllerState, InitialValues};
+    /// # use tutti_midi_receiver::ChannelSettings;
     /// # use tutti_midi_receiver::midi1::{U7, control_change::ControllerNumber};
     /// # use tutti_ump::tutti_units::{Cents, Semitones};
-    /// # let initial = InitialValues {
-    /// #     volume: U7::new(100).unwrap(), pan: U7::new(64).unwrap(), expression: U7::MAX,
-    /// #     reverb_send: U7::new(40).unwrap(), chorus_send: U7::MIN,
-    /// #     bend_range: Semitones::new(2.0), modulation_range: Cents::new(50.0),
-    /// # };
-    /// # let mut channel = ControllerState::new(initial);
+    /// # let initial = ChannelSettings::DEFAULT;
+    /// # let mut channel = initial;
     /// use tutti_midi_receiver::Changed;
     /// use tutti_midi_receiver::midi1::parameter_number::{DataEntry, Rpn};
     ///
@@ -583,15 +655,11 @@ impl ControllerState {
     /// # Examples
     ///
     /// ```
-    /// # use tutti_midi_receiver::{ControllerState, InitialValues};
+    /// # use tutti_midi_receiver::ChannelSettings;
     /// # use tutti_midi_receiver::midi1::{U7, control_change::ControllerNumber};
     /// # use tutti_ump::tutti_units::{Cents, Semitones};
-    /// # let initial = InitialValues {
-    /// #     volume: U7::new(100).unwrap(), pan: U7::new(64).unwrap(), expression: U7::MAX,
-    /// #     reverb_send: U7::new(40).unwrap(), chorus_send: U7::MIN,
-    /// #     bend_range: Semitones::new(2.0), modulation_range: Cents::new(50.0),
-    /// # };
-    /// # let mut channel = ControllerState::new(initial);
+    /// # let initial = ChannelSettings::DEFAULT;
+    /// # let mut channel = initial;
     /// use tutti_midi_receiver::midi1::parameter_number::Nrpn;
     /// use tutti_ump::midi2::ControlValue;
     /// use tutti_ump::soundfont_nrpn;
@@ -632,15 +700,11 @@ impl ControllerState {
     /// # Examples
     ///
     /// ```
-    /// # use tutti_midi_receiver::{ControllerState, InitialValues};
+    /// # use tutti_midi_receiver::ChannelSettings;
     /// # use tutti_midi_receiver::midi1::{U7, control_change::ControllerNumber};
     /// # use tutti_ump::tutti_units::{Cents, Semitones};
-    /// # let initial = InitialValues {
-    /// #     volume: U7::new(100).unwrap(), pan: U7::new(64).unwrap(), expression: U7::MAX,
-    /// #     reverb_send: U7::new(40).unwrap(), chorus_send: U7::MIN,
-    /// #     bend_range: Semitones::new(2.0), modulation_range: Cents::new(50.0),
-    /// # };
-    /// # let mut channel = ControllerState::new(initial);
+    /// # let initial = ChannelSettings::DEFAULT;
+    /// # let mut channel = initial;
     /// use tutti_midi_receiver::midi1::parameter_number::Nrpn;
     /// use tutti_ump::midi2::ControlValue;
     /// use tutti_ump::soundfont_nrpn;
@@ -660,15 +724,11 @@ impl ControllerState {
     /// # Examples
     ///
     /// ```
-    /// # use tutti_midi_receiver::{ControllerState, InitialValues};
+    /// # use tutti_midi_receiver::ChannelSettings;
     /// # use tutti_midi_receiver::midi1::{U7, control_change::ControllerNumber};
     /// # use tutti_ump::tutti_units::{Cents, Semitones};
-    /// # let initial = InitialValues {
-    /// #     volume: U7::new(100).unwrap(), pan: U7::new(64).unwrap(), expression: U7::MAX,
-    /// #     reverb_send: U7::new(40).unwrap(), chorus_send: U7::MIN,
-    /// #     bend_range: Semitones::new(2.0), modulation_range: Cents::new(50.0),
-    /// # };
-    /// # let mut channel = ControllerState::new(initial);
+    /// # let initial = ChannelSettings::DEFAULT;
+    /// # let mut channel = initial;
     /// channel.set_tuning_program(U7::new(3).unwrap());
     /// channel.set_tuning_bank(U7::new(1).unwrap());
     /// assert_eq!((channel.tuning_program().get(), channel.tuning_bank().get()), (3, 1));
@@ -695,15 +755,11 @@ impl ControllerState {
     /// # Examples
     ///
     /// ```
-    /// # use tutti_midi_receiver::{ControllerState, InitialValues};
+    /// # use tutti_midi_receiver::ChannelSettings;
     /// # use tutti_midi_receiver::midi1::{U7, control_change::ControllerNumber};
     /// # use tutti_ump::tutti_units::{Cents, Semitones};
-    /// # let initial = InitialValues {
-    /// #     volume: U7::new(100).unwrap(), pan: U7::new(64).unwrap(), expression: U7::MAX,
-    /// #     reverb_send: U7::new(40).unwrap(), chorus_send: U7::MIN,
-    /// #     bend_range: Semitones::new(2.0), modulation_range: Cents::new(50.0),
-    /// # };
-    /// # let mut channel = ControllerState::new(initial);
+    /// # let initial = ChannelSettings::DEFAULT;
+    /// # let mut channel = initial;
     /// use tutti_midi_receiver::midi1::parameter_number::Rpn;
     ///
     /// let data = channel.registered_data(Rpn::PITCH_BEND_SENSITIVITY).unwrap();
@@ -742,15 +798,11 @@ impl ControllerState {
     /// # Examples
     ///
     /// ```
-    /// # use tutti_midi_receiver::{ControllerState, InitialValues};
+    /// # use tutti_midi_receiver::ChannelSettings;
     /// # use tutti_midi_receiver::midi1::{U7, control_change::ControllerNumber};
     /// # use tutti_ump::tutti_units::{Cents, Semitones};
-    /// # let initial = InitialValues {
-    /// #     volume: U7::new(100).unwrap(), pan: U7::new(64).unwrap(), expression: U7::MAX,
-    /// #     reverb_send: U7::new(40).unwrap(), chorus_send: U7::MIN,
-    /// #     bend_range: Semitones::new(2.0), modulation_range: Cents::new(50.0),
-    /// # };
-    /// # let mut channel = ControllerState::new(initial);
+    /// # let initial = ChannelSettings::DEFAULT;
+    /// # let mut channel = initial;
     /// use tutti_midi_receiver::midi1::parameter_number::Rpn;
     /// use tutti_ump::midi2::ControlValue;
     ///
@@ -776,15 +828,11 @@ impl ControllerState {
     /// The wheel range steps by one cent:
     ///
     /// ```
-    /// # use tutti_midi_receiver::{ControllerState, InitialValues};
+    /// # use tutti_midi_receiver::ChannelSettings;
     /// # use tutti_midi_receiver::midi1::{U7, control_change::ControllerNumber};
     /// # use tutti_ump::tutti_units::{Cents, Semitones};
-    /// # let initial = InitialValues {
-    /// #     volume: U7::new(100).unwrap(), pan: U7::new(64).unwrap(), expression: U7::MAX,
-    /// #     reverb_send: U7::new(40).unwrap(), chorus_send: U7::MIN,
-    /// #     bend_range: Semitones::new(2.0), modulation_range: Cents::new(50.0),
-    /// # };
-    /// # let mut channel = ControllerState::new(initial);
+    /// # let initial = ChannelSettings::DEFAULT;
+    /// # let mut channel = initial;
     /// use tutti_midi_receiver::midi1::parameter_number::{DataStep, Rpn};
     ///
     /// let next = channel.step_data(Rpn::PITCH_BEND_SENSITIVITY, DataStep::Increment).unwrap();
@@ -800,7 +848,7 @@ impl ControllerState {
     /// Each control named by [`ResetState::RESET_ALL_CONTROLLERS`] takes its reset value:
     /// Modulation, Expression, the pedals (CC 64 to 67 and 69), Channel Pressure and Pitch Bend
     /// (RP-015; M2-104 Appendix B.2). Note that these are the specification's values, not your
-    /// [`InitialValues`].
+    /// [`ChannelSettings`].
     ///
     /// Everything else stays. That is what RP-015 says not to reset, and what it does not name,
     /// where it allows documented behaviour. The tunings and settings stay too. What the pedals do
@@ -809,15 +857,11 @@ impl ControllerState {
     /// # Examples
     ///
     /// ```
-    /// # use tutti_midi_receiver::{ControllerState, InitialValues};
+    /// # use tutti_midi_receiver::ChannelSettings;
     /// # use tutti_midi_receiver::midi1::{U7, control_change::ControllerNumber};
     /// # use tutti_ump::tutti_units::{Cents, Semitones};
-    /// # let initial = InitialValues {
-    /// #     volume: U7::new(100).unwrap(), pan: U7::new(64).unwrap(), expression: U7::MAX,
-    /// #     reverb_send: U7::new(40).unwrap(), chorus_send: U7::MIN,
-    /// #     bend_range: Semitones::new(2.0), modulation_range: Cents::new(50.0),
-    /// # };
-    /// # let mut channel = ControllerState::new(initial);
+    /// # let initial = ChannelSettings::DEFAULT;
+    /// # let mut channel = initial;
     /// use tutti_ump::midi2::ControlValue;
     /// use tutti_ump::tutti_units::Normalized;
     ///
@@ -857,19 +901,15 @@ impl ControllerState {
     /// # Examples
     ///
     /// ```
-    /// # use tutti_midi_receiver::{ControllerState, InitialValues};
+    /// # use tutti_midi_receiver::ChannelSettings;
     /// # use tutti_midi_receiver::midi1::{U7, control_change::ControllerNumber};
     /// # use tutti_ump::tutti_units::{Cents, Semitones};
-    /// # let initial = InitialValues {
-    /// #     volume: U7::new(100).unwrap(), pan: U7::new(64).unwrap(), expression: U7::MAX,
-    /// #     reverb_send: U7::new(40).unwrap(), chorus_send: U7::MIN,
-    /// #     bend_range: Semitones::new(2.0), modulation_range: Cents::new(50.0),
-    /// # };
-    /// # let mut channel = ControllerState::new(initial);
+    /// # let initial = ChannelSettings::DEFAULT;
+    /// # let mut channel = initial;
     /// use tutti_ump::midi2::ControlValue;
     ///
     /// let volume = ControllerNumber::CHANNEL_VOLUME;
-    /// let fresh = ControllerState::new(initial);
+    /// let fresh = initial;
     /// assert_eq!(channel.chased_msb(&fresh, volume), None);
     /// channel.control_midi1(volume, U7::new(90).unwrap());
     /// let msb = ControlValue::from(U7::new(90).unwrap());
@@ -890,16 +930,17 @@ impl ControllerState {
     /// Writes the messages that set what differs from `fresh`, one `emit` call each.
     ///
     /// *Chasing* brings another receiver up to date, for instance after jumping to a new place in a
-    /// song. `fresh` is a value from [`new`](Self::new), and a channel nobody touched writes
+    /// song. `fresh` is what the receiver's channel starts with, and one equal to it writes
     /// nothing.
     ///
     /// It writes, in this order:
     ///
+    /// - the Program Change,
+    /// - RPN 0 to 5 and 7 as MIDI 2.0 Registered Controllers,
+    /// - each SoundFont parameter of bank 120,
     /// - each controller as one Control Change with its 32 bits, or for a MIDI 1.0 pair its MSB and
     ///   then its LSB,
-    /// - Channel Pressure and the pitch wheel,
-    /// - RPN 0 to 5 as MIDI 2.0 Registered Controllers,
-    /// - each SoundFont parameter of bank 120.
+    /// - the pitch wheel, Channel Pressure and last the pedals, CC 64 to 69.
     ///
     /// Controllers that are events (Portamento Control, the velocity prefix, Data Increment and
     /// Decrement) are left out, since sending them again would act again. There are at most
@@ -908,18 +949,14 @@ impl ControllerState {
     /// # Examples
     ///
     /// ```
-    /// # use tutti_midi_receiver::{ControllerState, InitialValues};
+    /// # use tutti_midi_receiver::ChannelSettings;
     /// # use tutti_midi_receiver::midi1::{U7, control_change::ControllerNumber};
     /// # use tutti_ump::tutti_units::{Cents, Semitones};
-    /// # let initial = InitialValues {
-    /// #     volume: U7::new(100).unwrap(), pan: U7::new(64).unwrap(), expression: U7::MAX,
-    /// #     reverb_send: U7::new(40).unwrap(), chorus_send: U7::MIN,
-    /// #     bend_range: Semitones::new(2.0), modulation_range: Cents::new(50.0),
-    /// # };
-    /// # let mut channel = ControllerState::new(initial);
+    /// # let initial = ChannelSettings::DEFAULT;
+    /// # let mut channel = initial;
     /// use tutti_ump::midi2::{ChannelVoice, ControlValue};
     ///
-    /// let fresh = ControllerState::new(initial);
+    /// let fresh = initial;
     /// let volume = ControllerNumber::CHANNEL_VOLUME;
     /// channel.control(volume, ControlValue::MAX);
     ///
@@ -927,64 +964,246 @@ impl ControllerState {
     /// channel.chase(&fresh, |message| sent.push(message));
     /// assert_eq!(sent, [ChannelVoice::control_change(volume, ControlValue::MAX)]);
     /// ```
-    pub fn chase(&self, fresh: &Self, mut emit: impl FnMut(ChannelVoice)) {
-        for controller in (0..=127).filter_map(ControllerNumber::new) {
-            let number = controller.get();
-            let value = self.controller(controller);
-            let was = fresh.controller(controller);
-            let mut send = |controller, value| {
-                emit(ChannelVoice::ControlChange { controller, value });
-            };
-            if let Some(lsb) = controller.lsb() {
-                if !has_value(controller) {
+    pub fn chase(&self, fresh: &Self, emit: impl FnMut(ChannelVoice)) {
+        let mut items = ItemSet::EMPTY;
+        self.differences(fresh, &mut items);
+        self.emit(items, 0..=LAST_RANK, emit);
+    }
+
+    /// Writes the messages of those of `items` whose rank is in `ranks`, in rank order.
+    pub(crate) fn emit(
+        &self,
+        items: ItemSet,
+        ranks: core::ops::RangeInclusive<u8>,
+        mut emit: impl FnMut(ChannelVoice),
+    ) {
+        let mut send = |item| {
+            if let Some(message) = self.message(item) {
+                emit(message);
+            }
+        };
+        for now in ranks {
+            for item in items.iter().filter(|&item| rank(item) == now) {
+                let ChannelItem::Controller(controller) = item else {
+                    send(item);
                     continue;
+                };
+                let number = controller.get().get();
+                if let Some(lsb) = controller.get().lsb().and_then(DataController::new) {
+                    let lsb = ChannelItem::Controller(lsb);
+                    if self.is_pair(number) {
+                        // The LSB goes even when zero: an MSB alone is read as a scaled 7-bit
+                        // value.
+                        send(item);
+                        send(lsb);
+                    } else {
+                        // An LSB after the word would make a pair of it.
+                        if items.contains(lsb) {
+                            send(lsb);
+                        }
+                        send(item);
+                    }
+                } else if msb_of(controller).is_none_or(|msb| !items.contains(msb)) {
+                    send(item);
                 }
-                let low = self.controller(lsb);
-                let low_moved = low != fresh.controller(lsb);
-                if self.is_pair(number) {
-                    if let Some(msb) = self.chased_msb(fresh, controller) {
-                        // The LSB goes even when zero: an MSB alone is read as a scaled
-                        // 7-bit value.
-                        send(controller, msb);
-                        send(lsb, low);
-                    }
-                } else {
-                    // An LSB after the word would make a pair of it.
-                    if low_moved {
-                        send(lsb, low);
-                    }
-                    if low_moved || fresh.is_pair(number) || value != was {
-                        send(controller, value);
-                    }
-                }
-            } else if number >= 2 * LSB_OFFSET && controller.effect().is_some() && value != was {
-                send(controller, value);
             }
         }
-        if self.pressure != fresh.pressure {
-            emit(ChannelVoice::ChannelPressure(ControlValue::round_from(
-                self.pressure,
-            )));
-        }
-        if self.wheel != fresh.wheel {
-            emit(ChannelVoice::PitchBend(BendValue::round_from(self.wheel)));
-        }
-        for rpn in Self::REGISTERED {
-            let (now, then) = (self.registered_data(rpn), fresh.registered_data(rpn));
-            if let (Some(data), true) = (now, now != then) {
-                emit(ChannelVoice::RegisteredController {
-                    controller: rpn,
-                    value: ControlValue::from(data),
-                });
+    }
+
+    /// Adds to `items` those that differ from `from`'s. A new field does not compile until it is
+    /// compared here.
+    pub(crate) fn differences(&self, from: &Self, items: &mut ItemSet) {
+        let Self {
+            controllers,
+            pairs: _,
+            pressure,
+            modulation_range,
+            wheel,
+            bend_range,
+            coarse,
+            fine,
+            generators,
+            tuning_bank,
+            tuning_program,
+            program,
+            per_note_bend_range,
+            // No item: what a number with no value of its own was last told.
+            unkept: _,
+        } = self;
+        let scalars = [
+            (Scalar::Program, *program != from.program),
+            (Scalar::Pressure, *pressure != from.pressure),
+            (Scalar::Wheel, *wheel != from.wheel),
+            (Scalar::BendRange, *bend_range != from.bend_range),
+            (Scalar::FineTuning, *fine != from.fine),
+            (Scalar::CoarseTuning, *coarse != from.coarse),
+            (
+                Scalar::TuningProgram,
+                *tuning_program != from.tuning_program,
+            ),
+            (Scalar::TuningBank, *tuning_bank != from.tuning_bank),
+            (
+                Scalar::ModulationRange,
+                *modulation_range != from.modulation_range,
+            ),
+            (
+                Scalar::PerNoteBendRange,
+                *per_note_bend_range != from.per_note_bend_range,
+            ),
+        ];
+        for (scalar, differs) in scalars {
+            if differs {
+                items.insert(ChannelItem::Scalar(scalar));
             }
         }
-        for (index, (&now, &then)) in (0..).zip(self.generators.iter().zip(&fresh.generators)) {
-            if let (Some(index), true) = (U7::new(index), now != then) {
-                emit(ChannelVoice::AssignableController {
+        for item in ChannelItem::all() {
+            match item {
+                ChannelItem::Scalar(_) => {}
+                ChannelItem::Generator(generator) => {
+                    let index = usize::from(generator.get());
+                    if generators[index] != from.generators[index] {
+                        items.insert(item);
+                    }
+                }
+                ChannelItem::Controller(controller) => {
+                    // An LSB is compared with its MSB.
+                    if msb_of(controller).is_some() {
+                        continue;
+                    }
+                    let number = controller.get().get();
+                    let at = usize::from(number);
+                    let mut differs = controllers[at] != from.controllers[at];
+                    if let Some(lsb) = controller.get().lsb().and_then(DataController::new) {
+                        let low = usize::from(lsb.get().get());
+                        let low_differs = controllers[low] != from.controllers[low];
+                        let pair = self.is_pair(number);
+                        differs |= low_differs || pair != from.is_pair(number);
+                        if low_differs || (pair && differs) {
+                            items.insert(ChannelItem::Controller(lsb));
+                        }
+                    }
+                    if differs {
+                        items.insert(item);
+                    }
+                }
+            }
+        }
+    }
+
+    /// Gives `item` the value `from` has. A controller of a pair takes its other half with it.
+    /// The mode is not kept here.
+    pub(crate) fn copy_item(&mut self, from: &Self, item: ChannelItem) {
+        match item {
+            ChannelItem::Scalar(scalar) => match scalar {
+                Scalar::Program => self.program = from.program,
+                Scalar::Pressure => self.pressure = from.pressure,
+                Scalar::Wheel => self.wheel = from.wheel,
+                Scalar::BendRange => self.bend_range = from.bend_range,
+                Scalar::FineTuning => self.fine = from.fine,
+                Scalar::CoarseTuning => self.coarse = from.coarse,
+                Scalar::TuningProgram => self.tuning_program = from.tuning_program,
+                Scalar::TuningBank => self.tuning_bank = from.tuning_bank,
+                Scalar::ModulationRange => self.modulation_range = from.modulation_range,
+                Scalar::PerNoteBendRange => self.per_note_bend_range = from.per_note_bend_range,
+                Scalar::Omni | Scalar::Mono | Scalar::PortamentoSource => {}
+            },
+            ChannelItem::Controller(controller) => self.copy_controller(from, controller.get()),
+            ChannelItem::Generator(generator) => {
+                let index = usize::from(generator.get());
+                self.generators[index] = from.generators[index];
+            }
+        }
+    }
+
+    /// The message that sets `item` to its value here, or `None` where no message says it: no
+    /// program chosen, or a value the mode keeps.
+    pub(crate) fn message(&self, item: ChannelItem) -> Option<ChannelVoice> {
+        let registered = |controller: Rpn| {
+            let value = ControlValue::from(self.registered_data(controller)?);
+            Some(ChannelVoice::RegisteredController { controller, value })
+        };
+        match item {
+            ChannelItem::Scalar(scalar) => match scalar {
+                Scalar::Program => self.program.map(|program| ChannelVoice::ProgramChange {
+                    program: program.number,
+                    bank: program.bank,
+                }),
+                Scalar::Pressure => Some(ChannelVoice::ChannelPressure(ControlValue::round_from(
+                    self.pressure,
+                ))),
+                Scalar::Wheel => Some(ChannelVoice::PitchBend(BendValue::round_from(self.wheel))),
+                Scalar::BendRange => registered(Rpn::PITCH_BEND_SENSITIVITY),
+                Scalar::FineTuning => registered(Rpn::CHANNEL_FINE_TUNING),
+                Scalar::CoarseTuning => registered(Rpn::CHANNEL_COARSE_TUNING),
+                Scalar::TuningProgram => registered(Rpn::TUNING_PROGRAM_SELECT),
+                Scalar::TuningBank => registered(Rpn::TUNING_BANK_SELECT),
+                Scalar::ModulationRange => registered(Rpn::MODULATION_DEPTH_RANGE),
+                Scalar::PerNoteBendRange => Some(ChannelVoice::RegisteredController {
+                    controller: Rpn::SENSITIVITY_OF_PER_NOTE_PITCH_BEND,
+                    value: sensitivity_data(self.per_note_bend_range),
+                }),
+                Scalar::Omni | Scalar::Mono | Scalar::PortamentoSource => None,
+            },
+            ChannelItem::Controller(controller) => {
+                let number = controller.get().get();
+                let mut value = self.controller(controller.get());
+                if controller.get().lsb().is_some() && self.is_pair(number) {
+                    value = ControlValue::from(value.to_u7());
+                }
+                Some(ChannelVoice::control_change(controller.get(), value))
+            }
+            ChannelItem::Generator(generator) => {
+                let value = self.generators[usize::from(generator.get())];
+                U7::new(generator.get()).map(|index| ChannelVoice::AssignableController {
                     controller: Nrpn::new(soundfont_nrpn::BANK, index),
-                    value: now,
-                });
+                    value,
+                })
             }
+        }
+    }
+
+    /// Moves `item` by `delta` steps of its 32-bit data, stopping at the ends. Returns `false` for
+    /// an item no message moves by a step.
+    pub(crate) fn step(&mut self, item: ChannelItem, delta: i32) -> bool {
+        match item {
+            ChannelItem::Scalar(scalar) => {
+                let rpn = match scalar {
+                    Scalar::BendRange => Rpn::PITCH_BEND_SENSITIVITY,
+                    Scalar::FineTuning => Rpn::CHANNEL_FINE_TUNING,
+                    Scalar::CoarseTuning => Rpn::CHANNEL_COARSE_TUNING,
+                    Scalar::TuningProgram => Rpn::TUNING_PROGRAM_SELECT,
+                    Scalar::TuningBank => Rpn::TUNING_BANK_SELECT,
+                    Scalar::ModulationRange => Rpn::MODULATION_DEPTH_RANGE,
+                    Scalar::PerNoteBendRange => {
+                        let word = sensitivity_data(self.per_note_bend_range);
+                        self.per_note_bend_range =
+                            sensitivity_range(word.saturating_add_signed(delta));
+                        return true;
+                    }
+                    Scalar::Program
+                    | Scalar::Pressure
+                    | Scalar::Wheel
+                    | Scalar::Omni
+                    | Scalar::Mono
+                    | Scalar::PortamentoSource => return false,
+                };
+                let Some(value) = self.relative_value(rpn, delta) else {
+                    return false;
+                };
+                let data = DataEntry::from(value);
+                match rpn {
+                    Rpn::TUNING_PROGRAM_SELECT => self.tuning_program = data.msb(),
+                    Rpn::TUNING_BANK_SELECT => self.tuning_bank = data.msb(),
+                    _ => return self.set_registered(rpn, data).is_some(),
+                }
+                true
+            }
+            ChannelItem::Generator(generator) => {
+                let at = &mut self.generators[usize::from(generator.get())];
+                *at = at.saturating_add_signed(delta);
+                true
+            }
+            ChannelItem::Controller(_) => false,
         }
     }
 
@@ -1005,15 +1224,11 @@ impl ControllerState {
     /// # Examples
     ///
     /// ```
-    /// # use tutti_midi_receiver::{ControllerState, InitialValues};
+    /// # use tutti_midi_receiver::ChannelSettings;
     /// # use tutti_midi_receiver::midi1::{U7, control_change::ControllerNumber};
     /// # use tutti_ump::tutti_units::{Cents, Semitones};
-    /// # let initial = InitialValues {
-    /// #     volume: U7::new(100).unwrap(), pan: U7::new(64).unwrap(), expression: U7::MAX,
-    /// #     reverb_send: U7::new(40).unwrap(), chorus_send: U7::MIN,
-    /// #     bend_range: Semitones::new(2.0), modulation_range: Cents::new(50.0),
-    /// # };
-    /// # let mut channel = ControllerState::new(initial);
+    /// # let initial = ChannelSettings::DEFAULT;
+    /// # let mut channel = initial;
     /// use tutti_ump::midi2::ControlValue;
     /// use tutti_ump::tutti_units::Normalized;
     ///
@@ -1033,7 +1248,7 @@ impl ControllerState {
 
     /// Returns Channel Volume's position, `0.0..=1.0` (CC 7 and 39).
     ///
-    /// The instrument turns it into loudness. See [`ControllerState`] for an example.
+    /// The instrument turns it into loudness. See [`ChannelSettings`] for an example.
     #[must_use]
     pub fn volume(&self) -> Normalized {
         self.position(VOLUME)
@@ -1058,15 +1273,11 @@ impl ControllerState {
     /// # Examples
     ///
     /// ```
-    /// # use tutti_midi_receiver::{ControllerState, InitialValues};
+    /// # use tutti_midi_receiver::ChannelSettings;
     /// # use tutti_midi_receiver::midi1::{U7, control_change::ControllerNumber};
     /// # use tutti_ump::tutti_units::{Cents, Semitones};
-    /// # let initial = InitialValues {
-    /// #     volume: U7::new(100).unwrap(), pan: U7::new(64).unwrap(), expression: U7::MAX,
-    /// #     reverb_send: U7::new(40).unwrap(), chorus_send: U7::MIN,
-    /// #     bend_range: Semitones::new(2.0), modulation_range: Cents::new(50.0),
-    /// # };
-    /// # let mut channel = ControllerState::new(initial);
+    /// # let initial = ChannelSettings::DEFAULT;
+    /// # let mut channel = initial;
     /// assert_eq!(channel.pan_steps(), 8192.0);
     /// ```
     #[must_use]
@@ -1097,15 +1308,11 @@ impl ControllerState {
     /// # Examples
     ///
     /// ```
-    /// # use tutti_midi_receiver::{ControllerState, InitialValues};
+    /// # use tutti_midi_receiver::ChannelSettings;
     /// # use tutti_midi_receiver::midi1::{U7, control_change::ControllerNumber};
     /// # use tutti_ump::tutti_units::{Cents, Semitones};
-    /// # let initial = InitialValues {
-    /// #     volume: U7::new(100).unwrap(), pan: U7::new(64).unwrap(), expression: U7::MAX,
-    /// #     reverb_send: U7::new(40).unwrap(), chorus_send: U7::MIN,
-    /// #     bend_range: Semitones::new(2.0), modulation_range: Cents::new(50.0),
-    /// # };
-    /// # let mut channel = ControllerState::new(initial);
+    /// # let initial = ChannelSettings::DEFAULT;
+    /// # let mut channel = initial;
     /// use tutti_midi_receiver::midi1::parameter_number::{DataEntry, Rpn};
     ///
     /// // Coarse tuning counts whole semitones from 64.
@@ -1134,21 +1341,178 @@ impl ControllerState {
     /// # Examples
     ///
     /// ```
-    /// # use tutti_midi_receiver::{ControllerState, InitialValues};
+    /// # use tutti_midi_receiver::ChannelSettings;
     /// # use tutti_midi_receiver::midi1::{U7, control_change::ControllerNumber};
     /// # use tutti_ump::tutti_units::{Cents, Semitones};
-    /// # let initial = InitialValues {
-    /// #     volume: U7::new(100).unwrap(), pan: U7::new(64).unwrap(), expression: U7::MAX,
-    /// #     reverb_send: U7::new(40).unwrap(), chorus_send: U7::MIN,
-    /// #     bend_range: Semitones::new(2.0), modulation_range: Cents::new(50.0),
-    /// # };
-    /// # let mut channel = ControllerState::new(initial);
+    /// # let initial = ChannelSettings::DEFAULT;
+    /// # let mut channel = initial;
     /// channel.control_midi1(ControllerNumber::PORTAMENTO_TIME, U7::new(1).unwrap());
     /// assert_eq!(channel.portamento_time_steps(), 128.0);
     /// ```
     #[must_use]
     pub fn portamento_time_steps(&self) -> f64 {
         self.steps(PORTAMENTO_TIME)
+    }
+}
+
+/// How many controller numbers have no value of their own: CC 0, 6, 32, 38, 98 to 101 and 120
+/// to 127.
+const UNKEPT: usize = 16;
+
+/// Where [`ChannelSettings`] keeps the last value of `controller`, if it keeps no value of it.
+pub(crate) const fn unkept_slot(controller: ControllerNumber) -> Option<usize> {
+    let number = controller.get();
+    Some(match number {
+        0 => 0,
+        6 => 1,
+        32 => 2,
+        38 => 3,
+        98..=101 => 4 + (number - 98) as usize,
+        120.. => 8 + (number - 120) as usize,
+        _ => return None,
+    })
+}
+
+/// The MSB controller whose pair `controller` is the LSB of.
+fn msb_of(controller: DataController) -> Option<ChannelItem> {
+    let number = controller.get().get();
+    if !(LSB_OFFSET..2 * LSB_OFFSET).contains(&number) {
+        return None;
+    }
+    ControllerNumber::new(number - LSB_OFFSET)
+        .and_then(DataController::new)
+        .map(ChannelItem::Controller)
+}
+
+/// A channel as its items see it: the settings and the mode.
+///
+/// [`Receiver::items`](crate::Receiver::items) gives one. Compare two with
+/// [`differences`](Self::differences), and copy, send or move one value by its
+/// [`ChannelItem`].
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi_receiver::{Channel, ChannelItem, ChannelSettings, Scalar};
+/// use tutti_midi_receiver::midi1::receiver::ModeSettings;
+///
+/// let mode = ModeSettings { omni: false, mono: None, source: None };
+/// let fresh = Channel { settings: ChannelSettings::DEFAULT, mode };
+/// let bend = ChannelItem::Scalar(Scalar::BendRange);
+///
+/// let mut channel = fresh;
+/// assert!(channel.step(bend, 1 << 25)); // one semitone wider
+/// assert!(channel.differences(&fresh).contains(bend));
+/// channel.copy_item(&fresh, bend);
+/// assert_eq!(channel, fresh);
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Channel {
+    /// The knobs, pedals, pitch wheel and numbered settings.
+    pub settings: ChannelSettings,
+    /// Omni, Mono and the key to glide from.
+    pub mode: ModeSettings,
+}
+
+impl Channel {
+    /// Returns the items whose value differs from `from`'s.
+    ///
+    /// The two halves of a MIDI 1.0 pair of controllers are both in it when either differs.
+    ///
+    /// See the example on [`Channel`].
+    #[must_use]
+    pub fn differences(&self, from: &Self) -> ItemSet {
+        let Self { settings, mode } = self;
+        let ModeSettings { omni, mono, source } = *mode;
+        let mut items = ItemSet::EMPTY;
+        settings.differences(&from.settings, &mut items);
+        for (scalar, differs) in [
+            (Scalar::Omni, omni != from.mode.omni),
+            (Scalar::Mono, mono != from.mode.mono),
+            (Scalar::PortamentoSource, source != from.mode.source),
+        ] {
+            if differs {
+                items.insert(ChannelItem::Scalar(scalar));
+            }
+        }
+        items
+    }
+
+    /// Gives `item` the value `from` has.
+    ///
+    /// A controller of a pair takes its other half with it.
+    ///
+    /// See the example on [`Channel`].
+    pub fn copy_item(&mut self, from: &Self, item: ChannelItem) {
+        match item {
+            ChannelItem::Scalar(Scalar::Omni) => self.mode.omni = from.mode.omni,
+            ChannelItem::Scalar(Scalar::Mono) => self.mode.mono = from.mode.mono,
+            ChannelItem::Scalar(Scalar::PortamentoSource) => self.mode.source = from.mode.source,
+            ChannelItem::Scalar(_) | ChannelItem::Controller(_) | ChannelItem::Generator(_) => {
+                self.settings.copy_item(&from.settings, item);
+            }
+        }
+    }
+
+    /// Returns the message that sets `item` to its value here.
+    ///
+    /// `None` means no message says it: no program is chosen, or there is no key to glide from.
+    /// The mode messages belong on the Basic Channel.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_receiver::{Channel, ChannelItem, ChannelSettings, Scalar};
+    /// use tutti_midi_receiver::midi1::receiver::ModeSettings;
+    /// use tutti_ump::midi2::ChannelVoice;
+    ///
+    /// let mode = ModeSettings { omni: false, mono: None, source: None };
+    /// let channel = Channel { settings: ChannelSettings::DEFAULT, mode };
+    /// let wheel = channel.message(ChannelItem::Scalar(Scalar::Wheel));
+    /// assert!(matches!(wheel, Some(ChannelVoice::PitchBend(_))));
+    /// assert_eq!(channel.message(ChannelItem::Scalar(Scalar::Program)), None);
+    /// ```
+    #[must_use]
+    pub fn message(&self, item: ChannelItem) -> Option<ChannelVoice> {
+        let mode = |controller, value| Some(ChannelVoice::control_change(controller, value));
+        match item {
+            ChannelItem::Scalar(Scalar::Omni) => {
+                let controller = if self.mode.omni {
+                    ControllerNumber::OMNI_MODE_ON
+                } else {
+                    ControllerNumber::OMNI_MODE_OFF
+                };
+                mode(controller, ControlValue::MIN)
+            }
+            ChannelItem::Scalar(Scalar::Mono) => match self.mode.mono {
+                Some(channels) => mode(
+                    ControllerNumber::MONO_MODE_ON,
+                    ControlValue::from(U7::masked(channels.get())),
+                ),
+                None => mode(ControllerNumber::POLY_MODE_ON, ControlValue::MIN),
+            },
+            ChannelItem::Scalar(Scalar::PortamentoSource) => {
+                let key = self.mode.source?;
+                mode(
+                    ControllerNumber::PORTAMENTO_CONTROL,
+                    ControlValue::from(U7::masked(key.get())),
+                )
+            }
+            ChannelItem::Scalar(_) | ChannelItem::Controller(_) | ChannelItem::Generator(_) => {
+                self.settings.message(item)
+            }
+        }
+    }
+
+    /// Moves `item` by `delta` steps of its 32-bit data, stopping at the ends.
+    ///
+    /// Returns `false` for an item no message moves this way: a controller, the program, the
+    /// wheel, pressure and the mode. A MIDI 2.0 Relative Controller moves a numbered setting or a
+    /// SoundFont generator (M2-104 section 7.4.8).
+    ///
+    /// See the example on [`Channel`].
+    pub fn step(&mut self, item: ChannelItem, delta: i32) -> bool {
+        self.settings.step(item, delta)
     }
 }
 

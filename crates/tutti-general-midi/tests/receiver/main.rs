@@ -60,7 +60,7 @@ fn config() -> Config {
 /// `mono`.
 fn own_mode(mono: bool) -> Config {
     let mut mode = InitializedMode::general_midi_2();
-    mode.initial_values.bend_range = Semitones::new(12.0);
+    mode.initial_values = mode.initial_values.with_bend_range(Semitones::new(12.0));
     mode.mono = mono;
     mode.rhythm_channels = Set::EMPTY;
     config().with_initialized_mode(mode)
@@ -231,12 +231,19 @@ impl Rig {
             .to_vec()
     }
 
-    fn state(&self, on: u8) -> tutti_midi_receiver::ControllerState {
+    fn state(&self, on: u8) -> tutti_midi_receiver::ChannelSettings {
         *self
             .receiver
             .universal_receiver()
             .channel_voice_receiver()
             .channel(channel(on))
+    }
+
+    fn items(&self, on: u8) -> tutti_midi_receiver::Channel {
+        self.receiver
+            .universal_receiver()
+            .channel_voice_receiver()
+            .items(channel(on))
     }
 
     fn channel_notes(&self) -> &midi1::Receiver<u32, channel_voice::NoteData> {

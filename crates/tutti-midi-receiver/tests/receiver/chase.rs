@@ -130,21 +130,21 @@ fn a_moved_mode_of_the_basic_channel_is_chased() {
 /// writer in Poly, whose channel 4 alone is in Mono.
 #[test]
 fn a_chase_from_a_status_brings_a_successor_in_that_status_here() {
-    let status = InitialValues {
-        volume: U7::new(10).unwrap(),
-        ..INITIAL
-    };
+    let status = ChannelSettings::DEFAULT.with_midi1(
+        ControllerNumber::CHANNEL_VOLUME,
+        const { U7::new(10).unwrap() },
+    );
     let every: Set<MidiChannel> = MidiChannel::all().collect();
     let mut a = Rig::new(POLY);
     a.send(4, control_change(126, 1));
     let mut b = Rig::new(POLY);
     for on in MidiChannel::all() {
-        b.receiver.reset_channel(on, status);
+        b.receiver.reset_channel(on, &status);
         b.receiver.set_mono(on, true);
     }
     let mut messages = Vec::new();
     a.receiver
-        .chase_from(status, every, |ump| messages.push(ump));
+        .chase_from(&status, every, |ump| messages.push(ump));
     for ump in messages {
         let Ok(Message::Midi2ChannelVoice(address, voice)) = ump.decode() else {
             panic!("a chase message is MIDI 2.0 channel voice")
@@ -152,7 +152,8 @@ fn a_chase_from_a_status_brings_a_successor_in_that_status_here() {
         b.send(address.channel.get(), voice);
     }
     for on in MidiChannel::all() {
-        assert_eq!(b.receiver.channel(on), a.receiver.channel(on), "{on:?}");
+        let differs = b.receiver.items(on).differences(&a.receiver.items(on));
+        assert!(differs.is_empty(), "{on:?}: {differs:?}");
         assert_eq!(
             b.receiver.channel_notes().mode(on),
             a.receiver.channel_notes().mode(on),

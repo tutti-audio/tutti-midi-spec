@@ -147,6 +147,10 @@ pub use tutti_music;
 /// The MIDI 2.0 packets and groups this crate reads and writes, re-exported.
 pub use tutti_ump;
 
+/// The Channel Voice receiver this crate's receiver is built on, re-exported.
+#[cfg(feature = "receiver")]
+pub use tutti_midi_receiver;
+
 /// The units this crate's methods take and return, re-exported.
 pub use tutti_units;
 

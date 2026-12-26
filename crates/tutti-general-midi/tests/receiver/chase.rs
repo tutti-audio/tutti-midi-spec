@@ -157,7 +157,7 @@ fn assert_same_channels(successor: &Rig, writer: &Rig, case: &dyn Fn() -> String
             "channel {number}, {}",
             case()
         );
-        let sounds = |state: &tutti_midi_receiver::ControllerState| {
+        let sounds = |state: &tutti_midi_receiver::ChannelSettings| {
             (70..=79)
                 .map(|cc| state.sound_controller(ControllerNumber::new(cc).unwrap()))
                 .collect::<Vec<_>>()
@@ -277,7 +277,7 @@ fn configs(devices: Devices) -> Vec<Config> {
     for rhythm in rhythm_sets {
         for mono in [false, true] {
             let mut mode = InitializedMode::general_midi_2();
-            mode.initial_values.bend_range = Semitones::new(12.0);
+            mode.initial_values = mode.initial_values.with_bend_range(Semitones::new(12.0));
             mode.mono = mono;
             mode.rhythm_channels = rhythm.iter().map(|&on| channel(on)).collect();
             configs.push(small.with_initialized_mode(mode));

@@ -1,4 +1,4 @@
-use tutti_midi_receiver::ControllerState;
+use tutti_midi_receiver::ChannelSettings;
 use tutti_midi1::channel_voice::NoteNumber;
 use tutti_midi1::control_change::ControllerNumber;
 use tutti_midi1::parameter_number::{DataEntry, Rpn, modulation_depth_range as range_data};
@@ -20,11 +20,11 @@ fn note(number: u8) -> NoteNumber {
     NoteNumber::new(number).unwrap()
 }
 
-fn general_midi_channel() -> ControllerState {
-    ControllerState::new(INITIAL_VALUES)
+fn general_midi_channel() -> ChannelSettings {
+    INITIAL_VALUES
 }
 
-fn depth_of(channel: &ControllerState) -> Cents {
+fn depth_of(channel: &ChannelSettings) -> Cents {
     modulation_depth_range::modulation_depth(channel.modulation(), channel.modulation_range())
 }
 
@@ -100,7 +100,7 @@ fn a_glide_between_keys_is_100_cents_to_the_key() {
 #[test]
 fn the_laws_read_a_32_bit_value() {
     let mut c = general_midi_channel();
-    let position = |c: &ControllerState| pan::stereo_position_from_steps(c.pan_steps());
+    let position = |c: &ChannelSettings| pan::stereo_position_from_steps(c.pan_steps());
     c.control(ControllerNumber::PAN, ControlValue::MAX);
     assert_eq!(position(&c), Pan::RIGHT);
     c.control(ControllerNumber::PAN, ControlValue::CENTER);
@@ -109,7 +109,7 @@ fn the_laws_read_a_32_bit_value() {
     let left_of_centre = position(&c);
     c.control(ControllerNumber::PAN, ControlValue::new(0x4000_0001));
     assert!(position(&c) > left_of_centre);
-    let glide = |c: &ControllerState| {
+    let glide = |c: &ChannelSettings| {
         portamento_time::glide_time_between(note(48), note(60), c.portamento_time_steps())
     };
     c.control(

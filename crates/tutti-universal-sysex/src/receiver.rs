@@ -94,11 +94,10 @@
 
 use alloc::vec::Vec;
 
-use tutti_midi_receiver::InitialValues;
 use tutti_midi_receiver::{self as channel_voice, NoteData, ParserState};
+use tutti_midi_receiver::{ChannelItem, ChannelSettings, ItemSet};
 use tutti_midi_set::Set;
 use tutti_midi1::channel_voice::{self as midi1_voice, NoteNumber};
-use tutti_midi1::control_change::ControllerNumber;
 use tutti_midi1::parameter_number::{DataEntry, Rpn};
 use tutti_midi1::receiver as midi1;
 use tutti_midi1::{MidiChannel, U7};
@@ -131,7 +130,7 @@ impl Config {
     /// ```
     /// use core::num::NonZeroUsize;
     /// use tutti_midi1::{U7, receiver as midi1};
-    /// use tutti_midi_receiver::InitialValues;
+    /// use tutti_midi_receiver::ChannelSettings;
     /// use tutti_midi_receiver as channel_voice;
     /// use tutti_units::{Cents, Semitones};
     /// use tutti_universal_sysex::DeviceId;
@@ -139,17 +138,9 @@ impl Config {
     /// use tutti_universal_sysex::tuning::Capacity;
     ///
     /// // The controller values a channel starts with, here those of General MIDI.
-    /// let initial = InitialValues {
-    ///     volume: U7::new(100).unwrap(),
-    ///     pan: U7::new(64).unwrap(),
-    ///     expression: U7::MAX,
-    ///     reverb_send: U7::new(40).unwrap(),
-    ///     chorus_send: U7::MIN,
-    ///     bend_range: Semitones::new(2.0),
-    ///     modulation_range: Cents::new(50.0),
-    /// };
+    /// let initial = ChannelSettings::DEFAULT;
     /// let notes = midi1::Config::new(NonZeroUsize::new(16).unwrap());
-    /// let channel = channel_voice::Config::new(notes, initial, Semitones::new(48.0));
+    /// let channel = channel_voice::Config::new(notes, initial);
     /// let config = Config::new(channel, Capacity::DEFAULT).with_device(DeviceId::new(5).unwrap());
     /// assert_eq!(config.device.get(), 5);
     /// ```
@@ -206,6 +197,11 @@ pub struct Received<'a, Id> {
     pub note: Option<Id>,
     /// What to do, in order.
     pub events: &'a [Event<Id>],
+    /// The channels whose values the message was read for.
+    pub channels: Set<MidiChannel>,
+    /// The items of those channels whose value it set or changed, to recompute only what they
+    /// feed.
+    pub changed: ItemSet,
 }
 
 /// What a Universal message did.
@@ -324,7 +320,7 @@ pub struct CapacityMismatch {
 /// use tutti_midi1::channel_voice::NoteNumber;
 /// use tutti_midi1::{MidiChannel, U7, receiver as midi1};
 /// use tutti_ump::Group;
-/// use tutti_midi_receiver::InitialValues;
+/// use tutti_midi_receiver::ChannelSettings;
 /// use tutti_ump::midi2::{ChannelVoice, Velocity};
 /// use tutti_midi_receiver as channel_voice;
 /// use tutti_units::{Cents, Semitones};
@@ -334,16 +330,7 @@ pub struct CapacityMismatch {
 ///
 /// let channel_config = channel_voice::Config::new(
 ///     midi1::Config::new(NonZeroUsize::new(16).unwrap()),
-///     InitialValues {
-///         volume: U7::new(100).unwrap(),
-///         pan: U7::new(64).unwrap(),
-///         expression: U7::MAX,
-///         reverb_send: U7::new(40).unwrap(),
-///         chorus_send: U7::MIN,
-///         bend_range: Semitones::new(2.0),
-///         modulation_range: Cents::new(50.0),
-///     },
-///     Semitones::new(48.0),
+///     ChannelSettings::DEFAULT,
 /// );
 /// let config = Config::new(channel_config, Capacity::DEFAULT);
 /// let mut receiver = Receiver::<u32>::new(Group::MIN, config);
@@ -492,6 +479,8 @@ impl<Id: Copy + Eq> Receiver<Id> {
                     return Received {
                         note: None,
                         events: &self.out,
+                        channels: Set::EMPTY,
+                        changed: ItemSet::EMPTY,
                     };
                 }
                 None => None,
@@ -517,26 +506,27 @@ impl<Id: Copy + Eq> Receiver<Id> {
                 track(&mut self.sounding, tunings, event);
             }
         }
-        let note = received.note;
+        let (note, channels, changed) = (received.note, received.channels, received.changed);
         if let Some(read) = selected {
             self.retune(TuningPart::Program, |note, _| note == read);
         }
         Received {
             note,
             events: &self.out,
+            channels,
+            changed,
         }
     }
 
-    /// Sets Control Change `controller` on `channel` back to its initial value, and returns what
-    /// that does
-    /// ([`channel_voice::Receiver::reset_controller`](tutti_midi_receiver::Receiver::reset_controller)).
+    /// Returns `item` of `channel` to the value it has in `start`, and returns what that does
+    /// ([`channel_voice::Receiver::return_item`](tutti_midi_receiver::Receiver::return_item)).
     ///
     /// A note that a lifted pedal starts again takes its key's tuning.
-    pub fn reset_controller(
+    pub fn return_item(
         &mut self,
         channel: MidiChannel,
-        controller: ControllerNumber,
-        initial_values: InitialValues,
+        item: ChannelItem,
+        start: &ChannelSettings,
     ) -> &[Event<Id>] {
         self.out.clear();
         let tunings = Tunings {
@@ -545,12 +535,11 @@ impl<Id: Copy + Eq> Receiver<Id> {
             tuned: self.tuned,
             equal_tempered: self.equal_tempered,
         };
-        let events = self.channel_voice.reset_controller(
-            channel,
-            controller,
-            initial_values,
-            |channel, key| tunings.key_tuning(channel, key).total(),
-        );
+        let events = self
+            .channel_voice
+            .return_item(channel, item, start, |channel, key| {
+                tunings.key_tuning(channel, key).total()
+            });
         for &event in events {
             self.out.push(Event::ChannelVoice(event));
             if let channel_voice::Event::Note(event) = event {
@@ -623,23 +612,15 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// # use tutti_midi1::channel_voice::NoteNumber;
     /// # use tutti_midi1::{MidiChannel, U7, receiver as midi1};
     /// # use tutti_ump::Group;
-    /// # use tutti_midi_receiver::InitialValues;
+    /// # use tutti_midi_receiver::ChannelSettings;
     /// # use tutti_ump::midi2::{ChannelVoice, Velocity};
     /// # use tutti_midi_receiver as channel_voice;
     /// # use tutti_units::{Cents, Semitones};
     /// # use tutti_universal_sysex::receiver::{Config, Receiver};
     /// # use tutti_universal_sysex::tuning::Capacity;
-    /// # let initial = InitialValues {
-    /// #     volume: U7::new(100).unwrap(),
-    /// #     pan: U7::new(64).unwrap(),
-    /// #     expression: U7::MAX,
-    /// #     reverb_send: U7::new(40).unwrap(),
-    /// #     chorus_send: U7::MIN,
-    /// #     bend_range: Semitones::new(2.0),
-    /// #     modulation_range: Cents::new(50.0),
-    /// # };
+    /// # let initial = ChannelSettings::DEFAULT;
     /// # let notes = midi1::Config::new(NonZeroUsize::new(16).unwrap());
-    /// # let channel = channel_voice::Config::new(notes, initial, Semitones::new(48.0));
+    /// # let channel = channel_voice::Config::new(notes, initial);
     /// # let mut receiver = Receiver::<u32>::new(Group::MIN, Config::new(channel, Capacity::DEFAULT));
     /// # let (first, second) = (MidiChannel::MIN, MidiChannel::new(1).unwrap());
     /// # let key = NoteNumber::new(60).unwrap();
@@ -703,23 +684,15 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// # use tutti_midi1::channel_voice::NoteNumber;
     /// # use tutti_midi1::{MidiChannel, U7, receiver as midi1};
     /// # use tutti_ump::Group;
-    /// # use tutti_midi_receiver::InitialValues;
+    /// # use tutti_midi_receiver::ChannelSettings;
     /// # use tutti_ump::midi2::{ChannelVoice, Velocity};
     /// # use tutti_midi_receiver as channel_voice;
     /// # use tutti_units::{Cents, Semitones};
     /// # use tutti_universal_sysex::receiver::{Config, Receiver};
     /// # use tutti_universal_sysex::tuning::Capacity;
-    /// # let initial = InitialValues {
-    /// #     volume: U7::new(100).unwrap(),
-    /// #     pan: U7::new(64).unwrap(),
-    /// #     expression: U7::MAX,
-    /// #     reverb_send: U7::new(40).unwrap(),
-    /// #     chorus_send: U7::MIN,
-    /// #     bend_range: Semitones::new(2.0),
-    /// #     modulation_range: Cents::new(50.0),
-    /// # };
+    /// # let initial = ChannelSettings::DEFAULT;
     /// # let notes = midi1::Config::new(NonZeroUsize::new(16).unwrap());
-    /// # let channel = channel_voice::Config::new(notes, initial, Semitones::new(48.0));
+    /// # let channel = channel_voice::Config::new(notes, initial);
     /// # let mut receiver = Receiver::<u32>::new(Group::MIN, Config::new(channel, Capacity::DEFAULT));
     /// # let (first, second) = (MidiChannel::MIN, MidiChannel::new(1).unwrap());
     /// # let key = NoteNumber::new(60).unwrap();
@@ -758,23 +731,15 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// # use tutti_midi1::channel_voice::NoteNumber;
     /// # use tutti_midi1::{MidiChannel, U7, receiver as midi1};
     /// # use tutti_ump::Group;
-    /// # use tutti_midi_receiver::InitialValues;
+    /// # use tutti_midi_receiver::ChannelSettings;
     /// # use tutti_ump::midi2::{ChannelVoice, Velocity};
     /// # use tutti_midi_receiver as channel_voice;
     /// # use tutti_units::{Cents, Semitones};
     /// # use tutti_universal_sysex::receiver::{Config, Receiver};
     /// # use tutti_universal_sysex::tuning::Capacity;
-    /// # let initial = InitialValues {
-    /// #     volume: U7::new(100).unwrap(),
-    /// #     pan: U7::new(64).unwrap(),
-    /// #     expression: U7::MAX,
-    /// #     reverb_send: U7::new(40).unwrap(),
-    /// #     chorus_send: U7::MIN,
-    /// #     bend_range: Semitones::new(2.0),
-    /// #     modulation_range: Cents::new(50.0),
-    /// # };
+    /// # let initial = ChannelSettings::DEFAULT;
     /// # let notes = midi1::Config::new(NonZeroUsize::new(16).unwrap());
-    /// # let channel = channel_voice::Config::new(notes, initial, Semitones::new(48.0));
+    /// # let channel = channel_voice::Config::new(notes, initial);
     /// # let mut receiver = Receiver::<u32>::new(Group::MIN, Config::new(channel, Capacity::DEFAULT));
     /// # let (first, second) = (MidiChannel::MIN, MidiChannel::new(1).unwrap());
     /// # let key = NoteNumber::new(60).unwrap();
@@ -798,14 +763,18 @@ impl<Id: Copy + Eq> Receiver<Id> {
         self.channel_voice.set_mono(channel, mono);
     }
 
-    /// Puts the controllers of `channel` as a new receiver with `initial_values` has them
+    /// Gives `channel` the settings `start`, and forgets what it was told
     /// ([`channel_voice::Receiver::reset_channel`](tutti_midi_receiver::Receiver::reset_channel)).
     ///
     /// This includes its tuning program and bank. A sounding note keeps its key tuning.
     ///
     /// See the example of [`copy_channel`](Self::copy_channel).
-    pub fn reset_channel(&mut self, channel: MidiChannel, initial_values: InitialValues) {
-        self.channel_voice.reset_channel(channel, initial_values);
+    pub fn reset_channel(&mut self, channel: MidiChannel, start: &ChannelSettings) -> &[Event<Id>] {
+        self.out.clear();
+        let events = self.channel_voice.reset_channel(channel, start);
+        self.out
+            .extend(events.iter().map(|&event| Event::ChannelVoice(event)));
+        &self.out
     }
 
     /// Does what Reset All Controllers does to `channel`, leaving its pedals
@@ -820,7 +789,8 @@ impl<Id: Copy + Eq> Receiver<Id> {
         &self.out
     }
 
-    /// Stops every note of `channel`, fading ones too, and resets what the channel was told
+    /// Stops every note of `channel`, fading ones too, and forgets its pedals, mode and per-note
+    /// values, keeping its settings
     /// ([`channel_voice::Receiver::clear_channel`](tutti_midi_receiver::Receiver::clear_channel)).
     ///
     /// The stored tunings, the channel's Scale/Octave offsets and the Master settings stay.
@@ -850,29 +820,20 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// # use tutti_midi1::channel_voice::NoteNumber;
     /// # use tutti_midi1::{MidiChannel, U7, receiver as midi1};
     /// # use tutti_ump::Group;
-    /// # use tutti_midi_receiver::InitialValues;
+    /// # use tutti_midi_receiver::ChannelSettings;
     /// # use tutti_ump::midi2::{ChannelVoice, Velocity};
     /// # use tutti_midi_receiver as channel_voice;
     /// # use tutti_units::{Cents, Semitones};
     /// # use tutti_universal_sysex::receiver::{Config, Receiver};
     /// # use tutti_universal_sysex::tuning::Capacity;
-    /// # let initial = InitialValues {
-    /// #     volume: U7::new(100).unwrap(),
-    /// #     pan: U7::new(64).unwrap(),
-    /// #     expression: U7::MAX,
-    /// #     reverb_send: U7::new(40).unwrap(),
-    /// #     chorus_send: U7::MIN,
-    /// #     bend_range: Semitones::new(2.0),
-    /// #     modulation_range: Cents::new(50.0),
-    /// # };
+    /// # let initial = ChannelSettings::DEFAULT;
     /// # let notes = midi1::Config::new(NonZeroUsize::new(16).unwrap());
-    /// # let channel = channel_voice::Config::new(notes, initial, Semitones::new(48.0));
+    /// # let channel = channel_voice::Config::new(notes, initial);
     /// # let mut receiver = Receiver::<u32>::new(Group::MIN, Config::new(channel, Capacity::DEFAULT));
     /// # let (first, second) = (MidiChannel::MIN, MidiChannel::new(1).unwrap());
     /// # let key = NoteNumber::new(60).unwrap();
     /// use tutti_units::Semitones as Pitch;
     /// use tutti_ump::midi2::BendValue;
-    /// # let initial_again = initial;
     /// // A full bend is 2 semitones with these initial values.
     /// receiver.receive(first, ChannelVoice::PitchBend(BendValue::MAX), 1, |_| None);
     /// receiver.copy_channel(first, second);
@@ -882,7 +843,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// receiver.set_pitch_control(second, Pitch::new(1.0));
     /// receiver.set_mono(second, true);
     /// receiver.reset_controllers(second);
-    /// receiver.reset_channel(second, initial_again);
+    /// receiver.reset_channel(second, &initial);
     /// receiver.clear_channel(second);
     /// // Nothing came as MIDI 1.0, so no registered parameter is selected.
     /// assert_eq!(receiver.selected_registered(first), None);
@@ -945,23 +906,15 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// # use tutti_midi1::channel_voice::NoteNumber;
     /// # use tutti_midi1::{MidiChannel, U7, receiver as midi1};
     /// # use tutti_ump::Group;
-    /// # use tutti_midi_receiver::InitialValues;
+    /// # use tutti_midi_receiver::ChannelSettings;
     /// # use tutti_ump::midi2::{ChannelVoice, Velocity};
     /// # use tutti_midi_receiver as channel_voice;
     /// # use tutti_units::{Cents, Semitones};
     /// # use tutti_universal_sysex::receiver::{Config, Receiver};
     /// # use tutti_universal_sysex::tuning::Capacity;
-    /// # let initial = InitialValues {
-    /// #     volume: U7::new(100).unwrap(),
-    /// #     pan: U7::new(64).unwrap(),
-    /// #     expression: U7::MAX,
-    /// #     reverb_send: U7::new(40).unwrap(),
-    /// #     chorus_send: U7::MIN,
-    /// #     bend_range: Semitones::new(2.0),
-    /// #     modulation_range: Cents::new(50.0),
-    /// # };
+    /// # let initial = ChannelSettings::DEFAULT;
     /// # let notes = midi1::Config::new(NonZeroUsize::new(16).unwrap());
-    /// # let channel = channel_voice::Config::new(notes, initial, Semitones::new(48.0));
+    /// # let channel = channel_voice::Config::new(notes, initial);
     /// # let mut receiver = Receiver::<u32>::new(Group::MIN, Config::new(channel, Capacity::DEFAULT));
     /// # let (first, second) = (MidiChannel::MIN, MidiChannel::new(1).unwrap());
     /// # let key = NoteNumber::new(60).unwrap();
@@ -1051,23 +1004,15 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// # use tutti_midi1::channel_voice::NoteNumber;
     /// # use tutti_midi1::{MidiChannel, U7, receiver as midi1};
     /// # use tutti_ump::Group;
-    /// # use tutti_midi_receiver::InitialValues;
+    /// # use tutti_midi_receiver::ChannelSettings;
     /// # use tutti_ump::midi2::{ChannelVoice, Velocity};
     /// # use tutti_midi_receiver as channel_voice;
     /// # use tutti_units::{Cents, Semitones};
     /// # use tutti_universal_sysex::receiver::{Config, Receiver};
     /// # use tutti_universal_sysex::tuning::Capacity;
-    /// # let initial = InitialValues {
-    /// #     volume: U7::new(100).unwrap(),
-    /// #     pan: U7::new(64).unwrap(),
-    /// #     expression: U7::MAX,
-    /// #     reverb_send: U7::new(40).unwrap(),
-    /// #     chorus_send: U7::MIN,
-    /// #     bend_range: Semitones::new(2.0),
-    /// #     modulation_range: Cents::new(50.0),
-    /// # };
+    /// # let initial = ChannelSettings::DEFAULT;
     /// # let notes = midi1::Config::new(NonZeroUsize::new(16).unwrap());
-    /// # let channel = channel_voice::Config::new(notes, initial, Semitones::new(48.0));
+    /// # let channel = channel_voice::Config::new(notes, initial);
     /// # let mut receiver = Receiver::<u32>::new(Group::MIN, Config::new(channel, Capacity::DEFAULT));
     /// # let (first, second) = (MidiChannel::MIN, MidiChannel::new(1).unwrap());
     /// # let key = NoteNumber::new(60).unwrap();
@@ -1168,23 +1113,15 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// # use tutti_midi1::channel_voice::NoteNumber;
     /// # use tutti_midi1::{MidiChannel, U7, receiver as midi1};
     /// # use tutti_ump::Group;
-    /// # use tutti_midi_receiver::InitialValues;
+    /// # use tutti_midi_receiver::ChannelSettings;
     /// # use tutti_ump::midi2::{ChannelVoice, Velocity};
     /// # use tutti_midi_receiver as channel_voice;
     /// # use tutti_units::{Cents, Semitones};
     /// # use tutti_universal_sysex::receiver::{Config, Receiver};
     /// # use tutti_universal_sysex::tuning::Capacity;
-    /// # let initial = InitialValues {
-    /// #     volume: U7::new(100).unwrap(),
-    /// #     pan: U7::new(64).unwrap(),
-    /// #     expression: U7::MAX,
-    /// #     reverb_send: U7::new(40).unwrap(),
-    /// #     chorus_send: U7::MIN,
-    /// #     bend_range: Semitones::new(2.0),
-    /// #     modulation_range: Cents::new(50.0),
-    /// # };
+    /// # let initial = ChannelSettings::DEFAULT;
     /// # let notes = midi1::Config::new(NonZeroUsize::new(16).unwrap());
-    /// # let channel = channel_voice::Config::new(notes, initial, Semitones::new(48.0));
+    /// # let channel = channel_voice::Config::new(notes, initial);
     /// # let mut receiver = Receiver::<u32>::new(Group::MIN, Config::new(channel, Capacity::DEFAULT));
     /// # let (first, second) = (MidiChannel::MIN, MidiChannel::new(1).unwrap());
     /// # let key = NoteNumber::new(60).unwrap();

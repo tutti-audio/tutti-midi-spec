@@ -112,7 +112,7 @@
 //!   first ([`midi1::Receiver::is_soft_down`](tutti_midi1::receiver::Receiver::is_soft_down)).
 //!   Reset All Controllers and System On lift it. A drum channel ignores it.
 //! - **The Sound Controllers** (CC 71 to 78, sections 3.3.11 to 3.3.18) are each channel's
-//!   [`sound_controller`](tutti_midi_receiver::ControllerState::sound_controller). They
+//!   [`sound_controller`](tutti_midi_receiver::ChannelSettings::sound_controller). They
 //!   start at no change. Reset All Controllers leaves them (RP-015). System On returns them to no
 //!   change. A drum channel ignores them.
 //! - **The reverb and chorus sends** (CC 91 and 93) start at 40 and 0.
@@ -194,7 +194,7 @@ use alloc::vec::Vec;
 use core::num::NonZeroUsize;
 
 use tutti_midi_receiver::{self as channel_voice, NoteData, ParserState};
-use tutti_midi_receiver::{ControllerState, InitialValues};
+use tutti_midi_receiver::{ChannelItem, ChannelSettings, DataController, ItemSet};
 use tutti_midi_set::Set;
 use tutti_midi1::channel_voice::{self as midi1_voice, NoteNumber};
 use tutti_midi1::control_change::ControllerNumber;
@@ -255,7 +255,7 @@ const CHANNELS_10_AND_11: Set<MidiChannel> = Set::from_bits(0b0000_0110_0000_000
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct InitializedMode {
     /// What each channel's controls start at.
-    pub initial_values: InitialValues,
+    pub initial_values: ChannelSettings,
     /// Whether each channel starts in Mono, playing one note at a time (Mode 4).
     pub mono: bool,
     /// The channels that start with drums. They start polyphonic whatever `mono` says.
@@ -567,15 +567,15 @@ impl Config {
     /// The universal receiver's configuration for a mode of `initial_values` and `mono`.
     const fn universal_config(
         &self,
-        initial_values: InitialValues,
+        initial_values: ChannelSettings,
         mono: bool,
     ) -> universal_receiver::Config {
         let channel_notes = midi1::Config::new(self.kept_notes())
             .with_basic_channels(BasicChannels::Each { mono })
             .with_mono_overlap(self.mono_overlap)
             .with_sostenuto(self.sostenuto);
-        let channel_voice =
-            channel_voice::Config::new(channel_notes, initial_values, self.per_note_bend_range);
+        let start = initial_values.with_per_note_bend_range(self.per_note_bend_range);
+        let channel_voice = channel_voice::Config::new(channel_notes, start);
         universal_receiver::Config::new(channel_voice, self.tuning).with_device(self.device)
     }
 }
@@ -608,6 +608,11 @@ pub struct Received<'a, Id> {
     pub note: Option<Id>,
     /// What to do, in order.
     pub events: &'a [Event<Id>],
+    /// The channels whose values the message was read for.
+    pub channels: Set<MidiChannel>,
+    /// The items of those channels whose value it set or changed, to recompute only what they
+    /// feed.
+    pub changed: ItemSet,
 }
 
 /// What a system message did.
@@ -675,7 +680,7 @@ const ROUTABLE: u8 = 0x60;
 type Positions = [ControlValue; ROUTABLE as usize];
 
 /// The controllers whose position a chase never writes: those this layer reads from the
-/// [`ControllerState`], Sostenuto, which the
+/// [`ChannelSettings`], Sostenuto, which the
 /// channel notes' chase tells, and Portamento Control, which is a note's source and no
 /// position.
 const fn is_chased_elsewhere(controller: u8) -> bool {
@@ -691,18 +696,23 @@ const fn is_switch(controller: ControllerNumber) -> bool {
 }
 
 /// Each controller's position on a Channel nothing was told, given its `initial` values.
-fn initial_positions(initial: InitialValues) -> Positions {
+fn initial_positions(initial: ChannelSettings) -> Positions {
     let mut positions = [ControlValue::MIN; ROUTABLE as usize];
     for (controller, position) in positions.iter_mut().enumerate() {
+        let told = |number| {
+            ControllerNumber::new(number).map_or(ControlValue::MIN, |controller| {
+                initial.last_value(controller).into()
+            })
+        };
         *position = match controller {
-            7 => initial.volume.into(),
+            7 => told(7),
             // Balance: 64 is equal balance (MIDI 1.0 Detailed Specification p.13).
             8 => ControlValue::CENTER,
-            10 => initial.pan.into(),
-            11 => initial.expression.into(),
+            10 => told(10),
+            11 => told(11),
             70..=79 => ControlValue::CENTER,
-            91 => initial.reverb_send.into(),
-            93 => initial.chorus_send.into(),
+            91 => told(91),
+            93 => told(93),
             _ => ControlValue::MIN,
         };
     }
@@ -967,6 +977,8 @@ impl<Id: Copy + Eq> Receiver<Id> {
             return Received {
                 note: None,
                 events: &self.out,
+                channels: Set::EMPTY,
+                changed: ItemSet::EMPTY,
             };
         };
         if let ChannelVoice::ProgramChange { program, bank } = message {
@@ -979,16 +991,20 @@ impl<Id: Copy + Eq> Receiver<Id> {
             let lifts = is_switch(controller) && !value.to_u7().is_on();
             if self.is_routed(channel, controller) && !lifts {
                 self.apply_pitch_control(channel);
+                // The base receiver does not see it: the controller is all that changed.
+                let changed = DataController::new(controller).map(ChannelItem::Controller);
                 return Received {
                     note: None,
                     events: &self.out,
+                    channels: Set::from([channel]),
+                    changed: changed.into_iter().collect(),
                 };
             }
         }
         let notes = self.universal.channel_voice_receiver().channel_notes();
         let was_down = notes.is_damper_down(channel);
         let received = self.universal.receive(channel, message, id, choose);
-        let note = received.note;
+        let (note, channels, changed) = (received.note, received.channels, received.changed);
         self.out
             .extend(received.events.iter().map(|&event| Event::Universal(event)));
         if matches!(message, ChannelVoice::NoteOn { .. }) && note.is_some() {
@@ -1023,6 +1039,8 @@ impl<Id: Copy + Eq> Receiver<Id> {
         Received {
             note,
             events: &self.out,
+            channels,
+            changed,
         }
     }
 
@@ -1077,9 +1095,13 @@ impl<Id: Copy + Eq> Receiver<Id> {
             }
         }
         let initial = self.mode_of(self.status).initial_values;
-        let events = self
-            .universal
-            .reset_controller(channel, controller, initial);
+        let events = match DataController::new(controller) {
+            Some(data) => {
+                self.universal
+                    .return_item(channel, ChannelItem::Controller(data), &initial)
+            }
+            None => &[],
+        };
         self.out
             .extend(events.iter().map(|&event| Event::Universal(event)));
     }
@@ -1717,7 +1739,9 @@ impl<Id: Copy + Eq> Receiver<Id> {
         if role != self.role(channel) {
             self.switch_role(channel, role);
         }
-        self.universal.reset_channel(channel, mode.initial_values);
+        let events = self.universal.reset_channel(channel, &mode.initial_values);
+        self.out
+            .extend(events.iter().map(|&event| Event::Universal(event)));
         self.set_mono(channel, mode.mono);
         &self.out
     }
@@ -2240,8 +2264,10 @@ impl<Id: Copy + Eq> Receiver<Id> {
         };
         let lower = self.universal.channel_voice_receiver();
         let mut told = Set::<MidiChannel>::EMPTY;
-        lower.chase_from(start.initial_values, mono, |ump| {
-            if let Ok(Message::Midi2ChannelVoice(address, _)) = ump.decode() {
+        lower.chase_from(&start.initial_values, mono, |ump| {
+            if let Ok(Message::Midi2ChannelVoice(address, voice)) = ump.decode()
+                && !matches!(voice, ChannelVoice::ProgramChange { .. })
+            {
                 told.insert(address.channel);
             }
         });
@@ -2263,9 +2289,11 @@ impl<Id: Copy + Eq> Receiver<Id> {
         for channel in melody_first {
             emit(self.chase_program(channel, Role::Melody));
         }
-        let unmoved = ControllerState::new(start.initial_values);
-        lower.chase_from(start.initial_values, mono, |ump| {
+        let unmoved = start.initial_values;
+        lower.chase_from(&start.initial_values, mono, |ump| {
             emit(match ump.decode() {
+                // The programs are chased here, with what each did to its channel.
+                Ok(Message::Midi2ChannelVoice(_, ChannelVoice::ProgramChange { .. })) => return,
                 Ok(Message::Midi2ChannelVoice(address, voice)) => {
                     let voice = self.with_position(address.channel, voice, &unmoved);
                     Message::Midi2ChannelVoice(address, voice).into()
@@ -2489,7 +2517,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
         let routed = self.routes[channel.index()]
             .control_change
             .map(|(controller, _)| controller.get());
-        let unmoved = ControllerState::new(self.mode_of(self.status).initial_values);
+        let unmoved = self.mode_of(self.status).initial_values;
         (1..ROUTABLE)
             .filter(move |&number| !is_chased_elsewhere(number) && Some(number) != routed)
             .filter_map(move |number| {
@@ -2522,7 +2550,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
         &self,
         channel: MidiChannel,
         controller: ControllerNumber,
-        fresh: &ControllerState,
+        fresh: &ChannelSettings,
     ) -> Option<ControlValue> {
         let receiver = self.universal.channel_voice_receiver();
         let msb = receiver.channel(channel).chased_msb(fresh, controller)?;
@@ -2537,7 +2565,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
         &self,
         channel: MidiChannel,
         voice: ChannelVoice,
-        fresh: &ControllerState,
+        fresh: &ChannelSettings,
     ) -> ChannelVoice {
         if let ChannelVoice::ControlChange { controller, .. } = voice
             && let Some(position) = self.pair_msb(channel, controller, fresh)
@@ -2573,7 +2601,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
 
     /// The values a Channel starts with in the device's status.
     #[cfg(feature = "mpe")]
-    pub(crate) fn initial_values(&self) -> InitialValues {
+    pub(crate) fn initial_values(&self) -> ChannelSettings {
         self.mode_of(self.status).initial_values
     }
 
@@ -2682,10 +2710,14 @@ impl<Id: Copy + Eq> Receiver<Id> {
 
     /// What the Channels are in on entering `status`.
     fn mode_of(&self, status: Status) -> InitializedMode {
-        match status {
+        let mut mode = match status {
             Status::Initialized => self.config.mode(),
             Status::Level1 | Status::Level2 => InitializedMode::general_midi_2(),
-        }
+        };
+        mode.initial_values = mode
+            .initial_values
+            .with_per_note_bend_range(self.config.per_note_bend_range);
+        mode
     }
 
     /// Puts the Channels, their controllers reset by the caller, in `status`.
@@ -2701,7 +2733,9 @@ impl<Id: Copy + Eq> Receiver<Id> {
         self.keys.fill([Controls::PRESET; KEYS]);
         for channel in MidiChannel::all() {
             if status != Status::Initialized {
-                self.universal.reset_channel(channel, mode.initial_values);
+                let events = self.universal.reset_channel(channel, &mode.initial_values);
+                self.out
+                    .extend(events.iter().map(|&event| Event::Universal(event)));
             }
             let mono = mode.mono && !self.rhythm.contains(channel);
             self.universal.set_mono(channel, mono);

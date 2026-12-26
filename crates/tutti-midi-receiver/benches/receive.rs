@@ -3,7 +3,7 @@
 use std::hint::black_box;
 
 use criterion::{Criterion, criterion_group, criterion_main};
-use tutti_midi_receiver::InitialValues;
+use tutti_midi_receiver::ChannelSettings;
 use tutti_midi_receiver::{Config, Receiver};
 use tutti_midi1::MidiChannel;
 use tutti_midi1::channel_voice::NoteNumber;
@@ -12,17 +12,8 @@ use tutti_midi1::parameter_number::Rpn;
 use tutti_midi1::receiver as midi1;
 use tutti_ump::Group;
 use tutti_ump::midi2::{Attribute, ChannelVoice, ControlValue, Velocity};
-use tutti_units::Semitones;
 
-const INITIAL: InitialValues = InitialValues {
-    volume: tutti_midi1::U7::new(100).unwrap(),
-    pan: tutti_midi1::U7::new(64).unwrap(),
-    expression: tutti_midi1::U7::MAX,
-    reverb_send: tutti_midi1::U7::MIN,
-    chorus_send: tutti_midi1::U7::MIN,
-    bend_range: Semitones::new(2.0),
-    modulation_range: tutti_units::Cents::new(50.0),
-};
+const INITIAL: ChannelSettings = ChannelSettings::DEFAULT;
 
 fn receiver() -> Receiver<u32> {
     let notes = midi1::Config {
@@ -31,10 +22,7 @@ fn receiver() -> Receiver<u32> {
         mono_overlap: midi1::Overlap::Retrigger,
         sostenuto: true,
     };
-    Receiver::new(
-        Group::new(0).unwrap(),
-        Config::new(notes, INITIAL, Semitones::new(48.0)),
-    )
+    Receiver::new(Group::new(0).unwrap(), Config::new(notes, INITIAL))
 }
 
 fn receive(c: &mut Criterion) {

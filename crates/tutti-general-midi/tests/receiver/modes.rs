@@ -1,7 +1,8 @@
 //! Channels, polyphony and modes (GM2 sections 2.2, 2.3, 2.5 and 3.5).
 
 use tutti_general_midi::{INITIAL_VALUES, POLYPHONY};
-use tutti_midi_receiver::ControllerState;
+
+use tutti_midi_receiver::ItemSet;
 
 use super::*;
 
@@ -13,7 +14,7 @@ use super::*;
 fn all_16_channels_start_in_mode_3_with_the_initial_values() {
     let mut rig = Rig::new(config());
     for on in 0..16 {
-        assert_eq!(rig.state(on), ControllerState::new(INITIAL_VALUES));
+        assert_eq!(rig.state(on), INITIAL_VALUES);
         let first = rig.strike(on, 60);
         let second = rig.strike(on, 62);
         assert!(rig.pitch(first).is_some(), "channel {on}");
@@ -123,7 +124,7 @@ fn the_all_off_messages_are_answered() {
         let before = rig.state(on);
         rig.send(on, control_change(121, 0));
         let after = rig.state(on);
-        let fresh = ControllerState::new(INITIAL_VALUES);
+        let fresh = INITIAL_VALUES;
         assert_eq!(after.expression(), fresh.expression());
         assert_eq!(after.volume(), before.volume());
         assert_eq!(after.pan_steps(), before.pan_steps());
@@ -159,9 +160,9 @@ fn data_entry_sets_the_selected_parameter_until_rpn_null() {
     for (controller, value) in [(101, 127), (100, 127)] {
         send(&mut rig, controller, value);
     }
-    let null = rig.state(0);
+    let null = rig.items(0);
     assert!(!send(&mut rig, 6, 3), "Data Entry after RPN NULL");
-    assert_eq!(rig.state(0), null);
+    assert_eq!(rig.items(0).differences(&null), ItemSet::EMPTY);
 }
 
 /// A configuration is a `const`, with Channels 10 and 11 switchable (GM2 section 2.4) and, in

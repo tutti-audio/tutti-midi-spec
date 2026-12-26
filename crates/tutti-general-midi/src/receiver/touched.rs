@@ -6,7 +6,6 @@
 
 use core::ops::BitOrAssign;
 
-use tutti_midi_receiver::ControllerState;
 use tutti_midi_receiver::sensitivity_data;
 use tutti_midi_set::Slot;
 use tutti_midi1::parameter_number::Nrpn;
@@ -575,7 +574,7 @@ impl<Id: Copy + Eq + core::fmt::Debug> Receiver<Id> {
             }
         }
         let positions = initial_positions(mode.initial_values);
-        let fresh = ControllerState::new(mode.initial_values);
+        let fresh = mode.initial_values;
         for controller in (0..=127).filter_map(ControllerNumber::new) {
             let number = controller.get();
             if !told.controllers.contains(Number(number)) {

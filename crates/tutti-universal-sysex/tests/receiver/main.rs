@@ -16,7 +16,7 @@ mod tuning;
 use core::num::NonZeroUsize;
 
 use tutti_midi_receiver as channel_voice;
-use tutti_midi_receiver::{ControllerState, InitialValues};
+use tutti_midi_receiver::ChannelSettings;
 use tutti_midi_set::Set;
 use tutti_midi1::channel_voice::NoteNumber;
 use tutti_midi1::control_change::ControllerNumber;
@@ -25,7 +25,7 @@ use tutti_midi1::receiver as midi1;
 use tutti_midi1::{MidiChannel, U7, U14};
 use tutti_ump::Group;
 use tutti_ump::midi2::{ChannelVoice, ControlValue, Velocity};
-use tutti_units::{Cents, Semitones};
+use tutti_units::Semitones;
 use tutti_universal_sysex::device_control;
 use tutti_universal_sysex::receiver::{Config, Event, Receiver};
 use tutti_universal_sysex::tuning::{
@@ -37,15 +37,7 @@ use tutti_universal_sysex::{Addressed, Recipient, Universal, universal};
 #[global_allocator]
 static ALLOCATOR: assert_no_alloc::AllocDisabler = assert_no_alloc::AllocDisabler;
 
-const INITIAL: InitialValues = InitialValues {
-    volume: U7::new(100).unwrap(),
-    pan: U7::new(64).unwrap(),
-    expression: U7::MAX,
-    reverb_send: U7::MIN,
-    chorus_send: U7::MIN,
-    bend_range: Semitones::new(2.0),
-    modulation_range: Cents::new(50.0),
-};
+const INITIAL: ChannelSettings = ChannelSettings::DEFAULT;
 
 /// Room for `notes` notes, every Channel polyphonic.
 fn poly(notes: usize) -> midi1::Config {
@@ -56,7 +48,7 @@ fn poly(notes: usize) -> midi1::Config {
 /// every program.
 fn config(notes: midi1::Config) -> Config {
     Config::new(
-        channel_voice::Config::new(notes, INITIAL, Semitones::new(48.0)),
+        channel_voice::Config::new(notes, INITIAL),
         Capacity::DEFAULT,
     )
 }
@@ -153,7 +145,7 @@ impl Rig {
         self.receiver.note_tuning(id).map(Semitones::get)
     }
 
-    fn channel_state(&self, on: u8) -> &ControllerState {
+    fn channel_state(&self, on: u8) -> &ChannelSettings {
         self.receiver.channel_voice_receiver().channel(channel(on))
     }
 

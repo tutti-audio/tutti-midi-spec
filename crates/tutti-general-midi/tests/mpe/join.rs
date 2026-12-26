@@ -1,5 +1,6 @@
 //! A Member Channel that enters its zone after the Manager Channel was told something.
 
+use tutti_midi_receiver::ItemSet;
 use tutti_midi1::parameter_number::Rpn;
 use tutti_ump::Message;
 use tutti_ump::midi2::{ChannelVoice, ControlValue};
@@ -33,7 +34,7 @@ fn a_channel_that_joins_is_given_what_the_manager_was_told() {
     rig.registered(0, 2, 65);
     rig.configure(0, 7);
     for on in 4..=7 {
-        assert_eq!(rig.state(on), rig.state(1), "{on}");
+        assert_eq!(rig.differs(on, &rig, 1), ItemSet::EMPTY, "{on}");
         let now = rig.receiver.general_midi().program(channel(on));
         assert_eq!((now.number, now.bank.lsb), (u7(48), u7(3)), "{on}");
         let notes = rig.channel_notes();
@@ -195,7 +196,7 @@ fn a_grown_zone_is_chased_as_it_is() {
             .receive(address.channel, voice, 0, |_| None);
     });
     for on in 0..16 {
-        assert_eq!(successor.state(on), original.state(on), "{on}");
+        assert_eq!(successor.differs(on, &original, on), ItemSet::EMPTY, "{on}");
         assert_eq!(
             successor.channel_notes().is_damper_down(channel(on)),
             original.channel_notes().is_damper_down(channel(on)),

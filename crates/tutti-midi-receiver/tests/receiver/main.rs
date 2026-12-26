@@ -6,6 +6,7 @@
 mod channel;
 mod chase;
 mod checkpoint;
+mod items;
 mod master_tuning;
 mod no_alloc;
 mod notes;
@@ -15,7 +16,7 @@ mod translate;
 
 use core::num::NonZeroUsize;
 
-use tutti_midi_receiver::InitialValues;
+use tutti_midi_receiver::ChannelSettings;
 use tutti_midi_receiver::{Config, Event, NoteData, Receiver};
 use tutti_midi_receiver::{NoteControl, NoteEvent};
 use tutti_midi1::channel_voice::NoteNumber;
@@ -36,22 +37,10 @@ const DATA: NoteData = NoteData {
     attribute: Attribute::NoAttributeData,
 };
 
-const INITIAL: InitialValues = InitialValues {
-    volume: U7::new(100).unwrap(),
-    pan: U7::new(64).unwrap(),
-    expression: U7::MAX,
-    reverb_send: U7::MIN,
-    chorus_send: U7::MIN,
-    bend_range: Semitones::new(2.0),
-    modulation_range: Cents::new(50.0),
-};
+const INITIAL: ChannelSettings = ChannelSettings::DEFAULT;
 
 /// Room for 16 notes, every Channel polyphonic, a per-note bend of 48 semitones.
-const POLY: Config = Config::new(
-    midi1::Config::new(NonZeroUsize::new(16).unwrap()),
-    INITIAL,
-    Semitones::new(48.0),
-);
+const POLY: Config = Config::new(midi1::Config::new(NonZeroUsize::new(16).unwrap()), INITIAL);
 
 fn channel(number: u8) -> MidiChannel {
     MidiChannel::new(number).unwrap()

@@ -79,7 +79,7 @@ pub fn glide_time(interval: Cents, time: U14) -> Seconds {
 ///
 /// This is [`glide_time`] for values finer than 14 bits. `steps` is on the 14-bit scale,
 /// `0.0..=16383.0`.
-/// `ControllerState::portamento_time_steps`
+/// `ChannelSettings::portamento_time_steps`
 /// gives it.
 ///
 /// # Examples

@@ -1,5 +1,6 @@
 //! A fresh receiver fed the chase.
 
+use tutti_midi_receiver::ItemSet;
 use tutti_ump::{Message, Ump};
 
 use crate::support::*;
@@ -52,7 +53,11 @@ fn a_fresh_receiver_fed_the_chase_is_as_the_original() {
         }
     }
     for on in 0..16 {
-        assert_eq!(successor.state(on), original.state(on), "channel {on}");
+        assert_eq!(
+            successor.differs(on, &original, on),
+            ItemSet::EMPTY,
+            "channel {on}"
+        );
     }
     for rig in [&mut original, &mut successor] {
         assert!(rig.channel_notes().is_damper_down(channel(1)));

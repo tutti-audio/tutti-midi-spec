@@ -60,6 +60,42 @@ impl ControlValue {
     pub const fn get(self) -> u32 {
         self.0
     }
+
+    /// Returns the value of a 7-bit MIDI 1.0 setting, scaled as `From<U7>` scales it, in a
+    /// `const`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi1::U7;
+    /// use tutti_ump::midi2::ControlValue;
+    ///
+    /// const FULL: ControlValue = ControlValue::from_u7(U7::MAX);
+    /// assert_eq!(FULL, ControlValue::MAX);
+    /// ```
+    #[inline]
+    #[must_use]
+    pub const fn from_u7(value: U7) -> Self {
+        Self(scale::upscale(value.get() as u32, 7, 32))
+    }
+
+    /// Returns the value of a 14-bit MIDI 1.0 setting, scaled as `From<U14>` scales it, in a
+    /// `const`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi1::U14;
+    /// use tutti_ump::midi2::ControlValue;
+    ///
+    /// const FULL: ControlValue = ControlValue::from_u14(U14::MAX);
+    /// assert_eq!(FULL, ControlValue::MAX);
+    /// ```
+    #[inline]
+    #[must_use]
+    pub const fn from_u14(value: U14) -> Self {
+        Self(scale::upscale(value.get() as u32, 14, 32))
+    }
 }
 
 impl ControlValue {

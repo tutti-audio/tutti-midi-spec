@@ -30,20 +30,12 @@ use tutti_midi_receiver::midi1::{MidiChannel, U7, receiver as midi1};
 use tutti_midi_receiver::tutti_ump::Group;
 use tutti_midi_receiver::tutti_ump::midi2::{ChannelVoice, Velocity};
 use tutti_midi_receiver::tutti_units::{Cents, Semitones};
-use tutti_midi_receiver::{Config, InitialValues, Receiver};
+use tutti_midi_receiver::{Config, ChannelSettings, Receiver};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let start = InitialValues {
-        volume: U7::new(100).unwrap(),
-        pan: U7::new(64).unwrap(),
-        expression: U7::MAX,
-        reverb_send: U7::new(40).unwrap(),
-        chorus_send: U7::MIN,
-        bend_range: Semitones::new(2.0),
-        modulation_range: Cents::new(50.0),
-    };
+    let start = ChannelSettings::DEFAULT;
     let notes = midi1::Config::new(NonZeroUsize::new(16).ok_or("no notes")?);
-    let config = Config::new(notes, start, Semitones::new(48.0));
+    let config = Config::new(notes, start);
     let mut receiver = Receiver::<u32>::new(Group::MIN, config);
 
     let key = NoteNumber::new(60).ok_or("no key")?;

@@ -1,34 +1,28 @@
 use tutti_units::{Cents, Normalized, Semitones};
 
 use super::*;
+use crate::ItemSet;
+use crate::per_note::sensitivity_range;
 
 const MOD_WHEEL_LSB: ControllerNumber = ControllerNumber::MODULATION_WHEEL.lsb().unwrap();
 const VOLUME_LSB: ControllerNumber = ControllerNumber::CHANNEL_VOLUME.lsb().unwrap();
 const EXPRESSION_LSB: ControllerNumber = ControllerNumber::EXPRESSION.lsb().unwrap();
 
-fn state() -> ControllerState {
-    ControllerState::new(InitialValues {
-        volume: u7(100),
-        pan: u7(64),
-        expression: u7(127),
-        reverb_send: U7::MIN,
-        chorus_send: U7::MIN,
-        bend_range: Semitones::new(2.0),
-        modulation_range: Cents::new(50.0),
-    })
+fn state() -> ChannelSettings {
+    ChannelSettings::DEFAULT
 }
 
 fn u7(value: u8) -> U7 {
     U7::new(value).unwrap()
 }
 
-fn told(state: &ControllerState) -> Vec<ChannelVoice> {
+fn told(state: &ChannelSettings) -> Vec<ChannelVoice> {
     let mut sent = Vec::new();
     state.chase(&self::state(), |voice| sent.push(voice));
     sent
 }
 
-fn play(state: &mut ControllerState, voice: ChannelVoice) {
+fn play(state: &mut ChannelSettings, voice: ChannelVoice) {
     match voice {
         ChannelVoice::ControlChange { controller, value } => {
             state.control(controller, value);
@@ -40,6 +34,12 @@ fn play(state: &mut ControllerState, voice: ChannelVoice) {
             state.set_pressure(Normalized::round_from(value));
         }
         ChannelVoice::PitchBend(value) => state.set_wheel(Bipolar::round_from(value)),
+        ChannelVoice::ProgramChange { program, bank } => state.set_program(program, bank),
+        ChannelVoice::RegisteredController { controller, value }
+            if controller == Rpn::SENSITIVITY_OF_PER_NOTE_PITCH_BEND =>
+        {
+            state.set_per_note_bend_range(sensitivity_range(value));
+        }
         ChannelVoice::RegisteredController { controller, value } => {
             let data = DataEntry::from(value);
             match controller {
@@ -55,7 +55,7 @@ fn play(state: &mut ControllerState, voice: ChannelVoice) {
 }
 
 /// A state that holds a value of every kind.
-fn touched() -> ControllerState {
+fn touched() -> ChannelSettings {
     let mut s = state();
     for (controller, value) in [
         (ControllerNumber::MODULATION_WHEEL, 20),
@@ -217,13 +217,13 @@ fn a_fresh_state_chases_nothing() {
     assert_eq!(told(&state()), []);
 }
 
-/// The messages a chase writes make a fresh channel equal to the one chased, and there are at most [`ControllerState::CHASE_MESSAGES`].
+/// The messages a chase writes make a fresh channel equal to the one chased, and there are at most [`ChannelSettings::CHASE_MESSAGES`].
 /// Spec: m1/p.t2#2
 #[test]
 fn a_fresh_state_fed_the_chase_is_equal() {
     let from = touched();
     let sent = told(&from);
-    assert!(sent.len() <= ControllerState::CHASE_MESSAGES, "{sent:?}");
+    assert!(sent.len() <= ChannelSettings::CHASE_MESSAGES, "{sent:?}");
     let mut heir = state();
     for voice in sent {
         play(&mut heir, voice);
@@ -403,16 +403,21 @@ fn every_pair_reads_as_14_bits() {
 ///
 /// Spec: m2-104/rx/ignored-control-changes
 #[test]
-fn a_control_change_with_no_value_changes_nothing() {
+fn a_control_change_with_no_value_changes_no_value() {
     let mut s = state();
+    let fresh = state();
     for raw in [0, 6, 32, 38, 98, 99, 100, 101]
         .into_iter()
         .chain(120..=127)
     {
         s.control(number(raw), ControlValue::MAX);
-        s.control_midi1(number(raw), U7::MAX);
-        assert_eq!(s, state(), "CC {raw}");
+        assert_eq!(s.last_value(number(raw)), U7::MAX, "CC {raw}");
+        s.control_midi1(number(raw), u7(9));
+        assert_eq!(s.last_value(number(raw)), u7(9), "CC {raw}");
     }
+    let mut items = ItemSet::EMPTY;
+    s.differences(&fresh, &mut items);
+    assert!(items.is_empty(), "{items:?}");
 }
 
 /// The values a channel starts with: the receiver's, centre for Balance (MIDI 1.0 Detailed
@@ -482,7 +487,7 @@ fn the_wheel_and_pressure_read_back_at_their_midi1_widths() {
 }
 
 /// A chase of every controller makes each again, and is at most
-/// [`ControllerState::CHASE_MESSAGES`], which it reaches.
+/// [`ChannelSettings::CHASE_MESSAGES`], which it reaches.
 #[test]
 fn a_chase_of_every_controller_makes_each_again() {
     let mut from = state();
@@ -493,8 +498,17 @@ fn a_chase_of_every_controller_makes_each_again() {
         from.control_midi1(controller.lsb().unwrap(), u7(5));
     }
     from.set_pressure(Normalized::MAX);
+    from.set_program(u7(1), None);
+    from.set_per_note_bend_range(Semitones::new(12.0));
     from.set_wheel(Bipolar::MAX);
-    for rpn in ControllerState::REGISTERED {
+    for rpn in [
+        Rpn::PITCH_BEND_SENSITIVITY,
+        Rpn::CHANNEL_FINE_TUNING,
+        Rpn::CHANNEL_COARSE_TUNING,
+        Rpn::TUNING_PROGRAM_SELECT,
+        Rpn::TUNING_BANK_SELECT,
+        Rpn::MODULATION_DEPTH_RANGE,
+    ] {
         // The tuning selections are refused here and set below.
         from.set_registered(rpn, DataEntry::new(u7(65), U7::MIN));
     }
@@ -504,7 +518,7 @@ fn a_chase_of_every_controller_makes_each_again() {
         from.set_assignable(Nrpn::new(u7(120), u7(index)), ControlValue::MAX);
     }
     let sent = told(&from);
-    assert_eq!(sent.len(), ControllerState::CHASE_MESSAGES);
+    assert_eq!(sent.len(), ChannelSettings::CHASE_MESSAGES);
     let mut heir = state();
     for voice in sent {
         play(&mut heir, voice);
@@ -598,23 +612,16 @@ fn the_send_levels_are_kept_and_chased() {
 /// with its LSB and as a pair again, and leaves every other. An LSB goes only with its MSB.
 #[test]
 fn any_controller_returns_to_its_default_alone() {
-    let initial = InitialValues {
-        volume: u7(100),
-        pan: u7(64),
-        expression: u7(127),
-        reverb_send: U7::MIN,
-        chorus_send: U7::MIN,
-        bend_range: Semitones::new(2.0),
-        modulation_range: Cents::new(50.0),
-    };
+    let initial = ChannelSettings::DEFAULT;
     let mut told = state();
     for controller in with_value() {
         told.control(controller, ControlValue::new(0x9234_5678));
     }
     for controller in with_value() {
         let number = controller.get();
+        // An LSB alone changes nothing.
         let mut s = told;
-        s.reset_controller(controller, initial);
+        s.reset_controller(controller, &initial);
         for other in with_value() {
             let goes = !(32..64).contains(&number)
                 && (other == controller || Some(other) == controller.lsb());
@@ -633,7 +640,7 @@ fn any_controller_returns_to_its_default_alone() {
     }
     let mut s = state();
     s.control(ControllerNumber::CHANNEL_VOLUME, ControlValue::MAX);
-    s.reset_controller(ControllerNumber::CHANNEL_VOLUME, initial);
+    s.reset_controller(ControllerNumber::CHANNEL_VOLUME, &initial);
     assert_eq!(s, state());
 }
 

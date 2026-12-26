@@ -139,7 +139,7 @@ fn a_portamento_control_moves_the_per_note_values_to_the_new_number() {
     // The old number reaches what is left of the old note until it is ended, never the new.
     assert_eq!(controlled(&rig.send(0, pressure(60))), [1]);
     rig.receiver.end(1);
-    assert_eq!(controlled(&rig.send(0, pressure(60))), []);
+    assert!(controlled(&rig.send(0, pressure(60))).is_empty());
     assert_eq!(controlled(&rig.send(0, pressure(64))), [2]);
 }
 
@@ -189,7 +189,7 @@ fn a_key_that_returns_to_a_mono_channel_takes_its_numbers_values() {
     };
     rig.send(0, pressure(60));
     assert_eq!(controlled(&rig.send(0, note_on(60))), [1]);
-    assert_eq!(controlled(&rig.send(0, note_on(62))), []);
+    assert!(controlled(&rig.send(0, note_on(62))).is_empty());
     assert_eq!(controlled(&rig.send(0, pressure(60))), [1]);
     assert_eq!(controlled(&rig.send(0, note_off(62))), [1]);
 }
@@ -315,7 +315,7 @@ fn a_note_the_caller_ends_hears_nothing() {
     assert_eq!(controlled(&rig.send(0, pressure(60))), [1]);
     rig.receiver.end(1);
     assert_eq!(rig.pitch(1), None);
-    assert_eq!(controlled(&rig.send(0, pressure(60))), []);
+    assert!(controlled(&rig.send(0, pressure(60))).is_empty());
     assert_eq!(rig.send(0, note_off(62)), [release(2)]);
     for _ in 0..=LIVE_NOTES {
         rig.send(0, note_on(64));
@@ -375,7 +375,7 @@ fn a_fading_note_is_no_portamento_source_and_follows_its_number_until_it_is_ende
         "{events:?}"
     );
     rig.receiver.end(1);
-    assert_eq!(controlled(&rig.send(0, pressure)), []);
+    assert!(controlled(&rig.send(0, pressure)).is_empty());
     assert_eq!(rig.receiver.losses(), Losses::ZERO);
 }
 

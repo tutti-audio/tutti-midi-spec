@@ -82,7 +82,7 @@ fn a_reserved_per_note_controller_number_moves_no_note() {
         assert_eq!(rig.send(0, reserved(number)), [], "{number}");
     }
     rig.send(0, note_off(5));
-    assert_eq!(controlled(&rig.send(0, note_on(5))), []);
+    assert!(controlled(&rig.send(0, note_on(5))).is_empty());
 }
 
 /// M2-104 section 7.4.15.2 and Appendix C.3: a Pitch 7.25 that arrives before its Note On is
@@ -118,7 +118,7 @@ fn a_tail_follows_a_per_note_value_until_a_detach() {
     let events = rig.send(0, per_note_bend(5, 0xC000_0000));
     assert_eq!(controlled(&events), [1, 2]);
     rig.send(0, management(5, PerNoteManagement::Detach));
-    assert_eq!(controlled(&rig.send(0, per_note_bend(5, 0x4000_0000))), []);
+    assert!(controlled(&rig.send(0, per_note_bend(5, 0x4000_0000))).is_empty());
 }
 
 /// A note the caller ended takes none of its number's room, so a tail still sounding follows
@@ -146,7 +146,7 @@ fn reset_forgets_the_per_note_values_and_forgetting_the_notes_keeps_them() {
     rig.receiver.forget_notes();
     assert_eq!(controlled(&rig.send(0, note_on(5))), [1]);
     rig.receiver.reset();
-    assert_eq!(controlled(&rig.send(0, note_on(5))), []);
+    assert!(controlled(&rig.send(0, note_on(5))).is_empty());
 }
 
 /// M2-104 section 7.4.5, Detach: notes of the number stop responding, and later values are
@@ -200,7 +200,7 @@ fn a_reset_returns_the_playing_note_and_the_next_one_to_defaults() {
         [Event::PerNote(NoteEvent::Reset { id: 1 })]
     );
     assert_eq!(rig.pitch(1), Some(5.0));
-    assert_eq!(controlled(&rig.send(0, note_on(5))), []);
+    assert!(controlled(&rig.send(0, note_on(5))).is_empty());
 }
 
 /// M2-104 Appendix B.2: Reset All Controllers does not reset per-note controllers.
@@ -326,7 +326,7 @@ fn a_note_moved_away_from_follows_its_number_until_it_is_ended_or_detached() {
         rig.send(0, note_on(64));
         rig.receiver.end(1);
         let events = rig.send(0, per_note_bend(60, 0xC000_0000));
-        assert_eq!(controlled(&events), [], "{attack}");
+        assert!(controlled(&events).is_empty(), "{attack}");
 
         rig.send(0, note_on(65));
         assert_eq!(
@@ -336,7 +336,7 @@ fn a_note_moved_away_from_follows_its_number_until_it_is_ended_or_detached() {
         );
         rig.send(0, management(64, PerNoteManagement::Detach));
         let events = rig.send(0, per_note_bend(64, 0x4000_0000));
-        assert_eq!(controlled(&events), [], "{attack}");
+        assert!(controlled(&events).is_empty(), "{attack}");
     }
 }
 

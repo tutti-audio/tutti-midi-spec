@@ -3,7 +3,6 @@
 use tutti_general_midi::INITIAL_VALUES;
 use tutti_general_midi::percussion::SFX_SET;
 use tutti_general_midi::system_message::{RESET_DEADLINE, Status};
-use tutti_midi_receiver::ControllerState;
 use tutti_units::Seconds;
 use tutti_universal_sysex::tuning::{
     FrequencyData, KeyChange, KeyChanges, NonRealTime, Offsets, ScaleOctave,
@@ -47,7 +46,7 @@ fn general_midi_on_mutes_and_returns_every_channel_to_its_defaults() {
         assert_eq!(rig.channel_notes().sounding_notes().count(), 0);
         assert!(!rig.channel_notes().is_damper_down(channel(0)));
         for on in 0..16 {
-            assert_eq!(rig.state(on), ControllerState::new(INITIAL_VALUES), "{on}");
+            assert_eq!(rig.state(on), INITIAL_VALUES, "{on}");
             assert_eq!(rig.channel_pitch(on), 0.0);
             let role = if on == 9 { Role::Rhythm } else { Role::Melody };
             assert_eq!(rig.receiver.role(channel(on)), role, "{on}");
