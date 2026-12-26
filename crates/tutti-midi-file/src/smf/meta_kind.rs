@@ -30,8 +30,6 @@ impl MicrosecondsPerQuarterNote {
     ///
     /// # Examples
     ///
-    /// # Examples
-    ///
     /// ```
     /// use tutti_midi_file::smf::meta::MicrosecondsPerQuarterNote;
     ///
@@ -79,8 +77,6 @@ impl SmpteOffset {
     ///
     /// # Examples
     ///
-    /// # Examples
-    ///
     /// ```
     /// use tutti_midi_file::smf::meta::SmpteOffset;
     /// use tutti_universal_sysex::machine_control::Subframes;
@@ -89,6 +85,7 @@ impl SmpteOffset {
     /// let time = SmpteTimecode::new(1, 2, 3, 4, SmpteFrameRate::Fps25).unwrap();
     /// let offset = SmpteOffset::new(time, Subframes::new(50).unwrap()).unwrap();
     /// assert_eq!(offset.time(), time);
+    /// assert_eq!(offset.fractional_frames().get(), 50);
     /// ```
     #[must_use]
     pub fn new(time: SmpteTimecode, fractional_frames: Subframes) -> Option<Self> {
@@ -100,12 +97,16 @@ impl SmpteOffset {
     }
 
     /// Returns the hours, minutes, seconds and frames.
+    ///
+    /// See [`SmpteOffset::new`](Self::new) for an example.
     #[must_use]
     pub const fn time(self) -> SmpteTimecode {
         self.time.timecode()
     }
 
     /// Returns the hundredths of a frame.
+    ///
+    /// See [`SmpteOffset::new`](Self::new) for an example.
     #[must_use]
     pub const fn fractional_frames(self) -> Subframes {
         self.fractional_frames

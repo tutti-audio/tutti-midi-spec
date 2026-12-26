@@ -32,6 +32,8 @@ pub struct Tick(u64);
 
 impl Tick {
     /// The tick `count` ticks into the file.
+    ///
+    /// See [`Tick`](Tick#examples) for an example.
     #[inline]
     #[must_use]
     pub const fn new(count: u64) -> Self {
@@ -39,6 +41,8 @@ impl Tick {
     }
 
     /// The count of ticks from the start of the file.
+    ///
+    /// See [`Tick`](Tick#examples) for an example.
     #[inline]
     #[must_use]
     pub const fn get(self) -> u64 {

@@ -186,6 +186,26 @@ impl Pattern {
     /// Sets the clock time the pattern starts at, replacing any earlier one.
     ///
     /// It works as [`FirstTrack::smpte_offset`] does.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_file::Smf;
+    /// use tutti_midi_file::smf::header::{Division, Format, Pattern};
+    /// use tutti_midi_file::smf::meta::SmpteOffset;
+    /// use tutti_midi_file::smf::track::Track;
+    /// use tutti_music::{SmpteFrameRate, SmpteTimecode};
+    /// use tutti_universal_sysex::machine_control::Subframes;
+    ///
+    /// // One hour in, at 25 frames a second.
+    /// let time = SmpteTimecode::new(1, 0, 0, 0, SmpteFrameRate::Fps25).unwrap();
+    /// let offset = SmpteOffset::new(time, Subframes::new(0).unwrap()).unwrap();
+    /// let patterns = vec![Pattern::new(Track::new()).smpte_offset(offset)];
+    /// let format = Format::Format2 { copyright_notice: None, patterns, unknown: None };
+    /// let file = Smf::new(Division::per_quarter_note(480), format)?;
+    /// assert_eq!(file.smpte_offset(0), Some(offset));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     #[must_use]
     pub fn smpte_offset(mut self, offset: SmpteOffset) -> Self {
         self.opening.smpte_start = Some(offset);
