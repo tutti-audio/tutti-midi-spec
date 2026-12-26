@@ -153,6 +153,7 @@ pub mod receiver;
 pub mod reserved;
 pub mod retry;
 mod scale;
+pub mod sender;
 pub mod soundfont_nrpn;
 pub mod stream;
 pub mod sysex7;

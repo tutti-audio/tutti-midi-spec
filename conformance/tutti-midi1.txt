@@ -222,7 +222,7 @@ m1/p.A2#1 | receiver | recommended | M1 p.A-2 Running Status | covered | an unde
 m1/p.A2#2 | receiver | recommended | M1 p.A-2 Running Status | covered | an undefined Real-Time status (F9 or FD) is ignored and leaves Running Status unchanged |
 m1/p.A2#3 | sender | recommended | M1 p.A-2 Running Status | missing | a sender using Running Status repeats the status byte every few seconds |
 m1/tx/all-notes-off-sparingly | sender | recommended | M1 p.20 Mode Messages as All Notes Off Messages | na-app | mode messages that end notes are not sent periodically, only for a purpose such as the system coming to rest | p.20 and p.25 All Notes Off: when to send one is the choice of the app
-m1/tx/note-offs-before-all-notes-off | sender | required | M1 p.20 Mode Messages as All Notes Off Messages | missing | a sender ends every note with its own Note Off, and does so before any All Notes Off or All Sound Off, which never replace them | also p.24, p.25 All Sound Off and p.31 Stop Message
+m1/tx/note-offs-before-all-notes-off | sender | required | M1 p.20 Mode Messages as All Notes Off Messages | covered | a sender ends every note with its own Note Off, and does so before any All Notes Off or All Sound Off, which never replace them |
 m1/rx/all-notes-off-optional | receiver | permitted | M1 p.20 Mode Messages as All Notes Off Messages | informative | a receiver that cannot be left with stuck notes may ignore All Notes Off | p.20 and p.24: a permission only; recognition is not required
 m1/rx/basic-channel-fixed | receiver | required | M1 p.20 The Basic Channel of an Instrument | missing | the Basic Channel is set by wiring, panel or System Exclusive, and no mode or voice message changes it |
 m1/tx/mode-messages-on-basic-channel | sender | required | M1 p.20 The Basic Channel of an Instrument | missing | a mode message is sent on the Basic Channel of the instrument it is for |
@@ -251,7 +251,7 @@ m1/tx/mode-messages-not-as-all-notes-off | sender | recommended | M1 p.25 All No
 m1/rx/all-notes-off-mode-3 | receiver | required | M1 p.25 All Notes Off | covered | in Mode 3, All Notes Off ends the notes of the Basic Channel only |
 m1/rx/all-notes-off-mode-4 | receiver | recommended | M1 p.25 All Notes Off | missing | in Mode 4, All Notes Off ends only the notes of the channel it came on |
 m1/rx/all-sound-off-other-devices | receiver | permitted | M1 p.25 All Sound Off | informative | All Sound Off may also darken lights or clear the audio buffer of an effect | p.25: an example of another use
-m1/tx/reset-all-controllers-initial-state | sender | recommended | M1 p.25 Reset All Controllers | missing | a sequencer sends its initial value of every controller before Reset All Controllers, for receivers that lack it |
+m1/tx/reset-all-controllers-initial-state | sender | recommended | M1 p.25 Reset All Controllers | covered | a sequencer sends its initial value of every controller before Reset All Controllers, for receivers that lack it |
 m1/local-control-values | both | required | M1 p.26 Local Control | missing | Local Control 0 is Local Off and 127 is Local On, which restores the path from keyboard to sound | what Local Off cuts is m1/rx/local-control
 m1/rx/local-control-panel | receiver | recommended | M1 p.26 Local Control | na-app | Local Control can be switched from the front panel | p.26: a control of the product UI
 m1/rx/local-control-use | receiver | permitted | M1 p.26 Local Control | informative | a keyboard used as a receiver may disconnect its keys from its sound | p.26: advice on when to use Local Off
@@ -282,11 +282,11 @@ m1/rx/start-waits-for-clock | receiver | required | M1 p.30 Start or Continue Me
 m1/tx/start-clock-gap | sender | recommended | M1 p.30 Start or Continue Messages | missing | at least 1 ms passes between Start or Continue and the next clock |
 m1/rx/first-clock-at-once | receiver | recommended | M1 p.30 Start or Continue Messages | missing | a receiver acts on the first clock even when it comes right after Start or Continue |
 m1/rx/internal-clock-commands | receiver | permitted | M1 p.31 Start or Continue Messages | informative | on its internal clock a receiver may ignore Start, Stop and Continue, or obey them at its own tempo | M1 p.31: left to the designer; permitted by the clause and not used here: there is no internal clock
-m1/tx/stop-at-once | sender | recommended | M1 p.31 Stop Message | missing | a sequencer sends Stop as soon as it stops |
+m1/tx/stop-at-once | sender | recommended | M1 p.31 Stop Message | covered | a sequencer sends Stop as soon as it stops |
 m1/tx/stop-keeps-position | sender | recommended | M1 p.31 Stop Message | missing | a sequencer keeps the position at which it sent Stop, so Continue resumes every device there |
 m1/rx/stop-freezes-position | receiver | recommended | M1 p.31 Stop Message | missing | clocks after Stop do not advance Song Position, which is kept for Continue |
-m1/tx/stop-note-offs | sender | recommended | M1 p.31 Stop Message | missing | on stopping, a transmitter sends the Note Off of every note still on | an All Notes Off may be added: m1/tx/note-offs-before-all-notes-off
-m1/tx/stop-restores-controllers | sender | recommended | M1 p.31 Stop Message | missing | on stopping, controllers away from their normal position, such as bend and sustain, are returned to it |
+m1/tx/stop-note-offs | sender | recommended | M1 p.31 Stop Message | covered | on stopping, a transmitter sends the Note Off of every note still on |
+m1/tx/stop-restores-controllers | sender | recommended | M1 p.31 Stop Message | covered | on stopping, controllers away from their normal position, such as bend and sustain, are returned to it |
 m1/merge/echo | sender | permitted | M1 p.32 Relationship Between Clocks and Commands | informative | a sequencer may echo incoming clock and voice messages to its output while it plays | p.32: a permission about product routing
 m1/merge/real-time-priority | sender | recommended | M1 p.32 Relationship Between Clocks and Commands | missing | a merger gives Real Time bytes priority, and may move them ahead of or into other messages |
 m1/merge/real-time-order | sender | required | M1 p.32 Relationship Between Clocks and Commands | missing | Timing Clock, Start, Continue and Stop leave in the order they were received |
@@ -308,7 +308,7 @@ m1/rx/system-reset-local-on | receiver | recommended | M1 p.33 System Reset | in
 m1/rx/system-reset-song-position | receiver | recommended | M1 p.33 System Reset | missing | System Reset sets Song Position to 0 |
 m1/rx/system-reset-stops-playback | receiver | recommended | M1 p.33 System Reset | missing | System Reset stops playback |
 m1/rx/system-reset-running-status | receiver | recommended | M1 p.33 System Reset | missing | System Reset clears running status | the byte parser keeps running status over FF
-m1/tx/redundant-note-off | sender | recommended | M1 p.A-4 Assignment of Note On/Off Commands | missing | a transmitter sends one Note Off for each Note On, repeated for a key struck twice |
+m1/tx/redundant-note-off | sender | recommended | M1 p.A-4 Assignment of Note On/Off Commands | covered | a transmitter sends one Note Off for each Note On, repeated for a key struck twice |
 m1/rx/panel-mode-switch-ends-notes | receiver | recommended | M1 p.A-4 All Notes Off Function When Switching Modes | missing | switching Omni or Poly and Mono by any means turns the MIDI notes off | mode messages are m1/rx/mode-messages-end-notes; the direct mode setter ends no note
 m1/merge/sequencer-checks-all-notes-off | receiver | recommended | M1 p.A-4 MIDI Merging and All Notes Off | missing | a sequencer receiving All Notes Off checks that it does not end notes now being played |
 m1/merge/sequencer-withholds-all-notes-off | sender | recommended | M1 p.A-4 MIDI Merging and All Notes Off | missing | a sequencer does not send a recorded All Notes Off while Note Ons for that channel are coming in |
