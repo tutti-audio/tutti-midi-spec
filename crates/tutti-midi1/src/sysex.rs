@@ -6,8 +6,10 @@
 
 pub mod eight_bit;
 mod manufacturer;
+mod writer;
 
 pub use manufacturer::{ManufacturerId, ManufacturerIdError};
+pub use writer::framed;
 
 use crate::U7;
 

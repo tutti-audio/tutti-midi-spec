@@ -1,0 +1,521 @@
+//! Keeping other devices in time: the sending side of MIDI Clock.
+//!
+//! A device that keeps others in time sends a *Timing Clock* 24 times each quarter note, with
+//! Start, Stop, Continue and Song Position Pointer to say where in the song it is. A *MIDI
+//! beat*, the unit of a Song Position Pointer, is a sixteenth note: six clocks.
+//!
+//! - [`Sequence`] has the rules, driven by the positions your transport has: play, jump
+//!   (a seek or a loop wrap), stop, and each line as playback reaches it. It never reads a
+//!   clock.
+//! - [`Master`] is a `Sequence` that keeps its own time at a tempo, for a program that has no
+//!   transport.
+//!
+//! To follow another device's clock, see [`transport`](crate::transport).
+//!
+//! # Examples
+//!
+//! Playback from the second beat of the song:
+//!
+//! ```
+//! use tutti_midi1::clock::Sequence;
+//! use tutti_midi1::system::{Common, Message, RealTime};
+//! use tutti_midi1::{Instant, U14};
+//! use tutti_units::Beat;
+//!
+//! let mut sequence = Sequence::new();
+//! let mut sent = Vec::new();
+//! let now = Instant::from_micros(0);
+//! sequence.play(Beat::new(1.0), now, |message| { sent.push(message); true });
+//! let pointer = Common::SongPositionPointer(U14::new(4).unwrap());
+//! assert_eq!(sent, [Message::Common(pointer), Message::RealTime(RealTime::Continue)]);
+//! // The first clock is at that beat, at least 1 ms later.
+//! assert_eq!(sequence.next_line(Beat::new(1.0)), Some(Beat::new(1.0)));
+//! assert_eq!(sequence.not_before(now), Instant::from_micros(1_000));
+//! ```
+
+mod master;
+
+pub use master::Master;
+
+use core::time::Duration;
+
+use tutti_units::{Beat, Real};
+
+use crate::system::{Common, Message, RealTime};
+use crate::{Instant, U7, U14};
+
+/// The least time between Start or Continue and the first clock: 1 ms (MIDI 1.0 Detailed
+/// Specification p. 30).
+pub const START_GAP: Duration = Duration::from_millis(1);
+
+const CLOCKS_PER_QUARTER: u64 = Message::TIMING_CLOCKS_PER_QUARTER_NOTE as u64;
+const CLOCKS_PER_MIDI_BEAT: u64 = 6;
+
+/// A message that may only be sent while not playing: a Song Position Pointer or a Song
+/// Select (MIDI 1.0 p. 29).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
+#[error("not sent while playing")]
+pub struct Playing;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum State {
+    Stopped,
+    Rolling,
+    /// Playing where no Song Position Pointer reaches, so the receivers were told nothing.
+    Unplaced,
+}
+
+/// What a sending device says about where it plays.
+///
+/// Every message goes to the `emit` you pass, which returns whether the output took it. A
+/// refused Stop, Start, Continue or Song Position Pointer is sent again by [`flush`](Self::flush)
+/// or the next call; a refused clock is not, and the receivers are set right on the next
+/// quarter note.
+///
+/// # Positions
+///
+/// Give [`next_line`](Self::next_line) the position of your transport, and
+/// [`reach`](Self::reach) the line it returned once playback is there, no earlier than
+/// [`not_before`](Self::not_before). Clocks are counted from beat 0 of the song, whatever the
+/// meter.
+///
+/// - Play from beat 0 sends a Start; from anywhere else a Song Position Pointer and a Continue.
+///   A position between sixteenths names the next sixteenth, and clocks start when playback
+///   reaches it, so a receiver stays in phase.
+/// - A receiver follows by counting clocks, so a clock it does not get leaves it behind. When
+///   a line is passed over, on the next quarter note the sequence sends Stop, a pointer to
+///   that line and Continue.
+///
+/// # Examples
+///
+/// See the [module](self) docs.
+#[derive(Clone, Debug)]
+pub struct Sequence {
+    state: State,
+    /// The number of the next clock line from the start of the song.
+    next: u64,
+    /// The line the receivers will take the next clock for.
+    counted: u64,
+    /// Whether the first clock after a Start or Continue is still to come.
+    first: bool,
+    earliest: Instant,
+    /// A Stop, Start or Continue the output refused, in the order to send.
+    owing: [Option<Message>; 2],
+    refused: u64,
+    unplaced: u64,
+}
+
+impl Default for Sequence {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Sequence {
+    /// Creates a stopped sequence at beat 0.
+    ///
+    /// See the [module](self) docs for an example.
+    #[must_use]
+    pub const fn new() -> Self {
+        Self {
+            state: State::Stopped,
+            next: 0,
+            counted: 0,
+            first: false,
+            earliest: Instant::from_micros(0),
+            owing: [None; 2],
+            refused: 0,
+            unplaced: 0,
+        }
+    }
+
+    /// Returns whether it plays.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// assert!(!tutti_midi1::clock::Sequence::new().is_playing());
+    /// ```
+    #[must_use]
+    pub const fn is_playing(&self) -> bool {
+        !matches!(self.state, State::Stopped)
+    }
+
+    /// Returns how many messages the output refused.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// assert_eq!(tutti_midi1::clock::Sequence::new().refused(), 0);
+    /// ```
+    #[must_use]
+    pub const fn refused(&self) -> u64 {
+        self.refused
+    }
+
+    /// Returns how many times play started past the last position a Song Position Pointer
+    /// names, 16 383 sixteenths. Nothing is sent then until a jump or a stop.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// assert_eq!(tutti_midi1::clock::Sequence::new().unplaced(), 0);
+    /// ```
+    #[must_use]
+    pub const fn unplaced(&self) -> u64 {
+        self.unplaced
+    }
+
+    /// Returns the position [`resume`](Self::resume) plays from: the line after the last clock.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_units::Beat;
+    ///
+    /// assert_eq!(tutti_midi1::clock::Sequence::new().position(), Beat::new(0.0));
+    /// ```
+    #[must_use]
+    pub fn position(&self) -> Beat {
+        beat_of(self.counted)
+    }
+
+    /// Starts playing from `from`, at the instant `now`.
+    ///
+    /// A position before beat 0 starts from the beginning.
+    ///
+    /// # Examples
+    ///
+    /// See [the module](self#examples).
+    pub fn play(&mut self, from: Beat, now: Instant, mut emit: impl FnMut(Message) -> bool) {
+        self.flush(&mut emit);
+        self.locate_and_start(from, now, &mut emit);
+    }
+
+    /// Plays on from where [`stop`](Self::stop) left the receivers, with a Continue alone.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi1::clock::Sequence;
+    /// use tutti_midi1::system::{Message, RealTime};
+    /// use tutti_midi1::Instant;
+    ///
+    /// let mut sent = Vec::new();
+    /// let mut sequence = Sequence::new();
+    /// sequence.resume(Instant::from_micros(0), |message| { sent.push(message); true });
+    /// assert_eq!(sent, [Message::RealTime(RealTime::Continue)]);
+    /// ```
+    pub fn resume(&mut self, now: Instant, mut emit: impl FnMut(Message) -> bool) {
+        self.flush(&mut emit);
+        if self.is_playing() {
+            return;
+        }
+        self.next = self.counted;
+        self.roll(Message::RealTime(RealTime::Continue), now, &mut emit);
+    }
+
+    /// Moves to `to` while playing, for a seek or a loop wrap: Stop, then as
+    /// [`play`](Self::play). Stopped, it does nothing; [`locate`](Self::locate) moves a stopped
+    /// receiver.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi1::clock::Sequence;
+    /// use tutti_midi1::Instant;
+    /// use tutti_units::Beat;
+    ///
+    /// let mut count = 0;
+    /// let mut sequence = Sequence::new();
+    /// let now = Instant::from_micros(0);
+    /// sequence.play(Beat::new(0.0), now, |_| true);
+    /// // Stop, Song Position Pointer, Continue.
+    /// sequence.jump(Beat::new(8.0), now, |_| { count += 1; true });
+    /// assert_eq!(count, 3);
+    /// ```
+    pub fn jump(&mut self, to: Beat, now: Instant, mut emit: impl FnMut(Message) -> bool) {
+        self.flush(&mut emit);
+        if self.is_playing() {
+            self.halt(&mut emit);
+            self.locate_and_start(to, now, &mut emit);
+        }
+    }
+
+    /// Stops, sending Stop at once.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi1::clock::Sequence;
+    ///
+    /// let mut count = 0;
+    /// Sequence::new().stop(|_| { count += 1; true });
+    /// assert_eq!(count, 0, "it does not play");
+    /// ```
+    pub fn stop(&mut self, mut emit: impl FnMut(Message) -> bool) {
+        self.flush(&mut emit);
+        self.halt(&mut emit);
+    }
+
+    /// Points stopped receivers at the sixteenth at or after `to`, with a Song Position
+    /// Pointer, so that they can get there before the next [`resume`](Self::resume).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Playing`] while playing: a pointer is only sent while stopped.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi1::clock::{Playing, Sequence};
+    /// use tutti_midi1::Instant;
+    /// use tutti_units::Beat;
+    ///
+    /// let mut sequence = Sequence::new();
+    /// assert_eq!(sequence.locate(Beat::new(2.0), |_| true), Ok(()));
+    /// assert_eq!(sequence.position(), Beat::new(2.0));
+    /// sequence.resume(Instant::from_micros(0), |_| true);
+    /// assert_eq!(sequence.locate(Beat::new(4.0), |_| true), Err(Playing));
+    /// ```
+    pub fn locate(
+        &mut self,
+        to: Beat,
+        mut emit: impl FnMut(Message) -> bool,
+    ) -> Result<(), Playing> {
+        self.flush(&mut emit);
+        if self.is_playing() {
+            return Err(Playing);
+        }
+        let line = sixteenth_at_or_after(to);
+        let Some(pointer) = Message::song_position(beat_of(line)) else {
+            self.unplaced = self.unplaced.saturating_add(1);
+            return Ok(());
+        };
+        self.counted = line;
+        self.next = line;
+        self.say(
+            Message::Common(Common::SongPositionPointer(pointer)),
+            &mut emit,
+        );
+        Ok(())
+    }
+
+    /// Chooses the song the next Start plays, with a Song Select.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Playing`] while playing.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi1::clock::Sequence;
+    /// use tutti_midi1::U7;
+    ///
+    /// let song = U7::new(2).unwrap();
+    /// assert_eq!(Sequence::new().select(song, |_| true), Ok(()));
+    /// ```
+    pub fn select(
+        &mut self,
+        song: U7,
+        mut emit: impl FnMut(Message) -> bool,
+    ) -> Result<(), Playing> {
+        self.flush(&mut emit);
+        if self.is_playing() {
+            return Err(Playing);
+        }
+        self.say(Message::Common(Common::SongSelect(song)), &mut emit);
+        Ok(())
+    }
+
+    /// Sends what the output refused of a Stop, Start, Continue or pointer.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi1::clock::Sequence;
+    /// use tutti_midi1::Instant;
+    /// use tutti_units::Beat;
+    ///
+    /// let mut sequence = Sequence::new();
+    /// sequence.play(Beat::new(0.0), Instant::from_micros(0), |_| false);
+    /// let mut count = 0;
+    /// sequence.flush(|_| { count += 1; true });
+    /// assert_eq!(count, 1);
+    /// ```
+    pub fn flush(&mut self, mut emit: impl FnMut(Message) -> bool) {
+        while let Some(message) = self.owing[0] {
+            if !emit(message) {
+                return;
+            }
+            self.owing = [self.owing[1], None];
+        }
+    }
+
+    /// Returns the next line a clock is due at, given that playback is at `position`, or
+    /// `None` while stopped.
+    ///
+    /// It changes what [`reach`](Self::reach) sends when `position` went back by more than a
+    /// quarter note with no jump, as a new tempo can make it: the count starts again there. A
+    /// shorter move back is waited out.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi1::clock::Sequence;
+    /// use tutti_midi1::Instant;
+    /// use tutti_units::Beat;
+    ///
+    /// let mut sequence = Sequence::new();
+    /// let now = Instant::from_micros(0);
+    /// sequence.play(Beat::new(0.0), now, |_| true);
+    /// let line = sequence.next_line(Beat::new(0.0)).unwrap();
+    /// sequence.reach(line, now, |_| true);
+    /// // The next line is a 24th of a beat on.
+    /// assert_eq!(sequence.next_line(line), Some(Beat::new(1.0 / 24.0)));
+    /// ```
+    pub fn next_line(&mut self, position: Beat) -> Option<Beat> {
+        if self.state != State::Rolling {
+            return None;
+        }
+        // The first clock of a start is due however far playback is past it.
+        if self.first {
+            return Some(beat_of(self.next));
+        }
+        let at_or_after = line_at_or_after(position);
+        if at_or_after < self.next
+            && (self.counted != self.next || self.next - at_or_after > CLOCKS_PER_QUARTER)
+        {
+            self.next = at_or_after;
+        }
+        Some(beat_of(self.next.max(at_or_after)))
+    }
+
+    /// Sends what is due as playback reaches `line`, the value [`next_line`](Self::next_line)
+    /// gave: its Timing Clock, or, on a quarter note where the receivers are out of step, the
+    /// Stop, pointer and Continue that set them right. The clock of that line then comes next.
+    ///
+    /// # Examples
+    ///
+    /// See [the module](self#examples).
+    pub fn reach(&mut self, line: Beat, now: Instant, mut emit: impl FnMut(Message) -> bool) {
+        self.flush(&mut emit);
+        if self.state != State::Rolling {
+            return;
+        }
+        let number = line_at_or_after(line);
+        if !self.first && number.is_multiple_of(CLOCKS_PER_QUARTER) && self.counted != number {
+            self.halt(&mut emit);
+            self.locate_and_start(line, now, &mut emit);
+            return;
+        }
+        self.next = number + 1;
+        self.first = false;
+        if emit(Message::RealTime(RealTime::TimingClock)) {
+            self.counted += 1;
+        } else {
+            self.refused = self.refused.saturating_add(1);
+        }
+    }
+
+    /// Returns the instant a clock due at `at` may go: `at`, or [`START_GAP`] after the latest
+    /// Start or Continue if that is later.
+    ///
+    /// # Examples
+    ///
+    /// See [the module](self#examples).
+    #[must_use]
+    pub fn not_before(&self, at: Instant) -> Instant {
+        at.max(self.earliest)
+    }
+
+    fn say(&mut self, message: Message, emit: &mut dyn FnMut(Message) -> bool) {
+        // What is owed goes first, in order.
+        if self.owing[0].is_none() && emit(message) {
+            return;
+        }
+        self.refused = self.refused.saturating_add(1);
+        match self.owing.iter_mut().find(|slot| slot.is_none()) {
+            Some(slot) => *slot = Some(message),
+            // The newest word on where the song is replaces the older.
+            None => self.owing[1] = Some(message),
+        }
+    }
+
+    fn halt(&mut self, emit: &mut dyn FnMut(Message) -> bool) {
+        if self.state == State::Rolling {
+            self.say(Message::RealTime(RealTime::Stop), emit);
+        }
+        self.state = State::Stopped;
+        self.first = false;
+    }
+
+    fn roll(&mut self, message: Message, now: Instant, emit: &mut dyn FnMut(Message) -> bool) {
+        self.say(message, emit);
+        self.state = State::Rolling;
+        self.first = true;
+        self.earliest = now.checked_add(START_GAP).unwrap_or(now);
+    }
+
+    fn locate_and_start(
+        &mut self,
+        from: Beat,
+        now: Instant,
+        emit: &mut dyn FnMut(Message) -> bool,
+    ) {
+        let line = sixteenth_at_or_after(from);
+        let Some(pointer) = Message::song_position(beat_of(line)) else {
+            self.state = State::Unplaced;
+            self.unplaced = self.unplaced.saturating_add(1);
+            return;
+        };
+        self.next = line;
+        self.counted = line;
+        if line == 0 {
+            self.roll(Message::RealTime(RealTime::Start), now, emit);
+        } else {
+            self.say(Message::Common(Common::SongPositionPointer(pointer)), emit);
+            self.roll(Message::RealTime(RealTime::Continue), now, emit);
+        }
+    }
+}
+
+/// The beat of clock line `number`.
+fn beat_of(number: u64) -> Beat {
+    Beat::new(number as f64 / CLOCKS_PER_QUARTER as f64)
+}
+
+/// The number of the first clock line at or after `beat`, 0 before the song.
+fn line_at_or_after(beat: Beat) -> u64 {
+    // A position a rounding error past a line is on it.
+    Real::ceil(beat.get() * CLOCKS_PER_QUARTER as f64 - 1e-6).max(0.0) as u64
+}
+
+fn sixteenth_at_or_after(beat: Beat) -> u64 {
+    line_at_or_after(beat).div_ceil(CLOCKS_PER_MIDI_BEAT) * CLOCKS_PER_MIDI_BEAT
+}
+
+impl Message {
+    /// Returns the beat a Song Position Pointer of `position` sixteenths names, the inverse of
+    /// [`song_position`](Self::song_position).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi1::U14;
+    /// use tutti_midi1::system::Message;
+    /// use tutti_units::Beat;
+    ///
+    /// let pointer = U14::new(6).unwrap();
+    /// assert_eq!(Message::song_position_beat(pointer), Beat::new(1.5));
+    /// assert_eq!(Message::song_position(Beat::new(1.5)), Some(pointer));
+    /// ```
+    #[must_use]
+    pub fn song_position_beat(position: U14) -> Beat {
+        beat_of(u64::from(position.get()) * CLOCKS_PER_MIDI_BEAT)
+    }
+}
+
+#[cfg(test)]
+mod tests;

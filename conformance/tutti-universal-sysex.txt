@@ -1064,7 +1064,7 @@ dls-2.2/1.8.8#1 | receiver | required | DLS 2.2 §1.8.8, §1.13 Table 4 | covere
 dls-2.2/1.8.12.2#1 | receiver | required | DLS 2.2 §1.8.12.2, §1.13 Tables 4 and 6 | missing | RPN 1 moves pitch from -100 cents to just under +100 cents in steps of 1/8192 semitone |
 dls-2.2/1.8.12.3#1 | receiver | required | DLS 2.2 §1.8.12.3, §1.7.3 | instrument | RPN 2 shifts the note number before the region and sample are chosen, and the pitch with it | DLS 2.2 §1.8.12.3: choosing the region and sample by the shifted note number is the sampler's; the pitch shift of RPN 2 is rp-022/rx/tuning-data
 dls-1/p.16#1 | receiver | required | DLS 1.1b p.16, p.28 | missing | A Level 1 device applies no Coarse Tuning on Channel 10 |
-dls-2.2/1.8.13#1 | sender | recommended | DLS 2.2 §1.8.13 pp.23-24 | missing | An RPN is set as CC101, CC100, CC6, CC38, then CC101 and CC100 to 127, which may wait for the last of several |
+dls-2.2/1.8.13#1 | sender | recommended | DLS 2.2 §1.8.13 pp.23-24 | covered | An RPN is set as CC101, CC100, CC6, CC38, then CC101 and CC100 to 127, which may wait for the last of several |
 dls-2.2/1.9.1#1 | receiver | required | DLS 2.2 §1.9.1; DLS 1.1b errata | missing | Reset All Controllers with data 0 resets every controller, Expression included, except Volume and Pan | differs from RP-015, which keeps more (rp-015/rx/keeps)
 dls-2.2/1.9.1#2 | receiver | required | DLS 2.2 §1.9.1, §1.11 | missing | Reset All Controllers with data 127 returns all controllers and RPNs to their power-on values |
 dls-2.2/1.9.1#3 | receiver | permitted | DLS 2.2 §1.9.1 | informative | Data 127 may or may not reset the NRPNs a device uses | DLS 2.2 §1.9.1: permitted

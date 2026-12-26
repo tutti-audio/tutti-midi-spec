@@ -83,6 +83,7 @@ extern crate alloc;
 pub mod active_sensing;
 pub mod channel_mode;
 pub mod channel_voice;
+pub mod clock;
 pub mod control_change;
 mod data_bytes;
 pub mod data_format;
@@ -99,6 +100,7 @@ pub mod receiver;
 pub mod reset_all_controllers;
 pub mod sysex;
 pub mod system;
+pub mod transport;
 mod values;
 
 pub use instant::Instant;

@@ -1,0 +1,226 @@
+use alloc::vec;
+use alloc::vec::Vec;
+
+use super::*;
+use tutti_units::Bpm;
+
+fn real(message: RealTime) -> Message {
+    Message::RealTime(message)
+}
+
+const CLOCK: Message = Message::RealTime(RealTime::TimingClock);
+
+fn pointer(position: u16) -> Message {
+    Message::Common(Common::SongPositionPointer(U14::new(position).unwrap()))
+}
+
+fn now(micros: u64) -> Instant {
+    Instant::from_micros(micros)
+}
+
+fn record(sent: &mut Vec<Message>) -> impl FnMut(Message) -> bool {
+    |message| {
+        sent.push(message);
+        true
+    }
+}
+
+/// Plays `sequence` through the lines before `until`, giving what was sent.
+fn run(sequence: &mut Sequence, mut at: Beat, until: Beat) -> Vec<Message> {
+    let mut sent = Vec::new();
+    for _ in 0..1_000 {
+        let Some(line) = sequence.next_line(at) else {
+            break;
+        };
+        if line >= until {
+            break;
+        }
+        sequence.reach(line, now(0), record(&mut sent));
+        at = Beat::new(line.get() + 0.001);
+    }
+    sent
+}
+
+/// MIDI 1.0 p. 30: Start plays from the beginning, Continue resumes; p. 28: any other place is
+/// pointed at first. 24 clocks a quarter note, counted from the start of the song.
+///
+/// Spec: m1/tx/start, m1/tx/continue, m1/rx/song-position-count
+#[test]
+fn play_from_the_start_is_a_start_and_from_elsewhere_a_pointer_and_continue() {
+    let mut sequence = Sequence::new();
+    let mut sent = Vec::new();
+    sequence.play(Beat::new(0.0), now(0), record(&mut sent));
+    assert_eq!(sent, [real(RealTime::Start)]);
+    assert_eq!(
+        run(&mut sequence, Beat::new(0.0), Beat::new(1.0)),
+        [CLOCK; 24]
+    );
+    sent.clear();
+    sequence.stop(record(&mut sent));
+    sequence.play(Beat::new(2.0), now(0), record(&mut sent));
+    assert_eq!(
+        sent,
+        [real(RealTime::Stop), pointer(8), real(RealTime::Continue)]
+    );
+}
+
+/// MIDI 1.0 p. 30 and 31: the first clock is at least 1 ms after Start or Continue, and the
+/// position does not move before it is sent.
+///
+/// Spec: m1/tx/start-clock-gap, m1/tx/no-advance-before-first-clock
+#[test]
+fn the_first_clock_waits_and_the_position_waits_for_it() {
+    let mut sequence = Sequence::new();
+    sequence.play(Beat::new(1.0), now(5_000), |_| true);
+    assert_eq!(sequence.not_before(now(5_100)), now(6_000));
+    assert_eq!(sequence.not_before(now(7_000)), now(7_000));
+    assert_eq!(sequence.position(), Beat::new(1.0));
+    // Playback is past the line by then: the clock of the line is still due.
+    assert_eq!(sequence.next_line(Beat::new(1.01)), Some(Beat::new(1.0)));
+    sequence.reach(Beat::new(1.0), now(6_000), |_| true);
+    assert_eq!(sequence.position(), Beat::new(25.0 / 24.0));
+}
+
+/// MIDI 1.0 p. 31: a sequencer keeps the place it sent Stop, so Continue resumes every device
+/// there; p. 27: a Start puts Song Position back to 0.
+///
+/// Spec: m1/tx/stop-keeps-position, m1/tx/start-resets-position
+#[test]
+fn stop_keeps_the_place_and_start_returns_to_zero() {
+    let mut sequence = Sequence::new();
+    sequence.play(Beat::new(0.0), now(0), |_| true);
+    run(&mut sequence, Beat::new(0.0), Beat::new(1.125));
+    let mut sent = Vec::new();
+    sequence.stop(record(&mut sent));
+    assert_eq!(sequence.position(), Beat::new(27.0 / 24.0));
+    sequence.resume(now(0), record(&mut sent));
+    assert_eq!(sent, [real(RealTime::Stop), real(RealTime::Continue)]);
+    sequence.stop(|_| true);
+    sequence.play(Beat::new(0.0), now(0), |_| true);
+    assert_eq!(sequence.position(), Beat::new(0.0));
+}
+
+/// MIDI 1.0 p. 29: Song Position Pointer and Song Select are sent only while not playing; a
+/// seek or loop while playing stops first.
+///
+/// Spec: m1/tx/song-messages-while-stopped
+#[test]
+fn a_pointer_and_a_song_select_are_refused_while_playing() {
+    let mut sequence = Sequence::new();
+    let mut sent = Vec::new();
+    assert_eq!(sequence.select(U7::MIN, record(&mut sent)), Ok(()));
+    assert_eq!(sequence.locate(Beat::new(0.25), record(&mut sent)), Ok(()));
+    sequence.resume(now(0), record(&mut sent));
+    assert_eq!(sequence.select(U7::MIN, record(&mut sent)), Err(Playing));
+    assert_eq!(
+        sequence.locate(Beat::new(4.0), record(&mut sent)),
+        Err(Playing)
+    );
+    assert_eq!(
+        sent,
+        [
+            Message::Common(Common::SongSelect(U7::MIN)),
+            pointer(1),
+            real(RealTime::Continue),
+        ]
+    );
+    sent.clear();
+    sequence.jump(Beat::new(4.0), now(0), record(&mut sent));
+    assert_eq!(
+        sent,
+        [real(RealTime::Stop), pointer(16), real(RealTime::Continue)]
+    );
+}
+
+/// A position between sixteenths has no pointer: the next sixteenth is named and the clocks
+/// start there.
+#[test]
+fn a_place_between_sixteenths_names_the_next_one() {
+    let mut sequence = Sequence::new();
+    let mut sent = Vec::new();
+    sequence.play(Beat::new(0.3), now(0), record(&mut sent));
+    assert_eq!(sent, [pointer(2), real(RealTime::Continue)]);
+    assert_eq!(sequence.next_line(Beat::new(0.3)), Some(Beat::new(0.5)));
+}
+
+/// A receiver counts clocks (p. 29), so lines passed over are made up by pointing it anew on
+/// the next quarter note.
+#[test]
+fn lines_passed_over_are_pointed_at_on_the_next_quarter() {
+    let mut sequence = Sequence::new();
+    sequence.play(Beat::new(0.0), now(0), |_| true);
+    run(&mut sequence, Beat::new(0.0), Beat::new(0.5));
+    // Playback is found at beat 0.75: nothing to say until beat 1.
+    let sent = run(&mut sequence, Beat::new(0.75), Beat::new(1.0 + 0.5 / 24.0));
+    let mut want = vec![CLOCK; 6];
+    want.extend([
+        real(RealTime::Stop),
+        pointer(4),
+        real(RealTime::Continue),
+        CLOCK,
+    ]);
+    assert_eq!(sent, want);
+}
+
+#[test]
+fn what_the_output_refuses_of_stop_and_start_is_sent_again() {
+    let mut sequence = Sequence::new();
+    sequence.play(Beat::new(2.0), now(0), |_| false);
+    assert_eq!(sequence.refused(), 2);
+    let mut sent = Vec::new();
+    sequence.flush(record(&mut sent));
+    assert_eq!(sent, [pointer(8), real(RealTime::Continue)]);
+}
+
+/// Past 16 383 sixteenths no pointer reaches: nothing is sent, and it is counted.
+#[test]
+fn a_place_past_the_last_pointer_is_counted() {
+    let mut sequence = Sequence::new();
+    let mut sent = Vec::new();
+    sequence.play(Beat::new(5_000.0), now(0), record(&mut sent));
+    assert_eq!((sent.len(), sequence.unplaced()), (0, 1));
+    assert_eq!(sequence.next_line(Beat::new(5_000.0)), None);
+}
+
+fn timeouts(master: &mut Master, count: usize) -> Vec<(u64, Message)> {
+    let mut out = Vec::new();
+    for _ in 0..count {
+        let Some(at) = master.deadline() else { break };
+        master.on_timeout(at, |message| {
+            out.push((at.as_micros(), message));
+            true
+        });
+    }
+    out
+}
+
+/// MIDI 1.0 p. 30: clocks sent while not playing go at the tempo set at the time.
+///
+/// Spec: m1/tx/clock-while-stopped, m1/tx/stop-at-once
+#[test]
+fn a_master_keeps_clocks_at_the_tempo_of_the_time_while_stopped() {
+    // 125 beats a minute is 20 ms a clock, 250 is 10 ms.
+    let mut master = Master::new(Bpm::new(125.0).unwrap());
+    assert_eq!(master.deadline(), None);
+    master.set_idle_clocks(true, now(0));
+    assert_eq!(timeouts(&mut master, 2), [(0, CLOCK), (20_000, CLOCK)]);
+    master.set_tempo(Bpm::new(250.0).unwrap());
+    assert_eq!(timeouts(&mut master, 2), [(40_000, CLOCK), (50_000, CLOCK)]);
+    let mut sent = Vec::new();
+    master.start(now(55_000), record(&mut sent));
+    assert_eq!(timeouts(&mut master, 2), [(56_000, CLOCK), (66_000, CLOCK)]);
+    master.stop(now(70_000), record(&mut sent));
+    assert_eq!(sent, [real(RealTime::Start), real(RealTime::Stop)]);
+    assert_eq!(timeouts(&mut master, 1), [(70_000, CLOCK)]);
+    // Resumed, it goes on from two clocks in, not from the idle ones.
+    assert_eq!(master.sequence().position(), Beat::new(2.0 / 24.0));
+}
+
+/// A clock sent late does not delay the ones after it.
+#[test]
+fn a_late_clock_does_not_move_the_next() {
+    let mut master = Master::new(Bpm::new(125.0).unwrap());
+    master.set_idle_clocks(true, now(0));
+    master.on_timeout(now(7_000), |_| true);
+    assert_eq!(master.deadline(), Some(now(20_000)));
+}

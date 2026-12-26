@@ -13,9 +13,11 @@ mod data_step;
 pub mod modulation_depth_range;
 mod pitch_bend_sensitivity;
 pub mod three_dimensional_sound;
+mod write;
 
 pub use data_step::DataStep;
 pub use pitch_bend_sensitivity::{Cents, PitchBendSensitivity};
+pub use write::set_registered;
 
 use crate::{U7, U14};
 

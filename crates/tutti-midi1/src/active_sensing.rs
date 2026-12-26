@@ -31,9 +31,13 @@
 //! assert_eq!(monitor.deadline(), None);
 //! ```
 
+mod sender;
+
 use core::time::Duration;
 
 use crate::Instant;
+
+pub use sender::{INTERVAL, Sender};
 
 /// The longest silence allowed after an Active Sensing message: 330 ms.
 ///

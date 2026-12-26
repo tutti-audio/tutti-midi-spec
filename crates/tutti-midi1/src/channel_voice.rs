@@ -126,6 +126,42 @@ impl Message {
         Self::NoteOff { note, velocity }
     }
 
+    /// Creates a Note On from a source that does not sense how hard a key is struck: velocity
+    /// 64 (MIDI 1.0 Detailed Specification p. 10).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi1::channel_voice::{Message, NoteNumber};
+    ///
+    /// let note = NoteNumber::new(60).unwrap();
+    /// let on = Message::note_on_without_velocity(note);
+    /// assert!(matches!(on, Message::NoteOn { velocity, .. } if velocity.get() == 64));
+    /// ```
+    #[inline]
+    #[must_use]
+    pub const fn note_on_without_velocity(note: NoteNumber) -> Self {
+        const UNMEASURED: U7 = U7::new(64).unwrap();
+        Self::note_on(note, UNMEASURED)
+    }
+
+    /// Creates the Note Off of a keyboard that does not sense how a key is let go: release
+    /// velocity [`DEFAULT_RELEASE_VELOCITY`] (MIDI 1.0 Detailed Specification p. 10-11).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi1::channel_voice::{Message, NoteNumber};
+    ///
+    /// let note = NoteNumber::new(60).unwrap();
+    /// let off = Message::note_off_without_velocity(note);
+    /// assert!(matches!(off, Message::NoteOff { velocity, .. } if velocity.get() == 64));
+    /// ```
+    #[inline]
+    #[must_use]
+    pub const fn note_off_without_velocity(note: NoteNumber) -> Self {
+        Self::note_off(note, DEFAULT_RELEASE_VELOCITY)
+    }
     /// Creates a Control Change.
     ///
     /// # Examples
@@ -185,5 +221,31 @@ impl Message {
             Self::NoteOn { note, velocity } if velocity.get() == 0 => Some(note),
             _ => None,
         }
+    }
+}
+
+#[cfg(test)]
+mod velocity_tests {
+    use super::*;
+    use crate::MidiChannel;
+
+    /// MIDI 1.0 p. 10-11: without velocity sensing, 64 both ways.
+    ///
+    /// Spec: m1/p.10#4, m1/p.10#8
+    #[test]
+    fn a_key_with_no_velocity_is_64_on_and_off() {
+        let note = NoteNumber::new(60).unwrap();
+        assert_eq!(
+            Message::note_on_without_velocity(note)
+                .to_bytes(MidiChannel::MIN)
+                .as_slice(),
+            [0x90, 60, 64]
+        );
+        assert_eq!(
+            Message::note_off_without_velocity(note)
+                .to_bytes(MidiChannel::MIN)
+                .as_slice(),
+            [0x80, 60, 64]
+        );
     }
 }
