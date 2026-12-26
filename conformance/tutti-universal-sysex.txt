@@ -546,7 +546,6 @@ rp-013/p.2#13 | sender | recommended | RP-013 p.2 Open Loop vs. Closed Loop | co
 rp-013/p.2#14 | sender | required | RP-013 p.2 Open Loop vs. Closed Loop state diagram | covered | a response that arrives puts the controller back in the closed loop state |
 rp-013/p.2#15 | both | required | RP-013 pp.2 and 43 Handshaking, WAIT, RESUME, p.74 | covered | WAIT and RESUME, as command or response, are each the only message of their sysex |
 rp-013/p.2#16 | sender | required | RP-013 pp.2 and 43 Handshaking | covered | a controller sends its WAIT and RESUME to the all-call ID |
-rp-013/p.3#1 | receiver | required | RP-013 p.3 Device Identification | covered | a device acts on a command sent to its own ID, to the all-call or to a group it is in, and on no other |
 rp-013/p.3#2 | receiver | permitted | RP-013 p.3 Device Identification | informative | a parser reads the sub-ID before it interprets the device ID | p.3: advice to parsing routines with no effect of its own
 rp-013/p.3#3 | sender | recommended | RP-013 p.3 Device Identification | na-app | commands of several controllers are not merged to the same devices | p.3: the wiring of the system
 rp-013/p.3#4 | sender | required | RP-013 p.3 Device Identification | covered | a controller is ready to receive responses that another controller asked for |

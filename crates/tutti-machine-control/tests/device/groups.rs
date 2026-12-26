@@ -139,3 +139,14 @@ fn a_group_command_thrown_away_gives_the_device_no_message() {
     // The ASSIGN and the PLAY. The reset was another device's.
     assert_eq!(device.losses(), Losses::refused(3));
 }
+
+/// A command to the device's own ID or to all (`7F`) is carried out, and to another is not.
+///
+/// Spec: rp-013/p.3#1
+#[test]
+fn a_device_takes_what_is_addressed_to_it() {
+    let mut device = device();
+    assert!(obeys(&mut device, ID));
+    assert!(obeys(&mut device, 0x7F));
+    assert!(!obeys(&mut device, ID + 1));
+}

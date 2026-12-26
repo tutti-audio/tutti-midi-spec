@@ -144,3 +144,13 @@ fn what_is_not_carried_out_is_counted() {
     let _ = outputs(&mut device);
     assert_eq!(device.losses(), Losses::refused(6));
 }
+
+/// A later segment with no first one is error `09`, and its string is one command lost.
+#[test]
+fn a_lost_segment_is_recorded_and_counted() {
+    let mut device = device();
+    send(&mut device, &[0x53, 0x02, 0x00, 0x44]).unwrap();
+    let _ = outputs(&mut device);
+    assert_eq!(error_code(&read_field(&mut device, 0x43)), 0x09);
+    assert_eq!(device.losses(), Losses::refused(1));
+}

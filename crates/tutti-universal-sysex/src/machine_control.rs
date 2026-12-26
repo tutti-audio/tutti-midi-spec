@@ -94,7 +94,6 @@
 mod command;
 mod command_string;
 mod controller;
-mod device;
 mod field;
 mod flags;
 pub mod generator;
@@ -133,7 +132,6 @@ pub use command_string::{CommandError, CommandString, Commands};
 pub use controller::{
     Controller, ControllerConfig, ControllerError, ControllerEvent, GroupNumber, Response,
 };
-pub use device::{CommandReceiver, ReceivedCommands};
 pub use field::{
     ChaseMode, CommandSuccess, ControlDisable, ErrorCode, ErrorCommand, ErrorFlags, ErrorKind,
     ErrorReport, EventDirection, EventFlags, EventResponse, FastMode, GlobalMonitor,

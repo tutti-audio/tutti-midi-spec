@@ -4,8 +4,8 @@
 use tutti_midi1::U7;
 use tutti_ump::{Instant, sysex7};
 use tutti_universal_sysex::machine_control::{
-    Command, CommandError, CommandReceiver, Controller, ControllerConfig, ControllerError,
-    ControllerEvent, GroupNumber, InformationField, Payload, Segments, Sequence, SystemMaster,
+    Command, Controller, ControllerConfig, ControllerError, ControllerEvent, GroupNumber,
+    InformationField, Payload, Segments, Sequence, SystemMaster,
 };
 use tutti_universal_sysex::mtc::Rate;
 use tutti_universal_sysex::{DeviceId, Read, Recipient, read};
@@ -279,54 +279,6 @@ fn a_time_standard_changes_after_a_reset() {
         sent(&message),
         [0x7F, 0x7F, 0x06, 0x0D, 0x40, 0x03, 0x45, 0x01, 0x20]
     );
-}
-
-/// RP-013 p.3: a device acts on its own ID, the all-call and its groups, and no other.
-///
-/// Spec: rp-013/p.3#1
-#[test]
-fn a_device_takes_what_is_addressed_to_it() {
-    let mut device = CommandReceiver::new(device_id(5));
-    let play = |to: u8| framed(to, 0x06, &[0x02]);
-    let got = |device: &mut CommandReceiver, to| device.receive(&play(to)).collect::<Vec<_>>();
-    assert_eq!(got(&mut device, 5), [Ok(Command::Play)]);
-    assert_eq!(got(&mut device, 0x7F), [Ok(Command::Play)]);
-    assert_eq!(got(&mut device, 100), []);
-    // GROUP ASSIGN 100, device 5.
-    let assign = framed(0x7F, 0x06, &[0x52, 0x03, 0x00, 100, 5]);
-    assert_eq!(device.receive(&assign).count(), 0);
-    assert_eq!(got(&mut device, 100), [Ok(Command::Play)]);
-    // MMC RESET leaves every group.
-    assert_eq!(device.receive(&framed(5, 0x06, &[0x0D])).count(), 1);
-    assert_eq!(got(&mut device, 100), []);
-}
-
-#[test]
-fn a_device_joins_segments_and_leaves_out_a_locate_to_nowhere() {
-    let mut device = CommandReceiver::new(device_id(5));
-    let string: Vec<U7> = [0x02; 60].map(|b: u8| U7::new(b).unwrap()).to_vec();
-    let mut segments = Segments::new(&string).unwrap().map(|segment| {
-        let mut commands = Sequence::<Command>::new();
-        commands.push(&Command::CommandSegment(segment)).unwrap();
-        parse(
-            &[
-                &[0xF0][..],
-                commands.payload(to_device(5)).as_bytes(),
-                &[0xF7],
-            ]
-            .concat(),
-        )
-    });
-    assert_eq!(device.receive(&segments.next().unwrap()).count(), 0);
-    assert_eq!(device.receive(&segments.next().unwrap()).count(), 60);
-    // LOCATE to a blank time code, then a command in error.
-    let blank = framed(5, 0x06, &[0x44, 0x06, 0x01, 0x00, 0x00, 0x40, 0x00, 0x00]);
-    assert_eq!(device.receive(&blank).count(), 0);
-    assert_eq!(device.blank_locates(), 1);
-    let bad = framed(5, 0x06, &[0x4A, 0x01, 0x03]);
-    let got: Vec<Result<Command, CommandError>> = device.receive(&bad).collect();
-    assert!(matches!(got[..], [Err(_)]), "{got:?}");
-    assert_eq!(device.discarded_segments().total(), 0);
 }
 
 #[test]

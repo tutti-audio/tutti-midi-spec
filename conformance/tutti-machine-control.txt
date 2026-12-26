@@ -13,6 +13,7 @@ rp-013/p.53#1 | receiver | required | RP-013 p.53 Immediate Operational Errors |
 rp-013/p.53#7 | receiver | required | RP-013 p.53 Implementation Errors | missing | 40, 43 to 45, 60 and 63 name a command, field or trigger source the device does not support | what a device supports is the application's
 rp-013/p.53#10 | receiver | required | RP-013 p.53 Implementation Errors | covered | 61 is a WRITE to a field that is read only by definition or implementation |
 rp-013/p.54#2 | receiver | required | RP-013 p.54 COMMAND ERROR LEVEL | covered | A level enables every error code up to it, extended codes by their final byte, and all are disabled at power up |
+rp-013/p.3#1 | receiver | required | RP-013 p.3 Device Identification | covered | a device acts on a command sent to its own ID, to the all-call or to a group it is in, and on no other |
 rp-013/p.4#4 | receiver | required | RP-013 p.4 Responses, note | covered | a READ returns the present status of the device, which can differ from the data last written |
 rp-013/p.8#11 | receiver | required | RP-013 p.8 Standard Time Code | na-app | a device copies the color frame flag from the bit of the time code stream | the application reports positions, and no stream with a color frame bit reaches the device
 rp-013/p.8#12 | receiver | required | RP-013 p.8 Standard Time Code | covered | a device sets the blank bit, with all numbers zero, in a field never loaded since power up or MMC RESET |
