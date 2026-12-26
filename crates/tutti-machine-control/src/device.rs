@@ -9,10 +9,10 @@ use tutti_midi1::device_inquiry::IdentityReply;
 use tutti_ump::Instant;
 use tutti_universal_sysex::general_information;
 use tutti_universal_sysex::machine_control::{
-    Arithmetic, Command, CommandString, ControlDisable, Direction, ErrorKind, InformationField,
-    InformationFieldName, LifterDefeat, Locate, MotionControlProcess, Move, Payload, Position,
-    Reassembler, Sequence, Sign, Speed, Step, SupportBitmap, SystemMaster, TimeCodeName,
-    TimeCodeSource, Update, UserBitFlags, UserBits,
+    Arithmetic, Command, CommandName, CommandString, ControlDisable, Direction, ErrorKind,
+    InformationField, InformationFieldName, LifterDefeat, Locate, MessageType,
+    MotionControlProcess, Move, Payload, Reassembler, Sequence, Speed, Step, SupportBitmap,
+    SystemMaster, TimeCodeName, TimeCodeSource, Update, UserBitFlags, UserBits,
 };
 use tutti_universal_sysex::mtc::Moment;
 use tutti_universal_sysex::universal::{NonRealTime, RealTime};
@@ -21,37 +21,78 @@ use tutti_universal_sysex::{Addressed, DeviceId, Read, Recipient, Universal};
 use crate::config::Config;
 use crate::errors::{Errors, Fault};
 use crate::groups::Groups;
-use crate::motion::{Motion, Transport, still};
-use crate::registers::{Register, Registers};
+use crate::motion::{Motion, Transport};
+use crate::registers::{REGISTERS, Register, Registers};
 use crate::support;
 use crate::updates::Updates;
 
 /// The commands a device supports.
-const COMMANDS: [u8; 28] = [
-    0x01, 0x02, 0x03, 0x04, 0x05, 0x09, 0x0A, 0x0B, 0x0C, 0x0D, 0x40, 0x42, 0x43, 0x44, 0x45, 0x46,
-    0x47, 0x48, 0x49, 0x4C, 0x4D, 0x4E, 0x4F, 0x52, 0x53, 0x54, 0x7C, 0x7F,
+const COMMANDS: [CommandName; 28] = [
+    CommandName::STOP,
+    CommandName::PLAY,
+    CommandName::DEFERRED_PLAY,
+    CommandName::FAST_FORWARD,
+    CommandName::REWIND,
+    CommandName::PAUSE,
+    CommandName::EJECT,
+    CommandName::CHASE,
+    CommandName::COMMAND_ERROR_RESET,
+    CommandName::MMC_RESET,
+    CommandName::WRITE,
+    CommandName::READ,
+    CommandName::UPDATE,
+    CommandName::LOCATE,
+    CommandName::VARIABLE_PLAY,
+    CommandName::SEARCH,
+    CommandName::SHUTTLE,
+    CommandName::STEP,
+    CommandName::ASSIGN_SYSTEM_MASTER,
+    CommandName::MOVE,
+    CommandName::ADD,
+    CommandName::SUBTRACT,
+    CommandName::DROP_FRAME_ADJUST,
+    CommandName::GROUP,
+    CommandName::COMMAND_SEGMENT,
+    CommandName::DEFERRED_VARIABLE_PLAY,
+    CommandName::WAIT,
+    CommandName::RESUME,
 ];
 
-/// The information fields a device supports: the time codes `01` to `0F`, their short forms `21`
-/// to `2F`, and the rest.
-const FIELDS: [u8; 43] = [
-    0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0A, 0x0B, 0x0C, 0x0D, 0x0E, 0x0F, 0x21,
-    0x22, 0x23, 0x24, 0x25, 0x26, 0x27, 0x28, 0x29, 0x2A, 0x2B, 0x2C, 0x2D, 0x2E, 0x2F, 0x40, 0x41,
-    0x43, 0x44, 0x45, 0x46, 0x47, 0x48, 0x49, 0x54, 0x56, 0x57, 0x58,
+/// The time code fields a device supports, each with its short form.
+const TIME_CODES: [InformationFieldName; REGISTERS] = [
+    InformationFieldName::SELECTED_TIME_CODE,
+    InformationFieldName::SELECTED_MASTER_CODE,
+    InformationFieldName::REQUESTED_OFFSET,
+    InformationFieldName::ACTUAL_OFFSET,
+    InformationFieldName::LOCK_DEVIATION,
+    InformationFieldName::GENERATOR_TIME_CODE,
+    InformationFieldName::MIDI_TIME_CODE_INPUT,
+    InformationFieldName::GP0,
+    InformationFieldName::GP1,
+    InformationFieldName::GP2,
+    InformationFieldName::GP3,
+    InformationFieldName::GP4,
+    InformationFieldName::GP5,
+    InformationFieldName::GP6,
+    InformationFieldName::GP7,
 ];
 
-/// The commands of transport control and synchronization, which CONTROL DISABLE turns off (pp.17
-/// and 18).
-const CONTROL_COMMANDS: [u8; 16] = [
-    0x01, 0x02, 0x03, 0x04, 0x05, 0x09, 0x0A, 0x0B, 0x0D, 0x44, 0x45, 0x46, 0x47, 0x48, 0x49, 0x54,
+/// The other information fields a device supports.
+const FIELDS: [InformationFieldName; 13] = [
+    InformationFieldName::SIGNATURE,
+    InformationFieldName::UPDATE_RATE,
+    InformationFieldName::COMMAND_ERROR,
+    InformationFieldName::COMMAND_ERROR_LEVEL,
+    InformationFieldName::TIME_STANDARD,
+    InformationFieldName::SELECTED_TIME_CODE_SOURCE,
+    InformationFieldName::SELECTED_TIME_CODE_USERBITS,
+    InformationFieldName::MOTION_CONTROL_TALLY,
+    InformationFieldName::VELOCITY_TALLY,
+    InformationFieldName::STEP_LENGTH,
+    InformationFieldName::FIXED_SPEED,
+    InformationFieldName::LIFTER_DEFEAT,
+    InformationFieldName::CONTROL_DISABLE,
 ];
-
-/// The fields a WRITE to which is also off then: REQUESTED OFFSET, FIXED SPEED and LIFTER
-/// DEFEAT.
-const CONTROL_FIELDS: [u8; 3] = [0x03, 0x56, 0x57];
-
-/// The fields a controller can write that are not time codes.
-const WRITABLE: [u8; 8] = [0x41, 0x44, 0x45, 0x46, 0x54, 0x56, 0x57, 0x58];
 
 /// The settings one command can change that the application must hear of: SELECTED TIME CODE,
 /// TIME STANDARD, SELECTED TIME CODE SOURCE, FIXED SPEED and LIFTER DEFEAT.
@@ -64,7 +105,7 @@ const DEFAULT_STEP_LENGTH: U7 = U7::masked(50);
 const STANDARD_SPEED: U7 = U7::masked(0x40);
 
 /// The fields that can wait to be sent: every one.
-const ANSWERS: usize = FIELDS.len();
+const ANSWERS: usize = 2 * TIME_CODES.len() + FIELDS.len();
 
 /// Something the application must do, from [`ControlledDevice::poll`].
 ///
@@ -99,7 +140,7 @@ pub struct QueueFull;
 /// A field to send.
 #[derive(Clone, Copy, Debug)]
 struct Answer {
-    code: u8,
+    name: InformationFieldName,
     /// UPDATE asked for it, so what is sent is what later changes are told from.
     updates: bool,
 }
@@ -113,12 +154,12 @@ struct Answers {
 }
 
 impl Answers {
-    fn add_field(&mut self, code: u8, updates: bool) {
-        if let Some(answer) = self.fields.iter_mut().find(|answer| answer.code == code) {
+    fn add_field(&mut self, name: InformationFieldName, updates: bool) {
+        if let Some(answer) = self.fields.iter_mut().find(|answer| answer.name == name) {
             answer.updates |= updates;
         } else {
             // Every supported field has a place.
-            let added = self.fields.try_push(Answer { code, updates });
+            let added = self.fields.try_push(Answer { name, updates });
             debug_assert!(added.is_ok());
         }
     }
@@ -187,7 +228,13 @@ impl ControlledDevice {
             groups: Groups::default(),
             segments: Reassembler::new(),
             commands: support::commands(&COMMANDS),
-            fields: support::names(&FIELDS),
+            fields: support::fields(
+                TIME_CODES
+                    .into_iter()
+                    .flat_map(|name| [Some(name), name.short_name()])
+                    .flatten()
+                    .chain(FIELDS),
+            ),
             queue: VecDeque::with_capacity(config.command_capacity.saturating_add(1)),
             outputs: ArrayVec::new(),
             errors: Errors::new(),
@@ -204,7 +251,7 @@ impl ControlledDevice {
                     group_flag_0: false,
                 },
             },
-            transport: Transport::new(Moment::wrapping(config.time_standard, 0.0), still()),
+            transport: Transport::new(Moment::wrapping(config.time_standard, 0.0), Speed::STOPPED),
             issued: None,
             step_length: DEFAULT_STEP_LENGTH,
             fixed_speed: STANDARD_SPEED,
@@ -384,7 +431,7 @@ impl ControlledDevice {
         let waits = !self.updates.is_due(self.now)
             && (0..self.updates.len()).any(|place| {
                 self.updates
-                    .changed(place, |code| self.current(code))
+                    .changed(place, |name| self.current(name))
                     .is_some()
             });
         waits.then_some(due)
@@ -590,8 +637,8 @@ impl ControlledDevice {
             return self.send(&response);
         }
         // As many fields as one message holds.
-        while let Some(&Answer { code, updates }) = self.answers.fields.first() {
-            let Some(field) = self.current(code) else {
+        while let Some(&Answer { name, updates }) = self.answers.fields.first() {
+            let Some(field) = self.current(name) else {
                 self.answers.fields.remove(0);
                 continue;
             };
@@ -603,17 +650,18 @@ impl ControlledDevice {
                 return self.send(&response);
             }
             self.answers.fields.remove(0);
-            self.sent(code);
+            self.sent(name);
             if updates {
-                self.updates.record(long(code), self.full(long(code))?);
+                let standard = name.standard_name();
+                self.updates.record(standard, self.current(standard)?);
                 self.updates.wait(self.now, self.registers.time_standard);
             }
         }
         if self.updates.is_due(self.now) {
             let mut full = false;
             for place in 0..self.updates.len() {
-                let changed = self.updates.changed(place, |code| self.current(code));
-                let Some((code, current, field)) = changed else {
+                let changed = self.updates.changed(place, |name| self.current(name));
+                let Some((name, current, field)) = changed else {
                     continue;
                 };
                 if response.push(&field).is_err() {
@@ -621,8 +669,8 @@ impl ControlledDevice {
                     full = true;
                     break;
                 }
-                self.sent(code);
-                self.updates.record(code, current);
+                self.sent(name);
+                self.updates.record(name, current);
             }
             if !full && !response.is_empty() {
                 self.updates.wait(self.now, self.registers.time_standard);
@@ -639,50 +687,59 @@ impl ControlledDevice {
         response.payload(self.config.id).ok().map(Output::Send)
     }
 
-    /// The field `code` in full, a short code as its standard one.
-    fn full(&self, code: u8) -> Option<InformationField> {
-        self.current(long(code))
-    }
-
-    /// The field `code` as it is now.
-    fn current(&self, code: u8) -> Option<InformationField> {
-        if let Some(register) = Register::new(code) {
+    /// The field `name` as it is now.
+    fn current(&self, name: InformationFieldName) -> Option<InformationField> {
+        if let Some(register) = Register::new(name) {
             return Some(self.registers.field(register, false));
         }
-        if let Some(register) = Register::from_short(code) {
+        if let Some(register) = Register::from_short(name) {
             return Some(self.registers.field(register, true));
         }
-        Some(match code {
-            0x40 => InformationField::Signature(support::signature(self.commands, self.fields)),
-            0x41 => InformationField::UpdateRate(self.updates.rate),
-            0x43 => {
+        Some(match name {
+            InformationFieldName::SIGNATURE => {
+                InformationField::Signature(support::signature(self.commands, self.fields))
+            }
+            InformationFieldName::UPDATE_RATE => InformationField::UpdateRate(self.updates.rate),
+            InformationFieldName::COMMAND_ERROR => {
                 let mut errors = self.errors;
                 InformationField::CommandError(errors.report(false))
             }
-            0x44 => InformationField::CommandErrorLevel(self.errors.level),
-            0x45 => InformationField::TimeStandard(self.registers.time_standard),
-            0x46 => InformationField::SelectedTimeCodeSource(self.source),
-            0x47 => InformationField::SelectedTimeCodeUserbits(self.user_bits),
-            0x48 => {
+            InformationFieldName::COMMAND_ERROR_LEVEL => {
+                InformationField::CommandErrorLevel(self.errors.level)
+            }
+            InformationFieldName::TIME_STANDARD => {
+                InformationField::TimeStandard(self.registers.time_standard)
+            }
+            InformationFieldName::SELECTED_TIME_CODE_SOURCE => {
+                InformationField::SelectedTimeCodeSource(self.source)
+            }
+            InformationFieldName::SELECTED_TIME_CODE_USERBITS => {
+                InformationField::SelectedTimeCodeUserbits(self.user_bits)
+            }
+            InformationFieldName::MOTION_CONTROL_TALLY => {
                 let deviation = self.registers.frames(Register::LOCK_DEVIATION);
                 self.transport.tally(deviation)
             }
-            0x49 => InformationField::VelocityTally(self.transport.velocity),
-            0x54 => InformationField::StepLength(self.step_length),
-            0x56 => InformationField::FixedSpeed(self.fixed_speed),
-            0x57 => InformationField::LifterDefeat(self.lifter),
-            0x58 => InformationField::ControlDisable(if self.disabled {
-                ControlDisable::Disable
-            } else {
-                ControlDisable::Enable
-            }),
+            InformationFieldName::VELOCITY_TALLY => {
+                InformationField::VelocityTally(self.transport.velocity)
+            }
+            InformationFieldName::STEP_LENGTH => InformationField::StepLength(self.step_length),
+            InformationFieldName::FIXED_SPEED => InformationField::FixedSpeed(self.fixed_speed),
+            InformationFieldName::LIFTER_DEFEAT => InformationField::LifterDefeat(self.lifter),
+            InformationFieldName::CONTROL_DISABLE => {
+                InformationField::ControlDisable(if self.disabled {
+                    ControlDisable::Disable
+                } else {
+                    ControlDisable::Enable
+                })
+            }
             _ => return None,
         })
     }
 
-    /// Records that the field `code` was sent.
-    fn sent(&mut self, code: u8) {
-        if code == 0x43 {
+    /// Records that the field `name` was sent.
+    fn sent(&mut self, name: InformationFieldName) {
+        if name == InformationFieldName::COMMAND_ERROR {
             let _ = self.errors.report(false);
         }
     }
@@ -694,11 +751,12 @@ impl ControlledDevice {
     }
 
     fn carry_out(&mut self, command: Command) {
-        if !support::supports(self.commands, support::code(&command)) {
+        let name = command.name();
+        if !self.commands.supports_command(name) {
             self.raise(Fault::new(ErrorKind::UnsupportedCommand, &command, 0));
             return;
         }
-        if self.disabled && CONTROL_COMMANDS.contains(&support::code(&command)) {
+        if self.disabled && is_control(name.message_type()) {
             return;
         }
         match command {
@@ -732,8 +790,8 @@ impl ControlledDevice {
             Command::Write(fields) => self.write(&command, &fields),
             Command::Read(names) => {
                 for name in names.iter() {
-                    if let Some(code) = self.supported(name) {
-                        self.answers.add_field(code, false);
+                    if let Some(name) = self.supported(name) {
+                        self.answers.add_field(name, false);
                     }
                 }
             }
@@ -805,8 +863,7 @@ impl ControlledDevice {
     fn locate(&mut self, command: &Command, locate: Locate) {
         let (frames, rate, blank) = match locate {
             Locate::Field(name) => {
-                let register = Register::new(support::code(&name))
-                    .filter(|register| register.is_general_purpose());
+                let register = Register::new(name).filter(|register| register.is_general_purpose());
                 let Some(register) = register else {
                     // The name follows the command code, the count and the sub-command.
                     let error = ErrorKind::UnsupportedFieldInCommandData;
@@ -821,7 +878,7 @@ impl ControlledDevice {
                 )
             }
             Locate::Target(target) => (
-                position_frames(target),
+                target.to_hundredths() as f64 / 100.0,
                 target.label.time_code().rate(),
                 target.label.is_blank(),
             ),
@@ -855,11 +912,10 @@ impl ControlledDevice {
         self.ask(Motion::Chase);
     }
 
-    /// The code of `name` if the device has that field. Otherwise a RESPONSE ERROR names it.
-    fn supported(&mut self, name: InformationFieldName) -> Option<u8> {
-        let code = support::code(&name);
-        if support::supports(self.fields, code) {
-            Some(code)
+    /// `name` if the device has that field. Otherwise a RESPONSE ERROR names it.
+    fn supported(&mut self, name: InformationFieldName) -> Option<InformationFieldName> {
+        if self.fields.supports(name) {
+            Some(name)
         } else {
             self.answers.add_unsupported(name);
             None
@@ -870,18 +926,19 @@ impl ControlledDevice {
         match update {
             Update::Begin(names) => {
                 for name in names.iter() {
-                    if let Some(code) = self.supported(name) {
+                    if let Some(name) = self.supported(name) {
                         // The first response is in full, whichever name asked (p.27).
-                        self.updates.add(long(code));
-                        self.answers.add_field(long(code), true);
+                        let standard = name.standard_name();
+                        self.updates.add(standard);
+                        self.answers.add_field(standard, true);
                     }
                 }
             }
             Update::End(names) => {
                 for name in names.iter() {
-                    match support::code(&name) {
-                        0x7F => self.updates.clear(),
-                        code => self.updates.remove(long(code)),
+                    match name {
+                        InformationFieldName::ALL => self.updates.clear(),
+                        name => self.updates.remove(name.standard_name()),
                     }
                 }
             }
@@ -897,8 +954,8 @@ impl ControlledDevice {
         let mut registers = [Register::SELECTED; N];
         // The command code and the count come before the first name.
         for (offset, (name, register)) in (2..).zip(names.into_iter().zip(&mut registers)) {
-            match Register::new(support::code(&name)) {
-                Some(found) if offset > 2 || found.is_writable() => *register = found,
+            match Register::new(name) {
+                Some(found) if offset > 2 || name.is_writable() => *register = found,
                 _ => {
                     let error = ErrorKind::UnsupportedFieldInCommandData;
                     self.raise(Fault::new(error, command, offset));
@@ -932,7 +989,7 @@ impl ControlledDevice {
     fn setting(&mut self, setting: InformationField) {
         let same = |output: &&mut Output| {
             matches!(output, Output::Setting(earlier)
-                if support::code(earlier) == support::code(&setting))
+                if earlier.name() == setting.name())
         };
         if let Some(earlier) = self.outputs.iter_mut().find(same) {
             *earlier = Output::Setting(setting);
@@ -947,12 +1004,10 @@ impl ControlledDevice {
         // The command code and the count come before the first name.
         let mut before = Sequence::new();
         for field in fields.iter() {
-            let code = support::code(&field);
-            let writable =
-                WRITABLE.contains(&code) || Register::new(code).is_some_and(Register::is_writable);
-            let error = if !support::supports(self.fields, code) {
+            let name = field.name();
+            let error = if !self.fields.supports(name) {
                 Some(ErrorKind::WriteToUnsupportedField)
-            } else if !writable {
+            } else if !name.is_writable() {
                 Some(ErrorKind::WriteToReadOnlyField)
             } else {
                 None
@@ -965,7 +1020,12 @@ impl ControlledDevice {
             let _ = before.push(&field);
         }
         for field in fields.iter() {
-            if !(self.disabled && CONTROL_FIELDS.contains(&support::code(&field))) {
+            let name = field.name();
+            // CONTROL DISABLE itself can always be written (p.66).
+            let off = self.disabled
+                && name != InformationFieldName::CONTROL_DISABLE
+                && is_control(name.message_type());
+            if !off {
                 self.load(field);
             }
         }
@@ -1014,7 +1074,7 @@ impl ControlledDevice {
                 self.setting(InformationField::SelectedTimeCodeSource(self.source));
             }
             InformationField::TimeCode(name, code) => {
-                let register = Register::new(support::code(&InformationFieldName::from(name)));
+                let register = Register::new(InformationFieldName::from(name));
                 if let Some(register) = register {
                     self.registers.write(register, code);
                     self.tell(register);
@@ -1045,9 +1105,12 @@ impl ControlledDevice {
     }
 }
 
-/// The standard code of `code`, which may be a time code's short one.
-fn long(code: u8) -> u8 {
-    Register::from_short(code).map_or(code, |_| code - 0x20)
+/// Whether CONTROL DISABLE turns off what has this type (p.66).
+fn is_control(kind: Option<MessageType>) -> bool {
+    matches!(
+        kind,
+        Some(MessageType::TransportControl | MessageType::Synchronization)
+    )
 }
 
 /// The tape counter with no time code to read, and LTC otherwise (RP-013 p.55).
@@ -1056,15 +1119,5 @@ fn default_source(config: Config) -> TimeCodeSource {
         TimeCodeSource::Ltc
     } else {
         TimeCodeSource::TapeCounter
-    }
-}
-
-/// The frames from zero to `position`, negative with its sign.
-fn position_frames(position: Position) -> f64 {
-    let frames = position.label.time_code().frame_count() as f64
-        + f64::from(position.subframes.get()) / 100.0;
-    match position.label.sign() {
-        Sign::Positive => frames,
-        Sign::Negative => -frames,
     }
 }

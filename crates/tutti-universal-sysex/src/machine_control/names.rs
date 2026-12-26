@@ -169,6 +169,14 @@ impl CommandName {
         }
     }
 
+    /// The field name with the same set and code, which has the same place in a bitmap.
+    pub(super) const fn in_field_set(self) -> InformationFieldName {
+        InformationFieldName {
+            extension: self.extension,
+            code: self.code,
+        }
+    }
+
     /// Returns which set the name is in.
     ///
     /// # Examples

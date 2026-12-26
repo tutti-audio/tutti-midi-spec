@@ -1,8 +1,8 @@
 //! The motion states and processes, and the MOTION CONTROL TALLY (RP-013 pp.12, 13 and 56 to 58).
 
 use tutti_universal_sysex::machine_control::{
-    Direction, InformationField, Mantissa, McpSuccess, McsSuccess, MotionControlProcess,
-    MotionControlState, MotionControlTally, Shift, Speed,
+    Direction, InformationField, McpSuccess, McsSuccess, MotionControlProcess, MotionControlState,
+    MotionControlTally, Speed,
 };
 use tutti_universal_sysex::mtc::Moment;
 
@@ -73,7 +73,7 @@ impl Transport {
             state_success: McsSuccess::InTransition,
             process: MotionControlProcess::None,
             process_success: McpSuccess::Active,
-            asked: still(),
+            asked: Speed::STOPPED,
             target: None,
             deferred: None,
             position,
@@ -166,18 +166,18 @@ impl Transport {
 
     fn state_of(&mut self, motion: Motion) {
         let (state, asked) = match motion {
-            Motion::Stop => (MotionControlState::Stop, still()),
+            Motion::Stop => (MotionControlState::Stop, Speed::STOPPED),
             Motion::Play => (MotionControlState::Play, Speed::PLAY),
             Motion::FastForward => (MotionControlState::FastForward, Speed::PLAY),
-            Motion::Rewind => (MotionControlState::Rewind, still()),
-            Motion::Pause => (MotionControlState::Pause, still()),
-            Motion::Eject => (MotionControlState::Eject, still()),
+            Motion::Rewind => (MotionControlState::Rewind, Speed::STOPPED),
+            Motion::Pause => (MotionControlState::Pause, Speed::STOPPED),
+            Motion::Eject => (MotionControlState::Eject, Speed::STOPPED),
             Motion::VariablePlay(speed) => (MotionControlState::VariablePlay, speed),
             Motion::Search(speed) => (MotionControlState::Search, speed),
             Motion::Shuttle(speed) => (MotionControlState::Shuttle, speed),
             Motion::Step(target) => {
                 self.target = Some(target);
-                (MotionControlState::Step, still())
+                (MotionControlState::Step, Speed::STOPPED)
             }
             Motion::Locate(_) | Motion::Chase => return,
         };
@@ -193,7 +193,7 @@ impl Transport {
         self.position = position;
         self.velocity = velocity;
         let arrived = self.target.is_some_and(|target| {
-            is_still(velocity) && position.frames_since(target).abs() < THERE
+            velocity.is_stopped() && position.frames_since(target).abs() < THERE
         });
         let locating = self.process == MotionControlProcess::Locate
             && self.process_success != McpSuccess::Failure;
@@ -226,7 +226,7 @@ impl Transport {
         if self.state_success == McsSuccess::Failure {
             return;
         }
-        let going = !is_still(self.velocity);
+        let going = !self.velocity.is_stopped();
         let forward = self.velocity.direction() == Direction::Forward;
         let achieved = match self.state {
             MotionControlState::Stop | MotionControlState::Pause | MotionControlState::Eject => {
@@ -237,7 +237,7 @@ impl Transport {
             MotionControlState::VariablePlay
             | MotionControlState::Search
             | MotionControlState::Shuttle => {
-                if is_still(self.asked) {
+                if self.asked.is_stopped() {
                     !going
                 } else {
                     going && self.velocity.direction() == self.asked.direction()
@@ -281,10 +281,10 @@ impl Transport {
         let process_success = if chasing {
             let locked = deviation.abs() < 1.0;
             // In play: forward, at less than twice the play speed.
-            let in_play = !is_still(self.velocity)
+            let in_play = !self.velocity.is_stopped()
                 && self.velocity.direction() == Direction::Forward
                 && self.velocity.shift().get() == 0;
-            match (in_play, is_still(self.velocity), locked) {
+            match (in_play, self.velocity.is_stopped(), locked) {
                 (true, _, true) => McpSuccess::Complete,
                 (true, _, false) => McpSuccess::Active,
                 (false, true, true) => McpSuccess::PARKED,
@@ -300,17 +300,4 @@ impl Transport {
             process_success,
         })
     }
-}
-
-/// No speed.
-pub(crate) fn still() -> Speed {
-    Speed::new(
-        Direction::Forward,
-        Shift::new(0).unwrap_or_else(|| unreachable!("0 is a shift")),
-        Mantissa::new(0).unwrap_or_else(|| unreachable!("0 is a mantissa")),
-    )
-}
-
-fn is_still(speed: Speed) -> bool {
-    speed.mantissa().get() == 0
 }

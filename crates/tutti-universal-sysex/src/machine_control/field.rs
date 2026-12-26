@@ -10,7 +10,7 @@ use tutti_units::Unit;
 use crate::bits::Bits;
 use crate::inline_list::InlineList;
 
-use super::names::InformationFieldName;
+use super::names::{CommandName, InformationFieldName};
 use super::values::{
     Fragment, Position, SegmentBytes, Slot, Speed, StandardShortTimeCode, StandardTimeCode,
     StandardTrackBitmap, UserBits,
@@ -983,6 +983,30 @@ impl SupportBitmap {
             *slot = Bits::new(*slot).with_flag(bit, true).byte();
         }
         self
+    }
+
+    /// Returns this bitmap with the bit for the command `name` set.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_universal_sysex::machine_control::{CommandName, SupportBitmap};
+    ///
+    /// let bitmap = SupportBitmap::NONE.with_command(CommandName::PLAY);
+    /// assert!(bitmap.supports_command(CommandName::PLAY));
+    /// assert!(!bitmap.supports_command(CommandName::STOP));
+    /// ```
+    #[must_use]
+    pub fn with_command(self, name: CommandName) -> Self {
+        self.with(name.in_field_set())
+    }
+
+    /// Returns `true` if the bit for the command `name` is set.
+    ///
+    /// See [`with_command`](Self::with_command) for an example.
+    #[must_use]
+    pub fn supports_command(&self, name: CommandName) -> bool {
+        self.supports(name.in_field_set())
     }
 
     /// The byte and the bit of `name`.

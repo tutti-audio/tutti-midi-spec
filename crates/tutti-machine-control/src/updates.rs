@@ -5,18 +5,18 @@ use core::time::Duration;
 use arrayvec::ArrayVec;
 use tutti_midi1::U7;
 use tutti_ump::Instant;
-use tutti_universal_sysex::machine_control::{ErrorFlags, InformationField, TimeTail};
+use tutti_universal_sysex::machine_control::{
+    ErrorFlags, InformationField, InformationFieldName, TimeTail,
+};
 use tutti_universal_sysex::mtc::Rate;
-
-use crate::registers::{frames_per_day, shortened};
 
 /// The fields one list can hold: every field a device supports.
 const LISTED: usize = 48;
 
 #[derive(Clone, Copy, Debug)]
 struct Listed {
-    /// The standard code of the field.
-    code: u8,
+    /// The standard name of the field.
+    name: InformationFieldName,
     /// What was last sent of it for this list, `None` until it has been.
     sent: Option<InformationField>,
 }
@@ -39,25 +39,25 @@ impl Updates {
         }
     }
 
-    pub(crate) fn add(&mut self, code: u8) {
-        if !self.list.iter().any(|listed| listed.code == code) {
+    pub(crate) fn add(&mut self, name: InformationFieldName) {
+        if !self.list.iter().any(|listed| listed.name == name) {
             // Every supported field has a place.
-            let added = self.list.try_push(Listed { code, sent: None });
+            let added = self.list.try_push(Listed { name, sent: None });
             debug_assert!(added.is_ok());
         }
     }
 
-    pub(crate) fn remove(&mut self, code: u8) {
-        self.list.retain(|listed| listed.code != code);
+    pub(crate) fn remove(&mut self, name: InformationFieldName) {
+        self.list.retain(|listed| listed.name != name);
     }
 
     pub(crate) fn clear(&mut self) {
         self.list.clear();
     }
 
-    /// Records that `field`, the field `code`, was sent.
-    pub(crate) fn record(&mut self, code: u8, field: InformationField) {
-        if let Some(listed) = self.list.iter_mut().find(|listed| listed.code == code) {
+    /// Records that `field`, the field `name`, was sent.
+    pub(crate) fn record(&mut self, name: InformationFieldName, field: InformationField) {
+        if let Some(listed) = self.list.iter_mut().find(|listed| listed.name == name) {
             listed.sent = Some(field);
         }
     }
@@ -67,17 +67,17 @@ impl Updates {
         self.list.len()
     }
 
-    /// The code at `place` and, if `current` is not what was last sent of it, the field to send.
+    /// The name at `place` and, if `current` is not what was last sent of it, the field to send.
     pub(crate) fn changed(
         &self,
         place: usize,
-        current: impl FnOnce(u8) -> Option<InformationField>,
-    ) -> Option<(u8, InformationField, InformationField)> {
+        current: impl FnOnce(InformationFieldName) -> Option<InformationField>,
+    ) -> Option<(InformationFieldName, InformationField, InformationField)> {
         let listed = self.list.get(place)?;
         let sent = listed.sent?;
-        let current = current(listed.code)?;
+        let current = current(listed.name)?;
         (comparable(current) != comparable(sent))
-            .then(|| (listed.code, current, shortest(current, sent)))
+            .then(|| (listed.name, current, shortest(current, sent)))
     }
 
     /// Whether a transmission may go at `now`.
@@ -92,7 +92,7 @@ impl Updates {
     /// Holds the next transmission back by the UPDATE RATE, in frames of `rate`.
     pub(crate) fn wait(&mut self, now: Instant, rate: Rate) {
         // A day of microseconds over the frames of a day: 30 drop frame is 29.97 a second.
-        let frame = 86_400_000_000 / frames_per_day(rate);
+        let frame = 86_400_000_000 / u64::from(rate.frames_per_day());
         let frames = u64::from(self.rate.get().max(1));
         self.after = now.checked_add(Duration::from_micros(frame * frames));
     }
@@ -129,7 +129,7 @@ fn shortest(current: InformationField, sent: InformationField) -> InformationFie
         && now.label.is_blank() == then.label.is_blank()
         && matches!(now.tail, TimeTail::Status(_)) == matches!(then.tail, TimeTail::Status(_));
     if same {
-        InformationField::ShortTimeCode(name, shortened(now))
+        InformationField::ShortTimeCode(name, now.into())
     } else {
         current
     }

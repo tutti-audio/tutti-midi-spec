@@ -350,6 +350,9 @@ fn disabled_controls_are_ignored() {
     assert!(run(&mut device, &[PLAY, CHASE, 0x0D]).is_empty());
     let _ = run(&mut device, &[0x40, 0x06, 0x03, 0x60, 0, 1, 0, 0]);
     assert_eq!(read_field(&mut device, 0x03)[3] & 0x40, 0x40, "still blank");
+    // STEP LENGTH is a transport control field, so it keeps its half frame.
+    let _ = run(&mut device, &[0x40, 0x03, 0x54, 0x01, 0x20]);
+    assert_eq!(read_field(&mut device, 0x54), [0x54, 0x01, 50]);
     let _ = run(&mut device, &[0x40, 0x03, 0x44, 0x01, 0x11]);
     assert_eq!(read_field(&mut device, 0x44), [0x44, 0x01, 0x11]);
     assert_eq!(read_field(&mut device, 0x58), [0x58, 0x01, 0x01]);
@@ -364,10 +367,10 @@ fn disabled_controls_are_ignored() {
 fn the_lifter_defeat_is_told() {
     let mut device = device();
     assert_eq!(read_field(&mut device, 0x57), [0x57, 0x01, 0x00]);
-    for (written, held) in [(0x01, 0x01), (0x7F, 0x00)] {
+    for (written, kept) in [(0x01, 0x01), (0x7F, 0x00)] {
         let told = run(&mut device, &[0x40, 0x03, 0x57, 0x01, written]);
         assert!(matches!(told[..], [Output::Setting(_)]));
-        assert_eq!(read_field(&mut device, 0x57), [0x57, 0x01, held]);
+        assert_eq!(read_field(&mut device, 0x57), [0x57, 0x01, kept]);
     }
 }
 
@@ -377,7 +380,7 @@ fn the_lifter_defeat_is_told() {
 #[test]
 fn a_fixed_speed_past_the_device_s_takes_the_nearest() {
     let mut device = ControlledDevice::new(config().with_fixed_speeds(1, 1));
-    for (written, held) in [
+    for (written, kept) in [
         (0x00, 0x3F),
         (0x3F, 0x3F),
         (0x41, 0x41),
@@ -387,7 +390,7 @@ fn a_fixed_speed_past_the_device_s_takes_the_nearest() {
         let _ = run(&mut device, &[0x40, 0x03, 0x56, 0x01, written]);
         assert_eq!(
             read_field(&mut device, 0x56),
-            [0x56, 0x01, held],
+            [0x56, 0x01, kept],
             "{written:#x}"
         );
     }
