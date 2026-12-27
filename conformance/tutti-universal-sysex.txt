@@ -756,19 +756,19 @@ spmidi-1.0b/3.5.2#1 | receiver | recommended | SP-MIDI §3.5.2 p.13 | covered | 
 spmidi-1.0b/3.5.2#2 | receiver | required | SP-MIDI §3.5.2 p.13 | covered | A MIP message leaves the notes of channels that stay unmuted as they are |
 spmidi-1.0b/3.6#1 | both | required | SP-MIDI §3.6 p.13 | na-app | A Device Profile states polyphony range, messages, channel roles, program and bank behaviour and reset | a duty of the writer of a profile document, not of a sender or receiver of messages (§3.6)
 spmidi-1.0b/3.6.1#1 | sender | required | SP-MIDI §3.6.1; RP-035 §3.3 | na-app | In content for several profiles, the channels a low-polyphony player sounds carry no message its profile lacks | SP-MIDI §3.6.1, RP-035 §3.3: a rule for whoever writes content for several profiles
-rp-035/1#1 | receiver | required | RP-035 §1, §3.1 Figures 9 and 10 | missing | A 3GPP device answers every message marked required, as General MIDI 2 defines, and the MIP message |
+rp-035/1#1 | receiver | required | RP-035 §1, §3.1 Figures 9 and 10 | covered | A 3GPP device answers every message marked required, as General MIDI 2 defines, and the MIP message |
 rp-035/1#2 | sender | recommended | RP-035 §1 item 3 | na-app | Content has no message the profile does not list | RP-035 §1: a rule for whoever writes content
-rp-035/1#3 | receiver | recommended | RP-035 §1 item 4 | missing | A device ignores a message the profile does not list |
+rp-035/1#3 | receiver | recommended | RP-035 §1 item 4 | covered | A device ignores a message the profile does not list |
 rp-035/1#4 | sender | recommended | RP-035 §1 item 5 | na-app | Content not meant for scalable playback has no MIP message | RP-035 §1: a rule for whoever writes content
 rp-035/2.2.1#1 | receiver | required | RP-035 §2.2.1 Figures 4 and 5 | instrument | A device gives at least the highlighted melodic and percussion sounds of the minimum set | which timbres a synthesizer has is the sound of the product (§2.2.1)
-rp-035/2.2.2#1 | receiver | required | RP-035 §2.2.1, §2.2.2 Figure 6 | missing | A GM1 program a device lacks plays the minimum-set program of its group |
-rp-035/2.2.2#2 | receiver | required | RP-035 §2.2.1, §2.2.2 Figure 7 | missing | A percussion key a device lacks plays the minimum-set key of its group |
+rp-035/2.2.2#1 | receiver | required | RP-035 §2.2.1, §2.2.2 Figure 6 | covered | A GM1 program a device lacks plays the minimum-set program of its group |
+rp-035/2.2.2#2 | receiver | required | RP-035 §2.2.1, §2.2.2 Figure 7 | covered | A percussion key a device lacks plays the minimum-set key of its group |
 rp-035/2.2.2#3 | receiver | required | RP-035 §2.2.2 p.8 | instrument | SFX programs 120 to 128 are each given or mapped to a suitable program | RP-035 §2.2.2: the maker picks the sound or the program an SFX number maps to
-rp-035/2.2.3#1 | receiver | required | RP-035 §2.2.3 p.3 | missing | A GM2 sound a device lacks takes Bank Select LSB 00 in place of 01 to 09, then the minimum-set mapping |
+rp-035/2.2.3#1 | receiver | required | RP-035 §2.2.3 p.3 | covered | A GM2 sound a device lacks takes Bank Select LSB 00 in place of 01 to 09, then the minimum-set mapping |
 rp-035/2.2.3#2 | receiver | permitted | RP-035 §2.2.3 p.3 | informative | A GM2 effect sound with no GM1 counterpart may be silent | RP-035 §2.2.3: permitted
 rp-035/2.3#1 | receiver | permitted | RP-035 §2.3 Figure 8 | informative | A ring vibrator, if given, plays on a melody channel at bank 79H 06H, program 125 (7CH) | RP-035 §2.3: permitted; no present test uses the ring vibrator bank and program
 rp-035/3.1.2#1 | sender | required | RP-035 §3.1.2 p.12 | na-app | Song data makes no fade with Master Volume; it is a system level control | RP-035 §3.1.2: a rule for whoever writes song data
-rp-035/3.2#1 | receiver | required | RP-035 §3.2 p.13 | missing | GM2 System On and GM1 System On each reset the device and reinitialize the MIP and channel tables |
+rp-035/3.2#1 | receiver | required | RP-035 §3.2 p.13 | covered | GM2 System On and GM1 System On each reset the device and reinitialize the MIP and channel tables |
 rp-035/3.2#2 | sender | required | RP-035 §3.2 p.13 | na-app | GM2 song data resets with GM2 System On, and GM1 song data with GM1 System On | RP-035 §3.2: which reset a writer of song data puts in it
 dls-1/p.8#1 | receiver | required | DLS 1.1b p.8 | covered | DLS System On puts the device in DLS mode, where a downloaded instrument may sit at any bank and program |
 dls-1/p.8#2 | receiver | required | DLS 1.1b p.8 | covered | DLS System Off turns DLS operation off |

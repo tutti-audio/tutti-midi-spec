@@ -64,6 +64,11 @@
 //! - [`controller_destination_setting`](tutti_universal_sysex::controller_destination_setting):
 //!   what pressing harder on a key changes.
 //!
+//! **Phones**
+//!
+//! - [`profile_3gpp`]: the messages and stand-in sounds of Scalable Polyphony MIDI's profile for
+//!   3GPP.
+//!
 //! **A device that reads messages**
 //!
 //! The `receiver` module, behind the `receiver` feature, reads a stream of messages and keeps all
@@ -111,6 +116,7 @@ pub mod pan;
 pub mod percussion;
 pub mod pitch_bend_sensitivity;
 pub mod portamento_time;
+pub mod profile_3gpp;
 pub mod program;
 #[cfg(feature = "receiver")]
 #[cfg_attr(docsrs, doc(cfg(feature = "receiver")))]
