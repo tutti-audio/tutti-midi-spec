@@ -362,10 +362,19 @@ struct Entry<Id> {
     bend: Option<Semitones>,
     /// It has had its Note Off.
     released: bool,
-    /// A Detach: it takes no more per-note values.
+    /// A Detach: it takes no more per-note values, and has what it had of its own then.
     detached: bool,
-    /// What its Member Channel had at its Note Off, once that channel has moved on.
-    kept: Option<manager::Part>,
+    /// Where its [`manager::KeptValues`] are, once it has any, or
+    /// [`manager::NO_PLACE`]: an entry stays small for a receiver without Manager Channels.
+    kept_at: Option<manager::PlaceIndex>,
+}
+
+/// What is left of a note that a newer one of its number took the place of.
+#[derive(Debug, Clone, Copy)]
+struct Dropped<Id> {
+    id: Id,
+    released: bool,
+    kept_at: Option<manager::PlaceIndex>,
 }
 
 /// The notes of a number, oldest first, the free places last.
@@ -408,12 +417,16 @@ impl<Id: Copy + Eq> Live<Id> {
     }
 
     /// `entry` is the newest. If the list is full the oldest goes: Note Offs and Detaches take
-    /// notes oldest first, so it is the first released and the first detached. Returns it, and
-    /// whether it had had its Note Off.
-    fn push(&mut self, entry: Entry<Id>) -> Option<(Id, bool)> {
+    /// notes oldest first, so it is the first released and the first detached. Returns the
+    /// one that went.
+    fn push(&mut self, entry: Entry<Id>) -> Option<Dropped<Id>> {
         let mut dropped = None;
         if self.notes.iter().all(Option::is_some) {
-            dropped = self.notes[0].map(|stored| (stored.id, stored.released));
+            dropped = self.notes[0].map(|stored| Dropped {
+                id: stored.id,
+                released: stored.released,
+                kept_at: stored.kept_at,
+            });
             self.remove_at(0);
         }
         if let Some(free) = self.notes.iter_mut().find(|stored| stored.is_none()) {
@@ -422,12 +435,15 @@ impl<Id: Copy + Eq> Live<Id> {
         dropped
     }
 
-    fn remove(&mut self, id: Id) {
+    fn remove(&mut self, id: Id, places: &mut manager::KeptPlaces) {
         while let Some(at) = self
             .notes
             .iter()
             .position(|stored| stored.is_some_and(|stored| stored.id == id))
         {
+            if let Some(Some(gone)) = self.notes.get(at) {
+                places.free(gone.kept_at);
+            }
             self.remove_at(at);
         }
     }
@@ -443,10 +459,19 @@ impl<Id: Copy + Eq> Live<Id> {
         Some(entry.id)
     }
 
-    fn detach(&mut self) {
+    /// Detaches every note, which keeps `own`. Returns how many found no place to keep it.
+    fn detach(&mut self, own: manager::OwnValues, places: &mut manager::KeptPlaces) -> u64 {
+        let mut without = 0;
         for entry in self.notes.iter_mut().flatten() {
+            if !entry.detached {
+                match places.of(&mut entry.kept_at) {
+                    Some(kept) => kept.own = own,
+                    None => without += 1,
+                }
+            }
             entry.detached = true;
         }
+        without
     }
 
     /// Every responding note is told `pitch`.
@@ -481,16 +506,19 @@ fn per_note_bend(bend: Option<Semitones>) -> Semitones {
     bend.unwrap_or(Semitones::new(0.0))
 }
 
-/// Whether `control` is Control Change 74's knob of a note.
-fn is_timbre(control: NoteControl) -> bool {
-    matches!(
-        control,
-        NoteControl::Registered(RegisteredPerNoteController::SoundController5, _)
-    )
+/// The knob `of` as a note that `has` this from its channels takes it, where they give it.
+fn control_from_channels(has: manager::Combined, of: NoteControl) -> Option<NoteControl> {
+    match of {
+        NoteControl::Pressure(_) => Some(NoteControl::Pressure(has.pressure)),
+        NoteControl::Registered(knob @ RegisteredPerNoteController::SoundController5, _) => {
+            Some(NoteControl::Registered(knob, has.timbre))
+        }
+        _ => None,
+    }
 }
 
 /// The Per-Note Pitch Bend `bend` with what the note's channels add.
-fn added(bend: Option<Semitones>, channels: Semitones) -> Option<Semitones> {
+fn with_channels(bend: Option<Semitones>, channels: Semitones) -> Option<Semitones> {
     if channels == Semitones::new(0.0) {
         bend
     } else {
@@ -621,6 +649,11 @@ pub struct PerNoteState<Id> {
     pressure_ranges: Vec<Semitones>,
     /// The channels with a Manager Channel, and what they read.
     managers: manager::Managers,
+    /// The keys of each channel of the first Group that have a note, so that a message that
+    /// moves a channel reads those alone.
+    sounding: [u128; CHANNELS],
+    /// The values released and detached notes keep.
+    places: manager::KeptPlaces,
     /// What found no room.
     losses: Losses,
     out: Vec<NoteEvent<Id>>,
@@ -638,6 +671,8 @@ impl<Id: Copy + Eq> Clone for PerNoteState<Id> {
             ranges: self.ranges.clone(),
             pressure_ranges: self.pressure_ranges.clone(),
             managers: self.managers,
+            sounding: self.sounding,
+            places: self.places.clone(),
             losses: self.losses,
             out: Vec::with_capacity(self.out.capacity()),
         }
@@ -687,6 +722,8 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
             ranges: vec![default_range; groups * CHANNELS],
             pressure_ranges: vec![Semitones::new(0.0); groups * CHANNELS],
             managers: manager::Managers::NONE,
+            sounding: [0; CHANNELS],
+            places: manager::KeptPlaces::NONE,
             losses: Losses::ZERO,
             out: Vec::with_capacity(MAX_EVENTS),
         }
@@ -741,6 +778,8 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
             ranges: vec![default_range; CHANNELS],
             pressure_ranges: vec![Semitones::new(0.0); CHANNELS],
             managers: manager::Managers::NONE,
+            sounding: [0; CHANNELS],
+            places: manager::KeptPlaces::NONE,
             losses: Losses::ZERO,
             out: Vec::with_capacity(MAX_EVENTS),
         }
@@ -768,7 +807,7 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
     /// ```
     pub fn clear(&mut self) {
         self.values.clear_all();
-        self.live.fill(Live::NONE);
+        self.end_all();
         self.ranges.fill(self.default_range);
         self.pressure_ranges.fill(Semitones::new(0.0));
     }
@@ -937,6 +976,9 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
             .pitch()
             .or(stored.map(|value| Pitch::from_q7_25(value.get())));
         let bend = self.slot_bend(at, address);
+        if let Some(keys) = self.sounding.get_mut(at / KEYS) {
+            *keys |= 1 << (at % KEYS);
+        }
         let dropped = self.live.get_mut(at).and_then(|live| {
             live.push(Entry {
                 id,
@@ -945,24 +987,27 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
                 bend,
                 released: false,
                 detached: false,
-                kept: None,
+                kept_at: None,
             })
         });
-        if let Some((id, released)) = dropped {
+        if let Some(Dropped {
+            id,
+            released,
+            kept_at,
+        }) = dropped
+        {
+            self.places.free(kept_at);
             self.losses += Losses::evicted(u64::from(!released));
             self.out.push(NoteEvent::Dropped { id, note, released });
         }
         self.out.push(NoteEvent::Started { id, address, note });
         // A note told nothing sounds at its tuned key, which is the
         // instrument's own default: no event.
-        let combined = self
-            .managers
-            .combined(at / KEYS, None)
-            .map_or(Semitones::new(0.0), |combined| combined.pitch);
+        let combined = self.managers.pitch(at / KEYS, None);
         if sounding(note, own_pitch, tuning, bend) != sounding(note, None, tuning, None)
             || combined != Semitones::new(0.0)
         {
-            let bend = added(bend, combined);
+            let bend = with_channels(bend, combined);
             let control = pitch_control(note, own_pitch, tuning, bend);
             self.out.push(NoteEvent::Control { id, note, control });
         }
@@ -1011,18 +1056,18 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
         let Some(at) = self.slot(address, note) else {
             return &self.out;
         };
-        let managers = self.managers;
+        let managers = &self.managers;
+        let places = &self.places;
         if let Some(entry) = self.live.get_mut(at).and_then(|live| live.note_mut(id))
             && entry.tuning != tuning
         {
             entry.tuning = tuning;
-            let combined = managers
-                .combined(at / KEYS, entry.kept)
-                .map_or(Semitones::new(0.0), |combined| combined.pitch);
+            let combined = managers.pitch(at / KEYS, manager::kept(places, entry));
             if entry.own_pitch.is_none()
                 && (entry.bend.is_some() || combined != Semitones::new(0.0))
             {
-                let control = pitch_control(note, None, tuning, added(entry.bend, combined));
+                let control =
+                    pitch_control(note, None, tuning, with_channels(entry.bend, combined));
                 self.out.push(NoteEvent::Control { id, note, control });
             }
         }
@@ -1087,7 +1132,8 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
     fn follow_pitch(&mut self, at: usize, address: Address) {
         let note = Self::key(at);
         let bend = self.slot_bend(at, address);
-        let managers = self.managers;
+        let managers = &self.managers;
+        let places = &self.places;
         for entry in self
             .live
             .get_mut(at)
@@ -1100,10 +1146,10 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
             }
             entry.bend = bend;
             let (id, tuning) = (entry.id, entry.tuning);
-            let combined = managers
-                .combined(at / KEYS, entry.kept)
-                .map_or(Semitones::new(0.0), |combined| combined.pitch);
-            let told = added(bend, combined);
+            let told = with_channels(
+                bend,
+                managers.pitch(at / KEYS, manager::kept(places, entry)),
+            );
             let control = pitch_control(note, entry.own_pitch, tuning, told);
             // No pitch of its own is left: it is its key's again.
             self.out
@@ -1205,17 +1251,12 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
         }
         match which.note_control(value) {
             Some(control) => {
-                let managers = self.managers;
                 for entry in self.live.get(at).into_iter().flat_map(Live::responding) {
                     let id = entry.id;
-                    let control = match (managers.combined(at / KEYS, entry.kept), control) {
-                        // Its channels' Control Change 74 is what it has.
-                        (Some(_), control) if is_timbre(control) => continue,
-                        (Some(combined), NoteControl::Pressure(pressed)) => {
-                            NoteControl::Pressure(pressed.max(combined.pressure))
-                        }
-                        (_, control) => control,
-                    };
+                    let control = self
+                        .combined(at, entry)
+                        .and_then(|has| control_from_channels(has, control))
+                        .unwrap_or(control);
                     self.out.push(NoteEvent::Control { id, note, control });
                 }
             }
@@ -1234,7 +1275,8 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
     fn send_pitches(&mut self, at: usize, address: Address) {
         let note = Self::key(at);
         let bend = self.slot_bend(at, address);
-        let managers = self.managers;
+        let managers = &self.managers;
+        let places = &self.places;
         for entry in self
             .live
             .get_mut(at)
@@ -1242,10 +1284,11 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
             .flat_map(Live::responding_mut)
         {
             entry.bend = bend;
-            let combined = managers
-                .combined(at / KEYS, entry.kept)
-                .map_or(Semitones::new(0.0), |combined| combined.pitch);
-            let control = pitch_control(note, entry.own_pitch, entry.tuning, added(bend, combined));
+            let bend = with_channels(
+                bend,
+                managers.pitch(at / KEYS, manager::kept(places, entry)),
+            );
+            let control = pitch_control(note, entry.own_pitch, entry.tuning, bend);
             let id = entry.id;
             self.out.push(NoteEvent::Control { id, note, control });
         }
@@ -1260,14 +1303,20 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
         let Some(at) = self.slot(address, note) else {
             return;
         };
+        let own = self.stored_own(at);
         if management.detaches()
             && let Some(live) = self.live.get_mut(at)
         {
-            live.detach();
+            let without = live.detach(own, &mut self.places);
+            // A note without a Manager Channel reads its own values nowhere else.
+            if self.managers.any() {
+                self.losses += Losses::refused(without);
+            }
         }
         if management.resets() {
             let note = Self::key(at);
-            let managers = self.managers;
+            let managers = &self.managers;
+            let places = &self.places;
             for entry in self
                 .live
                 .get_mut(at)
@@ -1275,27 +1324,22 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
                 .flat_map(Live::responding_mut)
             {
                 let id = entry.id;
-                let combined = managers.combined(at / KEYS, entry.kept);
-                let pitch = combined.map_or(Semitones::new(0.0), |combined| combined.pitch);
+                let combined = managers.combined(at / KEYS, manager::kept(places, entry));
+                let pitch = managers.pitch(at / KEYS, manager::kept(places, entry));
                 if entry.own_pitch.is_some() || entry.bend.is_some() {
-                    let control = pitch_control(note, None, entry.tuning, added(None, pitch));
+                    let control =
+                        pitch_control(note, None, entry.tuning, with_channels(None, pitch));
                     self.out.push(NoteEvent::Cleared { id, note, control });
                 }
                 for control in stored_controls(&self.values, at) {
-                    let control = match (combined, control) {
-                        // What its channels give it stays.
-                        (Some(_), control) if is_timbre(control) => continue,
-                        (Some(combined), NoteControl::Pressure(_)) => {
-                            let pressure = NoteControl::Pressure(combined.pressure);
-                            self.out.push(NoteEvent::Control {
-                                id,
-                                note,
-                                control: pressure,
-                            });
-                            continue;
-                        }
-                        (_, control) => control.neutral(),
-                    };
+                    // What its channels give it stays.
+                    if let Some(control) =
+                        combined.and_then(|left| control_from_channels(left, control))
+                    {
+                        self.out.push(NoteEvent::Control { id, note, control });
+                        continue;
+                    }
+                    let control = control.neutral();
                     self.out.push(NoteEvent::Cleared { id, note, control });
                 }
             }
@@ -1355,12 +1399,11 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
         for (key, note) in (0..).map_while(NoteNumber::new).enumerate() {
             let at = channel * KEYS + key;
             if self.values.remove(at, PRESSURE_ID) {
-                let managers = self.managers;
                 for entry in self.live.get(at).into_iter().flat_map(Live::responding) {
                     let id = entry.id;
-                    let left = managers
-                        .combined(at / KEYS, entry.kept)
-                        .map_or(ControlValue::MIN, |combined| combined.pressure);
+                    let left = self
+                        .combined(at, entry)
+                        .map_or(ControlValue::MIN, |has| has.pressure);
                     let control = NoteControl::Pressure(left);
                     self.out.push(if left == ControlValue::MIN {
                         NoteEvent::Cleared { id, note, control }
@@ -1455,7 +1498,12 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
         if let Some(at) = self.slot(address, note)
             && let Some(live) = self.live.get_mut(at)
         {
-            live.remove(id);
+            live.remove(id, &mut self.places);
+            if live.notes[0].is_none()
+                && let Some(keys) = self.sounding.get_mut(at / KEYS)
+            {
+                *keys &= !(1 << (at % KEYS));
+            }
         }
     }
 }
@@ -1489,7 +1537,7 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
         if !self.values.copy_from(values) {
             return false;
         }
-        self.live.fill(Live::NONE);
+        self.end_all();
         self.ranges[..CHANNELS].copy_from_slice(&sensitivities);
         self.pressure_ranges[..CHANNELS].copy_from_slice(&pressure_ranges);
         true
@@ -1524,7 +1572,7 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
         let Some(channel) = self.channel_index(address) else {
             return;
         };
-        self.channel_slots_mut(address).fill(Live::NONE);
+        self.end_channel(address);
         for at in channel * KEYS..(channel + 1) * KEYS {
             self.values.clear(at);
         }
@@ -1565,9 +1613,8 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
     ) -> Option<(Semitones, Semitones)> {
         let stored = self.live_note(address, note, id)?;
         let key = key_pitch(note, stored.own_pitch, stored.tuning);
-        let combined = self
-            .combined(self.slot(address, note)?, stored)
-            .map_or(Semitones::new(0.0), |combined| combined.pitch);
+        let kept = manager::kept(&self.places, stored);
+        let combined = self.managers.pitch(address.channel.index(), kept);
         Some((key, per_note_bend(stored.bend) + combined))
     }
 
@@ -1585,10 +1632,7 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
             )
             .map(|value| Pitch::from_q7_25(value.get()));
         let bend = self.slot_bend(at, address);
-        let combined = self
-            .managers
-            .combined(at / KEYS, None)
-            .map_or(none, |combined| combined.pitch);
+        let combined = self.managers.pitch(at / KEYS, None);
         (key_pitch(note, own, none), per_note_bend(bend) + combined)
     }
 
@@ -1629,12 +1673,26 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
 
     /// Every note of `address`'s channel has ended. The values stay.
     pub(crate) fn end_channel(&mut self, address: Address) {
-        self.channel_slots_mut(address).fill(Live::NONE);
+        let Some(channel) = self.channel_index(address) else {
+            return;
+        };
+        let slots = self.live.get_mut(channel * KEYS..(channel + 1) * KEYS);
+        for live in slots.into_iter().flatten() {
+            for entry in live.notes.iter().flatten() {
+                self.places.free(entry.kept_at);
+            }
+            *live = Live::NONE;
+        }
+        if let Some(keys) = self.sounding.get_mut(channel) {
+            *keys = 0;
+        }
     }
 
     /// Every note has ended. The values and the sensitivities stay.
     pub(crate) fn end_all(&mut self) {
         self.live.fill(Live::NONE);
+        self.sounding = [0; CHANNELS];
+        self.places.free_all();
     }
 }
 

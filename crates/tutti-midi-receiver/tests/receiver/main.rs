@@ -9,6 +9,7 @@ mod checkpoint;
 mod coarse_tuning;
 mod events;
 mod items;
+mod managed_random;
 mod manager;
 mod master_tuning;
 mod no_alloc;

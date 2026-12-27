@@ -4,6 +4,7 @@ use tutti_midi_receiver::RoutedTimbre;
 use tutti_midi1::U14;
 use tutti_midi1::channel_voice::Message as Midi1;
 use tutti_ump::midi2::RegisteredPerNoteController;
+use tutti_units::Losses;
 
 use super::*;
 
@@ -154,6 +155,30 @@ fn the_pressure_is_the_larger_and_the_third_dimension_an_offset() {
     assert_eq!(timbre_of(&rig, 2), Some(0x7000_0000));
 }
 
+/// MIDI 2.0's Registered Per-Note Controller 74 offsets the two Control Changes 74 once more.
+#[test]
+fn a_per_note_controller_74_offsets_the_third_dimension_once_more() {
+    let mut rig = zone();
+    rig.send(MEMBER, note_on(60));
+    rig.send(MEMBER, timbre(0xA000_0000));
+    rig.send(MANAGER, timbre(0x7000_0000));
+    let own = ChannelVoice::RegisteredPerNoteController {
+        note: key(60),
+        controller: RegisteredPerNoteController::SoundController5.into(),
+        value: ControlValue::new(0x8800_0000),
+    };
+    let events = rig.send(MEMBER, own);
+    let told = events.iter().find_map(|event| match *event {
+        Event::PerNote(NoteEvent::Control {
+            control: NoteControl::Registered(_, value),
+            ..
+        }) => Some(value.get()),
+        _ => None,
+    });
+    assert_eq!(told, Some(0x9800_0000));
+    assert_eq!(timbre_of(&rig, 1), Some(0x9800_0000));
+}
+
 /// A Manager Channel's own note has its Poly Pressure and its Channel Pressure, the larger.
 #[test]
 fn a_note_of_the_manager_channel_has_its_own_channel_once() {
@@ -253,4 +278,97 @@ fn without_a_manager_channel_the_pitch_control_is_the_channels() {
     let events = rig.send(MEMBER, pressure(u32::MAX));
     assert_eq!(channel_pitches(&events), [(MEMBER, 12.0)]);
     close(rig.pitch(1), 72.0);
+}
+
+/// A Member Channel's notes with room for two sounding or fading ones.
+fn narrow() -> Rig {
+    let notes = midi1::Config::new(core::num::NonZeroUsize::new(2).unwrap());
+    let mut rig = Rig::new(Config::new(notes, INITIAL));
+    for number in [MANAGER, MEMBER] {
+        rig.receiver
+            .set_manager(channel(number), Some(channel(MANAGER)));
+    }
+    rig
+}
+
+/// Strikes `number` as note `id`, lifts it and moves its Member Channel's bend, so that it has
+/// values to keep.
+fn leave(rig: &mut Rig, number: u8, id: u32) {
+    let on = channel(MEMBER);
+    rig.receiver.receive(on, note_on(number), id, |_| None);
+    rig.receiver.receive(on, note_off(number), id, |_| None);
+    rig.send(MEMBER, bend(u32::MAX));
+    rig.send(MEMBER, bend(0x8000_0000));
+}
+
+/// A way for every note of the receiver to be over.
+type Way = fn(&mut Rig, u32);
+
+/// Every way a note ends gives back the place of the values it kept: after any of them many
+/// times over, a released note still keeps its own.
+#[test]
+fn a_note_that_is_over_gives_its_place_back() {
+    let ways: [(&str, Way); 6] = [
+        ("end", |rig, id| rig.receiver.end(id)),
+        ("stop", |rig, id| rig.receiver.stop(id)),
+        ("All Sound Off", |rig, _| {
+            rig.send(MEMBER, control_change(120, 0));
+        }),
+        ("clear", |rig, _| {
+            rig.receiver.clear_channel(channel(MEMBER));
+            rig.receiver
+                .set_channel_pressure_pitch_control(channel(MEMBER), Semitones::new(0.0));
+        }),
+        ("reset", |rig, _| rig.receiver.reset()),
+        ("restore", |rig, _| {
+            let saved = rig.receiver.checkpoint();
+            rig.receiver.restore(&saved).unwrap();
+        }),
+    ];
+    for (name, way) in ways {
+        let mut rig = narrow();
+        for id in 0..20 {
+            leave(&mut rig, 60, id);
+            way(&mut rig, id);
+        }
+        leave(&mut rig, 62, 100);
+        rig.send(MEMBER, bend(u32::MAX));
+        close(rig.pitch(100), 62.0);
+        assert_eq!(rig.receiver.losses(), Losses::ZERO, "{name}");
+    }
+    // Fading sounds the channel notes have forgotten end with their channel.
+    let mut rig = narrow();
+    for id in 0..20 {
+        leave(&mut rig, 60, id);
+        rig.receiver.stop_fading(id);
+        if id % 4 == 3 {
+            rig.send(MEMBER, control_change(120, 0));
+        }
+    }
+    assert_eq!(rig.receiver.losses(), Losses::evicted(10), "fading");
+    // Five strikes of one number: the oldest note goes.
+    let mut rig = narrow();
+    for id in 0..20 {
+        leave(&mut rig, 60, id);
+    }
+    rig.send(MEMBER, bend(u32::MAX));
+    close(rig.pitch(19), 60.0);
+}
+
+/// A fading sound the channel notes have forgotten still has its place, so a fifth value to
+/// keep finds none: it is counted, and that note goes on following its Member Channel.
+#[test]
+fn a_note_without_a_place_is_counted() {
+    let mut rig = narrow();
+    for id in 0..5 {
+        let number = 60 + id as u8;
+        leave(&mut rig, number, id);
+        rig.receiver.stop_fading(id);
+    }
+    rig.send(MEMBER, bend(u32::MAX));
+    close(rig.pitch(3), 63.0);
+    close(rig.pitch(4), 66.0);
+    let mut lost = Losses::evicted(3);
+    lost += Losses::refused(1);
+    assert_eq!(rig.receiver.losses(), lost);
 }

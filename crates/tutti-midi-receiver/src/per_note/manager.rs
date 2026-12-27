@@ -1,23 +1,31 @@
 //! What a channel with a Manager Channel adds to its notes (M1-100).
 //!
-//! The receiver gives the state each channel's [`Reading`] after every call that may have moved
-//! it; the state combines a note's own channel with the Manager Channel, and keeps for a note
-//! what its own channel had at its Note Off.
+//! The receiver gives the state each channel's [`ChannelReading`] after every call that may
+//! have moved it; the state combines a note's own channel with the Manager Channel and the
+//! note's own values, and keeps for a note what its own channel had at its Note Off.
 
+use alloc::vec;
+use alloc::vec::Vec;
+use core::num::NonZeroU16;
+
+use tutti_midi_set::Set;
 use tutti_midi1::MidiChannel;
 use tutti_midi1::channel_voice::NoteNumber;
 use tutti_ump::Address;
 use tutti_ump::midi2::{ControlValue, RegisteredPerNoteController};
-use tutti_units::{Normalized, RoundFrom, Semitones};
+use tutti_units::{Losses, Normalized, RoundFrom, Semitones};
 
 use super::{
-    CHANNELS, Entry, KEYS, NoteControl, NoteEvent, PRESSURE_ID, PerNoteState, per_note_bend,
-    pitch_control,
+    CHANNELS, Entry, KEYS, NoteControl, NoteEvent, PRESSURE_ID, PerNote, PerNoteState,
+    per_note_bend, pitch_control,
 };
 
-/// The three values of one channel that a note takes from its channel and its Manager Channel.
+/// The Registered Per-Note Controller of a note's Control Change 74.
+const TIMBRE: RegisteredPerNoteController = RegisteredPerNoteController::SoundController5;
+
+/// The four values of one channel that a note takes from its channel and its Manager Channel.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) struct Part {
+pub(crate) struct ChannelValues {
     /// The Pitch Bend over its sensitivity.
     pub(crate) bend: Semitones,
     /// The Channel Pressure.
@@ -28,9 +36,9 @@ pub(crate) struct Part {
     pub(crate) position: ControlValue,
 }
 
-impl Part {
+impl ChannelValues {
     /// What adds nothing.
-    const REST: Self = Self {
+    const NEUTRAL: Self = Self {
         bend: Semitones::new(0.0),
         pressure: ControlValue::MIN,
         timbre: ControlValue::CENTER,
@@ -40,23 +48,23 @@ impl Part {
 
 /// One channel as its notes and, for a Manager Channel, its Member Channels' notes read it.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) struct Reading {
-    pub(crate) part: Part,
+pub(crate) struct ChannelReading {
+    pub(crate) values: ChannelValues,
     /// The Pitch Control of the channel's routing of Channel Pressure, at full pressure.
     pub(crate) pressure_at_full: Semitones,
     /// The Pitch Control of its routing of Control Change 74, at full position.
     pub(crate) timbre_at_full: Semitones,
 }
 
-impl Reading {
-    pub(crate) const REST: Self = Self {
-        part: Part::REST,
+impl ChannelReading {
+    pub(crate) const NEUTRAL: Self = Self {
+        values: ChannelValues::NEUTRAL,
         pressure_at_full: Semitones::new(0.0),
         timbre_at_full: Semitones::new(0.0),
     };
 }
 
-/// What a note of a channel with a Manager Channel has of the two.
+/// What a note of a channel with a Manager Channel has of the two channels and itself.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Combined {
     /// Everything of the two channels that bends the note.
@@ -66,53 +74,197 @@ pub(crate) struct Combined {
     pub(crate) position: ControlValue,
 }
 
+impl Combined {
+    /// This with what a note was told of its own: its Poly Pressure, the larger again, and its
+    /// Registered Per-Note Controller 74, an offset again.
+    fn with_own(self, own: OwnValues) -> Self {
+        Self {
+            pressure: self.pressure.max(own.pressure),
+            timbre: own.timbre.map_or(self.timbre, |timbre| {
+                offset_from_center(self.timbre, timbre)
+            }),
+            ..self
+        }
+    }
+}
+
+/// What a note was told of its own of what its channels give it too.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct OwnValues {
+    /// Its Poly Pressure, at the minimum when it was told none.
+    pressure: ControlValue,
+    /// Its Registered Per-Note Controller 74.
+    timbre: Option<ControlValue>,
+}
+
+/// The values a released or detached note keeps.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct KeptValues {
+    /// What its Member Channel had at its Note Off, once that channel has moved on.
+    channel: Option<ChannelValues>,
+    /// What it had of its own at its Detach.
+    pub(super) own: OwnValues,
+}
+
+impl KeptValues {
+    const NEUTRAL: Self = Self {
+        channel: None,
+        own: OwnValues {
+            pressure: ControlValue::MIN,
+            timbre: None,
+        },
+    };
+}
+
+/// The index of a note's [`KeptValues`], counted from one: two bytes, so that every entry of
+/// the state stays as small as it can. A receiver with room for more than 32767 notes keeps the
+/// values of 65534.
+pub(super) type PlaceIndex = NonZeroU16;
+
+/// In place of an index: the note found no place when it was to keep what its Member Channel
+/// had, which was counted, and it goes on following.
+pub(super) const NO_PLACE: PlaceIndex = NonZeroU16::MAX;
+
+#[derive(Clone, Copy, Debug)]
+struct Place {
+    values: KeptValues,
+    /// The free place after this one, while this one is free.
+    next_free: Option<PlaceIndex>,
+}
+
+/// The places for [`KeptValues`], as many as were asked for at the start, the free ones in a
+/// list so that one is found or given back in constant time.
+#[derive(Clone, Debug)]
+pub(super) struct KeptPlaces {
+    places: Vec<Place>,
+    first_free: Option<PlaceIndex>,
+}
+
+impl KeptPlaces {
+    pub(super) const NONE: Self = Self {
+        places: Vec::new(),
+        first_free: None,
+    };
+
+    pub(super) fn new(room: usize) -> Self {
+        let place = Place {
+            values: KeptValues::NEUTRAL,
+            next_free: None,
+        };
+        let mut new = Self {
+            places: vec![place; room.min(usize::from(NO_PLACE.get()) - 1)],
+            first_free: None,
+        };
+        new.free_all();
+        new
+    }
+
+    pub(super) fn free_all(&mut self) {
+        let mut next = None;
+        for (index, place) in self.places.iter_mut().enumerate().rev() {
+            place.next_free = next;
+            next = u16::try_from(index + 1).ok().and_then(PlaceIndex::new);
+        }
+        self.first_free = next;
+    }
+
+    fn place_mut(&mut self, at: PlaceIndex) -> Option<&mut Place> {
+        self.places.get_mut(usize::from(at.get()) - 1)
+    }
+
+    /// The values at `at`, a free place found for them where there are none yet; `None` when
+    /// every place is taken.
+    pub(super) fn of(&mut self, at: &mut Option<PlaceIndex>) -> Option<&mut KeptValues> {
+        if at.is_none() {
+            let free = self.first_free?;
+            let place = self.place_mut(free)?;
+            place.values = KeptValues::NEUTRAL;
+            let next = place.next_free;
+            self.first_free = next;
+            *at = Some(free);
+        }
+        Some(&mut self.place_mut((*at)?)?.values)
+    }
+
+    #[inline]
+    pub(super) fn free(&mut self, at: Option<PlaceIndex>) {
+        let Some(at) = at else {
+            return;
+        };
+        let first = self.first_free;
+        if let Some(place) = self.place_mut(at) {
+            place.next_free = first;
+            self.first_free = Some(at);
+        }
+    }
+
+    fn get(&self, at: Option<PlaceIndex>) -> Option<&KeptValues> {
+        let place = self.places.get(usize::from(at?.get()) - 1)?;
+        Some(&place.values)
+    }
+}
+
+/// What `entry` keeps of its Member Channel.
+pub(super) fn kept<Id>(places: &KeptPlaces, entry: &Entry<Id>) -> Option<ChannelValues> {
+    places.get(entry.kept_at)?.channel
+}
+
 /// The Manager Channel of each channel of the first Group, and what each channel reads.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Managers {
-    of: [Option<MidiChannel>; CHANNELS],
-    readings: [Reading; CHANNELS],
+    managers: [Option<MidiChannel>; CHANNELS],
+    /// The channels that have one, so that a receiver without any pays one test.
+    managed: Set<MidiChannel>,
+    readings: [ChannelReading; CHANNELS],
 }
 
 impl Managers {
     pub(crate) const NONE: Self = Self {
-        of: [None; CHANNELS],
-        readings: [Reading::REST; CHANNELS],
+        managers: [None; CHANNELS],
+        managed: Set::EMPTY,
+        readings: [ChannelReading::NEUTRAL; CHANNELS],
     };
 
-    pub(crate) fn of(&self, channel: usize) -> Option<MidiChannel> {
-        self.of.get(channel).copied().flatten()
+    /// The Manager Channel of the channel at `channel`.
+    #[inline]
+    pub(crate) fn manager(&self, channel: usize) -> Option<MidiChannel> {
+        self.managers.get(channel).copied().flatten()
     }
 
-    pub(crate) fn set(&mut self, channel: usize, manager: Option<MidiChannel>) {
-        if let Some(of) = self.of.get_mut(channel) {
-            *of = manager;
-        }
-    }
-
+    #[inline]
     pub(crate) fn any(&self) -> bool {
-        self.of.iter().any(Option::is_some)
+        !self.managed.is_empty()
+    }
+
+    pub(crate) fn readings(&self) -> [ChannelReading; CHANNELS] {
+        self.readings
     }
 
     /// Whether `channel` has a Manager Channel other than itself.
     fn is_member(&self, channel: usize) -> bool {
-        self.of(channel)
+        self.manager(channel)
             .is_some_and(|manager| manager.index() != channel)
     }
 
-    /// What a note of `channel` has, given what its own channel had at its Note Off.
+    /// What the two channels give a note of `channel`, given what its own channel had at its
+    /// Note Off.
     ///
     /// The bends add (M1-100 Appendix C.1). M1-100 leaves the other two to the maker: the
     /// pressure is the larger of the two (Appendix D, Max), and Control Change 74 of the
     /// Manager Channel is an offset from the centre (Appendix D, Add).
-    pub(crate) fn combined(&self, channel: usize, kept: Option<Part>) -> Option<Combined> {
-        let manager = self.of(channel)?.index();
-        let own = if manager == channel {
-            Part::REST
-        } else {
-            kept.unwrap_or(self.readings.get(channel)?.part)
-        };
-        let managed = self.readings.get(manager)?.part;
+    #[inline]
+    pub(super) fn combined(&self, channel: usize, kept: Option<ChannelValues>) -> Option<Combined> {
+        if !self.any() {
+            return None;
+        }
+        let manager = self.manager(channel)?.index();
         let routing = self.readings.get(channel)?;
+        let own = if manager == channel {
+            ChannelValues::NEUTRAL
+        } else {
+            kept.unwrap_or(routing.values)
+        };
+        let managed = self.readings.get(manager)?.values;
         let pressure = own.pressure.max(managed.pressure);
         let position = offset_from_center(own.position, managed.position);
         let pitch = own.bend
@@ -126,6 +278,13 @@ impl Managers {
             position,
         })
     }
+
+    /// What the two channels add to the pitch of such a note: nothing without a Manager Channel.
+    #[inline]
+    pub(super) fn pitch(&self, channel: usize, kept: Option<ChannelValues>) -> Semitones {
+        self.combined(channel, kept)
+            .map_or(Semitones::new(0.0), |combined| combined.pitch)
+    }
 }
 
 /// `value` moved as far as `offset` is from the centre.
@@ -136,10 +295,36 @@ fn offset_from_center(value: ControlValue, offset: ControlValue) -> ControlValue
 }
 
 impl<Id: Copy + Eq> PerNoteState<Id> {
-    /// What the channel of slot `at` and its Manager Channel give `entry`.
+    /// What the Note Number of slot `at` was told of what its channels give too.
+    pub(super) fn stored_own(&self, at: usize) -> OwnValues {
+        let pressure = self.values.get(at, PRESSURE_ID);
+        OwnValues {
+            pressure: pressure.unwrap_or(ControlValue::MIN),
+            timbre: self.values.get(at, PerNote::Registered(TIMBRE).id()),
+        }
+    }
+
+    /// What `entry` of slot `at` has of its own: its number's, or what it had at a Detach.
+    fn own(&self, at: usize, entry: &Entry<Id>) -> OwnValues {
+        let detached = entry.detached.then(|| self.places.get(entry.kept_at));
+        detached
+            .flatten()
+            .map_or_else(|| self.stored_own(at), |values| values.own)
+    }
+
+    /// What `entry` of slot `at` has, where its channel has a Manager Channel.
     pub(super) fn combined(&self, at: usize, entry: &Entry<Id>) -> Option<Combined> {
         // The Manager Channels are those of the first Group, the only one a receiver has.
-        self.managers.combined(at / KEYS, entry.kept)
+        let combined = self
+            .managers
+            .combined(at / KEYS, kept(&self.places, entry))?;
+        Some(combined.with_own(self.own(at, entry)))
+    }
+
+    /// This with room for what `notes` released or detached notes keep.
+    pub(crate) fn with_kept_room(mut self, notes: usize) -> Self {
+        self.places = KeptPlaces::new(notes);
+        self
     }
 
     /// Takes what each channel reads now, and tells each note what that moves. A note that has
@@ -147,7 +332,7 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
     /// (M1-100 sections 2.2.6 to 2.2.8), and goes on following its Manager Channel.
     pub(crate) fn follow_channels(
         &mut self,
-        readings: [Reading; CHANNELS],
+        readings: [ChannelReading; CHANNELS],
         mut tell: impl FnMut(NoteEvent<Id>),
     ) {
         let before = self.managers;
@@ -155,22 +340,14 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
             return;
         }
         for channel in (0..CHANNELS).filter(|&channel| before.is_member(channel)) {
-            let part = before.readings[channel].part;
-            if part == readings[channel].part {
-                continue;
-            }
-            let slots = self.live.get_mut(channel * KEYS..(channel + 1) * KEYS);
-            for live in slots.into_iter().flatten() {
-                for entry in live.notes.iter_mut().flatten() {
-                    if entry.released && entry.kept.is_none() {
-                        entry.kept = Some(part);
-                    }
-                }
+            let values = before.readings[channel].values;
+            if values != readings[channel].values {
+                self.keep_released(channel, values);
             }
         }
         self.managers.readings = readings;
         for channel in 0..CHANNELS {
-            let Some(manager) = before.of(channel).map(MidiChannel::index) else {
+            let Some(manager) = before.manager(channel).map(MidiChannel::index) else {
                 continue;
             };
             if before.readings[channel] != readings[channel]
@@ -187,16 +364,80 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
         &mut self,
         channel: MidiChannel,
         manager: Option<MidiChannel>,
-        readings: [Reading; CHANNELS],
+        readings: [ChannelReading; CHANNELS],
         mut tell: impl FnMut(NoteEvent<Id>),
     ) {
+        let index = channel.index();
         let before = self.managers;
-        if before.of(channel.index()) == manager {
+        if before.manager(index) == manager {
             return;
         }
-        self.managers.set(channel.index(), manager);
+        if let Some(of) = self.managers.managers.get_mut(index) {
+            *of = manager;
+            if manager.is_some() {
+                self.managers.managed.insert(channel);
+            } else {
+                self.managers.managed.remove(channel);
+            }
+        }
         self.managers.readings = readings;
-        self.tell_channel(channel.index(), &before, &mut tell);
+        self.tell_channel(index, &before, &mut tell);
+        // What a note keeps is a Member Channel's.
+        if !self.managers.is_member(index) {
+            self.for_each_entry_mut(index, |entry, places| {
+                if entry.kept_at == Some(NO_PLACE) {
+                    entry.kept_at = None;
+                } else if let Some(at) = entry.kept_at
+                    && let Some(place) = places.place_mut(at)
+                {
+                    place.values.channel = None;
+                }
+            });
+        }
+    }
+
+    /// The slots of `channel` of the first Group that have a note.
+    fn sounding_slots(&self, channel: usize) -> impl Iterator<Item = usize> + use<Id> {
+        let mut keys = self.sounding.get(channel).copied().unwrap_or(0);
+        core::iter::from_fn(move || {
+            let key = (keys != 0).then(|| keys.trailing_zeros() as usize)?;
+            keys &= keys - 1;
+            Some(channel * KEYS + key)
+        })
+    }
+
+    /// Calls `each` with every note of `channel` and the places for what it keeps.
+    fn for_each_entry_mut(
+        &mut self,
+        channel: usize,
+        mut each: impl FnMut(&mut Entry<Id>, &mut KeptPlaces),
+    ) {
+        for at in self.sounding_slots(channel) {
+            if let Some(live) = self.live.get_mut(at) {
+                for entry in live.notes.iter_mut().flatten() {
+                    each(entry, &mut self.places);
+                }
+            }
+        }
+    }
+
+    /// Has each note of `channel` that had its Note Off keep `values`, if it keeps none yet.
+    fn keep_released(&mut self, channel: usize, values: ChannelValues) {
+        let mut without = 0;
+        self.for_each_entry_mut(channel, |entry, places| {
+            if entry.released && entry.kept_at != Some(NO_PLACE) {
+                match places.of(&mut entry.kept_at) {
+                    Some(kept) => {
+                        kept.channel.get_or_insert(values);
+                    }
+                    None => {
+                        entry.kept_at = Some(NO_PLACE);
+                        without += 1;
+                    }
+                }
+            }
+        });
+        self.losses += Losses::refused(without);
     }
 
     /// Tells the notes of `channel` what differs from what they had under `before`.
@@ -206,13 +447,15 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
         before: &Managers,
         tell: &mut impl FnMut(NoteEvent<Id>),
     ) {
-        for at in channel * KEYS..(channel + 1) * KEYS {
+        for at in self.sounding_slots(channel) {
             let Some(live) = self.live.get(at) else {
                 continue;
             };
             for entry in live.notes.iter().flatten() {
-                let was = before.combined(channel, entry.kept);
-                let now = self.managers.combined(channel, entry.kept);
+                let own = self.own(at, entry);
+                let was = before.combined(channel, kept(&self.places, entry));
+                let was = was.map(|combined| combined.with_own(own));
+                let now = self.combined(at, entry);
                 let (id, note) = (entry.id, Self::key(at));
                 let mut say = |control| tell(NoteEvent::Control { id, note, control });
                 let pitch = |combined: Option<Combined>| {
@@ -227,20 +470,18 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
                         Some(bend),
                     ));
                 }
-                let pressed = self.values.get(at, PRESSURE_ID);
-                let pressed = pressed.unwrap_or(ControlValue::MIN);
                 let pressure = |combined: Option<Combined>| {
-                    combined.map_or(pressed, |combined| pressed.max(combined.pressure))
+                    combined.map_or(own.pressure, |combined| combined.pressure)
                 };
                 if pressure(was) != pressure(now) {
                     say(NoteControl::Pressure(pressure(now)));
                 }
-                let timbre = |combined: Option<Combined>| combined.map(|combined| combined.timbre);
-                if timbre(was) != timbre(now)
-                    && let Some(value) = timbre(now)
-                {
-                    let knob = RegisteredPerNoteController::SoundController5;
-                    say(NoteControl::Registered(knob, value));
+                let timbre = |combined: Option<Combined>| {
+                    let alone = own.timbre.unwrap_or(ControlValue::CENTER);
+                    combined.map_or(alone, |combined| combined.timbre)
+                };
+                if timbre(was) != timbre(now) {
+                    say(NoteControl::Registered(TIMBRE, timbre(now)));
                 }
             }
         }
@@ -250,8 +491,7 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
         &self.managers
     }
 
-    /// What note `id` has of its channel and its Manager Channel, or `None` where the channel
-    /// has no Manager Channel.
+    /// What note `id` has, or `None` where its channel has no Manager Channel.
     pub(crate) fn note_combined(
         &self,
         address: Address,

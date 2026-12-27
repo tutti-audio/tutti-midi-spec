@@ -147,8 +147,9 @@
 //!   [`receive_ignored_note_off`](Receiver::receive_ignored_note_off). For a note that takes no
 //!   Note Off, call [`release`](Receiver::release), then [`end`](Receiver::end) when its sound is
 //!   over. A System On is [`reset`](Receiver::reset).
-//! - **MPE** (MIDI Polyphonic Expression): start and end a zone's notes here for their pedals and
-//!   releases, and take their pitch, pressure and timbre from the MPE receiver.
+//! - **MPE** (MIDI Polyphonic Expression): give each channel of a zone its Manager Channel with
+//!   [`set_manager`](Receiver::set_manager), and each note's pitch, pressure and timbre are those
+//!   of its two channels. Which channels make a zone is for the layer above.
 //!
 //! # Memory
 //!

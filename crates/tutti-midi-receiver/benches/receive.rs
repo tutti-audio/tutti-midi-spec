@@ -319,5 +319,39 @@ fn checkpoint(criterion: &mut Criterion) {
     });
 }
 
-criterion_group!(benches, receive, chase, song, checkpoint);
+/// A Manager Channel with Member Channels, and one note on each Member Channel or all sixteen on
+/// the first.
+fn zone(criterion: &mut Criterion) {
+    let manager = MidiChannel::new(0).unwrap();
+    let member = MidiChannel::new(1).unwrap();
+    let velocity = Velocity::new(0x8000);
+    let note = |number: u8| NoteNumber::new(number).unwrap();
+    let mut run = |name: &str, notes: &[(u8, u8)], on: MidiChannel| {
+        let mut receiver = receiver();
+        for channel in MidiChannel::all() {
+            receiver.set_manager(channel, Some(manager));
+        }
+        for &(channel, number) in notes {
+            let channel = MidiChannel::new(channel).unwrap();
+            let message = ChannelVoice::note_on(note(number), velocity);
+            receiver.receive(channel, message, u32::from(number), |_| None);
+        }
+        let bends = [1 << 30, 3 << 30].map(|v| ChannelVoice::PitchBend(BendValue::new(v)));
+        let mut i = 0;
+        criterion.bench_function(name, |bencher| {
+            bencher.iter(|| {
+                i += 1;
+                receiver.receive(on, black_box(bends[i % 2]), 0, |_| None);
+                black_box(core::iter::from_fn(|| receiver.next_event()).count())
+            })
+        });
+    };
+    let sixteen: Vec<(u8, u8)> = (0..16).map(|n| (1, 40 + n)).collect();
+    let each: Vec<(u8, u8)> = (1..16).map(|n| (n, 40 + n)).collect();
+    run("zone/member_bend_1_note", &[(1, 60)], member);
+    run("zone/member_bend_16_notes", &sixteen, member);
+    run("zone/manager_bend_15_members", &each, manager);
+}
+
+criterion_group!(benches, receive, chase, song, checkpoint, zone);
 criterion_main!(benches);
