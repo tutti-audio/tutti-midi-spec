@@ -72,12 +72,26 @@
 //! are is the instrument's to say (General MIDI 2 calls them Rhythm Channels). Every channel is
 //! tuned until you say otherwise.
 //!
+//! # Controller Destination Setting
+//!
+//! A message routes a channel's Channel Pressure, its Poly Pressure or one of its Control Changes
+//! to sound parameters (CA-022), and
+//! [`controller_destinations`](Receiver::controller_destinations) says what a channel has. The
+//! ranges are those of General MIDI 2 section 4.6, and so is what a routed controller does:
+//! only what its message says. Its position is kept with the routing and it stops doing its own
+//! job, so a routed Channel Volume leaves the volume where it was. A pedal let up is still let
+//! up. A message for another controller returns the one before to its default.
+//!
+//! **Pitch Control is applied here.** Channel Pressure and the controller move the channel's
+//! pitch, and Poly Pressure the pitch of its own note, each its range times its position, evenly.
+//! The other parameters are your instrument's to apply.
+//!
 //! # System On
 //!
 //! [`reset`](Receiver::reset) does what General MIDI 2 asks of System On: the initial status (GM2
 //! section 4.9.1, p.22). The Master Volume, Balance and Tuning go back to their defaults, whichever
 //! ID they were sent to (sections 4.1 to 4.3, p.16). Every channel plays equal temperament (section
-//! 2.7.1.1, p.3).
+//! 2.7.1.1, p.3). No channel is routed to anything.
 //!
 //! Neither GM2 nor the MIDI Tuning Standard says to clear the tuning memory, so stored programs
 //! stay. A channel plays equal temperament even if the program it starts on, 0 of bank 0, holds
@@ -99,12 +113,13 @@ use tutti_midi_receiver::{ChannelItem, ChannelSettings};
 use tutti_midi_receiver::{Event, NotePitch, PerNote};
 use tutti_midi_set::Set;
 use tutti_midi1::channel_voice::{self as midi1_voice, NoteNumber};
+use tutti_midi1::control_change::ControllerNumber;
 use tutti_midi1::parameter_number::{DataEntry, Rpn};
 use tutti_midi1::receiver as midi1;
 use tutti_midi1::{MidiChannel, U7};
 use tutti_ump::Group;
-use tutti_ump::midi2::ChannelVoice;
 use tutti_ump::midi2::RegisteredPerNoteController;
+use tutti_ump::midi2::{ChannelVoice, ControlValue};
 use tutti_units::{Losses, Semitones};
 
 use crate::device_control::{self, master::Master};
@@ -112,6 +127,10 @@ use crate::tuning::{
     Capacity, Changed, KeyChanges, KeyTable, Name, NoSuchTuning, NonRealTime, RealTime, Store,
 };
 use crate::{Addressed, DeviceId, Recipient, Universal, universal};
+
+mod routes;
+
+use routes::{Route, RoutedPitch};
 
 /// What a [`Receiver`] is built with.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -187,6 +206,9 @@ pub struct Changes {
     pub master: bool,
     /// A tuning was stored or selected.
     pub tuning: bool,
+    /// The channels whose [`controller_destinations`](Receiver::controller_destinations) a
+    /// message gave, or whose routed controller it moved.
+    pub routes: Set<MidiChannel>,
 }
 
 /// How far a key sounds from equal temperament, in the parts the tuning messages move apart.
@@ -271,6 +293,9 @@ pub struct Checkpoint {
     master: Master,
     tuned: Set<MidiChannel>,
     equal_tempered: Set<MidiChannel>,
+    routes: [Route; 16],
+    routed: Set<MidiChannel>,
+    routed_pitch: [RoutedPitch; 16],
 }
 
 /// A [`Checkpoint`] from a receiver with other room; nothing was restored.
@@ -342,6 +367,11 @@ pub struct Receiver<Id> {
     /// The channels on program 0 of bank 0 by a [`reset`](Receiver::reset), which has not been
     /// stored into since: they play equal temperament.
     equal_tempered: Set<MidiChannel>,
+    routes: [Route; 16],
+    /// The channels that take a Controller Destination Setting.
+    routed: Set<MidiChannel>,
+    /// What the routings last gave the channel voice receiver.
+    routed_pitch: [RoutedPitch; 16],
     /// Oldest first.
     sounding: Vec<Sounding<Id>>,
     out: Vec<Event<Id>>,
@@ -372,6 +402,9 @@ impl<Id: Copy + Eq> Clone for Receiver<Id> {
             master: self.master,
             tuned: self.tuned,
             equal_tempered: self.equal_tempered,
+            routes: self.routes,
+            routed: self.routed,
+            routed_pitch: self.routed_pitch,
             sounding,
             out,
             given: self.given,
@@ -408,6 +441,9 @@ impl<Id: Copy + Eq> Receiver<Id> {
             master: Master::new(),
             tuned: MidiChannel::all().collect(),
             equal_tempered: Set::masked(0),
+            routes: [Route::default(); 16],
+            routed: MidiChannel::all().collect(),
+            routed_pitch: [RoutedPitch::NONE; 16],
             sounding: Vec::with_capacity(sounding_capacity(notes)),
             out: Vec::with_capacity(config.max_events()),
             given: 0,
@@ -443,6 +479,12 @@ impl<Id: Copy + Eq> Receiver<Id> {
         channel: MidiChannel,
         message: midi1_voice::Message,
     ) -> Option<ChannelVoice> {
+        // A routed Data Entry or High Resolution Velocity Prefix is no part of a sequence.
+        if let midi1_voice::Message::ControlChange { controller, value } = message
+            && self.is_routed_controller(channel, controller)
+        {
+            return Some(ChannelVoice::control_change(controller, value.into()));
+        }
         self.channel_voice.translate(channel, message)
     }
 
@@ -514,7 +556,12 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// ```
     pub fn take_changes(&mut self) -> Changes {
         let mut changes = core::mem::take(&mut self.changes);
-        changes.base = self.channel_voice.take_changes();
+        // With what this receiver changed of it by its own calls.
+        let base = self.channel_voice.take_changes();
+        changes.base.channels = changes.base.channels.union(base.channels);
+        changes.base.items |= base.items;
+        changes.base.controllers = changes.base.controllers.union(base.controllers);
+        changes.base.parameters = changes.base.parameters.union(base.parameters);
         changes
     }
 
@@ -555,6 +602,17 @@ impl<Id: Copy + Eq> Receiver<Id> {
         choose: impl FnOnce(midi1::KeysDown<'_, Id, NoteData>) -> Option<Id>,
     ) -> Option<Id> {
         self.begin();
+        let mut reset = None;
+        if let ChannelVoice::ControlChange { controller, value } = message {
+            if self.take_routed(channel, controller, value) {
+                return None;
+            }
+            // Read before the message can move the mode.
+            let omni = self.channel_voice.channel_notes().is_omni_on(channel);
+            if controller == ControllerNumber::RESET_ALL_CONTROLLERS && !omni {
+                reset = Some(value);
+            }
+        }
         let read = self.channel_voice.channel_notes().voice_channel(channel);
         let selected = match read {
             Some(read) => match self.apply_selection(read, message) {
@@ -586,6 +644,10 @@ impl<Id: Copy + Eq> Receiver<Id> {
         if let Some(read) = selected {
             self.retune(TuningPart::Program, |note, _| note == read);
         }
+        if let Some(value) = reset {
+            self.reset_position(channel, value);
+        }
+        self.apply_routing(channel);
         note
     }
 
@@ -600,6 +662,22 @@ impl<Id: Copy + Eq> Receiver<Id> {
         start: &ChannelSettings,
     ) {
         self.begin();
+        if let ChannelItem::Controller(data) = item
+            && self.is_routed_controller(channel, data.get())
+        {
+            self.return_position(channel, start);
+        }
+        self.return_base_item(channel, item, start);
+        self.apply_routing(channel);
+    }
+
+    /// The channel voice receiver's part of [`return_item`](Self::return_item).
+    fn return_base_item(
+        &mut self,
+        channel: MidiChannel,
+        item: ChannelItem,
+        start: &ChannelSettings,
+    ) {
         let tunings = Tunings {
             store: &self.store,
             selected: selections(&self.channel_voice),
@@ -655,6 +733,9 @@ impl<Id: Copy + Eq> Receiver<Id> {
             }
             Universal::RealTime(universal::RealTime::MidiTuningStandard(message)) => {
                 self.apply_real_time_tuning(&message);
+            }
+            Universal::RealTime(universal::RealTime::ControllerDestinationSetting(message)) => {
+                self.apply_destinations(&message);
             }
             _ => {}
         }
@@ -840,6 +921,8 @@ impl<Id: Copy + Eq> Receiver<Id> {
         self.begin();
         self.channel_voice.reset_channel(channel, start);
         self.take_events();
+        self.return_position(channel, start);
+        self.apply_routing(channel);
     }
 
     /// Does what Reset All Controllers does to `channel`, leaving its pedals
@@ -850,6 +933,8 @@ impl<Id: Copy + Eq> Receiver<Id> {
         self.begin();
         self.channel_voice.reset_controllers(channel);
         self.take_events();
+        self.reset_position(channel, ControlValue::MIN);
+        self.apply_routing(channel);
     }
 
     /// Stops every note of `channel`, fading ones too, and forgets its pedals, mode and per-note
@@ -864,6 +949,8 @@ impl<Id: Copy + Eq> Receiver<Id> {
         self.sounding.retain(|note| note.channel != channel);
         self.channel_voice.clear_channel(channel);
         self.take_events();
+        self.routes[channel.index()] = Route::default();
+        self.routed_pitch[channel.index()] = RoutedPitch::NONE;
     }
 
     /// Copies to channel `to` what channel `from` was told, apart from its notes
@@ -937,6 +1024,8 @@ impl<Id: Copy + Eq> Receiver<Id> {
         });
         self.take_events();
         self.retune(TuningPart::Program, |note, _| note == read);
+        self.routes[read.index()] = self.routes[source.index()];
+        self.apply_routing(read);
     }
 
     /// Returns the registered parameter the MIDI 1.0 input of `channel` has selected
@@ -1027,6 +1116,9 @@ impl<Id: Copy + Eq> Receiver<Id> {
             master,
             tuned,
             equal_tempered,
+            routes,
+            routed,
+            routed_pitch,
             sounding: _,
             out: _,
             given: _,
@@ -1038,6 +1130,9 @@ impl<Id: Copy + Eq> Receiver<Id> {
             master: *master,
             tuned: *tuned,
             equal_tempered: *equal_tempered,
+            routes: *routes,
+            routed: *routed,
+            routed_pitch: *routed_pitch,
         }
     }
 
@@ -1083,6 +1178,9 @@ impl<Id: Copy + Eq> Receiver<Id> {
             master,
             tuned,
             equal_tempered,
+            routes,
+            routed,
+            routed_pitch,
         } = checkpoint;
         // Every room is checked before anything changes.
         self.channel_voice.check_capacity(channel_voice)?;
@@ -1097,6 +1195,9 @@ impl<Id: Copy + Eq> Receiver<Id> {
         self.master = *master;
         self.tuned = *tuned;
         self.equal_tempered = *equal_tempered;
+        self.routes = *routes;
+        self.routed = *routed;
+        self.routed_pitch = *routed_pitch;
         self.take_events();
         self.sounding.clear();
         Ok(())
@@ -1123,6 +1224,8 @@ impl<Id: Copy + Eq> Receiver<Id> {
         self.store.clear_offsets();
         self.master = Master::new();
         self.equal_tempered = MidiChannel::all().collect();
+        self.routes = [Route::default(); 16];
+        self.routed_pitch = [RoutedPitch::NONE; 16];
     }
 
     /// Returns the underlying receiver: keys, pedals, controllers, and every note's and channel's

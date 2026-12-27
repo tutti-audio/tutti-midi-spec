@@ -204,7 +204,7 @@ use tutti_midi1::reset_all_controllers;
 use tutti_midi1::{MidiChannel, U7};
 use tutti_ump::midi2::{Bank, ChannelVoice, ControlValue};
 use tutti_ump::{Address, Group, Message, Ump, sysex7};
-use tutti_units::{Losses, Normalized, RoundFrom, Semitones};
+use tutti_units::{Losses, Normalized, Semitones};
 use tutti_universal_sysex::controller_destination_setting::{self, ControlSource};
 use tutti_universal_sysex::device_control;
 use tutti_universal_sysex::device_control::global_parameter_control::{
@@ -1145,13 +1145,8 @@ impl<Id: Copy + Eq> Receiver<Id> {
         pressure: f64,
         position: Option<ControlValue>,
     ) -> Semitones {
-        let routing = self.controller_destinations(channel);
-        let mut pitch = routing.channel_pressure.pitch_offset() * pressure;
-        if let Some(routed) = routing.control_change {
-            let position = Normalized::round_from(position.unwrap_or(routed.position));
-            pitch += routed.ranges.pitch_offset() * position.get();
-        }
-        pitch
+        self.controller_destinations(channel)
+            .pitch_offset(Normalized::clamped(pressure), position)
     }
 
     /// Gives the universal receiver what `channel`'s routings add to its pitch now, and says
@@ -1380,6 +1375,8 @@ impl<Id: Copy + Eq> Receiver<Id> {
         let positions = &self.positions[channel.index()];
         Routing {
             channel_pressure: route.channel_pressure,
+            // General MIDI 2 does not require it, and ignores its message.
+            poly_pressure: Ranges::default(),
             control_change: route
                 .control_change
                 .map(|(controller, ranges)| ControlChange {

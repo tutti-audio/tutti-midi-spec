@@ -1012,8 +1012,6 @@ impl ChannelSettings {
         }
     }
 
-    /// Resets what a Reset All Controllers message of `value` resets of these settings, on a
-    /// channel with `lists` that started as `start`.
     /// The controllers a Reset All Controllers of `value` under `lists` names: RP-015's and
     /// the lists', whatever it makes of each.
     pub(crate) fn reset_names(
@@ -1031,7 +1029,27 @@ impl ChannelSettings {
             })
     }
 
-    pub(crate) fn reset_by(&mut self, lists: &ResetLists, value: ControlValue, start: &Self) {
+    /// Resets what a Reset All Controllers message of `value` resets of these settings, on a
+    /// channel with `lists` that started as `start`: RP-015's controls, as
+    /// [`reset_all_controllers`](Self::reset_all_controllers), and what the lists say.
+    ///
+    /// A receiver does this itself. It is for a layer that keeps a controller's value apart from
+    /// the channel's settings.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_receiver::{ChannelSettings, ResetLists};
+    /// use tutti_midi_receiver::midi1::control_change::ControllerNumber;
+    /// use tutti_ump::midi2::ControlValue;
+    ///
+    /// let start = ChannelSettings::DEFAULT;
+    /// let mut channel = start;
+    /// channel.set_controller(ControllerNumber::MODULATION_WHEEL, ControlValue::MAX);
+    /// channel.reset_by(&ResetLists::NONE, ControlValue::MIN, &start);
+    /// assert_eq!(channel.controller(ControllerNumber::MODULATION_WHEEL), ControlValue::MIN);
+    /// ```
+    pub fn reset_by(&mut self, lists: &ResetLists, value: ControlValue, start: &Self) {
         let before = *self;
         self.reset_all_controllers();
         for data in (0..=127)

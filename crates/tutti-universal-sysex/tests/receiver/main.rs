@@ -12,6 +12,7 @@ mod mono_return;
 mod no_alloc;
 mod pitch;
 mod reset;
+mod routes;
 mod tuning;
 
 use core::num::NonZeroUsize;

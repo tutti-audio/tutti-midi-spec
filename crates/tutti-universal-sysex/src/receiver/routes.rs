@@ -1,0 +1,315 @@
+//! Controller Destination Setting (CA-022): what each Channel's pressures and its one routed
+//! Control Change do, and the pitch they give its notes.
+
+use tutti_midi_receiver::{ChannelItem, ChannelSettings, DataController};
+use tutti_midi_set::Set;
+use tutti_midi1::MidiChannel;
+use tutti_midi1::control_change::ControllerNumber;
+use tutti_ump::midi2::ControlValue;
+use tutti_units::Semitones;
+
+use super::Receiver;
+use crate::controller_destination_setting::{self as setting, ControlChange, Ranges, Routing};
+
+/// The pedals and switches a value below 64 lifts, so a routed one still lets go of what it
+/// kept before it was routed.
+const SWITCHES: [ControllerNumber; 4] = [
+    ControllerNumber::DAMPER_PEDAL,
+    ControllerNumber::SOSTENUTO,
+    ControllerNumber::SOFT_PEDAL,
+    ControllerNumber::HOLD_2,
+];
+
+/// What the messages gave one Channel, and where its routed controller is.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) struct Route {
+    channel_pressure: Ranges,
+    poly_pressure: Ranges,
+    control: Option<Control>,
+}
+
+/// The routed Control Change. Its position is kept here: the Channel's settings do not take it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Control {
+    number: setting::ControllerNumber,
+    ranges: Ranges,
+    position: ControlValue,
+}
+
+impl Route {
+    fn controller(self) -> Option<ControllerNumber> {
+        ControllerNumber::new(self.control?.number.get())
+    }
+}
+
+/// What a Channel's routing adds to the pitch of its notes: to all of them, and to one at full
+/// Poly Pressure.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct RoutedPitch {
+    channel: Semitones,
+    poly_at_full: Semitones,
+}
+
+impl RoutedPitch {
+    pub(super) const NONE: Self = Self {
+        channel: Semitones::new(0.0),
+        poly_at_full: Semitones::new(0.0),
+    };
+}
+
+impl<Id: Copy + Eq> Receiver<Id> {
+    /// Returns what Channel Pressure, Poly Pressure and the routed Control Change of `channel`
+    /// do, as the latest Controller Destination Setting messages said. It is the default for a
+    /// channel [not routed](Self::set_routed_channels).
+    ///
+    /// # Examples
+    ///
+    /// Route a channel's pressure to a whole octave of pitch:
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_midi1::{MidiChannel, U7, receiver as midi1};
+    /// # use tutti_midi_receiver::ChannelSettings;
+    /// # use tutti_midi_receiver as channel_voice;
+    /// # use tutti_ump::Group;
+    /// # use tutti_units::Semitones;
+    /// # use tutti_universal_sysex::receiver::{Config, Receiver};
+    /// # use tutti_universal_sysex::tuning::Capacity;
+    /// use tutti_ump::reserved::MaybeReserved;
+    /// use tutti_universal_sysex::controller_destination_setting::{
+    ///     ControlSource, ControlledParameter, Destination, Message,
+    /// };
+    /// use tutti_universal_sysex::universal::RealTime;
+    /// use tutti_universal_sysex::{Addressed, Recipient, Universal};
+    /// # let notes = midi1::Config::new(NonZeroUsize::new(16).unwrap());
+    /// # let channel_voice = channel_voice::Config::new(notes, ChannelSettings::DEFAULT);
+    /// # let config = Config::new(channel_voice, Capacity::DEFAULT);
+    /// # let mut receiver = Receiver::<u32>::new(Group::MIN, config);
+    /// # let channel = MidiChannel::MIN;
+    ///
+    /// let octave = Destination {
+    ///     parameter: MaybeReserved::Value(ControlledParameter::Pitch),
+    ///     range: U7::new(0x4C).unwrap(),
+    /// };
+    /// let message = Message::new(ControlSource::ChannelPressure, channel)
+    ///     .with_destination(octave)
+    ///     .unwrap();
+    /// receiver.receive_universal(Addressed {
+    ///     device_id: Recipient::AllCall,
+    ///     message: Universal::RealTime(RealTime::ControllerDestinationSetting(message)),
+    /// });
+    /// let routing = receiver.controller_destinations(channel);
+    /// assert_eq!(routing.channel_pressure.pitch_offset(), Semitones::new(12.0));
+    /// assert!(receiver.take_changes().routes.contains(channel));
+    /// ```
+    #[must_use]
+    pub fn controller_destinations(&self, channel: MidiChannel) -> Routing {
+        if !self.routed.contains(channel) {
+            return Routing::default();
+        }
+        let route = self.routes[channel.index()];
+        Routing {
+            channel_pressure: route.channel_pressure,
+            poly_pressure: route.poly_pressure,
+            control_change: route.control.map(|control| ControlChange {
+                controller: control.number,
+                ranges: control.ranges,
+                position: control.position,
+            }),
+        }
+    }
+
+    /// Sets which channels take a Controller Destination Setting: all of them at first. The
+    /// others ignore the message and their controllers do their own jobs.
+    ///
+    /// General MIDI 2 leaves its rhythm channels out (section 4.6). What a channel was given
+    /// stays and returns with it.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_midi1::{MidiChannel, receiver as midi1};
+    /// # use tutti_midi_receiver::ChannelSettings;
+    /// # use tutti_midi_receiver as channel_voice;
+    /// # use tutti_ump::Group;
+    /// # use tutti_universal_sysex::receiver::{Config, Receiver};
+    /// # use tutti_universal_sysex::tuning::Capacity;
+    /// use tutti_midi_set::Set;
+    /// # let notes = midi1::Config::new(NonZeroUsize::new(16).unwrap());
+    /// # let channel_voice = channel_voice::Config::new(notes, ChannelSettings::DEFAULT);
+    /// # let config = Config::new(channel_voice, Capacity::DEFAULT);
+    /// # let mut receiver = Receiver::<u32>::new(Group::MIN, config);
+    ///
+    /// let drums = MidiChannel::new(9).unwrap();
+    /// let others: Set<MidiChannel> = MidiChannel::all().filter(|&c| c != drums).collect();
+    /// receiver.set_routed_channels(others);
+    /// assert!(!receiver.routed_channels().contains(drums));
+    /// ```
+    pub fn set_routed_channels(&mut self, channels: Set<MidiChannel>) {
+        self.begin();
+        let before = self.routed;
+        self.routed = channels;
+        for channel in MidiChannel::all() {
+            if before.contains(channel) != channels.contains(channel) {
+                self.changes.routes.insert(channel);
+                self.apply_routing(channel);
+            }
+        }
+    }
+
+    /// Returns the channels [`set_routed_channels`](Self::set_routed_channels) set.
+    ///
+    /// See the example on [`set_routed_channels`](Self::set_routed_channels).
+    #[must_use]
+    pub fn routed_channels(&self) -> Set<MidiChannel> {
+        self.routed
+    }
+
+    pub(super) fn apply_destinations(&mut self, message: &setting::Message) {
+        let channel = message.channel;
+        if !self.routed.contains(channel) {
+            return;
+        }
+        let ranges = Ranges::from_destinations(message.destinations());
+        let index = channel.index();
+        match message.source {
+            setting::ControlSource::ChannelPressure => self.routes[index].channel_pressure = ranges,
+            setting::ControlSource::PolyKeyPressure => self.routes[index].poly_pressure = ranges,
+            setting::ControlSource::ControlChange(number) => {
+                let before = self.routes[index];
+                let position = match before.control {
+                    Some(control) if control.number == number => control.position,
+                    // Where the controller was while it did its own job.
+                    _ => ControllerNumber::new(number.get()).map_or(ControlValue::MIN, |number| {
+                        self.channel_voice.channel(channel).controller(number)
+                    }),
+                };
+                self.routes[index].control = Some(Control {
+                    number,
+                    ranges,
+                    position,
+                });
+                // General MIDI 2 section 4.6.2: one controller at a time, and the one routed
+                // before goes back to its own job at its start.
+                if let Some(old) = before.controller()
+                    && old.get() != number.get()
+                {
+                    self.return_controller(channel, old);
+                }
+            }
+        }
+        self.changes.routes.insert(channel);
+        self.apply_routing(channel);
+    }
+
+    fn return_controller(&mut self, channel: MidiChannel, controller: ControllerNumber) {
+        let Some(data) = DataController::new(controller) else {
+            return;
+        };
+        let item = ChannelItem::Controller(data);
+        let start = self.config.channel_voice.start;
+        let before = self.channel_voice.channel(channel).controller(controller);
+        self.return_base_item(channel, item, &start);
+        if self.channel_voice.channel(channel).controller(controller) != before {
+            self.changes.base.channels.insert(channel);
+            self.changes.base.items.insert(item);
+            self.changes.base.controllers.insert(controller);
+        }
+    }
+
+    /// Whether `controller` is the Control Change `channel` routes, or its LSB.
+    pub(super) fn is_routed_controller(
+        &self,
+        channel: MidiChannel,
+        controller: ControllerNumber,
+    ) -> bool {
+        self.routed.contains(channel)
+            && self.routes[channel.index()]
+                .controller()
+                .is_some_and(|routed| controller == routed || routed.lsb() == Some(controller))
+    }
+
+    /// Takes a Control Change the channel routes, which does its destinations' work alone
+    /// (General MIDI 2 section 4.6.2). Returns `false` for one the channel voice receiver is
+    /// still to read: one not routed, or a pedal being lifted.
+    pub(super) fn take_routed(
+        &mut self,
+        channel: MidiChannel,
+        controller: ControllerNumber,
+        value: ControlValue,
+    ) -> bool {
+        if !self.is_routed_controller(channel, controller) {
+            return false;
+        }
+        if let Some(control) = &mut self.routes[channel.index()].control
+            && control.number.get() == controller.get()
+        {
+            control.position = value;
+            self.changes.routes.insert(channel);
+        }
+        if SWITCHES.contains(&controller) && !value.to_u7().is_on() {
+            return false;
+        }
+        self.changes.base.channels.insert(channel);
+        self.changes.base.controllers.insert(controller);
+        self.apply_routing(channel);
+        true
+    }
+
+    /// Brings the routed controller's position to what a Reset All Controllers of `value` makes
+    /// of that controller.
+    pub(super) fn reset_position(&mut self, channel: MidiChannel, value: ControlValue) {
+        let Some(number) = self.routes[channel.index()].controller() else {
+            return;
+        };
+        let mut settings = *self.channel_voice.channel(channel);
+        let Some(control) = &mut self.routes[channel.index()].control else {
+            return;
+        };
+        settings.set_controller(number, control.position);
+        settings.reset_by(
+            &self.channel_voice.reset_lists(channel),
+            value,
+            &self.config.channel_voice.start,
+        );
+        let position = settings.controller(number);
+        if position != control.position {
+            control.position = position;
+            self.changes.routes.insert(channel);
+        }
+    }
+
+    /// Puts the routed controller's position at what `start` gives it.
+    pub(super) fn return_position(&mut self, channel: MidiChannel, start: &ChannelSettings) {
+        let Some(number) = self.routes[channel.index()].controller() else {
+            return;
+        };
+        if let Some(control) = &mut self.routes[channel.index()].control {
+            control.position = start.controller(number);
+        }
+    }
+
+    /// Gives `channel`'s notes the pitch its routing adds, where that is another than it added
+    /// last.
+    pub(super) fn apply_routing(&mut self, channel: MidiChannel) {
+        let pressure = self.channel_voice.channel(channel).pressure();
+        let routing = self.controller_destinations(channel);
+        let pitch = RoutedPitch {
+            channel: routing.pitch_offset(pressure, None),
+            poly_at_full: routing.poly_pressure.pitch_offset(),
+        };
+        let index = channel.index();
+        let applied = self.routed_pitch[index];
+        self.routed_pitch[index] = pitch;
+        if pitch.channel != applied.channel {
+            self.channel_voice.set_pitch_control(channel, pitch.channel);
+            self.take_events();
+        }
+        if pitch.poly_at_full != applied.poly_at_full {
+            self.channel_voice
+                .set_poly_key_pressure_pitch_control(channel, pitch.poly_at_full);
+            self.take_events();
+        }
+    }
+}

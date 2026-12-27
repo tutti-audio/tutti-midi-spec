@@ -27,7 +27,7 @@ use tutti_midi_derive::WireEnum;
 use tutti_midi1::{MidiChannel, U7};
 use tutti_ump::midi2::ControlValue;
 use tutti_ump::reserved::MaybeReserved;
-use tutti_units::{Amplitude, Cents, Normalized, Semitones, Unit};
+use tutti_units::{Amplitude, Cents, Normalized, RoundFrom, Semitones, Unit};
 
 use crate::grammar::Parsed;
 use crate::inline_list::InlineList;
@@ -461,16 +461,45 @@ pub struct ControlChange {
     pub position: ControlValue,
 }
 
-/// What a channel's pressure and its chosen Control Change are routed to.
+/// What a channel's pressures and its chosen Control Change are routed to.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Routing {
     /// What Channel Pressure changes; nothing until a message says otherwise.
     pub channel_pressure: Ranges,
+    /// What a key's Poly Pressure changes on its notes. General MIDI 2 does not require it.
+    pub poly_pressure: Ranges,
     /// The Control Change that has effects, if any.
     ///
     /// It controls its effects and nothing else. A message for another controller takes its place
     /// and returns this one to its default (section 4.6.2).
     pub control_change: Option<ControlChange>,
+}
+
+impl Routing {
+    /// Returns the Pitch Control the channel's notes have at Channel Pressure `pressure`, with
+    /// the routed controller at `position`, or where it is for `None`. It grows evenly with
+    /// each; [`poly_pressure`](Self::poly_pressure) is a note's own.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi1::U7;
+    /// use tutti_units::{Normalized, Semitones};
+    /// use tutti_universal_sysex::controller_destination_setting::{Ranges, Routing};
+    ///
+    /// let octave = Ranges { pitch: U7::new(0x4C).unwrap(), ..Ranges::default() };
+    /// let routing = Routing { channel_pressure: octave, ..Routing::default() };
+    /// assert_eq!(routing.pitch_offset(Normalized::MAX, None), Semitones::new(12.0));
+    /// ```
+    #[must_use]
+    pub fn pitch_offset(self, pressure: Normalized, position: Option<ControlValue>) -> Semitones {
+        let mut pitch = self.channel_pressure.pitch_offset() * pressure.get();
+        if let Some(routed) = self.control_change {
+            let position = Normalized::round_from(position.unwrap_or(routed.position));
+            pitch += routed.ranges.pitch_offset() * position.get();
+        }
+        pitch
+    }
 }
 
 impl universal::Payload {
