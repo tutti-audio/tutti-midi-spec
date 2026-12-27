@@ -45,6 +45,22 @@ fn an_mtc_time_code_reads_back_only_when_its_labels_are_in_range_for_its_rate() 
     }
 }
 
+/// The four numbers of a position save by name, and read back as written: no rate is stated,
+/// so none is checked against them.
+#[test]
+fn the_labels_of_a_position_read_back_by_name() {
+    let labels = mtc::Labels {
+        hours: 1,
+        minutes: 2,
+        seconds: 3,
+        frames: 29,
+    };
+    let json = r#"{"hours":1,"minutes":2,"seconds":3,"frames":29}"#;
+    assert_eq!(serde_json::to_string(&labels).unwrap(), json);
+    assert_eq!(round_trip(&labels), labels);
+    assert!(serde_json::from_str::<mtc::Labels>(r#"{"hours":1}"#).is_err());
+}
+
 /// **A key table is exactly 128 words and a change list at most 127 (MTS)**: a
 /// document with another count names no message.
 ///
