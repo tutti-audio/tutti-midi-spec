@@ -99,6 +99,9 @@ pub static DLS_RESET: ResetList = ResetList {
     values: ResetValues::Any,
 };
 
+/// How many [`ResetList`]s a channel can have of its own: DLS mode takes the other places.
+const OWN_LISTS: usize = 2;
+
 impl<Id: Copy + Eq> Receiver<Id> {
     /// Returns what the Downloadable Sounds messages told.
     ///
@@ -200,17 +203,84 @@ impl<Id: Copy + Eq> Receiver<Id> {
         }
     }
 
-    /// Gives every channel the Reset All Controllers lists of the mode.
+    /// Gives every channel its Reset All Controllers lists: the app's, then the mode's.
     pub(super) fn follow_dls_lists(&mut self) {
-        let mut lists = ResetLists::NONE;
+        for channel in MidiChannel::all() {
+            self.follow_lists(channel);
+        }
+    }
+
+    fn follow_lists(&mut self, channel: MidiChannel) {
+        let mut lists = self.app_lists[channel.index()];
         if self.dls != Dls::Off {
-            // Two of the four places.
+            // The app has at most two of the four places.
             let _ = lists.push(&DLS_POWER_ON);
             let _ = lists.push(&DLS_RESET);
         }
-        for channel in MidiChannel::all() {
-            self.channel_voice.set_reset_lists(channel, lists);
+        self.channel_voice.set_reset_lists(channel, lists);
+    }
+
+    /// Has Reset All Controllers on `channel` follow `lists`, the lists of the Profiles that are
+    /// on there ([`channel_voice::Receiver::set_reset_lists`](tutti_midi_receiver::Receiver::set_reset_lists)).
+    /// In [DLS mode](Self::dls), [`DLS_POWER_ON`] and [`DLS_RESET`] follow them, so a list
+    /// given here decides first. They are not part of a [`Checkpoint`](super::Checkpoint), and
+    /// a reset keeps them.
+    ///
+    /// A channel has room for two lists of its own, and the two of DLS mode.
+    ///
+    /// # Errors
+    ///
+    /// Gives back the third of `lists`, and changes nothing.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_midi1::{MidiChannel, receiver as midi1};
+    /// # use tutti_midi_receiver::ChannelSettings;
+    /// # use tutti_midi_receiver as channel_voice;
+    /// # use tutti_ump::Group;
+    /// # use tutti_universal_sysex::receiver::{Config, Receiver};
+    /// # use tutti_universal_sysex::tuning::Capacity;
+    /// use tutti_midi_receiver::{ResetLists, ResetList, ResetValues, Unlisted};
+    /// # let notes = midi1::Config::new(NonZeroUsize::new(16).unwrap());
+    /// # let channel_voice = channel_voice::Config::new(notes, ChannelSettings::DEFAULT);
+    /// # let config = Config::new(channel_voice, Capacity::DEFAULT);
+    /// # let mut receiver = Receiver::<u32>::new(Group::MIN, config);
+    ///
+    /// static LIST: ResetList = ResetList {
+    ///     controllers: &[],
+    ///     parameters: &[],
+    ///     settings: &[],
+    ///     unlisted: Unlisted::Rp015,
+    ///     values: ResetValues::Any,
+    /// };
+    /// let mut lists = ResetLists::NONE;
+    /// lists.push(&LIST).unwrap();
+    /// receiver.set_reset_lists(MidiChannel::MIN, lists)?;
+    /// assert_eq!(receiver.reset_lists(MidiChannel::MIN), lists);
+    /// # Ok::<(), &ResetList>(())
+    /// ```
+    pub fn set_reset_lists(
+        &mut self,
+        channel: MidiChannel,
+        lists: ResetLists,
+    ) -> Result<(), &'static ResetList> {
+        if let Some(third) = lists.iter().nth(OWN_LISTS) {
+            return Err(third);
         }
+        self.app_lists[channel.index()] = lists;
+        self.follow_lists(channel);
+        Ok(())
+    }
+
+    /// Returns the lists [`set_reset_lists`](Self::set_reset_lists) gave `channel`. Those of
+    /// DLS mode are not among them.
+    ///
+    /// See the example on [`set_reset_lists`](Self::set_reset_lists).
+    #[must_use]
+    pub fn reset_lists(&self, channel: MidiChannel) -> ResetLists {
+        self.app_lists[channel.index()]
     }
 
     /// Gives `channel` the values of [`DLS_POWER_ON`], naming what that moved in the changes.

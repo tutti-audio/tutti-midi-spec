@@ -108,10 +108,10 @@
 
 use alloc::vec::Vec;
 
-use tutti_midi_receiver::ReportState;
 use tutti_midi_receiver::{self as channel_voice, NoteData, ParserState};
 use tutti_midi_receiver::{ChannelItem, ChannelSettings};
 use tutti_midi_receiver::{Event, NotePitch, PerNote, ValuePool};
+use tutti_midi_receiver::{ReportState, ResetLists};
 use tutti_midi_set::Set;
 use tutti_midi1::channel_voice::{self as midi1_voice, NoteNumber};
 use tutti_midi1::control_change::ControllerNumber;
@@ -437,6 +437,8 @@ pub struct Receiver<Id> {
     dls: Dls,
     /// The last Scalable Polyphony table taken since a reset.
     mip: Option<MipTable>,
+    /// Each channel's Reset All Controllers lists, as the app set them.
+    app_lists: [ResetLists; 16],
     /// Oldest first.
     sounding: Vec<Sounding<Id>>,
     out: Vec<Event<Id>>,
@@ -475,6 +477,7 @@ impl<Id: Copy + Eq> Clone for Receiver<Id> {
             refused_key_values: self.refused_key_values,
             dls: self.dls,
             mip: self.mip,
+            app_lists: self.app_lists,
             sounding,
             out,
             given: self.given,
@@ -519,6 +522,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
             refused_key_values: Losses::ZERO,
             dls: Dls::Off,
             mip: None,
+            app_lists: [ResetLists::NONE; 16],
             sounding: Vec::with_capacity(sounding_capacity(notes)),
             out: Vec::with_capacity(config.max_events()),
             given: 0,
@@ -1224,6 +1228,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
             refused_key_values: _,
             dls,
             mip,
+            app_lists: _,
             sounding: _,
             out: _,
             given: _,

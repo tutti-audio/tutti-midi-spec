@@ -1,6 +1,8 @@
 //! Downloadable Sounds and Scalable Polyphony messages: what the device is told of itself.
 
-use tutti_midi_receiver::{Channel, Parameter};
+use tutti_midi_receiver::{
+    Channel, Parameter, Reset, ResetList, ResetLists, ResetValues, Unlisted,
+};
 use tutti_midi1::parameter_number::Nrpn;
 use tutti_ump::midi2::BendValue;
 use tutti_ump::reserved::MaybeReserved;
@@ -12,7 +14,7 @@ use tutti_universal_sysex::dls;
 use tutti_universal_sysex::key_based_instrument_control::{
     self as key_based, Control, ControllerNumber as KeyController,
 };
-use tutti_universal_sysex::receiver::{DLS_CHANNEL_PRIORITY, Dls};
+use tutti_universal_sysex::receiver::{DLS_CHANNEL_PRIORITY, DLS_RESET, Dls};
 use tutti_universal_sysex::scalable_polyphony::{ChannelMip, MipTable, MipValue};
 
 use super::*;
@@ -519,4 +521,57 @@ fn muting_a_mono_channel_starts_no_other_key() {
     );
     let notes = receiver.channel_voice_receiver().channel_notes();
     assert_eq!(notes.keys_down(channel(1)).count(), 0);
+}
+
+static KEEPS_MODULATION: ResetList = ResetList {
+    controllers: &[(ControllerNumber::MODULATION_WHEEL, Reset::Keep)],
+    parameters: &[],
+    settings: &[],
+    unlisted: Unlisted::Rp015,
+    values: ResetValues::Any,
+};
+
+/// The lists a Profile has on a channel are the app's: DLS On and Off leave them, and they
+/// decide before the lists of DLS mode. A channel takes two of them.
+#[test]
+fn a_list_of_the_app_stays_through_dls_mode() {
+    let modulation_after_reset = |receiver: &mut Receiver<u32>| {
+        read(receiver, 0, full(ControllerNumber::MODULATION_WHEEL), 1);
+        let message = ChannelVoice::control_change(
+            ControllerNumber::RESET_ALL_CONTROLLERS,
+            ControlValue::MAX,
+        );
+        read(receiver, 0, message, 1);
+        seven_bits(receiver, [1])
+    };
+    let mut lists = ResetLists::NONE;
+    lists.push(&KEEPS_MODULATION).unwrap();
+
+    let mut before = receiver(config(poly(16)));
+    before.set_reset_lists(channel(0), lists).unwrap();
+    let mut during = receiver(config(poly(16)));
+    for receiver in [&mut before, &mut during] {
+        hear(receiver, dls_message(dls::Message::On));
+    }
+    during.set_reset_lists(channel(0), lists).unwrap();
+    for receiver in [&mut before, &mut during] {
+        assert_eq!(modulation_after_reset(receiver), [127]);
+        assert_eq!(receiver.reset_lists(channel(0)), lists);
+        receiver.reset();
+        assert_eq!(receiver.reset_lists(channel(0)), lists);
+        hear(receiver, dls_message(dls::Message::On));
+        assert_eq!(modulation_after_reset(receiver), [127]);
+        hear(receiver, dls_message(dls::Message::Off));
+        assert_eq!(receiver.reset_lists(channel(0)), lists);
+        assert_eq!(modulation_after_reset(receiver), [127]);
+        receiver
+            .set_reset_lists(channel(0), ResetLists::NONE)
+            .unwrap();
+        assert_eq!(modulation_after_reset(receiver), [0]);
+    }
+
+    lists.push(&KEEPS_MODULATION).unwrap();
+    lists.push(&DLS_RESET).unwrap();
+    assert_eq!(before.set_reset_lists(channel(0), lists), Err(&DLS_RESET));
+    assert_eq!(before.reset_lists(channel(0)), ResetLists::NONE);
 }
