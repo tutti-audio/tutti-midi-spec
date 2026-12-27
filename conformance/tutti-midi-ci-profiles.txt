@@ -6,14 +6,14 @@ m2-113/2.2.1#1 | both | required | M2-113 §2.2.1 | covered | the Source or Dest
 m2-113/2.3#1 | receiver | required | M2-113 §2.3 | covered | on Set Profile On a device routes every Control Change as Appendix A lists |
 m2-113/2.3#2 | receiver | required | M2-113 §2.3 | na-app | those routings stay fixed while the Profile is on | M2-113 2.3: the table is a constant with no setter; leaving a device's own routing alone is the app's.
 m2-113/2.3#3 | receiver | required | M2-113 §2.3 | covered | the Sound Controller and Effects numbers keep the default function Appendix A names |
-m2-113/2.4#1 | receiver | recommended | M2-113 §2.4 | missing | on Reset All Controllers the Control Changes go back to the starting values of Appendix A |
+m2-113/2.4#1 | receiver | recommended | M2-113 §2.4 | covered | on Reset All Controllers the Control Changes go back to the starting values of Appendix A |
 m2-113/2.5#1 | receiver | permitted | M2-113 §2.5 | instrument | after Set Profile Off a device can respond as its maker likes | the response is the product's sound design (M2-113 l.185-186 p.3)
 m2-113/2.5#2 | receiver | permitted | M2-113 §2.5 | informative | example responses to Set Profile Off: nothing, a prior state, or something else | the sentences are examples of responses (M2-113 l.186-187 p.3)
 m2-113/2.6#1 | receiver | required | M2-113 §2.6 | na-app | a device whose Control Change routing stops matching the Profile sends Profile Disabled | M2-113 2.6: only the app knows that its routing stopped matching; disabling through the responder then sends the Report.
 m2-113/2.6#2 | receiver | permitted | M2-113 §2.6 | informative | a user setting or another action can change the routing | Permitted: says what may change a routing; no work.
 m2-113/2.7#1 | both | recommended | M2-113 §2.7 | covered | with MIDI 2.0 resolution the 7 and 14 bit values are scaled up as M2-104 says |
 m2-113/a#1 | receiver | permitted | M2-113 §A | informative | a device can use Undefined controllers for its own purposes and stay conformant | Permitted: a device's own use of Undefined controllers (M2-113 Appendix A).
-m2-113/a#2 | receiver | recommended | M2-113 §A | missing | a Reset value marked Device Specific takes the device's own default, or the controller ignores Reset |
+m2-113/a#2 | receiver | recommended | M2-113 §A | covered | a Reset value marked Device Specific takes the device's own default, or the controller ignores Reset |
 m2-113/b#1 | receiver | required | M2-113 §B | covered | a Bank Select is heard only from the next Program Change on |
 m2-113/b#2 | receiver | recommended | M2-113 §B | instrument | a device that makes sound responds to CC 7 | M2-113 Appendix B: applying a gain to sound is the product's; the GM channel volume helpers give the curve.
 m2-113/b#3 | receiver | permitted | M2-113 §B | covered | total volume can also depend on Expression and on Master Volume SysEx |

@@ -3,7 +3,7 @@
 use core::num::NonZeroUsize;
 
 use tutti_midi_ci_profiles::channel_mode;
-use tutti_midi_ci_profiles::default_control_change_mapping;
+use tutti_midi_ci_profiles::default_control_change_mapping::{self, Destination, InitialValue};
 use tutti_midi_ci_profiles::rotary_speaker::{self, RegisteredController};
 use tutti_midi_receiver::{
     ChannelSettings, Config, DataController, Parameter, PerNote, Receiver, Reset, ResetList,
@@ -381,4 +381,43 @@ fn the_mapping_list_is_appendix_a() {
             .iter()
             .all(|&(controller, _)| { DataController::new(controller).is_some() })
     );
+}
+
+/// M2-113 section 2.4: Reset All Controllers takes each controller to the starting value of
+/// Appendix A: Modulation to 0, Balance to 64, Expression and its LSB to 127, and Volume, Pan,
+/// Brightness and Effects 1 Depth stay where they are.
+///
+/// Spec: m2-113/2.4#1
+#[test]
+fn the_mapping_profile_resets_to_the_values_of_appendix_a() {
+    let mut receiver = moved(&[&MAPPING]);
+    reset(&mut receiver, value(0));
+    assert_eq!(controllers(&receiver), [0, 9, 64, 9, 127, 9, 9, 9, 127]);
+}
+
+/// Appendix A: what a number whose value after the reset is Device Specific takes is the
+/// device's, so the receiver does with it what it does with no Profile on.
+///
+/// Spec: m2-113/a#2
+#[test]
+fn a_device_specific_controller_is_left_to_the_device() {
+    let left: Vec<ControllerNumber> = Destination::all()
+        .filter(|row| row.initial_value() == InitialValue::DeviceSpecific)
+        .map(Destination::controller)
+        .filter(|&number| DataController::new(number).is_some())
+        .collect();
+    assert!(!left.is_empty());
+    let after = |lists: &[&'static ResetList]| {
+        let mut receiver = moved(lists);
+        for &number in &left {
+            let message = ChannelVoice::control_change(number, value(9));
+            receiver.receive(MidiChannel::MIN, message, 1, |_| None);
+        }
+        reset(&mut receiver, value(0));
+        let channel = receiver.channel(MidiChannel::MIN);
+        left.iter()
+            .map(|&number| channel.controller(number))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(after(&[&MAPPING]), after(&[]));
 }
