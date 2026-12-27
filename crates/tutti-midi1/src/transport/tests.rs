@@ -211,32 +211,3 @@ fn a_start_that_waits_outlasts_the_stop_of_a_lost_source() {
         );
     }
 }
-
-/// The messages of MIDI 1.0 that say what a source's transport does or where it is: Song
-/// Position Pointer (F2), Song Select (F3), Timing Clock (F8), Start (FA), Continue (FB), Stop
-/// (FC) and System Reset (FF). A follower takes these and no other System message.
-#[test]
-fn a_follower_takes_the_transport_messages_alone() {
-    use crate::system::{Common, Message, QuarterFrame, RealTime};
-
-    let zero = crate::U7::MIN;
-    let taken = [
-        Message::Common(Common::SongPositionPointer(U14::MIN)),
-        Message::Common(Common::SongSelect(zero)),
-        Message::RealTime(RealTime::TimingClock),
-        Message::RealTime(RealTime::Start),
-        Message::RealTime(RealTime::Continue),
-        Message::RealTime(RealTime::Stop),
-        Message::RealTime(RealTime::Reset),
-    ];
-    for message in taken {
-        assert!(Follower::takes(message), "{message:?}");
-    }
-    for message in [
-        Message::Common(Common::QuarterFrame(QuarterFrame::from_data(zero))),
-        Message::Common(Common::TuneRequest),
-        Message::RealTime(RealTime::ActiveSensing),
-    ] {
-        assert!(!Follower::takes(message), "{message:?}");
-    }
-}

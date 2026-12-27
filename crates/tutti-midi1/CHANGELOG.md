@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- `sysex::FRAMING_BYTES` is the two bytes around a System Exclusive message, and `transport::Follower::takes` says whether a follower reads a message.
+- `sysex::FRAMING_BYTES` is the two bytes around a System Exclusive message.
 - `transport::Follower::mark_stopped` takes a source that was marked lost for one that stopped, and `is_lost` says whether one is. A Start that waits for its clock now starts at beat 0 also when a Continue or a Song Position Pointer then shows that the lost source had stopped; it started where the source was last heard.
 - `receiver::Receiver`, behind the `receiver` feature: which notes of the sixteen channels sound and how each moves (keys down, damper and Sostenuto, the All Notes Off and All Sound Off messages, the Omni, Poly and Mono modes, the Legato Footswitch, Portamento On/Off and Portamento Control, Reset All Controllers). It needs `alloc`, and allocates in `new` and in a clone only; without the feature the crate still needs none.
 - Breaking: the `gm2` module is now in the `tutti-general-midi` crate. `PitchBendSensitivity::range` is a `const fn`.
