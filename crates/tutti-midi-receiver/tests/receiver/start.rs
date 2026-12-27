@@ -1,10 +1,12 @@
 //! What each channel starts with: [`Receiver::set_start`], and what reads it.
 
 use tutti_midi_receiver::{
-    ChaseCursor, Checkpoint, Program, Reset, ResetList, ResetLists, ResetValues, Unlisted,
+    ChaseCursor, ChaseRecord, Checkpoint, Program, Reset, ResetList, ResetLists, ResetValues,
+    Unlisted,
 };
 use tutti_midi1::control_change::ControllerNumber;
 use tutti_ump::midi2::Bank;
+use tutti_ump::stream::Protocol;
 
 use super::*;
 
@@ -162,4 +164,63 @@ fn a_reset_to_the_start_is_to_the_channels_start() {
     receiver.receive(channel(0), control_change(7, 3), 1, |_| None);
     receiver.receive(channel(0), control_change(121, 0), 2, |_| None);
     assert_eq!(volume(&receiver, 0), 10);
+}
+
+/// A record whose target is to be sent no Program Change.
+struct NoProgramChange(Checkpoint);
+
+impl ChaseRecord for NoProgramChange {
+    fn channel_voice(&self) -> &Receiver<u8> {
+        self.0.channel_voice()
+    }
+
+    fn set_group(&mut self, group: Group) {
+        self.0.set_group(group);
+    }
+
+    fn translate(
+        &mut self,
+        channel: MidiChannel,
+        message: tutti_midi1::channel_voice::Message,
+    ) -> Option<ChannelVoice> {
+        self.0.translate(channel, message)
+    }
+
+    fn record_sent(&mut self, channel: MidiChannel, message: ChannelVoice) {
+        self.0.record_sent(channel, message);
+    }
+
+    fn skips(&self, _channel: MidiChannel, message: &ChannelVoice, _protocol: Protocol) -> bool {
+        matches!(message, ChannelVoice::ProgramChange { .. })
+    }
+}
+
+/// A Program Change that the record skips takes no bank to the target, so the bank that waits
+/// for the next one is written all the same.
+#[test]
+fn a_skipped_program_change_leaves_the_bank_that_waits_to_be_written() {
+    let mut source = Receiver::<u32>::new(Group::MIN, POLY);
+    source.set_start(channel(0), &other());
+    source.reset_channel(channel(0));
+    let mut told = NoProgramChange(Checkpoint::new(POLY));
+    let mut banks = Vec::new();
+    source
+        .chase_paced(
+            &mut told,
+            &mut ChaseCursor::new(Protocol::Midi1),
+            |packet| {
+                if let Ok(tutti_ump::Message::Midi1ChannelVoice(_, sent)) = packet.decode()
+                    && let tutti_midi1::channel_voice::Message::ControlChange { controller, value } =
+                        sent
+                    && controller == ControllerNumber::BANK_SELECT
+                {
+                    banks.push(value.get());
+                }
+                core::ops::ControlFlow::Continue(())
+            },
+        )
+        .unwrap()
+        .continue_value()
+        .unwrap();
+    assert_eq!(banks, [121]);
 }

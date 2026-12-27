@@ -289,6 +289,9 @@ fn walk<S: Copy + Eq, T: Copy + Eq>(
     protocol: Protocol,
     from: u32,
     alike: Set<MidiChannel>,
+    // Whether `target` takes what the walk writes before the walk goes on, as the record of a
+    // paced chase does: a message the record skips never reaches it.
+    taken: bool,
     visit: &mut dyn FnMut(Found) -> ControlFlow<()>,
 ) -> ControlFlow<()> {
     let midi1 = protocol == Protocol::Midi1;
@@ -569,7 +572,9 @@ fn walk<S: Copy + Eq, T: Copy + Eq>(
         // goes last, after the bank of the chase's own Program Change.
         if midi1 && at <= BANK {
             let waiting = waits(&source);
-            let will_wait = match program_change() {
+            // Where the target takes what is written, its bank is already there, or the
+            // message was skipped and never arrives.
+            let will_wait = match (!taken).then(program_change).flatten() {
                 Some(ChannelVoice::ProgramChange {
                     bank: Some(bank), ..
                 }) => bank,
@@ -618,10 +623,19 @@ fn first<S: Copy + Eq, T: Copy + Eq>(
     alike: Set<MidiChannel>,
 ) -> Option<Found> {
     let mut first = None;
-    let _: ControlFlow<()> = walk(source, target, basic, protocol, from, alike, &mut |found| {
-        first = Some(found);
-        ControlFlow::Break(())
-    });
+    let _: ControlFlow<()> = walk(
+        source,
+        target,
+        basic,
+        protocol,
+        from,
+        alike,
+        true,
+        &mut |found| {
+            first = Some(found);
+            ControlFlow::Break(())
+        },
+    );
     first
 }
 
@@ -1114,14 +1128,23 @@ impl<Id: Copy + Eq> Receiver<Id> {
         let basic = |channel| self.is_basic(channel);
         // The visitor breaks nowhere, so the walk ends where its places end.
         let protocol = Protocol::Midi2;
-        let _: ControlFlow<()> = walk(source, target, &basic, protocol, 0, alike, &mut |found| {
-            for message in [Some(found.message), found.then].into_iter().flatten() {
-                if let Wire::Voice(voice) = message {
-                    emit(self.packet(found.channel, voice));
+        let _: ControlFlow<()> = walk(
+            source,
+            target,
+            &basic,
+            protocol,
+            0,
+            alike,
+            false,
+            &mut |found| {
+                for message in [Some(found.message), found.then].into_iter().flatten() {
+                    if let Wire::Voice(voice) = message {
+                        emit(self.packet(found.channel, voice));
+                    }
                 }
-            }
-            ControlFlow::Continue(())
-        });
+                ControlFlow::Continue(())
+            },
+        );
     }
 
     /// The parameter MIDI 1.0 input has selected on `channel`.
