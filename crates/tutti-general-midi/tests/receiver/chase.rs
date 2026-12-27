@@ -1,8 +1,13 @@
 //! What a fresh receiver is told of this one.
 
+use core::ops::ControlFlow;
+
+use tutti_general_midi::receiver::{ChaseCursor, ChaseRecord, Checkpoint};
 use tutti_general_midi::slot_path;
+use tutti_midi1::channel_voice::Message as Midi1;
 use tutti_ump::{Message, Ump};
 use tutti_universal_sysex::controller_destination_setting::ControlSource;
+use tutti_universal_sysex::receiver as universal_receiver;
 use tutti_universal_sysex::tuning::Count;
 
 use super::destinations::{routed, setting};
@@ -679,4 +684,81 @@ fn a_chase_keeps_the_lsb_that_follows_a_fine_msb() {
     assert_eq!(successor.state(0).controller(number(2)).get(), 0x2334_0000);
     // A routing sent now takes the pair's 14 bits.
     assert_eq!(pair_reading(&mut successor, 2).2, 0x2334_0000);
+}
+
+/// A layer's record: it keeps General MIDI 2's, and leaves one channel to another walk.
+struct Without {
+    kept: Checkpoint,
+    skipped: MidiChannel,
+}
+
+impl channel_voice::ChaseRecord for Without {
+    fn channel_voice(&self) -> &channel_voice::Receiver<u8> {
+        channel_voice::ChaseRecord::channel_voice(&self.kept)
+    }
+
+    fn set_group(&mut self, group: Group) {
+        channel_voice::ChaseRecord::set_group(&mut self.kept, group);
+    }
+
+    fn translate(&mut self, on: MidiChannel, message: Midi1) -> Option<ChannelVoice> {
+        self.kept.translate(on, message)
+    }
+
+    fn record_sent(&mut self, on: MidiChannel, message: ChannelVoice) {
+        self.kept.record_sent(on, message);
+    }
+
+    fn skips_channel(&self, on: MidiChannel) -> bool {
+        on == self.skipped
+    }
+}
+
+impl universal_receiver::ChaseRecord for Without {
+    fn universal_receiver(&self) -> &universal_receiver::Receiver<u8> {
+        universal_receiver::ChaseRecord::universal_receiver(&self.kept)
+    }
+
+    fn record_sent_universal(&mut self, sent: &Addressed) {
+        self.kept.record_sent_universal(sent);
+    }
+}
+
+impl ChaseRecord for Without {
+    fn general_midi(&self) -> &Checkpoint {
+        &self.kept
+    }
+}
+
+/// The walk runs on a record that only keeps General MIDI 2's: what it writes is recorded there,
+/// so a second walk has nothing to write, and the skipped channel is left for another.
+#[test]
+fn the_walk_runs_on_a_layers_record() {
+    let mut rig = Rig::new(config());
+    rig.drum_set(10, 48);
+    for on in [0, 10] {
+        rig.send(on, control_change(7, 33));
+    }
+    let mut told = Without {
+        kept: Checkpoint::new(config()),
+        skipped: channel(10),
+    };
+    let walk = |told: &mut Without| {
+        let mut channels = Vec::new();
+        let mut cursor = ChaseCursor::default();
+        let done = rig.receiver.chase_paced(told, &mut cursor, |ump| {
+            if let Ok(Message::Midi2ChannelVoice(address, _)) = ump.decode() {
+                channels.push(address.channel.get());
+            }
+            ControlFlow::Continue(())
+        });
+        assert_eq!(done, Ok(ControlFlow::Continue(())));
+        channels
+    };
+    assert_eq!(walk(&mut told), [0]);
+    assert_eq!(walk(&mut told), []);
+    // With nothing skipped, the channel's role, Drum Set and volume are still due.
+    told.skipped = channel(15);
+    let due = walk(&mut told);
+    assert!(!due.is_empty() && due.iter().all(|&on| on == 10), "{due:?}");
 }

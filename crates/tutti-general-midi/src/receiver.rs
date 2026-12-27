@@ -219,7 +219,7 @@ use crate::{INITIAL_VALUES, POLYPHONY, chorus, master, percussion, reverb, slot_
 
 mod chase;
 
-pub use chase::ChaseCursor;
+pub use chase::{ChaseCursor, ChaseRecord};
 
 /// The number of MIDI Channels (section 2.3).
 const CHANNELS: usize = 16;
