@@ -45,9 +45,9 @@ const NOTES: u32 = PARAMETERS + 2 * OWNER;
 const NOTE: u32 = 1024;
 /// The parameter selection, after all that selects one.
 const SELECTION: u32 = NOTES + KEYS * NOTE;
-/// The bank that waits for a Program Change, after all that sends one.
 /// The Data Entry LSB the next MSB takes, after the selection it belongs to.
 const DATA_LSB: u32 = SELECTION + 1;
+/// The bank that waits for a Program Change, after all that sends one.
 const BANK: u32 = DATA_LSB + 1;
 const CHANNEL: u32 = BANK + 1;
 /// The Per-Note Managements of every channel come before all else: the values one frees make the
