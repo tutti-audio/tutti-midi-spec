@@ -211,7 +211,9 @@ pub struct NotePitch {
     /// program of the MIDI Tuning Standard. A given pitch stands for key and tuning both
     /// (M2-104 sections 7.4.15.2 and 7.4.15.3).
     pub key: Semitones,
-    /// Its Per-Note Pitch Bend over the channel's sensitivity for it (RPN 00/07).
+    /// Everything that bends this note alone, summed: its Per-Note Pitch Bend over the
+    /// channel's sensitivity for it (RPN 00/07), and its share of the Pitch Control of its
+    /// Poly Pressure (CA-022).
     pub per_note_bend: Semitones,
     /// What tunes the whole channel: its Channel Tuning (RPN 00/01 and 00/02), the Master
     /// Fine and Coarse Tuning (CA-025) and the Pitch Control of its routings.
@@ -422,6 +424,7 @@ impl PartialEq for Checkpoint {
             && this.parser_state() == other.parser_state()
             && this.parameters == other.parameters
             && this.output.per_note.stored() == other.output.per_note.stored()
+            && this.output.per_note.pressure_ranges() == other.output.per_note.pressure_ranges()
             && this.config.parameters == other.config.parameters
             && this.config.per_note_values == other.config.per_note_values
     }
@@ -1632,6 +1635,56 @@ impl<Id: Copy + Eq> Receiver<Id> {
         self.pitch_control[channel.index()]
     }
 
+    /// Sets the Pitch Control of a note of `channel` at full Poly Pressure, the destination
+    /// CA-022 gives Polyphonic Key Pressure: 0 at first. Which the range is, is yours, as for
+    /// [`set_pitch_control`](Self::set_pitch_control).
+    ///
+    /// Each note has its share of it, by its own pressure, in its
+    /// [`per_note_bend`](NotePitch::per_note_bend), with its Per-Note Pitch Bend. Gives the
+    /// pitch of each sounding note this moves.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_ump::Group;
+    /// # use tutti_midi_receiver::{ChannelSettings, Config, Receiver};
+    /// # use tutti_midi_receiver::midi1::channel_voice::NoteNumber;
+    /// # use tutti_midi_receiver::midi1::{MidiChannel, receiver as midi1};
+    /// # use tutti_ump::midi2::{ChannelVoice, ControlValue, Velocity};
+    /// # use tutti_units::Semitones;
+    /// # let notes = midi1::Config::new(NonZeroUsize::new(16).unwrap());
+    /// # let config = Config::new(notes, ChannelSettings::DEFAULT);
+    /// # let mut receiver = Receiver::<u32>::new(Group::MIN, config);
+    /// # let channel = MidiChannel::MIN;
+    /// let note = NoteNumber::new(60).unwrap();
+    /// receiver.set_poly_key_pressure_pitch_control(channel, Semitones::new(2.0));
+    /// receiver.receive(channel, ChannelVoice::note_on(note, Velocity::new(0x8000)), 1, |_| None);
+    /// let pressure = ChannelVoice::PolyPressure { note, value: ControlValue::MAX };
+    /// receiver.receive(channel, pressure, 2, |_| None);
+    /// assert_eq!(receiver.pitch(1), Some(Semitones::new(62.0)));
+    /// ```
+    pub fn set_poly_key_pressure_pitch_control(
+        &mut self,
+        channel: MidiChannel,
+        at_full: Semitones,
+    ) {
+        self.output.begin();
+        self.output.push_per_note(|state| {
+            state.set_poly_key_pressure_pitch_control(Address::from(channel), at_full)
+        });
+    }
+
+    /// Returns what
+    /// [`set_poly_key_pressure_pitch_control`](Self::set_poly_key_pressure_pitch_control) last
+    /// gave `channel`, 0 until then.
+    #[must_use]
+    pub fn poly_key_pressure_pitch_control(&self, channel: MidiChannel) -> Semitones {
+        self.output
+            .per_note
+            .poly_key_pressure_pitch_control(Address::from(channel))
+    }
+
     /// Returns the [Master Tuning](Self::set_master_tuning) that moves the notes of `channel`: 0
     /// until it is set, and on a channel it does not move.
     ///
@@ -2330,6 +2383,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
         record.output.per_note.restore(
             output.per_note.stored(),
             channels.map(|settings| settings.per_note_pitch_bend_sensitivity()),
+            output.per_note.pressure_ranges(),
         );
         record.notes.restore(&notes.checkpoint());
         record.channels = *channels;
@@ -2454,6 +2508,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
             record.output.per_note.stored(),
             self.channels
                 .map(|settings| settings.per_note_pitch_bend_sensitivity()),
+            record.output.per_note.pressure_ranges(),
         );
         self.sound_off_every_channel();
         Ok(())

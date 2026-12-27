@@ -85,8 +85,8 @@ fn per_note_state_is_allocation_free() {
 }
 
 /// The most each call reports fits the room made at the start: a start with every value of its
-/// number, a Reset of every live note that was told them all, and a bend, a pressure reset and a
-/// release of every note of a channel.
+/// number, a Reset of every live note that was told them all, and a bend, a Pitch Control for
+/// Poly Pressure, a pressure reset and a release of every note of a channel.
 #[test]
 fn the_longest_report_of_each_call_allocates_nothing() {
     let mut state = PerNoteState::<u32>::new(
@@ -161,7 +161,11 @@ fn the_longest_report_of_each_call_allocates_nothing() {
             value: ControlValue::new(12 << 25),
         };
         assert_eq!(state.receive(address, range).len(), all);
-        assert_eq!(state.reset_pressure(address).len(), all);
+        // With a Pitch Control for the pressure, taking it away moves each note too.
+        let range = Semitones::new(2.0);
+        let moved = state.set_poly_key_pressure_pitch_control(address, range);
+        assert_eq!(moved.len(), all);
+        assert_eq!(state.reset_pressure(address).len(), 2 * all);
         assert_eq!(state.release_channel(address).len(), all);
     });
 }

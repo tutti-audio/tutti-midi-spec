@@ -13,6 +13,7 @@ use tutti_midi1::parameter_number::Rpn;
 use tutti_midi1::receiver as midi1;
 use tutti_ump::Group;
 use tutti_ump::midi2::{Attribute, BendValue, ChannelVoice, ControlValue, Velocity};
+use tutti_units::Semitones;
 
 const INITIAL: ChannelSettings = ChannelSettings::DEFAULT;
 
@@ -24,6 +25,32 @@ fn receiver() -> Receiver<u32> {
         sostenuto: true,
     };
     Receiver::new(Group::new(0).unwrap(), Config::new(notes, INITIAL))
+}
+
+/// The time of one of `messages`, sent in turn after `first`, with `at_full` semitones of Pitch
+/// Control at full Poly Pressure.
+fn run_pressed(
+    criterion: &mut Criterion,
+    name: &str,
+    first: &[ChannelVoice],
+    messages: &[ChannelVoice],
+    at_full: f64,
+) {
+    let channel = MidiChannel::new(0).unwrap();
+    let mut receiver = receiver();
+    receiver.set_poly_key_pressure_pitch_control(channel, Semitones::new(at_full));
+    for &message in first {
+        receiver.receive(channel, message, 1, |_| None);
+    }
+    let mut i = 0;
+    criterion.bench_function(name, |bencher| {
+        bencher.iter(|| {
+            let message = messages[i % messages.len()];
+            i += 1;
+            receiver.receive(channel, black_box(message), 2, |_| None);
+            black_box(core::iter::from_fn(|| receiver.next_event()).count())
+        })
+    });
 }
 
 fn receive(criterion: &mut Criterion) {
@@ -87,6 +114,26 @@ fn receive(criterion: &mut Criterion) {
                 attribute: Attribute::NoAttributeData,
             },
         ],
+    );
+    let pressure = |value| ChannelVoice::PolyPressure {
+        note: note.unwrap(),
+        value: ControlValue::new(value),
+    };
+    let on = ChannelVoice::note_on(note.unwrap(), velocity);
+    // A sounding note pressed harder and softer, without a Pitch Control for it and with one.
+    run_pressed(
+        criterion,
+        "receive/poly_pressure",
+        &[on],
+        &[pressure(1 << 30), pressure(1 << 31)],
+        0.0,
+    );
+    run_pressed(
+        criterion,
+        "receive/poly_pressure_to_pitch",
+        &[on],
+        &[pressure(1 << 30), pressure(1 << 31)],
+        12.0,
     );
 }
 

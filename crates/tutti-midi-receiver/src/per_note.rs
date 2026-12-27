@@ -2,7 +2,7 @@ use alloc::vec;
 use alloc::vec::Vec;
 use tutti_midi1::channel_voice::NoteNumber;
 use tutti_midi1::parameter_number::Rpn;
-use tutti_units::{Bipolar, Losses, RoundFrom, Semitones, Unit};
+use tutti_units::{Bipolar, Losses, Normalized, RoundFrom, Semitones, Unit};
 
 use tutti_ump::Address;
 use tutti_ump::function_block::GroupsSpanned;
@@ -12,7 +12,7 @@ use tutti_ump::midi2::{
 };
 use tutti_ump::reserved::MaybeReserved;
 
-use crate::pool::Pool;
+use crate::pool::ValuePool;
 
 const CHANNELS: usize = 16;
 const KEYS: usize = 128;
@@ -87,10 +87,11 @@ const NOTE_VALUES: usize = 2 + OTHER_REGISTERED + 256;
 /// The most events one call can return.
 ///
 /// It is the larger of a Per-Note Management Reset of [`LIVE_NOTES`] notes that had every value,
-/// and one event for each note of a channel.
+/// and two events for each note of a channel, as a pressure taken away and the pitch that goes
+/// with it.
 pub const MAX_EVENTS: usize = {
     let reset = LIVE_NOTES * NOTE_VALUES;
-    let channel = KEYS * LIVE_NOTES;
+    let channel = 2 * KEYS * LIVE_NOTES;
     if reset > channel { reset } else { channel }
 };
 
@@ -343,7 +344,7 @@ impl NoteControl {
 
 /// What the Note Number of list `at` was told, beside its pitch, in the order of
 /// [`NoteControl`], which is the order of the ids.
-fn stored_controls(values: &Pool, at: usize) -> impl Iterator<Item = NoteControl> + '_ {
+fn stored_controls(values: &ValuePool, at: usize) -> impl Iterator<Item = NoteControl> + '_ {
     values
         .iter(at)
         .filter_map(|(id, value)| PerNote::from_id(id)?.note_control(value))
@@ -356,7 +357,8 @@ struct Entry<Id> {
     own_pitch: Option<Pitch>,
     /// How far its key sounds from equal temperament: the caller's tuning.
     tuning: Semitones,
-    /// The Per-Note Pitch Bend it sounds with, in semitones (`None`: never bent, or reset).
+    /// Its [`per_note_bend`](crate::NotePitch::per_note_bend): everything that bends it alone
+    /// (`None`: nothing does). A detached note keeps what it had.
     bend: Option<Semitones>,
     /// It has had its Note Off.
     released: bool,
@@ -592,11 +594,13 @@ pub struct PerNoteState<Id> {
     default_range: Semitones,
     /// What each (Group, channel, Note Number) was told: one list each, numbered
     /// `(group * 16 + channel) * 128 + note`.
-    values: Pool,
+    values: ValuePool,
     /// The notes of each that respond, numbered as the lists of `values`.
     live: Vec<Live<Id>>,
     /// Each channel's Per-Note Pitch Bend sensitivity, `group * 16 + channel`.
     ranges: Vec<Semitones>,
+    /// For each channel, the Pitch Control of a note at full Poly Pressure (CA-022).
+    pressure_ranges: Vec<Semitones>,
     /// What found no room.
     losses: Losses,
     out: Vec<NoteEvent<Id>>,
@@ -612,6 +616,7 @@ impl<Id: Copy + Eq> Clone for PerNoteState<Id> {
             values: self.values.clone(),
             live: self.live.clone(),
             ranges: self.ranges.clone(),
+            pressure_ranges: self.pressure_ranges.clone(),
             losses: self.losses,
             out: Vec::with_capacity(self.out.capacity()),
         }
@@ -656,9 +661,10 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
         Self {
             groups,
             default_range,
-            values: Pool::new(groups * CHANNELS * KEYS, capacity.get()),
+            values: ValuePool::new(groups * CHANNELS * KEYS, capacity.get()),
             live: vec![Live::NONE; groups * CHANNELS * KEYS],
             ranges: vec![default_range; groups * CHANNELS],
+            pressure_ranges: vec![Semitones::new(0.0); groups * CHANNELS],
             losses: Losses::ZERO,
             out: Vec::with_capacity(MAX_EVENTS),
         }
@@ -708,9 +714,10 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
         Self {
             groups: 1,
             default_range,
-            values: Pool::new(CHANNELS * KEYS, capacity.get()),
+            values: ValuePool::new(CHANNELS * KEYS, capacity.get()),
             live: Vec::new(),
             ranges: vec![default_range; CHANNELS],
+            pressure_ranges: vec![Semitones::new(0.0); CHANNELS],
             losses: Losses::ZERO,
             out: Vec::with_capacity(MAX_EVENTS),
         }
@@ -740,6 +747,7 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
         self.values.clear_all();
         self.live.fill(Live::NONE);
         self.ranges.fill(self.default_range);
+        self.pressure_ranges.fill(Semitones::new(0.0));
     }
 
     fn channel_index(&self, address: Address) -> Option<usize> {
@@ -1015,12 +1023,113 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
     }
 
     /// The number's stored Per-Note Pitch Bend over the channel's sensitivity.
+    /// What bends a note of the number at `at` alone: its Per-Note Pitch Bend, and the Pitch
+    /// Control its Poly Pressure gives it (CA-022). `None` when neither does.
     fn slot_bend(&self, at: usize, address: Address) -> Option<Semitones> {
-        let range = self
-            .channel_index(address)
-            .map_or(self.default_range, |channel| self.ranges[channel]);
-        let value = self.values.get(at, BEND_ID)?;
-        Some(range * Bipolar::round_from(BendValue::new(value.get())).get())
+        let channel = self.channel_index(address);
+        let range = channel.map_or(self.default_range, |channel| self.ranges[channel]);
+        let bend = self
+            .values
+            .get(at, BEND_ID)
+            .map(|value| range * Bipolar::round_from(BendValue::new(value.get())).get());
+        let at_full = channel.map_or(Semitones::new(0.0), |channel| self.pressure_ranges[channel]);
+        // Without a range, the pressure is not looked up.
+        let pressed = (at_full != Semitones::new(0.0))
+            .then(|| self.values.get(at, PRESSURE_ID))
+            .flatten()
+            .map(|value| at_full * Normalized::round_from(value).get())
+            .filter(|&share| share != Semitones::new(0.0));
+        match (bend, pressed) {
+            (Some(bend), Some(pressed)) => Some(bend + pressed),
+            (bend, pressed) => bend.or(pressed),
+        }
+    }
+
+    /// Gives the notes of the number at `at` that respond what bends each alone now, and says
+    /// so for each whose pitch that moves.
+    fn follow_pitch(&mut self, at: usize, address: Address) {
+        let note = Self::key(at);
+        let bend = self.slot_bend(at, address);
+        for entry in self
+            .live
+            .get_mut(at)
+            .into_iter()
+            .flat_map(Live::responding_mut)
+        {
+            if per_note_bend(entry.bend) == per_note_bend(bend) {
+                entry.bend = bend;
+                continue;
+            }
+            entry.bend = bend;
+            let (id, tuning) = (entry.id, entry.tuning);
+            let control = pitch_control(note, entry.own_pitch, tuning, bend);
+            // No pitch of its own is left: it is its key's again.
+            self.out
+                .push(if entry.own_pitch.is_none() && bend.is_none() {
+                    NoteEvent::Cleared { id, note, control }
+                } else {
+                    NoteEvent::Control { id, note, control }
+                });
+        }
+    }
+
+    /// Sets the Pitch Control of a note of `address`'s channel at full Poly Pressure, the
+    /// destination CA-022 gives Polyphonic Key Pressure: 0 at first. A note has its share of it,
+    /// by its pressure, in its [`per_note_bend`](crate::NotePitch::per_note_bend).
+    ///
+    /// Returns the [`NoteEvent::Control`] of each sounding note this moves.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use tutti_ump::function_block::GroupsSpanned;
+    /// # use tutti_midi_receiver::midi1::{MidiChannel, channel_voice::NoteNumber};
+    /// # use tutti_ump::midi2::{Attribute, ChannelVoice, ControlValue};
+    /// # use tutti_midi_receiver::{NoteControl, NoteEvent, PerNoteCapacity, PerNoteState};
+    /// # use tutti_ump::tutti_units::Semitones;
+    /// # use tutti_ump::Address;
+    /// # let mut notes = PerNoteState::<u32>::new(GroupsSpanned::new(1).unwrap(), Semitones::new(48.0), PerNoteCapacity::DEFAULT);
+    /// # let address = Address::from(MidiChannel::MIN);
+    /// # let note = NoteNumber::new(60).unwrap();
+    /// notes.start(address, note, Attribute::NoAttributeData, 1);
+    /// notes.receive(address, ChannelVoice::PolyPressure { note, value: ControlValue::MAX });
+    /// let control = NoteControl::Pitch {
+    ///     key: Semitones::new(60.0),
+    ///     per_note_bend: Semitones::new(2.0),
+    /// };
+    /// assert_eq!(
+    ///     notes.set_poly_key_pressure_pitch_control(address, Semitones::new(2.0)),
+    ///     [NoteEvent::Control { id: 1, note, control }],
+    /// );
+    /// ```
+    pub fn set_poly_key_pressure_pitch_control(
+        &mut self,
+        address: Address,
+        at_full: Semitones,
+    ) -> &[NoteEvent<Id>] {
+        self.out.clear();
+        let Some(channel) = self.channel_index(address) else {
+            return &self.out;
+        };
+        if self.pressure_ranges[channel] == at_full {
+            return &self.out;
+        }
+        self.pressure_ranges[channel] = at_full;
+        for at in channel * KEYS..(channel + 1) * KEYS {
+            if self.values.get(at, PRESSURE_ID).is_some() {
+                self.follow_pitch(at, address);
+            }
+        }
+        &self.out
+    }
+
+    /// Returns what
+    /// [`set_poly_key_pressure_pitch_control`](Self::set_poly_key_pressure_pitch_control) last
+    /// gave `address`'s channel.
+    #[must_use]
+    pub fn poly_key_pressure_pitch_control(&self, address: Address) -> Semitones {
+        self.channel_index(address)
+            .map_or(Semitones::new(0.0), |channel| self.pressure_ranges[channel])
     }
 
     /// The Note Number of slot `at`.
@@ -1046,6 +1155,11 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
         if !self.values.insert(at, which.id(), value) {
             self.losses += Losses::refused(1);
             return;
+        }
+        if which == PerNote::Pressure
+            && self.poly_key_pressure_pitch_control(address) != Semitones::new(0.0)
+        {
+            self.follow_pitch(at, address);
         }
         match which.note_control(value) {
             Some(control) => {
@@ -1173,6 +1287,9 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
                 for id in self.live.get(at).into_iter().flat_map(Live::responding) {
                     self.out.push(NoteEvent::Cleared { id, note, control });
                 }
+                if self.pressure_ranges[channel] != Semitones::new(0.0) {
+                    self.follow_pitch(at, address);
+                }
             }
         }
         &self.out
@@ -1272,18 +1389,28 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
     }
 
     /// The stored values, for a checkpoint.
-    pub(crate) fn stored(&self) -> &Pool {
+    pub(crate) fn stored(&self) -> &ValuePool {
         &self.values
     }
 
     /// Takes the values of `values`, which has the same room, and ends every note; the first
     /// Group's channels take `sensitivities`.
-    pub(crate) fn restore(&mut self, values: &Pool, sensitivities: [Semitones; CHANNELS]) -> bool {
+    pub(crate) fn pressure_ranges(&self) -> [Semitones; CHANNELS] {
+        core::array::from_fn(|channel| self.pressure_ranges[channel])
+    }
+
+    pub(crate) fn restore(
+        &mut self,
+        values: &ValuePool,
+        sensitivities: [Semitones; CHANNELS],
+        pressure_ranges: [Semitones; CHANNELS],
+    ) -> bool {
         if !self.values.copy_from(values) {
             return false;
         }
         self.live.fill(Live::NONE);
         self.ranges[..CHANNELS].copy_from_slice(&sensitivities);
+        self.pressure_ranges[..CHANNELS].copy_from_slice(&pressure_ranges);
         true
     }
 
@@ -1321,6 +1448,7 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
             self.values.clear(at);
         }
         self.ranges[channel] = self.default_range;
+        self.pressure_ranges[channel] = Semitones::new(0.0);
     }
 
     /// The numbers of `address`'s channel, or none for a Group the state is not sized for.

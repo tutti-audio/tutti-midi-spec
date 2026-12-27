@@ -1,6 +1,8 @@
 //! The per-note messages of the notes a receiver keeps.
 
-use tutti_midi_receiver::{LIVE_NOTES, PerNoteCapacity};
+use tutti_midi_receiver::{
+    LIVE_NOTES, PerNoteCapacity, ResetList, ResetLists, ResetValues, Unlisted,
+};
 use tutti_midi1::parameter_number::Rpn;
 use tutti_ump::midi2::{PerNoteManagement, Pitch, RegisteredPerNoteController};
 use tutti_ump::reserved::MaybeReserved;
@@ -423,4 +425,204 @@ fn a_notes_key_pitch_and_its_bend_are_read_apart() {
     assert_eq!(parts(&rig, 2), (Some(65.25), Some(0.0)));
 
     assert_eq!(parts(&rig, 9), (None, None));
+}
+
+/// The pitch of a note's own parts, as the last event of each told it.
+fn pitched(events: &[Event<u32>]) -> Vec<(u32, f64)> {
+    events
+        .iter()
+        .filter_map(|event| match *event {
+            Event::PerNote(
+                NoteEvent::Control {
+                    id,
+                    control: NoteControl::Pitch { per_note_bend, .. },
+                    ..
+                }
+                | NoteEvent::Cleared {
+                    id,
+                    control: NoteControl::Pitch { per_note_bend, .. },
+                    ..
+                },
+            ) => Some((id, per_note_bend.get())),
+            _ => None,
+        })
+        .collect()
+}
+
+fn assert_pitched(events: &[Event<u32>], expected: &[(u32, f64)]) {
+    let got = pitched(events);
+    assert_eq!(
+        got.iter().map(|&(id, _)| id).collect::<Vec<_>>(),
+        expected.iter().map(|&(id, _)| id).collect::<Vec<_>>(),
+        "{events:?}"
+    );
+    for (&(id, got), &(_, want)) in got.iter().zip(expected) {
+        assert!((got - want).abs() < 1e-6, "note {id}: {got}, not {want}");
+    }
+}
+
+fn own_part(rig: &Rig, id: u32) -> f64 {
+    rig.receiver.note_pitch(id).unwrap().per_note_bend.get()
+}
+
+fn set_range(rig: &mut Rig, semitones: f64) -> Vec<Event<u32>> {
+    rig.receiver
+        .set_poly_key_pressure_pitch_control(channel(0), Semitones::new(semitones));
+    rig.receiver.events()
+}
+
+/// A quarter of the way up a 32-bit value: of a range of 12 semitones, 3.
+const QUARTER: u32 = 0x4000_0000;
+/// Three quarters of a bend's way: of the default 48 semitones, 24.
+const HALF_UP: u32 = 0xC000_0000;
+
+/// CA-022 gives Polyphonic Key Pressure a Pitch Control: a note's share of it, by its own
+/// pressure, is part of what bends it alone. With no range a pressure moves no pitch.
+#[test]
+fn a_poly_pressure_moves_its_note_by_its_share_of_the_range() {
+    let mut rig = Rig::new(POLY);
+    rig.send(0, note_on(60));
+    rig.send(0, note_on(62));
+    let events = rig.send(0, pressure(60, QUARTER));
+    assert_eq!(events.len(), 1, "{events:?}");
+    set_range(&mut rig, 12.0);
+    let events = rig.send(0, pressure(60, u32::MAX));
+    assert_eq!(events.len(), 2, "{events:?}");
+    assert_pitched(&events, &[(1, 12.0)]);
+    assert_eq!(rig.pitch(1), Some(72.0));
+    assert_eq!(rig.pitch(2), Some(62.0));
+    let events = rig.send(0, pressure(60, QUARTER));
+    assert_pitched(&events, &[(1, 3.0)]);
+}
+
+/// A new range moves each note that has a pressure, once, and no other.
+#[test]
+fn a_change_of_the_range_moves_the_pressed_notes_once() {
+    let mut rig = Rig::new(POLY);
+    for number in [60, 62, 64] {
+        rig.send(0, note_on(number));
+    }
+    rig.send(0, pressure(60, u32::MAX));
+    rig.send(0, pressure(62, QUARTER));
+    assert_pitched(&set_range(&mut rig, 12.0), &[(1, 12.0), (2, 3.0)]);
+    assert_eq!(set_range(&mut rig, 12.0), []);
+    assert_pitched(&set_range(&mut rig, -4.0), &[(1, -4.0), (2, -1.0)]);
+    // Nothing is left of its own: each is told it is its key's again.
+    let events = set_range(&mut rig, 0.0);
+    assert_pitched(&events, &[(1, 0.0), (2, 0.0)]);
+    assert!(
+        events
+            .iter()
+            .all(|event| matches!(event, Event::PerNote(NoteEvent::Cleared { .. }))),
+        "{events:?}"
+    );
+}
+
+/// A note that starts under a stored pressure starts with its share, and a Per-Note Pitch Bend
+/// after it is added to the share.
+#[test]
+fn a_note_starts_with_its_share_and_a_bend_keeps_it() {
+    let mut rig = Rig::new(POLY);
+    set_range(&mut rig, 12.0);
+    rig.send(0, pressure(60, QUARTER));
+    let events = rig.send(0, note_on(60));
+    let start = events
+        .iter()
+        .find_map(|event| match event {
+            Event::Note(midi1::Event::Start(note)) => Some(note.data.pitch),
+            _ => None,
+        })
+        .unwrap();
+    assert!((start.per_note_bend.get() - 3.0).abs() < 1e-6, "{start:?}");
+    let sounds = rig.receiver.pitch_of_key(channel(0), key(60));
+    assert!(
+        (sounds.per_note_bend.get() - 3.0).abs() < 1e-6,
+        "{sounds:?}"
+    );
+    let events = rig.send(0, per_note_bend(60, HALF_UP));
+    assert_pitched(&events, &[(1, 27.0)]);
+}
+
+/// Where a per-note reset or a Reset All Controllers takes the pressure away, its share goes
+/// with it, and a bend that stays does not; where a reset list keeps the pressure, the share
+/// stays.
+#[test]
+fn a_reset_takes_the_share_where_it_takes_the_pressure() {
+    static KEEPS_ON_127: ResetList = ResetList {
+        controllers: &[],
+        parameters: &[],
+        unlisted: Unlisted::Start,
+        values: ResetValues::Zero,
+    };
+    let pressed = |lists: ResetLists| {
+        let mut rig = Rig::new(POLY);
+        rig.receiver.set_reset_lists(channel(0), lists);
+        set_range(&mut rig, 12.0);
+        rig.send(0, note_on(60));
+        rig.send(0, per_note_bend(60, HALF_UP));
+        rig.send(0, pressure(60, QUARTER));
+        rig
+    };
+
+    let mut rig = pressed(ResetLists::NONE);
+    rig.send(0, control_change(121, 0));
+    assert!((own_part(&rig, 1) - 24.0).abs() < 1e-6);
+
+    let mut rig = pressed(ResetLists::NONE);
+    rig.send(0, management(60, PerNoteManagement::Reset));
+    assert_eq!(own_part(&rig, 1), 0.0);
+
+    let mut lists = ResetLists::NONE;
+    lists.push(&KEEPS_ON_127).unwrap();
+    let mut rig = pressed(lists);
+    rig.send(0, control_change(121, 127));
+    assert!((own_part(&rig, 1) - 27.0).abs() < 1e-6);
+}
+
+/// A detached note keeps what it had, its share too, by the rule for the pressure itself.
+#[test]
+fn a_detached_note_keeps_its_share() {
+    let mut rig = Rig::new(POLY);
+    set_range(&mut rig, 12.0);
+    rig.send(0, note_on(60));
+    rig.send(0, pressure(60, QUARTER));
+    rig.send(0, management(60, PerNoteManagement::Detach));
+    assert_eq!(pitched(&rig.send(0, pressure(60, u32::MAX))), []);
+    assert_eq!(set_range(&mut rig, 4.0), []);
+    assert!((own_part(&rig, 1) - 3.0).abs() < 1e-6);
+}
+
+/// A checkpoint keeps the range and the pressure, and a chase writes the pressure and the bend
+/// apart: a receiver with the same range comes to the same pitch, and not to the sum twice.
+#[test]
+fn a_restore_and_a_chase_bring_the_share_back() {
+    let mut rig = Rig::new(POLY);
+    set_range(&mut rig, 12.0);
+    rig.send(0, per_note_bend(60, HALF_UP));
+    rig.send(0, pressure(60, QUARTER));
+    let saved = rig.receiver.checkpoint();
+
+    let mut chased = Rig::new(POLY);
+    set_range(&mut chased, 12.0);
+    let mut packets = Vec::new();
+    rig.receiver.chase(|packet| packets.push(packet));
+    let mut bends = Vec::new();
+    for packet in packets {
+        let Ok(Message::Midi2ChannelVoice(_, voice)) = packet.decode() else {
+            continue;
+        };
+        if let ChannelVoice::PerNotePitchBend { value, .. } = voice {
+            bends.push(value.get());
+        }
+        chased.receiver.receive(channel(0), voice, 0, |_| None);
+    }
+    assert_eq!(bends, [HALF_UP]);
+    chased.send(0, note_on(60));
+    assert!((own_part(&chased, 1) - 27.0).abs() < 1e-6);
+
+    set_range(&mut rig, 0.0);
+    assert_ne!(rig.receiver.checkpoint(), saved);
+    rig.receiver.restore(&saved).unwrap();
+    rig.send(0, note_on(60));
+    assert!((own_part(&rig, 1) - 27.0).abs() < 1e-6);
 }
