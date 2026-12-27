@@ -164,6 +164,7 @@ pub const RESET_LIST: ResetList = ResetList {
         (lsb(ControllerNumber::EXPRESSION), Reset::Keep),
     ],
     parameters: &[],
+    settings: &[],
     unlisted: Unlisted::Start,
     values: ResetValues::Zero,
 };

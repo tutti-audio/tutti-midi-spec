@@ -243,19 +243,141 @@ fn what_dls_on_returns_is_named_in_the_changes() {
     kept.refresh(&mut receiver);
     assert!(kept.has(&now), "{kept:?}\n{now:?}");
     for on in [0, 9] {
-        let settings = receiver.channel_voice_receiver().channel(channel(on));
-        let items = receiver.channel_voice_receiver().items(channel(on));
-        let fresh = self::receiver(config(poly(16)))
-            .channel_voice_receiver()
-            .items(channel(on));
-        assert_eq!(
-            items.differences(&fresh).iter().next(),
-            None,
-            "channel {on}"
-        );
-        assert_eq!(settings.last_told(ControllerNumber::CHANNEL_VOLUME), None);
         assert_eq!(receiver.selected_registered(channel(on)), None);
     }
+}
+
+/// Every controller DLS section 1.11 lists, two pedals and a sound controller it does not, a
+/// program, a parameter, both pressures of a channel and the three ranges and tunings, all away
+/// from where they start.
+fn moved_everything() -> Receiver<u32> {
+    let mut receiver = receiver(config(poly(16)));
+    for number in [1, 7, 10, 11, 64, 66, 67, 71, 91, 93] {
+        let message = full(ControllerNumber::new(number).unwrap());
+        read(&mut receiver, 0, message, 1);
+    }
+    let program = ChannelVoice::ProgramChange {
+        program: U7::new(5).unwrap(),
+        bank: None,
+    };
+    for message in [
+        program,
+        ChannelVoice::ChannelPressure(ControlValue::MAX),
+        ChannelVoice::PitchBend(BendValue::MAX),
+        registered(Rpn::PITCH_BEND_SENSITIVITY, 9 << 25),
+        registered(Rpn::CHANNEL_FINE_TUNING, u32::MAX),
+        registered(Rpn::CHANNEL_COARSE_TUNING, u32::MAX),
+        ChannelVoice::AssignableController {
+            controller: Nrpn::new(U7::new(1).unwrap(), U7::new(8).unwrap()),
+            value: ControlValue::MAX,
+        },
+    ] {
+        read(&mut receiver, 0, message, 1);
+    }
+    receiver
+}
+
+/// The controllers as 7-bit values.
+fn seven_bits<const N: usize>(receiver: &Receiver<u32>, numbers: [u8; N]) -> [u8; N] {
+    let settings = receiver.channel_voice_receiver().channel(channel(0));
+    numbers.map(|number| {
+        let number = ControllerNumber::new(number).unwrap();
+        settings.controller(number).to_u7().get()
+    })
+}
+
+/// The pressure, the bend, the bend range, and the two tunings.
+fn pitch_settings(receiver: &Receiver<u32>) -> (f64, f64, f64, f64) {
+    let settings = receiver.channel_voice_receiver().channel(channel(0));
+    (
+        settings.pressure().get(),
+        settings.pitch_bend().get(),
+        settings.pitch_bend_sensitivity().get(),
+        settings.channel_tuning().get(),
+    )
+}
+
+fn program_and_parameter(receiver: &Receiver<u32>) -> (Option<u8>, usize) {
+    let base = receiver.channel_voice_receiver();
+    let program = base.channel(channel(0)).program();
+    (
+        program.map(|program| program.number.get()),
+        base.parameters(channel(0)).count(),
+    )
+}
+
+/// DLS Level 2.2 section 1.11: DLS On sets the listed values to these figures. The other
+/// pedals, the sound controllers, the program and the parameters stay.
+///
+/// Spec: dls-2.2/1.11#1, dls-2.2/1.11#2
+#[test]
+fn dls_on_sets_the_power_on_values_and_nothing_else() {
+    let mut receiver = moved_everything();
+    hear(&mut receiver, dls_message(dls::Message::On));
+    assert_eq!(
+        seven_bits(&receiver, [1, 7, 10, 11, 64, 91, 93]),
+        [0, 100, 64, 127, 0, 40, 0]
+    );
+    assert_eq!(seven_bits(&receiver, [66, 67, 71]), [127, 127, 127]);
+    assert_eq!(pitch_settings(&receiver), (0.0, 0.0, 2.0, 0.0));
+    assert_eq!(program_and_parameter(&receiver), (Some(5), 1));
+    assert_eq!(receiver.selected_registered(channel(0)), None);
+}
+
+/// DLS Level 2.2 section 1.9.1: in DLS mode Reset All Controllers with data 127 returns every
+/// controller and the ranges and tunings, and with data 0 every controller but Volume and Pan.
+/// The mode, a restored one too, is what says so; after DLS Off it is RP-015 again, which keeps
+/// the sound controllers.
+///
+/// Spec: dls-2.2/1.9.1#1, dls-2.2/1.9.1#2
+#[test]
+fn reset_all_controllers_follows_the_dls_lists_in_dls_mode() {
+    let reset = |receiver: &mut Receiver<u32>, value| {
+        let message = ChannelVoice::control_change(ControllerNumber::RESET_ALL_CONTROLLERS, value);
+        read(receiver, 0, message, 1);
+    };
+    let moved = |receiver: &mut Receiver<u32>| {
+        for number in [1, 7, 10, 11, 71, 91] {
+            let message = full(ControllerNumber::new(number).unwrap());
+            read(receiver, 0, message, 1);
+        }
+    };
+    let numbers = [1, 7, 10, 11, 71, 91];
+    let sound = INITIAL
+        .controller(ControllerNumber::new(71).unwrap())
+        .to_u7()
+        .get();
+
+    let mut receiver = moved_everything();
+    hear(&mut receiver, dls_message(dls::Message::On));
+    let saved = receiver.checkpoint();
+    receiver.reset();
+    receiver.restore(&saved).unwrap();
+
+    moved(&mut receiver);
+    read(
+        &mut receiver,
+        0,
+        registered(Rpn::PITCH_BEND_SENSITIVITY, 9 << 25),
+        1,
+    );
+    reset(&mut receiver, ControlValue::MIN);
+    assert_eq!(
+        seven_bits(&receiver, numbers),
+        [0, 127, 127, 127, sound, 40]
+    );
+    assert_eq!(pitch_settings(&receiver).2, 9.0);
+
+    moved(&mut receiver);
+    reset(&mut receiver, ControlValue::MAX);
+    assert_eq!(seven_bits(&receiver, numbers), [0, 100, 64, 127, sound, 40]);
+    assert_eq!(pitch_settings(&receiver), (0.0, 0.0, 2.0, 0.0));
+    assert_eq!(program_and_parameter(&receiver), (Some(5), 1));
+
+    hear(&mut receiver, dls_message(dls::Message::Off));
+    moved(&mut receiver);
+    reset(&mut receiver, ControlValue::MAX);
+    assert_eq!(seven_bits(&receiver, [7, 71, 91]), [127, 127, 127]);
 }
 
 /// DLS section 1.11: the damper is up after DLS On, so a note it kept is released; the notes

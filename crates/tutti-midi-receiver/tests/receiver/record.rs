@@ -14,6 +14,7 @@ use super::*;
 static KEEPS_MODULATION: ResetList = ResetList {
     controllers: &[(ControllerNumber::MODULATION_WHEEL, Reset::Keep)],
     parameters: &[],
+    settings: &[],
     unlisted: Unlisted::Start,
     values: ResetValues::Any,
 };

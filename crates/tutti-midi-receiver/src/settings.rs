@@ -1,6 +1,8 @@
 use crate::items::{ChannelItem, ChannelValue, DataController, Generator, ItemSet, LAST_RANK};
 use crate::per_note::{sensitivity_data, sensitivity_range};
-use crate::reset_list::{Reset, ResetLists, Rule};
+use crate::reset_list::{
+    Reset, ResetList, ResetLists, ResetSetting, Rule, SettingKind, SettingRule,
+};
 use crate::soundfont_selector::UNMOVED;
 use tutti_midi_set::Set;
 use tutti_midi1::control_change::{ChannelState as ResetState, ControllerNumber, StateValue};
@@ -1068,9 +1070,72 @@ impl ChannelSettings {
                 Reset::Start => self.copy_controller(start, controller),
             }
         }
-        if lists.keeps_unnamed(value) {
-            self.pressure = before.pressure;
-            self.pitch_bend = before.pitch_bend;
+        for kind in SettingKind::ALL {
+            match lists.setting(kind, value) {
+                SettingRule::Set(setting) => self.set_to(setting),
+                SettingRule::Keep => self.copy_item(&before, kind.item()),
+                SettingRule::Rp015 => {}
+            }
+        }
+    }
+
+    /// Gives every controller and channel value `list` names what it says, as a Reset All
+    /// Controllers it resets on would, and nothing else: its parameters, which these settings
+    /// do not hold, and what it says of the unlisted are left alone.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_receiver::midi1::control_change::ControllerNumber;
+    /// use tutti_midi_receiver::{ChannelSettings, Reset, ResetList, ResetValues, Unlisted};
+    /// use tutti_midi_receiver::midi1::U7;
+    /// use tutti_ump::midi2::ControlValue;
+    ///
+    /// static LIST: ResetList = ResetList {
+    ///     controllers: &[(ControllerNumber::EXPRESSION, Reset::To(ControlValue::MAX))],
+    ///     parameters: &[],
+    ///     settings: &[],
+    ///     unlisted: Unlisted::Start,
+    ///     values: ResetValues::Max,
+    /// };
+    /// let start = ChannelSettings::DEFAULT;
+    /// let mut channel = start;
+    /// channel.set_controller(ControllerNumber::EXPRESSION, ControlValue::MIN);
+    /// channel.set_controller(ControllerNumber::PAN, ControlValue::MIN);
+    /// channel.set_named(&LIST, &start);
+    /// // A controller of a pair takes the 7 bits of its MIDI 1.0 message.
+    /// assert_eq!(channel.controller(ControllerNumber::EXPRESSION).to_u7(), U7::MAX);
+    /// assert_eq!(channel.controller(ControllerNumber::PAN), ControlValue::MIN);
+    /// ```
+    pub fn set_named(&mut self, list: &ResetList, start: &Self) {
+        for &(controller, reset) in list.controllers {
+            match reset {
+                Reset::To(value) => self.set_controller_midi1(controller, value.to_u7()),
+                Reset::Start => self.copy_controller(start, controller),
+                Reset::Keep => {}
+            }
+        }
+        for &setting in list.settings {
+            self.set_to(setting);
+        }
+    }
+
+    fn set_to(&mut self, setting: ResetSetting) {
+        match setting {
+            ResetSetting::ChannelPressure(value) => {
+                self.set_pressure(Normalized::round_from(value));
+            }
+            ResetSetting::PitchBend(value) => self.set_pitch_bend(Bipolar::round_from(value)),
+            // A Data Entry that is no range is refused, as from the wire.
+            ResetSetting::PitchBendSensitivity(data) => {
+                self.set_registered(Rpn::PITCH_BEND_SENSITIVITY, data);
+            }
+            ResetSetting::FineTuning(data) => {
+                self.set_registered(Rpn::CHANNEL_FINE_TUNING, data);
+            }
+            ResetSetting::CoarseTuning(data) => {
+                self.set_registered(Rpn::CHANNEL_COARSE_TUNING, data);
+            }
         }
     }
 

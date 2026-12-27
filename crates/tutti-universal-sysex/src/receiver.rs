@@ -137,7 +137,7 @@ mod keys;
 mod routes;
 
 pub use chase::{SCALE_OCTAVE_PACKETS, TUNING_DUMP_PACKETS};
-pub use device::{DLS_CHANNEL_PRIORITY, Dls};
+pub use device::{DLS_CHANNEL_PRIORITY, DLS_POWER_ON, DLS_RESET, Dls};
 pub use keys::KeyValueCapacity;
 use routes::{Route, RoutedPitch};
 
@@ -1328,6 +1328,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
         self.routed_pitch = *routed_pitch;
         self.keyed = *keyed;
         self.dls = *dls;
+        self.follow_dls_lists();
         self.mip = *mip;
         self.take_events();
         self.sounding.clear();
@@ -1359,6 +1360,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
         self.routed_pitch = [RoutedPitch::NONE; 16];
         self.keys.clear_all();
         self.dls = Dls::Off;
+        self.follow_dls_lists();
         self.mip = None;
     }
 

@@ -287,6 +287,7 @@ const NEUTRAL: Parameter =
 static RETURNS_ONE: ResetList = ResetList {
     controllers: &[],
     parameters: &[(NEUTRAL, ControlValue::CENTER)],
+    settings: &[],
     unlisted: Unlisted::Rp015,
     values: ResetValues::Any,
 };

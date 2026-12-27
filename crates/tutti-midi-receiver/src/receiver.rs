@@ -1,5 +1,6 @@
 use alloc::vec::Vec;
 
+use crate::reset_list::{SettingKind, SettingRule};
 use crate::system::System;
 use alloc::boxed::Box;
 use core::num::NonZeroUsize;
@@ -1057,6 +1058,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// static LIST: ResetList = ResetList {
     ///     controllers: &[(ControllerNumber::MODULATION_WHEEL, Reset::Keep)],
     ///     parameters: &[],
+    ///     settings: &[],
     ///     unlisted: Unlisted::Rp015,
     ///     values: ResetValues::Any,
     /// };
@@ -2897,8 +2899,13 @@ impl<Id: Copy + Eq> Receiver<Id> {
                 changes.items.insert(ChannelItem::Controller(data));
             }
         }
+        for kind in SettingKind::ALL {
+            if matches!(lists.setting(kind, value), SettingRule::Set(_)) {
+                changes.items.insert(kind.item());
+            }
+        }
         self.report_channel_pitch(channel);
-        if !lists.keeps_unnamed(value) {
+        if lists.setting(SettingKind::ChannelPressure, value) != SettingRule::Keep {
             self.output
                 .push_per_note(|state| state.reset_pressure(Address::from(channel)));
         }

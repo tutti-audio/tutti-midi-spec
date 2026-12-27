@@ -203,7 +203,7 @@ pub use receiver::{
     NoteKind, NotePitch, NoteStart, ParserState, Receiver, ReportAmount, ReportCursor, ReportKinds,
     ReportRequest, ReportState, SystemKind,
 };
-pub use reset_list::{Reset, ResetList, ResetLists, ResetValues, Unlisted};
+pub use reset_list::{Reset, ResetList, ResetLists, ResetSetting, ResetValues, Unlisted};
 pub use settings::{Changed, Channel, ChannelSettings, Program};
 pub use system::{System, TimeCode};
 

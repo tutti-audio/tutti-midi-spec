@@ -118,6 +118,7 @@ impl Profile {
     pub const RESET_LIST: ResetList = ResetList {
         controllers: &[],
         parameters: &PARAMETERS,
+        settings: &[],
         unlisted: Unlisted::Rp015,
         values: ResetValues::Any,
     };

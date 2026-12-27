@@ -308,6 +308,7 @@ fn a_restore_leaves_the_reset_lists_as_set() {
     static KEEPS_MODULATION: ResetList = ResetList {
         controllers: &[(ControllerNumber::MODULATION_WHEEL, Reset::Keep)],
         parameters: &[],
+        settings: &[],
         unlisted: Unlisted::Rp015,
         values: ResetValues::Any,
     };

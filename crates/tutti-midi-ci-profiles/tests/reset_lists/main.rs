@@ -251,6 +251,7 @@ fn the_notes_follow_what_the_settings_say_of_every_pedal() {
             let list: &'static ResetList = Box::leak(Box::new(ResetList {
                 controllers: Box::leak(Box::new([(controller, reset_rule)])),
                 parameters: &[],
+                settings: &[],
                 unlisted: Unlisted::Rp015,
                 values: ResetValues::Any,
             }));
@@ -299,6 +300,7 @@ fn a_kept_sostenuto_stays_down_for_the_notes() {
     static KEEPS_SOSTENUTO: ResetList = ResetList {
         controllers: &[(ControllerNumber::SOSTENUTO, Reset::Keep)],
         parameters: &[],
+        settings: &[],
         unlisted: Unlisted::Rp015,
         values: ResetValues::Any,
     };

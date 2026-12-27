@@ -807,12 +807,12 @@ dls-2.2/1.8.12.2#1 | receiver | required | DLS 2.2 §1.8.12.2, §1.13 Tables 4 a
 dls-2.2/1.8.12.3#1 | receiver | required | DLS 2.2 §1.8.12.3, §1.7.3 | instrument | RPN 2 shifts the note number before the region and sample are chosen, and the pitch with it | DLS 2.2 §1.8.12.3: choosing the region and sample by the shifted note number is the sampler's; the pitch shift of RPN 2 is rp-022/rx/tuning-data
 dls-1/p.16#1 | receiver | required | DLS 1.1b p.16, p.28 | missing | A Level 1 device applies no Coarse Tuning on Channel 10 |
 dls-2.2/1.8.13#1 | sender | recommended | DLS 2.2 §1.8.13 pp.23-24 | covered | An RPN is set as CC101, CC100, CC6, CC38, then CC101 and CC100 to 127, which may wait for the last of several |
-dls-2.2/1.9.1#1 | receiver | required | DLS 2.2 §1.9.1; DLS 1.1b errata | missing | Reset All Controllers with data 0 resets every controller, Expression included, except Volume and Pan | differs from RP-015, which keeps more (rp-015/rx/keeps)
-dls-2.2/1.9.1#2 | receiver | required | DLS 2.2 §1.9.1, §1.11 | missing | Reset All Controllers with data 127 returns all controllers and RPNs to their power-on values |
+dls-2.2/1.9.1#1 | receiver | required | DLS 2.2 §1.9.1; DLS 1.1b errata | covered | Reset All Controllers with data 0 resets every controller, Expression included, except Volume and Pan | differs from RP-015, which keeps more (rp-015/rx/keeps)
+dls-2.2/1.9.1#2 | receiver | required | DLS 2.2 §1.9.1, §1.11 | covered | Reset All Controllers with data 127 returns all controllers and RPNs to their power-on values |
 dls-2.2/1.9.1#3 | receiver | permitted | DLS 2.2 §1.9.1 | informative | Data 127 may or may not reset the NRPNs a device uses | DLS 2.2 §1.9.1: permitted
 dls-2.2/1.9.1#4 | receiver | required | DLS 2.2 §1.9.1, §1.9.4 | na-app | The device documents its NRPN reset and its answer to Omni and Mono or Poly messages | product documentation (§1.9.1, §1.9.4)
-dls-2.2/1.11#1 | receiver | required | DLS 2.2 §1.11 p.25 | missing | Power-on values: volume 100, expression 127, pan 64, modulation, bend, sustain and pressure 0, RPN null, reverb 40, chorus 0, bend range 2, tunings 0 |
-dls-2.2/1.11#2 | receiver | required | DLS 2.2 §1.11 p.25 | missing | DLS System On returns the controllers to their power-on values |
+dls-2.2/1.11#1 | receiver | required | DLS 2.2 §1.11 p.25 | covered | Power-on values: volume 100, expression 127, pan 64, modulation, bend, sustain and pressure 0, RPN null, reverb 40, chorus 0, bend range 2, tunings 0 |
+dls-2.2/1.11#2 | receiver | required | DLS 2.2 §1.11 p.25 | covered | DLS System On returns the controllers to their power-on values |
 rp-002/2.2#5 | both | required | RP-002 §2.2 | covered | the device ID of a Show Control message names its destination, also in a response, and never its source |
 rp-002/3.1#9 | receiver | recommended | RP-002 §3.1 | covered | a device accepts two or more decimal points together in a cue field |
 rp-002/3.1#10 | sender | recommended | RP-002 §3.1 | covered | a sender puts at least one digit between two decimal points of a cue field |

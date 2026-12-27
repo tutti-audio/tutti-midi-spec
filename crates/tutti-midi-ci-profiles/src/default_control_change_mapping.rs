@@ -391,6 +391,7 @@ impl Destination {
 pub const RESET_LIST: ResetList = ResetList {
     controllers: ROWS.0.split_at(ROWS.1).0,
     parameters: &[],
+    settings: &[],
     unlisted: Unlisted::Rp015,
     values: ResetValues::Any,
 };

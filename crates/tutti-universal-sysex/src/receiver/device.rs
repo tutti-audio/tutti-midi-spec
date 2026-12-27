@@ -1,12 +1,15 @@
 //! What the device is told of itself: Downloadable Sounds and Scalable Polyphony.
 
-use tutti_midi_receiver::{ChannelItem, ChannelSettings, ChannelValue, DataController};
+use tutti_midi_receiver::{
+    ChannelSettings, Reset, ResetList, ResetLists, ResetSetting, ResetValues, Unlisted,
+};
 use tutti_midi_set::Set;
 use tutti_midi1::MidiChannel;
 use tutti_midi1::U7;
 use tutti_midi1::channel_voice::{Message as Midi1, NoteNumber};
 use tutti_midi1::control_change::ControllerNumber;
-use tutti_ump::midi2::{ChannelVoice, Velocity};
+use tutti_midi1::parameter_number::DataEntry;
+use tutti_ump::midi2::{BendValue, ChannelVoice, ControlValue, Velocity};
 
 use super::Receiver;
 use crate::dls;
@@ -42,22 +45,67 @@ pub const DLS_CHANNEL_PRIORITY: [MidiChannel; 16] = {
     channels
 };
 
-/// The pedals and switches, which a DLS On lifts.
-const SWITCHES: [ControllerNumber; 6] = [
-    ControllerNumber::DAMPER_PEDAL,
-    ControllerNumber::PORTAMENTO_ON_OFF,
-    ControllerNumber::SOSTENUTO,
-    ControllerNumber::SOFT_PEDAL,
-    ControllerNumber::LEGATO_FOOTSWITCH,
-    ControllerNumber::HOLD_2,
-];
+const fn seven_bits(value: u8) -> Reset {
+    Reset::To(ControlValue::from_u7(U7::new(value).unwrap()))
+}
+
+const fn msb(value: u8) -> DataEntry {
+    DataEntry::new(U7::new(value).unwrap(), U7::MIN)
+}
+
+/// The power-on values of a DLS device (DLS Level 2.2 section 1.11): what DLS On sets, and what
+/// Reset All Controllers with data 127 returns in [DLS mode](Receiver::dls), where the other
+/// controllers go back to where the channel started. DLS On leaves those, the program, the
+/// other pedals and the parameters as they are. The list's Null parameter selection is not in
+/// it: DLS On sends RPN 127/127, and Reset All Controllers makes it null by itself.
+pub static DLS_POWER_ON: ResetList = ResetList {
+    controllers: &[
+        (ControllerNumber::MODULATION_WHEEL, seven_bits(0)),
+        (ControllerNumber::CHANNEL_VOLUME, seven_bits(100)),
+        (ControllerNumber::PAN, seven_bits(64)),
+        (ControllerNumber::EXPRESSION, seven_bits(127)),
+        (ControllerNumber::DAMPER_PEDAL, seven_bits(0)),
+        (ControllerNumber::EFFECTS_1_DEPTH, seven_bits(40)),
+        (ControllerNumber::EFFECTS_3_DEPTH, seven_bits(0)),
+    ],
+    parameters: &[],
+    settings: &[
+        ResetSetting::ChannelPressure(ControlValue::MIN),
+        ResetSetting::PitchBend(BendValue::CENTER),
+        ResetSetting::PitchBendSensitivity(msb(2)),
+        ResetSetting::FineTuning(msb(64)),
+        ResetSetting::CoarseTuning(msb(64)),
+    ],
+    unlisted: Unlisted::Start,
+    values: ResetValues::Max,
+};
+
+/// What Reset All Controllers with data 0 does in [DLS mode](Receiver::dls) (DLS Level 2.2
+/// section 1.9.1): every controller goes to its default except Volume and Pan. A receiver
+/// takes it after [`DLS_POWER_ON`], so it also answers the data values DLS gives no meaning.
+pub static DLS_RESET: ResetList = ResetList {
+    controllers: &[
+        (ControllerNumber::CHANNEL_VOLUME, Reset::Keep),
+        (ControllerNumber::PAN, Reset::Keep),
+        (ControllerNumber::MODULATION_WHEEL, seven_bits(0)),
+        (ControllerNumber::EXPRESSION, seven_bits(127)),
+        (ControllerNumber::DAMPER_PEDAL, seven_bits(0)),
+        (ControllerNumber::EFFECTS_1_DEPTH, seven_bits(40)),
+        (ControllerNumber::EFFECTS_3_DEPTH, seven_bits(0)),
+    ],
+    parameters: &[],
+    settings: &[],
+    unlisted: Unlisted::Start,
+    values: ResetValues::Any,
+};
 
 impl<Id: Copy + Eq> Receiver<Id> {
     /// Returns what the Downloadable Sounds messages told.
     ///
-    /// DLS On also returns every channel to how it started, its pedals up and its registered
-    /// parameter selection null (DLS section 1.11), and [`take_changes`](Self::take_changes)
-    /// names what that moved. No note ends.
+    /// DLS On also gives every channel the values of [`DLS_POWER_ON`] and a null registered
+    /// parameter selection, and [`take_changes`](Self::take_changes) names what that moved. No
+    /// note ends. In DLS mode Reset All Controllers follows [`DLS_POWER_ON`] and
+    /// [`DLS_RESET`] in place of the recommended practice RP-015 alone.
     ///
     /// # Examples
     ///
@@ -144,27 +192,36 @@ impl<Id: Copy + Eq> Receiver<Id> {
         };
         self.dls = dls;
         self.changes.dls = true;
+        self.follow_dls_lists();
         if message == dls::Message::On {
             for channel in MidiChannel::all() {
-                self.return_to_start(channel);
+                self.power_on(channel);
             }
         }
     }
 
-    /// Returns `channel` to the settings it started with and lifts its pedals, naming what that
-    /// moved in the changes.
-    fn return_to_start(&mut self, channel: MidiChannel) {
-        let start = self.config.channel_voice.start;
-        let program = self.program(channel);
-        let before = self.channel_voice.items(channel);
-        for switch in SWITCHES {
-            if let Some(data) = DataController::new(switch) {
-                self.return_base_item(channel, ChannelItem::Controller(data), &start);
-            }
+    /// Gives every channel the Reset All Controllers lists of the mode.
+    pub(super) fn follow_dls_lists(&mut self) {
+        let mut lists = ResetLists::NONE;
+        if self.dls != Dls::Off {
+            // Two of the four places.
+            let _ = lists.push(&DLS_POWER_ON);
+            let _ = lists.push(&DLS_RESET);
         }
-        let parameters = self.channel_voice.parameters(channel).next().is_some();
-        self.channel_voice.reset_channel(channel, &start);
-        self.take_events();
+        for channel in MidiChannel::all() {
+            self.channel_voice.set_reset_lists(channel, lists);
+        }
+    }
+
+    /// Gives `channel` the values of [`DLS_POWER_ON`], naming what that moved in the changes.
+    fn power_on(&mut self, channel: MidiChannel) {
+        let start = self.config.channel_voice.start;
+        let before = self.channel_voice.items(channel);
+        let mut to = before.settings;
+        to.set_named(&DLS_POWER_ON, &start);
+        for item in DLS_POWER_ON.items().iter() {
+            self.return_base_item(channel, item, &to);
+        }
         // RPN 127/127, the null (DLS section 1.11).
         for number in [101, 100] {
             if let Some(controller) = ControllerNumber::new(number) {
@@ -178,12 +235,6 @@ impl<Id: Copy + Eq> Receiver<Id> {
         let after = self.channel_voice.items(channel);
         let moved = after.differences(&before);
         self.changes.base.items |= moved;
-        self.changes.tuning |= moved.iter().any(|item| {
-            matches!(
-                item,
-                ChannelItem::Value(ChannelValue::TuningBank | ChannelValue::TuningProgram)
-            )
-        });
         let mut named = !moved.is_empty();
         // A number the channel is no longer told of, or is now, whatever its value.
         for number in (0..128).filter_map(ControllerNumber::new) {
@@ -196,14 +247,15 @@ impl<Id: Copy + Eq> Receiver<Id> {
         if named {
             self.changes.base.channels.insert(channel);
         }
-        if parameters {
-            self.changes.base.channels.insert(channel);
-            self.changes.base.parameters.insert(channel);
+        let routed = self.controller_destinations(channel).control_change;
+        if let Some(number) = routed.and_then(|it| ControllerNumber::new(it.controller.get()))
+            && DLS_POWER_ON
+                .controllers
+                .iter()
+                .any(|&(named, _)| named == number)
+        {
+            self.return_position(channel, &to);
         }
-        if self.follow_program(channel, program) {
-            self.changes.keys.insert(channel);
-        }
-        self.return_position(channel, &start);
         self.apply_routing(channel);
     }
 

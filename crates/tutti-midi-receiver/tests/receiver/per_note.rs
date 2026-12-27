@@ -551,6 +551,7 @@ fn a_reset_takes_the_share_where_it_takes_the_pressure() {
     static KEEPS_ON_127: ResetList = ResetList {
         controllers: &[],
         parameters: &[],
+        settings: &[],
         unlisted: Unlisted::Start,
         values: ResetValues::Zero,
     };
