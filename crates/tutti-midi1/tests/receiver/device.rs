@@ -5,14 +5,15 @@ use tutti_midi1::Message;
 use tutti_midi1::channel_mode::Mode;
 use tutti_midi1::data_format::Parser;
 
+use tutti_midi1::receiver::Instrument;
+
 use super::*;
 
 /// One instrument on Basic Channel 2, starting in `mode`.
 fn one(mode: Mode) -> Config {
-    POLY.with_basic_channels(BasicChannels::One {
-        channel: channel(2),
-        mode,
-    })
+    POLY.with_basic_channels(BasicChannels::One(
+        Instrument::new(channel(2)).with_mode(mode),
+    ))
 }
 
 /// The move of note `from` to note `id`, on the Basic Channel.

@@ -5,16 +5,17 @@ use assert_no_alloc::assert_no_alloc;
 
 use tutti_midi1::channel_mode::Mode;
 
+use tutti_midi1::receiver::Instrument;
+
 use super::*;
 
 /// Every Channel its own, and one instrument on the first Channel's Basic Channel, whose Mode
 /// messages move Omni too.
 const CONFIGS: [Config; 2] = [
     POLY,
-    POLY.with_basic_channels(BasicChannels::One {
-        channel: MidiChannel::MIN,
-        mode: Mode::OmniOffPoly,
-    }),
+    POLY.with_basic_channels(BasicChannels::One(
+        Instrument::new(MidiChannel::MIN).with_mode(Mode::OmniOffPoly),
+    )),
 ];
 
 #[derive(Clone, Copy)]

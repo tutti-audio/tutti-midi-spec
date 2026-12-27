@@ -1999,7 +1999,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
         settings.mono = mono.then(|| settings.mono.unwrap_or(ONE));
         let basic = match self.config.channel_notes.basic_channels {
             midi1::BasicChannels::Each { .. } => channel,
-            midi1::BasicChannels::One { channel: basic, .. } => basic,
+            midi1::BasicChannels::One(one) => one.channel,
         };
         self.output.begin();
         self.apply_notes(basic, &|_, _| Semitones::new(0.0), |notes| {
@@ -2778,7 +2778,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
     fn is_basic(&self, channel: MidiChannel) -> bool {
         match self.config.channel_notes.basic_channels {
             midi1::BasicChannels::Each { .. } => true,
-            midi1::BasicChannels::One { channel: basic, .. } => channel == basic,
+            midi1::BasicChannels::One(one) => channel == one.channel,
         }
     }
 

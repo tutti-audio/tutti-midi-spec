@@ -201,10 +201,9 @@ fn a_moved_mode_of_the_basic_channel_is_chased() {
     let one = |mode| Config {
         channel_notes: POLY
             .channel_notes
-            .with_basic_channels(midi1::BasicChannels::One {
-                channel: channel(2),
-                mode,
-            }),
+            .with_basic_channels(midi1::BasicChannels::One(
+                midi1::Instrument::new(channel(2)).with_mode(mode),
+            )),
         ..POLY
     };
     for (moved, mode) in [(125, Mode::OmniOnPoly), (126, Mode::OmniOffMono)] {

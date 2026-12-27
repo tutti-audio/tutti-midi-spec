@@ -226,7 +226,7 @@ m1/tx/note-offs-before-all-notes-off | sender | required | M1 p.20 Mode Messages
 m1/rx/all-notes-off-optional | receiver | permitted | M1 p.20 Mode Messages as All Notes Off Messages | informative | a receiver that cannot be left with stuck notes may ignore All Notes Off | p.20 and p.24: a permission only; recognition is not required
 m1/rx/basic-channel-fixed | receiver | required | M1 p.20 The Basic Channel of an Instrument | covered | the Basic Channel is set by wiring, panel or System Exclusive, and no mode or voice message changes it |
 m1/tx/mode-messages-on-basic-channel | sender | required | M1 p.20 The Basic Channel of an Instrument | covered | a mode message is sent on the Basic Channel of the instrument it is for |
-m1/rx/panel-mode-change | receiver | permitted | M1 p.21 Receiver's Mode | informative | the four modes can be changed by controls on the receiver as well as by mode messages | M1 p.21: permitted; set_mono changes Poly/Mono and no test asserts it, Omni from the panel is m1/rx/omni-off-from-panel
+m1/rx/panel-mode-change | receiver | permitted | M1 p.21 Receiver's Mode | informative | the four modes can be changed by controls on the receiver as well as by mode messages | M1 p.21: permitted; the writer is set_mode_settings (m1/rx/panel-mode-switch-ends-notes), Omni from the panel is m1/rx/omni-off-from-panel
 m1/rx/omni-voice-channels | receiver | required | M1 p.21 Receiver's Mode | covered | with Omni on voice messages of every channel are read, with Omni off only those of the Basic Channel |
 m1/rx/poly-mode | receiver | required | M1 p.22 Mono Mode | covered | in Poly, notes that overlap sound together |
 m1/tx/legato-overlap | sender | permitted | M1 p.22 Legato | na-app | a sender that wants legato sends the next Note On before the Note Off of the note before | p.22: how notes overlap is the playing the app sends
@@ -235,21 +235,21 @@ m1/tx/mode4-channels | sender | required | M1 p.22 Omni-Off/Mono | covered | a t
 m1/tx/mode4-voice-limit | sender | required | M1 p.22 Omni-Off/Mono | covered | a Mode 4 transmitter uses no more channels than it has voices, and drops further notes |
 m1/tx/mode4-no-channel-above-16 | sender | recommended | M1 p.22 Omni-Off/Mono | covered | a Mode 4 transmitter sends no note that would fall on a channel above 16 |
 m1/tx/mode4-full-basic-channel-1 | sender | recommended | M1 p.22 Omni-Off/Mono | na-app | a transmitter that sends all 16 voices sets its Basic Channel to 1 | p.22: the Basic Channel is a setting the app chooses
-m1/rx/mode4-channel-range | receiver | required | M1 p.22 Omni-Off/Mono | missing | in Omni Off Mono, channels N to N plus M minus 1, none above 16, each drive one of voices 1 to M monophonically | Mode 4 with M other than 1 is not built
+m1/rx/mode4-channel-range | receiver | required | M1 p.22 Omni-Off/Mono | covered | in Omni Off Mono, channels N to N plus M minus 1, none above 16, each drive one of voices 1 to M monophonically |
 m1/rx/mode4-second-note | receiver | permitted | M1 p.22 Omni-Off/Mono | informative | what a Mode 4 channel does with more than one Note On is not specified | p.22: the response is left open
-m1/rx/mode4-m-zero | receiver | required | M1 p.22 Omni-Off/Mono | missing | M of 0 gives one voice to each channel from N up to 16 until the voices are used up |
+m1/rx/mode4-m-zero | receiver | required | M1 p.22 Omni-Off/Mono | covered | M of 0 gives one voice to each channel from N up to 16 until the voices are used up |
 m1/tx/mono-may-stay-polyphonic | sender | permitted | M1 p.22 Omni-On/Mono | informative | a sender of Mono Mode On may go on sending overlapping notes, since the receiver may lack Mono | p.22: a permission to the sender; no testable effect
 m1/rx/omni-mono-one-voice | receiver | required | M1 p.23 Omni-On/Mono | covered | in Omni On Mono notes from any channel drive one voice, one note at a time |
 m1/rx/omni-mono-ignores-m | receiver | required | M1 p.23 Omni-On/Mono | covered | with Omni on, an M of 2 or more is ignored and the receiver is monophonic |
 m1/tx/omni-mono-m | sender | recommended | M1 p.23 Omni-On/Mono | covered | Mono Mode On with M above 1 is not sent to a receiver in Omni on |
-m1/rx/unimplemented-mode-fallback | receiver | recommended | M1 p.23 Modes Not Implemented in a Receiver | missing | asked for Mode 4 it lacks, a receiver changes to Omni On Poly, or Omni On Mono when M is 1, rather than ignore the message | also pp.23-24 and the chart on p.23; the receiver ignores M other than 1
+m1/rx/unimplemented-mode-fallback | receiver | recommended | M1 p.23 Modes Not Implemented in a Receiver | covered | asked for Mode 4 it lacks, a receiver changes to Omni On Poly, or Omni On Mono when M is 1, rather than ignore the message |
 m1/rx/fallback-ignores-continuous | receiver | recommended | M1 p.23 Modes Not Implemented in a Receiver | missing | a receiver that fell back from Mode 4 ignores continuous controllers where it can, so one voice's bend or modulation does not reach all |
-m1/rx/fallback-keeps-omni | receiver | recommended | M1 p.23 Modes Not Implemented in a Receiver | missing | once a receiver has fallen back to Omni On, Poly, Omni stays on through an Omni Off until a Poly message arrives |
+m1/rx/fallback-keeps-omni | receiver | recommended | M1 p.23 Modes Not Implemented in a Receiver | covered | once a receiver has fallen back to Omni On, Poly, Omni stays on through an Omni Off until a Poly message arrives |
 m1/rx/mode-message-repeated | receiver | required | M1 p.23 Modes Not Implemented in a Receiver | covered | a repeated Omni or Poly or Mono message changes no mode and causes no fault |
 m1/rx/local-notes-apart | receiver | recommended | M1 p.24 All Notes Off | na-app | notes from the local keyboard are kept apart from MIDI notes: All Notes Off and Note Off end only MIDI notes, and a local key release ends no MIDI note | M1 p.24-25: a product's own keyboard; the receiver keeps only what it is given, so the app keeps local keys out of it
 m1/tx/mode-messages-not-as-all-notes-off | sender | recommended | M1 p.25 All Notes Off | na-app | Omni and Mono or Poly messages are not sent in place of All Notes Off | p.25: which message to send is the choice of the app
 m1/rx/all-notes-off-mode-3 | receiver | required | M1 p.25 All Notes Off | covered | in Mode 3, All Notes Off ends the notes of the Basic Channel only |
-m1/rx/all-notes-off-mode-4 | receiver | recommended | M1 p.25 All Notes Off | missing | in Mode 4, All Notes Off ends only the notes of the channel it came on |
+m1/rx/all-notes-off-mode-4 | receiver | recommended | M1 p.25 All Notes Off | covered | in Mode 4, All Notes Off ends only the notes of the channel it came on |
 m1/rx/all-sound-off-other-devices | receiver | permitted | M1 p.25 All Sound Off | informative | All Sound Off may also darken lights or clear the audio buffer of an effect | p.25: an example of another use
 m1/tx/reset-all-controllers-initial-state | sender | recommended | M1 p.25 Reset All Controllers | covered | a sequencer sends its initial value of every controller before Reset All Controllers, for receivers that lack it |
 m1/local-control-values | both | required | M1 p.26 Local Control | covered | Local Control 0 is Local Off and 127 is Local On, which restores the path from keyboard to sound |
@@ -303,13 +303,13 @@ m1/rx/active-sensing-normal | receiver | required | M1 p.32 Active Sensing | cov
 m1/tx/system-reset-manual | sender | recommended | M1 p.33 System Reset | na-app | System Reset is sent sparingly, typically by a manual control | p.33: when to send it is the choice of the app
 m1/tx/system-reset-not-at-power-up | sender | recommended | M1 p.33 System Reset | na-app | System Reset is not sent automatically at power-up | p.33: what a product sends when it starts is its own wiring
 m1/tx/system-reset-no-echo | sender | required | M1 p.33 System Reset | covered | a received System Reset is never echoed back out | merge::Merger does not send a received System Reset on; the MPE Sender takes the messages of its app, not of a wire, and passes it to its output; a tutti-ump Relay sits inside one device and passes it to the instrument behind it
-m1/rx/system-reset-omni-poly | receiver | recommended | M1 p.33 System Reset | missing | System Reset sets Omni on and Poly where the receiver has them |
+m1/rx/system-reset-omni-poly | receiver | recommended | M1 p.33 System Reset | covered | System Reset sets Omni on and Poly where the receiver has them |
 m1/rx/system-reset-local-on | receiver | recommended | M1 p.33 System Reset | instrument | System Reset sets Local On | M1 p.33: the state of a product's own keyboard path
 m1/rx/system-reset-song-position | receiver | recommended | M1 p.33 System Reset | covered | System Reset sets Song Position to 0 |
 m1/rx/system-reset-stops-playback | receiver | recommended | M1 p.33 System Reset | covered | System Reset stops playback |
 m1/rx/system-reset-running-status | receiver | recommended | M1 p.33 System Reset | covered | System Reset clears running status |
 m1/tx/redundant-note-off | sender | recommended | M1 p.A-4 Assignment of Note On/Off Commands | covered | a transmitter sends one Note Off for each Note On, repeated for a key struck twice |
-m1/rx/panel-mode-switch-ends-notes | receiver | recommended | M1 p.A-4 All Notes Off Function When Switching Modes | missing | switching Omni or Poly and Mono by any means turns the MIDI notes off | mode messages are m1/rx/mode-messages-end-notes; the direct mode setter ends no note
+m1/rx/panel-mode-switch-ends-notes | receiver | recommended | M1 p.A-4 All Notes Off Function When Switching Modes | covered | switching Omni or Poly and Mono by any means turns the MIDI notes off |
 m1/merge/sequencer-checks-all-notes-off | receiver | recommended | M1 p.A-4 MIDI Merging and All Notes Off | covered | a sequencer receiving All Notes Off checks that it does not end notes now being played |
 m1/merge/sequencer-withholds-all-notes-off | sender | recommended | M1 p.A-4 MIDI Merging and All Notes Off | covered | a sequencer does not send a recorded All Notes Off while Note Ons for that channel are coming in |
 m1/merge/filters-all-notes-off | sender | recommended | M1 p.A-4 MIDI Merging and All Notes Off | covered | a merger can filter out All Notes Off, and the mode messages 124 to 127 with it |
@@ -519,5 +519,5 @@ rp-028/p.4#9 | both | required | RP-028 p.4 | na-app | each control number is ma
 rp-028/p.4#10 | both | required | RP-028 p.4 | na-app | Remarks says when a controller is assignable or is received but routed in an unusual way | RP-028 p.4: the Implementation Chart, a printed form a maker fills in
 rp-028/p.5#1 | both | recommended | RP-028 p.5 | na-app | page 1 lists its lines in the template order under Basic Information, Timing and Synchronization, and Extensions | RP-028 p.5: the Implementation Chart, a printed form a maker fills in
 rp-028/p.6#1 | both | recommended | RP-028 p.6 | na-app | the template names Sound Controllers 70 to 79 and Effects Depth 91 to 95 with their default functions | RP-028 p.6: the Implementation Chart, a printed form a maker fills in
-m1/rx/system-reset-voices-off | receiver | recommended | M1 p.33 System Reset | missing | System Reset turns all voices off | step 3 of p.33; m1/rx/system-reset is the MPE receiver's row
-m1/rx/system-reset-controllers | receiver | recommended | M1 p.33 System Reset | missing | System Reset resets all controllers | step 4 of p.33
+m1/rx/system-reset-voices-off | receiver | recommended | M1 p.33 System Reset | covered | System Reset turns all voices off |
+m1/rx/system-reset-controllers | receiver | recommended | M1 p.33 System Reset | covered | System Reset resets all controllers |

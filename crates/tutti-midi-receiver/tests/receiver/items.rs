@@ -60,13 +60,11 @@ fn sent(item: ChannelItem) -> ChannelVoice {
 fn config_for(item: ChannelItem) -> Config {
     let mut config = POLY;
     if item == ChannelItem::Value(ChannelValue::Omni) {
-        config.channel_notes =
-            config
-                .channel_notes
-                .with_basic_channels(midi1::BasicChannels::One {
-                    channel: channel(0),
-                    mode: Mode::OmniOffPoly,
-                });
+        config.channel_notes = config
+            .channel_notes
+            .with_basic_channels(midi1::BasicChannels::One(
+                midi1::Instrument::new(channel(0)).with_mode(Mode::OmniOffPoly),
+            ));
     }
     config
 }

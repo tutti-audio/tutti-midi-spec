@@ -1,6 +1,7 @@
 //! Mono, Poly and legato.
 
 use tutti_midi1::channel_mode::Mode;
+use tutti_midi1::channel_mode::NumberOfChannels;
 use tutti_midi1::receiver::Event;
 
 use super::*;
@@ -116,17 +117,28 @@ fn a_note_on_with_no_key_down_attacks_anew() {
     assert_eq!(rig.note_on(0, 62), [retrigger(1, 2, 62)]);
 }
 
-/// GM2 section 2.5 and M1 p.23: a Mono Mode On for any M but 1 asks for a mode this receiver
-/// does not have, and is ignored with its All Notes Off.
+/// M1 p.23: with every channel an instrument of its own, a Mono Mode On for an M of 2 or more
+/// asks for a mode this receiver does not have, and is ignored with its All Notes Off.
 #[test]
 fn a_mono_mode_on_for_other_than_one_channel_is_ignored() {
-    for count in [0, 2, 16] {
+    for count in [2, 16, 100] {
         let mut rig = Rig::new(POLY);
         rig.note_on(0, 60);
         assert_eq!(rig.control_change(0, 126, count), [], "M = {count}");
         rig.note_on(0, 62);
         assert_eq!(rig.sounding(), 2, "still Poly, M = {count}");
     }
+}
+
+/// M1 p.22: an M of 0 is one channel for each voice, and an instrument on a channel of its own
+/// has that one channel.
+#[test]
+fn a_mono_mode_on_for_every_voice_is_mono_on_its_own_channel() {
+    let mut rig = Rig::new(POLY);
+    rig.note_on(3, 60);
+    assert_eq!(rig.control_change(3, 126, 0), [release_without_note_off(1)]);
+    assert!(rig.receiver.is_mono(channel(3)));
+    assert!(!rig.receiver.is_mono(channel(4)));
 }
 
 /// M1 p.14, Legato Footswitch: 40-7F turns monophonic legato response on, so a Note On before
@@ -273,21 +285,27 @@ fn an_ended_sound_leaves_no_sostenuto_latch_behind() {
     assert_eq!(rig.note_off(0, 60), [release(1)]);
 }
 
-/// A Channel put in Mono or Poly without a Mode message keeps its notes: no All Notes Off, and
-/// the next Note On is read in the new mode.
+/// M1 p.A-4: a switch between Poly and Mono turns the notes off by any means, so also where the
+/// receiver itself is switched.
+///
+/// Spec: m1/rx/panel-mode-switch-ends-notes
 #[test]
-fn a_mode_set_without_a_message_releases_no_note() {
+fn a_mode_switched_without_a_message_ends_the_notes() {
     let mut rig = Rig::new(POLY);
     rig.note_on(0, 60);
-    rig.receiver.set_mono(channel(0), true);
-    assert!(rig.receiver.is_mono(channel(0)));
-    assert!(!rig.receiver.is_mono(channel(1)));
-    assert_eq!(rig.sounding(), 1);
-    assert!(matches!(
-        rig.note_on(0, 62)[..],
-        [Event::Retarget { from: 1, .. }]
-    ));
-    rig.receiver.set_mono(channel(0), false);
-    assert_eq!(rig.note_on(0, 64), [start(3, 0, 64)]);
-    assert_eq!(rig.sounding(), 2);
+    for mono in [true, false] {
+        let mut settings = rig.receiver.mode_settings(channel(0));
+        settings.mono = NumberOfChannels::new(1).filter(|_| mono);
+        let released = rig.receiver.sounding_notes().count();
+        let events = rig.receiver.set_mode_settings(channel(0), settings);
+        assert_eq!(events.len(), released, "{events:?}");
+        assert!(
+            events
+                .iter()
+                .all(|event| matches!(event, Event::Release { data: None, .. }))
+        );
+        assert_eq!(rig.receiver.is_mono(channel(0)), mono);
+        assert_eq!(rig.receiver.keys_down(channel(0)).count(), 0);
+        rig.note_on(0, 62);
+    }
 }

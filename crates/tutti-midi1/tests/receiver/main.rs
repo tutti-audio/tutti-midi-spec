@@ -6,6 +6,7 @@
 mod capacity;
 mod checkpoint;
 mod device;
+mod mode4;
 mod mono;
 mod no_alloc;
 mod omni;

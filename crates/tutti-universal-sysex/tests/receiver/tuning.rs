@@ -352,10 +352,9 @@ fn a_program_or_bank_there_is_no_room_for_is_ignored_and_counted() {
 /// selection there is no refusal of a tuning.
 #[test]
 fn a_selection_on_a_channel_that_is_not_read_is_not_counted() {
-    let notes = poly(16).with_basic_channels(midi1::BasicChannels::One {
-        channel: channel(0),
-        mode: tutti_midi1::channel_mode::Mode::OmniOffPoly,
-    });
+    let notes = poly(16).with_basic_channels(midi1::BasicChannels::One(
+        midi1::Instrument::new(channel(0)).with_mode(tutti_midi1::channel_mode::Mode::OmniOffPoly),
+    ));
     let mut rig = Rig::new(Config {
         tuning: with_room(1, 4).tuning,
         ..config(notes)

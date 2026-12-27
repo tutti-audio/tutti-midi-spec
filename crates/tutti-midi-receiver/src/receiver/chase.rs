@@ -455,13 +455,12 @@ impl<Id: Copy + Eq> Receiver<Id> {
     pub fn chase(&self, emit: impl FnMut(Ump)) {
         let mono = match self.config.channel_notes.basic_channels {
             midi1::BasicChannels::Each { mono: true } => MidiChannel::all().collect(),
-            midi1::BasicChannels::One {
+            midi1::BasicChannels::One(midi1::Instrument {
                 channel,
                 mode: Mode::OmniOnMono | Mode::OmniOffMono,
-            } => Set::from([channel]),
-            midi1::BasicChannels::Each { mono: false } | midi1::BasicChannels::One { .. } => {
-                Set::EMPTY
-            }
+                ..
+            }) => Set::from([channel]),
+            midi1::BasicChannels::Each { mono: false } | midi1::BasicChannels::One(_) => Set::EMPTY,
         };
         self.chase_from(&self.config.start, mono, emit);
     }
@@ -481,7 +480,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
     ) {
         let omni = match self.config.channel_notes.basic_channels {
             midi1::BasicChannels::Each { .. } => false,
-            midi1::BasicChannels::One { mode, .. } => mode.is_omni_on(),
+            midi1::BasicChannels::One(one) => one.mode.is_omni_on(),
         };
         let modes = |channel| ModeSettings {
             omni,

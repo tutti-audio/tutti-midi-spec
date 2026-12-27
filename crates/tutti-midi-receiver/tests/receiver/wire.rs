@@ -46,10 +46,8 @@ fn pressed(events: &[Event<u32>]) -> Vec<(u32, ControlValue)> {
 /// Spec: m1/p.4#3
 #[test]
 fn a_system_message_is_taken_whatever_the_basic_channel_and_mode() {
-    let basic = midi1::BasicChannels::One {
-        channel: channel(2),
-        mode: Mode::OmniOffMono,
-    };
+    let basic =
+        midi1::BasicChannels::One(midi1::Instrument::new(channel(2)).with_mode(Mode::OmniOffMono));
     let notes = midi1::Config::new(NonZeroUsize::new(16).unwrap()).with_basic_channels(basic);
     let mut rig = Rig::new(Config::new(notes, INITIAL));
     let song = U7::new(5).unwrap();
@@ -127,6 +125,26 @@ fn local_control_is_off_at_0_and_on_at_127() {
         read(&mut rig, 0, message);
         assert_eq!(rig.receiver.channel(channel(0)).local_control(), on);
     }
+}
+
+/// M1 p.33: a System Reset returns every controller to its power-up value.
+///
+/// Spec: m1/rx/system-reset-controllers
+#[test]
+fn a_reset_returns_every_controller_to_its_start() {
+    let mut rig = Rig::new(POLY);
+    for (controller, value) in [(1, 90), (7, 20), (10, 3), (64, 127), (122, 0)] {
+        read(&mut rig, 0, midi1_control(controller, value));
+    }
+    rig.send(0, bend(u32::MAX));
+    read(
+        &mut rig,
+        0,
+        channel_voice::Message::ChannelPressure(U7::MAX),
+    );
+    assert_ne!(*rig.receiver.channel(channel(0)), INITIAL);
+    rig.receiver.reset();
+    assert_eq!(*rig.receiver.channel(channel(0)), INITIAL);
 }
 
 /// The notes released with no Note Off.

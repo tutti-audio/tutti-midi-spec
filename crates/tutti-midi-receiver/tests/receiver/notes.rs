@@ -204,10 +204,9 @@ fn a_mode_message_is_read_on_the_basic_channel_and_omni_reads_every_channel_as_i
     let one = Config {
         channel_notes: POLY
             .channel_notes
-            .with_basic_channels(midi1::BasicChannels::One {
-                channel: channel(2),
-                mode: Mode::OmniOnPoly,
-            }),
+            .with_basic_channels(midi1::BasicChannels::One(
+                midi1::Instrument::new(channel(2)).with_mode(Mode::OmniOnPoly),
+            )),
         ..POLY
     };
     let mut rig = Rig::new(one);

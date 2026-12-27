@@ -2,14 +2,15 @@
 
 use tutti_midi1::channel_mode::Mode;
 
+use tutti_midi1::receiver::Instrument;
+
 use super::*;
 
 /// One instrument on Basic Channel 2, starting in `mode`.
 fn one_channel_config(mode: Mode) -> Config {
-    POLY.with_basic_channels(BasicChannels::One {
-        channel: channel(2),
-        mode,
-    })
+    POLY.with_basic_channels(BasicChannels::One(
+        Instrument::new(channel(2)).with_mode(mode),
+    ))
 }
 
 /// M1 p.21: with Omni on the receiver reads the voice messages of every channel; with Omni off
