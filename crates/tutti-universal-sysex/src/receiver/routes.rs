@@ -119,6 +119,46 @@ impl<Id: Copy + Eq> Receiver<Id> {
         }
     }
 
+    /// Takes away what Controller Destination Setting messages gave `channel`: its pressures
+    /// do nothing, and the routed Control Change does its own job again, from its start value.
+    ///
+    /// Turning a MIDI-CI Profile on does this to the Channels it is turned on for (M2-102
+    /// section 3.6.1), so call it when your Profile responder says one was turned on.
+    /// [`take_changes`](Self::take_changes) names what moved: the routing, the controller, and
+    /// the notes' pitch.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_midi1::{MidiChannel, receiver as midi1};
+    /// # use tutti_midi_receiver::ChannelSettings;
+    /// # use tutti_midi_receiver as channel_voice;
+    /// # use tutti_ump::Group;
+    /// # use tutti_universal_sysex::receiver::{Config, Receiver};
+    /// # use tutti_universal_sysex::tuning::Capacity;
+    /// # use tutti_universal_sysex::controller_destination_setting::Routing;
+    /// # let notes = midi1::Config::new(NonZeroUsize::new(16).unwrap());
+    /// # let channel_voice = channel_voice::Config::new(notes, ChannelSettings::DEFAULT);
+    /// # let config = Config::new(channel_voice, Capacity::DEFAULT);
+    /// # let mut receiver = Receiver::<u32>::new(Group::MIN, config);
+    /// receiver.clear_controller_destinations(MidiChannel::MIN);
+    /// assert_eq!(receiver.controller_destinations(MidiChannel::MIN), Routing::default());
+    /// ```
+    pub fn clear_controller_destinations(&mut self, channel: MidiChannel) {
+        self.begin();
+        let index = channel.index();
+        let before = core::mem::take(&mut self.routes[index]);
+        if before == Route::default() {
+            return;
+        }
+        if let Some(routed) = before.controller() {
+            self.return_controller(channel, routed);
+        }
+        self.changes.routes.insert(channel);
+        self.apply_routing(channel);
+    }
+
     /// Sets which channels take a Controller Destination Setting: all of them at first. The
     /// others ignore the message and their controllers do their own jobs.
     ///

@@ -146,7 +146,9 @@ pub enum Event {
     /// A peer turned on or off one of the Profiles this device offers
     /// ([`Device::set_supported_profiles`]).
     ///
-    /// The device has already sent the Report that confirms it.
+    /// The device has already sent the Report that confirms it. Where a Profile was turned on,
+    /// reset the Control Change destinations of its Channels (M2-102 section 3.6.1): with
+    /// `tutti-universal-sysex`'s receiver, call its `clear_controller_destinations` on each.
     SetProfile {
         /// The peer that asked.
         peer: Muid,

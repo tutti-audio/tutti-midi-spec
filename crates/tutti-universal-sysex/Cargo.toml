@@ -42,6 +42,7 @@ proptest = "1.9.0"
 criterion = { workspace = true }
 tutti-universal-sysex = { path = ".", features = ["serde", "receiver"] }
 tutti-test-support = { workspace = true }
+tutti-midi-ci = { workspace = true }
 tutti-midi-testing = { workspace = true }
 assert_no_alloc = { workspace = true }
 

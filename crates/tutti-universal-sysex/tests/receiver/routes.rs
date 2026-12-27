@@ -8,6 +8,16 @@ use tutti_universal_sysex::controller_destination_setting::{
 };
 
 use super::*;
+use tutti_midi_ci::device::{Device, Event as CiEvent};
+use tutti_midi_ci::discovery::ReceivableMaximumSysExMessageSize;
+use tutti_midi_ci::header::{DeviceId, Header};
+use tutti_midi_ci::message::{self, Decoded};
+use tutti_midi_ci::profile_configuration::responder::{SupportedProfile, SupportedProfiles};
+use tutti_midi_ci::profile_configuration::{self, NumberOfChannels, State, id};
+use tutti_midi_ci::{Action, Muid};
+use tutti_midi1::device_inquiry::IdentityReply;
+use tutti_ump::Instant;
+use tutti_universal_sysex::controller_destination_setting::Routing;
 
 /// The `rr` byte of a Pitch Control of `semitones` (General MIDI 2 section 4.6: 40H is none).
 fn pitch_range(semitones: i8) -> U7 {
@@ -291,4 +301,84 @@ fn the_routing_is_saved_copied_and_reset() {
     );
     read(&mut receiver, note_on(60), 3);
     assert_eq!(pitch(&receiver, 3), 60.0);
+}
+
+/// Turning a Profile on resets the Control Change destinations of its Channels: what a MIDI-CI
+/// responder says it turned on, the receiver clears.
+///
+/// Spec: m2-102/3.6.1#3
+#[test]
+fn a_profile_turned_on_resets_the_destinations_of_its_channels() {
+    let profile = id::Id::from_bytes([0x7E, 1, 2, 3, 4]).unwrap();
+    let channels = NumberOfChannels::new(2).unwrap();
+    let size = ReceivableMaximumSysExMessageSize::new(512).unwrap();
+    let now = Instant::from_micros(0);
+    let mut actions = Vec::new();
+    let mut device = Device::builder(IdentityReply::MIDI2_NON_COMMERCIAL, size, 8).start(
+        || 0x0100_0001,
+        now,
+        &mut actions,
+    );
+    let at = DeviceId::Channel(channel(0));
+    let offer = SupportedProfiles::try_from(vec![(at, profile, SupportedProfile::new(channels))]);
+    device.set_supported_profiles(&offer.unwrap(), &mut actions);
+
+    let mut receiver = receiver();
+    for on in [0, 1, 2] {
+        set(&mut receiver, routing(control(7), on, 12));
+        set(
+            &mut receiver,
+            routing(ControlSource::ChannelPressure, on, 2),
+        );
+    }
+    read(&mut receiver, note_on(60), 1);
+    read(&mut receiver, full(7, true), 0);
+    assert!(pitch(&receiver, 1) > 71.0);
+    receiver.take_changes();
+
+    let mut header = Header::new(Muid::new(0x0200_0002).unwrap());
+    header.device_id = at;
+    let on = profile_configuration::SetProfileOn {
+        header,
+        channels: Some(channels),
+        destination: device.muid(),
+        profile,
+    };
+    let on = profile_configuration::Message::SetProfileOn(on);
+    actions.clear();
+    device.on_message(
+        &Decoded::Message(message::Message::ProfileConfiguration(on)),
+        now,
+        &mut actions,
+    );
+    let turned_on = actions.iter().find_map(|action| match action {
+        Action::Event(CiEvent::SetProfile {
+            destination: profile_configuration::Destination::Channel { channel, channels },
+            state: State::Enabled,
+            ..
+        }) => Some((channel.get(), channels.get())),
+        _ => None,
+    });
+    let (first, count) = turned_on.expect("the Profile is turned on");
+    for on in (first..).take(usize::from(count)) {
+        receiver.clear_controller_destinations(channel(on));
+        let changes = receiver.take_changes();
+        assert!(changes.routes.contains(channel(on)), "{on}");
+    }
+
+    for on in [0, 1] {
+        assert_eq!(
+            receiver.controller_destinations(channel(on)),
+            Routing::default()
+        );
+    }
+    assert_ne!(
+        receiver.controller_destinations(channel(2)),
+        Routing::default()
+    );
+    assert_eq!(pitch(&receiver, 1), 60.0);
+    // Channel Volume is a volume again.
+    read(&mut receiver, full(7, true), 0);
+    assert_eq!(volume(&receiver), ControlValue::MAX);
+    assert_eq!(pitch(&receiver, 1), 60.0);
 }
