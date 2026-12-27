@@ -1,0 +1,22 @@
+# The duties of a player of MIDI files (RP-003, RP-033, SP-MIDI and the MIDI 1.0 specification): the clauses of
+# the `tutti-smf-player` list. Nothing of a specification is quoted here.
+# id | side | kind | section | status | paraphrase | note
+# The columns and statuses are in xtask/src/conformance/mod.rs; `cargo xtask check-conformance` checks them.
+rp-033/4.1.6#1 | reader | required | RP-033 §4.1.6 | covered | Time Signature, Set Tempo and End of Track are the meta-events a GM Lite player handles |
+rp-033/5.1#1 | reader | required | RP-033 §5.1 | covered | a player plays a format 0 file made to the authoring guidelines |
+rp-033/5.1.3#2 | reader | required | RP-033 §5.1.3.1 | covered | a player finishes a track with All Notes Off and All Sound Off on each channel it used |
+rp-033/5.2#1 | reader | required | RP-033 §5.2 | covered | a player ignores events and messages it does not support |
+rp-033/5.3.2#1 | sender | required | RP-033 §5.3.2 and §5.3.3 | covered | just ahead of a performance a player sends GM1 System On |
+rp-033/5.3.3#1 | sender | recommended | RP-033 §5.3.3 | covered | the first time through, a player sends the whole Set-Up Bar, starting with GM1 System On |
+rp-033/5.3.3#2 | sender | recommended | RP-033 §5.3.3 | covered | a player leaves at least 125 ms between GM1 System On and the next message |
+rp-033/5.3.3#3 | sender | recommended | RP-033 §5.3.3 | covered | after that delay a player sends the rest of the Set-Up Bar as fast as it can and starts the music at normal speed |
+rp-033/5.3.3#4 | sender | recommended | RP-033 §4.1.7, §5.3.2 and §5.3.3 | covered | on a repeat a player sends no GM1 System On and leaves no delay |
+rp-033/5.3.3#5 | sender | recommended | RP-033 §4.1.7 and §5.3.3 | covered | on a repeat a player chases the Set-Up Bar and resumes at bar 2 with no gap or rhythmic break |
+rp-033/5.3.3#6 | sender | required | RP-033 §5.3.3 Note | covered | a chase sends no note message |
+rp-033/5.3.3#7 | sender | required | RP-033 §5.3.3 Note | covered | of several messages of one kind in chased data only the last is sent |
+rp-033/5.3.4#1 | sender | recommended | RP-033 §5.3.4 and §5.3.5 a and b | covered | each event's time comes from its absolute tick position, so rounding errors do not add up |
+rp-003/dg/p.17#5 | reader | recommended | GM1 Developer Guidelines p.17 | covered | starting in the middle, a player first sends the Program Changes and controller values in force at that point |
+spmidi-1.0b/2.3.1#2 | sender | recommended | SP-MIDI §2.3.1 p.7 | covered | A separate player also masks, and sends no message of a muted channel |
+spmidi-1.0b/2.3.1#3 | sender | recommended | SP-MIDI §2.3.1 p.8 | covered | Among messages due at the same time the player sends those of percussion channels (10 and 11) first |
+spmidi-1.0b/2.3.1#4 | sender | required | SP-MIDI §2.3.1 p.8 | covered | a player that is a unit of its own passes MIP messages on to the sound module, masking or not |
+m1/gm/system-to-all-call | sender | recommended | M1 p.52 | covered | General MIDI System On and Off are sent to the all-call 7F |
