@@ -20,25 +20,24 @@ use crate::support::{self, *};
 fn play(receiver: &mut Receiver<u32>) -> usize {
     let max = Receiver::<u32>::max_events(&receiver.general_midi().config());
     let mut most = 0;
-    let mut count = |events: usize| {
+    let mut count = |receiver: &mut Receiver<u32>| {
+        let events = core::iter::from_fn(|| receiver.next_event()).count();
         assert!(events <= max, "{events} of {max}");
         most = most.max(events);
     };
     let count_members = MemberCount::new(15).unwrap();
     let zones = Zones::from_zone(Configuration::new(Kind::Lower, count_members).into());
-    count(receiver.set_layout(Some(zones)).len());
-    let send = |receiver: &mut Receiver<u32>, on: u8, message, id: u32| match receiver
-        .translate(channel(on), message)
-    {
-        Some(voice) => receiver
-            .receive(channel(on), voice, id, |_| None)
-            .events
-            .len(),
-        None => 0,
+    receiver.set_layout(Some(zones));
+    count(receiver);
+    let send = |receiver: &mut Receiver<u32>, on: u8, message, id: u32| {
+        if let Some(voice) = receiver.translate(channel(on), message) {
+            receiver.receive(channel(on), voice, id, |_| None);
+        }
     };
     for id in 0..200_u32 {
         let on = 1 + (id % 15) as u8;
-        count(send(receiver, on, note_on(30 + (id % 80) as u8), id));
+        send(receiver, on, note_on(30 + (id % 80) as u8), id);
+        count(receiver);
     }
     for message in [
         control_change(64, 127),
@@ -48,7 +47,8 @@ fn play(receiver: &mut Receiver<u32>) -> usize {
         control_change(121, 0),
         control_change(7, 20),
     ] {
-        count(send(receiver, 0, message, 0));
+        send(receiver, 0, message, 0);
+        count(receiver);
     }
     // The Manager Channel's settings reach all 16 Channels, one replacing another.
     let routed = |source| {
@@ -61,48 +61,45 @@ fn play(receiver: &mut Receiver<u32>) -> usize {
     };
     let cc = |number| ControlSource::ControlChange(setting::ControllerNumber::new(number).unwrap());
     for source in [ControlSource::ChannelPressure, cc(74), cc(16), cc(74)] {
-        count(receiver.receive_universal(routed(source)).events.len());
-        count(send(receiver, 0, pressure(100), 0));
-        count(send(receiver, 0, control_change(74, 100), 0));
+        receiver.receive_universal(routed(source));
+        count(receiver);
+        send(receiver, 0, pressure(100), 0);
+        count(receiver);
+        send(receiver, 0, control_change(74, 100), 0);
+        count(receiver);
     }
     // Member Channels that join are given what the Manager Channel was told.
     for members in [3, 15] {
         let members = MemberCount::new(members).unwrap();
         let zone = Configuration::new(Kind::Lower, members);
-        count(
-            receiver
-                .set_layout(Some(Zones::from_zone(zone.into())))
-                .len(),
-        );
+        receiver.set_layout(Some(Zones::from_zone(zone.into())));
+        count(receiver);
     }
     let tuning = real_time(device_control::Message::MasterCoarseTuning(u7(0x42)));
     let system_on = Universal::NonRealTime(universal::NonRealTime::GeneralMidi(
         gm::Mode::Level2SystemOn,
     ));
-    count(
-        receiver
-            .receive_universal(support::universal(tuning))
-            .events
-            .len(),
-    );
+    receiver.receive_universal(support::universal(tuning));
+    count(receiver);
     for id in 0..80_u32 {
-        count(send(receiver, 1 + (id % 15) as u8, note_on(60), 1_000 + id));
+        send(receiver, 1 + (id % 15) as u8, note_on(60), 1_000 + id);
+        count(receiver);
     }
     receiver.stop_fading(1_000);
     receiver.release(1_001);
     receiver.end(1_002);
-    count(receiver.turn_voices_off().len());
-    count(
-        receiver
-            .receive_universal(support::universal(system_on))
-            .events
-            .len(),
-    );
-    count(receiver.set_layout(None).len());
+    receiver.turn_voices_off();
+    count(receiver);
+    receiver.receive_universal(support::universal(system_on));
+    count(receiver);
+    receiver.set_layout(None);
+    count(receiver);
     for id in 0..80_u32 {
-        count(send(receiver, 1 + (id % 15) as u8, note_on(60), 2_000 + id));
+        send(receiver, 1 + (id % 15) as u8, note_on(60), 2_000 + id);
+        count(receiver);
     }
-    count(receiver.system_reset().len());
+    receiver.system_reset();
+    count(receiver);
     receiver.forget_notes();
     receiver.reset();
     most

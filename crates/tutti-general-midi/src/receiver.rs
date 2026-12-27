@@ -196,7 +196,7 @@ use tutti_midi_set::Set;
 use tutti_midi1::channel_voice::{self as midi1_voice, NoteNumber};
 use tutti_midi1::control_change::ControllerNumber;
 use tutti_midi1::device_inquiry::IdentityReply;
-use tutti_midi1::parameter_number::Rpn;
+use tutti_midi1::parameter_number::{PitchBendSensitivity, Rpn};
 use tutti_midi1::receiver::{self as midi1, BasicChannels, Overlap};
 use tutti_midi1::{MidiChannel, U7};
 use tutti_ump::Group;
@@ -1658,6 +1658,11 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// goes to [`universal_receiver::Receiver::receive_universal`], and the reverb's and
     /// chorus's settings are kept here too.
     pub fn receive_universal(&mut self, heard: Addressed) -> Option<Addressed> {
+        self.read_universal(heard).0
+    }
+
+    /// [`receive_universal`](Self::receive_universal), and whether the message reset the device.
+    fn read_universal(&mut self, heard: Addressed) -> (Option<Addressed>, bool) {
         self.begin();
         let mut changes = Changes::default();
         let rhythm = self.state.rhythm;
@@ -1679,7 +1684,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
         self.changes.status |= changes.status;
         self.changes.effects |= changes.effects;
         self.changes.roles = self.changes.roles.union(changes.roles);
-        reply
+        (reply, changes.status)
     }
 
     /// Returns the status the last GM System message put the device in.
@@ -1835,6 +1840,33 @@ impl<Id: Copy + Eq> Receiver<Id> {
         }
     }
 
+    /// Gives `channel` its Manager Channel, as
+    /// [`universal_receiver::Receiver::set_manager`] does.
+    pub fn set_manager(&mut self, channel: MidiChannel, manager: Option<MidiChannel>) {
+        self.begin();
+        self.universal.set_manager(channel, manager);
+        drain(
+            &mut self.universal,
+            &mut sink(&mut self.out, &mut self.refused_events),
+        );
+    }
+
+    /// Gives `channel` a Pitch Bend Sensitivity that no RPN 0 of its own set, as
+    /// [`universal_receiver::Receiver::set_pitch_bend_sensitivity`] does.
+    pub fn set_pitch_bend_sensitivity(
+        &mut self,
+        channel: MidiChannel,
+        sensitivity: PitchBendSensitivity,
+    ) {
+        self.begin();
+        self.universal
+            .set_pitch_bend_sensitivity(channel, sensitivity);
+        drain(
+            &mut self.universal,
+            &mut sink(&mut self.out, &mut self.refused_events),
+        );
+    }
+
     /// Makes `channel` play one note at a time (Mono) or many (Poly). A change of mode releases
     /// its notes, as a mode message does.
     ///
@@ -1893,6 +1925,31 @@ impl<Id: Copy + Eq> Receiver<Id> {
         drain(&mut self.universal, &mut out);
         self.state
             .set_mono(&mut self.universal, channel, mode.mono, &mut out);
+    }
+
+    /// [`receive_universal`](Self::receive_universal), and whether the message reset the
+    /// device, which a layer answers by setting up its own channels again.
+    #[cfg(feature = "mpe")]
+    pub(crate) fn receive_universal_and_reset(
+        &mut self,
+        heard: Addressed,
+    ) -> (Option<Addressed>, bool) {
+        self.read_universal(heard)
+    }
+
+    /// Returns `item` of `channel` to what the channel started with.
+    #[cfg(feature = "mpe")]
+    pub(crate) fn return_item(
+        &mut self,
+        channel: MidiChannel,
+        item: tutti_midi_receiver::ChannelItem,
+    ) {
+        self.begin();
+        self.universal.return_item(channel, item);
+        drain(
+            &mut self.universal,
+            &mut sink(&mut self.out, &mut self.refused_events),
+        );
     }
 
     #[cfg(feature = "mpe")]

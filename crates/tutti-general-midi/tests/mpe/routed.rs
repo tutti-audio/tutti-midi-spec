@@ -1,17 +1,16 @@
 //! Controller Destination Setting in a zone (CA-022, General MIDI 2 section 4.6).
 
-use tutti_general_midi::mpe::Event;
 use tutti_general_midi::receiver::Config;
+use tutti_midi_receiver::Event;
 use tutti_midi_receiver::{NoteControl, NoteEvent};
 use tutti_midi1::control_change::ControllerNumber;
 use tutti_ump::midi2::{ChannelVoice, ControlValue};
 use tutti_ump::reserved::MaybeReserved;
-use tutti_ump::{Message, Ump};
 use tutti_universal_sysex::controller_destination_setting::{
     self as setting, ControlSource, ControlledParameter, Destination,
 };
 use tutti_universal_sysex::tuning::{Capacity, Count};
-use tutti_universal_sysex::{DeviceId, Universal, universal as universal_message};
+use tutti_universal_sysex::{Universal, universal as universal_message};
 
 use crate::support::*;
 
@@ -50,7 +49,7 @@ fn tells_timbre(events: &[Event<u32>]) -> bool {
     events.iter().any(|event| {
         matches!(
             event,
-            Event::Expression(NoteEvent::Control {
+            Event::PerNote(NoteEvent::Control {
                 control: NoteControl::Registered(..),
                 ..
             })
@@ -170,7 +169,32 @@ fn a_controller_the_manager_routes_does_only_that_on_every_channel() {
     let after: Vec<_> = (0..=3).map(|on| rig.state(on).volume()).collect();
     assert_eq!(before, after);
     assert_near(rig.pitch(id), 72.0);
-    assert!(!pitches(&events).is_empty(), "{events:?}");
+    let tuned: Vec<(u8, f64)> = events
+        .iter()
+        .filter_map(|event| match event {
+            Event::ChannelPitch {
+                channel,
+                channel_tuning,
+                ..
+            } => Some((channel.get(), channel_tuning.get())),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(tuned, [(0, 12.0), (1, 12.0), (2, 12.0), (3, 12.0)]);
+}
+
+/// A released note goes on following a controller that the Manager Channel routes.
+///
+/// Spec: m1-100/rx/manager-destination-setting
+#[test]
+fn a_released_note_follows_the_managers_routed_controller() {
+    let mut rig = Rig::lower_zone(3);
+    rig.universal(to_pitch(0, cc(16)));
+    rig.send(0, control_change(64, 127));
+    let id = rig.strike(1, 60);
+    rig.lift(1, 60);
+    rig.send(0, control_change(16, 127));
+    assert_near(rig.pitch(id), 72.0);
 }
 
 /// Routing another controller gives CC 74 back: the third dimension returns to its default and
@@ -194,7 +218,7 @@ fn a_replaced_cc_74_is_the_third_dimension_again() {
 /// A GM System message leaves nothing routed.
 #[test]
 fn a_system_on_returns_cc_74_to_the_third_dimension() {
-    let mut rig = Rig::lower_zone(3);
+    let mut rig = Rig::general_midi_zone(3);
     rig.universal(to_pitch(0, cc(74)));
     rig.universal(Universal::NonRealTime(
         universal_message::NonRealTime::GeneralMidi(
@@ -204,29 +228,6 @@ fn a_system_on_returns_cc_74_to_the_third_dimension() {
     let id = rig.strike(1, 60);
     rig.send(1, control_change(74, 30));
     assert_eq!(rig.pressure_and_timbre(id), Some((0, 30)));
-}
-
-/// A successor of `writer` in no zone, fed its chase.
-fn successor_of(writer: &Rig) -> Rig {
-    fed_the_chase(writer, config())
-}
-
-/// A successor of `writer` with `config`, in no zone, fed its chase.
-fn fed_the_chase(writer: &Rig, config: Config) -> Rig {
-    let mut packets: Vec<Ump> = Vec::new();
-    writer.receiver.chase(|ump| packets.push(ump));
-    let mut successor = Rig::new(config);
-    let mut reader = universal_message::Reader::new(tutti_ump::Group::MIN, DeviceId::DEFAULT);
-    for ump in packets {
-        if let Ok(Message::Midi2ChannelVoice(address, voice)) = ump.decode() {
-            successor
-                .receiver
-                .receive(address.channel, voice, 0, |_| None);
-        } else if let Some(universal_message::Received::Message(heard)) = reader.push(ump) {
-            successor.receiver.receive_universal(heard);
-        }
-    }
-    successor
 }
 
 /// The chase of a routed zone gives a successor the routings of each Channel, the third
@@ -249,7 +250,7 @@ fn a_fresh_receiver_fed_the_chase_routes_as_the_original() {
     original.send(3, control_change(16, 127));
     original.send(3, control_change(74, 10));
     original.send(2, pressure(127));
-    let mut successor = successor_of(&original);
+    let mut successor = original.successor(config());
     let strike = |rig: &mut Rig| {
         [1, 2, 3, 0].map(|on| {
             let id = rig.strike(on, 60);
@@ -328,7 +329,7 @@ fn a_chase_of_a_zone_gives_a_pair_as_the_messages_made_it() {
                 let (on, voice) = messages[index];
                 played.receiver.receive(channel(on), voice, 0, |_| None);
             }
-            let successor = fed_the_chase(&played, small());
+            let successor = played.successor(small());
             let (want, got) = (read(&played, controller), read(&successor, controller));
             let (mut played, mut successor) = (played, successor);
             let position = |rig: &mut Rig| {

@@ -1,12 +1,12 @@
 //! Controller Destination Setting (CA-022): what each Channel's pressures and its one routed
 //! Control Change do, and the pitch they give its notes.
 
-use tutti_midi_receiver::{ChannelItem, ChannelSettings, DataController};
+use tutti_midi_receiver::{ChannelItem, ChannelSettings, DataController, RoutedTimbre};
 use tutti_midi_set::Set;
 use tutti_midi1::MidiChannel;
 use tutti_midi1::control_change::ControllerNumber;
 use tutti_ump::midi2::ControlValue;
-use tutti_units::Semitones;
+use tutti_units::{Normalized, RoundFrom, Semitones};
 
 use super::Receiver;
 use crate::controller_destination_setting::{self as setting, ControlChange, Ranges, Routing};
@@ -42,17 +42,23 @@ impl Route {
     }
 }
 
-/// What a Channel's routing adds to the pitch of its notes: to all of them, and to one at full
-/// Poly Pressure.
+/// What a Channel's routing does to the pitch of its notes, each part given to the channel voice
+/// receiver where it combines it: Channel Pressure's and Control Change 74's with those of a
+/// Manager Channel, what another controller adds to all the Channel's notes, and what Poly
+/// Pressure adds to one.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct RoutedPitch {
-    channel: Semitones,
+    control: Semitones,
+    pressure_at_full: Semitones,
+    timbre: Option<RoutedTimbre>,
     poly_at_full: Semitones,
 }
 
 impl RoutedPitch {
     pub(super) const NONE: Self = Self {
-        channel: Semitones::new(0.0),
+        control: Semitones::new(0.0),
+        pressure_at_full: Semitones::new(0.0),
+        timbre: None,
         poly_at_full: Semitones::new(0.0),
     };
 }
@@ -348,17 +354,37 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// Gives `channel`'s notes the pitch its routing adds, where that is another than it added
     /// last.
     pub(super) fn apply_routing(&mut self, channel: MidiChannel) {
-        let pressure = self.channel_voice.channel(channel).pressure();
         let routing = self.controller_destinations(channel);
-        let pitch = RoutedPitch {
-            channel: routing.pitch_offset(pressure, None),
+        let mut pitch = RoutedPitch {
+            pressure_at_full: routing.channel_pressure.pitch_offset(),
             poly_at_full: routing.poly_pressure.pitch_offset(),
+            ..RoutedPitch::NONE
         };
+        if let Some(routed) = routing.control_change {
+            let at_full = routed.ranges.pitch_offset();
+            if routed.controller.get() == ControllerNumber::SOUND_CONTROLLER_5.get() {
+                pitch.timbre = Some(RoutedTimbre {
+                    pitch_at_full: at_full,
+                    position: routed.position,
+                });
+            } else {
+                pitch.control = at_full * Normalized::round_from(routed.position).get();
+            }
+        }
         let index = channel.index();
         let applied = self.routed_pitch[index];
         self.routed_pitch[index] = pitch;
-        if pitch.channel != applied.channel {
-            self.channel_voice.set_pitch_control(channel, pitch.channel);
+        if pitch.control != applied.control {
+            self.channel_voice.set_pitch_control(channel, pitch.control);
+            self.take_events();
+        }
+        if pitch.pressure_at_full != applied.pressure_at_full {
+            self.channel_voice
+                .set_channel_pressure_pitch_control(channel, pitch.pressure_at_full);
+            self.take_events();
+        }
+        if pitch.timbre != applied.timbre {
+            self.channel_voice.set_routed_timbre(channel, pitch.timbre);
             self.take_events();
         }
         if pitch.poly_at_full != applied.poly_at_full {

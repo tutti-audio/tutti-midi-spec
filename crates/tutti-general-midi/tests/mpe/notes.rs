@@ -13,7 +13,8 @@ fn turning_voices_off_releases_the_zones_notes_too() {
     let mut rig = Rig::lower_zone(7);
     let zoned = rig.strike(1, 60);
     let plain = rig.strike(9, 36);
-    let events = rig.receiver.turn_voices_off().to_vec();
+    rig.receiver.turn_voices_off();
+    let events = rig.receiver.events();
     let mut ids = released(&events);
     ids.sort_unstable();
     assert_eq!(ids, [zoned, plain]);
@@ -58,14 +59,7 @@ fn a_channel_in_no_zone_is_the_general_midi_receivers() {
         let voice = plain.translate(channel(8), message).unwrap();
         plain.receive(channel(8), voice, id, |_| None);
         let alone: Vec<_> = core::iter::from_fn(|| plain.next_event()).collect();
-        let beside: Vec<_> = rig
-            .send(8, message)
-            .into_iter()
-            .map(|event| match event {
-                tutti_general_midi::mpe::Event::GeneralMidi(event) => event,
-                other => panic!("{other:?}"),
-            })
-            .collect();
+        let beside = rig.send(8, message);
         assert_eq!(beside, alone, "{message:?}");
         if matches!(message, tutti_midi1::channel_voice::Message::NoteOn { .. }) {
             id += 1;

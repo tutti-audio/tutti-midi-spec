@@ -2,21 +2,32 @@
 
 use core::num::NonZeroUsize;
 
-use tutti_general_midi::mpe::{Event, Receiver};
+use tutti_general_midi::mpe::Receiver;
 use tutti_general_midi::receiver::Config;
+use tutti_general_midi::receiver::{InitializedMode, Modes};
 use tutti_midi_receiver as plain_channel_voice;
 use tutti_midi_receiver::{Channel, ChannelSettings, ItemSet};
-use tutti_midi_receiver::{NoteControl, NoteEvent};
+use tutti_midi_receiver::{Event, NoteControl, NoteEvent};
 use tutti_midi1::channel_voice::{self, NoteNumber};
 use tutti_midi1::control_change::ControllerNumber;
 use tutti_midi1::receiver as midi1;
 use tutti_midi1::{MidiChannel, U7, U14};
+use tutti_mpe::{Layout, Zones};
 use tutti_ump::Group;
+use tutti_ump::midi2::{ChannelVoice, ControlValue, RegisteredPerNoteController};
+use tutti_ump::{Message, Ump};
 use tutti_units::Semitones;
+use tutti_universal_sysex::controller_destination_setting::ControlChange;
 use tutti_universal_sysex::tuning::Capacity;
 use tutti_universal_sysex::{Addressed, DeviceId, Recipient, Universal, universal};
 
+/// An instrument that takes MPE and is not a General MIDI device.
 pub(crate) fn config() -> Config {
+    general_midi().with_modes(Modes::Own(InitializedMode::PLAIN))
+}
+
+/// A General MIDI 2 device that takes MPE.
+pub(crate) fn general_midi() -> Config {
     Config::new(
         NonZeroUsize::new(64).unwrap(),
         Semitones::new(48.0),
@@ -77,6 +88,90 @@ pub(crate) fn real_time(message: tutti_universal_sysex::device_control::Message)
     Universal::RealTime(universal::RealTime::DeviceControl(message))
 }
 
+/// What a note of a zone has, as a voice would read it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Expression {
+    pub(crate) pitch: Semitones,
+    pub(crate) pressure: ControlValue,
+    pub(crate) timbre: ControlValue,
+}
+
+/// What these tests read of a receiver, through its public API.
+pub(crate) trait Reading {
+    /// Every event of the last call.
+    fn events(&mut self) -> Vec<Event<u32>>;
+
+    /// Reads `voice` on `on` and returns what to do.
+    fn read(&mut self, on: MidiChannel, voice: ChannelVoice, id: u32) -> Vec<Event<u32>>;
+
+    fn notes(&self) -> &plain_channel_voice::Receiver<u32>;
+
+    /// The channel of note `id`, where it is a zone's.
+    fn zone_channel(&self, id: u32) -> Option<MidiChannel>;
+
+    fn pitch(&self, id: u32) -> Option<Semitones> {
+        self.notes().pitch(id)
+    }
+
+    fn expression(&self, id: u32) -> Option<Expression> {
+        self.zone_channel(id)?;
+        let knob = RegisteredPerNoteController::SoundController5;
+        let timbre = self
+            .notes()
+            .note_values(id)
+            .find_map(|control| match control {
+                NoteControl::Registered(of, value) if of == knob => Some(value),
+                _ => None,
+            });
+        Some(Expression {
+            pitch: self.notes().pitch(id)?,
+            pressure: self.notes().note_pressure(id)?,
+            timbre: timbre?,
+        })
+    }
+
+    /// The routed Control Change of the channel of note `id` of a zone, a routed CC 74 where the
+    /// note's two channels put it.
+    fn routed_control(&self, id: u32) -> Option<ControlChange>;
+}
+
+impl Reading for Receiver<u32> {
+    fn events(&mut self) -> Vec<Event<u32>> {
+        core::iter::from_fn(|| self.next_event()).collect()
+    }
+
+    fn read(&mut self, on: MidiChannel, voice: ChannelVoice, id: u32) -> Vec<Event<u32>> {
+        self.receive(on, voice, id, |mut keys| keys.next_back().map(|key| key.id));
+        self.events()
+    }
+
+    fn notes(&self) -> &plain_channel_voice::Receiver<u32> {
+        self.general_midi()
+            .universal_receiver()
+            .channel_voice_receiver()
+    }
+
+    fn zone_channel(&self, id: u32) -> Option<MidiChannel> {
+        let mut sounding = Reading::notes(self).channel_notes().sounding_notes();
+        let (_, on, _) = sounding.find(|note| note.0 == id)?;
+        let zones: Zones = self.layout()?;
+        zones.manager_of(on).map(|_| on)
+    }
+
+    fn routed_control(&self, id: u32) -> Option<ControlChange> {
+        let channel = self.zone_channel(id)?;
+        let mut routed = self
+            .general_midi()
+            .universal_receiver()
+            .controller_destinations(channel)
+            .control_change?;
+        if routed.controller.get() == ControllerNumber::SOUND_CONTROLLER_5.get() {
+            routed.position = Reading::notes(self).note_routed_timbre(id)?;
+        }
+        Some(routed)
+    }
+}
+
 /// The note events among `events`.
 pub(crate) fn note_events(
     events: &[Event<u32>],
@@ -84,7 +179,7 @@ pub(crate) fn note_events(
     events
         .iter()
         .filter_map(|event| match event {
-            Event::GeneralMidi(plain_channel_voice::Event::Note(note)) => Some(*note),
+            Event::Note(note) => Some(*note),
             _ => None,
         })
         .collect()
@@ -118,16 +213,16 @@ pub(crate) fn pitches(events: &[Event<u32>]) -> Vec<(u32, f64)> {
     events
         .iter()
         .filter_map(|event| match event {
-            Event::Expression(NoteEvent::Control {
+            Event::PerNote(NoteEvent::Control {
                 id,
                 control: NoteControl::Pitch { key, per_note_bend },
                 ..
             }) => Some((*id, (*key + *per_note_bend).get())),
-            Event::GeneralMidi(plain_channel_voice::Event::Note(
+            Event::Note(
                 midi1::Event::Start(note)
                 | midi1::Event::Retarget { to: note, .. }
                 | midi1::Event::Retrigger { to: note, .. },
-            )) => {
+            ) => {
                 let pitch = note.data.pitch;
                 let plain = f64::from(note.key.get());
                 let apart = pitch.key.get() != plain || pitch.per_note_bend.get() != 0.0;
@@ -155,9 +250,36 @@ impl Rig {
 
     /// With the Lower Zone of Member Channels 1 to `members`, configured as a wire would.
     pub(crate) fn lower_zone(members: u8) -> Self {
-        let mut rig = Self::new(config());
+        Self::zoned(config(), members)
+    }
+
+    /// [`lower_zone`](Self::lower_zone) of a General MIDI 2 device.
+    pub(crate) fn general_midi_zone(members: u8) -> Self {
+        Self::zoned(general_midi(), members)
+    }
+
+    fn zoned(config: Config, members: u8) -> Self {
+        let mut rig = Self::new(config);
         rig.configure(0, members);
         rig
+    }
+
+    /// A receiver built with `config`, fed the chase of this one.
+    pub(crate) fn successor(&self, config: Config) -> Rig {
+        let mut packets: Vec<Ump> = Vec::new();
+        self.receiver.chase(|ump| packets.push(ump));
+        let mut successor = Rig::new(config);
+        let mut reader = universal::Reader::new(tutti_ump::Group::MIN, DeviceId::DEFAULT);
+        for ump in packets {
+            if let Ok(Message::Midi2ChannelVoice(address, voice)) = ump.decode() {
+                successor
+                    .receiver
+                    .receive(address.channel, voice, 0, |_| None);
+            } else if let Some(universal::Received::Message(heard)) = reader.push(ump) {
+                successor.receiver.receive_universal(heard);
+            }
+        }
+        successor
     }
 
     /// Reads `message` on channel `on`. A Note On takes the next id.
@@ -169,12 +291,7 @@ impl Rig {
         if matches!(message, channel_voice::Message::NoteOn { .. }) {
             self.next += 1;
         }
-        self.receiver
-            .receive(channel(on), voice, id, |mut keys| {
-                keys.next_back().map(|key| key.id)
-            })
-            .events
-            .to_vec()
+        self.receiver.read(channel(on), voice, id)
     }
 
     /// Sends the MPE Configuration Message on channel `manager`.
@@ -208,14 +325,12 @@ impl Rig {
     }
 
     pub(crate) fn universal(&mut self, message: Universal) -> Vec<Event<u32>> {
-        self.receiver
-            .receive_universal(universal(message))
-            .events
-            .to_vec()
+        self.receiver.receive_universal(universal(message));
+        self.receiver.events()
     }
 
     pub(crate) fn pitch(&self, id: u32) -> Option<f64> {
-        self.receiver.pitch(id).map(Semitones::get)
+        Reading::pitch(&self.receiver, id).map(Semitones::get)
     }
 
     /// The pressure and third dimension of note `id`, as 7-bit values.

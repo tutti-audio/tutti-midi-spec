@@ -119,7 +119,7 @@ use tutti_midi_set::Set;
 use tutti_midi1::channel_voice::{self as midi1_voice, NoteNumber};
 use tutti_midi1::control_change::ControllerNumber;
 use tutti_midi1::device_inquiry::IdentityReply;
-use tutti_midi1::parameter_number::{DataEntry, Rpn};
+use tutti_midi1::parameter_number::{DataEntry, PitchBendSensitivity, Rpn};
 use tutti_midi1::receiver as midi1;
 use tutti_midi1::receiver::SWITCH_CONTROLLERS;
 use tutti_midi1::system::Common;
@@ -1320,6 +1320,27 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// ```
     pub fn ignore_note_off(&mut self, id: Id) {
         self.channel_voice.ignore_note_off(id);
+    }
+
+    /// Gives `channel` its Manager Channel, as
+    /// [`channel_voice::Receiver::set_manager`](tutti_midi_receiver::Receiver::set_manager) does.
+    pub fn set_manager(&mut self, channel: MidiChannel, manager: Option<MidiChannel>) {
+        self.begin();
+        self.channel_voice.set_manager(channel, manager);
+        self.take_events();
+    }
+
+    /// Gives `channel` a Pitch Bend Sensitivity that no RPN 0 of its own set, as
+    /// [`channel_voice::Receiver::set_pitch_bend_sensitivity`](tutti_midi_receiver::Receiver::set_pitch_bend_sensitivity) does.
+    pub fn set_pitch_bend_sensitivity(
+        &mut self,
+        channel: MidiChannel,
+        sensitivity: PitchBendSensitivity,
+    ) {
+        self.begin();
+        self.channel_voice
+            .set_pitch_bend_sensitivity(channel, sensitivity);
+        self.take_events();
     }
 
     /// Puts `channel` in Mono or Poly mode. A change of mode releases its notes

@@ -83,6 +83,24 @@ impl PitchBendSensitivity {
         Self::new(semitones, Cents::ZERO)
     }
 
+    /// Returns the range nearest `range` that the data can carry: to the cent, from nothing
+    /// to 127 semitones and 99 cents. A NaN is nothing.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi1::parameter_number::PitchBendSensitivity;
+    /// use tutti_units::Semitones;
+    ///
+    /// let sensitivity = PitchBendSensitivity::nearest(Semitones::new(2.504));
+    /// assert_eq!(sensitivity.range(), Semitones::new(2.5));
+    /// ```
+    #[must_use]
+    pub fn nearest(range: Semitones) -> Self {
+        let cents = libm::round(range.get() * 100.0).clamp(0.0, 12_799.0) as u16;
+        Self::new(U7::masked((cents / 100) as u8), Cents((cents % 100) as u8))
+    }
+
     /// Returns the cents part of the range, 0 to 99.
     ///
     /// See [`PitchBendSensitivity`](PitchBendSensitivity#examples) for an example.

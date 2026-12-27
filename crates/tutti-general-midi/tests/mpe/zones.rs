@@ -1,7 +1,7 @@
 //! Changes of zone, and the System messages.
 
 use tutti_general_midi::channel::Role;
-use tutti_general_midi::mpe::{Event, Receiver};
+use tutti_general_midi::mpe::Receiver;
 use tutti_general_midi::system_message::Status;
 use tutti_mpe::Zones;
 use tutti_mpe::zone::{Configuration, Kind, MemberCount};
@@ -42,12 +42,14 @@ fn a_zone_change_stops_the_changed_channels_notes_and_resets_them() {
 fn zones_set_by_the_application_stop_notes_and_take_their_sensitivity() {
     let mut rig = Rig::new(config());
     let before = rig.strike(1, 60);
-    let events = rig.receiver.set_layout(Some(lower(3))).to_vec();
+    rig.receiver.set_layout(Some(lower(3)));
+    let events = rig.receiver.events();
     assert_eq!(stopped(&events), [before]);
     let id = rig.strike(1, 60);
     rig.send(1, bend(0x3FFF));
     assert_eq!(rig.pitch(id), Some(108.0));
-    let events = rig.receiver.set_layout(None).to_vec();
+    rig.receiver.set_layout(None);
+    let events = rig.receiver.events();
     assert_eq!(stopped(&events), [id]);
     let plain = rig.strike(1, 60);
     rig.send(1, bend(0x3FFF));
@@ -59,7 +61,7 @@ fn zones_set_by_the_application_stop_notes_and_take_their_sensitivity() {
 /// their sensitivities and their channels' roles.
 #[test]
 fn a_system_on_keeps_the_zones_and_forgets_what_they_were_told() {
-    let mut rig = Rig::lower_zone(15);
+    let mut rig = Rig::general_midi_zone(15);
     rig.registered(1, 0, 12);
     rig.send(1, bend(0x3FFF));
     let old = rig.strike(1, 60);
@@ -68,10 +70,7 @@ fn a_system_on_keeps_the_zones_and_forgets_what_they_were_told() {
     )));
     assert_eq!(rig.receiver.expression(old), None);
     assert_eq!(
-        rig.receiver
-            .zones()
-            .layout()
-            .map(|zones| zones.zones().count()),
+        rig.receiver.layout().map(|zones| zones.zones().count()),
         Some(1)
     );
     assert_eq!(rig.receiver.general_midi().role(channel(9)), Role::Melody);
@@ -84,7 +83,7 @@ fn a_system_on_keeps_the_zones_and_forgets_what_they_were_told() {
 /// `reset` leaves no zone; `forget_notes` leaves the zones and what they were told.
 #[test]
 fn reset_leaves_no_zone_and_forgetting_notes_leaves_it() {
-    let mut rig = Rig::lower_zone(7);
+    let mut rig = Rig::general_midi_zone(7);
     rig.send(1, bend(0x3FFF));
     let old = rig.strike(1, 60);
     rig.receiver.forget_notes();
@@ -92,7 +91,7 @@ fn reset_leaves_no_zone_and_forgetting_notes_leaves_it() {
     let id = rig.strike(1, 60);
     assert_eq!(rig.pitch(id), Some(108.0));
     rig.receiver.reset();
-    assert_eq!(rig.receiver.zones().layout(), None);
+    assert_eq!(rig.receiver.layout(), None);
     assert_eq!(rig.receiver.general_midi().role(channel(9)), Role::Rhythm);
     let plain = rig.strike(1, 60);
     assert_eq!(rig.receiver.expression(plain), None);
@@ -107,17 +106,17 @@ fn reset_leaves_no_zone_and_forgetting_notes_leaves_it() {
 fn reset_returns_to_the_zones_the_instrument_configured() {
     let mut rig = Rig::new(config());
     rig.receiver = Receiver::new(Group::MIN, config()).with_initialized_layout(Some(lower(7)));
-    assert_eq!(rig.receiver.zones().layout(), Some(&lower(7)));
+    assert_eq!(rig.receiver.layout(), Some(lower(7)));
 
     rig.registered(1, 0, 12);
     rig.configure(0, 3);
     rig.universal(Universal::NonRealTime(universal::NonRealTime::GeneralMidi(
         gm::Mode::Level2SystemOn,
     )));
-    assert_eq!(rig.receiver.zones().layout(), Some(&lower(3)));
+    assert_eq!(rig.receiver.layout(), Some(lower(3)));
 
     rig.receiver.reset();
-    assert_eq!(rig.receiver.zones().layout(), Some(&lower(7)));
+    assert_eq!(rig.receiver.layout(), Some(lower(7)));
     assert_eq!(rig.receiver.general_midi().role(channel(7)), Role::Melody);
     let id = rig.strike(7, 60);
     rig.send(7, bend(0x3FFF));
@@ -126,7 +125,7 @@ fn reset_returns_to_the_zones_the_instrument_configured() {
     // A configuration that turns every zone off is undone as well.
     rig.configure(0, 0);
     rig.receiver.reset();
-    assert_eq!(rig.receiver.zones().layout(), Some(&lower(7)));
+    assert_eq!(rig.receiver.layout(), Some(lower(7)));
 }
 
 /// A System Reset returns the device to its power-up condition: every sounding note is
@@ -149,15 +148,16 @@ fn a_system_reset_stops_every_note_and_returns_to_the_power_up_zones() {
     rig.send(0, control_change(101, 0));
     rig.send(0, control_change(100, 6));
 
-    let events = rig.receiver.system_reset().to_vec();
+    rig.receiver.system_reset();
+    let events = rig.receiver.events();
     assert_eq!(stopped(&events), [zoned, melody, rhythm]);
-    assert!(events.contains(&Event::Reset(Status::Initialized)));
-    assert_eq!(rig.receiver.zones().layout(), Some(&lower(7)));
+    assert_eq!(rig.receiver.general_midi().status(), Status::Initialized);
+    assert_eq!(rig.receiver.layout(), Some(lower(7)));
     for id in [zoned, melody, rhythm] {
         assert_eq!(rig.pitch(id), None);
     }
     rig.send(0, control_change(6, 2));
-    assert_eq!(rig.receiver.zones().layout(), Some(&lower(7)));
+    assert_eq!(rig.receiver.layout(), Some(lower(7)));
     let id = rig.strike(1, 60);
     rig.send(1, bend(0x3FFF));
     assert_eq!(rig.pitch(id), Some(108.0));
@@ -169,10 +169,11 @@ fn a_system_reset_stops_every_note_and_returns_to_the_power_up_zones() {
 /// Spec: gm2/rx/system-reset
 #[test]
 fn a_system_reset_of_an_instrument_with_no_initialized_zone_leaves_none() {
-    let mut rig = Rig::lower_zone(7);
+    let mut rig = Rig::general_midi_zone(7);
     let zoned = rig.strike(1, 60);
-    assert_eq!(stopped(rig.receiver.system_reset()), [zoned]);
-    assert_eq!(rig.receiver.zones().layout(), None);
+    rig.receiver.system_reset();
+    assert_eq!(stopped(&rig.receiver.events()), [zoned]);
+    assert_eq!(rig.receiver.layout(), None);
     assert_eq!(rig.receiver.general_midi().role(channel(9)), Role::Rhythm);
 }
 

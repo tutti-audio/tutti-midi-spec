@@ -8,7 +8,9 @@ use tutti_midi_set::Set;
 use tutti_midi1::channel_mode::NumberOfChannels;
 use tutti_midi1::channel_voice::{self, NoteNumber};
 use tutti_midi1::control_change::{ControllerNumber, Stop};
-use tutti_midi1::parameter_number::{DataEntry, DataStep, Nrpn, Rpn, three_dimensional_sound};
+use tutti_midi1::parameter_number::{
+    DataEntry, DataStep, Nrpn, PitchBendSensitivity, Rpn, three_dimensional_sound,
+};
 use tutti_midi1::receiver as midi1;
 use tutti_midi1::receiver::{ModeSettings, SWITCH_CONTROLLERS};
 use tutti_midi1::system::Common;
@@ -2395,6 +2397,42 @@ impl<Id: Copy + Eq> Receiver<Id> {
         self.notes.ignore_note_off(id);
     }
 
+    /// Gives `channel` a Pitch Bend Sensitivity that no RPN 0 of its own set, as an MPE
+    /// Configuration Message does for the channels of a zone. It is otherwise as RPN 0 of that
+    /// value.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_midi_receiver::midi1::{MidiChannel, U7, receiver as midi1};
+    /// # use tutti_midi_receiver::{ChannelSettings, Config, Receiver};
+    /// # use tutti_ump::Group;
+    /// # use tutti_units::Semitones;
+    /// use tutti_midi_receiver::midi1::parameter_number::PitchBendSensitivity;
+    ///
+    /// # let notes = midi1::Config::new(NonZeroUsize::new(16).unwrap());
+    /// # let config = Config::new(notes, ChannelSettings::DEFAULT);
+    /// let mut receiver = Receiver::<u32>::new(Group::new(0).unwrap(), config);
+    /// let channel = MidiChannel::new(1).unwrap();
+    /// let range = PitchBendSensitivity::from_semitones(U7::new(48).unwrap());
+    /// receiver.set_pitch_bend_sensitivity(channel, range);
+    /// assert_eq!(receiver.channel(channel).pitch_bend_sensitivity(), Semitones::new(48.0));
+    /// ```
+    pub fn set_pitch_bend_sensitivity(
+        &mut self,
+        channel: MidiChannel,
+        sensitivity: PitchBendSensitivity,
+    ) {
+        self.output.begin();
+        let Some(read) = self.notes.voice_channel(channel) else {
+            return;
+        };
+        let value = ControlValue::from(sensitivity.to_data_entry());
+        self.set_registered_value(read, Rpn::PITCH_BEND_SENSITIVITY, value);
+        self.follow_channel(read);
+    }
+
     /// Puts the Basic Channel of `channel` in Mono (one note at a time) or Poly. A change of
     /// mode releases its notes, as a mode message does
     /// ([`midi1::receiver::Receiver::set_mode_settings`](tutti_midi1::receiver::Receiver::set_mode_settings)).
@@ -3399,6 +3437,22 @@ impl<Id: Copy + Eq> Receiver<Id> {
             channel_tuning,
             channel_bend,
         }
+    }
+
+    /// Returns the pressure of note `id`, as [`NoteControl::Pressure`] last gave it, or `None`
+    /// for a note the receiver keeps nothing of. It is the note's Poly Pressure, and with a
+    /// [Manager Channel](Self::set_manager) the larger of that and its two channels' Channel
+    /// Pressure.
+    #[must_use]
+    pub fn note_pressure(&self, id: Id) -> Option<ControlValue> {
+        let (address, number) = self.locate(id)?;
+        let per_note = &self.output.per_note;
+        let combined = per_note.note_combined(address, number, id);
+        let own = per_note.value(address, number, PerNote::Pressure);
+        Some(match combined {
+            Some(combined) => combined.pressure,
+            None => own.unwrap_or(ControlValue::MIN),
+        })
     }
 
     /// Returns the Registered and Assignable Per-Note Controllers note `id` has: what it starts

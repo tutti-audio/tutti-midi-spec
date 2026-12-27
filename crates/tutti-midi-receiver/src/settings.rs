@@ -1043,13 +1043,8 @@ impl ChannelSettings {
     pub fn registered_data(&self, rpn: Rpn) -> Option<DataEntry> {
         match rpn {
             Rpn::PITCH_BEND_SENSITIVITY => {
-                // MSB semitones, LSB cents.
-                let hundredths = libm::round(self.pitch_bend_sensitivity.get() * 100.0)
-                    .clamp(0.0, 12_799.0) as u32;
-                Some(DataEntry::new(
-                    U7::masked((hundredths / 100) as u8),
-                    U7::masked((hundredths % 100) as u8),
-                ))
+                let range = PitchBendSensitivity::nearest(self.pitch_bend_sensitivity);
+                Some(range.to_data_entry())
             }
             Rpn::CHANNEL_FINE_TUNING => Some(channel_tuning::fine_to_data_entry(self.fine)),
             Rpn::CHANNEL_COARSE_TUNING => Some(channel_tuning::coarse_to_data_entry(self.coarse)),

@@ -275,8 +275,8 @@ fn assert_same(successor: &mut Rig, original: &mut Rig, case: &str) {
         }
     }
     assert_eq!(
-        successor.receiver.zones().layout(),
-        original.receiver.zones().layout(),
+        successor.receiver.layout(),
+        original.receiver.layout(),
         "{case}"
     );
     for on in 0..16 {

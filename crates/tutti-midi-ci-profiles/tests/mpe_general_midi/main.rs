@@ -4,10 +4,10 @@
 
 use core::num::NonZeroUsize;
 
-use tutti_general_midi::mpe::{Event, Receiver};
+use tutti_general_midi::mpe::Receiver;
 use tutti_general_midi::receiver::Config;
 use tutti_midi_ci_profiles::mpe::{ChannelResponse, Zone, ZoneSet};
-use tutti_midi_receiver as channel_voice;
+use tutti_midi_receiver::{self as channel_voice, Event};
 use tutti_midi1::channel_voice::NoteNumber;
 use tutti_midi1::control_change::ControllerNumber;
 use tutti_midi1::receiver as midi1;
@@ -45,10 +45,12 @@ fn enabled() -> Profiled {
 }
 
 fn send(receiver: &mut Profiled, on: u8, voice: ChannelVoice, id: u32) -> Vec<Event<u32>> {
-    receiver
-        .receive(channel(on), voice, id, |_| None)
-        .events
-        .to_vec()
+    receiver.receive(channel(on), voice, id, |_| None);
+    events(receiver)
+}
+
+fn events(receiver: &mut Profiled) -> Vec<Event<u32>> {
+    core::iter::from_fn(|| receiver.next_event()).collect()
 }
 
 fn strike(receiver: &mut Profiled, on: u8, number: u8, id: u32) {
@@ -71,7 +73,7 @@ fn note_events(
     events
         .iter()
         .filter_map(|event| match event {
-            Event::GeneralMidi(channel_voice::Event::Note(note)) => Some(*note),
+            Event::Note(note) => Some(*note),
             _ => None,
         })
         .collect()
@@ -136,10 +138,15 @@ fn all_notes_off_and_reset_are_taken_from_the_manager_channel() {
 fn turning_the_profile_off_stops_the_zones_notes() {
     let mut receiver = enabled();
     strike(&mut receiver, 2, 60, 1);
-    let events = receiver.set_layout(None).to_vec();
-    assert_eq!(note_events(&events), [midi1::Event::Stop(1)]);
+    receiver.set_layout(None);
+    assert_eq!(note_events(&events(&mut receiver)), [midi1::Event::Stop(1)]);
     strike(&mut receiver, 2, 60, 2);
     let bend = ChannelVoice::PitchBend(tutti_ump::midi2::BendValue::MAX);
     send(&mut receiver, 2, bend, 0);
-    assert_eq!(receiver.expression(2), None);
+    // The note is bent by its own channel alone, by the General MIDI 2 sensitivity.
+    let notes = receiver
+        .general_midi()
+        .universal_receiver()
+        .channel_voice_receiver();
+    assert_eq!(notes.pitch(2), Some(Semitones::new(62.0)));
 }

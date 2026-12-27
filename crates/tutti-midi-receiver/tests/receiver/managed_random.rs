@@ -216,6 +216,10 @@ impl Stream {
                 "{at}: told {told}, not {pitch}"
             );
             assert_eq!(note.told_pressure, pressure, "{at}: pressure");
+            if self.receiver.manager(note.on).is_some() {
+                let has = self.receiver.note_pressure(note.id);
+                assert_eq!(has, Some(pressure), "{at}: read");
+            }
             if let Some(timbre) = timbre {
                 assert_eq!(timbre_of(&self.receiver, note.id), Some(timbre), "{at}");
                 assert_eq!(note.told_timbre, timbre, "{at}: told timbre");

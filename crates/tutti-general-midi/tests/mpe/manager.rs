@@ -1,7 +1,7 @@
 //! What a Manager Channel says to its whole zone.
 
 use tutti_general_midi::channel::{PERCUSSION_BANK, Role};
-use tutti_general_midi::mpe::{Event, Scope};
+use tutti_midi_receiver::Event;
 
 use crate::support::*;
 
@@ -119,29 +119,32 @@ fn the_managers_controllers_are_the_zones() {
     assert_eq!(rig.state(1).volume(), volume);
 }
 
-/// The receiver says which notes a message reaches, for a caller that reads a Program Change or
-/// a controller of its own: the zone's for one on the Manager Channel, and none for one a zone
-/// ignores on a Member Channel.
+/// A Program Change of the Manager Channel is the zone's, one on a Member Channel in Mode 3 is
+/// ignored, and one of a channel in no zone is that channel's.
 ///
 /// Spec: m1-100/rx/program-change-on-manager
 #[test]
 fn a_program_change_reaches_the_zone_from_its_manager_alone() {
     let mut rig = Rig::lower_zone(3);
-    let program = tutti_midi1::channel_voice::Message::ProgramChange(u7(48));
-    let mut scope = |on| {
-        let voice = rig.receiver.translate(channel(on), program).unwrap();
-        rig.receiver.receive(channel(on), voice, 0, |_| None).scope
+    for (on, number) in [(0, 48), (1, 49), (8, 50)] {
+        let program = tutti_midi1::channel_voice::Message::ProgramChange(u7(number));
+        rig.send(on, program);
+    }
+    let program = |on| {
+        rig.receiver
+            .general_midi()
+            .program(channel(on))
+            .number
+            .get()
     };
-    assert_eq!(scope(0), Some(Scope::Zone(channel(0))));
-    assert_eq!(scope(1), None);
-    assert_eq!(scope(8), Some(Scope::Conventional));
+    assert_eq!([0, 1, 2, 3, 4, 8].map(program), [48, 48, 48, 48, 0, 50]);
 }
 
 /// A zone's channels are Melody Channels: Channel 10 too, and a percussion Bank Select on the
 /// Manager Channel changes no role. Out of the zone Channel 10 is a Rhythm Channel again.
 #[test]
 fn a_zones_channels_are_melody_channels() {
-    let mut rig = Rig::new(config());
+    let mut rig = Rig::new(general_midi());
     assert_eq!(rig.receiver.general_midi().role(channel(9)), Role::Rhythm);
     rig.configure(0, 15);
     for on in 0..16 {
@@ -279,9 +282,7 @@ fn cuts(events: &[Event<u32>]) -> Vec<u8> {
     events
         .iter()
         .filter_map(|event| match event {
-            Event::GeneralMidi(tutti_midi_receiver::Event::SoundOff { channel }) => {
-                Some(channel.get())
-            }
+            Event::SoundOff { channel } => Some(channel.get()),
             _ => None,
         })
         .collect()
@@ -300,7 +301,8 @@ fn a_caller_that_cuts_by_sound_off_alone_has_nothing_left() {
     assert_eq!(cuts(&rig.send(5, control_change(120, 0))), [5]);
 
     rig.strike(1, 60);
-    let events = rig.receiver.system_reset().to_vec();
+    rig.receiver.system_reset();
+    let events = rig.receiver.events();
     let all: Vec<u8> = (0..16).collect();
     assert_eq!(cuts(&events), all);
 }

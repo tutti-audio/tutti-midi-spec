@@ -39,6 +39,26 @@ fn channel_data_round_trips_every_cent() {
     }
 }
 
+/// The data carries cents, 0 to 99, under whole semitones, 0 to 127 (M2-104 section 7.4.7.1):
+/// the nearest range rounds to the cent, carries into the semitones and stops at both ends.
+/// Spec: m2-104/7.4.7.1#1
+#[test]
+fn the_nearest_range_is_to_the_cent_within_the_data() {
+    for (range, semitones, cents) in [
+        (2.0, 2, 0),
+        (2.504, 2, 50),
+        (2.506, 2, 51),
+        (2.996, 3, 0),
+        (-1.0, 0, 0),
+        (127.99, 127, 99),
+        (200.0, 127, 99),
+        (f64::NAN, 0, 0),
+    ] {
+        let nearest = PitchBendSensitivity::nearest(Semitones::new(range));
+        assert_eq!(nearest.to_data_entry(), data(semitones, cents), "{range}");
+    }
+}
+
 /// A cents field of 100 or more is no cents: the data is refused with the field.
 #[test]
 fn a_cents_field_of_100_or_more_is_refused() {

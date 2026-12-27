@@ -271,7 +271,7 @@ impl<Id: Copy + Eq, L: Layout, F: FnMut(Ump)> Walk<'_, Id, L, F> {
     /// Writes what a routed `channel`'s third dimension is kept at.
     fn kept_timbre(&mut self, channel: MidiChannel) {
         let emit = &mut *self.emit;
-        self.receiver.zones.chase_kept_timbre(|ump| {
+        self.receiver.chase_kept_timbre(|ump| {
             if matches!(ump.decode(), Ok(Message::Midi2ChannelVoice(address, _))
                 if address.channel == channel)
             {

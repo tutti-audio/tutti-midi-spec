@@ -1,6 +1,7 @@
 //! A Member Channel that enters its zone after the Manager Channel was told something.
 
 use tutti_midi_receiver::ItemSet;
+use tutti_midi_receiver::{ChannelItem, ChannelValue};
 use tutti_midi1::parameter_number::Rpn;
 use tutti_ump::Message;
 use tutti_ump::midi2::{ChannelVoice, ControlValue};
@@ -86,16 +87,20 @@ fn a_channel_that_moves_is_given_its_new_managers_state() {
     rig.send(0, control_change(64, 127));
     // Channel 15 is in no zone when it is told this, and is cleared as it becomes a Manager.
     rig.send(15, control_change(7, 55));
-    let fresh = rig.state(14);
     rig.configure(15, 9);
+    let mut plain = Rig::new(config());
+    plain.configure(15, 9);
     for on in 6..=15 {
-        assert_eq!(rig.state(on), fresh, "{on}");
+        assert_eq!(rig.state(on), plain.state(on), "{on}");
         assert!(!rig.channel_notes().is_damper_down(channel(on)), "{on}");
     }
     rig.send(15, control_change(7, 80));
     rig.configure(15, 11);
+    let sensitivity = ChannelItem::Value(ChannelValue::PitchBendSensitivity);
     for on in 4..=5 {
-        assert_eq!(rig.state(on), rig.state(15), "{on}");
+        // All but the sensitivity, which is the zone's for its Member Channels.
+        let differs: Vec<_> = rig.differs(on, &rig, 15).iter().collect();
+        assert_eq!(differs, [sensitivity], "{on}");
         assert!(!rig.channel_notes().is_damper_down(channel(on)), "{on}");
     }
     assert_ne!(rig.state(3).volume(), rig.state(15).volume());

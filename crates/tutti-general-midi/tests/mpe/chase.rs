@@ -1,8 +1,10 @@
 //! A fresh receiver fed the chase.
 
+use tutti_general_midi::channel::Role;
 use tutti_midi_receiver::ItemSet;
 use tutti_ump::midi2::ChannelVoice;
 use tutti_ump::{Message, Ump};
+use tutti_universal_sysex::{Universal, gm, universal};
 
 use crate::support::*;
 
@@ -86,7 +88,7 @@ fn a_receiver_in_no_zone_chases_what_the_general_midi_receiver_does() {
 /// which a fresh receiver has not: the chase sends it once, at the value it has.
 #[test]
 fn a_value_put_back_to_the_initial_status_is_sent_as_told() {
-    let mut rig = Rig::lower_zone(5);
+    let mut rig = Rig::general_midi_zone(5);
     for on in [0, 9] {
         for (controller, value) in [(1, 90), (1, 0), (33, 0), (71, 40), (71, 64)] {
             rig.send(on, control_change(controller, value));
@@ -106,4 +108,23 @@ fn a_value_put_back_to_the_initial_status_is_sent_as_told() {
         .collect();
     // Channel 10 is a Rhythm Channel, which takes none of the three: it was told nothing.
     assert_eq!(moved, [(0, 1, 0), (0, 33, 0), (0, 71, 64)]);
+}
+
+/// A zone's Channel 10 is a melody Channel, after a GM System On too, which would make it a
+/// drum Channel out of the zone, and a chase leads a successor to the same.
+#[test]
+fn a_zones_channel_10_stays_a_melody_channel() {
+    let mut original = Rig::general_midi_zone(15);
+    original.universal(Universal::NonRealTime(universal::NonRealTime::GeneralMidi(
+        gm::Mode::Level2SystemOn,
+    )));
+    let mut successor = original.successor(general_midi());
+    for rig in [&mut original, &mut successor] {
+        let members = rig.receiver.layout().map(|zones| zones.zones().count());
+        assert_eq!(members, Some(1));
+        assert_eq!(rig.receiver.general_midi().role(channel(9)), Role::Melody);
+        let id = rig.strike(9, 60);
+        rig.send(9, bend(0x3FFF));
+        assert_eq!(rig.pitch(id), Some(108.0));
+    }
 }
