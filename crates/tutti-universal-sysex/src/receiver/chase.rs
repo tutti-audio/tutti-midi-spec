@@ -944,6 +944,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
                     cursor.keep(&addressed);
                 }
                 Some(Next::Addressed(addressed)) => cursor.keep(&addressed),
+                Some(Next::Voice(channel, _)) if told.skips_channel(channel) => {}
                 Some(Next::Voice(channel, voice)) => {
                     cursor.sending = Some(Sending::Voice {
                         channel,

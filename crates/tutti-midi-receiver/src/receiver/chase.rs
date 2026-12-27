@@ -157,6 +157,11 @@ pub trait ChaseRecord {
     fn skips(&self, _channel: MidiChannel, _message: &ChannelVoice, _protocol: Protocol) -> bool {
         false
     }
+    /// Whether the walk skips all of `channel`, for a target that is to be sent nothing of it.
+    /// Nothing of it is recorded, so a walk that no longer skips the channel writes it.
+    fn skips_channel(&self, _channel: MidiChannel) -> bool {
+        false
+    }
 }
 
 impl ChaseRecord for Checkpoint {
@@ -466,7 +471,6 @@ fn walk<S: Copy + Eq, T: Copy + Eq>(
         }
         // Where the target's selection is not the source's, which the parameters above leave.
         if midi1 && at <= SELECTION {
-            let channel_at = base + SELECTION + 1;
             let had = target.selection;
             if had != source.selection {
                 let messages = match source.selection {
@@ -480,7 +484,7 @@ fn walk<S: Copy + Eq, T: Copy + Eq>(
                     ),
                     (None, None) => Wire::null_registered(),
                 };
-                wire(channel_at, channel, messages)?;
+                wire(place(SELECTION + 1), channel, messages)?;
             }
         }
     }
@@ -936,8 +940,9 @@ impl<Id: Copy + Eq> Receiver<Id> {
                         return ControlFlow::Continue(());
                     };
                     cursor.place = found.next;
-                    if let Wire::Voice(voice) = found.message
-                        && told.skips(found.channel, &voice, cursor.protocol)
+                    if told.skips_channel(found.channel)
+                        || matches!(found.message, Wire::Voice(voice)
+                            if told.skips(found.channel, &voice, cursor.protocol))
                     {
                         continue;
                     }

@@ -1,16 +1,18 @@
 //! What a receiver tells its successor.
 
 use core::ops::ControlFlow;
-use tutti_midi_receiver::{ChaseCursor, Checkpoint, System};
+use tutti_midi_receiver::{ChaseCursor, ChaseRecord, Checkpoint, System};
 use tutti_midi_set::Set;
 use tutti_midi1::U14;
 use tutti_midi1::channel_mode::{Mode, NumberOfChannels};
+use tutti_midi1::channel_voice as midi1_voice;
 use tutti_midi1::data_types::U4;
 use tutti_midi1::parameter_number::Nrpn;
 use tutti_midi1::system::{Common, MessageType, QuarterFrame};
 use tutti_ump::Message;
 use tutti_ump::midi2::{PerNoteManagement, RegisteredPerNoteController};
 use tutti_ump::reserved::MaybeReserved;
+use tutti_ump::stream::Protocol;
 
 use super::*;
 
@@ -629,4 +631,70 @@ fn a_reset_record_is_a_new_one() {
     assert_eq!(sent, new);
     record(&mut sent);
     assert_eq!(sent, as_new);
+}
+
+/// A record that skips a channel is sent nothing of it, the parameter selection MIDI 1.0 ends on
+/// included, and keeps nothing of it: the next walk that does not skip the channel writes it all.
+#[test]
+fn a_skipped_channel_is_written_by_the_next_walk() {
+    let mut source = Rig::new(POLY);
+    for (number, value) in [(101, 0), (100, 0), (6, 12), (7, 20), (101, 0), (100, 1)] {
+        let message = midi1_voice::Message::control_change(
+            ControllerNumber::new(number).unwrap(),
+            U7::new(value).unwrap(),
+        );
+        if let Some(message) = source.receiver.translate(channel(1), message) {
+            source.receiver.receive(channel(1), message, 1, |_| None);
+        }
+    }
+    let mut record = Skipping {
+        sent: Checkpoint::new(source.receiver.config()),
+        channel: Some(channel(1)),
+    };
+    let walk = |record: &mut Skipping| {
+        let mut packets = 0;
+        let mut cursor = ChaseCursor::new(Protocol::Midi1);
+        let done = source.receiver.chase_paced(record, &mut cursor, |_| {
+            packets += 1;
+            ControlFlow::Continue(())
+        });
+        assert_eq!(done, Ok(ControlFlow::Continue(())));
+        packets
+    };
+    assert_eq!(walk(&mut record), 0);
+    assert_eq!(record.sent, Checkpoint::new(source.receiver.config()));
+    record.channel = None;
+    assert!(walk(&mut record) > 0);
+    assert_eq!(walk(&mut record), 0);
+}
+
+struct Skipping {
+    sent: Checkpoint,
+    channel: Option<MidiChannel>,
+}
+
+impl ChaseRecord for Skipping {
+    fn channel_voice(&self) -> &Receiver<u8> {
+        self.sent.channel_voice()
+    }
+
+    fn set_group(&mut self, group: Group) {
+        self.sent.set_group(group);
+    }
+
+    fn translate(
+        &mut self,
+        channel: MidiChannel,
+        message: midi1_voice::Message,
+    ) -> Option<ChannelVoice> {
+        self.sent.translate(channel, message)
+    }
+
+    fn record_sent(&mut self, channel: MidiChannel, message: ChannelVoice) {
+        self.sent.record_sent(channel, message);
+    }
+
+    fn skips_channel(&self, channel: MidiChannel) -> bool {
+        self.channel == Some(channel)
+    }
 }
