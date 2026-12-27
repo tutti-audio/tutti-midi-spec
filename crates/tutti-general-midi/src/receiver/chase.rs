@@ -196,7 +196,8 @@ pub struct ChaseCursor {
     protocol: Protocol,
     group: Option<Group>,
     universal: universal_receiver::ChaseCursor,
-    sending: Option<Sending>,
+    /// The message under way, the one field a layer around this walk writes.
+    pub(crate) sending: Option<Sending>,
     /// Whether a System message was written again, for equal temperament.
     again: bool,
     /// Whether something was written after the universal walk that it has to follow.

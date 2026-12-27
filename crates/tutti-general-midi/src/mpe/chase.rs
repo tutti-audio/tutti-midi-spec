@@ -392,7 +392,6 @@ pub struct ChaseCursor {
     protocol: Protocol,
     group: Option<Group>,
     walk: general_midi::ChaseCursor,
-    sending: Option<Sending>,
 }
 
 impl ChaseCursor {
@@ -405,7 +404,6 @@ impl ChaseCursor {
             protocol,
             group: None,
             walk: general_midi::ChaseCursor::new(protocol),
-            sending: None,
         }
     }
 
@@ -645,12 +643,12 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
             )
         };
         loop {
-            if let Some(sending) = cursor.sending {
+            if let Some(sending) = cursor.walk.sending {
                 let Some((packet, last)) = sending.packet(cursor.protocol, group) else {
-                    cursor.sending = None;
+                    cursor.walk.sending = None;
                     continue;
                 };
-                cursor.sending = record(told, sending, packet, last);
+                cursor.walk.sending = record(told, sending, packet, last);
                 if emit(packet).is_break() {
                     return Ok(ControlFlow::Break(()));
                 }
@@ -679,7 +677,7 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
                         }
                     };
                     cursor.place += 1;
-                    cursor.sending = message.map(|message| {
+                    cursor.walk.sending = message.map(|message| {
                         let (channel, voice) = message.to_channel_voice();
                         Sending::voice(channel, voice)
                     });
@@ -755,7 +753,7 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
                                 (channel, ChannelVoice::ProgramChange { program, bank })
                             }),
                     };
-                    cursor.sending = message.map(|(on, voice)| Sending::voice(on, voice));
+                    cursor.walk.sending = message.map(|(on, voice)| Sending::voice(on, voice));
                 }
                 Stage::Lifts => {
                     let (manager, step) = (cursor.place / STEPS, cursor.place % STEPS);
@@ -775,7 +773,7 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
                     if !self.unlike(channels, to_start, cursor.protocol, told) {
                         continue;
                     }
-                    cursor.sending = self.lift(manager, channels, step, to_start, told);
+                    cursor.walk.sending = self.lift(manager, channels, step, to_start, told);
                 }
                 Stage::Sensitivities => {
                     let Some(channel) = u8::try_from(cursor.place).ok().and_then(MidiChannel::new)
@@ -784,7 +782,7 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
                         continue;
                     };
                     cursor.place += 1;
-                    cursor.sending = target
+                    cursor.walk.sending = target
                         .and_then(|zones| zones.pitch_bend_sensitivity(channel))
                         .and_then(|wanted| sensitivity_message(channel, wanted, told))
                         .map(|voice| Sending::voice(channel, voice));
@@ -823,7 +821,7 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
                     } else {
                         next_zone
                     };
-                    cursor.sending = found;
+                    cursor.walk.sending = found;
                 }
                 Stage::Modes => {
                     let Some(manager) = u8::try_from(cursor.place).ok().and_then(MidiChannel::new)
@@ -843,7 +841,7 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
                         self.monophonic[manager.index()]
                     };
                     if wanted != told.mpe().monophonic[manager.index()] {
-                        cursor.sending = lowest_member(zones, manager)
+                        cursor.walk.sending = lowest_member(zones, manager)
                             .map(|lowest| Sending::voice(lowest, mode_message(wanted)));
                     }
                 }
