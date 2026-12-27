@@ -4,6 +4,7 @@
 //! The rebuilt receiver is one that has read something else, then [`Receiver::reset`] and
 //! [`Receiver::clear_tunings`].
 
+use tutti_midi_testing::assert_only_controllers_added;
 use tutti_midi1::channel_voice::Message as Midi1;
 use tutti_ump::midi2::{Bank, BendValue, PerNoteManagement};
 use tutti_ump::{Message, Ump};
@@ -183,34 +184,6 @@ fn rebuild(mut used: Receiver<u32>, source: &Receiver<u32>) -> Receiver<u32> {
     used
 }
 
-/// The one difference a rebuilt receiver has: after DLS On, a Controller Destination Setting
-/// that names no destination and DLS Off, its record says more than the history's, so its
-/// chase writes controllers the history's leaves out. The values they end at are equal, which
-/// [`assert_alike`] reads. Asserts that `b`, the rebuilt chase, is `a`, the history's, with
-/// only Control Changes more.
-fn assert_says_more_after_dls(a: &[Ump], b: &[Ump], what: &str) {
-    let mut written = a.iter().peekable();
-    for packet in b {
-        if written.next_if_eq(&packet).is_none() {
-            assert!(
-                matches!(
-                    packet.decode(),
-                    Ok(Message::Midi2ChannelVoice(
-                        _,
-                        ChannelVoice::ControlChange { .. }
-                    ))
-                ),
-                "{what}: more than a controller: {packet:?}"
-            );
-        }
-    }
-    assert_eq!(
-        written.next(),
-        None,
-        "{what}: the rebuilt chase lacks a message"
-    );
-}
-
 /// Whether `steps` have DLS On, a setting that names no destination and DLS Off, in that
 /// order.
 fn dls_and_an_empty_setting(steps: &[Step]) -> bool {
@@ -238,6 +211,10 @@ fn dls_and_an_empty_setting(steps: &[Step]) -> bool {
 
 /// Asserts that the two read alike: their tunings, what a chase writes of each, and the notes
 /// struck next.
+///
+/// A rebuilt receiver has one difference: after DLS On, a Controller Destination Setting that
+/// names no destination and DLS Off (`dls`), its record says more than the history's, so its
+/// chase writes controllers the history's leaves out. The values they end at are equal.
 fn assert_alike(history: &mut Receiver<u32>, rebuilt: &mut Receiver<u32>, dls: bool, what: &str) {
     for bank in [0, 1].map(u7) {
         for program in [0, 1, 2].map(u7) {
@@ -266,7 +243,7 @@ fn assert_alike(history: &mut Receiver<u32>, rebuilt: &mut Receiver<u32>, dls: b
     }
     let (a, b) = (chase(history), chase(rebuilt));
     if dls && a != b {
-        assert_says_more_after_dls(&a, &b, what);
+        assert_only_controllers_added(&a, &b, what);
     } else {
         assert_eq!(a, b, "{what}");
     }

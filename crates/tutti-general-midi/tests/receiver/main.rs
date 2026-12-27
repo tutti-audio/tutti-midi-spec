@@ -18,6 +18,7 @@ mod no_alloc;
 mod profile_3gpp;
 mod programs;
 mod protocol;
+mod rebuild;
 mod returns;
 mod rhythm;
 mod successor;

@@ -39,7 +39,7 @@ pub(super) fn paced(
 /// What acts of each Channel, the effects, the Master settings and the tunings: all a receiver keeps that a chase can set, but for
 /// Control Change 3, which has no work whatever routes it, and a routed
 /// controller's own value, which nothing hears and no chase writes.
-fn acting(receiver: &Receiver<u32>, keyed: bool) -> Vec<String> {
+pub(super) fn acting(receiver: &Receiver<u32>, keyed: bool) -> Vec<String> {
     let mut acts = vec![format!(
         "{:?} {:?} {:?}",
         receiver.reverb(),
