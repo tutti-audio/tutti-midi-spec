@@ -963,6 +963,36 @@ impl<Id: Copy + Eq> Receiver<Id> {
         self.config
     }
 
+    /// Records that `channel` was sent `value` under `controller`, for a layer that gives one
+    /// channel's message to others. It is what
+    /// [`ChannelSettings::last_told`] then reads, for a number that keeps no value here (see
+    /// [`ChannelSettings`]): [`translate`](Self::translate) takes such a number up into another
+    /// message, so a layer has no other way to give it. Nothing else changes, and any other
+    /// number is ignored.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use core::num::NonZeroUsize;
+    /// use tutti_midi_receiver::midi1::control_change::ControllerNumber;
+    /// use tutti_midi_receiver::midi1::{MidiChannel, U7, receiver as midi1};
+    /// use tutti_midi_receiver::{ChannelSettings, Config, Receiver};
+    /// use tutti_ump::Group;
+    ///
+    /// let notes = midi1::Config::new(NonZeroUsize::new(16).unwrap());
+    /// let config = Config::new(notes, ChannelSettings::DEFAULT);
+    /// let mut receiver = Receiver::<u32>::new(Group::MIN, config);
+    /// let entry = ControllerNumber::DATA_ENTRY_MSB;
+    /// receiver.set_last_told(MidiChannel::MIN, entry, U7::new(12).unwrap());
+    /// let told = receiver.items(MidiChannel::MIN).settings.last_told(entry);
+    /// assert_eq!(told.map(|value| value.to_u7().get()), Some(12));
+    /// ```
+    pub fn set_last_told(&mut self, channel: MidiChannel, controller: ControllerNumber, value: U7) {
+        if keeps_no_value(controller) {
+            self.channels[channel.index()].set_controller_midi1(controller, value);
+        }
+    }
+
     /// Converts a MIDI 1.0 message to MIDI 2.0, ready for [`receive`](Self::receive).
     ///
     /// It follows the Default Translation (M2-104 Appendix D.3): a Note On at velocity 0 is a Note

@@ -1,0 +1,1219 @@
+//! The messages that bring a target to where an MPE receiver is: the General MIDI 2 walk with
+//! what the zones add around it.
+//!
+//! A zone makes a message on one channel move others, so the walk is in stages, each of which
+//! writes what a record of the target still lacks:
+//!
+//! 1. The MPE Configuration Messages of the zones the record was told otherwise.
+//! 2. General MIDI 2's walk over the Manager Channels and the channels in no zone, whose
+//!    writes the record gives to the Member Channels as the target does.
+//! 3. The programs that Member Channels have apart, which only a Mono Mode zone takes.
+//! 4. General MIDI 2's walk again, over the Member Channels, for what is each one's own.
+//! 5. For each zone whose pedals or routings the record still has otherwise: its pedals
+//!    lifted, and then its routings with them ([`routing`]).
+//! 6. The Mono and Poly Mode that a message gave a zone.
+
+use core::ops::ControlFlow;
+
+use tutti_midi_receiver as channel_voice;
+use tutti_midi_set::Set;
+use tutti_midi1::channel_voice as midi1_voice;
+use tutti_midi1::control_change::ControllerNumber;
+use tutti_midi1::parameter_number::PitchBendSensitivity;
+use tutti_midi1::receiver as midi1;
+use tutti_midi1::{MidiChannel, U7};
+use tutti_mpe::zone::Kind;
+use tutti_mpe::{Layout, Zones, mcm};
+use tutti_ump::midi2::{Bank, ChannelVoice, ControlValue};
+use tutti_ump::stream::Protocol;
+use tutti_ump::{Group, Ump};
+use tutti_units::Losses;
+use tutti_universal_sysex::controller_destination_setting::{self, ControlSource, Ranges};
+use tutti_universal_sysex::receiver as universal_receiver;
+use tutti_universal_sysex::{Addressed, Universal, universal};
+
+use super::zoning::{Device, Zoning, layout_of};
+use super::{
+    CHANNELS, PEDALS, Receiver, ignores_bank_select, is_for_zone_only, is_mode_message, is_pedal,
+    routing,
+};
+use crate::channel::Role;
+use crate::receiver::{self as general_midi, Config, Sending, record, selected};
+
+/// What a target was told, with the zones' rules: a [`Receiver`] without notes, for
+/// [`Receiver::chase_paced`].
+///
+/// Feed it what you send the target and it follows the zones, the fan-out of a Manager
+/// Channel's messages and the rest, as the target does.
+///
+/// # Examples
+///
+/// ```
+/// # use core::num::NonZeroUsize;
+/// # use tutti_general_midi::mpe::{Checkpoint, Receiver};
+/// # use tutti_general_midi::receiver::Config;
+/// # use tutti_midi1::MidiChannel;
+/// # use tutti_ump::Group;
+/// # use tutti_ump::midi2::{BendValue, ChannelVoice};
+/// # use tutti_units::Semitones;
+/// # use tutti_universal_sysex::tuning::Capacity;
+/// use core::ops::ControlFlow;
+/// use tutti_general_midi::mpe::ChaseCursor;
+/// # let config = Config::new(NonZeroUsize::new(16).unwrap(), Semitones::new(48.0), Capacity::DEFAULT);
+/// let mut source = Receiver::<u32>::new(Group::MIN, config);
+/// source.receive(MidiChannel::MIN, ChannelVoice::PitchBend(BendValue::MAX), 1, |_| None);
+/// let mut told = Checkpoint::new(config);
+/// let mut cursor = ChaseCursor::default();
+/// let mut packets = 0;
+/// let done = source.chase_paced(&mut told, &mut cursor, |_| {
+///     packets += 1;
+///     ControlFlow::Continue(())
+/// })?;
+/// assert_eq!((done, packets), (ControlFlow::Continue(()), 1));
+/// # Ok::<(), tutti_universal_sysex::receiver::CapacityMismatch>(())
+/// ```
+#[derive(Clone, Debug)]
+pub struct Checkpoint<L = Zones> {
+    record: general_midi::Checkpoint,
+    zones: Option<L>,
+    monophonic: [bool; CHANNELS],
+}
+
+impl<L: Layout> Checkpoint<L> {
+    /// A record of a fresh receiver built with `config`, in no zone.
+    #[must_use]
+    pub fn new(config: Config) -> Self {
+        Self {
+            record: general_midi::Checkpoint::new(config),
+            zones: None,
+            monophonic: [false; CHANNELS],
+        }
+    }
+
+    /// Returns this record of a receiver
+    /// [built with `layout`](Receiver::with_initialized_layout).
+    #[must_use]
+    pub fn with_initialized_layout(mut self, layout: Option<L>) -> Self {
+        self.zoning().apply(layout);
+        self
+    }
+
+    /// Records a message the target was sent.
+    pub fn record_sent(&mut self, channel: MidiChannel, message: ChannelVoice) {
+        let _ = self.zoning().receive(channel, message, 0, |_| None);
+    }
+
+    /// Records a Universal message the target was sent.
+    pub fn record_sent_universal(&mut self, sent: &Addressed) {
+        // A dump request's reply is the target's to make.
+        let _ = self.zoning().receive_universal(*sent);
+    }
+
+    /// Reads a MIDI 1.0 message the target was sent, as the target does, for
+    /// [`record_sent`](Self::record_sent).
+    pub fn translate(
+        &mut self,
+        channel: MidiChannel,
+        message: midi1_voice::Message,
+    ) -> Option<ChannelVoice> {
+        if ignores_bank_select(self.zones.as_ref(), &self.monophonic, channel, message) {
+            return None;
+        }
+        self.record.translate(channel, message)
+    }
+
+    /// Returns what the record could not keep.
+    #[must_use]
+    pub fn losses(&self) -> Losses {
+        self.record.losses()
+    }
+
+    fn settings(&self) -> &channel_voice::Receiver<u8> {
+        channel_voice::ChaseRecord::channel_voice(&self.record)
+    }
+
+    fn zoning(&mut self) -> Zoning<'_, &mut general_midi::Checkpoint, L> {
+        Zoning {
+            device: &mut self.record,
+            zones: &mut self.zones,
+            monophonic: &mut self.monophonic,
+        }
+    }
+}
+
+impl Device for &mut general_midi::Checkpoint {
+    type Id = u8;
+
+    fn settings(&self) -> &channel_voice::Receiver<u8> {
+        channel_voice::ChaseRecord::channel_voice(&**self)
+    }
+
+    fn read(
+        &mut self,
+        channel: MidiChannel,
+        message: ChannelVoice,
+        _: u8,
+        _: impl FnOnce(midi1::KeysDown<'_, u8, channel_voice::NoteData>) -> Option<u8>,
+    ) -> Option<u8> {
+        general_midi::Checkpoint::record_sent(self, channel, message);
+        None
+    }
+
+    fn read_universal(&mut self, heard: Addressed) -> (Option<Addressed>, bool) {
+        self.record_universal_and_reset(heard)
+    }
+
+    fn set_manager(&mut self, channel: MidiChannel, manager: Option<MidiChannel>) {
+        self.record_mut().set_manager(channel, manager);
+    }
+
+    fn clear_channel(&mut self, channel: MidiChannel) {
+        general_midi::Checkpoint::clear_channel(self, channel);
+    }
+
+    fn copy_channel(&mut self, from: MidiChannel, to: MidiChannel) {
+        self.record_mut().copy_channel(from, to);
+    }
+
+    fn return_item(&mut self, channel: MidiChannel, item: channel_voice::ChannelItem) {
+        self.record_mut().return_item(channel, item);
+    }
+
+    fn set_pitch_bend_sensitivity(&mut self, channel: MidiChannel, range: PitchBendSensitivity) {
+        self.record_mut().set_pitch_bend_sensitivity(channel, range);
+    }
+
+    fn set_role(&mut self, channel: MidiChannel, role: Role) {
+        general_midi::Checkpoint::set_role(self, channel, role);
+    }
+
+    fn set_mono(&mut self, channel: MidiChannel, mono: bool) {
+        general_midi::Checkpoint::set_mono(self, channel, mono);
+    }
+
+    fn reset_controllers(&mut self, channel: MidiChannel) {
+        self.record_mut().reset_controllers(channel);
+    }
+
+    // A record has no notes.
+    fn stop_notes_of(&mut self, _: MidiChannel) {}
+}
+
+/// A record of what a target was sent that keeps its zones, for [`Receiver::chase_paced`]:
+/// [`Checkpoint`] is one, and a layer over this receiver keeps one in its own.
+///
+/// What it records goes by its [`record_sent`](channel_voice::ChaseRecord::record_sent) and
+/// [`record_sent_universal`](universal_receiver::ChaseRecord::record_sent_universal).
+pub trait ChaseRecord<L: Layout = Zones>: general_midi::ChaseRecord {
+    /// Returns what the target has of the zones.
+    fn mpe(&self) -> &Checkpoint<L>;
+}
+
+impl<L: Layout> ChaseRecord<L> for Checkpoint<L> {
+    fn mpe(&self) -> &Checkpoint<L> {
+        self
+    }
+}
+
+impl<L: Layout> general_midi::ChaseRecord for Checkpoint<L> {
+    fn general_midi(&self) -> &general_midi::Checkpoint {
+        &self.record
+    }
+}
+
+impl<L: Layout> universal_receiver::ChaseRecord for Checkpoint<L> {
+    fn universal_receiver(&self) -> &universal_receiver::Receiver<u8> {
+        universal_receiver::ChaseRecord::universal_receiver(&self.record)
+    }
+
+    fn record_sent_universal(&mut self, sent: &Addressed) {
+        Checkpoint::record_sent_universal(self, sent);
+    }
+}
+
+impl<L: Layout> channel_voice::ChaseRecord for Checkpoint<L> {
+    fn channel_voice(&self) -> &channel_voice::Receiver<u8> {
+        self.settings()
+    }
+
+    fn set_group(&mut self, group: Group) {
+        channel_voice::ChaseRecord::set_group(&mut self.record, group);
+    }
+
+    fn translate(
+        &mut self,
+        channel: MidiChannel,
+        message: midi1_voice::Message,
+    ) -> Option<ChannelVoice> {
+        Checkpoint::translate(self, channel, message)
+    }
+
+    fn record_sent(&mut self, channel: MidiChannel, message: ChannelVoice) {
+        Checkpoint::record_sent(self, channel, message);
+    }
+
+    fn skips(&self, channel: MidiChannel, message: &ChannelVoice, protocol: Protocol) -> bool {
+        channel_voice::ChaseRecord::skips(&self.record, channel, message, protocol)
+    }
+}
+
+/// The record as General MIDI 2's walk sees it: the Member Channels, or every other channel.
+struct Pass<'a, R, L> {
+    told: &'a mut R,
+    members: bool,
+    layout: core::marker::PhantomData<L>,
+}
+
+impl<R: ChaseRecord<L>, L: Layout> channel_voice::ChaseRecord for Pass<'_, R, L> {
+    fn channel_voice(&self) -> &channel_voice::Receiver<u8> {
+        self.told.channel_voice()
+    }
+
+    fn set_group(&mut self, group: Group) {
+        self.told.set_group(group);
+    }
+
+    fn translate(
+        &mut self,
+        channel: MidiChannel,
+        message: midi1_voice::Message,
+    ) -> Option<ChannelVoice> {
+        self.told.translate(channel, message)
+    }
+
+    fn record_sent(&mut self, channel: MidiChannel, message: ChannelVoice) {
+        self.told.record_sent(channel, message);
+    }
+
+    fn skips(&self, channel: MidiChannel, message: &ChannelVoice, protocol: Protocol) -> bool {
+        if self.told.skips(channel, message, protocol) {
+            return true;
+        }
+        let zones = self.told.mpe();
+        let Some((layout, manager)) = zones
+            .zones
+            .and_then(|layout| Some((layout, layout.manager_of(channel)?)))
+        else {
+            return false;
+        };
+        // The pedals go with the routings, the modes are the zone's, and a Member Channel's
+        // program has its own stage.
+        let of_another_stage = match *message {
+            ChannelVoice::ControlChange { controller, .. } => {
+                is_pedal(controller) || is_mode_message(controller)
+            }
+            ChannelVoice::ProgramChange { .. } => channel != manager,
+            _ => false,
+        };
+        let monophonic = zones.monophonic[manager.index()];
+        of_another_stage
+            || layout
+                .filter_received(channel, monophonic, *message)
+                .is_none()
+    }
+
+    fn skips_channel(&self, channel: MidiChannel) -> bool {
+        let member = self
+            .told
+            .mpe()
+            .zones
+            .and_then(|layout| layout.manager_of(channel))
+            .is_some_and(|manager| manager != channel);
+        member != self.members || self.told.skips_channel(channel)
+    }
+}
+
+impl<R: ChaseRecord<L>, L: Layout> universal_receiver::ChaseRecord for Pass<'_, R, L> {
+    fn universal_receiver(&self) -> &universal_receiver::Receiver<u8> {
+        self.told.universal_receiver()
+    }
+
+    fn record_sent_universal(&mut self, sent: &Addressed) {
+        self.told.record_sent_universal(sent);
+    }
+
+    // A zone's routings go with its pedals, in their own stage.
+    fn skips_routing(&self, channel: MidiChannel) -> bool {
+        let zones = self.told.mpe().zones;
+        zones.is_some_and(|layout| layout.manager_of(channel).is_some())
+            || self.told.skips_routing(channel)
+    }
+}
+
+impl<R: ChaseRecord<L>, L: Layout> general_midi::ChaseRecord for Pass<'_, R, L> {
+    fn general_midi(&self) -> &general_midi::Checkpoint {
+        self.told.general_midi()
+    }
+}
+
+/// The stages of the walk, in the order they are written.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+enum Stage {
+    Zones,
+    Lifts,
+    Managers,
+    Programs,
+    Members,
+    Routings,
+    Modes,
+    End,
+}
+
+/// Where a [paced chase](Receiver::chase_paced) is. It is the caller's, and a new one starts a
+/// new walk.
+///
+/// # Examples
+///
+/// See the example on [`Checkpoint`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct ChaseCursor {
+    stage: Stage,
+    place: u16,
+    protocol: Protocol,
+    group: Option<Group>,
+    walk: general_midi::ChaseCursor,
+    sending: Option<Sending>,
+}
+
+impl ChaseCursor {
+    /// A walk at its start, writing `protocol`.
+    #[must_use]
+    pub const fn new(protocol: Protocol) -> Self {
+        Self {
+            stage: Stage::Zones,
+            place: 0,
+            protocol,
+            group: None,
+            walk: general_midi::ChaseCursor::new(protocol),
+            sending: None,
+        }
+    }
+
+    /// Returns this cursor writing its packets on `group`, for a target that listens on another
+    /// Group than this receiver.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_general_midi::mpe::ChaseCursor;
+    /// use tutti_ump::Group;
+    ///
+    /// let cursor = ChaseCursor::default();
+    /// assert_ne!(cursor.with_group(Group::MAX), cursor);
+    /// ```
+    #[must_use]
+    pub const fn with_group(mut self, group: Group) -> Self {
+        self.group = Some(group);
+        self
+    }
+
+    fn go(&mut self, stage: Stage, group: Group) {
+        self.stage = stage;
+        self.place = 0;
+        self.walk = general_midi::ChaseCursor::new(self.protocol).with_group(group);
+    }
+}
+
+impl Default for ChaseCursor {
+    /// A MIDI 2.0 walk at its start.
+    fn default() -> Self {
+        Self::new(Protocol::Midi2)
+    }
+}
+
+/// The steps that put one kind of routing away: the Manager Channel, then each Channel.
+const ROUTE_STEPS: usize = CHANNELS + 1;
+
+/// The steps that ready a zone for the walk.
+const LIFT_STEPS: usize = 2 * ROUTE_STEPS + PEDALS.len();
+
+/// The places of one Manager Channel's steps in a stage.
+const STEPS: u16 = 0x0800;
+
+const KINDS: [Kind; 2] = [Kind::Lower, Kind::Upper];
+
+/// The message of `layout` that configures its zone of `kind`.
+fn configuration<L: Layout>(layout: Option<L>, kind: Kind) -> Option<mcm::Message> {
+    let messages = layout?.configuration_messages();
+    messages.into_iter().flatten().find(|of| of.kind() == kind)
+}
+
+fn channels_of<L: Layout>(layout: L, manager: MidiChannel) -> Set<MidiChannel> {
+    MidiChannel::all()
+        .filter(|&channel| layout.manager_of(channel) == Some(manager))
+        .collect()
+}
+
+/// The first Member Channel of the zone of `manager`.
+fn lowest_member<L: Layout>(layout: L, manager: MidiChannel) -> Option<MidiChannel> {
+    channels_of(layout, manager)
+        .iter()
+        .find(|&channel| channel != manager)
+}
+
+fn mode_message(monophonic: bool) -> ChannelVoice {
+    let (controller, count) = if monophonic {
+        let one = const { U7::new(1).unwrap() };
+        (ControllerNumber::MONO_MODE_ON, one)
+    } else {
+        (ControllerNumber::POLY_MODE_ON, U7::MIN)
+    };
+    ChannelVoice::control_change(controller, count.into())
+}
+
+impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
+    /// A record of this receiver as it is.
+    #[must_use]
+    pub fn checkpoint(&self) -> Checkpoint<L> {
+        Checkpoint {
+            record: self.general_midi.checkpoint(),
+            zones: self.layout(),
+            monophonic: self.monophonic,
+        }
+    }
+
+    /// Returns to what `checkpoint` recorded, as
+    /// [`general_midi::Receiver::restore`] does, with its zones.
+    ///
+    /// # Errors
+    ///
+    /// [`CapacityMismatch`](universal_receiver::CapacityMismatch) if `checkpoint` has other room
+    /// than this receiver. Nothing is restored.
+    pub fn restore(
+        &mut self,
+        checkpoint: &Checkpoint<L>,
+    ) -> Result<(), universal_receiver::CapacityMismatch> {
+        self.general_midi.restore(&checkpoint.record)?;
+        self.begin();
+        self.drain();
+        self.zones = checkpoint.zones;
+        self.monophonic = checkpoint.monophonic;
+        self.zones_changed = true;
+        // The receiver below keeps its own Manager Channels.
+        for channel in MidiChannel::all() {
+            let manager = self.manager_of(channel);
+            self.general_midi.set_manager(channel, manager);
+            self.drain();
+        }
+        Ok(())
+    }
+
+    /// Writes the messages that bring a fresh receiver with the same configuration and
+    /// [initialized layout](Self::with_initialized_layout) to where this one is:
+    /// [`chase_paced`](Self::chase_paced) against its record, all at once, on MIDI 2.0.
+    ///
+    /// Feed the new receiver every packet in order: a channel message through
+    /// [`receive`](Self::receive), a system packet through a [`universal::Reader`] to
+    /// [`receive_universal`](Self::receive_universal). It makes that record, so it allocates: it
+    /// is for the control side. There are at most [`chase_messages`](Self::chase_messages).
+    pub fn chase(&self, emit: impl FnMut(Ump)) {
+        let mut told = Checkpoint::new(self.general_midi.config())
+            .with_initialized_layout(self.initialized_layout);
+        self.write_all(&mut told, false, emit);
+    }
+
+    /// Writes the messages that bring this receiver back to the start of its configuration:
+    /// [`chase_to_start_paced`](Self::chase_to_start_paced) against its own
+    /// [`checkpoint`](Self::checkpoint), all at once, on MIDI 2.0. It does not change this
+    /// receiver.
+    ///
+    /// It makes that checkpoint, so it allocates: it is for the control side.
+    pub fn chase_to_start(&self, emit: impl FnMut(Ump)) {
+        let mut told = self.checkpoint();
+        self.write_all(&mut told, true, emit);
+    }
+
+    fn write_all(&self, told: &mut Checkpoint<L>, to_start: bool, mut emit: impl FnMut(Ump)) {
+        let mut cursor = ChaseCursor::default();
+        // The record has this receiver's room, and the visitor breaks nowhere.
+        let _ = self.pace(told, &mut cursor, to_start, &mut |packet| {
+            emit(packet);
+            ControlFlow::Continue(())
+        });
+    }
+
+    /// Writes what a target lacks of where this receiver is, from what it was told as `told`
+    /// has it, a packet at a time: `emit` takes each and breaks to stop, and the next call with
+    /// the same `cursor` goes on. It allocates nothing and locks nothing.
+    ///
+    /// It is General MIDI 2's walk ([`general_midi::Receiver::chase_paced`]), with what that one
+    /// says, and around it the zones: their MPE Configuration Messages where the target was told
+    /// others, and where a zone's pedals or routings differ, that zone's pedals lifted and set
+    /// again with the routings. A zone the target has right is told nothing, so its notes go on.
+    ///
+    /// # Errors
+    ///
+    /// [`CapacityMismatch`](universal_receiver::CapacityMismatch) if `told` has other room than
+    /// this receiver. Nothing is written.
+    pub fn chase_paced<R: ChaseRecord<L>>(
+        &self,
+        told: &mut R,
+        cursor: &mut ChaseCursor,
+        mut emit: impl FnMut(Ump) -> ControlFlow<()>,
+    ) -> Result<ControlFlow<()>, universal_receiver::CapacityMismatch> {
+        self.pace(told, cursor, false, &mut emit)
+    }
+
+    /// Writes what brings a target, from what it was told as `told` has it, back to the start
+    /// of this receiver's configuration and initialized layout. It is paced as
+    /// [`chase_paced`](Self::chase_paced) is.
+    ///
+    /// # Errors
+    ///
+    /// [`CapacityMismatch`](universal_receiver::CapacityMismatch) if `told` has other room than
+    /// this receiver. Nothing is written.
+    pub fn chase_to_start_paced<R: ChaseRecord<L>>(
+        &self,
+        told: &mut R,
+        cursor: &mut ChaseCursor,
+        mut emit: impl FnMut(Ump) -> ControlFlow<()>,
+    ) -> Result<ControlFlow<()>, universal_receiver::CapacityMismatch> {
+        self.pace(told, cursor, true, &mut emit)
+    }
+
+    /// Lifts each pedal and switch the target of `told` has down
+    /// ([`general_midi::Receiver::lift_switches`]), for the Protocol and Group of `cursor`.
+    ///
+    /// # Errors
+    ///
+    /// [`CapacityMismatch`](universal_receiver::CapacityMismatch) if `told` has other room than
+    /// this receiver. Nothing is written.
+    pub fn lift_switches<R: ChaseRecord<L>>(
+        &self,
+        told: &mut R,
+        _cursor: &ChaseCursor,
+        emit: impl FnMut(Ump) -> ControlFlow<()>,
+    ) -> Result<ControlFlow<()>, universal_receiver::CapacityMismatch> {
+        self.general_midi.lift_switches(told, emit)
+    }
+
+    fn pace<R: ChaseRecord<L>>(
+        &self,
+        told: &mut R,
+        cursor: &mut ChaseCursor,
+        to_start: bool,
+        emit: &mut dyn FnMut(Ump) -> ControlFlow<()>,
+    ) -> Result<ControlFlow<()>, universal_receiver::CapacityMismatch> {
+        self.general_midi.universal_receiver().check_record(told)?;
+        let group = cursor.group.unwrap_or(self.group);
+        told.set_group(group);
+        let target = if to_start {
+            self.initialized_layout
+        } else {
+            layout_of(
+                self.zones,
+                self.general_midi
+                    .universal_receiver()
+                    .channel_voice_receiver(),
+            )
+        };
+        loop {
+            if let Some(sending) = cursor.sending {
+                let Some((packet, last)) = sending.packet(cursor.protocol, group) else {
+                    cursor.sending = None;
+                    continue;
+                };
+                cursor.sending = record(told, sending, packet, last);
+                if emit(packet).is_break() {
+                    return Ok(ControlFlow::Break(()));
+                }
+                continue;
+            }
+            match cursor.stage {
+                Stage::Zones => {
+                    let Some(&kind) = KINDS.get(usize::from(cursor.place % 2)) else {
+                        continue;
+                    };
+                    let wanted = configuration(target, kind);
+                    let has = configuration(told.mpe().zones, kind);
+                    // Each deactivation before the first configuration.
+                    let message = match cursor.place {
+                        0 | 1 => (wanted.is_none() && has.is_some())
+                            .then_some(mcm::Message::Deactivate(kind)),
+                        2 | 3 => wanted.filter(|&wanted| has != Some(wanted)),
+                        _ => {
+                            let next = if target.is_some() {
+                                Stage::Lifts
+                            } else {
+                                Stage::Managers
+                            };
+                            cursor.go(next, group);
+                            continue;
+                        }
+                    };
+                    cursor.place += 1;
+                    cursor.sending = message.map(|message| {
+                        let (channel, voice) = message.to_channel_voice();
+                        Sending::voice(channel, voice)
+                    });
+                }
+                Stage::Managers | Stage::Members => {
+                    let members = cursor.stage == Stage::Members;
+                    let mut pass = Pass {
+                        told: &mut *told,
+                        members,
+                        layout: core::marker::PhantomData::<L>,
+                    };
+                    let walk = &mut cursor.walk;
+                    let flow = if to_start {
+                        self.general_midi
+                            .chase_to_start_paced(&mut pass, walk, &mut *emit)?
+                    } else {
+                        self.general_midi.chase_paced(&mut pass, walk, &mut *emit)?
+                    };
+                    if flow.is_break() {
+                        return Ok(flow);
+                    }
+                    let next = match (members, target.is_some(), to_start) {
+                        (false, false, _) => Stage::End,
+                        (false, true, false) => Stage::Programs,
+                        (false, true, true) => Stage::Members,
+                        (true, _, false) => Stage::Routings,
+                        (true, _, true) => Stage::Modes,
+                    };
+                    cursor.go(next, group);
+                }
+                Stage::Programs => {
+                    let (manager, step) = (cursor.place / STEPS, cursor.place % STEPS);
+                    let Some(manager) = u8::try_from(manager).ok().and_then(MidiChannel::new)
+                    else {
+                        cursor.go(Stage::Members, group);
+                        continue;
+                    };
+                    let zone = target.filter(|zones| zones.manager_of(manager) == Some(manager));
+                    let Some(zones) = zone.filter(|_| usize::from(step) <= CHANNELS) else {
+                        cursor.place = (cursor.place / STEPS + 1) * STEPS;
+                        continue;
+                    };
+                    cursor.place += 1;
+                    let message = match step.checked_sub(1) {
+                        // Only a Mono Mode zone takes a Member Channel's Program Change.
+                        None => {
+                            let apart = channels_of(zones, manager)
+                                .iter()
+                                .any(|channel| channel != manager && self.apart(channel, told));
+                            let poly = !told.mpe().monophonic[manager.index()];
+                            lowest_member(zones, manager)
+                                .filter(|_| apart && poly)
+                                .map(|lowest| (lowest, mode_message(true)))
+                        }
+                        Some(at) => u8::try_from(at)
+                            .ok()
+                            .and_then(MidiChannel::new)
+                            .filter(|&channel| {
+                                channel != manager
+                                    && zones.manager_of(channel) == Some(manager)
+                                    && self.apart(channel, told)
+                            })
+                            .map(|channel| {
+                                let program = self.general_midi.program(channel);
+                                let bank = Some(Bank {
+                                    msb: program.bank.msb,
+                                    lsb: program.bank.lsb,
+                                });
+                                let program = program.number;
+                                (channel, ChannelVoice::ProgramChange { program, bank })
+                            }),
+                    };
+                    cursor.sending = message.map(|(on, voice)| Sending::voice(on, voice));
+                }
+                Stage::Lifts => {
+                    let (manager, step) = (cursor.place / STEPS, cursor.place % STEPS);
+                    let Some(manager) = u8::try_from(manager).ok().and_then(MidiChannel::new)
+                    else {
+                        cursor.go(Stage::Managers, group);
+                        continue;
+                    };
+                    let zone = target.filter(|zones| zones.manager_of(manager) == Some(manager));
+                    let step = usize::from(step);
+                    let Some(zones) = zone.filter(|_| step < LIFT_STEPS) else {
+                        cursor.place = (cursor.place / STEPS + 1) * STEPS;
+                        continue;
+                    };
+                    cursor.place += 1;
+                    let channels = channels_of(zones, manager);
+                    if !self.unlike(channels, to_start, cursor.protocol, told) {
+                        continue;
+                    }
+                    cursor.sending = self.lift(manager, channels, step, to_start, told);
+                }
+                Stage::Routings => {
+                    let (manager, step) = (cursor.place / STEPS, cursor.place % STEPS);
+                    let Some(manager) = u8::try_from(manager).ok().and_then(MidiChannel::new)
+                    else {
+                        cursor.go(Stage::Modes, group);
+                        continue;
+                    };
+                    let next_zone = (cursor.place / STEPS + 1) * STEPS;
+                    let zone = target.filter(|zones| zones.manager_of(manager) == Some(manager));
+                    let Some(zones) = zone else {
+                        cursor.place = next_zone;
+                        continue;
+                    };
+                    // Asked once: the zone's messages are then written to their end.
+                    if step == 0
+                        && !self.unlike(channels_of(zones, manager), false, cursor.protocol, told)
+                    {
+                        cursor.place = next_zone;
+                        continue;
+                    }
+                    let (mut count, mut found) = (0, None);
+                    let mut nth = |sending| {
+                        if count == step {
+                            found = Some(sending);
+                        }
+                        count = count.saturating_add(1);
+                    };
+                    self.chase_kept_timbre(channels_of(zones, manager), &mut nth);
+                    self.chase_zone_routes(manager, &mut nth);
+                    self.chase_third_dimension(channels_of(zones, manager), &mut nth);
+                    cursor.place = if found.is_some() {
+                        cursor.place + 1
+                    } else {
+                        next_zone
+                    };
+                    cursor.sending = found;
+                }
+                Stage::Modes => {
+                    let Some(manager) = u8::try_from(cursor.place).ok().and_then(MidiChannel::new)
+                    else {
+                        cursor.go(Stage::End, group);
+                        continue;
+                    };
+                    cursor.place += 1;
+                    let Some(zones) =
+                        target.filter(|zones| zones.manager_of(manager) == Some(manager))
+                    else {
+                        continue;
+                    };
+                    let wanted = if to_start {
+                        zones.is_monophonic(manager)
+                    } else {
+                        self.monophonic[manager.index()]
+                    };
+                    if wanted != told.mpe().monophonic[manager.index()] {
+                        cursor.sending = lowest_member(zones, manager)
+                            .map(|lowest| Sending::voice(lowest, mode_message(wanted)));
+                    }
+                }
+                Stage::End => return Ok(ControlFlow::Continue(())),
+            }
+        }
+    }
+
+    /// The message of step `step` that readies the zone of `manager` for the walk: first each
+    /// routing put away, and each Channel Pressure routing this receiver does not have, the
+    /// Manager Channel's first since its message is every Channel's, and then each pedal the
+    /// record has down or lifted.
+    fn lift<R: ChaseRecord<L>>(
+        &self,
+        manager: MidiChannel,
+        channels: Set<MidiChannel>,
+        step: usize,
+        to_start: bool,
+        told: &R,
+    ) -> Option<Sending> {
+        let record = told.universal_receiver();
+        if let Some(&pedal) = step
+            .checked_sub(2 * ROUTE_STEPS)
+            .and_then(|at| PEDALS.get(at))
+        {
+            let state = record.channel_voice_receiver();
+            let down = channels
+                .iter()
+                .any(|of| state.channel(of).controller(pedal) != ControlValue::MIN);
+            return down.then(|| {
+                let voice = ChannelVoice::control_change(pedal, ControlValue::MIN);
+                Sending::voice(manager, voice)
+            });
+        }
+        let channel = match (step % ROUTE_STEPS).checked_sub(1) {
+            None => manager,
+            Some(at) => u8::try_from(at).ok().and_then(MidiChannel::new)?,
+        };
+        if !channels.contains(channel) {
+            return None;
+        }
+        let routing = record.controller_destinations(channel);
+        let mut away = None;
+        if step < ROUTE_STEPS {
+            // Routing another controller returns a routed one to its default, so the walk
+            // that follows finds no pedal or value behind a route.
+            let spare = self.spare(channels);
+            if routed(&routing, spare).is_some() {
+                self.chase_routing_away(channel, spare, &mut |sending| away = Some(sending));
+            }
+        } else {
+            let wanted = self
+                .general_midi
+                .universal_receiver()
+                .controller_destinations(channel)
+                .channel_pressure;
+            if routing.channel_pressure != Ranges::default()
+                && (to_start || wanted == Ranges::default())
+            {
+                let source = ControlSource::ChannelPressure;
+                self.chase_destinations(channel, source, Ranges::default(), &mut |sending| {
+                    away = Some(sending);
+                });
+            }
+        }
+        away
+    }
+
+    /// Whether `told` has another program on `channel`.
+    fn apart<R: ChaseRecord<L>>(&self, channel: MidiChannel, told: &R) -> bool {
+        let record = told.universal_receiver();
+        selected(self.general_midi.universal_receiver(), channel) != selected(record, channel)
+    }
+
+    /// Whether `told` has a pedal or a routing of one of `channels` otherwise than this
+    /// receiver does, or than at the start: what the walk cannot set without the pedals lifted.
+    fn unlike<R: ChaseRecord<L>>(
+        &self,
+        channels: Set<MidiChannel>,
+        to_start: bool,
+        protocol: Protocol,
+        told: &R,
+    ) -> bool {
+        let universal = self.general_midi.universal_receiver();
+        let state = universal.channel_voice_receiver();
+        let record = told.universal_receiver();
+        let has = record.channel_voice_receiver();
+        // A MIDI 1.0 target has a value only to the 7 bits it is sent.
+        let as_sent = |value: ControlValue| match protocol {
+            Protocol::Midi1 => u32::from(value.to_u7().get()),
+            Protocol::Midi2 => value.get(),
+        };
+        channels.iter().any(|channel| {
+            let kept = has.channel(channel);
+            let routing = record.controller_destinations(channel);
+            let spare = self.spare(channels);
+            if to_start {
+                return routed(&routing, spare).is_some()
+                    || routing.channel_pressure != Ranges::default()
+                    || PEDALS
+                        .iter()
+                        .any(|&pedal| kept.controller(pedal) != ControlValue::MIN);
+            }
+            let wants = state.channel(channel);
+            let timbre = ControllerNumber::SOUND_CONTROLLER_5;
+            let wanted = universal.controller_destinations(channel);
+            let route = |routing| {
+                routed(routing, spare).map(|of| (of.controller, of.ranges, as_sent(of.position)))
+            };
+            route(&wanted) != route(&routing)
+                || wanted.channel_pressure != routing.channel_pressure
+                || state.routed_timbre(channel).map(|of| as_sent(of.position))
+                    != has.routed_timbre(channel).map(|of| as_sent(of.position))
+                || state.routed_timbre(channel).is_some()
+                    && as_sent(wants.controller(timbre)) != as_sent(kept.controller(timbre))
+                || PEDALS
+                    .into_iter()
+                    .any(|of| as_sent(wants.controller(of)) != as_sent(kept.controller(of)))
+        })
+    }
+
+    /// The controller the zone of `channels` routes to put a routing away: one that none of
+    /// them routes here.
+    fn spare(&self, channels: Set<MidiChannel>) -> ControllerNumber {
+        routing::spare(
+            channels
+                .iter()
+                .map(|channel| self.routed_controller(channel)),
+        )
+    }
+}
+
+/// The Control Change routing of `routing`, but for the one that puts a routing away: of
+/// `spare`, with no destination.
+fn routed(
+    routing: &controller_destination_setting::Routing,
+    spare: ControllerNumber,
+) -> Option<controller_destination_setting::ControlChange> {
+    routing.control_change.filter(|routed| {
+        routed.controller.get() != spare.get() || routed.ranges != Ranges::default()
+    })
+}
+
+impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
+    /// Writes where the third dimension of each of `channels` is, after the routings, which
+    /// return a controller routed before to its default, and after the value a routing keeps.
+    fn chase_third_dimension(&self, channels: Set<MidiChannel>, emit: &mut impl FnMut(Sending)) {
+        let state = self
+            .general_midi
+            .universal_receiver()
+            .channel_voice_receiver();
+        let initial = self.general_midi.initial_values();
+        let controller = ControllerNumber::SOUND_CONTROLLER_5;
+        for channel in channels {
+            let value = state.channel(channel).controller(controller);
+            let (position, carried) = match state.routed_timbre(channel) {
+                Some(routed) => (routed.position, value),
+                None => (value, initial.controller(controller)),
+            };
+            // A value told that is the start's is written too: a routing on the way took
+            // what the walk had told.
+            let told_as_start = state.routed_timbre(channel).is_none()
+                && state.channel(channel).last_told(controller).is_some();
+            if position != carried || told_as_start {
+                let voice = ChannelVoice::control_change(controller, position);
+                emit(Sending::voice(channel, voice));
+            }
+        }
+    }
+
+    /// Each Member Channel with its Manager Channel.
+    pub(super) fn members(&self) -> impl Iterator<Item = (MidiChannel, MidiChannel)> {
+        MidiChannel::all().filter_map(|channel| {
+            let manager = self.manager_of(channel)?;
+            (manager != channel).then_some((channel, manager))
+        })
+    }
+
+    /// The controller `channel`'s Controller Destination Setting routes.
+    pub(super) fn routed_controller(&self, channel: MidiChannel) -> Option<ControllerNumber> {
+        let routing = self
+            .general_midi
+            .universal_receiver()
+            .controller_destinations(channel);
+        ControllerNumber::new(routing.control_change?.controller.get())
+    }
+
+    /// Writes what `channel` has of `controller` to a successor that has it at its default.
+    pub(super) fn chase_controller(
+        &self,
+        channel: MidiChannel,
+        controller: ControllerNumber,
+        emit: &mut impl FnMut(Sending),
+    ) {
+        let lower = self
+            .general_midi
+            .universal_receiver()
+            .channel_voice_receiver();
+        let state = lower.channel(channel);
+        let mut reset = *state;
+        reset.reset_controller(controller, &self.general_midi.initial_values());
+        state.chase(&reset, |voice| {
+            emit(Sending::voice(channel, voice));
+        });
+    }
+
+    /// Whether `channel` was told `controller`, or has its value or position away from the
+    /// start.
+    pub(super) fn moved_from_start(
+        &self,
+        channel: MidiChannel,
+        controller: ControllerNumber,
+    ) -> bool {
+        let lower = self
+            .general_midi
+            .universal_receiver()
+            .channel_voice_receiver();
+        let state = lower.channel(channel);
+        let initial = self.general_midi.initial_values();
+        let routed = self.routed_position(channel);
+        if routed.is_some_and(|(number, position)| {
+            number == controller && position != initial.controller(number)
+        }) {
+            return true;
+        }
+        [Some(controller), controller.lsb()]
+            .into_iter()
+            .flatten()
+            .any(|number| {
+                state.last_told(number).is_some()
+                    || state.controller(number) != initial.controller(number)
+            })
+    }
+
+    /// Writes the routings of a zone with its pedals ([`routing`]), then every Channel's
+    /// ranges and positions, and again what the routings on the way returned to a default.
+    fn chase_zone_routes(&self, manager: MidiChannel, emit: &mut impl FnMut(Sending)) {
+        let channels = || {
+            let members = self.members().filter(move |&(_, of)| of == manager);
+            [manager]
+                .into_iter()
+                .chain(members.map(|(channel, _)| channel))
+        };
+        for channel in channels() {
+            let clear = self.clears_pressure(channel);
+            self.chase_pressure_routing(channel, clear, emit);
+        }
+        let spare = self.chase_zone_controls(manager, emit);
+        // The Manager Channel's ranges came with its routing: after it each would route
+        // every Channel again.
+        for channel in channels().skip(1) {
+            self.chase_control_routing(channel, emit);
+        }
+        for channel in channels() {
+            // What the Manager Channel's write of a number brought every Channel of the zone.
+            if let Some((controller, value)) = self.routed_position(channel) {
+                let state = self
+                    .general_midi
+                    .universal_receiver()
+                    .channel_voice_receiver()
+                    .channel(channel);
+                let initial = self.general_midi.initial_values();
+                let written = state.last_told(controller).is_some()
+                    || value != initial.controller(controller)
+                    || self.moved_from_start(manager, controller);
+                // The pedals are where the walk left them. A lifted switch of the Manager
+                // Channel has its value for its position, and written again would lift it on
+                // every Channel.
+                let voice = ChannelVoice::control_change(controller, value);
+                if written
+                    && !is_for_zone_only(voice)
+                    && !is_pedal(controller)
+                    && (channel != manager
+                        || controller != ControllerNumber::PORTAMENTO_ON_OFF
+                        || value.to_u7().is_on()
+                        || state.controller(controller) != value)
+                {
+                    emit(Sending::voice(channel, voice));
+                }
+            }
+        }
+        let routed = self
+            .routed_controller(manager)
+            .filter(|&of| !is_pedal(of) && !routing::is_zone_only_controller(of));
+        for controller in [Some(spare), routed].into_iter().flatten() {
+            // The Manager Channel's write reaches every Channel, so it comes first.
+            if routed != Some(controller) {
+                self.chase_controller(manager, controller, emit);
+            }
+            for channel in channels().skip(1) {
+                if self.routed_controller(channel) != Some(controller) {
+                    self.tell(channel, controller, emit);
+                }
+            }
+        }
+    }
+
+    /// The routed controller of `channel` and where it is.
+    fn routed_position(&self, channel: MidiChannel) -> Option<(ControllerNumber, ControlValue)> {
+        let routing = self
+            .general_midi
+            .universal_receiver()
+            .controller_destinations(channel);
+        let routed = routing.control_change?;
+        let number = ControllerNumber::new(routed.controller.get())?;
+        Some((number, routed.position))
+    }
+
+    /// Where `controller` of `channel` is: its routed position, or its value.
+    pub(super) fn position(
+        &self,
+        channel: MidiChannel,
+        controller: ControllerNumber,
+    ) -> ControlValue {
+        match self.routed_position(channel) {
+            Some((routed, position)) if routed == controller => position,
+            _ => self
+                .general_midi
+                .universal_receiver()
+                .channel_voice_receiver()
+                .channel(channel)
+                .controller(controller),
+        }
+    }
+
+    /// Writes a route of `controller` of `channel` with no destinations.
+    pub(super) fn chase_routing_away(
+        &self,
+        channel: MidiChannel,
+        controller: ControllerNumber,
+        emit: &mut impl FnMut(Sending),
+    ) {
+        let Some(number) = controller_destination_setting::ControllerNumber::new(controller.get())
+        else {
+            return;
+        };
+        let source = ControlSource::ControlChange(number);
+        self.chase_destinations(channel, source, Ranges::default(), emit);
+    }
+
+    fn chase_pressure_routing(
+        &self,
+        channel: MidiChannel,
+        clear: bool,
+        emit: &mut impl FnMut(Sending),
+    ) {
+        let ranges = self
+            .general_midi
+            .universal_receiver()
+            .controller_destinations(channel)
+            .channel_pressure;
+        if clear || ranges != Ranges::default() {
+            self.chase_destinations(channel, ControlSource::ChannelPressure, ranges, emit);
+        }
+    }
+
+    pub(super) fn chase_control_routing(
+        &self,
+        channel: MidiChannel,
+        emit: &mut impl FnMut(Sending),
+    ) {
+        let routing = self
+            .general_midi
+            .universal_receiver()
+            .controller_destinations(channel);
+        if let Some(routed) = routing.control_change {
+            let source = ControlSource::ControlChange(routed.controller);
+            self.chase_destinations(channel, source, routed.ranges, emit);
+        }
+    }
+
+    fn chase_destinations(
+        &self,
+        channel: MidiChannel,
+        source: ControlSource,
+        ranges: Ranges,
+        emit: &mut impl FnMut(Sending),
+    ) {
+        let empty = controller_destination_setting::Message::new(source, channel);
+        let message = ranges.destinations().fold(empty, |message, destination| {
+            message.with_destination(destination).unwrap_or(message)
+        });
+        let message = universal::RealTime::ControllerDestinationSetting(message);
+        emit(Sending::universal(Universal::RealTime(message)));
+    }
+
+    /// Whether a Channel Pressure that `channel` routes nowhere has to be said so, for a
+    /// successor that routed it by its Manager Channel's message.
+    fn clears_pressure(&self, channel: MidiChannel) -> bool {
+        let none = |of| {
+            self.general_midi
+                .universal_receiver()
+                .controller_destinations(of)
+                .channel_pressure
+                == Ranges::default()
+        };
+        self.manager_of(channel)
+            .is_some_and(|manager| !none(manager) && none(channel))
+    }
+
+    /// Writes the CC 74 that each routed channel of `channels` keeps for its third dimension.
+    pub(super) fn chase_kept_timbre(
+        &self,
+        channels: Set<MidiChannel>,
+        emit: &mut impl FnMut(Sending),
+    ) {
+        let state = self
+            .general_midi
+            .universal_receiver()
+            .channel_voice_receiver();
+        let initial = self.general_midi.initial_values();
+        let controller = ControllerNumber::SOUND_CONTROLLER_5;
+        for channel in channels {
+            let kept = state.channel(channel).controller(controller);
+            if self.manager_of(channel).is_some()
+                && state.routed_timbre(channel).is_some()
+                && kept != initial.controller(controller)
+            {
+                let voice = ChannelVoice::control_change(controller, kept);
+                emit(Sending::voice(channel, voice));
+            }
+        }
+    }
+}

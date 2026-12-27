@@ -299,7 +299,7 @@ fn random_bend_streams_match_the_model() {
         for _ in 0..40 {
             let on = random.below(16) as u8;
             let i = usize::from(on);
-            let before = pitch_bend[i] * range[i];
+            let before = (pitch_bend[i], range[i]);
             let events = match random.below(4) {
                 0 | 1 => {
                     let raw = random.below(1 << 32) as u32;
@@ -317,17 +317,22 @@ fn random_bend_streams_match_the_model() {
                 }
             };
             let moved = channel_pitches(&events);
+            // A report says that the value changed: none where the bend and the range are as
+            // they were, and at most one otherwise.
+            let most = usize::from((pitch_bend[i], range[i]) != before);
+            assert!(moved.len() <= most, "stream {stream}: {events:?}");
             let expected = pitch_bend[i] * range[i];
-            // A report says that the value changed, so a message that leaves it has none.
-            if (expected - before).abs() < 1e-3 {
-                continue;
+            assert!((rig.channel_pitch(on) - expected).abs() < 1e-3);
+            if (expected - before.0 * before.1).abs() >= 1e-3 {
+                assert_eq!(moved.len(), 1, "stream {stream}: {events:?}");
             }
-            assert_eq!(moved.len(), 1, "stream {stream}: {events:?}");
-            assert_eq!(moved[0].0, on);
+            let Some(&(channel, pitch)) = moved.first() else {
+                continue;
+            };
+            assert_eq!(channel, on);
             assert!(
-                (moved[0].1 - expected).abs() < 1e-3,
-                "stream {stream}: channel {on} at {}, the model says {expected}",
-                moved[0].1
+                (pitch - expected).abs() < 1e-3,
+                "stream {stream}: channel {on} at {pitch}, the model says {expected}",
             );
         }
     }

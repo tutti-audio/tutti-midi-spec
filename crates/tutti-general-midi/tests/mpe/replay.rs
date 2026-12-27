@@ -1,25 +1,29 @@
 //! A fresh receiver fed the chase reads what the original does: after named sequences and
 //! after fixed-seed ones, short and long.
 
-use tutti_general_midi::mpe::Receiver;
+use core::ops::ControlFlow;
+
+use tutti_general_midi::mpe::{ChaseCursor, Receiver};
 use tutti_midi1::MidiChannel;
 use tutti_midi1::control_change::ControllerNumber;
 use tutti_midi1::parameter_number::{Nrpn, Rpn};
+use tutti_mpe::Layout;
 use tutti_ump::midi2::{Bank, BendValue, ChannelVoice, ControlValue};
 use tutti_ump::reserved::MaybeReserved;
-use tutti_ump::{Group, Message};
+use tutti_ump::stream::Protocol;
+use tutti_ump::{Group, Message, Ump};
 use tutti_universal_sysex::controller_destination_setting::{
-    self as setting, ControlSource, ControlledParameter, Destination,
+    self as setting, ControlChange, ControlSource, ControlledParameter, Destination, Ranges,
 };
 use tutti_universal_sysex::{DeviceId, Universal, gm, universal};
 
 use crate::support::*;
 
 /// A linear congruential generator.
-struct Random(u64);
+pub(crate) struct Random(pub(crate) u64);
 
 impl Random {
-    fn below(&mut self, below: u64) -> u64 {
+    pub(crate) fn below(&mut self, below: u64) -> u64 {
         self.0 = self
             .0
             .wrapping_mul(6_364_136_223_846_793_005)
@@ -27,7 +31,7 @@ impl Random {
         (self.0 >> 33) % below
     }
 
-    fn pick<T: Copy>(&mut self, of: &[T]) -> T {
+    pub(crate) fn pick<T: Copy>(&mut self, of: &[T]) -> T {
         of[usize::try_from(self.below(of.len() as u64)).unwrap()]
     }
 }
@@ -163,14 +167,14 @@ fn system(random: &mut Random) -> Universal {
 
 /// One thing a receiver reads.
 #[derive(Debug)]
-enum Step {
+pub(crate) enum Step {
     /// An MPE Configuration Message on a Manager Channel, for so many Member Channels.
     Zone(u8, u8),
     Universal(Box<Universal>),
     Voice(u8, ChannelVoice),
 }
 
-fn step(random: &mut Random) -> Step {
+pub(crate) fn step(random: &mut Random) -> Step {
     match random.below(20) {
         0 => {
             let (manager, members) = random.pick(&[(0, 0), (0, 3), (0, 7), (0, 15), (15, 0)]);
@@ -185,38 +189,28 @@ fn step(random: &mut Random) -> Step {
     }
 }
 
+/// Gives `rig` one step.
+pub(crate) fn play(rig: &mut Rig, step: &Step) {
+    match *step {
+        Step::Zone(manager, members) => {
+            rig.configure(manager, members);
+        }
+        Step::Universal(ref message) => {
+            rig.universal(**message);
+        }
+        Step::Voice(on, message) => {
+            rig.receiver.receive(channel(on), message, 0, |_| None);
+        }
+    }
+}
+
 /// A Lower Zone of five Member Channels that has read `steps`.
 fn after(steps: &[Step]) -> Rig {
     let mut rig = Rig::lower_zone(5);
     for step in steps {
-        match *step {
-            Step::Zone(manager, members) => {
-                rig.configure(manager, members);
-            }
-            Step::Universal(ref message) => {
-                rig.universal(**message);
-            }
-            Step::Voice(on, message) => {
-                rig.receiver.receive(channel(on), message, 0, |_| None);
-            }
-        }
+        play(&mut rig, step);
     }
     rig
-}
-
-fn successor_of(original: &Receiver<u32>) -> Rig {
-    let mut successor = Rig::new(config());
-    let mut reader = universal::Reader::new(Group::MIN, DeviceId::DEFAULT);
-    original.chase(|ump| {
-        if let Ok(Message::Midi2ChannelVoice(address, voice)) = ump.decode() {
-            successor
-                .receiver
-                .receive(address.channel, voice, 0, |_| None);
-        } else if let Some(universal::Received::Message(heard)) = reader.push(ump) {
-            successor.receiver.receive_universal(heard);
-        }
-    });
-    successor
 }
 
 /// What `rig` reads of channel `on`, each reading with its name.
@@ -265,7 +259,7 @@ fn reading(rig: &Rig, on: u8) -> Vec<(String, String)> {
 
 /// Every Channel of `successor` reads as `original`'s, the zones are the same, and a note
 /// struck on each sounds the same.
-fn assert_same(successor: &mut Rig, original: &mut Rig, case: &str) {
+pub(crate) fn assert_same(successor: &mut Rig, original: &mut Rig, case: &str) {
     for on in 0..16 {
         for (now, then) in reading(successor, on)
             .into_iter()
@@ -274,6 +268,87 @@ fn assert_same(successor: &mut Rig, original: &mut Rig, case: &str) {
             assert_eq!(now, then, "channel {on}, {case}");
         }
     }
+    assert_sounds_same(successor, original, case);
+}
+
+/// Whether `routing` is one that only puts a routing away.
+fn put_away(routing: ControlChange) -> bool {
+    routing.ranges == Ranges::default() && [3, 9, 14, 15, 20].contains(&routing.controller.get())
+}
+
+/// The readings of channel `on` that the walk below the zones gets wrong on a channel in no
+/// zone that routes a controller: the General MIDI 2 chase does not carry the value stored
+/// under a routed controller or the other half of its pair, and it leaves a routed pedal up
+/// where the target had the routing already.
+fn wrong_below(wanted: &Rig, on: u8) -> Vec<String> {
+    let zoned = wanted
+        .receiver
+        .layout()
+        .is_some_and(|zones| zones.manager_of(channel(on)).is_some());
+    let routing = wanted
+        .receiver
+        .general_midi()
+        .universal_receiver()
+        .controller_destinations(channel(on));
+    let Some(routed) = routing.control_change.filter(|_| !zoned) else {
+        return Vec::new();
+    };
+    let number = routed.controller.get();
+    let switch = match number {
+        64 => "damper",
+        65 => "portamento",
+        66 => "sostenuto",
+        67 => "soft",
+        69 => "hold2",
+        _ => "",
+    };
+    let pair = [number, number ^ 32].map(|number| format!("cc{number}"));
+    pair.into_iter().chain([switch.to_owned()]).collect()
+}
+
+/// What `rig` reads of channel `on` that a target with a history can be brought to: a
+/// portamento source is taken by the next note and no message takes it back, and no message
+/// removes a routing, which a walk puts away on an undefined controller with no destination.
+fn reached(rig: &Rig, wanted: &Rig, on: u8) -> Vec<(String, String)> {
+    let universal = |rig: &Rig| {
+        let general_midi = rig.receiver.general_midi();
+        general_midi
+            .universal_receiver()
+            .controller_destinations(channel(on))
+    };
+    let mut routing = universal(rig);
+    if universal(wanted).control_change.is_none() && routing.control_change.is_some_and(put_away) {
+        routing.control_change = None;
+    }
+    let below = wrong_below(wanted, on);
+    let none = wanted
+        .channel_notes()
+        .portamento_source(channel(on))
+        .is_none();
+    reading(rig, on)
+        .into_iter()
+        .filter(|(name, _)| !(none && name == "source") && !below.contains(name))
+        .map(|(name, value)| match name.as_str() {
+            "routes" => (name, format!("{routing:?}")),
+            _ => (name, value),
+        })
+        .collect()
+}
+
+/// [`assert_same`] for a target that had a history of its own.
+fn assert_brought(target: &mut Rig, wanted: &mut Rig, case: &str) {
+    for on in 0..16 {
+        for (now, then) in reached(target, wanted, on)
+            .into_iter()
+            .zip(reached(wanted, wanted, on))
+        {
+            assert_eq!(now, then, "channel {on}, {case}");
+        }
+    }
+    assert_sounds_same(target, wanted, case);
+}
+
+fn assert_sounds_same(successor: &mut Rig, original: &mut Rig, case: &str) {
     assert_eq!(
         successor.receiver.layout(),
         original.receiver.layout(),
@@ -287,7 +362,7 @@ fn assert_same(successor: &mut Rig, original: &mut Rig, case: &str) {
             let read = (
                 rig.pitch(id),
                 rig.receiver.expression(id),
-                rig.receiver.routed_control(id),
+                rig.receiver.routed_control(id).filter(|&of| !put_away(of)),
             );
             rig.receiver.end(id);
             read
@@ -299,7 +374,7 @@ fn assert_same(successor: &mut Rig, original: &mut Rig, case: &str) {
 /// A fresh receiver fed the chase of one that read `steps` reads as it does.
 fn assert_replays(steps: &[Step], case: &str) {
     let mut original = after(steps);
-    let mut successor = successor_of(&original.receiver);
+    let mut successor = original.successor(config());
     assert_same(&mut successor, &mut original, case);
 }
 
@@ -311,7 +386,7 @@ fn assert_replays(steps: &[Step], case: &str) {
 fn a_member_back_at_the_default_is_chased_back_to_it() {
     let steps = [Step::Voice(0, cc(7, 40)), Step::Voice(2, cc(7, 100))];
     assert_replays(&steps, "Channel Volume");
-    let successor = successor_of(&after(&steps).receiver);
+    let successor = after(&steps).successor(config());
     assert_eq!(
         successor
             .state(2)
@@ -600,4 +675,119 @@ fn a_lifted_value_is_taken_before_any_value_down() {
         ],
         "one Channel keeps the lift, the others the value down",
     );
+}
+
+/// Feeds `rig` a packet of a chase, as a target reads it.
+fn feed(rig: &mut Rig, reader: &mut universal::Reader, ump: Ump) {
+    if let Ok(Message::Midi2ChannelVoice(address, voice)) = ump.decode() {
+        rig.receiver.receive(address.channel, voice, 0, |_| None);
+    } else if let Some(universal::Received::Message(heard)) = reader.push(ump) {
+        rig.receiver.receive_universal(heard);
+    }
+}
+
+/// Feeds `target` what `walk` writes, asking for a packet at a time, and returns how many
+/// there were. `walk` is one call of a paced chase.
+fn drive(
+    target: &mut Rig,
+    mut walk: impl FnMut(&mut dyn FnMut(Ump) -> ControlFlow<()>) -> ControlFlow<()>,
+) -> usize {
+    let mut reader = universal::Reader::new(Group::MIN, DeviceId::DEFAULT);
+    let mut packets = 0;
+    loop {
+        let mut one = None;
+        let flow = walk(&mut |ump| {
+            one = Some(ump);
+            ControlFlow::Break(())
+        });
+        if let Some(ump) = one {
+            feed(target, &mut reader, ump);
+            packets += 1;
+            assert!(packets < 4000, "the walk does not end");
+        }
+        if flow.is_continue() {
+            return packets;
+        }
+    }
+}
+
+fn history(random: &mut Random) -> Vec<Step> {
+    let length = random.below(24);
+    (0..length).map(|_| step(random)).collect()
+}
+
+/// A target that has read one history, its record taken from it, is brought to where a source
+/// that has read another is, a packet at a time; a second walk has nothing left to say.
+#[test]
+fn a_paced_chase_brings_any_target_to_where_the_source_is() {
+    for seed in 0..1500u64 {
+        let mut random = Random(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
+        let (wanted, had) = (history(&mut random), history(&mut random));
+        let (mut source, mut target) = (after(&wanted), after(&had));
+        let case = format!("seed {seed}: {wanted:?} over {had:?}");
+        let mut told = target.receiver.checkpoint();
+        let mut cursor = ChaseCursor::default();
+        drive(&mut target, |emit| {
+            source
+                .receiver
+                .chase_paced(&mut told, &mut cursor, emit)
+                .unwrap()
+        });
+        let mut again = ChaseCursor::default();
+        let left = drive(&mut target, |emit| {
+            source
+                .receiver
+                .chase_paced(&mut told, &mut again, emit)
+                .unwrap()
+        });
+        assert_eq!(left, 0, "{case}");
+        assert_brought(&mut target, &mut source, &case);
+    }
+}
+
+/// The same back to the start.
+#[test]
+fn a_paced_chase_to_the_start_leaves_any_target_as_a_fresh_receiver() {
+    for seed in 0..600u64 {
+        let mut random = Random(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
+        let had = history(&mut random);
+        let mut target = after(&had);
+        let mut fresh = Rig::new(config());
+        let case = format!("seed {seed}: {had:?}");
+        let mut told = target.receiver.checkpoint();
+        let mut cursor = ChaseCursor::default();
+        let source = Receiver::<u32>::new(Group::MIN, config());
+        drive(&mut target, |emit| {
+            source
+                .chase_to_start_paced(&mut told, &mut cursor, emit)
+                .unwrap()
+        });
+        assert_brought(&mut target, &mut fresh, &case);
+    }
+}
+
+/// A MIDI 1.0 target has its values at 7 and 14 bits, and is not told them again: a second walk
+/// finds no zone to lift and set again.
+#[test]
+fn a_second_walk_on_midi_1_0_has_nothing_left_to_say() {
+    for seed in 0..400u64 {
+        let mut random = Random(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
+        let (wanted, had) = (history(&mut random), history(&mut random));
+        let (source, target) = (after(&wanted), after(&had));
+        let mut told = target.receiver.checkpoint();
+        let mut walk = || {
+            let mut cursor = ChaseCursor::new(Protocol::Midi1);
+            let mut packets = 0;
+            let _ = source
+                .receiver
+                .chase_paced(&mut told, &mut cursor, |_| {
+                    packets += 1;
+                    ControlFlow::Continue(())
+                })
+                .unwrap();
+            packets
+        };
+        walk();
+        assert_eq!(walk(), 0, "seed {seed}: {wanted:?} over {had:?}");
+    }
 }

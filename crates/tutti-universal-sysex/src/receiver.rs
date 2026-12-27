@@ -1330,6 +1330,11 @@ impl<Id: Copy + Eq> Receiver<Id> {
         self.take_events();
     }
 
+    /// [`tutti_midi_receiver::Receiver::set_last_told`].
+    pub fn set_last_told(&mut self, channel: MidiChannel, controller: ControllerNumber, value: U7) {
+        self.channel_voice.set_last_told(channel, controller, value);
+    }
+
     /// Gives `channel` a Pitch Bend Sensitivity that no RPN 0 of its own set, as
     /// [`channel_voice::Receiver::set_pitch_bend_sensitivity`](tutti_midi_receiver::Receiver::set_pitch_bend_sensitivity) does.
     pub fn set_pitch_bend_sensitivity(

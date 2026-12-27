@@ -49,6 +49,16 @@ pub trait ChaseRecord: channel_voice::ChaseRecord {
     /// Takes a Universal message sent to the target, as
     /// [`Checkpoint::record_sent_universal`] does.
     fn record_sent_universal(&mut self, sent: &Addressed);
+
+    /// Whether the walk leaves the Channel Pressure and Control Change routings of `channel`,
+    /// and the routed controller's position, to whoever keeps this record.
+    ///
+    /// A record that returns `true` sends them itself, before or after the walk, and records
+    /// what it sends: [`Receiver::chase_paced`] writes none of them, so the target has of them
+    /// only what that keeper brought it. The Poly Pressure routing is still the walk's.
+    fn skips_routing(&self, _channel: MidiChannel) -> bool {
+        false
+    }
 }
 
 impl ChaseRecord for Checkpoint {
@@ -362,6 +372,13 @@ impl<Id: Copy + Eq> Source<'_, Id> {
             source.controller_destinations(channel)
         })
     }
+}
+
+fn skipped(channels: Set<MidiChannel>, channel: u32) -> bool {
+    u8::try_from(channel)
+        .ok()
+        .and_then(MidiChannel::new)
+        .is_some_and(|channel| channels.contains(channel))
 }
 
 fn non_real_time(message: NonRealTime) -> Next {
@@ -941,7 +958,10 @@ impl<Id: Copy + Eq> Receiver<Id> {
                 continue;
             }
             let source = Source((!to_start).then_some(self));
-            match self.next(source, told.universal_receiver(), cursor) {
+            let unrouted = MidiChannel::all()
+                .filter(|&channel| told.skips_routing(channel))
+                .collect();
+            match self.next(source, told.universal_receiver(), unrouted, cursor) {
                 Some(Next::Universal(message)) => {
                     let addressed = Addressed {
                         device_id: Recipient::AllCall,
@@ -969,6 +989,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
         &self,
         source: Source<'_, Id>,
         told: &Receiver<u8>,
+        unrouted: Set<MidiChannel>,
         cursor: &mut ChaseCursor,
     ) -> Option<Next> {
         let midi1 = cursor.protocol == Protocol::Midi1;
@@ -1003,6 +1024,9 @@ impl<Id: Copy + Eq> Receiver<Id> {
                 Stage::Tuning => next_tuning(source, told, place),
                 Stage::Master => self.next_master(source, told, place),
                 Stage::ScaleOctave => next_scale_octave(source, told, place),
+                // The poly pressure routing, `place % 4 == 1`, is every channel's.
+                Stage::Routes if place % 4 != 1 && skipped(unrouted, place / 4) => None,
+                Stage::Positions if skipped(unrouted, place / 2) => None,
                 Stage::Routes => self.next_route(source, told, midi1, place),
                 Stage::Positions => next_position(source, told, midi1, place),
                 Stage::Keys => next_keys(source, told, place),

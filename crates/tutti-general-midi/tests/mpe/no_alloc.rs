@@ -1,8 +1,10 @@
 //! Nothing allocates after `new`, on the receiver or on its clone, and no call reports more
 //! than [`Receiver::max_events`].
 
+use core::ops::ControlFlow;
+
 use assert_no_alloc::assert_no_alloc;
-use tutti_general_midi::mpe::Receiver;
+use tutti_general_midi::mpe::{ChaseCursor, Checkpoint, Receiver};
 use tutti_mpe::Zones;
 use tutti_mpe::zone::{Configuration, Kind, MemberCount};
 use tutti_ump::reserved::MaybeReserved;
@@ -116,4 +118,42 @@ fn a_full_receiver_and_its_copy_allocate_nothing() {
     // It was long: more than one event for each of 64 notes.
     assert!(most > 64, "{most}");
     assert_ne!(receiver.losses(), Losses::ZERO);
+}
+
+/// A paced chase, its lift and its walk back to the start allocate nothing.
+#[test]
+fn a_paced_chase_allocates_nothing() {
+    let mut source = Rig::lower_zone(7);
+    for message in [control_change(64, 127), control_change(7, 20), bend(0x3000)] {
+        source.send(0, message);
+        source.send(2, message);
+    }
+    source.universal(Universal::RealTime(
+        universal::RealTime::ControllerDestinationSetting(
+            setting::Message::new(ControlSource::ChannelPressure, channel(0))
+                .with_destination(Destination {
+                    parameter: MaybeReserved::Value(ControlledParameter::Pitch),
+                    range: u7(0x4C),
+                })
+                .unwrap(),
+        ),
+    ));
+    let source = source.receiver;
+    let mut told = Checkpoint::new(config());
+    let mut packets = 0;
+    let mut emit = |_| {
+        packets += 1;
+        ControlFlow::Continue(())
+    };
+    assert_no_alloc(|| {
+        let mut cursor = ChaseCursor::default();
+        let _ = source
+            .chase_paced(&mut told, &mut cursor, &mut emit)
+            .unwrap();
+        let _ = source.lift_switches(&mut told, &cursor, &mut emit).unwrap();
+        let _ = source
+            .chase_to_start_paced(&mut told, &mut ChaseCursor::default(), &mut emit)
+            .unwrap();
+    });
+    assert!(packets > 16, "{packets}");
 }

@@ -16,7 +16,7 @@ use tutti_universal_sysex::dls;
 use tutti_universal_sysex::key_based_instrument_control::{
     self as key_based, Control, ControllerNumber as KeyController,
 };
-use tutti_universal_sysex::receiver::{ChaseCursor, Checkpoint, TUNING_DUMP_PACKETS};
+use tutti_universal_sysex::receiver::{ChaseCursor, ChaseRecord, Checkpoint, TUNING_DUMP_PACKETS};
 use tutti_universal_sysex::scalable_polyphony::{ChannelMip, MipTable, MipValue};
 use tutti_universal_sysex::tuning::{KeyTable, Name};
 
@@ -707,4 +707,100 @@ fn a_key_value_the_source_lacks_goes_back_where_40h_says_so() {
         assert_eq!(had(controller), Some(u7(90)), "{controller:?}");
     }
     target.assert_done(&source, Protocol::Midi2, "keys");
+}
+
+/// A record whose keeper sends the routings of one channel itself.
+struct Unrouted {
+    told: Checkpoint,
+    channel: MidiChannel,
+}
+
+impl tutti_midi_receiver::ChaseRecord for Unrouted {
+    fn channel_voice(&self) -> &tutti_midi_receiver::Receiver<u8> {
+        self.told.channel_voice()
+    }
+
+    fn set_group(&mut self, group: Group) {
+        self.told.set_group(group);
+    }
+
+    fn translate(
+        &mut self,
+        on: MidiChannel,
+        message: tutti_midi1::channel_voice::Message,
+    ) -> Option<ChannelVoice> {
+        self.told.translate(on, message)
+    }
+
+    fn record_sent(&mut self, on: MidiChannel, message: ChannelVoice) {
+        self.told.record_sent(on, message);
+    }
+}
+
+impl ChaseRecord for Unrouted {
+    fn universal_receiver(&self) -> &Receiver<u8> {
+        self.told.universal_receiver()
+    }
+
+    fn record_sent_universal(&mut self, sent: &Addressed) {
+        self.told.record_sent_universal(sent);
+    }
+
+    fn skips_routing(&self, on: MidiChannel) -> bool {
+        on == self.channel
+    }
+}
+
+/// The walk writes no Channel Pressure or Control Change routing of a channel its record skips,
+/// and the routings of the other channels and the Poly Pressure routing of that one.
+#[test]
+fn a_record_that_skips_a_routing_is_left_it() {
+    let config = config(poly(16));
+    let mut source = Receiver::<u32>::new(Group::MIN, config);
+    let modulation = setting::ControllerNumber::new(1).unwrap();
+    let sources = [
+        ControlSource::ControlChange(modulation),
+        ControlSource::ChannelPressure,
+        ControlSource::PolyKeyPressure,
+    ];
+    for on in [0, 1] {
+        for of in sources {
+            let pitch = Destination {
+                parameter: MaybeReserved::Value(ControlledParameter::Pitch),
+                range: u7(0x4C),
+            };
+            let message = setting::Message::new(of, channel(on))
+                .with_destination(pitch)
+                .unwrap();
+            let message = universal::RealTime::ControllerDestinationSetting(message);
+            source.receive_universal(Addressed {
+                device_id: Recipient::AllCall,
+                message: Universal::RealTime(message),
+            });
+        }
+    }
+    let mut record = Unrouted {
+        told: Checkpoint::new(config),
+        channel: channel(0),
+    };
+    let mut cursor = ChaseCursor::default();
+    let flow = source
+        .chase_paced(&mut record, &mut cursor, |_| ControlFlow::Continue(()))
+        .unwrap();
+    assert!(flow.is_continue());
+    let told = |on| {
+        record
+            .told
+            .universal_receiver()
+            .controller_destinations(channel(on))
+    };
+    assert_eq!(told(1), source.controller_destinations(channel(1)));
+    let left = told(0);
+    assert_eq!(left.control_change, None);
+    assert_eq!(left.channel_pressure, Ranges::default());
+    assert_eq!(
+        left.poly_pressure,
+        source.controller_destinations(channel(0)).poly_pressure
+    );
+    assert_ne!(left.poly_pressure, Ranges::default());
 }

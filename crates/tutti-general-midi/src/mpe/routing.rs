@@ -48,9 +48,9 @@ use tutti_midi1::MidiChannel;
 use tutti_midi1::control_change::ControllerNumber;
 use tutti_mpe::Layout;
 use tutti_ump::midi2::{ChannelVoice, ControlValue};
-use tutti_ump::{Message, Ump};
 
 use super::{CHANNELS, PEDALS, Receiver, is_pedal};
+use crate::receiver::Sending;
 
 /// The most packets the routings of the zones take, past what the General MIDI 2 receiver's
 /// chase and the zones' own write.
@@ -64,6 +64,17 @@ const UNDEFINED: [u8; 21] = [
 ];
 
 /// The number of pedals.
+/// An undefined controller other than `routed`, for a routing that is to be put away.
+pub(super) fn spare(
+    routed: impl Iterator<Item = Option<ControllerNumber>> + Clone,
+) -> ControllerNumber {
+    UNDEFINED
+        .into_iter()
+        .filter_map(ControllerNumber::new)
+        .find(|&spare| !routed.clone().any(|of| of == Some(spare)))
+        .unwrap_or(ControllerNumber::MODULATION_WHEEL)
+}
+
 const PEDAL_COUNT: usize = PEDALS.len();
 
 /// A pedal, by its place in [`PEDALS`].
@@ -234,7 +245,7 @@ struct Walk<'a, Id, L, F> {
     emit: &'a mut F,
 }
 
-impl<Id: Copy + Eq, L: Layout, F: FnMut(Ump)> Walk<'_, Id, L, F> {
+impl<Id: Copy + Eq, L: Layout, F: FnMut(Sending)> Walk<'_, Id, L, F> {
     /// Routes `controller` of the Member Channel `channel` to nothing.
     fn route(&mut self, channel: MidiChannel, controller: ControllerNumber) {
         if self.zone.now_routes[channel.index()] != Some(controller) {
@@ -263,21 +274,14 @@ impl<Id: Copy + Eq, L: Layout, F: FnMut(Ump)> Walk<'_, Id, L, F> {
     /// Tells the zone `value` of `pedal`.
     fn hear(&mut self, pedal: Pedal, value: ControlValue) {
         let voice = ChannelVoice::control_change(pedal.controller(), value);
-        let packet = self.receiver.packet(self.zone.manager, voice);
-        (self.emit)(packet);
+        (self.emit)(Sending::voice(self.zone.manager, voice));
         self.zone.hear(pedal, value);
     }
 
     /// Writes what a routed `channel`'s third dimension is kept at.
     fn kept_timbre(&mut self, channel: MidiChannel) {
-        let emit = &mut *self.emit;
-        self.receiver.chase_kept_timbre(|ump| {
-            if matches!(ump.decode(), Ok(Message::Midi2ChannelVoice(address, _))
-                if address.channel == channel)
-            {
-                emit(ump);
-            }
-        });
+        let channels = Set::from([channel]);
+        self.receiver.chase_kept_timbre(channels, &mut *self.emit);
     }
 
     /// Writes what the Manager Channel returned to a default, before anything else is given:
@@ -603,7 +607,7 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
     pub(super) fn chase_zone_controls(
         &self,
         manager: MidiChannel,
-        emit: &mut impl FnMut(Ump),
+        emit: &mut impl FnMut(Sending),
     ) -> ControllerNumber {
         let lower = self
             .general_midi
@@ -639,11 +643,7 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
                 }
             }
         }
-        let spare = UNDEFINED
-            .into_iter()
-            .filter_map(ControllerNumber::new)
-            .find(|&spare| !routes.contains(&Some(spare)))
-            .unwrap_or(ControllerNumber::MODULATION_WHEEL);
+        let spare = spare(routes.iter().copied());
         let zone = Zone {
             manager,
             members,
@@ -670,7 +670,7 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
         &self,
         channel: MidiChannel,
         controller: ControllerNumber,
-        emit: &mut impl FnMut(Ump),
+        emit: &mut impl FnMut(Sending),
     ) {
         if is_pedal(controller) {
             return;
@@ -699,7 +699,7 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
             if matches!(voice, ChannelVoice::ControlChange { controller: of, .. }
                 if of == controller || controller.lsb() == Some(of))
             {
-                emit(self.packet(channel, voice));
+                emit(Sending::voice(channel, voice));
             }
         });
     }

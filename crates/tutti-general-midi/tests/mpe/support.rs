@@ -14,8 +14,8 @@ use tutti_midi1::receiver as midi1;
 use tutti_midi1::{MidiChannel, U7, U14};
 use tutti_mpe::{Layout, Zones};
 use tutti_ump::Group;
+use tutti_ump::Message;
 use tutti_ump::midi2::{ChannelVoice, ControlValue, RegisteredPerNoteController};
-use tutti_ump::{Message, Ump};
 use tutti_units::Semitones;
 use tutti_universal_sysex::controller_destination_setting::ControlChange;
 use tutti_universal_sysex::tuning::Capacity;
@@ -266,20 +266,21 @@ impl Rig {
 
     /// A receiver built with `config`, fed the chase of this one.
     pub(crate) fn successor(&self, config: Config) -> Rig {
-        let mut packets: Vec<Ump> = Vec::new();
-        self.receiver.chase(|ump| packets.push(ump));
         let mut successor = Rig::new(config);
-        let mut reader = universal::Reader::new(tutti_ump::Group::MIN, DeviceId::DEFAULT);
-        for ump in packets {
-            if let Ok(Message::Midi2ChannelVoice(address, voice)) = ump.decode() {
-                successor
-                    .receiver
-                    .receive(address.channel, voice, 0, |_| None);
-            } else if let Some(universal::Received::Message(heard)) = reader.push(ump) {
-                successor.receiver.receive_universal(heard);
-            }
-        }
+        self.feed_chase(&mut successor);
         successor
+    }
+
+    /// Feeds `target` the chase of this receiver, as a target reads it.
+    pub(crate) fn feed_chase(&self, target: &mut Rig) {
+        let mut reader = universal::Reader::new(tutti_ump::Group::MIN, DeviceId::DEFAULT);
+        self.receiver.chase(|ump| {
+            if let Ok(Message::Midi2ChannelVoice(address, voice)) = ump.decode() {
+                target.receiver.receive(address.channel, voice, 0, |_| None);
+            } else if let Some(universal::Received::Message(heard)) = reader.push(ump) {
+                target.receiver.receive_universal(heard);
+            }
+        });
     }
 
     /// Reads `message` on channel `on`. A Note On takes the next id.

@@ -121,7 +121,7 @@ enum Stage {
     clippy::large_enum_variant,
     reason = "the message is inline: a cursor allocates nothing"
 )]
-enum Sending {
+pub(crate) enum Sending {
     /// A Universal message and the index of its next packet.
     Universal { message: Addressed, index: u8 },
     Voice {
@@ -132,7 +132,7 @@ enum Sending {
 }
 
 impl Sending {
-    fn universal(message: Universal) -> Self {
+    pub(crate) fn universal(message: Universal) -> Self {
         let message = Addressed {
             device_id: Recipient::AllCall,
             message,
@@ -145,11 +145,40 @@ impl Sending {
         Self::universal(Universal::NonRealTime(mode))
     }
 
-    fn voice(channel: MidiChannel, voice: ChannelVoice) -> Self {
+    pub(crate) fn voice(channel: MidiChannel, voice: ChannelVoice) -> Self {
         Self::Voice {
             channel,
             voice,
             part: 0,
+        }
+    }
+
+    /// The next packet, and whether it is the last.
+    pub(crate) fn packet(self, protocol: Protocol, group: Group) -> Option<(Ump, bool)> {
+        match self {
+            Sending::Universal { message, index } => {
+                let payload = message.payload();
+                let payload = sysex7::Payload::from(payload.as_slice());
+                let mut packets = sysex7::Packets::from_payload(group, payload);
+                let count = packets.len();
+                let index = usize::from(index);
+                Some((packets.nth(index)?, index + 1 == count))
+            }
+            Sending::Voice {
+                channel,
+                voice,
+                part,
+            } => {
+                let address = Address { group, channel };
+                let message = Message::Midi2ChannelVoice(address, voice);
+                if protocol == Protocol::Midi2 {
+                    return (part == 0).then(|| (message.into(), true));
+                }
+                let mut packets = message.to_midi1_soundfont(Translation::Default).ok()?;
+                let count = packets.len();
+                let part = usize::from(part);
+                Some((packets.nth(part)?.into(), part + 1 == count))
+            }
         }
     }
 }
@@ -213,35 +242,6 @@ impl ChaseCursor {
         self.stage = stage;
         self.place = 0;
     }
-
-    /// The next packet of `sending`, and whether it is its last.
-    fn packet(&self, sending: Sending, group: Group) -> Option<(Ump, bool)> {
-        match sending {
-            Sending::Universal { message, index } => {
-                let payload = message.payload();
-                let payload = sysex7::Payload::from(payload.as_slice());
-                let mut packets = sysex7::Packets::from_payload(group, payload);
-                let count = packets.len();
-                let index = usize::from(index);
-                Some((packets.nth(index)?, index + 1 == count))
-            }
-            Sending::Voice {
-                channel,
-                voice,
-                part,
-            } => {
-                let address = Address { group, channel };
-                let message = Message::Midi2ChannelVoice(address, voice);
-                if self.protocol == Protocol::Midi2 {
-                    return (part == 0).then(|| (message.into(), true));
-                }
-                let mut packets = message.to_midi1_soundfont(Translation::Default).ok()?;
-                let count = packets.len();
-                let part = usize::from(part);
-                Some((packets.nth(part)?.into(), part + 1 == count))
-            }
-        }
-    }
 }
 
 impl Default for ChaseCursor {
@@ -251,15 +251,15 @@ impl Default for ChaseCursor {
     }
 }
 
-/// Has the record read `packet`, and the whole message with its last.
-fn record<R: ChaseRecord>(
+/// Has the record read `packet`, and the whole message with its last. Returns what is left
+/// to write of it.
+pub(crate) fn record<R: ChaseRecord>(
     told: &mut R,
-    cursor: &mut ChaseCursor,
     sending: Sending,
     packet: Ump,
     last: bool,
-) {
-    cursor.sending = match sending {
+) -> Option<Sending> {
+    match sending {
         Sending::Universal { message, index } => {
             if last {
                 told.record_sent_universal(&message);
@@ -289,7 +289,7 @@ fn record<R: ChaseRecord>(
                 part: part.saturating_add(1),
             })
         }
-    };
+    }
 }
 
 /// A Global Parameter Control of one-byte parameters and values, if there are any.
@@ -683,11 +683,11 @@ impl<Id: Copy + Eq> Receiver<Id> {
         };
         loop {
             if let Some(sending) = cursor.sending {
-                let Some((packet, last)) = cursor.packet(sending, group) else {
+                let Some((packet, last)) = sending.packet(cursor.protocol, group) else {
                     cursor.sending = None;
                     continue;
                 };
-                record(told, cursor, sending, packet, last);
+                cursor.sending = record(told, sending, packet, last);
                 if emit(packet).is_break() {
                     return Ok(ControlFlow::Break(()));
                 }

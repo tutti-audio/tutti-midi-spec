@@ -218,6 +218,8 @@ use crate::system_message::Status;
 use crate::{INITIAL_VALUES, POLYPHONY, chorus, master, percussion, reverb, slot_path};
 
 mod chase;
+#[cfg(feature = "mpe")]
+pub(crate) use chase::{Sending, record};
 
 pub use chase::{ChaseCursor, ChaseRecord};
 
@@ -884,7 +886,7 @@ const fn bank_msb(role: Role) -> U7 {
 
 /// The program number and Bank Select LSB `channel` of `receiver` has: 0 before a Program
 /// Change.
-fn selected<Id: Copy + Eq>(
+pub(crate) fn selected<Id: Copy + Eq>(
     receiver: &universal_receiver::Receiver<Id>,
     channel: MidiChannel,
 ) -> (U7, U7) {
@@ -1404,6 +1406,62 @@ impl Checkpoint {
     pub fn losses(&self) -> Losses {
         self.universal.losses()
     }
+
+    /// What a layer over this receiver does to its record, as it does to its receiver.
+    #[cfg(feature = "mpe")]
+    pub(crate) fn record_mut(&mut self) -> &mut universal_receiver::Receiver<u8> {
+        self.universal.record_mut()
+    }
+
+    /// [`record_sent_universal`](Self::record_sent_universal), and whether it was a System
+    /// message that reset.
+    #[cfg(feature = "mpe")]
+    pub(crate) fn record_universal_and_reset(
+        &mut self,
+        sent: Addressed,
+    ) -> (Option<Addressed>, bool) {
+        let record = self.universal.record_mut();
+        let mut changes = Changes::default();
+        let reply =
+            self.state
+                .receive_universal(&self.config, record, sent, &mut changes, &mut |_| {});
+        (reply, changes.status)
+    }
+
+    #[cfg(feature = "mpe")]
+    pub(crate) fn set_role(&mut self, channel: MidiChannel, role: Role) {
+        if role != self.state.role(channel) {
+            let record = self.universal.record_mut();
+            self.state.switch_role(
+                &self.config,
+                record,
+                channel,
+                role,
+                &mut Changes::default(),
+                &mut |_| {},
+            );
+        }
+    }
+
+    #[cfg(feature = "mpe")]
+    pub(crate) fn set_mono(&mut self, channel: MidiChannel, mono: bool) {
+        let record = self.universal.record_mut();
+        self.state.set_mono(record, channel, mono, &mut |_| {});
+    }
+
+    #[cfg(feature = "mpe")]
+    pub(crate) fn clear_channel(&mut self, channel: MidiChannel) {
+        let mode = self.config.mode_of(self.state.status);
+        let role = if mode.rhythm_channels.contains(channel) {
+            Role::Rhythm
+        } else {
+            Role::Melody
+        };
+        self.universal.record_mut().clear_channel(channel);
+        self.set_role(channel, role);
+        self.universal.record_mut().reset_channel(channel);
+        self.set_mono(channel, mode.mono);
+    }
 }
 
 /// A General MIDI 2 device, reading the messages of one Group.
@@ -1805,15 +1863,6 @@ impl<Id: Copy + Eq> Receiver<Id> {
         self.universal.end(id);
     }
 
-    /// [`chase`](Self::chase) with no Controller Destination Setting, for a layer that orders
-    /// them itself. It copies the receiver, so it is for the control side, as `chase` is.
-    #[cfg(feature = "mpe")]
-    pub(crate) fn chase_without_routes(&self, emit: impl FnMut(tutti_ump::Ump)) {
-        let mut unrouted = self.clone();
-        unrouted.universal.set_routed_channels(Set::EMPTY);
-        unrouted.chase(emit);
-    }
-
     /// What the device's status starts each channel's controls at.
     #[cfg(feature = "mpe")]
     pub(crate) fn initial_values(&self) -> ChannelSettings {
@@ -2038,6 +2087,16 @@ impl<Id: Copy + Eq> Receiver<Id> {
     #[must_use]
     pub fn ignores(&self, channel: MidiChannel, message: &ChannelVoice) -> bool {
         self.state.ignores(&self.config, channel, message)
+    }
+
+    #[cfg(feature = "mpe")]
+    pub(crate) fn set_last_told(
+        &mut self,
+        channel: MidiChannel,
+        controller: ControllerNumber,
+        value: U7,
+    ) {
+        self.universal.set_last_told(channel, controller, value);
     }
 
     /// Returns how far the MIDI 1.0 input has got with a multi-message setting.
