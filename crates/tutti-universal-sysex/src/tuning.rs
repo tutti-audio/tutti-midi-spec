@@ -35,12 +35,65 @@ mod key_table;
 mod message;
 mod store;
 
+use tutti_midi1::channel_voice;
+use tutti_midi1::control_change::ControllerNumber;
+use tutti_midi1::parameter_number::Rpn;
+use tutti_ump::midi2::ChannelVoice;
+use tutti_ump::{Message, Ump};
+
 pub use error::{ListError, PitchOutOfRange};
 pub use frequency::FrequencyData;
 pub use key_change::{KeyChange, KeyChanges, MAX_KEY_CHANGES};
 pub use key_table::{KeyTable, Name};
 pub use message::{NonRealTime, Offsets, RealTime, ScaleOctave, SingleNoteTuningChangeBank};
 pub use store::{Capacity, Changed, Count, NoSuchTuning, Store};
+
+/// Returns whether `packet` may read or write a tuning program, so that a sender that has
+/// tuning programs yet to send keeps it back until they are out: a System Exclusive packet,
+/// which may be part of a MIDI Tuning Standard message, a Tuning Program or Tuning Bank Select
+/// (RPN 3 and 4), or in MIDI 1.0 a Data Entry, Increment or Decrement (CC 6, 38, 96 and 97),
+/// since what it sets is chosen by messages before it.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi1::control_change::ControllerNumber;
+/// use tutti_midi1::{MidiChannel, U7, channel_voice};
+/// use tutti_ump::{Message, Ump};
+/// use tutti_universal_sysex::tuning::may_use_program;
+///
+/// let change = |controller| {
+///     let change = channel_voice::Message::control_change(controller, U7::MIN);
+///     Ump::from(Message::midi1(MidiChannel::MIN, change))
+/// };
+/// assert!(may_use_program(change(ControllerNumber::DATA_ENTRY_MSB)));
+/// assert!(!may_use_program(change(ControllerNumber::CHANNEL_VOLUME)));
+/// ```
+#[must_use]
+pub fn may_use_program(packet: Ump) -> bool {
+    match packet.decode() {
+        Ok(Message::SysEx7(..)) => true,
+        Ok(Message::Midi1ChannelVoice(
+            _,
+            channel_voice::Message::ControlChange { controller, .. },
+        )) => matches!(
+            controller,
+            ControllerNumber::DATA_ENTRY_MSB
+                | ControllerNumber::DATA_ENTRY_LSB
+                | ControllerNumber::DATA_INCREMENT
+                | ControllerNumber::DATA_DECREMENT
+        ),
+        Ok(Message::Midi2ChannelVoice(
+            _,
+            ChannelVoice::RegisteredController { controller, .. }
+            | ChannelVoice::RelativeRegisteredController { controller, .. },
+        )) => matches!(
+            controller,
+            Rpn::TUNING_PROGRAM_SELECT | Rpn::TUNING_BANK_SELECT
+        ),
+        _ => false,
+    }
+}
 
 #[cfg(test)]
 mod tests;

@@ -22,7 +22,7 @@ pub const DEFAULT: U7 = U7::new(64).unwrap();
 ///
 /// ```
 /// use tutti_general_midi::pan::stereo_position;
-/// use tutti_midi1::U14;
+/// use tutti_midi1::{U7, U14};
 /// use tutti_units::Pan;
 ///
 /// assert_eq!(stereo_position(U14::MIN), Pan::LEFT);
@@ -32,6 +32,24 @@ pub const DEFAULT: U7 = U7::new(64).unwrap();
 #[must_use]
 pub fn stereo_position(value: U14) -> Pan {
     stereo_position_from_steps(f64::from(value.get()))
+}
+
+/// Returns where the sound goes, from a pan value of 7 bits, as a key-based controller gives
+/// one: the value is the MSB of the 14-bit pan, with an LSB of zero.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_general_midi::pan::stereo_position_from_msb;
+/// use tutti_midi1::U7;
+/// use tutti_units::Pan;
+///
+/// assert_eq!(stereo_position_from_msb(U7::new(64).unwrap()), Pan::NEUTRAL);
+/// assert_eq!(stereo_position_from_msb(U7::MAX), Pan::RIGHT);
+/// ```
+#[must_use]
+pub fn stereo_position_from_msb(msb: U7) -> Pan {
+    stereo_position_from_steps(f64::from(msb.get()) * 128.0)
 }
 
 /// Returns where the sound goes, from a pan value between the 14-bit steps.

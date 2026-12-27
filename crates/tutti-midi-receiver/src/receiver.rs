@@ -2135,6 +2135,33 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
         self.report_if_moved(channel, pitch);
     }
 
+    /// Returns the channels `manager` manages, itself among them: what a message sent to a
+    /// Manager Channel is for. Empty for a channel that manages none.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_midi1::{MidiChannel, receiver as midi1};
+    /// # use tutti_midi_receiver::{ChannelSettings, Config, Receiver};
+    /// # use tutti_ump::Group;
+    /// # let notes = midi1::Config::new(NonZeroUsize::new(16).unwrap());
+    /// # let config = Config::new(notes, ChannelSettings::DEFAULT);
+    /// # let mut receiver = Receiver::<u32>::new(Group::MIN, config);
+    /// let manager = MidiChannel::MIN;
+    /// let member = MidiChannel::new(1).unwrap();
+    /// receiver.set_manager(manager, Some(manager));
+    /// receiver.set_manager(member, Some(manager));
+    /// assert!(receiver.managed_by(manager).into_iter().eq([manager, member]));
+    /// assert!(receiver.managed_by(member).is_empty());
+    /// ```
+    #[must_use]
+    pub fn managed_by(&self, manager: MidiChannel) -> Set<MidiChannel> {
+        MidiChannel::all()
+            .filter(|&channel| self.manager(channel) == Some(manager))
+            .collect()
+    }
+
     /// Returns the Manager Channel [`set_manager`](Self::set_manager) gave `channel`, itself
     /// for a Manager Channel.
     #[must_use]

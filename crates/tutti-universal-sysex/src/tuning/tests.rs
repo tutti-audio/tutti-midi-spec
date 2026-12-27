@@ -240,3 +240,42 @@ fn a_checked_word_is_none_where_no_word_names_the_pitch() {
         assert_eq!(at(bad), None, "{bad}");
     }
 }
+
+/// A tuning program is written by a MIDI Tuning Standard message (System Exclusive), by a Data
+/// Entry, Increment or Decrement of MIDI 1.0 (CC 6, 38, 96, 97), whatever RPN is selected, and
+/// chosen by RPN 3 and 4 (MIDI Tuning, Tuning Program and Bank Select). No other RPN of MIDI
+/// 2.0 and no other message uses one.
+#[test]
+fn what_may_use_a_tuning_program() {
+    use tutti_midi1::control_change::ControllerNumber;
+    use tutti_midi1::parameter_number::Rpn;
+    use tutti_midi1::{MidiChannel, U7, channel_voice};
+    use tutti_ump::midi2::{ChannelVoice, ControlValue};
+    use tutti_ump::{Message, Ump};
+
+    let change = |number| {
+        let number = ControllerNumber::new(number).unwrap();
+        let change = channel_voice::Message::control_change(number, U7::MIN);
+        Ump::from(Message::midi1(MidiChannel::MIN, change))
+    };
+    let registered = |controller| {
+        let message = ChannelVoice::RegisteredController {
+            controller,
+            value: ControlValue::MIN,
+        };
+        Ump::from(Message::midi2(MidiChannel::MIN, message))
+    };
+    for number in 0..128 {
+        let uses = matches!(number, 6 | 38 | 96 | 97);
+        assert_eq!(super::may_use_program(change(number)), uses, "CC {number}");
+    }
+    assert!(super::may_use_program(registered(
+        Rpn::TUNING_PROGRAM_SELECT
+    )));
+    assert!(super::may_use_program(registered(Rpn::TUNING_BANK_SELECT)));
+    assert!(!super::may_use_program(registered(
+        Rpn::PITCH_BEND_SENSITIVITY
+    )));
+    // One System Exclusive packet of no data.
+    assert!(super::may_use_program(Ump::masked([0x3000_0000, 0, 0, 0])));
+}

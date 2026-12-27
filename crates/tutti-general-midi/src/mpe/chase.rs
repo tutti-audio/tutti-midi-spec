@@ -627,9 +627,41 @@ impl<Id: Copy + Eq + core::hash::Hash, L: Layout> Receiver<Id, L> {
     /// [`receive_universal`](Self::receive_universal). It makes that record, so it allocates: it
     /// is for the control side. There are at most [`chase_messages`](Self::chase_messages).
     pub fn chase(&self, emit: impl FnMut(Ump)) {
+        self.chase_fresh(ChaseCursor::default(), emit);
+    }
+
+    /// [`chase`](Self::chase), with the packets in `group` instead of the receiver's own: for
+    /// a target that reads another Group.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_general_midi::mpe::Receiver;
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_general_midi::receiver::Config;
+    /// # use tutti_midi1::MidiChannel;
+    /// # use tutti_ump::Group;
+    /// # use tutti_ump::midi2::{BendValue, ChannelVoice};
+    /// # use tutti_units::Semitones;
+    /// # use tutti_universal_sysex::tuning::Capacity;
+    /// # let config = Config::new(NonZeroUsize::new(16).unwrap(), Semitones::new(48.0), Capacity::DEFAULT);
+    /// let mut source = <Receiver<u32>>::new(Group::MIN, config);
+    /// let bend = ChannelVoice::PitchBend(BendValue::MAX);
+    /// source.receive(MidiChannel::MIN, bend, 1, |_| None);
+    /// let mut packets = Vec::new();
+    /// source.chase_in(Group::MAX, |packet| packets.push(packet));
+    /// assert!(!packets.is_empty());
+    /// assert!(packets.iter().all(|packet| packet.group() == Some(Group::MAX)));
+    /// ```
+    pub fn chase_in(&self, group: Group, emit: impl FnMut(Ump)) {
+        self.chase_fresh(ChaseCursor::default().with_group(group), emit);
+    }
+
+    /// Writes all of a chase of a fresh target from `cursor`.
+    fn chase_fresh(&self, cursor: ChaseCursor, emit: impl FnMut(Ump)) {
         let mut record = Checkpoint::new(self.general_midi.config())
             .with_initialized_layout(self.initialized_layout);
-        self.write_all(&mut record, false, emit);
+        self.write_all(&mut record, cursor, false, emit);
     }
 
     /// Writes the messages that bring this receiver back to the start of its configuration:
@@ -640,11 +672,16 @@ impl<Id: Copy + Eq + core::hash::Hash, L: Layout> Receiver<Id, L> {
     /// It makes that checkpoint, so it allocates: it is for the control side.
     pub fn chase_to_start(&self, emit: impl FnMut(Ump)) {
         let mut record = self.checkpoint();
-        self.write_all(&mut record, true, emit);
+        self.write_all(&mut record, ChaseCursor::default(), true, emit);
     }
 
-    fn write_all(&self, record: &mut Checkpoint<L>, to_start: bool, mut emit: impl FnMut(Ump)) {
-        let mut cursor = ChaseCursor::default();
+    fn write_all(
+        &self,
+        record: &mut Checkpoint<L>,
+        mut cursor: ChaseCursor,
+        to_start: bool,
+        mut emit: impl FnMut(Ump),
+    ) {
         // The record has this receiver's room, and the visitor breaks nowhere.
         let _ = self.pace(record, &mut cursor, to_start, &mut |packet| {
             emit(packet);
