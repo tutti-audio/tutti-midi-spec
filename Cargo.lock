@@ -1222,6 +1222,7 @@ version = "0.1.0"
 dependencies = [
  "assert_no_alloc",
  "bytemuck",
+ "criterion",
  "proptest",
  "serde",
  "serde_json",

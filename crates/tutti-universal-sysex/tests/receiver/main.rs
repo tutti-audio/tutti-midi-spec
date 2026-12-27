@@ -13,6 +13,7 @@ mod keys;
 mod master_tuning;
 mod mono_return;
 mod no_alloc;
+mod paced;
 mod pitch;
 mod reset;
 mod routes;

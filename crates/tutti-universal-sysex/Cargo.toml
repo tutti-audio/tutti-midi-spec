@@ -39,10 +39,15 @@ thiserror = { workspace = true }
 [dev-dependencies]
 serde_json = "1.0.100"
 proptest = "1.9.0"
+criterion = { workspace = true }
 tutti-universal-sysex = { path = ".", features = ["serde", "receiver"] }
 tutti-test-support = { workspace = true }
 tutti-midi-testing = { workspace = true }
 assert_no_alloc = { workspace = true }
+
+[[bench]]
+name = "chase"
+harness = false
 
 [package.metadata.docs.rs]
 all-features = true

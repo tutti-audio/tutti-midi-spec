@@ -1,15 +1,19 @@
 //! Nothing allocates after `new`, on the receiver or on its clone.
 
+use core::ops::ControlFlow;
+
 use assert_no_alloc::assert_no_alloc;
 use tutti_midi1::channel_voice::Message as Midi1;
 use tutti_ump::midi2::BendValue;
 use tutti_ump::reserved::MaybeReserved;
+use tutti_ump::stream::Protocol;
 use tutti_units::Losses;
 use tutti_universal_sysex::controller_destination_setting::{
     self as setting, ControlledParameter, Destination,
 };
 use tutti_universal_sysex::dls;
 use tutti_universal_sysex::key_based_instrument_control;
+use tutti_universal_sysex::receiver::{ChaseCursor, Checkpoint};
 use tutti_universal_sysex::scalable_polyphony::{ChannelMip, MipTable, MipValue};
 use tutti_universal_sysex::tuning::KeyTable;
 
@@ -252,4 +256,37 @@ fn no_message_allocates() {
     assert!(retuned > 500, "the stream retunes: {retuned}");
     assert_eq!(copied, retuned);
     assert_ne!(receiver.losses(), Losses::ZERO, "and fills the receiver");
+}
+
+/// A paced chase, the record with it, runs on the audio thread: no call allocates.
+#[test]
+fn a_paced_chase_allocates_nothing() {
+    let mut source = Receiver::<u32>::new(Group::MIN, config(poly(16)));
+    for message in messages() {
+        source.receive_universal(Addressed {
+            device_id: Recipient::AllCall,
+            message,
+        });
+    }
+    source.receive(channel(0), note_on(60), 1, |_| None);
+    for protocol in [Protocol::Midi1, Protocol::Midi2] {
+        let mut told = Checkpoint::new(source.config());
+        let mut cursor = ChaseCursor::new(protocol);
+        let mut start = ChaseCursor::new(protocol);
+        let mut packets = 0;
+        assert_no_alloc(|| {
+            let mut one = |_| {
+                packets += 1;
+                ControlFlow::Break(())
+            };
+            while source.chase_paced(&mut told, &mut cursor, &mut one) == Ok(ControlFlow::Break(()))
+            {
+            }
+            while source.chase_to_start_paced(&mut told, &mut start, &mut one)
+                == Ok(ControlFlow::Break(()))
+            {}
+            assert!(source.lift_switches(&mut told, &mut one).is_ok());
+        });
+        assert!(packets > 40, "{protocol:?}: {packets}");
+    }
 }

@@ -106,12 +106,14 @@
 //! note the note receiver keeps, and as many that moved away or are fading and have not been
 //! [ended](Receiver::end). Past that, the oldest of those no longer follows a tuning message.
 
+use alloc::boxed::Box;
 use alloc::vec::Vec;
+use core::num::NonZeroUsize;
 
 use tutti_midi_receiver::{self as channel_voice, NoteData, ParserState};
 use tutti_midi_receiver::{ChannelItem, ChannelSettings};
 use tutti_midi_receiver::{Event, NotePitch, PerNote, ValuePool};
-use tutti_midi_receiver::{ReportState, ResetLists};
+use tutti_midi_receiver::{ReportState, ResetList, ResetLists};
 use tutti_midi_set::Set;
 use tutti_midi1::channel_voice::{self as midi1_voice, NoteNumber};
 use tutti_midi1::control_change::ControllerNumber;
@@ -136,7 +138,7 @@ mod device;
 mod keys;
 mod routes;
 
-pub use chase::{SCALE_OCTAVE_PACKETS, TUNING_DUMP_PACKETS};
+pub use chase::{ChaseCursor, SCALE_OCTAVE_PACKETS, TUNING_DUMP_PACKETS};
 pub use device::{DLS_CHANNEL_PRIORITY, DLS_POWER_ON, DLS_RESET, Dls};
 pub use keys::KeyValueCapacity;
 use routes::{Route, RoutedPitch};
@@ -199,8 +201,8 @@ impl Config {
     #[must_use]
     pub const fn chase_messages(&self) -> usize {
         // Per channel, three Controller Destination Settings of at most 3 packets, the routed
-        // controller's position and a Scale/Octave Tuning.
-        const CHANNEL: usize = 3 * 3 + 1 + SCALE_OCTAVE_PACKETS;
+        // controller's value and position of at most 2 each, and a Scale/Octave Tuning.
+        const CHANNEL: usize = 3 * 3 + 2 * 2 + SCALE_OCTAVE_PACKETS;
         // Two DLS messages, six Master messages and a Scalable Polyphony table of 16 channels.
         const DEVICE: usize = 2 + 6 + 6;
         let programs = self.tuning.banks().get() as usize * self.tuning.programs().get() as usize;
@@ -332,19 +334,175 @@ enum TuningPart {
 /// [`Capacity`].
 #[derive(Clone, Debug)]
 pub struct Checkpoint {
-    channel_voice: channel_voice::Checkpoint,
-    store: Store,
-    master: Master,
-    tuned: Set<MidiChannel>,
-    equal_tempered: Set<MidiChannel>,
-    routes: [Route; 16],
-    routed: Set<MidiChannel>,
-    routed_pitch: [RoutedPitch; 16],
-    keys: ValuePool,
-    key_values: KeyValueCapacity,
-    keyed: Set<MidiChannel>,
-    dls: Dls,
-    mip: Option<MipTable>,
+    /// A receiver that keeps no note, so that a message is read in one place.
+    record: Box<Receiver<u8>>,
+}
+
+impl Checkpoint {
+    /// Makes the record of a target that was told nothing: a receiver of `config` with no
+    /// notes. It allocates what one does.
+    ///
+    /// # Examples
+    ///
+    /// See the example on [`record_sent`](Self::record_sent).
+    #[must_use]
+    pub fn new(config: Config) -> Self {
+        let mut notes = config;
+        notes.channel_voice.channel_notes.notes = NonZeroUsize::MIN;
+        let mut record = Box::new(Receiver::new(Group::MIN, notes));
+        record.channel_voice = *channel_voice::Checkpoint::new(config.channel_voice).into_record();
+        Self { record }
+    }
+
+    /// Reads a MIDI 1.0 message the way the target's [`Receiver::translate`] does, and returns
+    /// the MIDI 2.0 message to give [`record_sent`](Self::record_sent).
+    ///
+    /// The record of a MIDI 1.0 target takes each channel voice message you send it through
+    /// this first.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_midi1::{MidiChannel, U7, receiver as midi1};
+    /// # use tutti_midi1::control_change::ControllerNumber;
+    /// # use tutti_midi1::channel_voice::Message;
+    /// # use tutti_midi_receiver::ChannelSettings;
+    /// # use tutti_midi_receiver as channel_voice;
+    /// # use tutti_universal_sysex::receiver::{Checkpoint, Config};
+    /// # use tutti_universal_sysex::tuning::Capacity;
+    /// # let notes = midi1::Config::new(NonZeroUsize::new(16).unwrap());
+    /// # let channel_voice = channel_voice::Config::new(notes, ChannelSettings::DEFAULT);
+    /// # let config = Config::new(channel_voice, Capacity::DEFAULT);
+    /// let mut sent = Checkpoint::new(config);
+    /// let message = Message::control_change(ControllerNumber::CHANNEL_VOLUME, U7::MAX);
+    /// if let Some(message) = sent.translate(MidiChannel::MIN, message) {
+    ///     sent.record_sent(MidiChannel::MIN, message);
+    /// }
+    /// ```
+    pub fn translate(
+        &mut self,
+        channel: MidiChannel,
+        message: midi1_voice::Message,
+    ) -> Option<ChannelVoice> {
+        self.record.translate(channel, message)
+    }
+
+    /// Takes a channel voice message you sent the target of this record, on `channel`: a
+    /// routed controller, its Reset All Controllers lists and a Program Change's end of the key
+    /// values included, each as the target reads it.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_midi1::{MidiChannel, receiver as midi1};
+    /// # use tutti_midi_receiver::ChannelSettings;
+    /// # use tutti_midi_receiver as channel_voice;
+    /// # use tutti_ump::Group;
+    /// # use tutti_ump::midi2::{BendValue, ChannelVoice};
+    /// # use tutti_universal_sysex::receiver::{Checkpoint, Config, Receiver};
+    /// # use tutti_universal_sysex::tuning::Capacity;
+    /// # use core::ops::ControlFlow;
+    /// # let notes = midi1::Config::new(NonZeroUsize::new(16).unwrap());
+    /// # let channel_voice = channel_voice::Config::new(notes, ChannelSettings::DEFAULT);
+    /// # let config = Config::new(channel_voice, Capacity::DEFAULT);
+    /// let bend = ChannelVoice::PitchBend(BendValue::MAX);
+    /// let mut source = Receiver::<u32>::new(Group::MIN, config);
+    /// source.receive(MidiChannel::MIN, bend, 1, |_| None);
+    /// let mut sent = Checkpoint::new(config);
+    /// sent.record_sent(MidiChannel::MIN, bend);
+    /// let mut more = 0;
+    /// source.chase_paced(&mut sent, &mut Default::default(), |_| {
+    ///     more += 1;
+    ///     ControlFlow::Continue(())
+    /// })?;
+    /// assert_eq!(more, 0);
+    /// # Ok::<(), tutti_universal_sysex::receiver::CapacityMismatch>(())
+    /// ```
+    pub fn record_sent(&mut self, channel: MidiChannel, message: ChannelVoice) {
+        self.record.receive(channel, message, 0, |_| None);
+    }
+
+    /// Takes a Universal message you sent the target of this record.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_midi1::receiver as midi1;
+    /// # use tutti_midi_receiver::ChannelSettings;
+    /// # use tutti_midi_receiver as channel_voice;
+    /// # use tutti_universal_sysex::receiver::{Checkpoint, Config};
+    /// # use tutti_universal_sysex::tuning::Capacity;
+    /// # use tutti_universal_sysex::universal::NonRealTime;
+    /// # use tutti_universal_sysex::{Addressed, Recipient, Universal, dls};
+    /// # let notes = midi1::Config::new(NonZeroUsize::new(16).unwrap());
+    /// # let channel_voice = channel_voice::Config::new(notes, ChannelSettings::DEFAULT);
+    /// # let config = Config::new(channel_voice, Capacity::DEFAULT);
+    /// let mut sent = Checkpoint::new(config);
+    /// sent.record_sent_universal(&Addressed {
+    ///     device_id: Recipient::AllCall,
+    ///     message: Universal::NonRealTime(NonRealTime::Dls(dls::Message::On)),
+    /// });
+    /// ```
+    pub fn record_sent_universal(&mut self, sent: &Addressed) {
+        // A dump request's reply is the target's to make.
+        let _ = self.record.receive_universal(*sent);
+    }
+
+    /// Sets the Reset All Controllers lists the target's `channel` has of its own, as
+    /// [`Receiver::set_reset_lists`] does.
+    ///
+    /// # Errors
+    ///
+    /// Gives back the third of `lists`, and changes nothing.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_midi1::{MidiChannel, receiver as midi1};
+    /// # use tutti_midi_receiver::{ChannelSettings, ResetLists};
+    /// # use tutti_midi_receiver as channel_voice;
+    /// # use tutti_universal_sysex::receiver::{Checkpoint, Config};
+    /// # use tutti_universal_sysex::tuning::Capacity;
+    /// # let notes = midi1::Config::new(NonZeroUsize::new(16).unwrap());
+    /// # let channel_voice = channel_voice::Config::new(notes, ChannelSettings::DEFAULT);
+    /// # let config = Config::new(channel_voice, Capacity::DEFAULT);
+    /// let mut sent = Checkpoint::new(config);
+    /// sent.set_reset_lists(MidiChannel::MIN, ResetLists::NONE)?;
+    /// # Ok::<(), &tutti_midi_receiver::ResetList>(())
+    /// ```
+    pub fn set_reset_lists(
+        &mut self,
+        channel: MidiChannel,
+        lists: ResetLists,
+    ) -> Result<(), &'static ResetList> {
+        self.record.set_reset_lists(channel, lists)
+    }
+
+    /// Returns the values [`record_sent`](Self::record_sent),
+    /// [`record_sent_universal`](Self::record_sent_universal) and a chase found no room for.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_midi1::receiver as midi1;
+    /// # use tutti_midi_receiver::ChannelSettings;
+    /// # use tutti_midi_receiver as channel_voice;
+    /// # use tutti_universal_sysex::receiver::{Checkpoint, Config};
+    /// # use tutti_universal_sysex::tuning::Capacity;
+    /// # let notes = midi1::Config::new(NonZeroUsize::new(16).unwrap());
+    /// # let channel_voice = channel_voice::Config::new(notes, ChannelSettings::DEFAULT);
+    /// # let config = Config::new(channel_voice, Capacity::DEFAULT);
+    /// assert_eq!(Checkpoint::new(config).losses(), Default::default());
+    /// ```
+    #[must_use]
+    pub fn losses(&self) -> Losses {
+        self.record.losses()
+    }
 }
 
 /// A [`Checkpoint`] from a receiver with other room; nothing was restored.
@@ -1234,21 +1392,23 @@ impl<Id: Copy + Eq> Receiver<Id> {
             given: _,
             changes: _,
         } = self;
-        Checkpoint {
-            channel_voice: channel_voice.checkpoint(),
-            store: store.clone(),
-            master: *master,
-            tuned: *tuned,
-            equal_tempered: *equal_tempered,
-            routes: *routes,
-            routed: *routed,
-            routed_pitch: *routed_pitch,
-            keys: keys.clone(),
-            key_values: self.config.key_values,
-            keyed: *keyed,
-            dls: *dls,
-            mip: *mip,
-        }
+        let mut checkpoint = Checkpoint::new(self.config);
+        let record = &mut *checkpoint.record;
+        // The record has this receiver's room, so both copies are taken.
+        let _ = channel_voice.copy_to_record(&mut record.channel_voice);
+        let _ = record.keys.copy_from(keys);
+        record.store = store.clone();
+        record.master = *master;
+        record.tuned = *tuned;
+        record.equal_tempered = *equal_tempered;
+        record.routes = *routes;
+        record.routed = *routed;
+        record.routed_pitch = *routed_pitch;
+        record.keyed = *keyed;
+        record.dls = *dls;
+        record.follow_dls_lists();
+        record.mip = *mip;
+        checkpoint
     }
 
     /// Stops every note and puts the receiver back as `checkpoint` recorded it.
@@ -1287,7 +1447,8 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// receiver.restore_parser_state(&parser);
     /// ```
     pub fn restore(&mut self, checkpoint: &Checkpoint) -> Result<(), CapacityMismatch> {
-        let Checkpoint {
+        let Receiver {
+            config,
             channel_voice,
             store,
             master,
@@ -1297,13 +1458,13 @@ impl<Id: Copy + Eq> Receiver<Id> {
             routed,
             routed_pitch,
             keys,
-            key_values,
             keyed,
             dls,
             mip,
-        } = checkpoint;
+            ..
+        } = &*checkpoint.record;
         // Every room is checked before anything changes.
-        self.channel_voice.check_capacity(channel_voice)?;
+        self.channel_voice.check_record(channel_voice)?;
         if self.store.capacity() != store.capacity() {
             return Err(CapacityMismatch::Tuning {
                 checkpoint: store.capacity(),
@@ -1313,7 +1474,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
         // Takes it or changes nothing.
         if !self.keys.copy_from(keys) {
             return Err(CapacityMismatch::KeyValues {
-                checkpoint: *key_values,
+                checkpoint: config.key_values,
                 receiver: self.config.key_values,
             });
         }
@@ -1324,7 +1485,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
             });
         }
         self.begin();
-        self.channel_voice.restore(channel_voice)?;
+        self.channel_voice.restore_record(channel_voice)?;
         self.master = *master;
         self.tuned = *tuned;
         self.equal_tempered = *equal_tempered;

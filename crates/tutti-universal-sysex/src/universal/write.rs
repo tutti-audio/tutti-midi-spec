@@ -65,9 +65,9 @@ impl Payload {
         }
     }
 
-    pub(crate) fn new() -> Self {
+    pub(crate) const fn new() -> Self {
         Self {
-            buffer: [U7::new(0).unwrap(); MAX_PAYLOAD],
+            buffer: [U7::MIN; MAX_PAYLOAD],
             len: 0,
         }
     }
