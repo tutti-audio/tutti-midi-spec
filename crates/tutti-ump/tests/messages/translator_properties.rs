@@ -49,7 +49,7 @@ proptest! {
     ) {
         let mut translator = translation::Translator::new();
         for ump in input {
-            let sent = translator.push(ump);
+            let sent = translator.push(ump).packet();
             if let Some(out) = sent {
                 // A packet no definition covers is passed on as it came; every other output
                 // decodes.

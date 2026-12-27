@@ -1107,7 +1107,7 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
             }
         }
         let packet = Ump::from(Message::Midi1ChannelVoice(address, message));
-        let packet = self.translator.push(packet);
+        let packet = self.translator.push(packet).packet();
         let translated = packet.and_then(|packet| match packet.decode() {
             Ok(Message::Midi2ChannelVoice(_, voice)) => Some(voice),
             _ => None,

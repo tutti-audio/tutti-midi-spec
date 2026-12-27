@@ -29,7 +29,7 @@ fn read_midi1(messages: &[[u8; 3]]) -> Result<Message, Error> {
     let mut translator = translation::Translator::new();
     let mut translated: Vec<Ump> = messages
         .iter()
-        .filter_map(|&bytes| translator.push(midi1(bytes)))
+        .filter_map(|&bytes| translator.push(midi1(bytes)).packet())
         .collect();
     translator.flush(&mut translated);
     assert_eq!(translated.len(), 1, "the run is one Registered Controller");
