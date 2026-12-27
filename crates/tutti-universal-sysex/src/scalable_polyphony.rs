@@ -131,6 +131,32 @@ impl MipTable {
     pub fn pairs(&self) -> &[ChannelMip] {
         self.pairs.as_slice()
     }
+
+    /// Whether a device of `polyphony` notes at once mutes `channel` by this table: its value is
+    /// above that, or the table does not list it (SP-MIDI sections 2.2 and 3.1).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi1::MidiChannel;
+    /// use tutti_universal_sysex::scalable_polyphony::{ChannelMip, MipTable, MipValue};
+    ///
+    /// let [first, second] = [0, 1].map(|channel| MidiChannel::new(channel).unwrap());
+    /// let table = MipTable::new()
+    ///     .with_pair(ChannelMip { channel: first, polyphony: MipValue::new(8).unwrap() })
+    ///     .unwrap();
+    /// let room = MipValue::new(8).unwrap();
+    /// assert!(!table.muted(first, room));
+    /// assert!(table.muted(first, MipValue::new(7).unwrap()));
+    /// assert!(table.muted(second, room));
+    /// ```
+    #[must_use]
+    pub fn muted(&self, channel: MidiChannel, polyphony: MipValue) -> bool {
+        self.pairs()
+            .iter()
+            .find(|pair| pair.channel == channel)
+            .is_none_or(|pair| pair.polyphony > polyphony)
+    }
 }
 
 impl Default for MipTable {

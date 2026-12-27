@@ -728,7 +728,7 @@ rp-013/p.104#3 | sender | recommended | RP-013 p.104 Appendix E | na-adapter | a
 rp-013/p.104#4 | receiver | recommended | RP-013 p.104 Appendix E | na-adapter | a device in an externally merged system has a receive buffer of 512 bytes | RP-013 p.104 Appendix E: receive buffer sizes for merged wiring, kept by the port driver
 spmidi-1.0b/2.1#1 | both | required | SP-MIDI §2.1 MIP Message Syntax | covered | A MIP message is Real Time sub-IDs 0B 01, channel and value pairs (channel 00 is Channel 1), to a device ID where 7F is all devices |
 spmidi-1.0b/2.2#1 | sender | required | SP-MIDI §2.2 p.3 | na-app | The MIP table lists every channel that carries MIDI data | SP-MIDI §2.2: a rule for whoever writes the content; MipTable cannot know which channels a song uses
-spmidi-1.0b/2.2#2 | receiver | required | SP-MIDI §2.2 p.3 | missing | A channel the MIP message does not name is muted |
+spmidi-1.0b/2.2#2 | receiver | required | SP-MIDI §2.2 p.3 | covered | A channel the MIP message does not name is muted |
 spmidi-1.0b/2.2#3 | sender | required | SP-MIDI §2.2 p.3 | na-app | Scalable content carries its MIP message at the beginning of the file | SP-MIDI §2.2: where the writer of a file puts the message
 spmidi-1.0b/2.2#4 | sender | required | SP-MIDI §2.2 and §2.2.1 | na-app | A channel MIP value is the most notes sounding at once on it and all higher-priority channels together | SP-MIDI §2.2, §2.2.1: how the writer of content counts the values; the reader and type rules are spmidi-1.0b/2.1#1, 2.2.1#1 and 3.1.3#1
 spmidi-1.0b/2.2.2#1 | sender | permitted | SP-MIDI §2.2.2 | na-app | The composer chooses MIP values by hand in place of the counted ones, to suit target devices | the values are the composer choice (§2.2.2); MipTable takes any rising values
@@ -737,7 +737,7 @@ spmidi-1.0b/2.3.1#1 | receiver | required | SP-MIDI §2.3.1 p.7 | instrument | A
 spmidi-1.0b/2.3.1#2 | sender | recommended | SP-MIDI §2.3.1 p.7 | missing | A separate player also masks, and sends no message of a muted channel |
 spmidi-1.0b/2.3.1#3 | sender | recommended | SP-MIDI §2.3.1 p.8 | missing | Among messages due at the same time the player sends those of percussion channels (10 and 11) first |
 spmidi-1.0b/2.3.1#4 | sender | required | SP-MIDI §2.3.1 p.8 | missing | a player that is a unit of its own passes MIP messages on to the sound module, masking or not |
-spmidi-1.0b/2.3.2#1 | receiver | recommended | SP-MIDI §2.3.2 p.8 | missing | A device keeps updating the controller values of muted channels |
+spmidi-1.0b/2.3.2#1 | receiver | recommended | SP-MIDI §2.3.2 p.8 | covered | A device keeps updating the controller values of muted channels |
 spmidi-1.0b/2.3.2#2 | receiver | recommended | SP-MIDI §2.3.2 p.8 | missing | A channel that is unmuted while playing gets its current controller values sent to the sound module |
 spmidi-1.0b/2.3.2#3 | sender | recommended | SP-MIDI §2.3.2 p.8 | covered | A player that chases sends only the last message of each type and channel |
 spmidi-1.0b/2.3.2#4 | receiver | recommended | SP-MIDI §2.3.2 p.8 | missing | The controllers kept across muting include at least all the Device Profile requires |
@@ -745,18 +745,18 @@ spmidi-1.0b/2.3.2#5 | sender | permitted | SP-MIDI §2.3.2 p.8 | informative | C
 spmidi-1.0b/2.3.2#6 | sender | recommended | SP-MIDI §2.3.2 p.8 | na-app | Content does not rely on a controller its target profile does not name | SP-MIDI §2.3.2: advice to the writer of content
 spmidi-1.0b/2.3.2#7 | receiver | permitted | SP-MIDI §2.3.2 p.8 | informative | A Program Change to a simpler sound may raise the polyphony available, which unmutes channels | SP-MIDI §2.3.2: permitted; a simpler sound may free polyphony, which is the sound engine
 spmidi-1.0b/3.1#1 | receiver | required | SP-MIDI §3.1 p.9 | missing | The priority and MIP tables change only when the whole message, to its EOX, has arrived and is valid |
-spmidi-1.0b/3.1#2 | receiver | recommended | SP-MIDI §3.1 p.9 | missing | A MIP message does not reset the device; only a reset message does |
-spmidi-1.0b/3.1.1#1 | receiver | required | SP-MIDI §3.1.1 and §3.1.2 | missing | At power on and on a device reset every MIP value is the device maximum polyphony, and the channel table is initial |
+spmidi-1.0b/3.1#2 | receiver | recommended | SP-MIDI §3.1 p.9 | covered | A MIP message does not reset the device; only a reset message does |
+spmidi-1.0b/3.1.1#1 | receiver | required | SP-MIDI §3.1.1 and §3.1.2 | covered | At power on and on a device reset every MIP value is the device maximum polyphony, and the channel table is initial |
 spmidi-1.0b/3.1.1#2 | receiver | permitted | SP-MIDI §3.1.1 p.9 | informative | Initial channel priority is the Device Profile choice, and may be ignored until the first MIP message | SP-MIDI §3.1.1: permitted; initial channel priority is the Device Profile's choice
 spmidi-1.0b/3.1.2#1 | sender | recommended | SP-MIDI §3.1.2 p.9 | na-app | Content begins with the reset message of its Device Profile | SP-MIDI §3.1.2: what the writer of content puts first
-spmidi-1.0b/3.1.3#2 | receiver | required | SP-MIDI §2.2 Figure 1 and §3.1.3 | missing | On each MIP message a channel sounds if its MIP value is at most the polyphony, and every other channel is muted |
+spmidi-1.0b/3.1.3#2 | receiver | required | SP-MIDI §2.2 Figure 1 and §3.1.3 | covered | On each MIP message a channel sounds if its MIP value is at most the polyphony, and every other channel is muted |
 spmidi-1.0b/3.1.3#3 | receiver | recommended | SP-MIDI §3.1.3 p.9 | na-app | A device that cannot give a required polyphony level tells the user the content is incompatible | SP-MIDI §3.1.3: telling the user; an app can compare the MIP values with its own polyphony
-spmidi-1.0b/3.5#1 | receiver | required | SP-MIDI §1.3 and §3.5 | missing | A Note On of a muted channel starts no note and steals none |
+spmidi-1.0b/3.5#1 | receiver | required | SP-MIDI §1.3 and §3.5 | covered | A Note On of a muted channel starts no note and steals none |
 spmidi-1.0b/3.5.1#1 | receiver | recommended | SP-MIDI §3.5.1 p.10 | instrument | Note stealing takes the latest channel priority and MIP tables into account, so a low-priority note does not take from a high-priority channel | SP-MIDI §3.5.1: note stealing is voice allocation
 spmidi-1.0b/3.5.1#2 | receiver | recommended | SP-MIDI §3.5.1 pp.10-12 | instrument | Stealing takes from the lowest-priority channel whose notes, with those of higher priority and the new one, pass its MIP value | SP-MIDI §3.5.1: note stealing is voice allocation
 spmidi-1.0b/3.5.1#3 | receiver | permitted | SP-MIDI §3.5.1 p.11 | informative | Which note of the chosen channel is stolen, and other factors such as level, age or release, are the maker choice | SP-MIDI §3.5.1: permitted
-spmidi-1.0b/3.5.2#1 | receiver | recommended | SP-MIDI §3.5.2 p.13 | missing | Notes of a newly muted channel go into release as by Note Off and are not freed at once |
-spmidi-1.0b/3.5.2#2 | receiver | required | SP-MIDI §3.5.2 p.13 | missing | A MIP message leaves the notes of channels that stay unmuted as they are |
+spmidi-1.0b/3.5.2#1 | receiver | recommended | SP-MIDI §3.5.2 p.13 | covered | Notes of a newly muted channel go into release as by Note Off and are not freed at once |
+spmidi-1.0b/3.5.2#2 | receiver | required | SP-MIDI §3.5.2 p.13 | covered | A MIP message leaves the notes of channels that stay unmuted as they are |
 spmidi-1.0b/3.6#1 | both | required | SP-MIDI §3.6 p.13 | na-app | A Device Profile states polyphony range, messages, channel roles, program and bank behaviour and reset | a duty of the writer of a profile document, not of a sender or receiver of messages (§3.6)
 spmidi-1.0b/3.6.1#1 | sender | required | SP-MIDI §3.6.1; RP-035 §3.3 | na-app | In content for several profiles, the channels a low-polyphony player sounds carry no message its profile lacks | SP-MIDI §3.6.1, RP-035 §3.3: a rule for whoever writes content for several profiles
 rp-035/1#1 | receiver | required | RP-035 §1, §3.1 Figures 9 and 10 | missing | A 3GPP device answers every message marked required, as General MIDI 2 defines, and the MIP message |
@@ -773,14 +773,14 @@ rp-035/2.3#1 | receiver | permitted | RP-035 §2.3 Figure 8 | informative | A ri
 rp-035/3.1.2#1 | sender | required | RP-035 §3.1.2 p.12 | na-app | Song data makes no fade with Master Volume; it is a system level control | RP-035 §3.1.2: a rule for whoever writes song data
 rp-035/3.2#1 | receiver | required | RP-035 §3.2 p.13 | missing | GM2 System On and GM1 System On each reset the device and reinitialize the MIP and channel tables |
 rp-035/3.2#2 | sender | required | RP-035 §3.2 p.13 | na-app | GM2 song data resets with GM2 System On, and GM1 song data with GM1 System On | RP-035 §3.2: which reset a writer of song data puts in it
-dls-1/p.8#1 | receiver | required | DLS 1.1b p.8 | missing | DLS System On puts the device in DLS mode, where a downloaded instrument may sit at any bank and program |
-dls-1/p.8#2 | receiver | required | DLS 1.1b p.8 | missing | DLS System Off turns DLS operation off |
+dls-1/p.8#1 | receiver | required | DLS 1.1b p.8 | covered | DLS System On puts the device in DLS mode, where a downloaded instrument may sit at any bank and program |
+dls-1/p.8#2 | receiver | required | DLS 1.1b p.8 | covered | DLS System Off turns DLS operation off |
 dls-1/p.8#3 | sender | required | DLS 1.1b p.8 | na-app | A program sends DLS System On before it uses a DLS device | DLS 1.1b p.8: what a program does before it uses a DLS device
-dls-2.2/1.4.5#1 | receiver | required | DLS 2.2 §1.4.5 p.6 | missing | Static channel priority is on by default, on entering DLS mode and after DLS System On |
-dls-2.2/1.4.5#2 | receiver | required | DLS 2.2 §1.4.5 p.6 | missing | Voice Allocation Off ends static channel priority |
-dls-2.2/1.4.5#3 | receiver | required | DLS 2.2 §1.4.5 p.6 | missing | Voice Allocation On restores static channel priority |
-dls-2.2/1.4.5#4 | receiver | required | DLS 2.2 §1.4.5 p.6 | missing | A device not in DLS mode ignores the Voice Allocation messages |
-dls-2.2/1.4.5#5 | receiver | required | DLS 2.2 §1.4.5 p.6 | missing | Static priority ranks Channel 10 highest, then 1 to 9, then 11 to 16 |
+dls-2.2/1.4.5#1 | receiver | required | DLS 2.2 §1.4.5 p.6 | covered | Static channel priority is on by default, on entering DLS mode and after DLS System On |
+dls-2.2/1.4.5#2 | receiver | required | DLS 2.2 §1.4.5 p.6 | covered | Voice Allocation Off ends static channel priority |
+dls-2.2/1.4.5#3 | receiver | required | DLS 2.2 §1.4.5 p.6 | covered | Voice Allocation On restores static channel priority |
+dls-2.2/1.4.5#4 | receiver | required | DLS 2.2 §1.4.5 p.6 | covered | A device not in DLS mode ignores the Voice Allocation messages |
+dls-2.2/1.4.5#5 | receiver | required | DLS 2.2 §1.4.5 p.6 | covered | Static priority ranks Channel 10 highest, then 1 to 9, then 11 to 16 |
 dls-2.2/1.4.5#6 | receiver | required | DLS 2.2 §1.4.5 p.6 | instrument | With no free oscillator a note takes one from the lowest-priority channel, never from a higher one than its own, releasing notes included; else it does not sound | DLS 2.2 §1.4.5: oscillator stealing is voice allocation; the priority order it reads is row 1.4.5#5
 dls-2.2/1.4.5#7 | receiver | permitted | DLS 2.2 §1.4.5 p.6 | informative | Within the channel priority rule the choice of note to steal is free | DLS 2.2 §1.4.5: permitted
 dls-2.2/1.4.5#8 | receiver | permitted | DLS 2.2 §1.4.5 p.6 | informative | With static priority off any voice allocation may be used | DLS 2.2 §1.4.5: permitted

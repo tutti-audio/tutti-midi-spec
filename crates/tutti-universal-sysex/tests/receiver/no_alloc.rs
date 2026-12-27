@@ -8,7 +8,9 @@ use tutti_units::Losses;
 use tutti_universal_sysex::controller_destination_setting::{
     self as setting, ControlledParameter, Destination,
 };
+use tutti_universal_sysex::dls;
 use tutti_universal_sysex::key_based_instrument_control;
+use tutti_universal_sysex::scalable_polyphony::{ChannelMip, MipTable, MipValue};
 use tutti_universal_sysex::tuning::KeyTable;
 
 use super::*;
@@ -35,6 +37,19 @@ fn key_based(on: u8, number: u8) -> Universal {
         })
         .unwrap();
     Universal::RealTime(universal::RealTime::KeyBasedInstrumentControl(message))
+}
+
+fn mip(pairs: &[(u8, u8)]) -> Universal {
+    let table = pairs
+        .iter()
+        .try_fold(MipTable::new(), |table, &(on, polyphony)| {
+            table.with_pair(ChannelMip {
+                channel: channel(on),
+                polyphony: MipValue::new(polyphony).unwrap(),
+            })
+        })
+        .unwrap();
+    Universal::RealTime(universal::RealTime::ScalablePolyphony(table))
 }
 
 /// The messages a stream picks from, built before anything is measured.
@@ -66,6 +81,10 @@ fn messages() -> Vec<Universal> {
         real_time_routing(control(7)),
         key_based(0, 60),
         key_based(1, 61),
+        Universal::NonRealTime(universal::NonRealTime::Dls(dls::Message::On)),
+        mip(&[(0, 8)]),
+        mip(&[(1, 8)]),
+        mip(&[(0, 8), (1, 8)]),
     ]
 }
 

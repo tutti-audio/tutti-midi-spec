@@ -123,14 +123,17 @@ use tutti_ump::midi2::{ChannelVoice, ControlValue};
 use tutti_units::{Losses, Semitones};
 
 use crate::device_control::{self, master::Master};
+use crate::scalable_polyphony::{MipTable, MipValue};
 use crate::tuning::{
     Capacity, Changed, KeyChanges, KeyTable, Name, NoSuchTuning, NonRealTime, RealTime, Store,
 };
 use crate::{Addressed, DeviceId, Recipient, Universal, universal};
 
+mod device;
 mod keys;
 mod routes;
 
+pub use device::{DLS_CHANNEL_PRIORITY, Dls};
 pub use keys::KeyValueCapacity;
 use routes::{Route, RoutedPitch};
 
@@ -143,6 +146,9 @@ pub struct Config {
     pub tuning: Capacity,
     /// How many values of single keys to make room for (CA-023).
     pub key_values: KeyValueCapacity,
+    /// How many notes at once the instrument sounds, which a Scalable Polyphony table mutes
+    /// channels by. 127 at first, which no value of a table is above.
+    pub polyphony: MipValue,
     /// This device's ID, sent in its replies.
     pub device: DeviceId,
 }
@@ -175,6 +181,7 @@ impl Config {
             channel_voice,
             tuning,
             key_values: KeyValueCapacity::DEFAULT,
+            polyphony: MipValue::MAX,
             device: DeviceId::DEFAULT,
         }
     }
@@ -216,6 +223,11 @@ pub struct Changes {
     pub routes: Set<MidiChannel>,
     /// The channels where a key's [value](Receiver::key_value) was given or taken away.
     pub keys: Set<MidiChannel>,
+    /// The [`dls`](Receiver::dls) mode was told.
+    pub dls: bool,
+    /// A Scalable Polyphony table was taken, so which channels are
+    /// [muted](Receiver::is_muted) may differ.
+    pub mip: bool,
 }
 
 /// How far a key sounds from equal temperament, in the parts the tuning messages move apart.
@@ -306,6 +318,8 @@ pub struct Checkpoint {
     keys: ValuePool,
     key_values: KeyValueCapacity,
     keyed: Set<MidiChannel>,
+    dls: Dls,
+    mip: Option<MipTable>,
 }
 
 /// A [`Checkpoint`] from a receiver with other room; nothing was restored.
@@ -395,6 +409,9 @@ pub struct Receiver<Id> {
     /// The channels that take a Key-Based Instrument Control message.
     keyed: Set<MidiChannel>,
     refused_key_values: Losses,
+    dls: Dls,
+    /// The last Scalable Polyphony table taken since a reset.
+    mip: Option<MipTable>,
     /// Oldest first.
     sounding: Vec<Sounding<Id>>,
     out: Vec<Event<Id>>,
@@ -431,6 +448,8 @@ impl<Id: Copy + Eq> Clone for Receiver<Id> {
             keys: self.keys.clone(),
             keyed: self.keyed,
             refused_key_values: self.refused_key_values,
+            dls: self.dls,
+            mip: self.mip,
             sounding,
             out,
             given: self.given,
@@ -473,6 +492,8 @@ impl<Id: Copy + Eq> Receiver<Id> {
             keys: keys::pool(config.key_values),
             keyed: MidiChannel::all().collect(),
             refused_key_values: Losses::ZERO,
+            dls: Dls::Off,
+            mip: None,
             sounding: Vec::with_capacity(sounding_capacity(notes)),
             out: Vec::with_capacity(config.max_events()),
             given: 0,
@@ -642,6 +663,10 @@ impl<Id: Copy + Eq> Receiver<Id> {
                 reset = Some(value);
             }
         }
+        // SP-MIDI section 2.3.2: a muted channel starts no note and takes everything else.
+        if matches!(message, ChannelVoice::NoteOn { .. }) && self.is_muted(channel) {
+            return None;
+        }
         let program = self.program(channel);
         let read = self.channel_voice.channel_notes().voice_channel(channel);
         let selected = match read {
@@ -771,6 +796,12 @@ impl<Id: Copy + Eq> Receiver<Id> {
             }
             Universal::RealTime(universal::RealTime::ControllerDestinationSetting(message)) => {
                 self.apply_destinations(&message);
+            }
+            Universal::NonRealTime(universal::NonRealTime::Dls(message)) => {
+                self.apply_dls(message);
+            }
+            Universal::RealTime(universal::RealTime::ScalablePolyphony(table)) => {
+                self.apply_mip(table);
             }
             Universal::RealTime(universal::RealTime::KeyBasedInstrumentControl(message)) => {
                 self.apply_key_based(&message);
@@ -1164,6 +1195,8 @@ impl<Id: Copy + Eq> Receiver<Id> {
             keys,
             keyed,
             refused_key_values: _,
+            dls,
+            mip,
             sounding: _,
             out: _,
             given: _,
@@ -1181,6 +1214,8 @@ impl<Id: Copy + Eq> Receiver<Id> {
             keys: keys.clone(),
             key_values: self.config.key_values,
             keyed: *keyed,
+            dls: *dls,
+            mip: *mip,
         }
     }
 
@@ -1232,6 +1267,8 @@ impl<Id: Copy + Eq> Receiver<Id> {
             keys,
             key_values,
             keyed,
+            dls,
+            mip,
         } = checkpoint;
         // Every room is checked before anything changes.
         self.channel_voice.check_capacity(channel_voice)?;
@@ -1263,6 +1300,8 @@ impl<Id: Copy + Eq> Receiver<Id> {
         self.routed = *routed;
         self.routed_pitch = *routed_pitch;
         self.keyed = *keyed;
+        self.dls = *dls;
+        self.mip = *mip;
         self.take_events();
         self.sounding.clear();
         Ok(())
@@ -1292,6 +1331,8 @@ impl<Id: Copy + Eq> Receiver<Id> {
         self.routes = [Route::default(); 16];
         self.routed_pitch = [RoutedPitch::NONE; 16];
         self.keys.clear_all();
+        self.dls = Dls::Off;
+        self.mip = None;
     }
 
     /// Returns the underlying receiver: keys, pedals, controllers, and every note's and channel's

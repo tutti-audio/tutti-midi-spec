@@ -2000,7 +2000,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// was told.
     ///
     /// It is for layers that return a device to some status. Notes, pedals, modes and per-note
-    /// values stay. [`chase`](Self::chase) still writes the difference from a fresh receiver of
+    /// values stay. A channel pitch this moves is reported. [`chase`](Self::chase) still writes the difference from a fresh receiver of
     /// this configuration.
     ///
     /// # Examples
@@ -2037,12 +2037,16 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// ```
     pub fn reset_channel(&mut self, channel: MidiChannel, start: &ChannelSettings) {
         self.output.begin();
+        let pitch = self.channel_parts(channel);
         self.channels[channel.index()] = *start;
         self.moved[channel.index()] = ItemSet::EMPTY;
         for owner in Parameter::owners(channel.index()) {
             self.parameters.clear(owner);
         }
         self.send_per_note_sensitivity(channel);
+        if self.channel_parts(channel) != pitch {
+            self.report_channel_pitch(channel);
+        }
     }
 
     /// Resets the settings of `channel` as Reset All Controllers does (RP-015), but leaves the

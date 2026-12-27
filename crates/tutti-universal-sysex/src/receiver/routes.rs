@@ -285,8 +285,11 @@ impl<Id: Copy + Eq> Receiver<Id> {
         let Some(number) = self.routes[channel.index()].controller() else {
             return;
         };
-        if let Some(control) = &mut self.routes[channel.index()].control {
+        if let Some(control) = &mut self.routes[channel.index()].control
+            && control.position != start.controller(number)
+        {
             control.position = start.controller(number);
+            self.changes.routes.insert(channel);
         }
     }
 
