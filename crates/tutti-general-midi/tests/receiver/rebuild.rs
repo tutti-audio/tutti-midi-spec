@@ -152,12 +152,19 @@ fn effects(random: &mut Random) -> Step {
             &[(random.below(5) as u8, random.below(6) as u8)],
         )),
         2 => {
-            let source = random.pick(&[ControlSource::ChannelPressure, routed(1), routed(71)]);
+            let source = random.pick(&[
+                ControlSource::ChannelPressure,
+                routed(1),
+                routed(7),
+                routed(64),
+                routed(71),
+            ]);
             let pair = (random.below(6) as u8, 0x40 + random.below(8) as u8);
             universal_step(setting(source, on, &[pair]))
         }
         _ => {
-            let controller = random.pick(&[91, 93, 7, 11]);
+            // 39 and 43 are the low parts of 7 and 11.
+            let controller = random.pick(&[91, 93, 7, 11, 39, 43, 64, 66]);
             Step::Voice(on, control_change(controller, random.seven()))
         }
     }
@@ -268,6 +275,17 @@ fn rebuild(mut used: Receiver<u32>, source: &Receiver<u32>) -> Receiver<u32> {
     used
 }
 
+/// The same from a device with a history of its own: `used` keeps what it was told, and is
+/// given the paced chase of `source` against that.
+fn jump(mut used: Receiver<u32>, source: &Receiver<u32>, id: u32) -> Receiver<u32> {
+    end_notes(&mut used, id);
+    let mut told = used.checkpoint();
+    let packets = paced(source, &mut told, Protocol::Midi2, false);
+    feed(&mut used, &packets, false);
+    used.restore_parser_state(&source.parser_state());
+    used
+}
+
 /// Asserts that the two read alike: what acts of them, their status, what each drum channel
 /// ignores, what a chase writes of each, and the notes struck next.
 ///
@@ -341,13 +359,16 @@ fn check(family: fn(&mut Random) -> Step, name: &str) {
             let mut random = Random(seed);
             let mut history = Receiver::new(Group::MIN, config);
             let mut used = Receiver::new(Group::MIN, config);
+            let mut other = Receiver::new(Group::MIN, config);
             let mut id = 0;
             let mut play = |receiver: &mut Receiver<u32>, step: &Step| {
                 id += 1;
                 apply(receiver, step, id);
             };
             for _ in 0..40 {
-                play(&mut used, &among(family, &mut random));
+                let step = among(family, &mut random);
+                play(&mut used, &step);
+                play(&mut other, &step);
             }
             let mut steps: Vec<Step> = (0..random.below(60))
                 .map(|_| among(family, &mut random))
@@ -356,12 +377,28 @@ fn check(family: fn(&mut Random) -> Step, name: &str) {
                 play(&mut history, step);
             }
             let mut rebuilt = rebuild(used, &history);
+            let mut jumped = jump(other, &history, 1_000);
+            // What a chase cannot take back stays, as `a_paced_chase_takes_a_receiver_back`
+            // says of key values.
+            assert_eq!(
+                acting(&history, false),
+                acting(&jumped, false),
+                "{name} {seed}, {:?}, jumped",
+                config.modes
+            );
             for _ in 0..random.below(30) {
                 let step = among(family, &mut random);
                 play(&mut history, &step);
                 play(&mut rebuilt, &step);
+                play(&mut jumped, &step);
                 steps.push(step);
             }
+            assert_eq!(
+                acting(&history, false),
+                acting(&jumped, false),
+                "{name} {seed}, {:?}, read on after a jump",
+                config.modes
+            );
             let what = format!("{name} {seed}, {:?}", config.modes);
             let lifted = steps.iter().any(resets_controllers);
             assert_alike(&mut history, &mut rebuilt, lifted, id + 1, &what);

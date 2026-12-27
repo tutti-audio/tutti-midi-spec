@@ -8,6 +8,7 @@ use tutti_general_midi::receiver::{ChaseCursor, Checkpoint};
 use tutti_midi1::parameter_number::Nrpn;
 use tutti_ump::stream::Protocol;
 use tutti_ump::{Ump, soundfont_nrpn};
+use tutti_universal_sysex::controller_destination_setting::Ranges;
 
 use super::checkpoint::{apply, end_notes};
 use super::protocol::{SEEDS, chase, feed, history, small, tunings};
@@ -38,7 +39,7 @@ pub(super) fn paced(
 
 /// What acts of each Channel, the effects, the Master settings and the tunings: all a receiver keeps that a chase can set, but for
 /// Control Change 3, which has no work whatever routes it, and a routed
-/// controller's own value, which nothing hears and no chase writes.
+/// controller's own value, with its low part, which nothing hears and no chase writes.
 pub(super) fn acting(receiver: &Receiver<u32>, keyed: bool) -> Vec<String> {
     let mut acts = vec![format!(
         "{:?} {:?} {:?}",
@@ -58,14 +59,18 @@ pub(super) fn acting(receiver: &Receiver<u32>, keyed: bool) -> Vec<String> {
         let routed = routing
             .control_change
             .map(|routed| (routed.controller.get(), routed.ranges))
-            .filter(|&(controller, _)| controller != 3);
+            // A route of nothing on a number with no work, which a chase makes to undo a route.
+            .filter(|&(controller, ranges)| {
+                let undefined = matches!(controller, 3 | 9 | 14 | 15 | 20..=31 | 85..=87 | 89 | 90);
+                !(undefined && ranges == Ranges::default())
+            });
         let controllers: Vec<_> = (0..128)
             // The others are events, or have no work: no chase tells them.
             .filter(|number| !matches!(number, 3 | 6 | 38 | 84 | 88 | 96..=101))
             .filter(|&number| {
-                routing
-                    .control_change
-                    .is_none_or(|routed| routed.controller.get() != number)
+                routed.is_none_or(|(routed, _)| {
+                    number != routed && !(routed < 32 && number == routed + 32)
+                })
             })
             .map(|number| {
                 state
