@@ -59,7 +59,8 @@
 //! The request with a bank byte gets a Key-Based Tuning Dump, its bank form (p.4). The dump carries
 //! this device's ID, the program's name and its 128 pitches, with the XOR checksum (p.6). A "no
 //! change" word you stored is sent as equal temperament, the pitch the key plays (p.2). No
-//! Scale/Octave offset or Master Tuning is in it, since the request names no channel.
+//! Scale/Octave offset, channel tuning or Master Tuning is in it: the request names no channel,
+//! and a dump loaded back would tune twice.
 //!
 //! A program with nothing stored is answered too, with equal temperament and a blank name. A bank
 //! or program there is no room for is ignored (p.3) and counted.
@@ -117,6 +118,7 @@ use tutti_midi_receiver::{ReportState, ResetList, ResetLists};
 use tutti_midi_set::Set;
 use tutti_midi1::channel_voice::{self as midi1_voice, NoteNumber};
 use tutti_midi1::control_change::ControllerNumber;
+use tutti_midi1::device_inquiry::IdentityReply;
 use tutti_midi1::parameter_number::{DataEntry, Rpn};
 use tutti_midi1::receiver as midi1;
 use tutti_midi1::receiver::SWITCH_CONTROLLERS;
@@ -132,7 +134,7 @@ use crate::scalable_polyphony::{MipTable, MipValue};
 use crate::tuning::{
     Capacity, Changed, KeyChanges, KeyTable, Name, NoSuchTuning, NonRealTime, RealTime, Store,
 };
-use crate::{Addressed, DeviceId, Recipient, Universal, universal};
+use crate::{Addressed, DeviceId, Recipient, Universal, general_information, universal};
 
 mod chase;
 mod device;
@@ -158,6 +160,9 @@ pub struct Config {
     pub polyphony: MipValue,
     /// This device's ID, sent in its replies.
     pub device: DeviceId,
+    /// Who the device says it is when asked by an Identity Request. With `None` it answers
+    /// none.
+    pub identity: Option<IdentityReply>,
 }
 
 impl Config {
@@ -190,6 +195,7 @@ impl Config {
             key_values: KeyValueCapacity::DEFAULT,
             polyphony: MipValue::MAX,
             device: DeviceId::DEFAULT,
+            identity: None,
         }
     }
 
@@ -220,6 +226,31 @@ impl Config {
     #[must_use]
     pub const fn with_device(mut self, device: DeviceId) -> Self {
         self.device = device;
+        self
+    }
+
+    /// Returns the configuration of a device that answers an Identity Request with `identity`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use core::num::NonZeroUsize;
+    /// use tutti_midi1::device_inquiry::IdentityReply;
+    /// use tutti_midi1::receiver as midi1;
+    /// use tutti_midi_receiver::ChannelSettings;
+    /// use tutti_midi_receiver as channel_voice;
+    /// use tutti_universal_sysex::receiver::Config;
+    /// use tutti_universal_sysex::tuning::Capacity;
+    ///
+    /// let notes = midi1::Config::new(NonZeroUsize::new(16).unwrap());
+    /// let channel = channel_voice::Config::new(notes, ChannelSettings::DEFAULT);
+    /// let identity = IdentityReply::MIDI2_NON_COMMERCIAL;
+    /// let config = Config::new(channel, Capacity::DEFAULT).with_identity(identity);
+    /// assert_eq!(config.identity, Some(identity));
+    /// ```
+    #[must_use]
+    pub const fn with_identity(mut self, identity: IdentityReply) -> Self {
+        self.identity = Some(identity);
         self
     }
 
@@ -1070,6 +1101,8 @@ impl<Id: Copy + Eq> Receiver<Id> {
     ///   read when you render; there is no event.
     /// - **MIDI Tuning** does what [the module docs](self) say. A dump request returns the
     ///   dump.
+    /// - **Identity Request** (M1 p.40) for this device or all devices returns the Identity
+    ///   Reply of [`Config::identity`], if it has one.
     ///
     /// Every other message changes nothing here. See [the type's example](Self#examples).
     pub fn receive_universal(&mut self, heard: Addressed) -> Option<Addressed> {
@@ -1107,6 +1140,11 @@ impl<Id: Copy + Eq> Receiver<Id> {
             }
             Universal::RealTime(universal::RealTime::ControllerDestinationSetting(message)) => {
                 self.apply_destinations(&message);
+            }
+            Universal::NonRealTime(universal::NonRealTime::GeneralInformation(
+                general_information::Message::IdentityRequest,
+            )) => {
+                reply = self.identity_reply(heard.device_id);
             }
             Universal::NonRealTime(universal::NonRealTime::Dls(message)) => {
                 self.apply_dls(message);
@@ -1945,6 +1983,19 @@ impl<Id: Copy + Eq> Receiver<Id> {
             _ => return None,
         };
         Some(if taken { Ok(()) } else { Err(()) })
+    }
+
+    /// The answer to an Identity Request sent to `to`.
+    fn identity_reply(&self, to: Recipient) -> Option<Addressed> {
+        let device = Recipient::Device(self.config.device);
+        if to != Recipient::AllCall && to != device {
+            return None;
+        }
+        let reply = general_information::Message::IdentityReply(self.config.identity?);
+        Some(Addressed {
+            device_id: device,
+            message: Universal::NonRealTime(universal::NonRealTime::GeneralInformation(reply)),
+        })
     }
 
     /// The dump that answers a request sent to `to` for `program`, of `bank` if the request

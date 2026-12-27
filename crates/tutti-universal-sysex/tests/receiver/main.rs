@@ -9,6 +9,7 @@ mod chase;
 mod checkpoint;
 mod device;
 mod dump_request;
+mod identity;
 mod keys;
 mod master_tuning;
 mod mono_return;

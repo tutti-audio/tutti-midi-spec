@@ -104,7 +104,7 @@ m1/rx/mode-messages-end-notes | receiver | recommended | M1 Channel Mode Message
 m1/rx/channel-modes | receiver | required | M1 Channel Modes | covered | Omni and Mono or Poly switch on the Basic Channel, with a defined handling of an unimplemented mode |
 m1/rx/mono-mode | receiver | required | M1 Mono Mode | covered | in Mono a channel sounds one note, legato on overlap |
 m1/rx/voice-assignment | receiver | permitted | M1 Channel Modes | instrument | which voice takes a note, and what a repeated key does | M1 Channel Modes: voice allocation is the receiver own algorithm
-m1/rx/identity-request | receiver | required | M1 Device Inquiry | missing | an Identity Request is answered | no receiver answers it
+m1/rx/identity-request | receiver | required | M1 Device Inquiry | covered | an Identity Request is answered |
 m1/rx/device-id-addressing | receiver | required | M1 System Exclusive | covered | a SysEx for another device ID is not acted on |
 m1/rx/active-sensing | receiver | recommended | M1 Active Sensing | covered | after Active Sensing stops, sounding notes are turned off |
 rp-022/rx/tuning-data | receiver | required | M1 p.18; RP-022 | covered | Coarse Tuning is semitones about 64 in the MSB, Fine Tuning 14 bits about 2000H |
