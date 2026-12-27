@@ -58,8 +58,12 @@ pub struct TimeCode {
 
 /// The four numbers of a position, each named so that none is put in another's place.
 ///
+/// With the `serde` feature the four numbers are saved as they are. [`TimeCode::new`] is what
+/// checks them.
+///
 /// Specification: RP-004, section "Full Message", `hr mn sc fr`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Labels {
     /// Hours, `0` to `23`.
     pub hours: u8,
