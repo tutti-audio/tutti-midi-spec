@@ -415,20 +415,46 @@ pub struct Checkpoint {
 
 impl PartialEq for Checkpoint {
     fn eq(&self, other: &Self) -> bool {
-        let [this, other] = [&*self.record, &*other.record];
-        this.notes.checkpoint() == other.notes.checkpoint()
-            && this.channels == other.channels
-            && this.moved == other.moved
-            && this.master_tuning == other.master_tuning
-            && this.master_tuned == other.master_tuned
-            && this.pitch_control == other.pitch_control
-            && this.system == other.system
-            && this.parser_state() == other.parser_state()
-            && this.parameters == other.parameters
-            && this.output.per_note.stored() == other.output.per_note.stored()
-            && this.output.per_note.pressure_ranges() == other.output.per_note.pressure_ranges()
-            && this.config.parameters == other.config.parameters
-            && this.config.per_note_values == other.config.per_note_values
+        // Every field is named, so that a new one does not compile until it is placed here.
+        let Receiver {
+            group: _,
+            config,
+            notes,
+            channels,
+            moved,
+            start_modes: _,
+            master_tuning,
+            master_tuned,
+            pitch_control,
+            translator: _,
+            soundfont: _,
+            reset_lists: _,
+            parameters,
+            refused: _,
+            system,
+            output,
+        } = &*self.record;
+        let Output {
+            per_note,
+            out: _,
+            given: _,
+            changes: _,
+        } = output;
+        let that = &*other.record;
+        notes.checkpoint() == that.notes.checkpoint()
+            && *channels == that.channels
+            && *moved == that.moved
+            && *master_tuning == that.master_tuning
+            && *master_tuned == that.master_tuned
+            && *pitch_control == that.pitch_control
+            && *system == that.system
+            // The translator and the SoundFont selections, as this record's Group reads them.
+            && self.record.parser_state() == that.parser_state()
+            && *parameters == that.parameters
+            && per_note.stored() == that.output.per_note.stored()
+            && per_note.pressure_ranges() == that.output.per_note.pressure_ranges()
+            && config.parameters == that.config.parameters
+            && config.per_note_values == that.config.per_note_values
     }
 }
 
@@ -2670,27 +2696,53 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// See the example on [`copy_to_record`](Self::copy_to_record).
     pub fn restore_record(&mut self, record: &Receiver<u8>) -> Result<(), CapacityMismatch> {
         self.check_record(record)?;
-        self.parameters.copy_from(&record.parameters);
+        // Every field is named, so that a new one does not compile until it is placed here.
+        let Receiver {
+            group: _,
+            config: _,
+            notes,
+            channels,
+            moved,
+            start_modes: _,
+            master_tuning,
+            master_tuned,
+            pitch_control,
+            translator: _,
+            soundfont: _,
+            reset_lists: _,
+            parameters,
+            refused: _,
+            system,
+            output: kept,
+        } = record;
+        let Output {
+            per_note,
+            out: _,
+            given: _,
+            changes: _,
+        } = kept;
+        self.parameters.copy_from(parameters);
         self.output.begin();
-        let stops = self.notes.restore(&record.notes.checkpoint());
+        let stops = self.notes.restore(&notes.checkpoint());
         self.output
             .out
             .extend(stops.iter().filter_map(|&event| match event {
                 midi1::Event::Stop(id) => Some(Event::Note(midi1::Event::Stop(id))),
                 _ => None,
             }));
-        self.channels = record.channels;
-        self.moved = record.moved;
-        self.master_tuning = record.master_tuning;
-        self.master_tuned = record.master_tuned;
-        self.pitch_control = record.pitch_control;
-        self.system = record.system;
+        self.channels = *channels;
+        self.moved = *moved;
+        self.master_tuning = *master_tuning;
+        self.master_tuned = *master_tuned;
+        self.pitch_control = *pitch_control;
+        self.system = *system;
+        // The translator and the SoundFont selections, as the record's Group reads them.
         self.restore_parser_state(&record.parser_state());
         self.output.per_note.restore(
-            record.output.per_note.stored(),
+            per_note.stored(),
             self.channels
                 .map(|settings| settings.per_note_pitch_bend_sensitivity()),
-            record.output.per_note.pressure_ranges(),
+            per_note.pressure_ranges(),
         );
         self.sound_off_every_channel();
         Ok(())
@@ -2705,18 +2757,37 @@ impl<Id: Copy + Eq> Receiver<Id> {
 
     /// Returns to the state [`new`](Self::new) gave, keeping [`losses`](Self::losses).
     pub fn reset(&mut self) {
-        self.output.begin();
-        self.notes.reset();
-        self.channels = [self.config.start; 16];
-        self.parameters.clear_all();
-        self.moved = [ItemSet::EMPTY; 16];
-        self.output.per_note.clear();
-        self.translator.reset();
-        self.soundfont = [Selector::NONE; 16];
-        self.master_tuning = Semitones::new(0.0);
-        self.master_tuned = Set::from_iter(MidiChannel::all());
-        self.pitch_control = [Semitones::new(0.0); 16];
-        self.system = System::default();
+        // Every field is named, so that a new one does not compile until it is placed here.
+        let Self {
+            group: _,
+            config,
+            notes,
+            channels,
+            moved,
+            start_modes: _,
+            master_tuning,
+            master_tuned,
+            pitch_control,
+            translator,
+            soundfont,
+            reset_lists: _,
+            parameters,
+            refused: _,
+            system,
+            output,
+        } = self;
+        output.begin();
+        notes.reset();
+        *channels = [config.start; 16];
+        parameters.clear_all();
+        *moved = [ItemSet::EMPTY; 16];
+        output.per_note.clear();
+        translator.reset();
+        *soundfont = [Selector::NONE; 16];
+        *master_tuning = Semitones::new(0.0);
+        *master_tuned = Set::from_iter(MidiChannel::all());
+        *pitch_control = [Semitones::new(0.0); 16];
+        *system = System::default();
         self.sound_off_every_channel();
     }
 

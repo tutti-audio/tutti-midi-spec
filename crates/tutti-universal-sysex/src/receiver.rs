@@ -342,19 +342,41 @@ pub struct Checkpoint {
 impl PartialEq for Checkpoint {
     /// It allocates, as [`Checkpoint::new`] does: compare records on the control side.
     fn eq(&self, other: &Self) -> bool {
-        let [this, other] = [&*self.record, &*other.record];
-        this.channel_voice.checkpoint() == other.channel_voice.checkpoint()
-            && this.store.has_same_tunings(&other.store)
-            && this.master == other.master
-            && this.tuned == other.tuned
-            && this.equal_tempered == other.equal_tempered
-            && this.routes == other.routes
-            && this.routed == other.routed
-            && this.routed_pitch == other.routed_pitch
-            && this.keys == other.keys
-            && this.keyed == other.keyed
-            && this.dls == other.dls
-            && this.mip == other.mip
+        // Every field is named, so that a new one does not compile until it is placed here.
+        let Receiver {
+            config: _,
+            channel_voice,
+            store,
+            master,
+            tuned,
+            equal_tempered,
+            routes,
+            routed,
+            routed_pitch,
+            keys,
+            keyed,
+            refused_key_values: _,
+            dls,
+            mip,
+            app_lists: _,
+            sounding: _,
+            out: _,
+            given: _,
+            changes: _,
+        } = &*self.record;
+        let that = &*other.record;
+        channel_voice.checkpoint() == that.channel_voice.checkpoint()
+            && store.has_same_tunings(&that.store)
+            && *master == that.master
+            && *tuned == that.tuned
+            && *equal_tempered == that.equal_tempered
+            && *routes == that.routes
+            && *routed == that.routed
+            && *routed_pitch == that.routed_pitch
+            && *keys == that.keys
+            && *keyed == that.keyed
+            && *dls == that.dls
+            && *mip == that.mip
     }
 }
 
@@ -384,22 +406,45 @@ impl Checkpoint {
     /// assert!(sent == Checkpoint::new(config));
     /// ```
     pub fn reset(&mut self) {
-        let record = &mut *self.record;
-        record.channel_voice.reset();
-        record.store.clear();
-        record.master = Master::new();
-        record.tuned = MidiChannel::all().collect();
-        record.equal_tempered = Set::masked(0);
-        record.routes = [Route::default(); 16];
-        record.routed = MidiChannel::all().collect();
-        record.routed_pitch = [RoutedPitch::NONE; 16];
-        record.keys.clear_all();
-        record.keyed = MidiChannel::all().collect();
-        record.dls = Dls::Off;
-        record.follow_dls_lists();
-        record.mip = None;
-        record.sounding.clear();
-        record.begin();
+        // Every field is named, so that a new one does not compile until it is placed here.
+        let Receiver {
+            config: _,
+            channel_voice,
+            store,
+            master,
+            tuned,
+            equal_tempered,
+            routes,
+            routed,
+            routed_pitch,
+            keys,
+            keyed,
+            refused_key_values: _,
+            dls,
+            mip,
+            app_lists: _,
+            sounding,
+            out,
+            given,
+            changes,
+        } = &mut *self.record;
+        channel_voice.reset();
+        store.clear();
+        *master = Master::new();
+        *tuned = MidiChannel::all().collect();
+        *equal_tempered = Set::masked(0);
+        *routes = [Route::default(); 16];
+        *routed = MidiChannel::all().collect();
+        *routed_pitch = [RoutedPitch::NONE; 16];
+        keys.clear_all();
+        *keyed = MidiChannel::all().collect();
+        *dls = Dls::Off;
+        *mip = None;
+        sounding.clear();
+        out.clear();
+        *given = 0;
+        *changes = Changes::default();
+        self.record.follow_dls_lists();
     }
 
     /// Makes the record of a target that was told nothing: a receiver of `config` with no
