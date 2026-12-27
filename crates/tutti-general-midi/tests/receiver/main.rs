@@ -14,7 +14,6 @@ mod exclusive;
 mod keys;
 mod modes;
 mod no_alloc;
-mod pieces;
 mod programs;
 mod protocol;
 mod returns;
@@ -24,9 +23,12 @@ mod system;
 
 use core::num::NonZeroUsize;
 
+use tutti_general_midi::INITIAL_VALUES;
 use tutti_general_midi::channel::{PERCUSSION_BANK, Role, SOUND_SET_BANK};
-use tutti_general_midi::receiver::{Config, Event, InitializedMode, Receiver};
+use tutti_general_midi::receiver::{Config, InitializedMode, Receiver};
+use tutti_general_midi::system_message::Status;
 use tutti_midi_receiver as channel_voice;
+use tutti_midi_receiver::ChannelSettings;
 use tutti_midi_set::Set;
 use tutti_midi1::channel_voice::NoteNumber;
 use tutti_midi1::control_change::ControllerNumber;
@@ -139,9 +141,50 @@ fn general_midi(mode: gm::Mode) -> Universal {
     Universal::NonRealTime(universal::NonRealTime::GeneralMidi(mode))
 }
 
+/// What a call asked of the instrument.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Event {
+    ChannelVoice(channel_voice::Event<u32>),
+    Role { channel: MidiChannel, role: Role },
+    Reset(Status),
+}
+
+/// Takes what the last call asked: the roles it changed, its events, and a reset, which says the
+/// roles it returned itself.
+fn asked(receiver: &mut Receiver<u32>) -> Vec<Event> {
+    let changes = receiver.take_changes();
+    let mut asked: Vec<Event> = changes
+        .roles
+        .into_iter()
+        .filter(|_| !changes.status)
+        .map(|channel| Event::Role {
+            channel,
+            role: receiver.role(channel),
+        })
+        .collect();
+    asked.extend(core::iter::from_fn(|| receiver.next_event()).map(Event::ChannelVoice));
+    if changes.status {
+        asked.push(Event::Reset(receiver.status()));
+    }
+    asked
+}
+
 /// The note events among `events`.
+/// What a Channel of General MIDI that plays `role` starts with: the initial values, on program
+/// 0 of the role's bank.
+fn general_midi_start(role: Role) -> ChannelSettings {
+    let msb = match role {
+        Role::Melody => SOUND_SET_BANK,
+        Role::Rhythm => PERCUSSION_BANK,
+    };
+    INITIAL_VALUES.with_program(channel_voice::Program {
+        bank: Some(Bank { msb, lsb: U7::MIN }),
+        number: U7::MIN,
+    })
+}
+
 fn notes(
-    events: &[Event<u32>],
+    events: &[Event],
 ) -> Vec<midi1::Event<u32, channel_voice::NoteStart, channel_voice::NoteData>> {
     events
         .iter()
@@ -153,7 +196,7 @@ fn notes(
 }
 
 /// The ids released, in order.
-fn released(events: &[Event<u32>]) -> Vec<u32> {
+fn released(events: &[Event]) -> Vec<u32> {
     notes(events)
         .into_iter()
         .filter_map(|event| match event {
@@ -164,7 +207,7 @@ fn released(events: &[Event<u32>]) -> Vec<u32> {
 }
 
 /// The channel pitches told, in order.
-fn pitches(events: &[Event<u32>]) -> Vec<(u8, f64)> {
+fn pitches(events: &[Event]) -> Vec<(u8, f64)> {
     events
         .iter()
         .filter_map(|event| match event {
@@ -193,17 +236,21 @@ impl Rig {
     }
 
     /// Reads `message` on channel `on`. A Note On takes the next id.
-    fn send(&mut self, on: u8, message: ChannelVoice) -> Vec<Event<u32>> {
+    fn send(&mut self, on: u8, message: ChannelVoice) -> Vec<Event> {
         let id = self.next;
         if matches!(message, ChannelVoice::NoteOn { .. }) {
             self.next += 1;
         }
-        self.receiver
-            .receive(channel(on), message, id, |mut keys| {
-                keys.next_back().map(|key| key.id)
-            })
-            .events
-            .to_vec()
+        self.receiver.receive(channel(on), message, id, |mut keys| {
+            keys.next_back().map(|key| key.id)
+        });
+        asked(&mut self.receiver)
+    }
+
+    /// What a call made on the device asks of the instrument.
+    fn call(&mut self, call: impl FnOnce(&mut Receiver<u32>)) -> Vec<Event> {
+        call(&mut self.receiver);
+        asked(&mut self.receiver)
     }
 
     /// Strikes `number` on channel `on` and returns the note's id.
@@ -219,19 +266,17 @@ impl Rig {
     }
 
     /// Makes channel `on` a Rhythm Channel with the Drum Set `program`, or changes its set.
-    fn drum_set(&mut self, on: u8, program: u8) -> Vec<Event<u32>> {
+    fn drum_set(&mut self, on: u8, program: u8) -> Vec<Event> {
         self.send(on, program_change(program, Some(PERCUSSION_BANK)))
     }
 
     /// Reads a Universal message sent to `to`.
-    fn universal(&mut self, to: Recipient, message: Universal) -> Vec<Event<u32>> {
-        self.receiver
-            .receive_universal(Addressed {
-                device_id: to,
-                message,
-            })
-            .events
-            .to_vec()
+    fn universal(&mut self, to: Recipient, message: Universal) -> Vec<Event> {
+        self.receiver.receive_universal(Addressed {
+            device_id: to,
+            message,
+        });
+        asked(&mut self.receiver)
     }
 
     fn state(&self, on: u8) -> tutti_midi_receiver::ChannelSettings {

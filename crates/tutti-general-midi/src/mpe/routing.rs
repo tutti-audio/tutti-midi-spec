@@ -238,16 +238,16 @@ impl<Id: Copy + Eq, L: Layout, F: FnMut(Ump)> Walk<'_, Id, L, F> {
     /// Routes `controller` of the Member Channel `channel` to nothing.
     fn route(&mut self, channel: MidiChannel, controller: ControllerNumber) {
         if self.zone.now_routes[channel.index()] != Some(controller) {
-            let receiver = &self.receiver.general_midi;
-            receiver.chase_routing_away(channel, controller, &mut *self.emit);
+            self.receiver
+                .chase_routing_away(channel, controller, &mut *self.emit);
             self.zone.take(channel, controller);
         }
     }
 
     /// Routes `controller` of the Manager Channel, so of every Channel, to nothing.
     fn route_all(&mut self, controller: ControllerNumber) {
-        let receiver = &self.receiver.general_midi;
-        receiver.chase_routing_away(self.zone.manager, controller, &mut *self.emit);
+        self.receiver
+            .chase_routing_away(self.zone.manager, controller, &mut *self.emit);
         for channel in self.zone.all() {
             self.zone.take(channel, controller);
         }
@@ -366,7 +366,6 @@ impl<Id: Copy + Eq, L: Layout, F: FnMut(Ump)> Walk<'_, Id, L, F> {
             }
         }
         self.receiver
-            .general_midi
             .chase_control_routing(manager, &mut *self.emit);
         for channel in self.zone.all() {
             self.zone.take(channel, routed);
@@ -624,8 +623,7 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
             routes[at] = self.routed_controller(channel);
             for (pedal, &controller) in PEDALS.iter().enumerate() {
                 values[at][pedal] = lower.channel(channel).controller(controller);
-                positions[at][pedal] =
-                    self.general_midi.positions(channel)[usize::from(controller.get())];
+                positions[at][pedal] = self.position(channel, controller);
             }
         }
         let mut last = [ControlValue::MIN; PEDAL_COUNT];
@@ -701,7 +699,6 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
             if matches!(voice, ChannelVoice::ControlChange { controller: of, .. }
                 if of == controller || controller.lsb() == Some(of))
             {
-                let voice = self.general_midi.with_position(channel, voice, &other);
                 emit(self.packet(channel, voice));
             }
         });

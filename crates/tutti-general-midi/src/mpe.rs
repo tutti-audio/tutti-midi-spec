@@ -146,8 +146,8 @@
 //!
 //! # Capacity
 //!
-//! [`Receiver::new`] reserves all the memory from the [`Config`], and nothing allocates after that.
-//! No call reports more than [`Receiver::max_events`].
+//! [`Receiver::new`] reserves all the memory from the [`Config`], and no message read after that
+//! allocates. [`Receiver::chase`] does. No call reports more than [`Receiver::max_events`].
 
 mod routing;
 
@@ -164,10 +164,10 @@ use tutti_midi1::{MidiChannel, U7};
 use tutti_mpe::receiver::{self as mpe, NoteExpression};
 use tutti_mpe::{Layout, Zones, mcm};
 use tutti_ump::midi2::{Bank, ChannelVoice, ControlValue, Pitch};
-use tutti_ump::{Address, Group, Message, Ump};
+use tutti_ump::{Address, Group, Message, Ump, sysex7};
 use tutti_units::{Losses, Normalized, RoundFrom, Semitones};
-use tutti_universal_sysex::controller_destination_setting;
-use tutti_universal_sysex::tuning::{Capacity, KeyTable, Name, NoSuchTuning};
+use tutti_universal_sysex::controller_destination_setting::{self, ControlSource};
+use tutti_universal_sysex::tuning::{KeyTable, Name, NoSuchTuning};
 use tutti_universal_sysex::{Addressed, Recipient, Universal, universal};
 
 use crate::channel::{PERCUSSION_BANK, Role};
@@ -186,7 +186,22 @@ pub enum Event<Id> {
     ///
     /// It says no channel pitch and no retune for a zone's channels and notes. Those are
     /// [`Expression`](Self::Expression)'s.
-    GeneralMidi(general_midi::Event<Id>),
+    GeneralMidi(tutti_midi_receiver::Event<Id>),
+    /// A channel changed between melody and drums, so its Program Changes pick from the other
+    /// sounds.
+    Role {
+        /// The channel.
+        channel: MidiChannel,
+        /// Its new role.
+        role: Role,
+    },
+    /// The device was reset by a GM System message, or by a System Reset. A
+    /// [`SoundOff`](tutti_midi_receiver::Event::SoundOff) for each channel comes before it.
+    ///
+    /// Mute every sound, tails too, without a click, within
+    /// [`RESET_DEADLINE`](crate::system_message::RESET_DEADLINE). The receiver has already
+    /// forgotten every note, pedal and controller, so read every channel's pitch and level again.
+    Reset(Status),
     /// A new value for one note of a zone, a [`NoteEvent::Control`].
     ///
     /// It is the note's [pitch](NoteControl::Pitch), the whole of it, its
@@ -234,7 +249,7 @@ const CHANNELS: usize = 16;
 /// What the two receivers said during one call, copied out of them before it is read.
 #[derive(Debug)]
 struct InnerEvents<Id> {
-    general_midi: Vec<general_midi::Event<Id>>,
+    general_midi: Vec<tutti_midi_receiver::Event<Id>>,
     zones: Vec<mpe::Event<Id>>,
 }
 
@@ -328,18 +343,15 @@ fn is_for_zone_only(voice: ChannelVoice) -> bool {
 }
 
 /// Whether `event` says a channel's pitch moved.
-fn is_channel_pitch<Id>(event: &general_midi::Event<Id>) -> bool {
-    matches!(
-        event,
-        general_midi::Event::ChannelVoice(tutti_midi_receiver::Event::ChannelPitch { .. })
-    )
+fn is_channel_pitch<Id>(event: &tutti_midi_receiver::Event<Id>) -> bool {
+    matches!(event, tutti_midi_receiver::Event::ChannelPitch { .. })
 }
 
 /// Whether `event` is a note's Stop.
-fn is_stop<Id>(event: general_midi::Event<Id>) -> bool {
+fn is_stop<Id>(event: tutti_midi_receiver::Event<Id>) -> bool {
     matches!(
         event,
-        general_midi::Event::ChannelVoice(tutti_midi_receiver::Event::Note(midi1::Event::Stop(_)))
+        tutti_midi_receiver::Event::Note(midi1::Event::Stop(_))
     )
 }
 
@@ -396,13 +408,12 @@ fn zone_pitch<Id: Copy + Eq, L: Layout>(
         let Some((channel, _)) = sounding(general_midi, id) else {
             return own;
         };
-        let routed_timbre = general_midi
-            .is_routed(channel, ControllerNumber::SOUND_CONTROLLER_5)
+        let routed_timbre = is_routed(general_midi, channel, ControllerNumber::SOUND_CONTROLLER_5)
             .then(|| zones.routed_position(id))
             .flatten();
         let pressure = Normalized::round_from(expression.pressure);
         own - lower.pitch_control(channel)
-            + general_midi.pitch_control_at(channel, pressure.get(), routed_timbre)
+            + pitch_control_at(general_midi, channel, pressure.get(), routed_timbre)
     });
     Some(own.map_or(expression.pitch, |own| {
         Pitch::from(const { NoteNumber::new(0).unwrap() }).offset_by(own + bend)
@@ -442,28 +453,58 @@ fn pitch_control(parts: NotePitch) -> NoteControl {
     }
 }
 
+/// What the routes of `channel` add to its pitch with `pressure`, the routed controller at
+/// `position` where one is given.
+fn pitch_control_at<Id: Copy + Eq>(
+    general_midi: &general_midi::Receiver<Id>,
+    channel: MidiChannel,
+    pressure: f64,
+    position: Option<ControlValue>,
+) -> Semitones {
+    general_midi
+        .universal_receiver()
+        .controller_destinations(channel)
+        .pitch_offset(Normalized::clamped(pressure), position)
+}
+
+/// Whether `controller`, or the MSB it is the LSB of, is the one `channel` routes.
+fn is_routed<Id: Copy + Eq>(
+    general_midi: &general_midi::Receiver<Id>,
+    channel: MidiChannel,
+    controller: ControllerNumber,
+) -> bool {
+    general_midi
+        .universal_receiver()
+        .controller_destinations(channel)
+        .control_change
+        .and_then(|routed| ControllerNumber::new(routed.controller.get()))
+        .is_some_and(|routed| controller == routed || routed.lsb() == Some(controller))
+}
+
 impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
-    /// Returns the most packets [`chase`](Self::chase) writes for a receiver with room for
-    /// `tuning`.
+    /// Returns the most packets [`chase`](Self::chase) writes for a receiver built with
+    /// `config`.
     ///
     /// # Examples
     ///
     /// ```
     /// use tutti_general_midi::mpe::Receiver;
+    /// use tutti_general_midi::receiver::Config;
+    /// use tutti_units::Semitones;
     /// use tutti_universal_sysex::tuning::Capacity;
+    /// # use core::num::NonZeroUsize;
     ///
-    /// assert!(Receiver::<u32>::chase_messages(Capacity::DEFAULT) > 0);
+    /// let config = Config::new(NonZeroUsize::new(64).unwrap(), Semitones::new(48.0), Capacity::DEFAULT);
+    /// assert!(Receiver::<u32>::chase_messages(&config) > 0);
     /// ```
     #[must_use]
-    pub const fn chase_messages(tuning: Capacity) -> usize {
-        2 * general_midi::Receiver::<u8>::chase_messages(tuning)
-            + mpe::Receiver::<u8, Zones>::CHASE_MESSAGES
-            + routing::MESSAGES
+    pub const fn chase_messages(config: &Config) -> usize {
+        2 * config.chase_messages() + mpe::Receiver::<u8, Zones>::CHASE_MESSAGES + routing::MESSAGES
     }
 
     /// Creates a receiver of `group`'s channels, with no zone.
     ///
-    /// Its General MIDI 2 receiver is built with `config`. This is the only method that allocates.
+    /// Its General MIDI 2 receiver is built with `config`.
     ///
     /// # Examples
     ///
@@ -599,7 +640,11 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
         message: midi1_voice::Message,
     ) -> Option<ChannelVoice> {
         if let midi1_voice::Message::ControlChange { controller, .. } = message
-            && self.general_midi.selected_registered(channel) == Some(Rpn::PITCH_BEND_SENSITIVITY)
+            && self
+                .general_midi
+                .universal_receiver()
+                .selected_registered(channel)
+                == Some(Rpn::PITCH_BEND_SENSITIVITY)
             && let Some(voice) = self.zones.sensitivity_after_step(channel, controller)
         {
             return Some(voice);
@@ -709,18 +754,10 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
                 reply: None,
             };
         }
-        let response = self.general_midi.receive_universal(heard);
-        let reply = response.reply;
-        self.inner_events
-            .general_midi
-            .extend_from_slice(response.events);
-        let reset = self
-            .inner_events
-            .general_midi
-            .iter()
-            .any(|event| matches!(event, general_midi::Event::Reset(_)));
-        self.report_general_midi_events();
+        let reply = self.general_midi.receive_universal(heard);
+        let reset = self.report_general_midi().status;
         if reset {
+            self.out.push(Event::Reset(self.general_midi.status()));
             self.zones.reset_controls();
             for channel in MidiChannel::all() {
                 if self.manager_of(channel).is_some() {
@@ -815,7 +852,7 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
     /// For CC 74, the position is the Member Channel's and Manager Channel's combined, as the third
     /// dimension is. For any other controller, it is the channel's. What it adds to the pitch is in
     /// [`pitch`](Self::pitch) already, and the other effects are your instrument's.
-    /// [`controller_destinations`](general_midi::Receiver::controller_destinations) gives the
+    /// [`controller_destinations`](tutti_universal_sysex::receiver::Receiver::controller_destinations) gives the
     /// ranges, but on a zone's channel not where CC 74 is, which is by note.
     ///
     /// # Examples
@@ -847,6 +884,7 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
         let position = self.zones.routed_position(id)?;
         let mut routed = self
             .general_midi
+            .universal_receiver()
             .controller_destinations(channel)
             .control_change?;
         if routed.controller.get() == ControllerNumber::SOUND_CONTROLLER_5.get() {
@@ -922,9 +960,8 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
     pub fn turn_voices_off(&mut self) -> &[Event<Id>] {
         self.begin();
         self.zones.turn_voices_off();
-        let events = self.general_midi.turn_voices_off();
-        self.inner_events.general_midi.extend_from_slice(events);
-        self.report_general_midi_events();
+        self.general_midi.turn_voices_off();
+        self.report_general_midi();
         &self.out
     }
 
@@ -947,7 +984,7 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
     /// [`general_midi::Receiver::reset`](crate::receiver::Receiver::reset) keeps.
     ///
     /// The events are a Stop for every sounding note, a SoundOff for each channel, then
-    /// [`general_midi::Event::Reset`] of
+    /// [`Event::Reset`] of
     /// [`Status::Initialized`], then what the returned zones do to their channels.
     ///
     /// # Examples
@@ -955,7 +992,6 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
     /// ```
     /// use tutti_general_midi::mpe::Event;
     /// use tutti_general_midi::system_message::Status;
-    /// use tutti_general_midi::receiver::Event as GeneralEvent;
     /// # use core::num::NonZeroUsize;
     /// # use tutti_general_midi::mpe::Receiver;
     /// # use tutti_general_midi::receiver::Config;
@@ -973,7 +1009,7 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
     /// receiver.set_layout(Some(Zones::from_zone(lower.into())));
     ///
     /// let events = receiver.system_reset();
-    /// assert!(events.contains(&Event::GeneralMidi(GeneralEvent::Reset(Status::Initialized))));
+    /// assert!(events.contains(&Event::Reset(Status::Initialized)));
     /// ```
     pub fn system_reset(&mut self) -> &[Event<Id>] {
         self.begin();
@@ -982,19 +1018,20 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
         self.inner_events.zones.extend_from_slice(events);
         self.stop_zone_notes();
         for channel in MidiChannel::all() {
-            for &event in self.general_midi.clear_channel(channel) {
+            self.general_midi.clear_channel(channel);
+            while let Some(event) = self.general_midi.next_event() {
                 if is_stop(event) {
                     self.out.push(Event::GeneralMidi(event));
                 }
             }
         }
         // Every channel's sounds are over.
-        for &event in self.general_midi.reset() {
+        self.general_midi.reset();
+        while let Some(event) = self.general_midi.next_event() {
             self.out.push(Event::GeneralMidi(event));
         }
-        self.out.push(Event::GeneralMidi(general_midi::Event::Reset(
-            Status::Initialized,
-        )));
+        let _ = self.general_midi.take_changes();
+        self.out.push(Event::Reset(Status::Initialized));
         self.inner_events.zones.clear();
         let events = self.zones.set_layout(self.initialized_layout);
         self.inner_events.zones.extend_from_slice(events);
@@ -1063,6 +1100,9 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
     /// routings return to a default is written again. Last comes each zone channel's sensitivity,
     /// mode, Pitch Bend, Channel Pressure and CC 74.
     ///
+    /// It copies the General MIDI 2 receiver to make its record, so it allocates: it is for the
+    /// control side.
+    ///
     /// # Examples
     ///
     /// ```
@@ -1084,7 +1124,7 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
     ///
     /// let mut packets = 0;
     /// receiver.chase(|_| packets += 1);
-    /// assert!(packets > 0 && packets <= Receiver::<u32>::chase_messages(Capacity::DEFAULT));
+    /// assert!(packets > 0 && packets <= Receiver::<u32>::chase_messages(&config));
     /// ```
     pub fn chase(&self, mut emit: impl FnMut(Ump)) {
         self.chase_deactivations(&mut emit);
@@ -1094,7 +1134,7 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
             return;
         }
         for members in [false, true] {
-            self.general_midi.chase_sections(false, |ump| {
+            self.general_midi.chase_without_routes(|ump| {
                 if self.is_chased(ump, members) {
                     emit(ump);
                 }
@@ -1131,9 +1171,6 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
                 if !matches!(voice, ChannelVoice::ControlChange { controller, .. }
                     if is_pedal(controller))
                 {
-                    let voice = self
-                        .general_midi
-                        .with_position(channel, voice, of_the_manager);
                     emit(self.packet(channel, voice));
                 }
             });
@@ -1184,7 +1221,10 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
 
     /// The controller `channel`'s Controller Destination Setting routes.
     fn routed_controller(&self, channel: MidiChannel) -> Option<ControllerNumber> {
-        let routing = self.general_midi.controller_destinations(channel);
+        let routing = self
+            .general_midi
+            .universal_receiver()
+            .controller_destinations(channel);
         ControllerNumber::new(routing.control_change?.controller.get())
     }
 
@@ -1203,7 +1243,6 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
         let mut reset = *state;
         reset.reset_controller(controller, &self.general_midi.initial_values());
         state.chase(&reset, |voice| {
-            let voice = self.general_midi.with_position(channel, voice, &reset);
             emit(self.packet(channel, voice));
         });
     }
@@ -1217,9 +1256,10 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
             .channel_voice_receiver();
         let state = lower.channel(channel);
         let initial = self.general_midi.initial_values();
-        let number = usize::from(controller.get());
-        let position = self.general_midi.positions(channel).get(number);
-        if position != self.general_midi.fresh_positions().get(number) {
+        let routed = self.routed_position(channel);
+        if routed.is_some_and(|(number, position)| {
+            number == controller && position != initial.controller(number)
+        }) {
             return true;
         }
         [Some(controller), controller.lsb()]
@@ -1245,7 +1285,11 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
     fn chase_routes(&self, emit: &mut impl FnMut(Ump)) {
         for channel in MidiChannel::all() {
             match self.manager_of(channel) {
-                None => self.general_midi.chase_route(channel, false, emit),
+                None => {
+                    self.chase_pressure_routing(channel, false, emit);
+                    self.chase_control_routing(channel, emit);
+                    self.chase_position(channel, emit);
+                }
                 Some(manager) if manager == channel => self.chase_zone_routes(manager, emit),
                 Some(_) => {}
             }
@@ -1263,36 +1307,41 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
         };
         for channel in channels() {
             let clear = self.clears_pressure(channel);
-            self.general_midi
-                .chase_pressure_routing(channel, clear, emit);
+            self.chase_pressure_routing(channel, clear, emit);
         }
         let spare = self.chase_zone_controls(manager, emit);
         // The Manager Channel's ranges came with its routing: after it each would route
         // every Channel again.
         for channel in channels().skip(1) {
-            self.general_midi.chase_control_routing(channel, emit);
+            self.chase_control_routing(channel, emit);
         }
         for channel in channels() {
             // What the Manager Channel's write of a number brought every Channel of the zone.
-            let written_here = |controller| self.moved_from_start(manager, controller);
-            self.general_midi
-                .chase_positions(channel, written_here, &mut |ump| {
-                    // The pedals are where the walk left them. A lifted switch of the Manager
-                    // Channel has its value for its position, and written again would lift it on
-                    // every Channel.
-                    let written = matches!(ump.decode(),
-                    Ok(Message::Midi2ChannelVoice(_, voice @ ChannelVoice::ControlChange {
-                        controller,
-                        value,
-                    })) if !is_for_zone_only(voice)
-                        && !is_pedal(controller)
-                        && (channel != manager
-                            || controller != ControllerNumber::PORTAMENTO_ON_OFF
-                            || value.to_u7().is_on()));
-                    if written {
-                        emit(ump);
-                    }
-                });
+            if let Some((controller, value)) = self.routed_position(channel) {
+                let state = self
+                    .general_midi
+                    .universal_receiver()
+                    .channel_voice_receiver()
+                    .channel(channel);
+                let initial = self.general_midi.initial_values();
+                let written = state.last_told(controller).is_some()
+                    || value != initial.controller(controller)
+                    || self.moved_from_start(manager, controller);
+                // The pedals are where the walk left them. A lifted switch of the Manager
+                // Channel has its value for its position, and written again would lift it on
+                // every Channel.
+                let voice = ChannelVoice::control_change(controller, value);
+                if written
+                    && !is_for_zone_only(voice)
+                    && !is_pedal(controller)
+                    && (channel != manager
+                        || controller != ControllerNumber::PORTAMENTO_ON_OFF
+                        || value.to_u7().is_on()
+                        || state.controller(controller) != value)
+                {
+                    emit(self.packet(channel, voice));
+                }
+            }
         }
         let routed = self
             .routed_controller(manager)
@@ -1312,9 +1361,116 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
 
     /// Whether a Channel Pressure that `channel` routes nowhere has to be said so, for a
     /// successor that routed it by its Manager Channel's message.
+    /// The routed controller of `channel` and where it is.
+    fn routed_position(&self, channel: MidiChannel) -> Option<(ControllerNumber, ControlValue)> {
+        let routing = self
+            .general_midi
+            .universal_receiver()
+            .controller_destinations(channel);
+        let routed = routing.control_change?;
+        let number = ControllerNumber::new(routed.controller.get())?;
+        Some((number, routed.position))
+    }
+
+    /// Where `controller` of `channel` is: its routed position, or its value.
+    pub(super) fn position(
+        &self,
+        channel: MidiChannel,
+        controller: ControllerNumber,
+    ) -> ControlValue {
+        match self.routed_position(channel) {
+            Some((routed, position)) if routed == controller => position,
+            _ => self
+                .general_midi
+                .universal_receiver()
+                .channel_voice_receiver()
+                .channel(channel)
+                .controller(controller),
+        }
+    }
+
+    /// Writes a route of `controller` of `channel` with no destinations.
+    pub(super) fn chase_routing_away(
+        &self,
+        channel: MidiChannel,
+        controller: ControllerNumber,
+        emit: &mut impl FnMut(Ump),
+    ) {
+        let Some(number) = controller_destination_setting::ControllerNumber::new(controller.get())
+        else {
+            return;
+        };
+        let source = ControlSource::ControlChange(number);
+        self.chase_destinations(channel, source, Ranges::default(), emit);
+    }
+
+    fn chase_position(&self, channel: MidiChannel, emit: &mut impl FnMut(Ump)) {
+        let Some((controller, value)) = self.routed_position(channel) else {
+            return;
+        };
+        let state = self
+            .general_midi
+            .universal_receiver()
+            .channel_voice_receiver()
+            .channel(channel);
+        let initial = self.general_midi.initial_values();
+        if state.last_told(controller).is_some() || value != initial.controller(controller) {
+            emit(self.packet(channel, ChannelVoice::control_change(controller, value)));
+        }
+    }
+
+    fn chase_pressure_routing(
+        &self,
+        channel: MidiChannel,
+        clear: bool,
+        emit: &mut impl FnMut(Ump),
+    ) {
+        let ranges = self
+            .general_midi
+            .universal_receiver()
+            .controller_destinations(channel)
+            .channel_pressure;
+        if clear || ranges != Ranges::default() {
+            self.chase_destinations(channel, ControlSource::ChannelPressure, ranges, emit);
+        }
+    }
+
+    pub(super) fn chase_control_routing(&self, channel: MidiChannel, emit: &mut impl FnMut(Ump)) {
+        let routing = self
+            .general_midi
+            .universal_receiver()
+            .controller_destinations(channel);
+        if let Some(routed) = routing.control_change {
+            let source = ControlSource::ControlChange(routed.controller);
+            self.chase_destinations(channel, source, routed.ranges, emit);
+        }
+    }
+
+    fn chase_destinations(
+        &self,
+        channel: MidiChannel,
+        source: ControlSource,
+        ranges: Ranges,
+        emit: &mut impl FnMut(Ump),
+    ) {
+        let empty = controller_destination_setting::Message::new(source, channel);
+        let message = ranges.destinations().fold(empty, |message, destination| {
+            message.with_destination(destination).unwrap_or(message)
+        });
+        let message = universal::RealTime::ControllerDestinationSetting(message);
+        let addressed = Addressed {
+            device_id: Recipient::AllCall,
+            message: Universal::RealTime(message),
+        };
+        let payload = addressed.payload();
+        let payload = sysex7::Payload::from(payload.as_slice());
+        sysex7::Packets::from_payload(self.group, payload).for_each(emit);
+    }
+
     fn clears_pressure(&self, channel: MidiChannel) -> bool {
         let none = |of| {
             self.general_midi
+                .universal_receiver()
                 .controller_destinations(of)
                 .channel_pressure
                 == Ranges::default()
@@ -1404,12 +1560,10 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
                 control: NoteControl::Pitch { .. } | NoteControl::Pressure(_),
                 ..
             }) => *told != id,
-            Event::GeneralMidi(general_midi::Event::ChannelVoice(
-                tutti_midi_receiver::Event::Note(
-                    midi1::Event::Start(note)
-                    | midi1::Event::Retarget { to: note, .. }
-                    | midi1::Event::Retrigger { to: note, .. },
-                ),
+            Event::GeneralMidi(tutti_midi_receiver::Event::Note(
+                midi1::Event::Start(note)
+                | midi1::Event::Retarget { to: note, .. }
+                | midi1::Event::Retrigger { to: note, .. },
             )) => {
                 if note.id == id {
                     note.data.pitch = pitch;
@@ -1461,16 +1615,11 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
         id: Id,
         choose: impl FnOnce(midi1::KeysDown<'_, Id, NoteData>) -> Option<Id>,
     ) -> Option<Id> {
-        let received = self.general_midi.receive(channel, message, id, choose);
-        let note = received.note;
-        self.channels |= received.channels;
-        self.changed |= received.changed;
-        self.parameters |= received.parameters;
-        self.inner_events.general_midi.clear();
-        self.inner_events
-            .general_midi
-            .extend_from_slice(received.events);
-        self.report_general_midi_events();
+        let note = self.general_midi.receive(channel, message, id, choose);
+        let changes = self.report_general_midi().universal.base;
+        self.channels |= changes.channels;
+        self.changed |= changes.items;
+        self.parameters |= changes.parameters;
         note
     }
 
@@ -1496,10 +1645,8 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
             }
             // The pedals of a Member Channel are its Manager's.
             Scope::Member(member) if reset => {
-                self.inner_events.general_midi.clear();
-                let events = self.general_midi.reset_controllers(member);
-                self.inner_events.general_midi.extend_from_slice(events);
-                self.report_general_midi_events();
+                self.general_midi.reset_controllers(member);
+                self.report_general_midi();
             }
             _ => {
                 self.receive_general_midi(channel, voice, id, |_| None);
@@ -1513,10 +1660,8 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
         let mut index = 0;
         while index < self.inner_events.zones.len() {
             if let mpe::Event::ResetControls(channel) = self.inner_events.zones[index] {
-                self.inner_events.general_midi.clear();
-                let events = self.general_midi.clear_channel(channel);
-                self.inner_events.general_midi.extend_from_slice(events);
-                self.report_general_midi_events();
+                self.general_midi.clear_channel(channel);
+                self.report_general_midi();
                 if self.manager_of(channel).is_some() {
                     self.make_zone_channel(channel);
                 }
@@ -1541,27 +1686,23 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
     /// for the whole zone. Its Pitch Bend, Channel Pressure, CC 74 and Pitch Bend Sensitivity
     /// are the zone's to combine and set.
     fn follow_manager(&mut self, manager: MidiChannel, channel: MidiChannel) {
-        self.inner_events.general_midi.clear();
-        let events = self.general_midi.copy_channel(manager, channel);
-        self.inner_events.general_midi.extend_from_slice(events);
-        self.report_general_midi_events();
-        let routed = self
-            .general_midi
-            .is_routed(channel, ControllerNumber::SOUND_CONTROLLER_5);
+        self.general_midi.copy_channel(manager, channel);
+        self.report_general_midi();
+        let routed = is_routed(
+            &self.general_midi,
+            channel,
+            ControllerNumber::SOUND_CONTROLLER_5,
+        );
         // The Channel has no note yet, so there is nothing to tell.
         self.zones.route_timbre(channel, routed);
     }
 
     /// A Channel of a zone is a Melody Channel, polyphonic under the zone's own mode.
     fn make_zone_channel(&mut self, channel: MidiChannel) {
-        self.inner_events.general_midi.clear();
-        let events = self.general_midi.set_role(channel, Role::Melody);
-        self.inner_events.general_midi.extend_from_slice(events);
-        self.report_general_midi_events();
-        self.inner_events.general_midi.clear();
-        let events = self.general_midi.set_mono(channel, false);
-        self.inner_events.general_midi.extend_from_slice(events);
-        self.report_general_midi_events();
+        self.general_midi.set_role(channel, Role::Melody);
+        self.report_general_midi();
+        self.general_midi.set_mono(channel, false);
+        self.report_general_midi();
     }
 
     /// The notes the zones stopped go in the General MIDI 2 receiver too.
@@ -1572,8 +1713,7 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
                 self.general_midi.release(id);
                 self.general_midi.end(id);
                 let stop = tutti_midi_receiver::Event::Note(midi1::Event::Stop(id));
-                self.out
-                    .push(Event::GeneralMidi(general_midi::Event::ChannelVoice(stop)));
+                self.out.push(Event::GeneralMidi(stop));
             }
         }
     }
@@ -1605,7 +1745,10 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
     /// Whether the Channel Pressure of the Channel of note `id` is routed to Pitch Control.
     fn pressure_bends(&self, id: Id) -> bool {
         sounding(&self.general_midi, id).is_some_and(|(channel, _)| {
-            let routing = self.general_midi.controller_destinations(channel);
+            let routing = self
+                .general_midi
+                .universal_receiver()
+                .controller_destinations(channel);
             routing.channel_pressure.pitch_offset() != Semitones::new(0.0)
         })
     }
@@ -1634,14 +1777,16 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
             let Some((channel, key)) = sounding(&self.general_midi, id) else {
                 continue;
             };
-            let bends = self
+            let bends = is_routed(
+                &self.general_midi,
+                channel,
+                ControllerNumber::SOUND_CONTROLLER_5,
+            ) && self
                 .general_midi
-                .is_routed(channel, ControllerNumber::SOUND_CONTROLLER_5)
-                && self
-                    .general_midi
-                    .controller_destinations(channel)
-                    .control_change
-                    .is_some_and(|routed| routed.ranges.pitch_offset() != Semitones::new(0.0));
+                .universal_receiver()
+                .controller_destinations(channel)
+                .control_change
+                .is_some_and(|routed| routed.ranges.pitch_offset() != Semitones::new(0.0));
             if bends {
                 self.report_pitch(id, key);
             }
@@ -1650,7 +1795,10 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
 
     /// Whether `channel`'s routings add anything to a pitch.
     fn has_pitch_control(&self, channel: MidiChannel) -> bool {
-        let routing = self.general_midi.controller_destinations(channel);
+        let routing = self
+            .general_midi
+            .universal_receiver()
+            .controller_destinations(channel);
         let none = Semitones::new(0.0);
         routing.channel_pressure.pitch_offset() != none
             || routing
@@ -1667,22 +1815,24 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
         let channel = message.channel;
         let bent = self.has_pitch_control(channel);
         let message = universal::RealTime::ControllerDestinationSetting(message);
-        let response = self.general_midi.receive_universal(Addressed {
+        self.general_midi.receive_universal(Addressed {
             device_id,
             message: Universal::RealTime(message),
         });
+        let _ = self.general_midi.take_changes();
         self.inner_events.general_midi.clear();
         // The notes' pitches are told below, from their own values.
-        self.inner_events.general_midi.extend(
-            response
-                .events
-                .iter()
-                .filter(|event| !is_channel_pitch(event)),
-        );
+        while let Some(event) = self.general_midi.next_event() {
+            if !is_channel_pitch(&event) {
+                self.inner_events.general_midi.push(event);
+            }
+        }
         self.report_general_midi_events();
-        let routed = self
-            .general_midi
-            .is_routed(channel, ControllerNumber::SOUND_CONTROLLER_5);
+        let routed = is_routed(
+            &self.general_midi,
+            channel,
+            ControllerNumber::SOUND_CONTROLLER_5,
+        );
         self.inner_events.zones.clear();
         let events = self.zones.route_timbre(channel, routed);
         self.inner_events.zones.extend_from_slice(events);
@@ -1702,14 +1852,32 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
 
     /// Reports what the General MIDI 2 receiver said, with what it says of the pitch of a
     /// zone's Channels and notes as each note's own, and takes note of the sounds it ended.
+    /// Reports what the last call of the General MIDI 2 receiver said, the roles it changed
+    /// first, and returns what it changed.
+    fn report_general_midi(&mut self) -> general_midi::Changes {
+        let changes = self.general_midi.take_changes();
+        // A reset says itself what it returned.
+        let roles = if changes.status {
+            Set::EMPTY
+        } else {
+            changes.roles
+        };
+        for channel in roles {
+            let role = self.general_midi.role(channel);
+            self.out.push(Event::Role { channel, role });
+        }
+        self.inner_events.general_midi.clear();
+        while let Some(event) = self.general_midi.next_event() {
+            self.inner_events.general_midi.push(event);
+        }
+        self.report_general_midi_events();
+        changes
+    }
+
     fn report_general_midi_events(&mut self) {
         for index in 0..self.inner_events.general_midi.len() {
             let event = self.inner_events.general_midi[index];
-            let general_midi::Event::ChannelVoice(universal) = event else {
-                self.out.push(Event::GeneralMidi(event));
-                continue;
-            };
-            match universal {
+            match event {
                 tutti_midi_receiver::Event::ChannelPitch {
                     channel,
                     channel_tuning,
@@ -1721,14 +1889,13 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
                         .universal_receiver()
                         .channel_voice_receiver();
                     let tuning = channel_tuning - lower.pitch_control(channel);
-                    self.out
-                        .push(Event::GeneralMidi(general_midi::Event::ChannelVoice(
-                            tutti_midi_receiver::Event::ChannelPitch {
-                                channel,
-                                channel_tuning: tuning,
-                                channel_bend: Semitones::new(0.0),
-                            },
-                        )));
+                    self.out.push(Event::GeneralMidi(
+                        tutti_midi_receiver::Event::ChannelPitch {
+                            channel,
+                            channel_tuning: tuning,
+                            channel_bend: Semitones::new(0.0),
+                        },
+                    ));
                     self.report_channel(channel);
                 }
                 tutti_midi_receiver::Event::Retune { id, .. } if self.is_zone_note(id) => {

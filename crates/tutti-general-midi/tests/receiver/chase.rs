@@ -82,7 +82,7 @@ fn a_chase_gives_a_fresh_receiver_the_roles() {
 fn packets(rig: &Rig) -> Vec<Ump> {
     let mut packets = Vec::new();
     rig.receiver.chase(|ump| packets.push(ump));
-    assert!(packets.len() <= Receiver::<u32>::chase_messages(config().tuning));
+    assert!(packets.len() <= rig.receiver.config().chase_messages());
     packets
 }
 
@@ -179,11 +179,17 @@ fn assert_same_channels(successor: &Rig, writer: &Rig, case: &dyn Fn() -> String
         }
         assert_eq!(
             (
-                successor.receiver.controller_destinations(on),
+                successor
+                    .receiver
+                    .universal_receiver()
+                    .controller_destinations(on),
                 successor.channel_pitch(number)
             ),
             (
-                writer.receiver.controller_destinations(on),
+                writer
+                    .receiver
+                    .universal_receiver()
+                    .controller_destinations(on),
                 writer.channel_pitch(number)
             ),
             "channel {number}, {}",
@@ -585,7 +591,10 @@ fn a_controller_reset_without_pedals_leaves_a_routed_pedal_where_it_is() {
     rig.universal(ALL, setting(routed(64), 2, &pitch));
     rig.send(2, control_change(64, 127));
     let position = |rig: &Rig| {
-        let routing = rig.receiver.controller_destinations(channel(2));
+        let routing = rig
+            .receiver
+            .universal_receiver()
+            .controller_destinations(channel(2));
         routing.control_change.map(|control| control.position)
     };
     let down = position(&rig);
@@ -603,7 +612,10 @@ fn pair_reading(rig: &mut Rig, controller: u8) -> (u32, u32, u32) {
     };
     let (msb, lsb) = (value(controller), value(controller + 32));
     rig.universal(ALL, setting(routed(controller), 0, &[(0, 0x40)]));
-    let routing = rig.receiver.controller_destinations(channel(0));
+    let routing = rig
+        .receiver
+        .universal_receiver()
+        .controller_destinations(channel(0));
     (msb, lsb, routing.control_change.unwrap().position.get())
 }
 
@@ -665,5 +677,6 @@ fn a_chase_keeps_the_lsb_that_follows_a_fine_msb() {
         successor.send(on, voice);
     }
     assert_eq!(successor.state(0).controller(number(2)).get(), 0x2334_0000);
-    assert_eq!(pair_reading(&mut successor, 2).2, 0x2345_6789);
+    // A routing sent now takes the pair's 14 bits.
+    assert_eq!(pair_reading(&mut successor, 2).2, 0x2334_0000);
 }

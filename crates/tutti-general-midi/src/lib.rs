@@ -72,7 +72,8 @@
 //!
 //! # Crate features
 //!
-//! - `receiver`: the `receiver` module. It needs `alloc`, and allocates only when it is built.
+//! - `receiver`: the `receiver` module. It needs `alloc`. No message it reads allocates; a
+//!   checkpoint, a copy and a chase do.
 //! - `mpe`: the `mpe` module, which also turns on `receiver`.
 //! - `serde`: saving and loading of [`channel::Role`] and the reverb and chorus settings.
 //!

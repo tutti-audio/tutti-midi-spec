@@ -421,7 +421,7 @@ fn a_rhythm_channel_stays_polyphonic() {
 #[test]
 fn a_channel_the_instrument_marks_as_melody_responds_as_one() {
     let mut rig = Rig::new(config());
-    let events = rig.receiver.set_role(channel(9), Role::Melody).to_vec();
+    let events = rig.call(|receiver| receiver.set_role(channel(9), Role::Melody));
     assert_eq!(
         events,
         [Event::Role {
@@ -429,7 +429,10 @@ fn a_channel_the_instrument_marks_as_melody_responds_as_one() {
             role: Role::Melody
         }]
     );
-    assert_eq!(rig.receiver.set_role(channel(9), Role::Melody), []);
+    assert_eq!(
+        rig.call(|receiver| receiver.set_role(channel(9), Role::Melody)),
+        []
+    );
     let id = rig.strike(9, 60);
     rig.send(9, bend(u32::MAX));
     assert_eq!(rig.channel_pitch(9), 2.0);
@@ -447,7 +450,7 @@ fn a_cleared_channel_is_as_the_status_gives_it() {
     rig.receiver.set_role(channel(9), Role::Melody);
     rig.send(9, control_change(64, 127));
     let id = rig.strike(9, 60);
-    let events = rig.receiver.clear_channel(channel(9)).to_vec();
+    let events = rig.call(|receiver| receiver.clear_channel(channel(9)));
     assert_eq!(notes(&events), [midi1::Event::Stop(id)]);
     assert_eq!(rig.receiver.role(channel(9)), Role::Rhythm);
     assert!(!rig.channel_notes().is_damper_down(channel(9)));
@@ -465,7 +468,7 @@ fn resetting_a_channels_controllers_alone_leaves_its_damper() {
     rig.send(0, bend(u32::MAX));
     let id = rig.strike(0, 60);
     assert_eq!(rig.lift(0, 60), []);
-    let events = rig.receiver.reset_controllers(channel(0)).to_vec();
+    let events = rig.call(|receiver| receiver.reset_controllers(channel(0)));
     assert_eq!(released(&events), []);
     assert_eq!(rig.channel_pitch(0), 0.0);
     assert!(rig.channel_notes().is_damper_down(channel(0)));

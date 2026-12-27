@@ -3,10 +3,28 @@
 
 use super::checkpoint::{Step, apply, end_notes};
 use super::protocol::{SEEDS, chase, feed, history, small, tunings};
+use super::returns::paced;
 use super::*;
-use tutti_general_midi::receiver::Touched;
+use tutti_ump::Ump;
 use tutti_ump::midi2::BendValue;
+use tutti_ump::stream::Protocol;
 use tutti_universal_sysex::tuning::{FrequencyData, KeyTable, Name, NonRealTime};
+
+/// The chase of `receiver` without the Control Changes that write the value a channel starts
+/// with: a drum channel keeps that such a number was told, and no chase has to say so.
+fn says_something(receiver: &Receiver<u32>) -> Vec<Ump> {
+    let fresh = Receiver::<u32>::new(Group::MIN, small(config()));
+    let fresh = fresh.universal_receiver().channel_voice_receiver();
+    let mut packets = chase(receiver);
+    packets.retain(|ump| match ump.decode() {
+        Ok(tutti_ump::Message::Midi2ChannelVoice(
+            address,
+            ChannelVoice::ControlChange { controller, value },
+        )) => fresh.channel(address.channel).controller(controller) != value,
+        _ => true,
+    });
+    packets
+}
 
 /// A successor given the chase and the parser state at a split reads what follows as the one
 /// that read everything does: their chases agree packet for packet afterwards.
@@ -34,8 +52,8 @@ fn a_successor_reads_on(midi1: bool) {
             end_notes(&mut successor, ids);
             end_notes(&mut full, ids);
             assert_eq!(
-                chase(&successor),
-                chase(&full),
+                says_something(&successor),
+                says_something(&full),
                 "MIDI 1.0 {midi1}, seed {seed}, at {split}"
             );
         }
@@ -107,7 +125,7 @@ fn a_successor_has_the_tunings() {
                     continue;
                 }
                 let packets = chase(&full);
-                assert!(packets.len() <= Receiver::<u32>::chase_messages(small(config()).tuning));
+                assert!(packets.len() <= small(config()).chase_messages());
                 let mut successor = Receiver::new(Group::MIN, small(config()));
                 feed(&mut successor, &packets, midi1);
                 let case = || format!("MIDI 1.0 {midi1}, seed {seed}, after {id}");
@@ -115,22 +133,6 @@ fn a_successor_has_the_tunings() {
             }
         }
     }
-}
-
-/// A message to another device sets nothing here, so the returns leave this device's own.
-#[test]
-fn a_message_to_another_device_touches_nothing() {
-    let other = DeviceId::new(5).unwrap();
-    let volume = device_message(device_control::Message::MasterVolume(U14::MIN));
-    let to = |device| Addressed {
-        device_id: Recipient::Device(device),
-        message: volume,
-    };
-    let mut touched = Touched::default();
-    touched.record_universal(DeviceId::DEFAULT, &to(other));
-    assert_eq!(touched, Touched::default());
-    touched.record_universal(other, &to(other));
-    assert_ne!(touched, Touched::default());
 }
 
 /// A store into program 0 of bank 0 ends the equal temperament a System message leaves, and a
@@ -190,9 +192,9 @@ fn per_note_reach(receiver: &mut Receiver<u32>) -> Option<Semitones> {
         .pitch(id)
 }
 
-/// The Per-Note Pitch Bend Sensitivity (RPN 00/07) is chased, and returned.
+/// The Per-Note Pitch Bend Sensitivity (RPN 00/07) is chased, and goes back with a return to the start.
 #[test]
-fn the_per_note_pitch_bend_sensitivity_is_chased_and_returned() {
+fn the_per_note_pitch_bend_sensitivity_is_chased_to_a_position_and_to_the_start() {
     let config = small(config());
     let range = ChannelVoice::RegisteredController {
         controller: Rpn::SENSITIVITY_OF_PER_NOTE_PITCH_BEND,
@@ -208,12 +210,9 @@ fn the_per_note_pitch_bend_sensitivity_is_chased_and_returned() {
         per_note_reach(&mut told.clone())
     );
 
-    let mut touched = Touched::default();
-    touched.record(channel(0), &range);
     let fresh = Receiver::new(Group::MIN, config);
-    let mut back = Vec::new();
-    fresh.chase_returns(&touched, |ump| back.push(ump));
     end_notes(&mut successor, 8);
+    let back = paced(&fresh, &mut successor.checkpoint(), Protocol::Midi2, false);
     feed(&mut successor, &back, false);
     assert_eq!(
         per_note_reach(&mut successor),

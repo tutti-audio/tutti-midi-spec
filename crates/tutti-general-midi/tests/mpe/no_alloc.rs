@@ -92,8 +92,6 @@ fn play(receiver: &mut Receiver<u32>) -> usize {
     receiver.release(1_001);
     receiver.end(1_002);
     count(receiver.turn_voices_off().len());
-    let mut packets = 0;
-    receiver.chase(|_| packets += 1);
     count(
         receiver
             .receive_universal(support::universal(system_on))

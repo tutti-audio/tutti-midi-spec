@@ -263,10 +263,12 @@ fn a_fresh_receiver_fed_the_chase_routes_as_the_original() {
             successor
                 .receiver
                 .general_midi()
+                .universal_receiver()
                 .controller_destinations(channel(on)),
             original
                 .receiver
                 .general_midi()
+                .universal_receiver()
                 .controller_destinations(channel(on)),
             "{on}"
         );
@@ -335,6 +337,7 @@ fn a_chase_of_a_zone_gives_a_pair_as_the_messages_made_it() {
                     let routing = rig
                         .receiver
                         .general_midi()
+                        .universal_receiver()
                         .controller_destinations(channel(on));
                     routing.control_change.map(|c| c.position.get())
                 })

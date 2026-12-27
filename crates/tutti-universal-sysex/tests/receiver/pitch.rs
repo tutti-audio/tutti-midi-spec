@@ -7,6 +7,7 @@ use tutti_ump::midi2::{
     Attribute, BendValue, PerNoteManagement, Pitch, RegisteredPerNoteController,
 };
 use tutti_ump::reserved::MaybeReserved;
+use tutti_universal_sysex::controller_destination_setting as setting;
 
 use super::*;
 
@@ -225,9 +226,16 @@ fn a_listener_that_writes_the_events_into_the_four_parts_has_each_notes_pitch() 
         listener.hear(&rig.universal(message));
         listener.check(&rig, step);
     }
-    rig.receiver
-        .set_pitch_control(channel(0), Semitones::new(-3.0));
-    listener.hear(&rig.receiver.events());
+    // Channel Pressure routed to Pitch Control, three semitones down at full.
+    let routed = setting::Message::new(setting::ControlSource::ChannelPressure, channel(0))
+        .with_destination(setting::Destination {
+            parameter: MaybeReserved::Value(setting::ControlledParameter::Pitch),
+            range: U7::new(0x40 - 3).unwrap(),
+        })
+        .unwrap();
+    let routed = universal::RealTime::ControllerDestinationSetting(routed);
+    listener.hear(&rig.universal(Universal::RealTime(routed)));
+    listener.hear(&rig.send(0, ChannelVoice::ChannelPressure(ControlValue::MAX)));
     listener.check(&rig, "a Pitch Control");
     // Program 1 of the Tuning Program holds what a non-real-time change stored in it.
     let stored = note_change(

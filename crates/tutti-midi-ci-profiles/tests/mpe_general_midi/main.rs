@@ -5,7 +5,7 @@
 use core::num::NonZeroUsize;
 
 use tutti_general_midi::mpe::{Event, Receiver};
-use tutti_general_midi::receiver::{Config, Event as Plain};
+use tutti_general_midi::receiver::Config;
 use tutti_midi_ci_profiles::mpe::{ChannelResponse, Zone, ZoneSet};
 use tutti_midi_receiver as channel_voice;
 use tutti_midi1::channel_voice::NoteNumber;
@@ -71,9 +71,7 @@ fn note_events(
     events
         .iter()
         .filter_map(|event| match event {
-            Event::GeneralMidi(Plain::ChannelVoice(channel_voice::Event::Note(note))) => {
-                Some(*note)
-            }
+            Event::GeneralMidi(channel_voice::Event::Note(note)) => Some(*note),
             _ => None,
         })
         .collect()

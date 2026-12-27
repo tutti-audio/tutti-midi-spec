@@ -3,7 +3,7 @@
 use core::num::NonZeroUsize;
 
 use tutti_general_midi::mpe::{Event, Receiver};
-use tutti_general_midi::receiver::{Config, Event as Plain};
+use tutti_general_midi::receiver::Config;
 use tutti_midi_receiver as plain_channel_voice;
 use tutti_midi_receiver::{Channel, ChannelSettings, ItemSet};
 use tutti_midi_receiver::{NoteControl, NoteEvent};
@@ -84,9 +84,7 @@ pub(crate) fn note_events(
     events
         .iter()
         .filter_map(|event| match event {
-            Event::GeneralMidi(Plain::ChannelVoice(plain_channel_voice::Event::Note(note))) => {
-                Some(*note)
-            }
+            Event::GeneralMidi(plain_channel_voice::Event::Note(note)) => Some(*note),
             _ => None,
         })
         .collect()
@@ -125,11 +123,11 @@ pub(crate) fn pitches(events: &[Event<u32>]) -> Vec<(u32, f64)> {
                 control: NoteControl::Pitch { key, per_note_bend },
                 ..
             }) => Some((*id, (*key + *per_note_bend).get())),
-            Event::GeneralMidi(Plain::ChannelVoice(plain_channel_voice::Event::Note(
+            Event::GeneralMidi(plain_channel_voice::Event::Note(
                 midi1::Event::Start(note)
                 | midi1::Event::Retarget { to: note, .. }
                 | midi1::Event::Retrigger { to: note, .. },
-            ))) => {
+            )) => {
                 let pitch = note.data.pitch;
                 let plain = f64::from(note.key.get());
                 let apart = pitch.key.get() != plain || pitch.per_note_bend.get() != 0.0;

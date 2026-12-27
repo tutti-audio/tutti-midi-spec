@@ -1427,7 +1427,6 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// # let mut receiver = Receiver::<u32>::new(Group::MIN, Config::new(channel, Capacity::DEFAULT));
     /// # let (first, second) = (MidiChannel::MIN, MidiChannel::new(1).unwrap());
     /// # let key = NoteNumber::new(60).unwrap();
-    /// use tutti_units::Semitones as Pitch;
     /// use tutti_ump::midi2::BendValue;
     /// // A full bend is 2 semitones with these initial values.
     /// receiver.receive(first, ChannelVoice::PitchBend(BendValue::MAX), 1, |_| None);
@@ -1435,7 +1434,6 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// let notes = receiver.channel_voice_receiver();
     /// assert_eq!(notes.channel_pitch(second), notes.channel_pitch(first));
     ///
-    /// receiver.set_pitch_control(second, Pitch::new(1.0));
     /// receiver.set_mono(second, true);
     /// receiver.reset_controllers(second);
     /// receiver.reset_channel(second);
@@ -1528,18 +1526,6 @@ impl<Id: Copy + Eq> Receiver<Id> {
         if master.tuning() != before {
             self.master_tuning_moved();
         }
-    }
-
-    /// Moves every note of `channel` by `pitch` more, for a controller routed to Pitch Control
-    /// ([`channel_voice::Receiver::set_pitch_control`](tutti_midi_receiver::Receiver::set_pitch_control)).
-    ///
-    /// [`reset`](Self::reset) returns it to 0.
-    ///
-    /// See the example of [`copy_channel`](Self::copy_channel).
-    pub fn set_pitch_control(&mut self, channel: MidiChannel, pitch: Semitones) {
-        self.begin();
-        self.channel_voice.set_pitch_control(channel, pitch);
-        self.take_events();
     }
 
     /// Turns off every voice of every channel
@@ -1790,7 +1776,8 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// Returns the channels still in equal temperament after a [`reset`](Self::reset).
     ///
     /// These have not selected a tuning, and nothing has been stored into program 0 of bank 0
-    /// since.
+    /// since. A reset keeps what is stored, so this can differ from a new receiver's, which has
+    /// none.
     #[must_use]
     pub fn equal_tempered(&self) -> Set<MidiChannel> {
         self.equal_tempered

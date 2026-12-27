@@ -13,6 +13,7 @@ use super::destinations::{routed, setting};
 use super::effects::global_parameters;
 use super::keys::key_message;
 use super::*;
+use tutti_general_midi::receiver::Changes;
 
 /// What a stream does to a receiver.
 #[derive(Clone, Debug)]
@@ -137,10 +138,10 @@ pub(super) fn stream(mut seed: u64, length: usize, lowest: u8) -> Vec<Step> {
 /// Applies `step`, a Note On as the strike `id`, and writes down what came of it.
 pub(super) fn apply(receiver: &mut Receiver<u32>, step: &Step, id: u32) -> String {
     let voice = |receiver: &mut Receiver<u32>, on, message| {
-        let received = receiver.receive(channel(on), message, id, |mut keys| {
+        let note = receiver.receive(channel(on), message, id, |mut keys| {
             keys.next_back().map(|key| key.id)
         });
-        format!("{received:?}")
+        format!("{note:?} {:?}", all(receiver))
     };
     match step.clone() {
         Step::Voice(on, message) => voice(receiver, on, message),
@@ -154,8 +155,15 @@ pub(super) fn apply(receiver: &mut Receiver<u32>, step: &Step, id: u32) -> Strin
 }
 
 fn heard(receiver: &mut Receiver<u32>, device_id: Recipient, message: Universal) -> String {
-    let response = receiver.receive_universal(Addressed { device_id, message });
-    format!("{response:?}")
+    let reply = receiver.receive_universal(Addressed { device_id, message });
+    format!("{reply:?} {:?}", all(receiver))
+}
+
+/// Everything the last call reports: what it changed, and its events.
+fn all(receiver: &mut Receiver<u32>) -> (Changes, Vec<tutti_midi_receiver::Event<u32>>) {
+    let changes = receiver.take_changes();
+    let events = core::iter::from_fn(|| receiver.next_event()).collect();
+    (changes, events)
 }
 
 pub(super) fn after(steps: &[Step], first: u32) -> Receiver<u32> {
@@ -204,8 +212,8 @@ fn told(receiver: &Receiver<u32>) -> (Vec<String>, Vec<Ump>) {
             (
                 receiver.role(on),
                 receiver.program(on),
-                receiver.controller_destinations(on),
-                receiver.selected_registered(on),
+                receiver.universal_receiver().controller_destinations(on),
+                receiver.universal_receiver().selected_registered(on),
                 voice.channel(on),
                 voice.channel_pitch(on),
             )
@@ -228,10 +236,11 @@ fn a_restored_receiver_goes_on_as_the_one_that_read_everything() {
         let checkpoint = full.checkpoint();
         // One that was elsewhere, with notes sounding.
         let mut jumped = after(&stream(3 + split as u64, 150, 40), 0);
-        assert_no_alloc(|| jumped.restore(&checkpoint).map(<[_]>::len)).expect("the same room");
+        assert_no_alloc(|| jumped.restore(&checkpoint)).expect("the same room");
         let voice = jumped.universal_receiver().channel_voice_receiver();
         assert_eq!(voice.channel_notes().sounding_notes().count(), 0);
         end_notes(&mut full, PREFIX);
+        let _ = (jumped.take_changes(), full.take_changes());
         assert_eq!(told(&jumped), told(&full), "at {split}");
         for (id, step) in (PREFIX + 1..).zip(&follow_up) {
             assert_eq!(
@@ -258,7 +267,7 @@ fn a_checkpoint_of_another_capacity_is_refused() {
     rig.drum_set(10, 8);
     let before = told(&rig.receiver);
     assert_eq!(
-        rig.receiver.restore(&checkpoint).map(<[_]>::len),
+        rig.receiver.restore(&checkpoint),
         Err(CapacityMismatch::Tuning {
             checkpoint: small,
             receiver: config().tuning,

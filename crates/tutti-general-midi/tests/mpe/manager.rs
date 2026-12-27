@@ -2,7 +2,6 @@
 
 use tutti_general_midi::channel::{PERCUSSION_BANK, Role};
 use tutti_general_midi::mpe::{Event, Scope};
-use tutti_general_midi::receiver::Event as Plain;
 
 use crate::support::*;
 
@@ -280,9 +279,9 @@ fn cuts(events: &[Event<u32>]) -> Vec<u8> {
     events
         .iter()
         .filter_map(|event| match event {
-            Event::GeneralMidi(Plain::ChannelVoice(tutti_midi_receiver::Event::SoundOff {
-                channel,
-            })) => Some(channel.get()),
+            Event::GeneralMidi(tutti_midi_receiver::Event::SoundOff { channel }) => {
+                Some(channel.get())
+            }
             _ => None,
         })
         .collect()

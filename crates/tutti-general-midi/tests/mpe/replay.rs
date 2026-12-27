@@ -248,7 +248,12 @@ fn reading(rig: &Rig, on: u8) -> Vec<(String, String)> {
         ("program", format!("{:?}", general_midi.program(at))),
         (
             "routes",
-            format!("{:?}", general_midi.controller_destinations(at)),
+            format!(
+                "{:?}",
+                general_midi
+                    .universal_receiver()
+                    .controller_destinations(at)
+            ),
         ),
         ("pitch", format!("{:?}", lower.channel_pitch(at))),
         ("source", format!("{:?}", notes.portamento_source(at))),

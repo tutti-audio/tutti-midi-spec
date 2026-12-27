@@ -263,6 +263,10 @@ pub(super) fn feed(receiver: &mut Receiver<u32>, packets: &[Ump], midi1: bool) {
             } else {
                 receiver.receive(on, voice, 0, |_| None);
             }
+        } else if let Ok(Message::Midi1ChannelVoice(address, message)) = ump.decode() {
+            if let Some(voice) = receiver.translate(address.channel, message) {
+                receiver.receive(address.channel, voice, 0, |_| None);
+            }
         } else if let Some(universal::Received::Message(heard)) = reader.push(ump) {
             receiver.receive_universal(heard);
         }

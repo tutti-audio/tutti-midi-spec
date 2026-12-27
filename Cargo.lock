@@ -927,6 +927,7 @@ name = "tutti-general-midi"
 version = "0.1.0"
 dependencies = [
  "assert_no_alloc",
+ "criterion",
  "libm",
  "serde",
  "serde_json",

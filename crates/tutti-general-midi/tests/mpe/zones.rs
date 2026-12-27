@@ -2,7 +2,6 @@
 
 use tutti_general_midi::channel::Role;
 use tutti_general_midi::mpe::{Event, Receiver};
-use tutti_general_midi::receiver::Event as Plain;
 use tutti_general_midi::system_message::Status;
 use tutti_mpe::Zones;
 use tutti_mpe::zone::{Configuration, Kind, MemberCount};
@@ -152,7 +151,7 @@ fn a_system_reset_stops_every_note_and_returns_to_the_power_up_zones() {
 
     let events = rig.receiver.system_reset().to_vec();
     assert_eq!(stopped(&events), [zoned, melody, rhythm]);
-    assert!(events.contains(&Event::GeneralMidi(Plain::Reset(Status::Initialized))));
+    assert!(events.contains(&Event::Reset(Status::Initialized)));
     assert_eq!(rig.receiver.zones().layout(), Some(&lower(7)));
     for id in [zoned, melody, rhythm] {
         assert_eq!(rig.pitch(id), None);

@@ -14,7 +14,8 @@ use super::*;
 fn all_16_channels_start_in_mode_3_with_the_initial_values() {
     let mut rig = Rig::new(config());
     for on in 0..16 {
-        assert_eq!(rig.state(on), INITIAL_VALUES);
+        let role = if on == 9 { Role::Rhythm } else { Role::Melody };
+        assert_eq!(rig.state(on), general_midi_start(role));
         let first = rig.strike(on, 60);
         let second = rig.strike(on, 62);
         assert!(rig.pitch(first).is_some(), "channel {on}");
@@ -187,7 +188,7 @@ fn a_configuration_is_a_const() {
 fn a_mode_set_on_the_device_releases_and_reports() {
     let mut rig = Rig::new(config());
     let id = rig.strike(0, 60);
-    let events = rig.receiver.set_mono(channel(0), true).to_vec();
+    let events = rig.call(|receiver| receiver.set_mono(channel(0), true));
     assert_eq!(released(&events), [id]);
-    assert_eq!(rig.receiver.set_mono(channel(0), true), []);
+    assert_eq!(rig.call(|receiver| receiver.set_mono(channel(0), true)), []);
 }

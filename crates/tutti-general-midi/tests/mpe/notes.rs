@@ -56,10 +56,8 @@ fn a_channel_in_no_zone_is_the_general_midi_receivers() {
         control_change(64, 0),
     ] {
         let voice = plain.translate(channel(8), message).unwrap();
-        let alone = plain
-            .receive(channel(8), voice, id, |_| None)
-            .events
-            .to_vec();
+        plain.receive(channel(8), voice, id, |_| None);
+        let alone: Vec<_> = core::iter::from_fn(|| plain.next_event()).collect();
         let beside: Vec<_> = rig
             .send(8, message)
             .into_iter()

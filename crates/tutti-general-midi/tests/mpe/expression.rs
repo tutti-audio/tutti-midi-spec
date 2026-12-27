@@ -1,7 +1,6 @@
 //! A zone note's pitch, pressure and third dimension, and the tuning under them.
 
 use tutti_general_midi::mpe::Event;
-use tutti_general_midi::receiver::Event as Plain;
 use tutti_midi_receiver as plain_channel_voice;
 use tutti_midi_set::Set;
 use tutti_midi1::parameter_number::Rpn;
@@ -21,11 +20,11 @@ fn assert_near(pitch: Option<f64>, semitones: f64) {
 /// channel's tuning.
 fn told(events: &[Event<u32>], on: u8) -> Option<f64> {
     let tuning = events.iter().find_map(|event| match event {
-        Event::GeneralMidi(Plain::ChannelVoice(plain_channel_voice::Event::ChannelPitch {
+        Event::GeneralMidi(plain_channel_voice::Event::ChannelPitch {
             channel: of,
             channel_tuning,
             ..
-        })) if *of == channel(on) => Some(channel_tuning.get()),
+        }) if *of == channel(on) => Some(channel_tuning.get()),
         _ => None,
     })?;
     pitches(events).first().map(|note| note.1 + tuning)

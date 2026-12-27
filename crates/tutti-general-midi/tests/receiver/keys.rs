@@ -66,3 +66,16 @@ fn a_key_of_a_drum_set_keeps_what_it_is_given() {
     );
     assert_eq!(rig.receiver.key_pan(channel(0), number(41)), None);
 }
+
+/// A Rhythm Channel plays program 0 of its bank before any Program Change, so one that names it
+/// is no new Drum Set and leaves the keys what they were given; another is.
+#[test]
+fn a_first_program_0_is_no_new_drum_set() {
+    for (program, kept) in [(0, 100), (8, 64)] {
+        let mut rig = Rig::new(config());
+        rig.universal(ALL, key_message(9, 41, &[(7, 100)]));
+        rig.drum_set(9, program);
+        let volume = rig.receiver.key_controls(channel(9), number(41)).volume;
+        assert_eq!(volume.get(), kept, "{program}");
+    }
+}

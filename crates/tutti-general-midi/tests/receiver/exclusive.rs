@@ -47,7 +47,7 @@ const SETS: [(u8, &[&[u8]]); 10] = [
 ];
 
 /// The notes told to stop, in order.
-fn stopped(events: &[Event<u32>]) -> Vec<u32> {
+fn stopped(events: &[Event]) -> Vec<u32> {
     notes(events)
         .into_iter()
         .filter_map(|event| match event {

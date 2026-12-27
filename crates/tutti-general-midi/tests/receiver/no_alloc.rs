@@ -1,7 +1,10 @@
 //! Nothing allocates after `new`, on the receiver or on its clone, and no call reports more
 //! than [`Config::max_events`].
 
+use core::ops::ControlFlow;
+
 use assert_no_alloc::assert_no_alloc;
+use tutti_general_midi::receiver::{ChaseCursor, Checkpoint};
 use tutti_universal_sysex::tuning::{NonRealTime, Offsets, RealTime, ScaleOctave};
 
 use super::*;
@@ -35,7 +38,8 @@ fn no_call_reports_more_than_max_events() {
     assert_eq!(events.len(), 128);
     assert!(events.len() <= max, "{max}");
     // With no Rhythm Channel before, 15 channels stay tuned and one is left.
-    let mut rig = Rig::new(own_mode(false));
+    let mut rig = Rig::new(super::config());
+    rig.call(|receiver| receiver.set_role(channel(9), Role::Melody));
     rig.universal(ALL, coarse_tuning(0x42));
     let events = rig.drum_set(10, 0);
     assert_eq!(events.len(), 17, "a role and 16 pitches");
@@ -44,7 +48,7 @@ fn no_call_reports_more_than_max_events() {
 
 /// Every entry point, past capacity: notes, pedals, modes, role changes, tuning, master and
 /// System messages, ends. A linear congruential generator with a fixed seed picks them.
-fn play(receiver: &mut Receiver<u32>) -> usize {
+fn play(receiver: &mut Receiver<u32>, told: &mut Checkpoint) -> usize {
     let mut seed = 0x2545_F491_u64;
     let mut random = |below: u64| {
         seed = seed
@@ -87,12 +91,13 @@ fn play(receiver: &mut Receiver<u32>) -> usize {
             }
             30 if random(4) == 0 => {
                 let message = messages[random(messages.len() as u64) as usize];
-                let response = receiver.receive_universal(Addressed {
+                receiver.receive_universal(Addressed {
                     device_id: ALL,
                     message,
                 });
-                assert!(response.events.len() <= max);
-                events += response.events.len();
+                let asked = drained(receiver);
+                assert!(asked <= max);
+                events += asked;
                 continue;
             }
             31 => {
@@ -103,13 +108,24 @@ fn play(receiver: &mut Receiver<u32>) -> usize {
             }
             _ => note_on(number),
         };
-        let received = receiver.receive(on, message, id, |mut keys| keys.next().map(|key| key.id));
-        assert!(received.events.len() <= max);
-        events += received.events.len();
+        receiver.receive(on, message, id, |mut keys| keys.next().map(|key| key.id));
+        let asked = drained(receiver);
+        assert!(asked <= max);
+        events += asked;
     }
-    receiver.chase(|_| {});
+    let mut cursor = ChaseCursor::default();
+    let done = receiver.chase_paced(told, &mut cursor, |_| ControlFlow::Continue(()));
+    assert_eq!(done, Ok(ControlFlow::Continue(())));
     receiver.forget_notes();
     receiver.reset();
+    events
+}
+
+/// The events of the last call, none of them lost.
+fn drained(receiver: &mut Receiver<u32>) -> usize {
+    let events = core::iter::from_fn(|| receiver.next_event()).count();
+    let _ = receiver.take_changes();
+    assert_eq!(receiver.losses().lost, 0);
     events
 }
 
@@ -123,10 +139,8 @@ fn muting_a_whole_group_neither_allocates_nor_passes_max_events() {
         assert_no_alloc(|| {
             for id in 0..200 {
                 let number = [42, 44, 46][id as usize % 3];
-                let events = receiver
-                    .receive(channel(9), note_on(number), id, |_| None)
-                    .events;
-                assert!(events.len() <= max);
+                receiver.receive(channel(9), note_on(number), id, |_| None);
+                assert!(drained(receiver) <= max);
             }
         });
         assert_eq!(
@@ -145,7 +159,10 @@ fn muting_a_whole_group_neither_allocates_nor_passes_max_events() {
 fn no_message_allocates() {
     let mut receiver = Receiver::<u32>::new(Group::MIN, own_mode(false));
     let mut copy = receiver.clone();
-    let (events, copied) = assert_no_alloc(|| (play(&mut receiver), play(&mut copy)));
+    let mut told = [receiver.checkpoint(), copy.checkpoint()];
+    let [first, second] = &mut told;
+    let (events, copied) =
+        assert_no_alloc(|| (play(&mut receiver, first), play(&mut copy, second)));
     assert!(events > 1_000, "the stream does something: {events}");
     assert_eq!(copied, events);
     assert_ne!(receiver.losses(), Losses::ZERO, "and fills the receiver");

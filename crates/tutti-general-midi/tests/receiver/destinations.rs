@@ -33,7 +33,10 @@ fn pressure(word: u32) -> ChannelVoice {
 
 /// The controller channel `on` routes, its Pitch Control and where it is.
 fn control_route(rig: &Rig, on: u8) -> Option<(u8, f64, u32)> {
-    let routing = rig.receiver.controller_destinations(channel(on));
+    let routing = rig
+        .receiver
+        .universal_receiver()
+        .controller_destinations(channel(on));
     routing.control_change.map(|c| {
         let pitch = c.ranges.pitch_offset().get();
         (c.controller.get(), pitch, c.position.get())
@@ -57,6 +60,7 @@ fn channel_pressure_reaches_its_destinations() {
     assert_eq!(pitches(&events), [(6, 2.0)]);
     let ranges = rig
         .receiver
+        .universal_receiver()
         .controller_destinations(channel(6))
         .channel_pressure;
     assert_eq!(
@@ -82,6 +86,7 @@ fn channel_pressure_reaches_its_destinations() {
     rig.universal(ALL, setting(ControlSource::ChannelPressure, 6, &[]));
     assert_eq!(
         rig.receiver
+            .universal_receiver()
             .controller_destinations(channel(6))
             .channel_pressure,
         Ranges::default()
@@ -89,6 +94,7 @@ fn channel_pressure_reaches_its_destinations() {
     rig.universal(ALL, setting(ControlSource::PolyKeyPressure, 6, &example));
     assert_eq!(
         rig.receiver
+            .universal_receiver()
             .controller_destinations(channel(6))
             .channel_pressure,
         Ranges::default(),
@@ -302,6 +308,7 @@ fn a_replaced_controller_returns_to_its_default() {
     assert!(close(rig.state(0).volume().get(), 1.0), "its own job again");
     assert_eq!(
         rig.receiver
+            .universal_receiver()
             .controller_destinations(channel(0))
             .channel_pressure
             .pitch_offset()
@@ -329,7 +336,9 @@ fn a_replaced_pedal_releases_its_notes() {
     rig.send(0, control_change(11, 0));
     rig.universal(ALL, setting(routed(16), 0, &[(0, 0x42)]));
     rig.universal(ALL, setting(routed(11), 0, &[(0, 0x4C)]));
-    assert_eq!(control_route(&rig, 0), Some((11, 12.0, 0xFFFF_FFFF)));
+    // Expression's 127 as a channel starts with it: a MIDI 1.0 MSB.
+    let start = ControlValue::new(0xFE03_F01F);
+    assert_eq!(control_route(&rig, 0), Some((11, 12.0, start.get())));
 }
 
 /// GM2 sections 4.9.1 and 4.9.2: GM1 and GM2 System On set the initial status, with no routing.
