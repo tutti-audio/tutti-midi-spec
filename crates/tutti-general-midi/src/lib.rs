@@ -57,7 +57,9 @@
 //!
 //! **Settings of one drum or one channel's touch**
 //!
-//! - [`percussion`]: which drum notes end early, and which cut each other off.
+//! - [`percussion`]: the drum sounds and their keys, which drum notes end early, and which cut
+//!   each other off.
+//! - [`program`]: the 128 sounds a program number picks and their 16 groups.
 //! - [`key_based_instrument_control`]: volume, pan and effects of a single drum.
 //! - [`controller_destination_setting`](tutti_universal_sysex::controller_destination_setting):
 //!   what pressing harder on a key changes.
@@ -108,6 +110,7 @@ pub mod pan;
 pub mod percussion;
 pub mod pitch_bend_sensitivity;
 pub mod portamento_time;
+pub mod program;
 #[cfg(feature = "receiver")]
 #[cfg_attr(docsrs, doc(cfg(feature = "receiver")))]
 pub mod receiver;
@@ -118,8 +121,7 @@ pub mod system_message;
 /// The MIDI 1.0 numbers and messages this crate takes, re-exported.
 pub use tutti_midi1;
 
-/// The set of channels a receiver is given, re-exported.
-#[cfg(feature = "receiver")]
+/// The sets of channels a receiver is given and of drum sounds, re-exported.
 pub use tutti_midi_set;
 
 /// The MPE zones and note expression the `mpe` module works with, re-exported.

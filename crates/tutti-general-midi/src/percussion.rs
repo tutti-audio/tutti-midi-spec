@@ -5,6 +5,10 @@
 //! drums stop when the key is let go, and some cut each other off, as a closed hi-hat cuts off an
 //! open one. Program numbers here count from 0, one less than the specification's "PC#".
 
+mod sound;
+
+pub use sound::Sound;
+
 use tutti_midi1::U7;
 use tutti_midi1::channel_voice::NoteNumber;
 

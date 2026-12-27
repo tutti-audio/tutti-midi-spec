@@ -1,18 +1,20 @@
 //! The Default Drum Note Map Profile: which drum sound each note plays.
 //!
 //! While this Profile is on for a Channel, each *Note Number* (the key pressed) from 27 to 88 plays
-//! the drum sound that M2-125 section 4.1, Table 5 assigns it. [`Sound`] is that table: the sound,
-//! the set of sounds that cut each other off, the suggested left-right position and the name.
+//! the drum sound that M2-125 section 4.1, Table 5 assigns it. The sounds, their keys and names
+//! are General MIDI's [`Sound`]; [`MutuallyExclusiveSet`] and [`recommended_pan_position`] are
+//! what the table says of each besides.
 //!
 //! [`Controller`] names the controllers the Profile answers per note (section 6.1) and per Channel
 //! (section 5). [`Features`] is a device's answer about its optional features and the notes that
 //! have a sound (section 7.1.3). This crate only describes the controls; your program connects them
 //! to its own sound. [`Level::enabled_level_on`] says whether another device has the Profile on.
 
+use tutti_general_midi::percussion::Sound;
 use tutti_midi_set::{Set, Slot};
 use tutti_midi1::U7;
+use tutti_midi1::control_change::ControllerNumber;
 use tutti_midi1::data_format::first_non_seven_bit;
-use tutti_midi1::{channel_voice::NoteNumber, control_change::ControllerNumber};
 use tutti_ump::midi2::ControlValue;
 use tutti_ump::midi2::RegisteredPerNoteController;
 use tutti_units::{Amplitude, Db, Normalized, Pan, RoundFrom, Unit};
@@ -196,9 +198,11 @@ const PROFILE_NUMBER: U7 = U7::new(0x03).unwrap();
 /// # Examples
 ///
 /// ```
-/// use tutti_midi_ci_profiles::drum_note_map::{MutuallyExclusiveSet, Sound};
+/// use tutti_general_midi::percussion::Sound;
+/// use tutti_midi_ci_profiles::drum_note_map::MutuallyExclusiveSet;
+/// use tutti_midi_ci_profiles::tutti_general_midi;
 ///
-/// let set = Sound::OpenCuica.mutually_exclusive_set().unwrap();
+/// let set = MutuallyExclusiveSet::from_sound(Sound::OpenCuica).unwrap();
 /// assert_eq!(Some(set), MutuallyExclusiveSet::new(4));
 /// ```
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Unit)]
@@ -209,345 +213,124 @@ const PROFILE_NUMBER: U7 = U7::new(0x03).unwrap();
 pub struct MutuallyExclusiveSet(u8);
 
 impl MutuallyExclusiveSet {
+    /// Returns the set `sound` belongs to (M2-125 section 4.1, Table 5), or `None`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_general_midi::percussion::Sound;
+    /// use tutti_midi_ci_profiles::drum_note_map::MutuallyExclusiveSet;
+    /// use tutti_midi_ci_profiles::tutti_general_midi;
+    ///
+    /// let set = MutuallyExclusiveSet::from_sound(Sound::OpenCuica);
+    /// assert_eq!(set, MutuallyExclusiveSet::new(4));
+    /// assert_eq!(MutuallyExclusiveSet::from_sound(Sound::Shaker), None);
+    /// ```
+    #[must_use]
+    pub const fn from_sound(sound: Sound) -> Option<Self> {
+        Self::new(TABLE[sound as usize].0)
+    }
+
     /// The sounds of the set, in order of Note Number.
     ///
     /// # Examples
     ///
     /// ```
-    /// use tutti_midi_ci_profiles::drum_note_map::{MutuallyExclusiveSet, Sound};
+    /// use tutti_general_midi::percussion::Sound;
+    /// use tutti_midi_ci_profiles::drum_note_map::MutuallyExclusiveSet;
+    /// use tutti_midi_ci_profiles::tutti_general_midi;
     ///
     /// let set = MutuallyExclusiveSet::new(4).unwrap();
     /// assert!(set.members().any(|sound| sound == Sound::OpenCuica));
     /// ```
     pub fn members(self) -> impl Iterator<Item = Sound> {
-        Sound::all().filter(move |i| i.mutually_exclusive_set() == Some(self))
+        Sound::all().filter(move |&sound| Self::from_sound(sound) == Some(self))
     }
 }
 
-/// A drum sound of the map, named for what its note plays.
-///
-/// The names are those of the General MIDI percussion sounds. A device chooses the tone of each
-/// sound; the Profile defines only its role (M2-125 section 4.1, Table 5).
+/// What Table 5 says of each [`Sound`] besides its name, in order of key: the Mutually Exclusive
+/// Set, 0 for none, and the recommended pan in percent, negative to the left.
+#[rustfmt::skip]
+const TABLE: [(u8, i8); 62] = [
+    (0, -23), // High Q
+    (0, -23), // Slap
+    (7, -16), // Scratch Push
+    (7, -16), // Scratch Pull
+    (0, 0), // Sticks
+    (0, -16), // Square Click
+    (0, 0), // Metronome Click
+    (0, 0), // Metronome Bell
+    (0, 0), // Acoustic Bass Drum
+    (0, 0), // Bass Drum 1
+    (0, 0), // Side Stick
+    (0, 0), // Acoustic Snare
+    (0, -16), // Hand Clap
+    (0, 0), // Electric Snare
+    (0, -47), // Low Floor Tom
+    (1, 32), // Closed Hi-hat
+    (0, -28), // High Floor Tom
+    (1, 32), // Pedal Hi-hat
+    (0, -9), // Low Tom
+    (1, 32), // Open Hi-hat
+    (0, 10), // Low-Mid Tom
+    (0, 29), // High Mid Tom
+    (0, 32), // Crash Cymbal 1
+    (0, 48), // High Tom
+    (0, -31), // Ride Cymbal 1
+    (0, -31), // Chinese Cymbal
+    (0, -31), // Ride Bell
+    (0, 16), // Tambourine
+    (0, -16), // Splash Cymbal
+    (0, 32), // Cowbell
+    (0, -31), // Crash Cymbal 2
+    (0, -55), // Vibra-slap
+    (0, -31), // Ride Cymbal 2
+    (0, 56), // High Bongo
+    (0, 56), // Low Bongo
+    (0, -39), // Mute High Conga
+    (0, -39), // Open High Conga
+    (0, -39), // Low Conga
+    (0, 32), // High Timbale
+    (0, 32), // Low Timbale
+    (0, -55), // High Agogo
+    (0, -55), // Low Agogo
+    (0, -55), // Cabasa
+    (0, -63), // Maracas
+    (2, 56), // Short Whistle
+    (2, 56), // Long Whistle
+    (3, 48), // Short Guiro
+    (3, 48), // Long Guiro
+    (0, 32), // Claves
+    (0, 56), // High Wood Block
+    (0, 56), // Low Wood Block
+    (4, -31), // Mute Cuica
+    (4, -31), // Open Cuica
+    (5, -63), // Mute Triangle
+    (5, -63), // Open Triangle
+    (0, 48), // Shaker
+    (0, 56), // Jingle Bell
+    (0, 60), // Bell Tree
+    (0, -47), // Castanets
+    (6, -31), // Mute Surdo
+    (6, -31), // Open Surdo
+    (0, 0), // Applause
+];
+
+/// The recommended (optional) pan position of `sound` (M2-125 section 4.1, Table 5).
 ///
 /// # Examples
 ///
 /// ```
-/// use tutti_midi_ci_profiles::drum_note_map::Sound;
+/// use tutti_general_midi::percussion::Sound;
+/// use tutti_midi_ci_profiles::drum_note_map::recommended_pan_position;
+/// use tutti_midi_ci_profiles::tutti_general_midi;
+/// use tutti_units::Pan;
 ///
-/// assert_eq!(Sound::all().next(), Some(Sound::HighQ));
-/// assert_eq!(Sound::HighQ.note_number(), Sound::FIRST_NOTE);
+/// assert_eq!(recommended_pan_position(Sound::Applause), Pan::clamped(0.0));
 /// ```
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum Sound {
-    /// The High Q sound, on Note Number 27.
-    HighQ,
-    /// The Slap sound, on Note Number 28.
-    Slap,
-    /// The Scratch Push sound, on Note Number 29.
-    ScratchPush,
-    /// The Scratch Pull sound, on Note Number 30.
-    ScratchPull,
-    /// The Sticks sound, on Note Number 31.
-    Sticks,
-    /// The Square Click sound, on Note Number 32.
-    SquareClick,
-    /// The Metronome Click sound, on Note Number 33.
-    MetronomeClick,
-    /// The Metronome Bell sound, on Note Number 34.
-    MetronomeBell,
-    /// The Acoustic Bass Drum sound, on Note Number 35.
-    AcousticBassDrum,
-    /// The Bass Drum 1 sound, on Note Number 36.
-    BassDrum1,
-    /// The Side Stick sound, on Note Number 37.
-    SideStick,
-    /// The Acoustic Snare sound, on Note Number 38.
-    AcousticSnare,
-    /// The Hand Clap sound, on Note Number 39.
-    HandClap,
-    /// The Electric Snare sound, on Note Number 40.
-    ElectricSnare,
-    /// The Low Floor Tom sound, on Note Number 41.
-    LowFloorTom,
-    /// The Closed Hi-hat sound, on Note Number 42.
-    ClosedHiHat,
-    /// The High Floor Tom sound, on Note Number 43.
-    HighFloorTom,
-    /// The Pedal Hi-hat sound, on Note Number 44.
-    PedalHiHat,
-    /// The Low Tom sound, on Note Number 45.
-    LowTom,
-    /// The Open Hi-hat sound, on Note Number 46.
-    OpenHiHat,
-    /// The Low-Mid Tom sound, on Note Number 47.
-    LowMidTom,
-    /// The High Mid Tom sound, on Note Number 48.
-    HighMidTom,
-    /// The Crash Cymbal 1 sound, on Note Number 49.
-    CrashCymbal1,
-    /// The High Tom sound, on Note Number 50.
-    HighTom,
-    /// The Ride Cymbal 1 sound, on Note Number 51.
-    RideCymbal1,
-    /// The Chinese Cymbal sound, on Note Number 52.
-    ChineseCymbal,
-    /// The Ride Bell sound, on Note Number 53.
-    RideBell,
-    /// The Tambourine sound, on Note Number 54.
-    Tambourine,
-    /// The Splash Cymbal sound, on Note Number 55.
-    SplashCymbal,
-    /// The Cowbell sound, on Note Number 56.
-    Cowbell,
-    /// The Crash Cymbal 2 sound, on Note Number 57.
-    CrashCymbal2,
-    /// The Vibra-slap sound, on Note Number 58.
-    VibraSlap,
-    /// The Ride Cymbal 2 sound, on Note Number 59.
-    RideCymbal2,
-    /// The High Bongo sound, on Note Number 60.
-    HighBongo,
-    /// The Low Bongo sound, on Note Number 61.
-    LowBongo,
-    /// The Mute High Conga sound, on Note Number 62.
-    MuteHighConga,
-    /// The Open High Conga sound, on Note Number 63.
-    OpenHighConga,
-    /// The Low Conga sound, on Note Number 64.
-    LowConga,
-    /// The High Timbale sound, on Note Number 65.
-    HighTimbale,
-    /// The Low Timbale sound, on Note Number 66.
-    LowTimbale,
-    /// The High Agogo sound, on Note Number 67.
-    HighAgogo,
-    /// The Low Agogo sound, on Note Number 68.
-    LowAgogo,
-    /// The Cabasa sound, on Note Number 69.
-    Cabasa,
-    /// The Maracas sound, on Note Number 70.
-    Maracas,
-    /// The Short Whistle sound, on Note Number 71.
-    ShortWhistle,
-    /// The Long Whistle sound, on Note Number 72.
-    LongWhistle,
-    /// The Short Guiro sound, on Note Number 73.
-    ShortGuiro,
-    /// The Long Guiro sound, on Note Number 74.
-    LongGuiro,
-    /// The Claves sound, on Note Number 75.
-    Claves,
-    /// The High Wood Block sound, on Note Number 76.
-    HighWoodBlock,
-    /// The Low Wood Block sound, on Note Number 77.
-    LowWoodBlock,
-    /// The Mute Cuica sound, on Note Number 78.
-    MuteCuica,
-    /// The Open Cuica sound, on Note Number 79.
-    OpenCuica,
-    /// The Mute Triangle sound, on Note Number 80.
-    MuteTriangle,
-    /// The Open Triangle sound, on Note Number 81.
-    OpenTriangle,
-    /// The Shaker sound, on Note Number 82.
-    Shaker,
-    /// The Jingle Bell sound, on Note Number 83.
-    JingleBell,
-    /// The Bell Tree sound, on Note Number 84.
-    BellTree,
-    /// The Castanets sound, on Note Number 85.
-    Castanets,
-    /// The Mute Surdo sound, on Note Number 86.
-    MuteSurdo,
-    /// The Open Surdo sound, on Note Number 87.
-    OpenSurdo,
-    /// The Applause sound, on Note Number 88.
-    Applause,
-}
-
-/// One row of Table 5.
-struct Row {
-    instrument: Sound,
-    name: &'static str,
-    /// The Mutually Exclusive Set, 0 for none.
-    set: u8,
-    /// The recommended pan in percent, negative to the left.
-    pan: i8,
-}
-
-const fn row(instrument: Sound, name: &'static str, set: u8, pan: i8) -> Row {
-    Row {
-        instrument,
-        name,
-        set,
-        pan,
-    }
-}
-
-/// Table 5, in order of Note Number from [`Sound::FIRST_NOTE`].
-const TABLE: [Row; 62] = [
-    row(Sound::HighQ, "High Q", 0, -23),
-    row(Sound::Slap, "Slap", 0, -23),
-    row(Sound::ScratchPush, "Scratch Push", 7, -16),
-    row(Sound::ScratchPull, "Scratch Pull", 7, -16),
-    row(Sound::Sticks, "Sticks", 0, 0),
-    row(Sound::SquareClick, "Square Click", 0, -16),
-    row(Sound::MetronomeClick, "Metronome Click", 0, 0),
-    row(Sound::MetronomeBell, "Metronome Bell", 0, 0),
-    row(Sound::AcousticBassDrum, "Acoustic Bass Drum", 0, 0),
-    row(Sound::BassDrum1, "Bass Drum 1", 0, 0),
-    row(Sound::SideStick, "Side Stick", 0, 0),
-    row(Sound::AcousticSnare, "Acoustic Snare", 0, 0),
-    row(Sound::HandClap, "Hand Clap", 0, -16),
-    row(Sound::ElectricSnare, "Electric Snare", 0, 0),
-    row(Sound::LowFloorTom, "Low Floor Tom", 0, -47),
-    row(Sound::ClosedHiHat, "Closed Hi-hat", 1, 32),
-    row(Sound::HighFloorTom, "High Floor Tom", 0, -28),
-    row(Sound::PedalHiHat, "Pedal Hi-hat", 1, 32),
-    row(Sound::LowTom, "Low Tom", 0, -9),
-    row(Sound::OpenHiHat, "Open Hi-hat", 1, 32),
-    row(Sound::LowMidTom, "Low-Mid Tom", 0, 10),
-    row(Sound::HighMidTom, "High Mid Tom", 0, 29),
-    row(Sound::CrashCymbal1, "Crash Cymbal 1", 0, 32),
-    row(Sound::HighTom, "High Tom", 0, 48),
-    row(Sound::RideCymbal1, "Ride Cymbal 1", 0, -31),
-    row(Sound::ChineseCymbal, "Chinese Cymbal", 0, -31),
-    row(Sound::RideBell, "Ride Bell", 0, -31),
-    row(Sound::Tambourine, "Tambourine", 0, 16),
-    row(Sound::SplashCymbal, "Splash Cymbal", 0, -16),
-    row(Sound::Cowbell, "Cowbell", 0, 32),
-    row(Sound::CrashCymbal2, "Crash Cymbal 2", 0, -31),
-    row(Sound::VibraSlap, "Vibra-slap", 0, -55),
-    row(Sound::RideCymbal2, "Ride Cymbal 2", 0, -31),
-    row(Sound::HighBongo, "High Bongo", 0, 56),
-    row(Sound::LowBongo, "Low Bongo", 0, 56),
-    row(Sound::MuteHighConga, "Mute High Conga", 0, -39),
-    row(Sound::OpenHighConga, "Open High Conga", 0, -39),
-    row(Sound::LowConga, "Low Conga", 0, -39),
-    row(Sound::HighTimbale, "High Timbale", 0, 32),
-    row(Sound::LowTimbale, "Low Timbale", 0, 32),
-    row(Sound::HighAgogo, "High Agogo", 0, -55),
-    row(Sound::LowAgogo, "Low Agogo", 0, -55),
-    row(Sound::Cabasa, "Cabasa", 0, -55),
-    row(Sound::Maracas, "Maracas", 0, -63),
-    row(Sound::ShortWhistle, "Short Whistle", 2, 56),
-    row(Sound::LongWhistle, "Long Whistle", 2, 56),
-    row(Sound::ShortGuiro, "Short Guiro", 3, 48),
-    row(Sound::LongGuiro, "Long Guiro", 3, 48),
-    row(Sound::Claves, "Claves", 0, 32),
-    row(Sound::HighWoodBlock, "High Wood Block", 0, 56),
-    row(Sound::LowWoodBlock, "Low Wood Block", 0, 56),
-    row(Sound::MuteCuica, "Mute Cuica", 4, -31),
-    row(Sound::OpenCuica, "Open Cuica", 4, -31),
-    row(Sound::MuteTriangle, "Mute Triangle", 5, -63),
-    row(Sound::OpenTriangle, "Open Triangle", 5, -63),
-    row(Sound::Shaker, "Shaker", 0, 48),
-    row(Sound::JingleBell, "Jingle Bell", 0, 56),
-    row(Sound::BellTree, "Bell Tree", 0, 60),
-    row(Sound::Castanets, "Castanets", 0, -47),
-    row(Sound::MuteSurdo, "Mute Surdo", 6, -31),
-    row(Sound::OpenSurdo, "Open Surdo", 6, -31),
-    row(Sound::Applause, "Applause", 0, 0),
-];
-
-impl Sound {
-    /// The lowest Note Number of the map (27).
-    pub const FIRST_NOTE: NoteNumber = NoteNumber::new(27).unwrap();
-    /// The highest Note Number of the map (88).
-    pub const LAST_NOTE: NoteNumber = NoteNumber::new(88).unwrap();
-
-    /// Returns the instrument on `note`, or `None` for a Note Number outside 27 to 88.
-    /// A device may place extra sounds on 0 through 26 and 89 through 127
-    /// (M2-125 §4.1); the map does not name them.
-    ///
-    /// # Examples
-    ///
-    /// ```
-    /// use tutti_midi_ci_profiles::drum_note_map::Sound;
-    /// use tutti_midi1::channel_voice::NoteNumber;
-    ///
-    /// let snare = Sound::from_note_number(NoteNumber::new(38).unwrap());
-    /// assert_eq!(snare, Some(Sound::AcousticSnare));
-    /// assert_eq!(Sound::from_note_number(NoteNumber::new(10).unwrap()), None);
-    /// ```
-    #[must_use]
-    pub const fn from_note_number(note: NoteNumber) -> Option<Self> {
-        let n = note.get();
-        if n >= Self::FIRST_NOTE.get() && n <= Self::LAST_NOTE.get() {
-            Some(TABLE[(n - Self::FIRST_NOTE.get()) as usize].instrument)
-        } else {
-            None
-        }
-    }
-
-    /// Every instrument, in order of Note Number.
-    pub fn all() -> impl Iterator<Item = Self> {
-        TABLE.iter().map(|row| row.instrument)
-    }
-
-    const fn index(self) -> usize {
-        self as usize
-    }
-
-    /// The Note Number the instrument plays on.
-    ///
-    /// # Examples
-    ///
-    /// ```
-    /// use tutti_midi_ci_profiles::drum_note_map::Sound;
-    ///
-    /// assert_eq!(Sound::AcousticSnare.note_number().get(), 38);
-    /// ```
-    #[must_use]
-    pub const fn note_number(self) -> NoteNumber {
-        // The discriminant is at most 61, so the note is at most 88 and
-        // `masked` leaves it unchanged.
-        NoteNumber::masked(Self::FIRST_NOTE.get() + self as u8)
-    }
-
-    /// Returns the name the specification gives the sound (Table 5).
-    ///
-    /// # Examples
-    ///
-    /// ```
-    /// use tutti_midi_ci_profiles::drum_note_map::Sound;
-    ///
-    /// assert_eq!(Sound::Shaker.name(), "Shaker");
-    /// ```
-    #[must_use]
-    pub const fn name(self) -> &'static str {
-        TABLE[self.index()].name
-    }
-
-    /// The Mutually Exclusive Set it belongs to, if any.
-    ///
-    /// # Examples
-    ///
-    /// ```
-    /// use tutti_midi_ci_profiles::drum_note_map::Sound;
-    ///
-    /// assert_eq!(Sound::OpenCuica.mutually_exclusive_set().map(|s| s.get()), Some(4));
-    /// assert_eq!(Sound::Shaker.mutually_exclusive_set(), None);
-    /// ```
-    #[must_use]
-    pub const fn mutually_exclusive_set(self) -> Option<MutuallyExclusiveSet> {
-        MutuallyExclusiveSet::new(TABLE[self.index()].set)
-    }
-
-    /// The recommended (optional) pan position (M2-125 §4.1, Table 5).
-    ///
-    /// # Examples
-    ///
-    /// ```
-    /// use tutti_midi_ci_profiles::drum_note_map::Sound;
-    /// use tutti_units::Pan;
-    ///
-    /// assert_eq!(Sound::Applause.recommended_pan_position(), Pan::clamped(0.0));
-    /// ```
-    #[must_use]
-    pub fn recommended_pan_position(self) -> Pan {
-        Pan::clamped(f64::from(TABLE[self.index()].pan) / 100.0)
-    }
+#[must_use]
+pub fn recommended_pan_position(sound: Sound) -> Pan {
+    Pan::clamped(f64::from(TABLE[sound as usize].1) / 100.0)
 }
 
 /// A control the Profile responds to on a Note Number or a Channel (M2-125 §5
@@ -707,21 +490,6 @@ impl Controller {
             | Self::DecayTime => Some(ControlValue::CENTER),
             Self::Pan | Self::ReverbSendLevel => None,
         }
-    }
-}
-
-impl Slot for Sound {
-    type Bits = u64;
-
-    const SLOTS: u64 = (1 << TABLE.len()) - 1;
-
-    fn position(self) -> u8 {
-        // The discriminant is at most 61.
-        self as u8
-    }
-
-    fn from_position(slot: u8) -> Option<Self> {
-        TABLE.get(usize::from(slot)).map(|row| row.instrument)
     }
 }
 

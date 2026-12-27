@@ -20,7 +20,6 @@ default = []
 serde = ["dep:serde", "tutti-midi1/serde", "tutti-ump/serde", "tutti-universal-sysex/serde"]
 # The General MIDI 2 receiver (`receiver::Receiver`), over tutti-universal-sysex's.
 receiver = [
-    "dep:tutti-midi-set",
     "tutti-midi1/receiver",
     "dep:tutti-midi-receiver",
     "tutti-universal-sysex/receiver",
@@ -35,7 +34,7 @@ tutti-midi1 = { workspace = true }
 tutti-ump = { workspace = true }
 tutti-universal-sysex = { workspace = true }
 tutti-midi-receiver = { workspace = true, optional = true }
-tutti-midi-set = { workspace = true, optional = true }
+tutti-midi-set = { workspace = true }
 tutti-mpe = { workspace = true, optional = true }
 serde = { workspace = true, optional = true }
 

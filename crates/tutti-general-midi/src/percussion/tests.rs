@@ -79,3 +79,68 @@ fn each_drum_set_presets_the_appendix_s_pans() {
         }
     }
 }
+
+/// RP-003 Table 3, keys 35 to 81, each with the sound it names. The names differ from the table's
+/// only in spelling ("Hi" for "High", "Vibraslap").
+///
+/// Spec: rp-003/t.3#1
+#[test]
+fn each_key_from_35_to_81_names_its_drum_sound() {
+    let table = [
+        "Acoustic Bass Drum",
+        "Bass Drum 1",
+        "Side Stick",
+        "Acoustic Snare",
+        "Hand Clap",
+        "Electric Snare",
+        "Low Floor Tom",
+        "Closed Hi-hat",
+        "High Floor Tom",
+        "Pedal Hi-hat",
+        "Low Tom",
+        "Open Hi-hat",
+        "Low-Mid Tom",
+        "High Mid Tom",
+        "Crash Cymbal 1",
+        "High Tom",
+        "Ride Cymbal 1",
+        "Chinese Cymbal",
+        "Ride Bell",
+        "Tambourine",
+        "Splash Cymbal",
+        "Cowbell",
+        "Crash Cymbal 2",
+        "Vibra-slap",
+        "Ride Cymbal 2",
+        "High Bongo",
+        "Low Bongo",
+        "Mute High Conga",
+        "Open High Conga",
+        "Low Conga",
+        "High Timbale",
+        "Low Timbale",
+        "High Agogo",
+        "Low Agogo",
+        "Cabasa",
+        "Maracas",
+        "Short Whistle",
+        "Long Whistle",
+        "Short Guiro",
+        "Long Guiro",
+        "Claves",
+        "High Wood Block",
+        "Low Wood Block",
+        "Mute Cuica",
+        "Open Cuica",
+        "Mute Triangle",
+        "Open Triangle",
+    ];
+    let named: Vec<_> = (35..=81)
+        .map(|key| {
+            let sound = Sound::from_note_number(NoteNumber::new(key).unwrap()).unwrap();
+            assert_eq!(sound.note_number().get(), key);
+            sound.name()
+        })
+        .collect();
+    assert_eq!(named, table);
+}

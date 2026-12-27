@@ -33,7 +33,7 @@
 //! | Drawbar Organ | M2-121 | [`drawbar_organ::Level`], [`drawbar_organ::Drawbar`] | [`drawbar_organ::Features`] | none |
 //! | Rotary Speaker | M2-122 | [`rotary_speaker::Profile`], [`rotary_speaker::RegisteredController`] | none | none |
 //! | Note On Orchestral Articulation | M2-123 | [`note_on_orchestral_articulation::NoteOn`], [`note_on_orchestral_articulation::Articulation`] | [`note_on_orchestral_articulation::OptionalFeaturesSupported`], [`note_on_orchestral_articulation::ManufacturerSpecificSounds`] | none |
-//! | Default Drum Note Map | M2-125 | [`drum_note_map::Level`], [`drum_note_map::Sound`] | [`drum_note_map::Features`] | none |
+//! | Default Drum Note Map | M2-125 | [`drum_note_map::Level`], [`Sound`](tutti_general_midi::percussion::Sound) | [`drum_note_map::Features`] | none |
 //!
 //! # Which type do you need?
 //!

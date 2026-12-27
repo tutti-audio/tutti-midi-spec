@@ -16,7 +16,8 @@ crates/tutti-midi-ci-pe/src/initiator.rs 1 a power-of-two size limit
 crates/tutti-midi-ci-profiles/src/note_on_orchestral_articulation/note.rs 10 the Note On/Off articulation word (MIDI-CI Profile spec): a codec
 crates/tutti-midi-ci-profiles/src/note_on_orchestral_articulation/orchestral.rs 2 the orchestral articulation value shift (profile spec): a codec
 crates/tutti-midi-ci-profiles/src/data.rs 3 the profile data bit set
-crates/tutti-midi-ci-profiles/src/drum_note_map.rs 3 the drum-map instrument bit mask and enum discriminant
+crates/tutti-general-midi/src/percussion/sound.rs 3 a drum sound's key from its discriminant, and the bit mask and position of a set of sounds
+crates/tutti-general-midi/src/program.rs 1 a program number from a sound's discriminant
 crates/tutti-midi-ci-profiles/src/mpe/expression.rs 1 the MPE expression halving and widening
 crates/tutti-midi-set/src/bits.rs 3 the bit-set storage operations over integer widths (the crate is bit sets)
 crates/tutti-universal-sysex/src/bits.rs 8 the flag byte codec (Bits) and the MMC speed split, which no other crate shares; the generic septet codecs are tutti-ump's

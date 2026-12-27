@@ -1,7 +1,9 @@
 use crate::drum_note_map::Controller;
 use crate::drum_note_map::Features;
 use crate::drum_note_map::Level;
-use crate::drum_note_map::Sound;
+use tutti_general_midi::percussion::Sound;
+
+use crate::drum_note_map::recommended_pan_position;
 use tutti_midi_ci::header::DeviceId;
 use tutti_midi_ci::message as ci_message;
 use tutti_midi_ci::profile_configuration;
@@ -109,12 +111,12 @@ fn each_instrument_matches_its_row_of_table_5() {
         assert_eq!(instrument.note_number().get(), note, "{name}");
         assert_eq!(instrument.name(), name, "note {note}");
         assert_eq!(
-            instrument.mutually_exclusive_set().map_or(0, |s| s.get()),
+            MutuallyExclusiveSet::from_sound(instrument).map_or(0, |s| s.get()),
             mes,
             "{name}"
         );
         assert_eq!(
-            instrument.recommended_pan_position(),
+            recommended_pan_position(instrument),
             Pan::new(f64::from(pan) / 100.0).expect("a table pan is within -1..=1"),
             "{name}"
         );
