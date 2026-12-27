@@ -4,7 +4,7 @@ use core::ops::ControlFlow;
 
 use tutti_general_midi::channel::Role;
 use tutti_general_midi::mpe::{ChaseCursor, Checkpoint, Receiver};
-use tutti_midi_receiver::ItemSet;
+use tutti_midi_receiver::{ChannelItem, ChannelValue, ItemSet};
 use tutti_midi1::U7;
 use tutti_midi1::channel_voice;
 use tutti_midi1::channel_voice::NoteNumber;
@@ -398,5 +398,126 @@ fn the_lift_writes_a_zones_pedals_on_its_manager_channel() {
     }
     for on in 0..16 {
         assert!(!target.channel_notes().is_damper_down(channel(on)), "{on}");
+    }
+}
+
+/// Feeds `target` a chase's packet in either protocol, and notes in `selected` the Control
+/// Changes 99, 98, 101 and 100 each channel was last sent.
+fn hear(
+    target: &mut Rig,
+    reader: &mut universal::Reader,
+    selected: &mut [[u8; 2]; 16],
+    packet: Ump,
+) {
+    match packet.decode() {
+        Ok(Message::Midi1ChannelVoice(address, voice)) => {
+            if let channel_voice::Message::ControlChange { controller, value } = voice {
+                let at = usize::from(address.channel.get());
+                match controller.get() {
+                    99 | 101 => selected[at][0] = value.get(),
+                    98 | 100 => selected[at][1] = value.get(),
+                    _ => {}
+                }
+            }
+            let on = address.channel;
+            if let Some(voice) = target.receiver.translate(on, voice) {
+                target.receiver.receive(on, voice, 0, |_| None);
+            }
+        }
+        Ok(Message::Midi2ChannelVoice(address, voice)) => {
+            target.receiver.receive(address.channel, voice, 0, |_| None);
+        }
+        _ => {
+            if let Some(universal::Received::Message(heard)) = reader.push(packet) {
+                target.receiver.receive_universal(heard);
+            }
+        }
+    }
+}
+
+/// A walk broken after any one of its packets has its message finished by the cursor, in either
+/// protocol, and the return to the start by a new cursor then leaves the start and no
+/// parameter selected.
+#[test]
+fn a_walk_dropped_after_its_message_is_finished_leaves_nothing_half_sent() {
+    let mut original = Rig::lower_zone(2);
+    original.send(3, control_change(0, 0x79));
+    original.send(3, control_change(32, 1));
+    original.send(3, channel_voice::Message::ProgramChange(u7(5)));
+    for (controller, value) in [(101, 0), (100, 0), (6, 7), (38, 3)] {
+        original.send(9, control_change(controller, value));
+    }
+    original.universal(Universal::NonRealTime(
+        universal::NonRealTime::MidiTuningStandard(one_key_of_program_1()),
+    ));
+    let start = Rig::new(config());
+    for protocol in [Protocol::Midi1, Protocol::Midi2] {
+        for after in 1.. {
+            let mut told = Checkpoint::new(config());
+            let mut target = Rig::new(config());
+            let mut reader = universal::Reader::new(Group::MIN, DeviceId::DEFAULT);
+            let mut selected = [[127; 2]; 16];
+            let mut cursor = ChaseCursor::new(protocol);
+            let mut taken = 0;
+            let flow = original
+                .receiver
+                .chase_paced(&mut told, &mut cursor, |packet| {
+                    hear(&mut target, &mut reader, &mut selected, packet);
+                    taken += 1;
+                    if taken == after {
+                        ControlFlow::Break(())
+                    } else {
+                        ControlFlow::Continue(())
+                    }
+                })
+                .unwrap();
+            if flow.is_continue() {
+                assert!(after > 4, "{protocol:?}: {after}");
+                break;
+            }
+            // A packet at a time, so that it is broken off and goes on too.
+            loop {
+                let flow = original
+                    .receiver
+                    .finish_message(&mut told, &mut cursor, |packet| {
+                        hear(&mut target, &mut reader, &mut selected, packet);
+                        ControlFlow::Break(())
+                    })
+                    .unwrap();
+                if flow.is_continue() {
+                    break;
+                }
+            }
+            assert!(!reader.is_receiving(), "{protocol:?} after {after}");
+            let done = original.receiver.chase_to_start_paced(
+                &mut told,
+                &mut ChaseCursor::new(protocol),
+                |packet| {
+                    hear(&mut target, &mut reader, &mut selected, packet);
+                    ControlFlow::Continue(())
+                },
+            );
+            assert_eq!(done, Ok(ControlFlow::Continue(())));
+            assert_eq!(selected, [[127; 2]; 16], "{protocol:?} after {after}");
+            for on in 0..16 {
+                // A target that was told a program is returned to the start program by name,
+                // where a fresh one names none.
+                let differs: Vec<_> = target
+                    .differs(on, &start, on)
+                    .iter()
+                    .filter(|&item| item != ChannelItem::Value(ChannelValue::Program))
+                    .collect();
+                assert_eq!(differs, [], "{protocol:?} after {after}: {on}");
+                let program = Reading::notes(&target.receiver)
+                    .channel(channel(on))
+                    .program();
+                let number = program.map(|program| program.number);
+                let lsb = program
+                    .and_then(|program| program.bank)
+                    .map(|bank| bank.lsb);
+                assert_eq!(number.unwrap_or(U7::MIN), U7::MIN, "{after}: {on}");
+                assert_eq!(lsb.unwrap_or(U7::MIN), U7::MIN, "{after}: {on}");
+            }
+        }
     }
 }

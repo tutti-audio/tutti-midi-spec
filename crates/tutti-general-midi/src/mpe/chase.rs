@@ -48,7 +48,7 @@ use super::{
     routing,
 };
 use crate::channel::Role;
-use crate::receiver::{self as general_midi, Config, Sending, numbers, record, selected};
+use crate::receiver::{self as general_midi, Config, Sending, numbers, selected, write_packet};
 
 /// What a target was told, with the zones' rules: a [`Receiver`] without notes, for
 /// [`Receiver::chase_paced`].
@@ -612,6 +612,7 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
     /// says, and around it the zones: their MPE Configuration Messages where the target was told
     /// others, and where a zone's pedals or routings differ, that zone's pedals lifted and set
     /// again with the routings. A zone the target has right is told nothing, so its notes go on.
+    /// Before you drop a cursor, [finish its message](Self::finish_message).
     ///
     /// # Errors
     ///
@@ -624,6 +625,28 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
         mut emit: impl FnMut(Ump) -> ControlFlow<()>,
     ) -> Result<ControlFlow<()>, universal_receiver::CapacityMismatch> {
         self.pace(told, cursor, false, &mut emit)
+    }
+
+    /// Writes the rest of the message `cursor` is part way through, and nothing more: see
+    /// [`universal_receiver::Receiver::finish_message`].
+    ///
+    /// Call it before you drop a cursor, whose walk you will not finish.
+    ///
+    /// # Errors
+    ///
+    /// [`CapacityMismatch`](universal_receiver::CapacityMismatch) if `told` has other room than
+    /// this receiver. Nothing is written.
+    pub fn finish_message<R: ChaseRecord<L>>(
+        &self,
+        told: &mut R,
+        cursor: &mut ChaseCursor,
+        emit: impl FnMut(Ump) -> ControlFlow<()>,
+    ) -> Result<ControlFlow<()>, universal_receiver::CapacityMismatch> {
+        // The walk under this one is on the Group of this one.
+        let group = cursor.group.unwrap_or(self.group);
+        cursor.walk = cursor.walk.with_group(group);
+        self.general_midi
+            .finish_message(told, &mut cursor.walk, emit)
     }
 
     /// Writes what brings a target, from what it was told as `told` has it, back to the start
@@ -693,13 +716,8 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
             )
         };
         loop {
-            if let Some(sending) = cursor.walk.sending {
-                let Some((packet, last)) = sending.packet(cursor.protocol, group) else {
-                    cursor.walk.sending = None;
-                    continue;
-                };
-                cursor.walk.sending = record(told, sending, packet, last);
-                if emit(packet).is_break() {
+            if cursor.walk.sending.is_some() {
+                if write_packet(group, told, &mut cursor.walk, emit).is_break() {
                     return Ok(ControlFlow::Break(()));
                 }
                 continue;

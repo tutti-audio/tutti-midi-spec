@@ -62,9 +62,11 @@ const END: u32 = CHANNELS + 16 * CHANNEL;
 ///
 /// Start with [`new`](Self::new) and the protocol the target reads, or with the default, which
 /// is MIDI 2.0. After anything but the chase's own calls changed the source or the record,
-/// start over: what was sent is in the record, so nothing is sent twice. A message that is
+/// start over: what was sent is in the record, so nothing is sent twice.
+///
+/// Before you drop a cursor, [finish its message](Receiver::finish_message). A message that is
 /// several on MIDI 1.0 is in the record once its last one is taken, so a chase that starts
-/// over after half of it writes the whole of it again.
+/// over after half of it does not know the target has that half.
 ///
 /// # Examples
 ///
@@ -892,7 +894,8 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// with [`Checkpoint::record_sent`] for what you send it otherwise. Each message is recorded
     /// in it before `emit` gets it. `emit` returns [`ControlFlow::Break`] to say that it took that
     /// one and takes no more now; the call then returns `Break`, and the next call with the same
-    /// `cursor` goes on. `Continue` returned here means the chase is over.
+    /// `cursor` goes on. `Continue` returned here means the chase is over. Before you drop a
+    /// cursor, [finish its message](Self::finish_message).
     ///
     /// The chase ends where `cursor` ends, not where the two are equal. A value `told` has no
     /// room for is handed out once and counted in [`Checkpoint::losses`]; and what no message
@@ -965,6 +968,66 @@ impl<Id: Copy + Eq> Receiver<Id> {
                 alike,
             )
         }))
+    }
+
+    /// Writes the rest of the message `cursor` is part way through, and nothing more: `emit`
+    /// takes each packet and breaks to stop, and the next call goes on. It writes nothing where
+    /// the cursor is between two messages. The record has the message once its last packet is
+    /// written.
+    ///
+    /// Call it before you drop a cursor, whose walk you will not finish.
+    ///
+    /// # Errors
+    ///
+    /// [`CapacityMismatch`] if `told` has other room than this receiver. Nothing is written.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_midi1::{MidiChannel, receiver as midi1};
+    /// # use tutti_midi_receiver::{Config, Receiver};
+    /// # use tutti_midi_receiver::ChannelSettings;
+    /// # use tutti_ump::Group;
+    /// # use tutti_ump::midi2::{Bank, ChannelVoice};
+    /// # use tutti_midi1::U7;
+    /// use core::ops::ControlFlow;
+    /// use tutti_midi_receiver::{Checkpoint, ChaseCursor};
+    /// use tutti_ump::stream::Protocol;
+    /// # let notes = midi1::Config::new(NonZeroUsize::new(16).unwrap());
+    /// # let config = Config::new(notes, ChannelSettings::DEFAULT);
+    /// // On MIDI 1.0 a program and its bank are two Bank Selects and a Program Change.
+    /// let mut source = Receiver::<u32>::new(Group::MIN, config);
+    /// let program = ChannelVoice::ProgramChange {
+    ///     program: U7::masked(5),
+    ///     bank: Some(Bank { msb: U7::masked(1), lsb: U7::masked(2) }),
+    /// };
+    /// source.receive(MidiChannel::MIN, program, 1, |_| None);
+    /// let (mut told, mut cursor) = (Checkpoint::new(config), ChaseCursor::new(Protocol::Midi1));
+    /// let _ = source.chase_paced(&mut told, &mut cursor, |_| ControlFlow::Break(()))?;
+    /// let mut rest = 0;
+    /// let done = source.finish_message(&mut told, &mut cursor, |_| {
+    ///     rest += 1;
+    ///     ControlFlow::Continue(())
+    /// })?;
+    /// assert_eq!((done, rest), (ControlFlow::Continue(()), 2));
+    /// # Ok::<(), tutti_midi_receiver::CapacityMismatch>(())
+    /// ```
+    pub fn finish_message<R: ChaseRecord>(
+        &self,
+        told: &mut R,
+        cursor: &mut ChaseCursor,
+        mut emit: impl FnMut(Ump) -> ControlFlow<()>,
+    ) -> Result<ControlFlow<()>, CapacityMismatch> {
+        self.check_record(told.channel_voice())?;
+        let group = cursor.group.unwrap_or(self.group);
+        told.set_group(group);
+        while cursor.current.is_some() {
+            if self.write_packet(group, told, cursor, &mut emit).is_break() {
+                return Ok(ControlFlow::Break(()));
+            }
+        }
+        Ok(ControlFlow::Continue(()))
     }
 
     /// Writes what puts a target back to the start of this receiver's configuration, from what
@@ -1109,63 +1172,79 @@ impl<Id: Copy + Eq> Receiver<Id> {
         // The record reads and keeps a parameter selection by the Group written on.
         told.set_group(group);
         loop {
-            let (channel, message) = match cursor.current.or_else(|| cursor.pending.take()) {
-                Some(current) => current,
-                None => {
-                    let found = (cursor.place != END)
-                        .then(|| step(told, cursor.place))
-                        .flatten();
-                    let Some(found) = found else {
-                        cursor.place = END;
-                        return ControlFlow::Continue(());
-                    };
-                    cursor.place = found.next;
-                    // A Bank Select that waits for the next Program Change is a message of the
-                    // channel too, which a target may not take.
-                    let asked = match found.message {
-                        Wire::Voice(voice) => Some(voice),
-                        Wire::Control(controller, value) => BANK_SELECTS
-                            .contains(&controller)
-                            .then(|| ChannelVoice::control_change(controller, value.into())),
-                    };
-                    if told.skips_channel(found.channel)
-                        || asked
-                            .is_some_and(|voice| told.skips(found.channel, &voice, cursor.protocol))
-                    {
-                        continue;
+            if cursor.current.is_none() {
+                let (channel, message) = match cursor.pending.take() {
+                    Some(second) => second,
+                    None => {
+                        let found = (cursor.place != END)
+                            .then(|| step(told, cursor.place))
+                            .flatten();
+                        let Some(found) = found else {
+                            cursor.place = END;
+                            return ControlFlow::Continue(());
+                        };
+                        cursor.place = found.next;
+                        // A Bank Select that waits for the next Program Change is a message of
+                        // the channel too, which a target may not take.
+                        let asked = match found.message {
+                            Wire::Voice(voice) => Some(voice),
+                            Wire::Control(controller, value) => BANK_SELECTS
+                                .contains(&controller)
+                                .then(|| ChannelVoice::control_change(controller, value.into())),
+                        };
+                        if told.skips_channel(found.channel)
+                            || asked.is_some_and(|voice| {
+                                told.skips(found.channel, &voice, cursor.protocol)
+                            })
+                        {
+                            continue;
+                        }
+                        cursor.pending = found.then.map(|message| (found.channel, message));
+                        (found.channel, found.message)
                     }
-                    cursor.pending = found.then.map(|message| (found.channel, message));
-                    (found.channel, found.message)
-                }
-            };
-            let packet = message.packet(group, channel, cursor.protocol, cursor.part);
-            let Some((packet, last)) = packet else {
-                cursor.current = None;
-                cursor.part = 0;
-                continue;
-            };
-            // The record of a MIDI 1.0 target reads each packet as the target does, as it
-            // reads what the caller sends: the selection, and a Data Entry half that a new
-            // selection ends. The message's own value is recorded whole below.
-            if let Ok(Message::Midi1ChannelVoice(_, sent)) = packet.decode()
-                && let Some(voice) = told.translate(channel, sent)
-            {
+                };
+                cursor.current = Some((channel, message));
+            }
+            self.write_packet(group, told, cursor, &mut emit)?;
+        }
+    }
+
+    /// Writes the next packet of the message `cursor` is part way through, if it has one, and
+    /// has the record read it.
+    fn write_packet<R: ChaseRecord>(
+        &self,
+        group: Group,
+        told: &mut R,
+        cursor: &mut ChaseCursor,
+        emit: &mut impl FnMut(Ump) -> ControlFlow<()>,
+    ) -> ControlFlow<()> {
+        let Some((channel, message)) = cursor.current else {
+            return ControlFlow::Continue(());
+        };
+        let packet = message.packet(group, channel, cursor.protocol, cursor.part);
+        let Some((packet, last)) = packet else {
+            cursor.current = None;
+            cursor.part = 0;
+            return ControlFlow::Continue(());
+        };
+        // The record of a MIDI 1.0 target reads each packet as the target does, as it reads
+        // what the caller sends: the selection, and a Data Entry half that a new selection
+        // ends. The message's own value is recorded whole below.
+        if let Ok(Message::Midi1ChannelVoice(_, sent)) = packet.decode()
+            && let Some(voice) = told.translate(channel, sent)
+        {
+            told.record_sent(channel, voice);
+        }
+        if last {
+            if let Wire::Voice(voice) = message {
                 told.record_sent(channel, voice);
             }
-            if last {
-                if let Wire::Voice(voice) = message {
-                    told.record_sent(channel, voice);
-                }
-                cursor.current = None;
-                cursor.part = 0;
-            } else {
-                cursor.current = Some((channel, message));
-                cursor.part = cursor.part.saturating_add(1);
-            }
-            if emit(packet).is_break() {
-                return ControlFlow::Break(());
-            }
+            cursor.current = None;
+            cursor.part = 0;
+        } else {
+            cursor.part = cursor.part.saturating_add(1);
         }
+        emit(packet)
     }
 
     /// Hands every message of the walk from `source` to `target` to `emit`.

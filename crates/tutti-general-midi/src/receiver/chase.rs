@@ -280,9 +280,28 @@ impl Default for ChaseCursor {
     }
 }
 
+/// Writes the next packet of the message of this walk's own that `cursor` is part way through,
+/// if it has one, and has the record read it.
+pub(crate) fn write_packet<R: ChaseRecord>(
+    group: Group,
+    told: &mut R,
+    cursor: &mut ChaseCursor,
+    emit: &mut dyn FnMut(Ump) -> ControlFlow<()>,
+) -> ControlFlow<()> {
+    let Some(sending) = cursor.sending else {
+        return ControlFlow::Continue(());
+    };
+    let Some((packet, last)) = sending.packet(cursor.protocol, group) else {
+        cursor.sending = None;
+        return ControlFlow::Continue(());
+    };
+    cursor.sending = record(told, sending, packet, last);
+    emit(packet)
+}
+
 /// Has the record read `packet`, and the whole message with its last. Returns what is left
 /// to write of it.
-pub(crate) fn record<R: ChaseRecord>(
+fn record<R: ChaseRecord>(
     told: &mut R,
     sending: Sending,
     packet: Ump,
@@ -465,7 +484,8 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// It is the universal receiver's walk
     /// ([`universal_receiver::Receiver::chase_paced`]), with what that one says, and around it
     /// General MIDI's own: first a GM System message and each channel's role, then after it the
-    /// reverb, the chorus and the equal temperament a System message leaves.
+    /// reverb, the chorus and the equal temperament a System message leaves. Before you drop a
+    /// cursor, [finish its message](Self::finish_message).
     ///
     /// # Errors
     ///
@@ -504,6 +524,36 @@ impl<Id: Copy + Eq> Receiver<Id> {
         mut emit: impl FnMut(Ump) -> ControlFlow<()>,
     ) -> Result<ControlFlow<()>, universal_receiver::CapacityMismatch> {
         self.pace(told, cursor, false, &mut emit)
+    }
+
+    /// Writes the rest of the message `cursor` is part way through, and nothing more: see
+    /// [`universal_receiver::Receiver::finish_message`].
+    ///
+    /// Call it before you drop a cursor, whose walk you will not finish.
+    ///
+    /// # Errors
+    ///
+    /// [`CapacityMismatch`](universal_receiver::CapacityMismatch) if `told` has other room than
+    /// this receiver. Nothing is written.
+    pub fn finish_message<R: ChaseRecord>(
+        &self,
+        told: &mut R,
+        cursor: &mut ChaseCursor,
+        mut emit: impl FnMut(Ump) -> ControlFlow<()>,
+    ) -> Result<ControlFlow<()>, universal_receiver::CapacityMismatch> {
+        self.universal.check_record(told)?;
+        let group = cursor
+            .group
+            .unwrap_or_else(|| self.universal.channel_voice_receiver().group());
+        channel_voice::ChaseRecord::set_group(told, group);
+        while cursor.sending.is_some() {
+            if write_packet(group, told, cursor, &mut emit).is_break() {
+                return Ok(ControlFlow::Break(()));
+            }
+        }
+        // The universal walk keeps its own.
+        self.universal
+            .finish_message(told, &mut cursor.universal, emit)
     }
 
     /// Writes what brings a target, from what it was told as `told` has it, back to the start
@@ -712,13 +762,8 @@ impl<Id: Copy + Eq> Receiver<Id> {
             self.state.status
         };
         loop {
-            if let Some(sending) = cursor.sending {
-                let Some((packet, last)) = sending.packet(cursor.protocol, group) else {
-                    cursor.sending = None;
-                    continue;
-                };
-                cursor.sending = record(told, sending, packet, last);
-                if emit(packet).is_break() {
+            if cursor.sending.is_some() {
+                if write_packet(group, told, cursor, emit).is_break() {
                     return Ok(ControlFlow::Break(()));
                 }
                 continue;

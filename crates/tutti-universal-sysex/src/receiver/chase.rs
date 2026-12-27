@@ -274,6 +274,25 @@ impl Default for ChaseCursor {
     }
 }
 
+/// Writes the next packet of the Universal or channel voice message `cursor` is part way
+/// through, if it has one, and has the record read it.
+fn write_packet<R: ChaseRecord>(
+    group: Group,
+    told: &mut R,
+    cursor: &mut ChaseCursor,
+    emit: &mut dyn FnMut(Ump) -> ControlFlow<()>,
+) -> ControlFlow<()> {
+    let Some(sending) = cursor.sending else {
+        return ControlFlow::Continue(());
+    };
+    let Some((packet, last)) = cursor.packet(sending, group) else {
+        cursor.sending = None;
+        return ControlFlow::Continue(());
+    };
+    record(told, cursor, sending, packet, last);
+    emit(packet)
+}
+
 /// Has the record read `packet`, and the whole message with its last.
 fn record<R: ChaseRecord>(
     told: &mut R,
@@ -751,8 +770,9 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// the routed positions, the key values, the MIP table, and the other tuning programs, which
     /// no note waits for. A Universal message of many packets is kept in the cursor, so send no
     /// System Exclusive of your own on that Group between its packets. The record has a message
-    /// with its last packet; a new cursor writes a half-sent one whole. Notes that sound at the
-    /// target are yours: only the Non-Real Time tuning messages are written, which retune none.
+    /// with its last packet, so before you drop a cursor,
+    /// [finish its message](Self::finish_message). Notes that sound at the target are yours:
+    /// only the Non-Real Time tuning messages are written, which retune none.
     ///
     /// A value that changes behind the cursor is written by the walk of a new one.
     ///
@@ -826,6 +846,36 @@ impl<Id: Copy + Eq> Receiver<Id> {
     ) -> Result<ControlFlow<()>, CapacityMismatch> {
         self.check_record(told)?;
         self.pace(told, cursor, false, &mut emit)
+    }
+
+    /// Writes the rest of the message `cursor` is part way through, a System Exclusive one
+    /// among them, and nothing more: `emit` takes each packet and breaks to stop, and the next
+    /// call goes on. It writes nothing where the cursor is between two messages. The record
+    /// has the message once its last packet is written.
+    ///
+    /// Call it before you drop a cursor, whose walk you will not finish.
+    ///
+    /// # Errors
+    ///
+    /// [`CapacityMismatch`] if `told` has other room than this receiver. Nothing is written.
+    pub fn finish_message<R: ChaseRecord>(
+        &self,
+        told: &mut R,
+        cursor: &mut ChaseCursor,
+        mut emit: impl FnMut(Ump) -> ControlFlow<()>,
+    ) -> Result<ControlFlow<()>, CapacityMismatch> {
+        self.check_record(told)?;
+        let group = cursor.group.unwrap_or_else(|| self.channel_voice.group());
+        told.set_group(group);
+        while cursor.sending.is_some() {
+            if write_packet(group, told, cursor, &mut emit).is_break() {
+                return Ok(ControlFlow::Break(()));
+            }
+        }
+        // The channel voice walk keeps its own.
+        Ok(self
+            .channel_voice
+            .finish_message(told, &mut cursor.base, emit)?)
     }
 
     /// Writes what brings a target, from what it was told as `told` has it, back to the start
@@ -947,13 +997,8 @@ impl<Id: Copy + Eq> Receiver<Id> {
         let group = cursor.group.unwrap_or_else(|| self.channel_voice.group());
         told.set_group(group);
         loop {
-            if let Some(sending) = cursor.sending {
-                let Some((packet, last)) = cursor.packet(sending, group) else {
-                    cursor.sending = None;
-                    continue;
-                };
-                record(told, cursor, sending, packet, last);
-                if emit(packet).is_break() {
+            if cursor.sending.is_some() {
+                if write_packet(group, told, cursor, emit).is_break() {
                     return Ok(ControlFlow::Break(()));
                 }
                 continue;

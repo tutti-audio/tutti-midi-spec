@@ -219,7 +219,7 @@ use crate::{INITIAL_VALUES, POLYPHONY, chorus, master, percussion, reverb, slot_
 
 mod chase;
 #[cfg(feature = "mpe")]
-pub(crate) use chase::{Sending, record};
+pub(crate) use chase::{Sending, write_packet};
 
 pub use chase::{ChaseCursor, ChaseRecord};
 
