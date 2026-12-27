@@ -3,7 +3,8 @@
 use core::num::NonZeroUsize;
 use core::ops::ControlFlow;
 
-use tutti_general_midi::receiver::{ChaseCursor, Checkpoint, Config, InitializedMode, Receiver};
+use tutti_general_midi::receiver::{ChaseCursor, Checkpoint, Config, GeneralMidi};
+use tutti_general_midi::receiver::{InitializedMode, Modes, Receiver};
 use tutti_midi1::channel_voice::{Message as Midi1, NoteNumber};
 use tutti_midi1::control_change::ControllerNumber;
 use tutti_midi1::parameter_number::Rpn;
@@ -20,15 +21,15 @@ use tutti_universal_sysex::tuning::{
     Capacity, FrequencyData, KeyChange, KeyChanges, NonRealTime, Offsets, ScaleOctave,
     SingleNoteTuningChangeBank,
 };
-use tutti_universal_sysex::{Addressed, Recipient, Universal, device_control, dls, universal};
+use tutti_universal_sysex::{Addressed, Recipient, Universal, device_control, dls, gm, universal};
 
-fn config() -> Config {
+fn config(modes: Modes) -> Config {
     Config::new(
         NonZeroUsize::new(48).unwrap(),
         Semitones::new(48.0),
         Capacity::DEFAULT,
     )
-    .with_initialized_mode(InitializedMode::PLAIN)
+    .with_modes(modes)
 }
 
 enum Step {
@@ -123,6 +124,19 @@ impl Random {
             _ => return Step::Universal(Box::new(self.universal())),
         };
         Step::Voice(on, voice)
+    }
+
+    fn system(&mut self) -> Addressed {
+        let mode = self.pick(&[
+            gm::Mode::SystemOn,
+            gm::Mode::Level2SystemOn,
+            gm::Mode::SystemOff,
+        ]);
+        let message = universal::NonRealTime::GeneralMidi(mode);
+        Addressed {
+            device_id: Recipient::AllCall,
+            message: Universal::NonRealTime(message),
+        }
     }
 
     fn universal(&mut self) -> Addressed {
@@ -242,16 +256,31 @@ fn midi1_chase<R>(mut chase: impl FnMut(&mut dyn FnMut(Ump) -> ControlFlow<()>) 
 }
 
 /// The same stream to both: the same notes, events, changes, reads and chases, at every step.
+/// A device without General MIDI reads GM System messages in the stream and takes no notice; one
+/// that has General MIDI is told none.
 #[test]
 fn a_plain_device_never_told_general_midi_on_is_a_universal_receiver() {
-    for seed in 0..8 {
+    let own = Modes::Own(InitializedMode::PLAIN);
+    let both = [
+        GeneralMidi::default(),
+        GeneralMidi::Level1,
+        GeneralMidi::Lite,
+    ]
+    .map(|level| Modes::OwnAndGeneralMidi(InitializedMode::PLAIN, level));
+    for (modes, seed) in core::iter::once(own)
+        .chain(both)
+        .flat_map(|modes| (0..8).map(move |seed| (modes, seed)))
+    {
         let mut random = Random(seed);
-        let mut general = Receiver::<u32>::new(Group::MIN, config());
+        let mut general = Receiver::<u32>::new(Group::MIN, config(modes));
         let under = general.universal_receiver().config();
         let mut plain = universal_receiver::Receiver::<u32>::new(Group::MIN, under);
         assert_eq!(reads(general.universal_receiver(), 0), reads(&plain, 0));
         for id in 0..400_u32 {
-            let step = random.step();
+            let step = match random.below(32) {
+                0 if modes == own => Step::Universal(Box::new(random.system())),
+                _ => random.step(),
+            };
             let choose = |mut keys: tutti_midi1::receiver::KeysDown<'_, u32, _>| {
                 keys.next_back().map(|key| key.id)
             };
@@ -262,7 +291,11 @@ fn a_plain_device_never_told_general_midi_on_is_a_universal_receiver() {
                 ),
                 Step::Midi1(on, message) => {
                     let read = general.translate(on, message);
-                    assert_eq!(read, plain.translate(on, message), "seed {seed}, step {id}");
+                    assert_eq!(
+                        read,
+                        plain.translate(on, message),
+                        "{modes:?}, seed {seed}, step {id}"
+                    );
                     if let Some(voice) = read {
                         assert_eq!(
                             general.receive(on, voice, id, choose),
@@ -279,12 +312,12 @@ fn a_plain_device_never_told_general_midi_on_is_a_universal_receiver() {
             }
             let events: Vec<_> = core::iter::from_fn(|| general.next_event()).collect();
             let expected: Vec<_> = core::iter::from_fn(|| plain.next_event()).collect();
-            assert_eq!(events, expected, "seed {seed}, step {id}");
+            assert_eq!(events, expected, "{modes:?}, seed {seed}, step {id}");
             let changes = general.take_changes();
             assert_eq!(
                 changes.universal,
                 plain.take_changes(),
-                "seed {seed}, step {id}"
+                "{modes:?}, seed {seed}, step {id}"
             );
             assert!(changes.roles.is_empty() && !changes.status && !changes.effects);
             if id % 41 != 40 {
@@ -293,14 +326,14 @@ fn a_plain_device_never_told_general_midi_on_is_a_universal_receiver() {
             assert_eq!(
                 reads(general.universal_receiver(), id + 1),
                 reads(&plain, id + 1),
-                "seed {seed}, step {id}"
+                "{modes:?}, seed {seed}, step {id}"
             );
             let mut chased = [Vec::new(), Vec::new()];
             general.chase(|ump| chased[0].push(ump));
             plain.chase(|ump| chased[1].push(ump));
-            assert_eq!(chased[0], chased[1], "seed {seed}, step {id}");
+            assert_eq!(chased[0], chased[1], "{modes:?}, seed {seed}, step {id}");
             let paced = midi1_chase(|emit| {
-                let mut told = Checkpoint::new(config());
+                let mut told = Checkpoint::new(config(modes));
                 let mut cursor = ChaseCursor::new(Protocol::Midi1);
                 general.chase_paced(&mut told, &mut cursor, emit)
             });
@@ -309,11 +342,11 @@ fn a_plain_device_never_told_general_midi_on_is_a_universal_receiver() {
                 let mut cursor = universal_receiver::ChaseCursor::new(Protocol::Midi1);
                 plain.chase_paced(&mut told, &mut cursor, emit)
             });
-            assert_eq!(paced, expected, "seed {seed}, step {id}");
+            assert_eq!(paced, expected, "{modes:?}, seed {seed}, step {id}");
             let mut back = [Vec::new(), Vec::new()];
             general.chase_to_start(|ump| back[0].push(ump));
             plain.chase_to_start(|ump| back[1].push(ump));
-            assert_eq!(back[0], back[1], "seed {seed}, step {id}");
+            assert_eq!(back[0], back[1], "{modes:?}, seed {seed}, step {id}");
         }
     }
 }

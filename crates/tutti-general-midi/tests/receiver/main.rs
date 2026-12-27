@@ -12,6 +12,7 @@ mod destinations;
 mod effects;
 mod exclusive;
 mod keys;
+mod level;
 mod modes;
 mod no_alloc;
 mod programs;
@@ -25,7 +26,8 @@ use core::num::NonZeroUsize;
 
 use tutti_general_midi::INITIAL_VALUES;
 use tutti_general_midi::channel::{PERCUSSION_BANK, Role, SOUND_SET_BANK};
-use tutti_general_midi::receiver::{Config, InitializedMode, Receiver};
+use tutti_general_midi::receiver::{Config, GeneralMidi, InitializedMode, Level2};
+use tutti_general_midi::receiver::{Modes, Receiver};
 use tutti_general_midi::system_message::Status;
 use tutti_midi_receiver as channel_voice;
 use tutti_midi_receiver::ChannelSettings;
@@ -66,7 +68,7 @@ fn own_mode(mono: bool) -> Config {
         .with_pitch_bend_sensitivity(Semitones::new(12.0));
     mode.mono = mono;
     mode.rhythm_channels = Set::EMPTY;
-    config().with_initialized_mode(mode)
+    config().with_modes(Modes::OwnAndGeneralMidi(mode, GeneralMidi::default()))
 }
 
 /// Channels 10 and 11 as Rhythm Channels from the start, in Mono when `mono`.
@@ -74,7 +76,7 @@ fn two_rhythm_channels(mono: bool) -> Config {
     let mut mode = InitializedMode::general_midi_2();
     mode.mono = mono;
     mode.rhythm_channels = [9, 10].into_iter().map(channel).collect();
-    config().with_initialized_mode(mode)
+    config().with_modes(Modes::OwnAndGeneralMidi(mode, GeneralMidi::default()))
 }
 
 fn channel(number: u8) -> MidiChannel {
@@ -326,4 +328,9 @@ impl Rig {
             .volumes()
             .map(U14::get)
     }
+}
+
+/// An exclusively General MIDI device of `level`.
+fn only(level: GeneralMidi) -> Config {
+    config().with_modes(Modes::GeneralMidi(level))
 }

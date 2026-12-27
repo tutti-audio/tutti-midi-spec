@@ -72,7 +72,9 @@ fn another_channel_switches_only_when_the_configuration_names_it() {
     rig.drum_set(0, 0);
     assert_eq!(rig.receiver.role(channel(0)), Role::Melody);
     let every = MidiChannel::all().collect();
-    let mut rig = Rig::new(config().with_switchable_channels(every));
+    let mut rig = Rig::new(only(GeneralMidi::Level2(
+        Level2::new().with_switchable_channels(every),
+    )));
     rig.drum_set(0, 0);
     assert_eq!(rig.receiver.role(channel(0)), Role::Rhythm);
 }
@@ -186,10 +188,7 @@ fn a_rhythm_hit_past_its_ignored_note_off_is_no_loss() {
 /// Spec: gm2/rx/rhythm-damper, gm2/rx/sostenuto
 #[test]
 fn a_rhythm_channel_ignores_the_damper_and_sostenuto() {
-    for (ignores, config) in [
-        (true, config()),
-        (false, config().with_recommended_ignores(false)),
-    ] {
+    for (ignores, config) in [(true, config()), (false, taking_all())] {
         let mut rig = Rig::new(config);
         rig.drum_set(9, SFX_SET.get());
         rig.send(9, control_change(64, 127));
@@ -287,7 +286,7 @@ fn a_rhythm_channel_takes_no_bend_pressure_modulation_or_tuning() {
     );
 
     // Turned down, the channel reads them; the device's Master Tuning still does not move it.
-    let mut rig = Rig::new(config().with_recommended_ignores(false));
+    let mut rig = Rig::new(taking_all());
     assert_eq!(pitches(&rig.send(9, bend(u32::MAX))), [(9, 2.0)]);
     rig.send(9, control_change(1, 127));
     assert_ne!(rig.state(9).modulation(), fresh.modulation());
@@ -300,7 +299,7 @@ fn a_rhythm_channel_takes_no_bend_pressure_modulation_or_tuning() {
 #[test]
 fn a_rhythm_channel_says_it_ignores_soft_and_the_sound_controllers() {
     let rig = Rig::new(config());
-    let turned_down = Rig::new(config().with_recommended_ignores(false));
+    let turned_down = Rig::new(taking_all());
     let ignores = |rig: &Rig, on, controller, value| {
         let message = control_change(controller, value);
         rig.receiver.ignores(channel(on), &message)
@@ -347,7 +346,7 @@ fn a_rhythm_channel_is_not_retuned() {
     let told = pitches(&rig.universal(ALL, coarse_tuning(0x4C)));
     assert_eq!(told.len(), 15);
     assert!(told.iter().all(|&(on, pitch)| on != 9 && pitch == 12.0));
-    let mut rig = Rig::new(config().with_recommended_ignores(false));
+    let mut rig = Rig::new(taking_all());
     rig.universal(ALL, coarse_tuning(0x4C));
     let told = pitches(&rig.send(9, bend(u32::MAX)));
     assert_eq!(told, [(9, 2.0)], "the wheel alone");
@@ -477,4 +476,33 @@ fn resetting_a_channels_controllers_alone_leaves_its_damper() {
             .sounding_notes()
             .any(|note| note.0 == id)
     );
+}
+
+/// General MIDI 2 with its drum channels ignoring nothing it only recommends.
+fn taking_all() -> Config {
+    let level = Level2::new().with_recommended_ignores(false);
+    only(GeneralMidi::Level2(level))
+}
+
+/// The real time one byte form retunes a Melody Channel, and a Rhythm Channel takes neither
+/// form.
+///
+/// Spec: gm2/rx/scale-octave-real-time
+#[test]
+fn the_real_time_scale_octave_tuning_is_answered_by_melody_channels_alone() {
+    use tutti_universal_sysex::tuning::{Offsets, RealTime, ScaleOctave};
+    let mut rig = Rig::new(config());
+    let mut offsets = [u7(0x40); 12];
+    offsets[0] = u7(0x45);
+    let tuning = RealTime::ScaleOctaveTuning1Byte(ScaleOctave {
+        channels: Set::masked(0xFFFF),
+        offsets: Offsets(offsets),
+    });
+    let message = universal::RealTime::MidiTuningStandard(tuning);
+    rig.universal(ALL, Universal::RealTime(message));
+    let melody = rig.strike(0, 60);
+    let rhythm = rig.strike(9, 60);
+    let sharp = rig.pitch(melody).unwrap() - 60.05;
+    assert!(sharp.abs() < 1e-6, "{sharp}");
+    assert_eq!(rig.pitch(rhythm), Some(60.0));
 }

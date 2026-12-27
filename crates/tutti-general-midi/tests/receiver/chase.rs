@@ -221,7 +221,7 @@ fn assert_same_channels(successor: &Rig, writer: &Rig, case: &dyn Fn() -> String
 fn a_chase_starts_with_the_system_on_that_the_writer_read() {
     let mut mode = InitializedMode::general_midi_2();
     mode.rhythm_channels = [channel(0)].into_iter().collect();
-    let config = config().with_initialized_mode(mode);
+    let config = config().with_modes(Modes::OwnAndGeneralMidi(mode, GeneralMidi::default()));
     for on in [gm::Mode::SystemOn, gm::Mode::Level2SystemOn] {
         let mut rig = Rig::new(config);
         rig.universal(ALL, general_midi(on));
@@ -318,7 +318,7 @@ fn configs(devices: Devices) -> Vec<Config> {
                 .with_pitch_bend_sensitivity(Semitones::new(12.0));
             mode.mono = mono;
             mode.rhythm_channels = rhythm.iter().map(|&on| channel(on)).collect();
-            configs.push(small.with_initialized_mode(mode));
+            configs.push(small.with_modes(Modes::OwnAndGeneralMidi(mode, GeneralMidi::default())));
         }
     }
     configs
@@ -361,7 +361,7 @@ fn assert_chase_reproduces_every_state_after(devices: Devices, status: &[gm::Mod
             }
             let successor = successor_of(&rig, config);
             assert_same_channels(&successor, &rig, &|| {
-                format!("{:?}, {status:?}, {list:?}", config.initialized_mode)
+                format!("{:?}, {status:?}, {list:?}", config.modes)
             });
         }
     }

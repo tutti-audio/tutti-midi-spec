@@ -7,7 +7,7 @@ use core::ops::ControlFlow;
 use std::hint::black_box;
 
 use criterion::{Criterion, criterion_group, criterion_main};
-use tutti_general_midi::receiver::{ChaseCursor, Config, InitializedMode, Receiver};
+use tutti_general_midi::receiver::{ChaseCursor, Config, InitializedMode, Modes, Receiver};
 use tutti_midi1::MidiChannel;
 use tutti_midi1::channel_voice::NoteNumber;
 use tutti_midi1::control_change::ControllerNumber;
@@ -31,7 +31,7 @@ fn control_change(value: u32) -> ChannelVoice {
 }
 
 fn receivers(c: &mut Criterion) {
-    let plain = config().with_initialized_mode(InitializedMode::PLAIN);
+    let plain = config().with_modes(Modes::Own(InitializedMode::PLAIN));
     let mut universal = universal_receiver::Receiver::<u32>::new(
         Group::MIN,
         Receiver::<u32>::new(Group::MIN, plain)

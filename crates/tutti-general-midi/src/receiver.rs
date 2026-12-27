@@ -67,19 +67,26 @@
 //!
 //! # A device with a mode of its own
 //!
-//! A device whose [`Config::initialized_mode`] is its own, and that was told no GM System On, is
+//! A device whose [`Config::modes`] have one of its own, and that was told no GM System On, is
 //! a universal receiver: no Program Change switches a role, the damper catches nothing again and
 //! every channel takes Key-Based Instrument Control. With [`InitializedMode::PLAIN`] it gives the
 //! events and the values of a universal receiver for any stream. GM System On puts it in General
-//! MIDI's state, and GM System Off takes it back to the state of a new one.
+//! MIDI's state, and GM System Off takes it back to the state of a new one. A device that has
+//! no General MIDI ([`Modes::Own`]) ignores all three, so it is such a receiver always.
+//!
+//! # Modes and levels
+//!
+//! [`Config::modes`] says whether the device has General MIDI, a mode of its own or both
+//! ([`Modes`]), and whether its General MIDI is that of General MIDI 2, of Level 1 or of Lite
+//! ([`GeneralMidi`]). What follows is a General MIDI 2 device but where it says otherwise.
 //!
 //! # Melody and Rhythm Channels
 //!
 //! A channel starts as the [`InitializedMode`] says. In General MIDI 2 only Channel 10 starts with
 //! drums (sections 2.4 and 3.3.1).
 //!
-//! In General MIDI, on a [switchable channel](Config::switchable_channels), by default 10 and 11,
-//! a Program Change with bank 78H/xxH makes it a drum channel. Bank 79H/xxH makes it a melody
+//! In General MIDI 2, on a [switchable channel](Level2::switchable_channels), by default 10 and
+//! 11, a Program Change with bank 78H/xxH makes it a drum channel. Bank 79H/xxH makes it a melody
 //! channel (section 3.3.1). [`Changes::roles`] says so.
 //!
 //! The Bank Select changes nothing until the Program Change. Neither one releases or mutes a note,
@@ -103,7 +110,7 @@
 //! **No tuning moves its keys**: no key or Scale/Octave tuning and no Master Tuning (CA-025;
 //! General MIDI 2 sections 4.2, 4.3 and 4.7).
 //!
-//! **Some messages are ignored** when [`Config::recommended_ignores`] is on, as it is by default.
+//! **Some messages are ignored** when [`Level2::recommended_ignores`] is on, as it is by default.
 //! General MIDI 2 recommends this (sections 3.3, 3.4, 3.6 and 3.7). The list is:
 //!
 //! - Modulation Depth and Portamento On/Off;
@@ -139,7 +146,7 @@
 //! It is the universal receiver's (CA-022):
 //! [`controller_destinations`](universal_receiver::Receiver::controller_destinations) says what
 //! a channel has, with where its controller is, and Pitch Control is applied to the notes. A
-//! drum channel is routed nothing while [`Config::recommended_ignores`] is on (section 4.6).
+//! drum channel is routed nothing while [`Level2::recommended_ignores`] is on (section 4.6).
 //! System On returns all channels to no routing.
 //!
 //! # Key-Based Instrument Control
@@ -148,7 +155,7 @@
 //! universal receiver keeps it until the channel's program changes or System On.
 //!
 //! In General MIDI a melody channel does not respond to it, as section 4.8 recommends, while
-//! [`Config::recommended_ignores`] is on. [`key_pan`](Receiver::key_pan) is the pan a drum has:
+//! [`Level2::recommended_ignores`] is on. [`key_pan`](Receiver::key_pan) is the pan a drum has:
 //! its kit's own (Appendix B), until a message gives one.
 //!
 //! # GM System messages
@@ -165,7 +172,7 @@
 //!
 //! GM System Off (section 4.9.3) returns a device with a mode of its own to the state of a new
 //! one, the Master settings of every ID included. A device with no such mode is only General
-//! MIDI and ignores it. The stored tuning programs and their names stay: the section returns a
+//! MIDI and ignores it. A device without General MIDI ignores every GM System message. The stored tuning programs and their names stay: the section returns a
 //! device to its mode and says nothing of what was stored in it, so a program that was stored
 //! into can play otherwise than on a new device.
 //!
@@ -197,6 +204,7 @@ use tutti_ump::midi2::{Bank, ChannelVoice, ControlValue};
 use tutti_units::{Losses, Semitones};
 use tutti_universal_sysex::device_control;
 use tutti_universal_sysex::device_control::global_parameter_control;
+use tutti_universal_sysex::gm;
 use tutti_universal_sysex::receiver as universal_receiver;
 use tutti_universal_sysex::receiver::KeyValueCapacity;
 use tutti_universal_sysex::scalable_polyphony::MipValue;
@@ -221,6 +229,165 @@ const CHANNEL_10: Set<MidiChannel> = Set::from_bits(0b0000_0010_0000_0000).unwra
 
 /// [`crate::channel::DEFAULT_RHYTHM_CHANNEL`] and [`crate::channel::SECOND_RHYTHM_CHANNEL`].
 const CHANNELS_10_AND_11: Set<MidiChannel> = Set::from_bits(0b0000_0110_0000_0000).unwrap();
+
+/// The modes a device has. It is what the device is; the [`Status`] is what it was last told
+/// to be.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_general_midi::receiver::{GeneralMidi, Modes};
+///
+/// assert_eq!(Modes::default(), Modes::GeneralMidi(GeneralMidi::default()));
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Modes {
+    /// Exclusively General MIDI: the device starts in
+    /// [`InitializedMode::general_midi_2`] and ignores GM System Off (section 4.9.3).
+    GeneralMidi(GeneralMidi),
+    /// A mode of its own, where it starts, and General MIDI, which GM System On enters and GM
+    /// System Off leaves (section 4.9.3).
+    OwnAndGeneralMidi(InitializedMode, GeneralMidi),
+    /// A mode of its own and no General MIDI: the device ignores GM System On, GM2 System On
+    /// and GM System Off. With [`InitializedMode::PLAIN`] it is a universal receiver.
+    Own(InitializedMode),
+}
+
+impl Modes {
+    /// The device's own settings, where it has a mode of its own.
+    const fn own(self) -> Option<InitializedMode> {
+        match self {
+            Self::GeneralMidi(_) => None,
+            Self::OwnAndGeneralMidi(own, _) | Self::Own(own) => Some(own),
+        }
+    }
+
+    /// The level of General MIDI, where the device has General MIDI.
+    const fn general_midi(self) -> Option<GeneralMidi> {
+        match self {
+            Self::GeneralMidi(level) | Self::OwnAndGeneralMidi(_, level) => Some(level),
+            Self::Own(_) => None,
+        }
+    }
+}
+
+impl Default for Modes {
+    fn default() -> Self {
+        Self::GeneralMidi(GeneralMidi::default())
+    }
+}
+
+/// The level of General MIDI a device implements. It is what the device is; the
+/// [`Status`] is what it was last told to be.
+///
+/// A device of [`Level1`](Self::Level1) or [`Lite`](Self::Lite) ignores GM2 System On, has no
+/// [switchable channel](Level2::switchable_channels) and ignores none of what General MIDI 2
+/// [recommends](Level2::recommended_ignores). While it is in General MIDI it also ignores Bank
+/// Select, and a Program Change on a Rhythm Channel, which is Channel 10 unless your instrument
+/// [makes another one](Receiver::set_role) (GM1 Developer Guidelines p.11 and p.15, RP-033
+/// section 3.2.2).
+///
+/// # Examples
+///
+/// ```
+/// use tutti_general_midi::receiver::{GeneralMidi, Level2};
+///
+/// assert_eq!(GeneralMidi::default(), GeneralMidi::Level2(Level2::new()));
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum GeneralMidi {
+    /// General MIDI System Level 1: on a Rhythm Channel only keys 72 and 74, the Long Whistle
+    /// and the Long Guiro, take Note Off (GM1 Developer Guidelines p.15). General MIDI 2 and
+    /// General MIDI Lite let no key of the Standard Set take it.
+    ///
+    /// A General MIDI 2 device that reads GM1 System On is in the status
+    /// [`Status::Level1`] and stays a device of [`Level2`](Self::Level2) (GM2 section 4.9.2):
+    /// this value is not that status.
+    Level1,
+    /// General MIDI Lite: no key of a Rhythm Channel takes Note Off (RP-033 section 3.1.8.1),
+    /// where the GM1 Developer Guidelines have keys 72 and 74 of a Level 1 device take it.
+    Lite,
+    /// General MIDI 2.
+    Level2(Level2),
+}
+
+impl Default for GeneralMidi {
+    fn default() -> Self {
+        Self::Level2(Level2::new())
+    }
+}
+
+/// What a device of General MIDI 2 chooses.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Level2 {
+    /// The channels that a Program Change with bank 78H or 79H switches between drums and melody.
+    ///
+    /// By default 10 and 11 (section 3.3.1). You may add others (section 2.4, optional).
+    pub switchable_channels: Set<MidiChannel>,
+    /// Whether drum channels also ignore what General MIDI 2 recommends they ignore.
+    ///
+    /// See [the module page](self).
+    pub recommended_ignores: bool,
+}
+
+impl Level2 {
+    /// The usual choices: channels 10 and 11 can switch, and drum channels ignore what is
+    /// recommended.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_general_midi::receiver::Level2;
+    ///
+    /// assert!(Level2::new().recommended_ignores);
+    /// ```
+    #[must_use]
+    pub const fn new() -> Self {
+        Self {
+            switchable_channels: CHANNELS_10_AND_11,
+            recommended_ignores: true,
+        }
+    }
+
+    /// Returns these choices with `channels` switchable between drums and melody.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_general_midi::receiver::Level2;
+    /// use tutti_midi_set::Set;
+    /// use tutti_midi1::MidiChannel;
+    ///
+    /// let level = Level2::new().with_switchable_channels(Set::default());
+    /// assert!(!level.switchable_channels.contains(MidiChannel::new(10).unwrap()));
+    /// ```
+    #[must_use]
+    pub const fn with_switchable_channels(mut self, channels: Set<MidiChannel>) -> Self {
+        self.switchable_channels = channels;
+        self
+    }
+
+    /// Returns these choices with the recommended ignores on or off.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_general_midi::receiver::Level2;
+    ///
+    /// assert!(!Level2::new().with_recommended_ignores(false).recommended_ignores);
+    /// ```
+    #[must_use]
+    pub const fn with_recommended_ignores(mut self, ignores: bool) -> Self {
+        self.recommended_ignores = ignores;
+        self
+    }
+}
+
+impl Default for Level2 {
+    fn default() -> Self {
+        Self::new()
+    }
+}
 
 /// The settings a device starts with, and returns to on GM System Off (section 4.9.3).
 ///
@@ -287,14 +454,17 @@ impl InitializedMode {
 /// [`Config::new`] gives the usual ones, and the `with_` methods change one each.
 ///
 /// A device with [`InitializedMode::PLAIN`] as its own mode powers up as a universal receiver.
-/// An exclusively General MIDI device (no [`initialized_mode`](Self::initialized_mode)) powers up
-/// in General MIDI, as General MIDI 2 has it (section 4.9.3).
+/// An exclusively General MIDI device ([`Modes::GeneralMidi`], the default) powers up in General
+/// MIDI, as General MIDI 2 has it (section 4.9.3).
+///
+/// General MIDI's rules need the pedals and mode messages to act, so there is no setting here
+/// for [`midi1::Config::pedals_and_modes`](tutti_midi1::receiver::Config::pedals_and_modes).
 ///
 /// # Examples
 ///
 /// ```
 /// use core::num::NonZeroUsize;
-/// use tutti_general_midi::receiver::Config;
+/// use tutti_general_midi::receiver::{Config, Modes};
 /// use tutti_units::Semitones;
 /// use tutti_universal_sysex::tuning::Capacity;
 ///
@@ -319,19 +489,8 @@ pub struct Config {
     /// This is an [`midi1::Event::Recapture`]. General MIDI 2 requires it of pianos and similar
     /// sounds (section 3.3.7). Apply it to those, and to a note louder than its sustain level.
     pub redamper: bool,
-    /// The channels that a Program Change with bank 78H or 79H switches between drums and melody.
-    ///
-    /// By default 10 and 11 (section 3.3.1). You may add others (section 2.4, optional).
-    pub switchable_channels: Set<MidiChannel>,
-    /// Whether drum channels also ignore what General MIDI 2 recommends they ignore.
-    ///
-    /// See [the module page](self).
-    pub recommended_ignores: bool,
-    /// The device's own settings, or `None` for a device that is only General MIDI.
-    ///
-    /// Such a device starts in [`InitializedMode::general_midi_2`] and ignores GM System Off
-    /// (section 4.9.3).
-    pub initialized_mode: Option<InitializedMode>,
+    /// The modes the device has: General MIDI, a mode of its own, or both.
+    pub modes: Modes,
     /// How far a full Per-Note Pitch Bend reaches, until RPN 00/07 says otherwise.
     pub per_note_bend_range: Semitones,
     /// How many tuning banks, and programs in each, it can store.
@@ -366,12 +525,12 @@ impl Config {
     ///
     /// ```
     /// use core::num::NonZeroUsize;
-    /// use tutti_general_midi::receiver::Config;
+    /// use tutti_general_midi::receiver::{Config, Modes};
     /// use tutti_units::Semitones;
     /// use tutti_universal_sysex::tuning::Capacity;
     ///
     /// let config = Config::new(NonZeroUsize::new(64).unwrap(), Semitones::new(48.0), Capacity::DEFAULT);
-    /// assert!(config.initialized_mode.is_none());
+    /// assert_eq!(config.modes, Modes::default());
     /// ```
     #[must_use]
     pub const fn new(
@@ -384,9 +543,7 @@ impl Config {
             mono_overlap: Overlap::Legato,
             sostenuto: true,
             redamper: true,
-            switchable_channels: CHANNELS_10_AND_11,
-            recommended_ignores: true,
-            initialized_mode: None,
+            modes: Modes::GeneralMidi(GeneralMidi::Level2(Level2::new())),
             per_note_bend_range,
             tuning,
             device: DeviceId::DEFAULT,
@@ -457,67 +614,53 @@ impl Config {
         self
     }
 
-    /// Returns this configuration with `channels` switchable between drums and melody.
+    /// Returns this configuration for a device with the modes `modes`.
     ///
     /// # Examples
     ///
     /// ```
     /// # use core::num::NonZeroUsize;
-    /// # use tutti_general_midi::receiver::{Config, Receiver};
-    /// # use tutti_ump::Group;
+    /// # use tutti_general_midi::receiver::Config;
     /// # use tutti_units::Semitones;
     /// # use tutti_universal_sysex::tuning::Capacity;
     /// # let config = Config::new(NonZeroUsize::new(64).unwrap(), Semitones::new(48.0), Capacity::DEFAULT);
-    /// # use tutti_midi_set::Set;
-    /// # use tutti_midi1::MidiChannel;
-    /// let config = config.with_switchable_channels(Set::default());
-    /// assert!(!config.switchable_channels.contains(MidiChannel::new(10).unwrap()));
+    /// use tutti_general_midi::receiver::{InitializedMode, Modes};
+    ///
+    /// let config = config.with_modes(Modes::Own(InitializedMode::PLAIN));
+    /// assert_eq!(config.modes, Modes::Own(InitializedMode::PLAIN));
     /// ```
     #[must_use]
-    pub const fn with_switchable_channels(mut self, channels: Set<MidiChannel>) -> Self {
-        self.switchable_channels = channels;
+    pub const fn with_modes(mut self, modes: Modes) -> Self {
+        self.modes = modes;
         self
     }
 
-    /// Returns this configuration with the recommended ignores on or off.
-    ///
-    /// # Examples
-    ///
-    /// ```
-    /// # use core::num::NonZeroUsize;
-    /// # use tutti_general_midi::receiver::{Config, Receiver};
-    /// # use tutti_ump::Group;
-    /// # use tutti_units::Semitones;
-    /// # use tutti_universal_sysex::tuning::Capacity;
-    /// # let config = Config::new(NonZeroUsize::new(64).unwrap(), Semitones::new(48.0), Capacity::DEFAULT);
-    /// assert!(!config.with_recommended_ignores(false).recommended_ignores);
-    /// ```
-    #[must_use]
-    pub const fn with_recommended_ignores(mut self, ignores: bool) -> Self {
-        self.recommended_ignores = ignores;
-        self
+    /// The System message that sets a device that was told none back to equal temperament:
+    /// none for a device without General MIDI.
+    const fn system_reset(&self) -> Option<gm::Mode> {
+        match self.modes {
+            Modes::GeneralMidi(GeneralMidi::Level2(_)) => Some(gm::Mode::Level2SystemOn),
+            Modes::GeneralMidi(GeneralMidi::Level1 | GeneralMidi::Lite) => Some(gm::Mode::SystemOn),
+            Modes::OwnAndGeneralMidi(..) => Some(gm::Mode::SystemOff),
+            Modes::Own(_) => None,
+        }
     }
 
-    /// Returns this configuration for a device with its own settings `mode`.
-    ///
-    /// # Examples
-    ///
-    /// ```
-    /// # use core::num::NonZeroUsize;
-    /// # use tutti_general_midi::receiver::{Config, Receiver};
-    /// # use tutti_ump::Group;
-    /// # use tutti_units::Semitones;
-    /// # use tutti_universal_sysex::tuning::Capacity;
-    /// # let config = Config::new(NonZeroUsize::new(64).unwrap(), Semitones::new(48.0), Capacity::DEFAULT);
-    /// use tutti_general_midi::receiver::InitializedMode;
-    ///
-    /// let config = config.with_initialized_mode(InitializedMode::general_midi_2());
-    /// assert!(config.initialized_mode.is_some());
-    /// ```
-    #[must_use]
-    pub const fn with_initialized_mode(mut self, mode: InitializedMode) -> Self {
-        self.initialized_mode = Some(mode);
-        self
+    /// The channels a bank switches between drums and melody: none below General MIDI 2.
+    const fn switchable_channels(&self) -> Set<MidiChannel> {
+        match self.modes.general_midi() {
+            Some(GeneralMidi::Level2(level)) => level.switchable_channels,
+            Some(GeneralMidi::Level1 | GeneralMidi::Lite) | None => Set::EMPTY,
+        }
+    }
+
+    /// Whether drum channels ignore what General MIDI 2 recommends: a device below General MIDI
+    /// 2 ignores none of it.
+    const fn recommended_ignores(&self) -> bool {
+        match self.modes.general_midi() {
+            Some(GeneralMidi::Level2(level)) => level.recommended_ignores,
+            Some(GeneralMidi::Level1 | GeneralMidi::Lite) | None => false,
+        }
     }
 
     /// Returns this configuration for a device that answers an Identity Request with
@@ -612,7 +755,8 @@ impl Config {
     }
 
     fn mode(&self) -> InitializedMode {
-        self.initialized_mode
+        self.modes
+            .own()
             .unwrap_or_else(InitializedMode::general_midi_2)
     }
 
@@ -776,7 +920,25 @@ impl State {
 
     /// Whether General MIDI's rules act: not on a device in a mode of its own.
     fn in_general_midi(&self, config: &Config) -> bool {
-        self.status != Status::Initialized || config.initialized_mode.is_none()
+        self.status != Status::Initialized || config.modes.own().is_none()
+    }
+
+    /// Whether the device answers as one of General MIDI Level 1 or Lite does: it is one, and it
+    /// is in General MIDI.
+    fn is_level_1(&self, config: &Config) -> bool {
+        matches!(
+            config.modes.general_midi(),
+            Some(GeneralMidi::Level1 | GeneralMidi::Lite)
+        ) && self.in_general_midi(config)
+    }
+
+    /// Whether a drum struck at `key`, in the kit `program`, takes its Note Off.
+    fn takes_note_off(&self, config: &Config, program: U7, key: NoteNumber) -> bool {
+        match config.modes.general_midi() {
+            Some(GeneralMidi::Level1) if self.is_level_1(config) => matches!(key.get(), 72 | 74),
+            Some(GeneralMidi::Lite) if self.is_level_1(config) => false,
+            _ => percussion::takes_note_off(program, key),
+        }
     }
 
     fn role(&self, channel: MidiChannel) -> Role {
@@ -800,14 +962,14 @@ impl State {
             .collect();
         receiver.set_tuned_channels(melody);
         drain(receiver, out);
-        let routed = if config.recommended_ignores {
+        let routed = if config.recommended_ignores() {
             melody
         } else {
             all
         };
         receiver.set_routed_channels(routed);
         drain(receiver, out);
-        let keyed = if config.recommended_ignores && self.in_general_midi(config) {
+        let keyed = if config.recommended_ignores() && self.in_general_midi(config) {
             self.rhythm
         } else {
             all
@@ -921,7 +1083,7 @@ impl State {
     }
 
     fn ignores(&self, config: &Config, channel: MidiChannel, message: &ChannelVoice) -> bool {
-        config.recommended_ignores && self.rhythm.contains(channel) && recommended_ignore(message)
+        config.recommended_ignores() && self.rhythm.contains(channel) && recommended_ignore(message)
     }
 
     fn filtered(
@@ -937,6 +1099,22 @@ impl State {
         if mono_on(0) && self.in_general_midi(config) {
             return None;
         }
+        // Level 1 and Lite have no bank and no second drum kit.
+        let message = match message {
+            _ if !self.is_level_1(config) => message,
+            ChannelVoice::ControlChange { controller, .. }
+                if controller == ControllerNumber::BANK_SELECT
+                    || controller == ControllerNumber::BANK_SELECT_LSB =>
+            {
+                return None;
+            }
+            ChannelVoice::ProgramChange { .. } if self.rhythm.contains(channel) => return None,
+            ChannelVoice::ProgramChange { program, .. } => ChannelVoice::ProgramChange {
+                program,
+                bank: None,
+            },
+            _ => message,
+        };
         if !self.rhythm.contains(channel) {
             return Some(message);
         }
@@ -975,7 +1153,7 @@ impl State {
         {
             let asked = bank.and_then(|bank| Role::from_bank_msb(bank.msb));
             if let Some(role) = asked
-                && config.switchable_channels.contains(channel)
+                && config.switchable_channels().contains(channel)
                 && role != self.role(channel)
             {
                 self.switch_role(config, receiver, channel, role, changes, out);
@@ -997,7 +1175,7 @@ impl State {
         drain(receiver, out);
         match message {
             ChannelVoice::NoteOn { note: key, .. } if rhythm && note.is_some() => {
-                if !percussion::takes_note_off(selected(receiver, channel).0, key) {
+                if !self.takes_note_off(config, selected(receiver, channel).0, key) {
                     receiver.ignore_note_off(id);
                 }
             }
@@ -1029,7 +1207,16 @@ impl State {
         if let Universal::NonRealTime(universal::NonRealTime::GeneralMidi(message)) = heard.message
         {
             let status = Status::from_mode(message);
-            if status != Status::Initialized || config.initialized_mode.is_some() {
+            // A device without General MIDI ignores all three, one of Level 1 or Lite does
+            // not know GM2 System On, and one with no mode of its own ignores System Off.
+            let ignored = match config.modes.general_midi() {
+                None => true,
+                Some(level) => {
+                    status == Status::Level2 && !matches!(level, GeneralMidi::Level2(_))
+                        || status == Status::Initialized && config.modes.own().is_none()
+                }
+            };
+            if !ignored {
                 self.reset_to(config, receiver, status, out);
                 changes.status = true;
             }
@@ -1597,7 +1784,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// Makes `channel` play melody or drums, as your instrument decides.
     ///
     /// It does what a Program Change with bank 78H or 79H does on a
-    /// [switchable channel](Config::switchable_channels), but with no program, on any channel.
+    /// [switchable channel](Level2::switchable_channels), but with no program, on any channel.
     /// No note is released and no controller reset. [`Changes::roles`] names it only when the
     /// role changes. A GM System message returns every channel to its starting role.
     pub fn set_role(&mut self, channel: MidiChannel, role: Role) {
@@ -1750,7 +1937,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
 
     /// Returns whether `channel` is a drum channel that ignores `message`.
     ///
-    /// General MIDI 2 recommends this, and [`Config::recommended_ignores`] turns it on. The
+    /// General MIDI 2 recommends this, and [`Level2::recommended_ignores`] turns it on. The
     /// messages are Modulation Depth, Portamento On/Off, the damper, Sostenuto and Soft pedals,
     /// the Sound Controllers, RPN 0, 1, 2 and 5, Pitch Bend and Channel Pressure. A pedal or
     /// switch at a value that lifts it is not ignored.

@@ -51,12 +51,18 @@ impl channel_voice::ChaseRecord for Checkpoint {
     // What a drum channel ignores is not sent to it, and neither is a Program Change whose bank
     // would change a channel's role back.
     fn skips(&self, channel: MidiChannel, message: &ChannelVoice, protocol: Protocol) -> bool {
+        // A Rhythm Channel of Level 1 or Lite takes no Program Change.
+        let ignored_program = matches!(*message, ChannelVoice::ProgramChange { .. }
+            if self.state.is_level_1(&self.config)
+                && self.state.role(channel) == Role::Rhythm);
         let against_role = matches!(*message, ChannelVoice::ProgramChange { bank: Some(bank), .. }
             if self.state.in_general_midi(&self.config)
-                && self.config.switchable_channels.contains(channel)
+                && !self.state.is_level_1(&self.config)
+                && self.config.switchable_channels().contains(channel)
                 && Role::from_bank_msb(bank.msb)
                     .is_some_and(|role| role != self.state.role(channel)));
         against_role
+            || ignored_program
             || self.state.ignores(&self.config, channel, message)
             || channel_voice::ChaseRecord::skips(&self.universal, channel, message, protocol)
     }
@@ -488,8 +494,9 @@ impl<Id: Copy + Eq> Receiver<Id> {
             return None;
         }
         // An exclusively General MIDI device ignores System Off (section 4.9.3).
-        let off = self.config.initialized_mode.map(|_| gm::Mode::SystemOff);
-        wanted.message().or(off)
+        wanted
+            .message()
+            .or(self.config.modes.own().map(|_| gm::Mode::SystemOff))
     }
 
     /// The role `channel` of the target ends with.
@@ -536,7 +543,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
         };
         mono != record.channel_notes().is_mono(channel)
             || pressed(68)
-            || self.config.recommended_ignores
+            || self.config.recommended_ignores()
                 && ([64, 65, 66, 67].into_iter().any(pressed)
                     || [1, 33].into_iter().chain(71..=78).any(differs)
                     || wants.pressure() != has.pressure()
@@ -574,7 +581,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
             && told.state.in_general_midi(&told.config)
             && selected(record, channel) != wanted;
         let switched =
-            self.config.switchable_channels.contains(channel) && told.state.role(channel) != role;
+            self.config.switchable_channels().contains(channel) && told.state.role(channel) != role;
         (switched || program).then(|| ChannelVoice::ProgramChange {
             program: wanted.0,
             bank: Some(Bank {
@@ -594,7 +601,11 @@ impl<Id: Copy + Eq> Receiver<Id> {
         told: &Checkpoint,
     ) -> Option<ChannelVoice> {
         let record = universal_receiver::ChaseRecord::universal_receiver(told);
-        if told.state.role(channel) != Role::Rhythm || !record.has_key_values(channel) {
+        // Level 1 and Lite have one Drum Set, so no Program Change returns a key to its presets.
+        if told.state.is_level_1(&told.config)
+            || told.state.role(channel) != Role::Rhythm
+            || !record.has_key_values(channel)
+        {
             return None;
         }
         let source = (!to_start).then_some(&self.universal);
@@ -669,7 +680,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
                         cursor.place += 1;
                         let mut role = self.wanted_role(channel, to_start);
                         if role == Role::Rhythm
-                            && self.config.switchable_channels.contains(channel)
+                            && self.config.switchable_channels().contains(channel)
                             && self.lacks_what_drums_drop(channel, to_start, told)
                         {
                             role = Role::Melody;
@@ -732,16 +743,14 @@ impl<Id: Copy + Eq> Receiver<Id> {
                     }
                     let lacks = MidiChannel::all()
                         .any(|channel| equal.contains(channel) && !has.contains(channel));
-                    if lacks && !cursor.again {
+                    let reset = status.message().or(self.config.system_reset());
+                    if let Some(mode) = reset.filter(|_| lacks && !cursor.again) {
                         // A System message gives it, and what the walk wrote before is written
                         // again.
-                        let off = self.config.initialized_mode.map(|_| gm::Mode::SystemOff);
-                        let mode = status.message().or(off);
                         cursor.again = true;
                         cursor.universal =
                             universal_receiver::ChaseCursor::new(cursor.protocol).with_group(group);
                         cursor.go(Stage::Roles);
-                        let mode = mode.unwrap_or(gm::Mode::Level2SystemOn);
                         cursor.sending = Some(Sending::system(mode));
                         continue;
                     }

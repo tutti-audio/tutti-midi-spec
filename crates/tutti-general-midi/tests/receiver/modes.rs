@@ -3,6 +3,7 @@
 use tutti_general_midi::{INITIAL_VALUES, POLYPHONY};
 
 use tutti_midi_receiver::ItemSet;
+use tutti_units::Cents;
 
 use super::*;
 
@@ -175,8 +176,10 @@ fn a_configuration_is_a_const() {
         Capacity::DEFAULT,
     );
     const MODE: InitializedMode = InitializedMode::general_midi_2();
+    const LEVEL: Level2 = Level2::new();
+    assert_eq!(CONFIG.modes, Modes::GeneralMidi(GeneralMidi::Level2(LEVEL)));
     assert_eq!(
-        CONFIG.switchable_channels,
+        LEVEL.switchable_channels,
         Set::from([channel(9), channel(10)])
     );
     assert_eq!(MODE.rhythm_channels, Set::from([channel(9)]));
@@ -191,4 +194,48 @@ fn a_mode_set_on_the_device_releases_and_reports() {
     let events = rig.call(|receiver| receiver.set_mono(channel(0), true));
     assert_eq!(released(&events), [id]);
     assert_eq!(rig.call(|receiver| receiver.set_mono(channel(0), true)), []);
+}
+
+/// Spec: gm2/rx/channel-coarse-range
+#[test]
+fn channel_coarse_tuning_reaches_12_semitones_either_way() {
+    let mut rig = Rig::new(config());
+    for semitones in [-12_i32, 12] {
+        let msb = u32::try_from(64 + semitones).unwrap();
+        rig.send(0, registered(Rpn::CHANNEL_COARSE_TUNING, msb << 25));
+        let id = rig.strike(0, 60);
+        assert_eq!(rig.pitch(id), Some(f64::from(60 + semitones)));
+        rig.lift(0, 60);
+    }
+}
+
+/// Spec: gm2/rx/portamento-mode-4
+#[test]
+fn a_mode_4_channel_glides_and_starts_with_portamento_time_0() {
+    let mut rig = Rig::new(config());
+    let time = rig.state(0).controller(ControllerNumber::PORTAMENTO_TIME);
+    assert_eq!(time, ControlValue::MIN);
+    rig.send(0, control_change(126, 1));
+    rig.send(0, control_change(65, 127));
+    rig.strike(0, 60);
+    let events = rig.send(0, note_on(64));
+    // Legato: the sounding voice goes on to the new note, gliding from the old key.
+    let [
+        Event::ChannelVoice(tutti_midi_receiver::Event::Note(midi1::Event::Retarget {
+            to, ..
+        })),
+    ] = events[..]
+    else {
+        panic!("{events:?}");
+    };
+    assert_eq!(to.glide_from, Some(key(60)));
+}
+
+/// Spec: rp-045/rx/modulation-depth-minimum
+#[test]
+fn the_modulation_depth_range_reaches_6_semitones() {
+    let mut rig = Rig::new(config());
+    rig.send(0, registered(Rpn::MODULATION_DEPTH_RANGE, 6 << 25));
+    let range = rig.state(0).modulation_depth_range();
+    assert_eq!(range, Cents::new(600.0));
 }

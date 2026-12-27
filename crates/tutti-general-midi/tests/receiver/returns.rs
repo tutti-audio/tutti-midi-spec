@@ -110,7 +110,15 @@ fn a_paced_chase_takes_a_receiver_back(midi1: bool) {
     } else {
         Protocol::Midi2
     };
-    for config in [config(), own_mode(true), two_rhythm_channels(false)].map(small) {
+    let level_one = only(GeneralMidi::Level1);
+    for config in [
+        config(),
+        own_mode(true),
+        two_rhythm_channels(false),
+        level_one,
+    ]
+    .map(small)
+    {
         for seed in 0..SEEDS {
             let steps = history(seed, midi1);
             for split in (0..steps.len()).step_by(61) {
@@ -135,10 +143,13 @@ fn a_paced_chase_takes_a_receiver_back(midi1: bool) {
                 feed(&mut downstream, &packets, midi1);
                 let mut chased = Receiver::new(Group::MIN, config);
                 feed(&mut chased, &chase(&position), midi1);
-                // In a mode of its own the device is a universal receiver, which no message
-                // takes an absolute key value from while the program stays (CA-023).
-                let keyed =
-                    config.initialized_mode.is_none() || position.status() != Status::Initialized;
+                // No message takes an absolute key value back while the program stays (CA-023).
+                // A device in a mode of its own is a universal receiver, and one of Level 1
+                // has one Drum Set to change to.
+                let level_2 = matches!(config.modes, Modes::GeneralMidi(GeneralMidi::Level2(_)))
+                    || matches!(config.modes, Modes::OwnAndGeneralMidi(..));
+                let own = matches!(config.modes, Modes::OwnAndGeneralMidi(..));
+                let keyed = level_2 && (!own || position.status() != Status::Initialized);
                 assert_eq!(
                     acting(&downstream, keyed),
                     acting(&chased, keyed),
@@ -148,8 +159,9 @@ fn a_paced_chase_takes_a_receiver_back(midi1: bool) {
                 let again = paced(&position, &mut told, protocol, false);
                 assert_eq!(again, [], "{}", case());
                 // And to the start, where nothing is told: a device in a mode of its own goes
-                // back to that mode, so its key values stay for the same reason.
-                let keyed = config.initialized_mode.is_none();
+                // back to that mode, so its key values stay for the same reason, as they do
+                // at Level 1.
+                let keyed = level_2 && !own;
                 let back = paced(&position, &mut told, protocol, true);
                 feed(&mut downstream, &back, midi1);
                 let fresh = Receiver::new(Group::MIN, config);

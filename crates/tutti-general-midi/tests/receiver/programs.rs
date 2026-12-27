@@ -96,7 +96,8 @@ fn the_bank_msb_follows_the_role() {
         program(SOUND_SET_BANK, 2, 8)
     );
 
-    let fixed = config().with_switchable_channels(Set::EMPTY);
+    let none = Level2::new().with_switchable_channels(Set::EMPTY);
+    let fixed = only(GeneralMidi::Level2(none));
     let mut rig = Rig::new(fixed);
     rig.send(9, select(16, PERCUSSION_BANK, 0));
     rig.send(9, select(40, SOUND_SET_BANK, 4));
