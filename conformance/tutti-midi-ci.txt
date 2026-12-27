@@ -185,44 +185,44 @@ m2-101/8.13#3 | both | permitted | M2-101 §8.13 | informative | the original No
 m2-101/9.2#1 | initiator | required | M2-101 §9.2 | covered | Process Inquiry Capabilities is always addressed to 0x7F, the Function Block |
 m2-101/9.3#1 | responder | required | M2-101 §9.3 | covered | a Responder that supports Process Inquiry answers Process Inquiry Capabilities with Reply to Process Inquiry |
 m2-101/9.4#1 | initiator | permitted | M2-101 §9.4 | informative | an Initiator can also use the reported messages as commands, for instance to sync values | what an app does with a report it received (M2-101 §9.4)
-m2-101/9.5#1 | responder | permitted | M2-101 §9.5 | informative | a device can choose not to reply to every message type requested in a MIDI Message Report | a choice left to the Responder; this crate builds no report reply yet (M2-101 §9.5)
+m2-101/9.5#1 | responder | permitted | M2-101 §9.5 | informative | a device can choose not to reply to every message type requested in a MIDI Message Report | a choice left to the Responder; the Reply names the kinds that are sent (M2-101 §9.5)
 m2-101/9.5#2 | initiator | recommended | M2-101 §9.5 | informative | a request for the active Notes is meant for compliance checks only | advice on why an Initiator asks, with no testable effect (M2-101 §9.5)
 m2-101/9.5#3 | initiator | permitted | M2-101 §9.5 | covered | a request for Channel Controller or Note Data messages can name a Channel in Device ID |
 m2-101/9.5#4 | initiator | required | M2-101 §9.5 | covered | a request for System Messages has Device ID 0x7F |
-m2-101/9.5#5 | responder | required | M2-101 §9.5 | missing | a Channel or Note request on Device ID 0x7F is answered for all supported Groups and Channels |
-m2-101/9.5#6 | responder | required | M2-101 §9.5 | missing | asking about a Channel the Function Block does not use gets a NAK |
-m2-101/9.5.1#1 | responder | recommended | M2-101 §9.5.1 | missing | a Full report of notes has a Note On or a Note Off for every note, sounding or not |
-m2-101/9.6#1 | responder | required | M2-101 §9.6 | missing | a Responder starts a MIDI Message Report with a Reply to MIDI Message Report |
-m2-101/9.6#2 | responder | required | M2-101 §9.6 | missing | the Responder sets the reply bitmaps to the message types it will send |
+m2-101/9.5#5 | responder | required | M2-101 §9.5 | covered | a Channel or Note request on Device ID 0x7F is answered for all supported Groups and Channels |
+m2-101/9.5#6 | responder | required | M2-101 §9.5 | covered | asking about a Channel the Function Block does not use gets a NAK |
+m2-101/9.5.1#1 | responder | recommended | M2-101 §9.5.1 | covered | a Full report of notes has a Note On or a Note Off for every note, sounding or not |
+m2-101/9.6#1 | responder | required | M2-101 §9.6 | covered | a Responder starts a MIDI Message Report with a Reply to MIDI Message Report |
+m2-101/9.6#2 | responder | required | M2-101 §9.6 | covered | the Responder sets the reply bitmaps to the message types it will send |
 m2-101/9.6#3 | initiator | permitted | M2-101 §9.6 | informative | example: an Initiator can request Channel Pressure | the text is marked "For example" (M2-101 l.3152-3153 p.63)
-m2-101/9.6#4 | responder | required | M2-101 §9.6 | missing | the Responder sets no extra bits and reports no message type that was not requested | the Responder side builds no report reply; the app does, from the event
-m2-101/9.6#5 | responder | required | M2-101 §9.6 | missing | the Responder's Device ID equals the request's | the Responder side builds no report reply; the app sets its Device ID
-m2-101/9.6#6 | responder | required | M2-101 §9.6 | missing | for Device ID 0x7E or 0x7F the Responder sends no separate Begin and End messages for each Channel |
-m2-101/9.7#1 | responder | required | M2-101 §9.7 | missing | after declaring message types the Responder sends those messages with their current values |
+m2-101/9.6#4 | responder | required | M2-101 §9.6 | covered | the Responder sets no extra bits and reports no message type that was not requested |
+m2-101/9.6#5 | responder | required | M2-101 §9.6 | covered | the Responder's Device ID equals the request's |
+m2-101/9.6#6 | responder | required | M2-101 §9.6 | covered | for Device ID 0x7E or 0x7F the Responder sends no separate Begin and End messages for each Channel |
+m2-101/9.7#1 | responder | required | M2-101 §9.7 | covered | after declaring message types the Responder sends those messages with their current values |
 m2-101/9.7.1#1 | responder | recommended | M2-101 §9.7.1 | informative | messages are sent in the order given by the rules that follow | introduces the ordering rules of the rows after it (M2-101 §9.7.1)
-m2-101/9.7.1#2 | responder | recommended | M2-101 §9.7.1 | missing | messages follow the order of the System, Channel Controller and Note Data bitmaps in the request |
-m2-101/9.7.1#3 | responder | recommended | M2-101 §9.7.1 | missing | with Device ID 0x7E, all channelized messages of one Channel go before the next Channel |
-m2-101/9.7.1#4 | responder | recommended | M2-101 §9.7.1 | missing | channelized messages go in ascending Channel order from 1 to 16 |
-m2-101/9.7.1#5 | responder | recommended | M2-101 §9.7.1 | missing | with Device ID 0x7F, each Group's messages are sent before the next Group's |
-m2-101/9.7.1#6 | responder | recommended | M2-101 §9.7.1 | missing | Groups are reported in ascending order within the Function Block |
-m2-101/9.7.2#1 | responder | required | M2-101 §9.7.2 | missing | a report of MTC Quarter Frame sends the full set of eight messages |
-m2-101/9.7.2#2 | responder | required | M2-101 §9.7.2 | missing | with MSB and LSB pairs, Control Change 0 to 31 are each followed by their LSB 32 to 63 |
-m2-101/9.7.2#3 | responder | required | M2-101 §9.7.2 | missing | without LSB pairing, Control Change 0 to 63 are sent in index order |
-m2-101/9.7.2#4 | responder | required | M2-101 §9.7.2 | missing | Control Change 64 to 119 and 122 are sent with their current values |
-m2-101/9.7.2#5 | responder | required | M2-101 §9.7.2 | missing | only the Mode message of the current mode is sent |
-m2-101/9.7.2#6 | responder | required | M2-101 §9.7.2 | missing | the Mono Mode On message states the correct channel count |
-m2-101/9.7.2#7 | responder | required | M2-101 §9.7.2 | missing | in the MIDI 1.0 Protocol, CC 0, 6, 32, 38 and 98-101 appear in a report only if the device has them as ordinary controllers |
-m2-101/9.7.2#8 | responder | required | M2-101 §9.7.2 | missing | those controllers are not sent when they serve as Bank Select, RPN or NRPN |
-m2-101/9.7.2#9 | responder | required | M2-101 §9.7.2 | missing | in MIDI 1.0 Protocol, after all RPNs the Null Function Value RPN is sent |
-m2-101/9.7.2#10 | responder | required | M2-101 §9.7.2 | missing | in MIDI 1.0 Protocol, after all NRPNs the Null Function Value NRPN is sent |
-m2-101/9.7.2#11 | responder | required | M2-101 §9.7.2 | missing | in MIDI 1.0 Protocol, a Program Change report is preceded by Bank Select MSB and LSB when Bank Select is supported |
-m2-101/9.7.2#12 | responder | required | M2-101 §9.7.2 | missing | without Bank Select support only the Program Change is sent |
-m2-101/9.7.2#13 | responder | required | M2-101 §9.7.2 | missing | a report in the MIDI 2.0 Protocol fills the bank into its Program Change |
-m2-101/9.7.2#14 | responder | required | M2-101 §9.7.2 | missing | in MIDI 1.0 Protocol each active note is sent as Note On with its original velocity |
-m2-101/9.7.2#15 | responder | required | M2-101 §9.7.2 | missing | in MIDI 2.0 Protocol each active note is sent as Note On with its original attribute and velocity |
-m2-101/9.7.2#16 | responder | required | M2-101 §9.7.2 | missing | each reported Note On is matched by a Note Off before the End of MIDI Message Report |
-m2-101/9.8#1 | responder | required | M2-101 §9.8 | missing | the Responder ends the report with End of MIDI Message Report |
-m2-101/9.8.1#1 | responder | required | M2-101 §9.8.1 | missing | a Responder that aborts a report or errs sends NAK with status 0x20 or 0x40 |
+m2-101/9.7.1#2 | responder | recommended | M2-101 §9.7.1 | covered | messages follow the order of the System, Channel Controller and Note Data bitmaps in the request |
+m2-101/9.7.1#3 | responder | recommended | M2-101 §9.7.1 | covered | with Device ID 0x7E, all channelized messages of one Channel go before the next Channel |
+m2-101/9.7.1#4 | responder | recommended | M2-101 §9.7.1 | covered | channelized messages go in ascending Channel order from 1 to 16 |
+m2-101/9.7.1#5 | responder | recommended | M2-101 §9.7.1 | covered | with Device ID 0x7F, each Group's messages are sent before the next Group's |
+m2-101/9.7.1#6 | responder | recommended | M2-101 §9.7.1 | covered | Groups are reported in ascending order within the Function Block |
+m2-101/9.7.2#1 | responder | required | M2-101 §9.7.2 | covered | a report of MTC Quarter Frame sends the full set of eight messages |
+m2-101/9.7.2#2 | responder | required | M2-101 §9.7.2 | covered | with MSB and LSB pairs, Control Change 0 to 31 are each followed by their LSB 32 to 63 |
+m2-101/9.7.2#3 | responder | required | M2-101 §9.7.2 | instrument | without LSB pairing, Control Change 0 to 63 are sent in index order | the rule is only for a product that gives CC 32-63 a use of their own, and the receiver reads them as the LSBs of 0-31, as MIDI 1.0 defines them, with no setting to do otherwise (M2-101 l.3248 p.64)
+m2-101/9.7.2#4 | responder | required | M2-101 §9.7.2 | covered | Control Change 64 to 119 and 122 are sent with their current values |
+m2-101/9.7.2#5 | responder | required | M2-101 §9.7.2 | covered | only the Mode message of the current mode is sent |
+m2-101/9.7.2#6 | responder | required | M2-101 §9.7.2 | covered | the Mono Mode On message states the correct channel count |
+m2-101/9.7.2#7 | responder | required | M2-101 §9.7.2 | covered | in the MIDI 1.0 Protocol, CC 0, 6, 32, 38 and 98-101 appear in a report only if the device has them as ordinary controllers |
+m2-101/9.7.2#8 | responder | required | M2-101 §9.7.2 | covered | those controllers are not sent when they serve as Bank Select, RPN or NRPN |
+m2-101/9.7.2#9 | responder | required | M2-101 §9.7.2 | covered | in MIDI 1.0 Protocol, after all RPNs the Null Function Value RPN is sent |
+m2-101/9.7.2#10 | responder | required | M2-101 §9.7.2 | covered | in MIDI 1.0 Protocol, after all NRPNs the Null Function Value NRPN is sent |
+m2-101/9.7.2#11 | responder | required | M2-101 §9.7.2 | covered | in MIDI 1.0 Protocol, a Program Change report is preceded by Bank Select MSB and LSB when Bank Select is supported |
+m2-101/9.7.2#12 | responder | required | M2-101 §9.7.2 | covered | without Bank Select support only the Program Change is sent |
+m2-101/9.7.2#13 | responder | required | M2-101 §9.7.2 | covered | a report in the MIDI 2.0 Protocol fills the bank into its Program Change |
+m2-101/9.7.2#14 | responder | required | M2-101 §9.7.2 | covered | in MIDI 1.0 Protocol each active note is sent as Note On with its original velocity |
+m2-101/9.7.2#15 | responder | required | M2-101 §9.7.2 | covered | in MIDI 2.0 Protocol each active note is sent as Note On with its original attribute and velocity |
+m2-101/9.7.2#16 | responder | required | M2-101 §9.7.2 | covered | each reported Note On is matched by a Note Off before the End of MIDI Message Report |
+m2-101/9.8#1 | responder | required | M2-101 §9.8 | covered | the Responder ends the report with End of MIDI Message Report |
+m2-101/9.8.1#1 | responder | required | M2-101 §9.8.1 | covered | a Responder that aborts a report or errs sends NAK with status 0x20 or 0x40 |
 m2-101/9.8.1#2 | initiator | required | M2-101 §9.8.1 | covered | an Initiator that receives a NAK treats the report as ended |
 m2-101/9.8.2#1 | both | required | M2-101 §9.8.2 | na-app | a device processes MIDI messages in the order received | order is kept by the app and transport that feed the receivers; the library takes one message per call and keeps none back (M2-101 §9.8.2)
 m2-101/a.1#1 | both | permitted | M2-101 §A.1 | informative | possible MUID generation designs, informative | the appendix says none of its suggestions are requirements (M2-101 l.3344-3345 p.67)

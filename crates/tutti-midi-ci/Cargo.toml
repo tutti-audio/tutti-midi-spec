@@ -19,11 +19,15 @@ default = []
 # The fixtures `tutti_midi_ci::testing` holds, for the tests of the crates over this one: a dev-dependency
 # turns it on, a normal dependency never does.
 testing = []
+# `process_inquiry::ReportResponder`, which answers a MIDI Message Report from the state a
+# `tutti-midi-receiver` keeps.
+receiver = ["dep:tutti-midi-receiver"]
 
 [dependencies]
 bitflags = "2.9"
 thiserror = { workspace = true }
 tutti-midi-derive = { workspace = true }
+tutti-midi-receiver = { workspace = true, optional = true }
 tutti-midi-set = { workspace = true }
 tutti-units = { workspace = true, default-features = false }
 tutti-midi1 = { workspace = true }

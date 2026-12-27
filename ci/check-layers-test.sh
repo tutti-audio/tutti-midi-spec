@@ -52,9 +52,9 @@ expect fail "an optional sideways dependency" \
   "tutti-mpe (level 4) depends on tutti-universal-sysex (level 4) [optional]"
 
 fresh
-add tutti-midi-ci dependencies 'tutti-midi-receiver.workspace = true'
+add tutti-network-midi dependencies 'tutti-midi-receiver.workspace = true'
 expect fail "a sideways dependency" \
-  "tutti-midi-ci (level 3) depends on tutti-midi-receiver (level 3): a"
+  "tutti-network-midi (level 3) depends on tutti-midi-receiver (level 3): a"
 
 fresh
 add tutti-network-midi build-dependencies 'tutti-midi-receiver.workspace = true'
@@ -62,7 +62,7 @@ expect fail "a sideways build dependency" \
   "tutti-network-midi (level 3) depends on tutti-midi-receiver (level 3) [build]"
 
 fresh
-add tutti-midi-ci dev-dependencies 'tutti-midi-receiver.workspace = true'
+add tutti-network-midi dev-dependencies 'tutti-midi-receiver.workspace = true'
 expect pass "a sideways dev-dependency"
 
 fresh

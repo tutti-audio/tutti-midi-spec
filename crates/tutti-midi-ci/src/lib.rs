@@ -145,11 +145,16 @@
 //!
 //! - `testing` (off by default): fixed addresses and message builders for tests of code that
 //!   uses this crate.
+//! - `receiver` (off by default): `process_inquiry::ReportResponder`, which answers a MIDI
+//!   Message Report from the state of a
+//!   [`tutti-midi-receiver`](https://docs.rs/tutti-midi-receiver), re-exported as
+//!   `tutti_midi_receiver`.
 //!
 //! The other crates whose types appear here are re-exported, such as [`tutti_units`], so your
 //! `Cargo.toml` does not have to list them.
 //!
 //! The crate is `no_std` with `alloc` and has no `unsafe` code.
+#![cfg_attr(docsrs, feature(doc_cfg))]
 #![forbid(unsafe_code)]
 #![cfg_attr(not(test), no_std)]
 
@@ -177,6 +182,11 @@ pub use action::Action;
 pub use device::Device;
 pub use header::Muid;
 pub use message::Message;
+
+/// The receiver whose state a report is read from, re-exported.
+#[cfg(feature = "receiver")]
+#[cfg_attr(docsrs, doc(cfg(feature = "receiver")))]
+pub use tutti_midi_receiver;
 
 /// The MIDI 1.0 numbers and identity this crate's messages carry, re-exported.
 pub use tutti_midi1;

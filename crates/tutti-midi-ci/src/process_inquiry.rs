@@ -3,7 +3,8 @@
 //! A keyboard connects to a synthesizer that already has knobs turned. It can ask for a *MIDI
 //! Message Report*, and the synthesizer sends that state back as ordinary MIDI messages.
 //!
-//! To have this conversation, use [`Initiator`]. The structs here are the messages of M2-101
+//! To ask, use [`Initiator`]. To answer a MIDI Message Report, use `ReportResponder`, with the
+//! `receiver` feature. The structs here are the messages of M2-101
 //! Table 4, one for each row, and [`Message`] holds any of them.
 
 use crate::header::{Header, Muid};
@@ -11,9 +12,14 @@ use tutti_midi1::U7;
 use tutti_ump::function_block::MidiCiVersion;
 
 mod initiator;
+#[cfg(feature = "receiver")]
+mod responder;
 mod values;
 
 pub use initiator::{Error, Event, Initiator, ReportEvent, ReportRequest};
+#[cfg(feature = "receiver")]
+#[cfg_attr(docsrs, doc(cfg(feature = "receiver")))]
+pub use responder::{Abort, ReportItem, ReportResponder, ReportSources};
 pub use values::{
     ChannelControllerMessages, MessageDataControl, NoteDataMessages, ReportScope,
     SupportedFeatures, SystemMessages,

@@ -161,7 +161,8 @@ pub enum Event {
     ///
     /// This crate keeps no MIDI state, so you send the answer: the Reply to MIDI Message Report,
     /// the messages, then the End of MIDI Message Report, in that order, on the scope's Device ID
-    /// (§9.6 to §9.8). Only a device that declares Process Inquiry gets this event.
+    /// (§9.6 to §9.8). With the `receiver` feature, `process_inquiry::ReportResponder` writes
+    /// that answer. Only a device that declares Process Inquiry gets this event.
     MidiMessageReportInquiry {
         /// The peer that asked, and the one to send the report to.
         peer: Muid,

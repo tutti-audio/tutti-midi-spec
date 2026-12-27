@@ -960,6 +960,7 @@ dependencies = [
  "proptest",
  "thiserror",
  "tutti-midi-derive",
+ "tutti-midi-receiver",
  "tutti-midi-set",
  "tutti-midi-testing",
  "tutti-midi1",
