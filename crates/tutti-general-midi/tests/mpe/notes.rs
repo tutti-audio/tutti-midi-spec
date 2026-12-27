@@ -1,6 +1,9 @@
 //! The note gate over zone notes, and the channels in no zone.
 
 use tutti_general_midi::receiver::Receiver as Plain;
+use tutti_general_midi::receiver::{InitializedMode, Modes};
+use tutti_midi1::control_change::ControllerNumber;
+use tutti_midi1::receiver::PedalsAndModes;
 use tutti_ump::Group;
 
 use crate::support::*;
@@ -79,4 +82,24 @@ fn a_key_struck_twice_has_two_notes() {
     let second = rig.strike(1, 60);
     assert_eq!(rig.pitch(first), Some(60.0));
     assert_eq!(rig.pitch(second), Some(108.0));
+}
+
+/// A device that keeps its pedals and mode messages: a pedal and an All Notes Off on the
+/// Manager Channel move no note of the zone, and each Channel of it has the pedal's value.
+#[test]
+fn kept_pedals_and_mode_messages_move_no_note_of_the_zone() {
+    let kept = Modes::Own(InitializedMode::PLAIN, PedalsAndModes::Keep);
+    let mut rig = Rig::new(config().with_modes(kept));
+    rig.configure(0, 7);
+    let sounding = rig.strike(1, 60);
+    let damped = rig.strike(2, 64);
+    assert_eq!(released(&rig.send(0, control_change(64, 127))), []);
+    assert_eq!(released(&rig.send(0, control_change(123, 0))), []);
+    // The Note Off releases through the damper that is down.
+    assert_eq!(rig.lift(2, 64), [damped]);
+    assert_eq!(rig.lift(1, 60), [sounding]);
+    for on in 0..8 {
+        let damper = rig.state(on).controller(ControllerNumber::DAMPER_PEDAL);
+        assert_eq!(damper.to_u7().get(), 127, "{on}");
+    }
 }
