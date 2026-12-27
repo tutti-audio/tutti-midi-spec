@@ -909,7 +909,7 @@ pub(crate) fn selected<Id: Copy + Eq>(
 }
 
 /// The program number and Bank Select LSB of `program`: 0 where there is none.
-fn numbers(program: Option<channel_voice::Program>) -> (U7, U7) {
+pub(crate) fn numbers(program: Option<channel_voice::Program>) -> (U7, U7) {
     program.map_or((U7::MIN, U7::MIN), |program| {
         let lsb = program.bank.map_or(U7::MIN, |bank| bank.lsb);
         (program.number, lsb)

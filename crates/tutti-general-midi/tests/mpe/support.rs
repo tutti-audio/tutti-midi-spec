@@ -136,7 +136,7 @@ pub(crate) trait Reading {
     fn routed_control(&self, id: u32) -> Option<ControlChange>;
 }
 
-impl Reading for Receiver<u32> {
+impl<L: Layout> Reading for Receiver<u32, L> {
     fn events(&mut self) -> Vec<Event<u32>> {
         core::iter::from_fn(|| self.next_event()).collect()
     }
@@ -155,7 +155,7 @@ impl Reading for Receiver<u32> {
     fn zone_channel(&self, id: u32) -> Option<MidiChannel> {
         let mut sounding = Reading::notes(self).channel_notes().sounding_notes();
         let (_, on, _) = sounding.find(|note| note.0 == id)?;
-        let zones: Zones = self.layout()?;
+        let zones: L = self.layout()?;
         zones.manager_of(on).map(|_| on)
     }
 
@@ -235,9 +235,31 @@ pub(crate) fn pitches(events: &[Event<u32>]) -> Vec<(u32, f64)> {
 }
 
 /// A receiver and the id its next note takes.
-pub(crate) struct Rig {
-    pub(crate) receiver: Receiver<u32>,
+pub(crate) struct Rig<L = Zones> {
+    pub(crate) receiver: Receiver<u32, L>,
     next: u32,
+}
+
+impl<L: Layout> Rig<L> {
+    /// Built with `layout` for its initialized layout.
+    pub(crate) fn initialized(config: Config, layout: Option<L>) -> Self {
+        Self {
+            receiver: Receiver::<u32, L>::new(Group::MIN, config).with_initialized_layout(layout),
+            next: 1,
+        }
+    }
+
+    /// Feeds `target` the chase of this receiver, as a target reads it.
+    pub(crate) fn feed_chase(&self, target: &mut Rig<L>) {
+        let mut reader = universal::Reader::new(tutti_ump::Group::MIN, DeviceId::DEFAULT);
+        self.receiver.chase(|ump| {
+            if let Ok(Message::Midi2ChannelVoice(address, voice)) = ump.decode() {
+                target.receiver.receive(address.channel, voice, 0, |_| None);
+            } else if let Some(universal::Received::Message(heard)) = reader.push(ump) {
+                target.receiver.receive_universal(heard);
+            }
+        });
+    }
 }
 
 impl Rig {
@@ -271,19 +293,9 @@ impl Rig {
         self.feed_chase(&mut successor);
         successor
     }
+}
 
-    /// Feeds `target` the chase of this receiver, as a target reads it.
-    pub(crate) fn feed_chase(&self, target: &mut Rig) {
-        let mut reader = universal::Reader::new(tutti_ump::Group::MIN, DeviceId::DEFAULT);
-        self.receiver.chase(|ump| {
-            if let Ok(Message::Midi2ChannelVoice(address, voice)) = ump.decode() {
-                target.receiver.receive(address.channel, voice, 0, |_| None);
-            } else if let Some(universal::Received::Message(heard)) = reader.push(ump) {
-                target.receiver.receive_universal(heard);
-            }
-        });
-    }
-
+impl<L: Layout> Rig<L> {
     /// Reads `message` on channel `on`. A Note On takes the next id.
     pub(crate) fn send(&mut self, on: u8, message: channel_voice::Message) -> Vec<Event<u32>> {
         let Some(voice) = self.receiver.translate(channel(on), message) else {

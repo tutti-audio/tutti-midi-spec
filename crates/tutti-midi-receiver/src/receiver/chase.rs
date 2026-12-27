@@ -141,6 +141,12 @@ impl ChaseCursor {
     }
 }
 
+/// The two Control Changes of a Bank Select.
+const BANK_SELECTS: [ControllerNumber; 2] = [
+    ControllerNumber::BANK_SELECT,
+    ControllerNumber::BANK_SELECT_LSB,
+];
+
 /// What a chase's target was told: what [`Receiver::chase_paced`] reads and keeps.
 ///
 /// A [`Checkpoint`] is one. A layer that keeps more state than a [`Receiver`] implements it for
@@ -1077,9 +1083,17 @@ impl<Id: Copy + Eq> Receiver<Id> {
                         return ControlFlow::Continue(());
                     };
                     cursor.place = found.next;
+                    // A Bank Select that waits for the next Program Change is a message of the
+                    // channel too, which a target may not take.
+                    let asked = match found.message {
+                        Wire::Voice(voice) => Some(voice),
+                        Wire::Select(controller, value) => BANK_SELECTS
+                            .contains(&controller)
+                            .then(|| ChannelVoice::control_change(controller, value.into())),
+                    };
                     if told.skips_channel(found.channel)
-                        || matches!(found.message, Wire::Voice(voice)
-                            if told.skips(found.channel, &voice, cursor.protocol))
+                        || asked
+                            .is_some_and(|voice| told.skips(found.channel, &voice, cursor.protocol))
                     {
                         continue;
                     }

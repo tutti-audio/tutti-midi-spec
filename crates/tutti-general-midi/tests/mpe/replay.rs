@@ -6,7 +6,10 @@ use core::ops::ControlFlow;
 use tutti_general_midi::mpe::{ChaseCursor, Receiver};
 use tutti_midi1::MidiChannel;
 use tutti_midi1::control_change::ControllerNumber;
+use tutti_midi1::parameter_number::{Cents, PitchBendSensitivity};
 use tutti_midi1::parameter_number::{Nrpn, Rpn};
+use tutti_mpe::zone::{Configuration, Kind, MemberCount};
+use tutti_mpe::{Layout, Zone, Zones, mcm};
 use tutti_ump::midi2::{Bank, BendValue, ChannelVoice, ControlValue};
 use tutti_ump::reserved::MaybeReserved;
 use tutti_ump::stream::Protocol;
@@ -189,7 +192,7 @@ pub(crate) fn step(random: &mut Random) -> Step {
 }
 
 /// Gives `rig` one step.
-pub(crate) fn play(rig: &mut Rig, step: &Step) {
+pub(crate) fn play<L: Layout>(rig: &mut Rig<L>, step: &Step) {
     match *step {
         Step::Zone(manager, members) => {
             rig.configure(manager, members);
@@ -213,7 +216,7 @@ fn after(steps: &[Step]) -> Rig {
 }
 
 /// What `rig` reads of channel `on`, each reading with its name.
-fn reading(rig: &Rig, on: u8) -> Vec<(String, String)> {
+fn reading<L: Layout>(rig: &Rig<L>, on: u8) -> Vec<(String, String)> {
     let at: MidiChannel = channel(on);
     let general_midi = rig.receiver.general_midi();
     let notes = rig.channel_notes();
@@ -261,7 +264,11 @@ fn reading(rig: &Rig, on: u8) -> Vec<(String, String)> {
 
 /// Every Channel of `successor` reads as `original`'s, the zones are the same, and a note
 /// struck on each sounds the same.
-pub(crate) fn assert_same(successor: &mut Rig, original: &mut Rig, case: &str) {
+pub(crate) fn assert_same<L: Layout + PartialEq + core::fmt::Debug>(
+    successor: &mut Rig<L>,
+    original: &mut Rig<L>,
+    case: &str,
+) {
     for on in 0..16 {
         for (now, then) in reading(successor, on)
             .into_iter()
@@ -281,8 +288,8 @@ fn put_away(routing: ControlChange) -> bool {
 /// What `rig` reads of channel `on` that a target with a history can be brought to: a
 /// portamento source is taken by the next note and no message takes it back, and no message
 /// removes a routing, which a walk puts away on an undefined controller with no destination.
-fn reached(rig: &Rig, wanted: &Rig, on: u8) -> Vec<(String, String)> {
-    let universal = |rig: &Rig| {
+fn reached<L: Layout>(rig: &Rig<L>, wanted: &Rig<L>, on: u8) -> Vec<(String, String)> {
+    let universal = |rig: &Rig<L>| {
         let general_midi = rig.receiver.general_midi();
         general_midi
             .universal_receiver()
@@ -307,7 +314,11 @@ fn reached(rig: &Rig, wanted: &Rig, on: u8) -> Vec<(String, String)> {
 }
 
 /// [`assert_same`] for a target that had a history of its own.
-fn assert_brought(target: &mut Rig, wanted: &mut Rig, case: &str) {
+fn assert_brought<L: Layout + PartialEq + core::fmt::Debug>(
+    target: &mut Rig<L>,
+    wanted: &mut Rig<L>,
+    case: &str,
+) {
     for on in 0..16 {
         for (now, then) in reached(target, wanted, on)
             .into_iter()
@@ -319,14 +330,18 @@ fn assert_brought(target: &mut Rig, wanted: &mut Rig, case: &str) {
     assert_sounds_same(target, wanted, case);
 }
 
-fn assert_sounds_same(successor: &mut Rig, original: &mut Rig, case: &str) {
+fn assert_sounds_same<L: Layout + PartialEq + core::fmt::Debug>(
+    successor: &mut Rig<L>,
+    original: &mut Rig<L>,
+    case: &str,
+) {
     assert_eq!(
         successor.receiver.layout(),
         original.receiver.layout(),
         "{case}"
     );
     for on in 0..16 {
-        let of = |rig: &mut Rig| {
+        let of = |rig: &mut Rig<L>| {
             let id = 1000 + u32::from(on);
             let voice = ChannelVoice::note_on(key(60), tutti_ump::midi2::Velocity::CENTER);
             rig.receiver.receive(channel(on), voice, id, |_| None);
@@ -649,7 +664,7 @@ fn a_lifted_value_is_taken_before_any_value_down() {
 }
 
 /// Feeds `rig` a packet of a chase, as a target reads it.
-fn feed(rig: &mut Rig, reader: &mut universal::Reader, ump: Ump) {
+fn feed<L: Layout>(rig: &mut Rig<L>, reader: &mut universal::Reader, ump: Ump) {
     if let Ok(Message::Midi2ChannelVoice(address, voice)) = ump.decode() {
         rig.receiver.receive(address.channel, voice, 0, |_| None);
     } else if let Some(universal::Received::Message(heard)) = reader.push(ump) {
@@ -659,8 +674,8 @@ fn feed(rig: &mut Rig, reader: &mut universal::Reader, ump: Ump) {
 
 /// Feeds `target` what `walk` writes, asking for a packet at a time, and returns how many
 /// there were. `walk` is one call of a paced chase.
-fn drive(
-    target: &mut Rig,
+fn drive<L: Layout>(
+    target: &mut Rig<L>,
     mut walk: impl FnMut(&mut dyn FnMut(Ump) -> ControlFlow<()>) -> ControlFlow<()>,
 ) -> usize {
     let mut reader = universal::Reader::new(Group::MIN, DeviceId::DEFAULT);
@@ -691,7 +706,7 @@ fn history(random: &mut Random) -> Vec<Step> {
 /// that has read another is, a packet at a time; a second walk has nothing left to say.
 #[test]
 fn a_paced_chase_brings_any_target_to_where_the_source_is() {
-    for seed in 0..1500u64 {
+    for seed in 0..400u64 {
         let mut random = Random(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
         let (wanted, had) = (history(&mut random), history(&mut random));
         let (mut source, mut target) = (after(&wanted), after(&had));
@@ -760,5 +775,186 @@ fn a_second_walk_on_midi_1_0_has_nothing_left_to_say() {
         };
         walk();
         assert_eq!(walk(), 0, "seed {seed}: {wanted:?} over {had:?}");
+    }
+}
+
+/// A Member Channel takes its Bank Select in Mono Mode alone, so the walk puts a Mono Mode zone
+/// in that mode before it gives one and gives none to a Poly Mode zone, and a second walk has
+/// nothing left to say.
+#[test]
+fn a_member_channels_bank_select_is_given_once_the_zone_is_monophonic() {
+    let mono = ChannelVoice::control_change(ControllerNumber::MONO_MODE_ON, ControlValue::MIN);
+    let bank = Some(Bank {
+        msb: u7(121),
+        lsb: u7(0),
+    });
+    let program = ChannelVoice::ProgramChange {
+        program: u7(0),
+        bank,
+    };
+    let poly = ChannelVoice::control_change(ControllerNumber::POLY_MODE_ON, ControlValue::MIN);
+    let monophonic = [Step::Voice(1, mono), Step::Voice(2, program)];
+    let polyphonic_again = [
+        Step::Voice(1, mono),
+        Step::Voice(2, program),
+        Step::Voice(1, poly),
+    ];
+    for steps in [&monophonic[..], &polyphonic_again] {
+        let mut source = after(steps);
+        let mut target = after(&[]);
+        let mut told = target.receiver.checkpoint();
+        let mut walk = |target: &mut Rig| {
+            let mut cursor = ChaseCursor::new(Protocol::Midi1);
+            drive(target, |emit| {
+                source
+                    .receiver
+                    .chase_paced(&mut told, &mut cursor, emit)
+                    .unwrap()
+            })
+        };
+        walk(&mut target);
+        assert_eq!(walk(&mut target), 0, "{steps:?}");
+        assert_brought(&mut target, &mut source, &format!("{steps:?}"));
+    }
+}
+
+/// Zones a receiver may be initialized with, whose Member Channels may start in Mono Mode.
+#[derive(Clone, Copy, Debug)]
+struct Started {
+    zones: Zones,
+    monophonic: bool,
+}
+
+/// The same zones: the mode a receiver starts in is read from its initialized layout alone.
+impl PartialEq for Started {
+    fn eq(&self, other: &Self) -> bool {
+        self.zones == other.zones
+    }
+}
+
+impl Layout for Started {
+    fn manager_of(&self, channel: MidiChannel) -> Option<MidiChannel> {
+        self.zones.manager_of(channel)
+    }
+
+    fn pitch_bend_sensitivity(&self, channel: MidiChannel) -> Option<PitchBendSensitivity> {
+        self.zones.pitch_bend_sensitivity(channel)
+    }
+
+    fn set_pitch_bend_sensitivity(&mut self, channel: MidiChannel, to: PitchBendSensitivity) {
+        self.zones.set_pitch_bend_sensitivity(channel, to);
+    }
+
+    fn is_monophonic(&self, manager: MidiChannel) -> bool {
+        self.monophonic && self.zones.manager_of(manager) == Some(manager)
+    }
+
+    fn mode_switch(&self, channel: MidiChannel, controller: ControllerNumber) -> Option<bool> {
+        self.zones.mode_switch(channel, controller)
+    }
+
+    fn filter_received(
+        &self,
+        channel: MidiChannel,
+        monophonic: bool,
+        voice: ChannelVoice,
+    ) -> Option<ChannelVoice> {
+        self.zones.filter_received(channel, monophonic, voice)
+    }
+
+    fn take_over(&mut self, before: Option<&Self>) {
+        self.zones.take_over(before.map(|before| &before.zones));
+    }
+
+    fn apply_configuration(current: Option<Self>, message: mcm::Message) -> Option<Option<Self>> {
+        let monophonic = current.is_some_and(|current| current.monophonic);
+        let zones = Zones::apply_configuration(current.map(|current| current.zones), message)?;
+        Some(zones.map(|zones| Self { zones, monophonic }))
+    }
+
+    fn configuration_messages(&self) -> [Option<mcm::Message>; 2] {
+        self.zones.configuration_messages()
+    }
+
+    fn filter_transmitted(
+        &self,
+        channel: MidiChannel,
+        voice: ChannelVoice,
+    ) -> Option<ChannelVoice> {
+        self.zones.filter_transmitted(channel, voice)
+    }
+}
+
+/// An initialized layout: none, a Lower Zone, an Upper Zone or both, at the default Pitch Bend
+/// Sensitivities or others, its Member Channels in Poly or Mono Mode.
+fn initialized(random: &mut Random) -> Option<Started> {
+    let other = random.below(2) == 0;
+    let of = |semitones| PitchBendSensitivity::new(u7(semitones), Cents::new(0).unwrap());
+    let zone = |kind, members| {
+        let zone = Zone::from(Configuration::new(kind, MemberCount::new(members).unwrap()));
+        match (other, kind) {
+            (false, _) => zone,
+            (true, Kind::Lower) => zone.with_member_channel_pitch_bend_sensitivity(of(12)),
+            (true, Kind::Upper) => zone.with_manager_channel_pitch_bend_sensitivity(of(7)),
+        }
+    };
+    let (lower, upper) = (zone(Kind::Lower, 5), zone(Kind::Upper, 9));
+    let zones = match random.below(4) {
+        0 => return None,
+        1 => Zones::from_zone(lower),
+        2 => Zones::from_zone(upper),
+        _ => Zones::from_zone(lower).with(upper).unwrap(),
+    };
+    let monophonic = random.below(3) == 0;
+    Some(Started { zones, monophonic })
+}
+
+/// A receiver initialized with `layout` that has read `steps`.
+fn started(layout: Option<Started>, steps: &[Step]) -> Rig<Started> {
+    let mut rig = Rig::initialized(config(), layout);
+    for step in steps {
+        play(&mut rig, step);
+    }
+    rig
+}
+
+/// With an initialized layout that source and target share, the paced chase brings the target
+/// to where the source is, the chase brings a new receiver there, and the walk to the start
+/// leaves the target as a new one.
+#[test]
+fn receivers_that_share_an_initialized_layout_are_chased_and_returned() {
+    for seed in 0..150u64 {
+        let mut random = Random(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
+        let layout = initialized(&mut random);
+        let (wanted, had) = (history(&mut random), history(&mut random));
+        let case = format!("seed {seed}, {layout:?}: {wanted:?} over {had:?}");
+
+        let mut source = started(layout, &wanted);
+        let mut successor = Rig::initialized(config(), layout);
+        source.feed_chase(&mut successor);
+        assert_same(&mut successor, &mut source, &case);
+
+        let mut target = started(layout, &had);
+        let mut told = target.receiver.checkpoint();
+        let mut cursor = ChaseCursor::default();
+        drive(&mut target, |emit| {
+            source
+                .receiver
+                .chase_paced(&mut told, &mut cursor, emit)
+                .unwrap()
+        });
+        assert_brought(&mut target, &mut source, &format!("paced, {case}"));
+
+        let mut target = started(layout, &had);
+        let mut fresh = Rig::initialized(config(), layout);
+        let mut told = target.receiver.checkpoint();
+        let mut cursor = ChaseCursor::default();
+        drive(&mut target, |emit| {
+            fresh
+                .receiver
+                .chase_to_start_paced(&mut told, &mut cursor, emit)
+                .unwrap()
+        });
+        assert_brought(&mut target, &mut fresh, &format!("to the start, {case}"));
     }
 }

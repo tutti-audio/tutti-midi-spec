@@ -1,17 +1,25 @@
 //! The messages that bring a target to where an MPE receiver is: the General MIDI 2 walk with
 //! what the zones add around it.
 //!
-//! A zone makes a message on one channel move others, so the walk is in stages, each of which
-//! writes what a record of the target still lacks:
+//! A zone makes a message on one channel move others, and takes some messages of a Member
+//! Channel only in Mono Mode, so the walk is in stages, each of which writes what a record of
+//! the target still lacks, in this order:
 //!
-//! 1. The MPE Configuration Messages of the zones the record was told otherwise.
-//! 2. General MIDI 2's walk over the Manager Channels and the channels in no zone, whose
-//!    writes the record gives to the Member Channels as the target does.
-//! 3. The programs that Member Channels have apart, which only a Mono Mode zone takes.
-//! 4. General MIDI 2's walk again, over the Member Channels, for what is each one's own.
-//! 5. For each zone whose pedals or routings the record still has otherwise: its pedals
-//!    lifted, and then its routings with them ([`routing`]).
-//! 6. The Mono and Poly Mode that a message gave a zone.
+//! 1. The MPE Configuration Messages of the zones the record was told otherwise: what a channel
+//!    is in decides what every later message does.
+//! 2. For each zone whose pedals or routings the record has otherwise, its routings put away
+//!    and its pedals lifted, so that the walk after it finds no pedal or value behind a route.
+//! 3. General MIDI 2's walk over the Manager Channels and the channels in no zone, whose
+//!    writes the record gives to the Member Channels as the target does, and so before what is
+//!    a Member Channel's own.
+//! 4. Mono Mode for a zone whose Member Channels have a program or a Bank Select to be given,
+//!    and their programs.
+//! 5. General MIDI 2's walk again, over the Member Channels.
+//! 6. On the way to the start, the Pitch Bend Sensitivities of the initialized layout, which
+//!    are not the ones the walk returns a channel to.
+//! 7. For each zone of stage 2, its routings with its pedals ([`routing`]):
+//!    last, since a routing changes what a value or a pedal sent after it does.
+//! 8. The Mono or Poly Mode of each zone, which the stages above may have changed.
 
 use core::ops::ControlFlow;
 
@@ -19,7 +27,7 @@ use tutti_midi_receiver as channel_voice;
 use tutti_midi_set::Set;
 use tutti_midi1::channel_voice as midi1_voice;
 use tutti_midi1::control_change::ControllerNumber;
-use tutti_midi1::parameter_number::PitchBendSensitivity;
+use tutti_midi1::parameter_number::{PitchBendSensitivity, Rpn};
 use tutti_midi1::receiver as midi1;
 use tutti_midi1::{MidiChannel, U7};
 use tutti_mpe::zone::Kind;
@@ -38,7 +46,7 @@ use super::{
     routing,
 };
 use crate::channel::Role;
-use crate::receiver::{self as general_midi, Config, Sending, record, selected};
+use crate::receiver::{self as general_midi, Config, Sending, numbers, record, selected};
 
 /// What a target was told, with the zones' rules: a [`Receiver`] without notes, for
 /// [`Receiver::chase_paced`].
@@ -261,6 +269,7 @@ impl<L: Layout> channel_voice::ChaseRecord for Checkpoint<L> {
 struct Pass<'a, R, L> {
     told: &'a mut R,
     members: bool,
+    to_start: bool,
     layout: core::marker::PhantomData<L>,
 }
 
@@ -306,7 +315,17 @@ impl<R: ChaseRecord<L>, L: Layout> channel_voice::ChaseRecord for Pass<'_, R, L>
             _ => false,
         };
         let monophonic = zones.monophonic[manager.index()];
+        // The start's ranges are not the initialized layout's, which have their own stage.
+        let of_the_layout = self.to_start
+            && matches!(
+                message,
+                ChannelVoice::RegisteredController {
+                    controller: Rpn::PITCH_BEND_SENSITIVITY,
+                    ..
+                }
+            );
         of_another_stage
+            || of_the_layout
             || layout
                 .filter_received(channel, monophonic, *message)
                 .is_none()
@@ -354,6 +373,7 @@ enum Stage {
     Managers,
     Programs,
     Members,
+    Sensitivities,
     Routings,
     Modes,
     End,
@@ -449,6 +469,23 @@ fn lowest_member<L: Layout>(layout: L, manager: MidiChannel) -> Option<MidiChann
     channels_of(layout, manager)
         .iter()
         .find(|&channel| channel != manager)
+}
+
+/// What gives `channel` the Pitch Bend Sensitivity `wanted`, where `told` has another.
+fn sensitivity_message<R: universal_receiver::ChaseRecord>(
+    channel: MidiChannel,
+    wanted: PitchBendSensitivity,
+    told: &R,
+) -> Option<ChannelVoice> {
+    let has = told
+        .universal_receiver()
+        .channel_voice_receiver()
+        .channel(channel);
+    let mut with = *has;
+    with.set_registered(Rpn::PITCH_BEND_SENSITIVITY, wanted.to_data_entry())?;
+    let mut found = None;
+    with.chase(has, |voice| found = Some(voice));
+    found
 }
 
 fn mode_message(monophonic: bool) -> ChannelVoice {
@@ -652,6 +689,7 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
                     let mut pass = Pass {
                         told: &mut *told,
                         members,
+                        to_start,
                         layout: core::marker::PhantomData::<L>,
                     };
                     let walk = &mut cursor.walk;
@@ -664,12 +702,11 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
                     if flow.is_break() {
                         return Ok(flow);
                     }
-                    let next = match (members, target.is_some(), to_start) {
-                        (false, false, _) => Stage::End,
-                        (false, true, false) => Stage::Programs,
-                        (false, true, true) => Stage::Members,
-                        (true, _, false) => Stage::Routings,
-                        (true, _, true) => Stage::Modes,
+                    let next = match (members, target.is_some()) {
+                        (false, false) => Stage::End,
+                        (false, true) => Stage::Programs,
+                        (true, _) if to_start => Stage::Sensitivities,
+                        (true, _) => Stage::Routings,
                     };
                     cursor.go(next, group);
                 }
@@ -686,32 +723,35 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
                         continue;
                     };
                     cursor.place += 1;
+                    let members = || {
+                        channels_of(zones, manager)
+                            .iter()
+                            .filter(move |&channel| channel != manager)
+                    };
                     let message = match step.checked_sub(1) {
-                        // Only a Mono Mode zone takes a Member Channel's Program Change.
+                        // Only a Mono Mode zone takes a Member Channel's program and bank, so
+                        // a zone that has one to bring is in that mode before its Member
+                        // Channels are walked.
                         None => {
-                            let apart = channels_of(zones, manager)
-                                .iter()
-                                .any(|channel| channel != manager && self.apart(channel, told));
+                            let apart =
+                                members().any(|channel| self.apart(channel, to_start, told));
+                            let wanted = !to_start && self.monophonic[manager.index()];
                             let poly = !told.mpe().monophonic[manager.index()];
                             lowest_member(zones, manager)
-                                .filter(|_| apart && poly)
+                                .filter(|_| poly && (apart || wanted))
                                 .map(|lowest| (lowest, mode_message(true)))
                         }
                         Some(at) => u8::try_from(at)
                             .ok()
                             .and_then(MidiChannel::new)
                             .filter(|&channel| {
-                                channel != manager
-                                    && zones.manager_of(channel) == Some(manager)
-                                    && self.apart(channel, told)
+                                members().any(|member| member == channel)
+                                    && self.apart(channel, to_start, told)
                             })
                             .map(|channel| {
-                                let program = self.general_midi.program(channel);
-                                let bank = Some(Bank {
-                                    msb: program.bank.msb,
-                                    lsb: program.bank.lsb,
-                                });
-                                let program = program.number;
+                                let (program, lsb) = self.wanted_program(channel, to_start, told);
+                                let msb = self.general_midi.program(channel).bank.msb;
+                                let bank = Some(Bank { msb, lsb });
                                 (channel, ChannelVoice::ProgramChange { program, bank })
                             }),
                     };
@@ -736,6 +776,18 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
                         continue;
                     }
                     cursor.sending = self.lift(manager, channels, step, to_start, told);
+                }
+                Stage::Sensitivities => {
+                    let Some(channel) = u8::try_from(cursor.place).ok().and_then(MidiChannel::new)
+                    else {
+                        cursor.go(Stage::Modes, group);
+                        continue;
+                    };
+                    cursor.place += 1;
+                    cursor.sending = target
+                        .and_then(|zones| zones.pitch_bend_sensitivity(channel))
+                        .and_then(|wanted| sensitivity_message(channel, wanted, told))
+                        .map(|voice| Sending::voice(channel, voice));
                 }
                 Stage::Routings => {
                     let (manager, step) = (cursor.place / STEPS, cursor.place % STEPS);
@@ -860,10 +912,24 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
         away
     }
 
+    /// The program number and Bank Select LSB the walk brings `channel` to.
+    fn wanted_program<R: ChaseRecord<L>>(
+        &self,
+        channel: MidiChannel,
+        to_start: bool,
+        told: &R,
+    ) -> (U7, U7) {
+        if to_start {
+            let record = told.universal_receiver().channel_voice_receiver();
+            numbers(record.start(channel).program())
+        } else {
+            selected(self.general_midi.universal_receiver(), channel)
+        }
+    }
+
     /// Whether `told` has another program on `channel`.
-    fn apart<R: ChaseRecord<L>>(&self, channel: MidiChannel, told: &R) -> bool {
-        let record = told.universal_receiver();
-        selected(self.general_midi.universal_receiver(), channel) != selected(record, channel)
+    fn apart<R: ChaseRecord<L>>(&self, channel: MidiChannel, to_start: bool, told: &R) -> bool {
+        self.wanted_program(channel, to_start, told) != selected(told.universal_receiver(), channel)
     }
 
     /// Whether `told` has a pedal or a routing of one of `channels` otherwise than this
