@@ -629,3 +629,28 @@ fn the_universal_receiver_is_made_with_the_devices_room() {
         (config.key_values, config.polyphony)
     );
 }
+
+/// A reset keeps a stored tuning program; clearing puts it back and moves the note on it.
+#[test]
+fn clearing_the_tunings_takes_back_what_a_reset_keeps() {
+    let mut rig = Rig::new(config());
+    let up = FrequencyData::nearest(Semitones::new(61.0));
+    let table = tutti_universal_sysex::tuning::KeyTable::new([up; 128]);
+    rig.receiver.set_table(U7::MIN, U7::MIN, table).unwrap();
+    rig.receiver.reset();
+    let note = rig.strike(0, 60);
+    assert_eq!(rig.pitch(note), Some(60.0));
+
+    let mut rig = Rig::new(config());
+    rig.receiver.set_table(U7::MIN, U7::MIN, table).unwrap();
+    let note = rig.strike(0, 60);
+    assert_eq!(rig.pitch(note), Some(61.0));
+    rig.receiver.clear_tunings();
+    let events: Vec<_> = core::iter::from_fn(|| rig.receiver.next_event()).collect();
+    let [tutti_midi_receiver::Event::Retune { id, .. }] = events[..] else {
+        panic!("{events:?}");
+    };
+    assert_eq!(id, note);
+    assert_eq!(rig.pitch(note), Some(60.0));
+    assert!(rig.receiver.take_changes().universal.tuning);
+}

@@ -1987,6 +1987,34 @@ impl<Id: Copy + Eq> Receiver<Id> {
         self.universal.set_table(bank, program, table)
     }
 
+    /// Puts every stored tuning program and name back to that of a new receiver, which
+    /// [`reset`](Self::reset) keeps, and reports how the sounding notes move.
+    ///
+    /// See [`universal_receiver::Receiver::clear_tunings`].
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_general_midi::receiver::{Config, Receiver};
+    /// # use tutti_midi1::U7;
+    /// # use tutti_ump::Group;
+    /// # use tutti_units::Semitones;
+    /// # use tutti_universal_sysex::tuning::{Capacity, KeyTable};
+    /// # let config = Config::new(NonZeroUsize::new(64).unwrap(), Semitones::new(48.0), Capacity::DEFAULT);
+    /// # let mut receiver = Receiver::<u32>::new(Group::MIN, config);
+    /// receiver.set_table(U7::MIN, U7::MIN, KeyTable::equal_temperament())?;
+    /// receiver.clear_tunings();
+    /// assert!(!receiver.universal_receiver().tuning().is_stored(U7::MIN, U7::MIN));
+    /// # Ok::<(), tutti_universal_sysex::tuning::NoSuchTuning>(())
+    /// ```
+    pub fn clear_tunings(&mut self) {
+        self.begin();
+        self.universal.clear_tunings();
+        let mut out = sink(&mut self.out, &mut self.refused_events);
+        drain(&mut self.universal, &mut out);
+    }
+
     /// Names tuning program `program` of `bank`.
     ///
     /// See [`universal_receiver::Receiver::set_name`].
