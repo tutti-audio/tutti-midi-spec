@@ -361,8 +361,10 @@ pub const fn cuts_system_exclusive(byte: u8) -> bool {
 ///
 /// # Running status
 ///
-/// Running status survives data and real-time bytes. Any other status byte ends it, including a
-/// System Common message, `0xF0` and `0xF7` (MIDI 1.0 Detailed Specification, Running Status).
+/// Running status survives data and real-time bytes, all but System Reset (`0xFF`), which ends
+/// it and drops a partly read short message (MIDI 1.0 Detailed Specification p. 33). Any other
+/// status byte ends it too, including a System Common message, `0xF0` and `0xF7` (Running
+/// Status).
 ///
 /// # System Exclusive
 ///
@@ -479,7 +481,11 @@ impl Parser {
     pub fn push(&mut self, byte: u8) -> Option<Message> {
         match byte {
             0x00..=0x7F => self.data(byte),
-            0xF8..=0xFF => self.real_time(byte),
+            0xFF => {
+                self.end_of_message();
+                self.real_time(byte)
+            }
+            0xF8..=0xFE => self.real_time(byte),
             0xF7 => match core::mem::replace(&mut self.state, State::Idle) {
                 State::Sysex => Some(Message::SysEx(Byte::End)),
                 State::Idle | State::Short { .. } => None,

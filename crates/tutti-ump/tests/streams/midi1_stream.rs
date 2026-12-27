@@ -285,7 +285,9 @@ fn sysex_message(payload: &[u8], out: &mut Vec<Tagged>) {
 }
 
 /// Real-time bytes dropped before the byte at each index, as `inserts` says (indices into the six
-/// real-time statuses), each coming out where it stands.
+/// real-time statuses), each coming out where it stands. A System Reset clears running status
+/// (M1 p.33), so no channel or System Common message completes after one until the next status
+/// byte; a SysEx goes on.
 fn with_real_time(inserts: &[Vec<usize>], stream: Vec<Tagged>) -> Vec<Tagged> {
     const REAL_TIME: [(u8, system::Message); 6] = [
         (0xF8, system::Message::RealTime(RealTime::TimingClock)),
@@ -296,12 +298,18 @@ fn with_real_time(inserts: &[Vec<usize>], stream: Vec<Tagged>) -> Vec<Tagged> {
         (0xFF, system::Message::RealTime(RealTime::Reset)),
     ];
     let mut out = Vec::new();
-    for (i, tagged) in stream.into_iter().enumerate() {
+    let (mut in_sysex, mut cleared) = (false, false);
+    for (i, (byte, message)) in stream.into_iter().enumerate() {
         for &which in inserts.get(i).into_iter().flatten() {
-            let (byte, system) = REAL_TIME[which];
-            out.push((byte, Some(Message::System(Group::MIN, system))));
+            let (real_time, system) = REAL_TIME[which];
+            cleared |= real_time == 0xFF && !in_sysex;
+            out.push((real_time, Some(Message::System(Group::MIN, system))));
         }
-        out.push(tagged);
+        if byte >= 0x80 {
+            in_sysex = byte == 0xF0;
+            cleared = false;
+        }
+        out.push((byte, message.filter(|_| !cleared)));
     }
     out
 }

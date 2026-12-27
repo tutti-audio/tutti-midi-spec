@@ -307,7 +307,7 @@ m1/rx/system-reset-omni-poly | receiver | recommended | M1 p.33 System Reset | m
 m1/rx/system-reset-local-on | receiver | recommended | M1 p.33 System Reset | instrument | System Reset sets Local On | M1 p.33: the state of a product's own keyboard path
 m1/rx/system-reset-song-position | receiver | recommended | M1 p.33 System Reset | covered | System Reset sets Song Position to 0 |
 m1/rx/system-reset-stops-playback | receiver | recommended | M1 p.33 System Reset | covered | System Reset stops playback |
-m1/rx/system-reset-running-status | receiver | recommended | M1 p.33 System Reset | missing | System Reset clears running status | the byte parser keeps running status over FF
+m1/rx/system-reset-running-status | receiver | recommended | M1 p.33 System Reset | covered | System Reset clears running status |
 m1/tx/redundant-note-off | sender | recommended | M1 p.A-4 Assignment of Note On/Off Commands | covered | a transmitter sends one Note Off for each Note On, repeated for a key struck twice |
 m1/rx/panel-mode-switch-ends-notes | receiver | recommended | M1 p.A-4 All Notes Off Function When Switching Modes | missing | switching Omni or Poly and Mono by any means turns the MIDI notes off | mode messages are m1/rx/mode-messages-end-notes; the direct mode setter ends no note
 m1/merge/sequencer-checks-all-notes-off | receiver | recommended | M1 p.A-4 MIDI Merging and All Notes Off | covered | a sequencer receiving All Notes Off checks that it does not end notes now being played |

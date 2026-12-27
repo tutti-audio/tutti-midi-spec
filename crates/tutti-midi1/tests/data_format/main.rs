@@ -662,3 +662,18 @@ fn pitch_bend_runs_from_all_zeros_to_all_ones() {
         (0, 0x2000, 0x3FFF)
     );
 }
+
+/// M1 p.33, System Reset: it clears running status, so data bytes after it are not read under
+/// the status before it, and a message it cuts in two is dropped. Another real-time byte does
+/// neither.
+///
+/// Spec: m1/rx/system-reset-running-status
+#[test]
+fn a_system_reset_ends_running_status() {
+    let read = |bytes: &[u8]| Parser::new().push_all(bytes).count();
+    assert_eq!(read(&[0x90, 60, 64, 62, 64]), 2);
+    assert_eq!(read(&[0x90, 60, 64, 0xFE, 62, 64]), 3);
+    // The note and the reset: the data bytes after it say nothing.
+    assert_eq!(read(&[0x90, 60, 64, 0xFF, 62, 64]), 2);
+    assert_eq!(read(&[0x90, 60, 0xFF, 64]), 1);
+}
