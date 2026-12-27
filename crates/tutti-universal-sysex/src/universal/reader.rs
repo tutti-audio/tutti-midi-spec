@@ -143,6 +143,23 @@ impl Reader {
         }
     }
 
+    /// Returns the group whose packets this reader takes.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_ump::Group;
+    /// use tutti_universal_sysex::DeviceId;
+    /// use tutti_universal_sysex::universal::Reader;
+    ///
+    /// let group = Group::new(3).unwrap();
+    /// assert_eq!(Reader::new(group, DeviceId::DEFAULT).group(), group);
+    /// ```
+    #[must_use]
+    pub fn group(&self) -> Group {
+        self.group
+    }
+
     /// Returns the device ID this reader accepts, besides the all-call, or `None` for one that
     /// accepts every ID.
     #[must_use]

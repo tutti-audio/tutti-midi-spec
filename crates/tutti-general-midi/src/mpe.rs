@@ -181,6 +181,7 @@
 
 mod chase;
 mod routing;
+mod ump;
 mod zoning;
 
 use alloc::vec::Vec;
@@ -204,6 +205,7 @@ use crate::receiver::{self as general_midi, Config};
 use zoning::{Device, Zoning};
 
 pub use chase::{ChaseCursor, ChaseRecord, Checkpoint};
+pub use ump::Taken;
 
 /// What changed, taken by [`Receiver::take_changes`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]

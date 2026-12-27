@@ -17,6 +17,7 @@ mod routed;
 mod rules;
 mod support;
 mod table;
+mod ump;
 mod zones;
 
 #[global_allocator]
