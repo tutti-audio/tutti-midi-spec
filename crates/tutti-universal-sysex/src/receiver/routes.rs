@@ -220,7 +220,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
             return;
         };
         let item = ChannelItem::Controller(data);
-        let start = self.config.channel_voice.start;
+        let start = *self.channel_voice.start(channel);
         let before = self.channel_voice.channel(channel).controller(controller);
         self.return_base_item(channel, item, &start);
         if self.channel_voice.channel(channel).controller(controller) != before {
@@ -283,7 +283,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
         settings.reset_by(
             &self.channel_voice.reset_lists(channel),
             value,
-            &self.config.channel_voice.start,
+            self.channel_voice.start(channel),
         );
         let position = settings.controller(number);
         if position != control.position {
@@ -292,15 +292,15 @@ impl<Id: Copy + Eq> Receiver<Id> {
         }
     }
 
-    /// Puts the routed controller's position at what `start` gives it.
-    pub(super) fn return_position(&mut self, channel: MidiChannel, start: &ChannelSettings) {
+    /// Puts the routed controller's position at what `values` gives it.
+    pub(super) fn return_position(&mut self, channel: MidiChannel, values: &ChannelSettings) {
         let Some(number) = self.routes[channel.index()].controller() else {
             return;
         };
         if let Some(control) = &mut self.routes[channel.index()].control
-            && control.position != start.controller(number)
+            && control.position != values.controller(number)
         {
-            control.position = start.controller(number);
+            control.position = values.controller(number);
             self.changes.routes.insert(channel);
         }
     }

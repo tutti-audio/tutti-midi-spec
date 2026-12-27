@@ -116,7 +116,7 @@ fn every_item_goes_through_every_operation() {
         let differs = successor.items(on).differences(&set);
         assert_eq!(differs, ItemSet::EMPTY, "chased {item:?}");
 
-        receiver.return_item(on, item, &config.start, |_, _| Semitones::new(0.0));
+        receiver.return_item(on, item, |_, _| Semitones::new(0.0));
         let differs = receiver.items(on).differences(&fresh.items(on));
         assert!(!differs.contains(item), "returned {item:?}");
         assert!(!receiver.moved(on).contains(item), "returned {item:?}");

@@ -401,13 +401,14 @@ impl ChannelSettings {
     }
 
     /// The Program Change that brings a channel with `had`'s program to this one's, or `None`
-    /// where it plays it already, or neither was given a program. Both started with `start`;
-    /// `waiting` is the bank the channel's next Program Change picks from. A channel given no
+    /// where it plays it already, or neither was given a program. This channel started with
+    /// `start`; `had_bank` is the bank the other is on, and `waiting` the bank the channel's next Program Change picks from. A channel given no
     /// program plays `start`'s, or else program 0.
     pub(crate) fn program_change(
         &self,
         had: &Self,
         start: &Self,
+        had_bank: Bank,
         waiting: Bank,
     ) -> Option<ChannelVoice> {
         if self.program.is_none() && had.program.is_none() {
@@ -417,8 +418,7 @@ impl ChannelSettings {
             .program
             .or(start.program)
             .map_or(U7::MIN, |program| program.number);
-        let start = start.start_bank();
-        let (bank, had_bank) = (self.bank_or(start), had.bank_or(start));
+        let bank = self.bank_or(start.start_bank());
         if had.program.is_some_and(|had| had.number == number) && bank == had_bank {
             return None;
         }

@@ -140,7 +140,6 @@ fn returning_the_damper_to_its_default_releases_its_notes() {
         rig.receiver.return_item(
             channel(0),
             ChannelItem::Controller(DataController::new(damper).unwrap()),
-            &INITIAL,
         );
         rig.receiver.events()
     };

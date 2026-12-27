@@ -595,6 +595,13 @@ impl Checkpoint {
         self.record.set_reset_lists(channel, lists)
     }
 
+    /// Says what the target's `channel` starts with, where that is not the configuration's
+    /// start, as [`Receiver::set_start`] does
+    /// ([`channel_voice::Checkpoint::set_start`](tutti_midi_receiver::Checkpoint::set_start)).
+    pub fn set_start(&mut self, channel: MidiChannel, start: &ChannelSettings) {
+        self.record.set_start(channel, start);
+    }
+
     /// Returns the values [`record_sent`](Self::record_sent),
     /// [`record_sent_universal`](Self::record_sent_universal) and a chase found no room for.
     ///
@@ -1015,34 +1022,32 @@ impl<Id: Copy + Eq> Receiver<Id> {
         note
     }
 
-    /// Returns `item` of `channel` to the value it has in `start`, and returns what that does
+    /// Returns `item` of `channel` to the value it has in the channel's
+    /// [start](channel_voice::Receiver::start), and returns what that does
     /// ([`channel_voice::Receiver::return_item`](tutti_midi_receiver::Receiver::return_item)).
     ///
     /// A note that a lifted pedal starts again takes its key's tuning.
-    pub fn return_item(
-        &mut self,
-        channel: MidiChannel,
-        item: ChannelItem,
-        start: &ChannelSettings,
-    ) {
+    pub fn return_item(&mut self, channel: MidiChannel, item: ChannelItem) {
         self.begin();
+        let start = *self.channel_voice.start(channel);
         if let ChannelItem::Controller(data) = item
             && self.is_routed_controller(channel, data.get())
         {
-            self.return_position(channel, start);
+            self.return_position(channel, &start);
         }
         let program = self.program(channel);
-        self.return_base_item(channel, item, start);
+        self.return_base_item(channel, item, &start);
         self.follow_program(channel, program);
         self.apply_routing(channel);
     }
 
-    /// The channel voice receiver's part of [`return_item`](Self::return_item).
+    /// The channel voice receiver's part of [`return_item`](Self::return_item), to the value
+    /// `item` has in `values`.
     fn return_base_item(
         &mut self,
         channel: MidiChannel,
         item: ChannelItem,
-        start: &ChannelSettings,
+        values: &ChannelSettings,
     ) {
         let tunings = Tunings {
             store: &self.store,
@@ -1051,7 +1056,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
             equal_tempered: self.equal_tempered,
         };
         self.channel_voice
-            .return_item(channel, item, start, |channel, key| {
+            .return_item_to(channel, item, values, |channel, key| {
                 tunings.key_tuning(channel, key).total()
             });
         self.take_events();
@@ -1288,19 +1293,37 @@ impl<Id: Copy + Eq> Receiver<Id> {
         self.take_events();
     }
 
-    /// Gives `channel` the settings `start`, and forgets what it was told
+    /// Gives `channel` another start
+    /// ([`channel_voice::Receiver::set_start`](tutti_midi_receiver::Receiver::set_start)).
+    ///
+    /// A start with another program is another instrument, so its keys lose their values.
+    ///
+    /// See the example of [`copy_channel`](Self::copy_channel).
+    pub fn set_start(&mut self, channel: MidiChannel, start: &ChannelSettings) {
+        self.begin();
+        let program = self.program(channel);
+        self.channel_voice.set_start(channel, start);
+        self.take_events();
+        if self.follow_program(channel, program) {
+            self.changes.keys.insert(channel);
+        }
+        self.apply_routing(channel);
+    }
+
+    /// Puts `channel` back to its start, and forgets what it was told
     /// ([`channel_voice::Receiver::reset_channel`](tutti_midi_receiver::Receiver::reset_channel)).
     ///
     /// This includes its tuning program and bank. A sounding note keeps its key tuning.
     ///
     /// See the example of [`copy_channel`](Self::copy_channel).
-    pub fn reset_channel(&mut self, channel: MidiChannel, start: &ChannelSettings) {
+    pub fn reset_channel(&mut self, channel: MidiChannel) {
         self.begin();
         let program = self.program(channel);
-        self.channel_voice.reset_channel(channel, start);
+        self.channel_voice.reset_channel(channel);
         self.take_events();
         self.follow_program(channel, program);
-        self.return_position(channel, start);
+        let start = *self.channel_voice.start(channel);
+        self.return_position(channel, &start);
         self.apply_routing(channel);
     }
 
@@ -1377,7 +1400,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// receiver.set_pitch_control(second, Pitch::new(1.0));
     /// receiver.set_mono(second, true);
     /// receiver.reset_controllers(second);
-    /// receiver.reset_channel(second, &initial);
+    /// receiver.reset_channel(second);
     /// receiver.clear_channel(second);
     /// // Nothing came as MIDI 1.0, so no registered parameter is selected.
     /// assert_eq!(receiver.selected_registered(first), None);

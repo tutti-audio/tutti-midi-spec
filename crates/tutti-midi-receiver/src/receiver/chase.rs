@@ -223,9 +223,9 @@ struct View<'a> {
 enum End<'a, Id> {
     /// What a receiver keeps.
     Of(&'a Receiver<Id>),
-    /// Channels that start with `start`, in the Modes given.
+    /// Channels at their `starts`, in the Modes given.
     Start {
-        start: &'a ChannelSettings,
+        starts: &'a [ChannelSettings; 16],
         modes: &'a dyn Fn(MidiChannel) -> ModeSettings,
     },
 }
@@ -247,18 +247,18 @@ impl<Id: Copy + Eq> End<'_, Id> {
                     group: receiver.group,
                     channel,
                 }),
-                start: &receiver.config.start,
+                start: &receiver.starts[channel.index()],
                 settings: &receiver.channels[channel.index()],
                 mode: receiver.notes.mode_settings(channel),
                 down: receiver.switches(channel),
             },
-            End::Start { start, modes } => View {
-                settings: start,
+            End::Start { starts, modes } => View {
+                settings: &starts[channel.index()],
                 mode: modes(channel),
                 down: [false; 6],
                 selection: (None, None),
                 waiting: None,
-                start,
+                start: &starts[channel.index()],
             },
         }
     }
@@ -287,7 +287,7 @@ fn walk<S: Copy + Eq, T: Copy + Eq>(
     basic: &dyn Fn(MidiChannel) -> bool,
     protocol: Protocol,
     from: u32,
-    skip: bool,
+    alike: Set<MidiChannel>,
     visit: &mut dyn FnMut(Found) -> ControlFlow<()>,
 ) -> ControlFlow<()> {
     let midi1 = protocol == Protocol::Midi1;
@@ -334,9 +334,8 @@ fn walk<S: Copy + Eq, T: Copy + Eq>(
         let (source, target) = (source.view(channel), target.view(channel));
         // The bank each end is on, and the one its next Program Change picks from: on MIDI 1.0
         // a Bank Select that waits says another.
-        let start = source.start.start_bank();
-        let bank = source.settings.bank_or(start);
-        let had_bank = target.settings.bank_or(start);
+        let bank = source.settings.bank_or(source.start.start_bank());
+        let had_bank = target.settings.bank_or(target.start.start_bank());
         let (waiting, had_waiting) = if midi1 {
             (
                 source.waiting.unwrap_or(bank),
@@ -354,6 +353,7 @@ fn walk<S: Copy + Eq, T: Copy + Eq>(
             values.is_empty_in(notes_of(channel))
                 && parameters.is_empty_in(registered..assignable + 1)
         });
+        let skip = alike.contains(channel);
         if skip
             && unwritten
             && no_values
@@ -388,7 +388,7 @@ fn walk<S: Copy + Eq, T: Copy + Eq>(
         let program_change =
             source
                 .settings
-                .program_change(target.settings, source.start, had_waiting);
+                .program_change(target.settings, source.start, had_bank, had_waiting);
         if at < SWITCHES {
             let mut items = ItemSet::EMPTY;
             if !skip || source.settings.mostly_written_with(target.settings) {
@@ -576,10 +576,10 @@ fn first<S: Copy + Eq, T: Copy + Eq>(
     basic: &dyn Fn(MidiChannel) -> bool,
     protocol: Protocol,
     from: u32,
-    skip: bool,
+    alike: Set<MidiChannel>,
 ) -> Option<Found> {
     let mut first = None;
-    let _: ControlFlow<()> = walk(source, target, basic, protocol, from, skip, &mut |found| {
+    let _: ControlFlow<()> = walk(source, target, basic, protocol, from, alike, &mut |found| {
         first = Some(found);
         ControlFlow::Break(())
     });
@@ -650,20 +650,34 @@ impl<Id: Copy + Eq> Receiver<Id> {
         let mono = MidiChannel::all()
             .filter(|channel| self.start_modes[channel.index()].mono.is_some())
             .collect();
-        self.chase_from(&self.config.start, mono, emit);
+        // A new receiver's channels are at the configuration's start.
+        let starts = [self.config.start; 16];
+        let alike = MidiChannel::all()
+            .filter(|&channel| {
+                !self.own_starts.contains(channel) || *self.start(channel) == self.config.start
+            })
+            .collect();
+        self.chase_new(&starts, alike, mono, emit);
     }
 
-    /// Like [`chase`](Self::chase), for a receiver whose channels do not start as
-    /// [`new`](Self::new) leaves them.
+    /// Like [`chase`](Self::chase), for a target whose channels have this receiver's
+    /// [starts](Self::start).
     ///
-    /// There each channel starts with `start`, what differs from it is written, and the Basic
-    /// Channels in `mono` are in Mono, the others in Poly. Omni is as configured, and a Mono
-    /// channel has the number of channels [`new`](Self::new) gives it, or 1. It is for a
-    /// layer that puts a device in a status of its own with
+    /// What differs from each channel's start is written, and the Basic Channels in `mono` are
+    /// in Mono there, the others in Poly. Omni is as configured, and a Mono channel has the
+    /// number of channels [`new`](Self::new) gives it, or 1. It is for a layer that puts a
+    /// device in a status of its own with [`set_start`](Self::set_start),
     /// [`reset_channel`](Self::reset_channel) and [`set_mono`](Self::set_mono).
-    pub fn chase_from(
+    pub fn chase_from(&self, mono: Set<MidiChannel>, emit: impl FnMut(Ump)) {
+        self.chase_new(&self.starts, MidiChannel::all().collect(), mono, emit);
+    }
+
+    /// Writes what brings a target at `starts`, with `mono` in Mono and told nothing, to where
+    /// this receiver is.
+    fn chase_new(
         &self,
-        start: &ChannelSettings,
+        starts: &[ChannelSettings; 16],
+        alike: Set<MidiChannel>,
         mono: Set<MidiChannel>,
         emit: impl FnMut(Ump),
     ) {
@@ -681,10 +695,10 @@ impl<Id: Copy + Eq> Receiver<Id> {
             }
         };
         let target = End::<u8>::Start {
-            start,
+            starts,
             modes: &modes,
         };
-        self.write_all(&End::Of(self), &target, *start == self.config.start, emit);
+        self.write_all(&End::Of(self), &target, alike, emit);
     }
 
     /// Writes the messages that put a target back to the start of this receiver's
@@ -734,10 +748,10 @@ impl<Id: Copy + Eq> Receiver<Id> {
     pub fn chase_to_start(&self, emit: impl FnMut(Ump)) {
         let modes = |channel: MidiChannel| self.start_modes[channel.index()];
         let source = End::<u8>::Start {
-            start: &self.config.start,
+            starts: &self.starts,
             modes: &modes,
         };
-        self.write_all(&source, &End::Of(self), true, emit);
+        self.write_all(&source, &End::Of(self), MidiChannel::all().collect(), emit);
     }
 
     /// Writes [`chase_to_start`](Self::chase_to_start)'s messages of one channel, for before a
@@ -835,17 +849,17 @@ impl<Id: Copy + Eq> Receiver<Id> {
     ) -> Result<ControlFlow<()>, CapacityMismatch> {
         self.check_record(told.channel_voice())?;
         let protocol = cursor.protocol;
-        let skip = OnceCell::new();
+        let alike = OnceCell::new();
         Ok(self.pace(told, cursor, emit, |told, from| {
             // A record of another start was written from that one.
-            let skip = *skip.get_or_init(|| told.channel_voice().config.start == self.config.start);
+            let alike = *alike.get_or_init(|| self.starts_alike(told.channel_voice()));
             first(
                 &End::Of(self),
                 &End::Of(told.channel_voice()),
                 &|channel| self.is_basic(channel),
                 protocol,
                 from,
-                skip,
+                alike,
             )
         }))
     }
@@ -854,8 +868,9 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// it was told as `told` keeps it, a message at a time: [`chase_paced`](Self::chase_paced)
     /// with the start as what is wanted.
     ///
-    /// It reads this receiver for its configuration alone, so it can be called after a
-    /// [`reset`](Self::reset) too.
+    /// The target goes back to what it started with, which `told` keeps
+    /// ([`Checkpoint::set_start`](crate::Checkpoint::set_start)). It reads this receiver for its
+    /// configuration alone, so it can be called after a [`reset`](Self::reset) too.
     ///
     /// `told` is any [record](ChaseRecord): a [`Checkpoint`], or a layer's own.
     ///
@@ -899,20 +914,20 @@ impl<Id: Copy + Eq> Receiver<Id> {
         self.check_record(told.channel_voice())?;
         let modes = |channel: MidiChannel| self.start_modes[channel.index()];
         let protocol = cursor.protocol;
-        let skip = OnceCell::new();
         Ok(self.pace(told, cursor, emit, |told, from| {
-            let skip = *skip.get_or_init(|| told.channel_voice().config.start == self.config.start);
+            // The target goes back to what it started with, which its record keeps.
+            let record = told.channel_voice();
             let source = End::<u8>::Start {
-                start: &self.config.start,
+                starts: &record.starts,
                 modes: &modes,
             };
             first(
                 &source,
-                &End::Of(told.channel_voice()),
+                &End::Of(record),
                 &|channel| self.is_basic(channel),
                 protocol,
                 from,
-                skip,
+                MidiChannel::all().collect(),
             )
         }))
     }
@@ -1052,13 +1067,13 @@ impl<Id: Copy + Eq> Receiver<Id> {
         &self,
         source: &End<'_, S>,
         target: &End<'_, T>,
-        skip: bool,
+        alike: Set<MidiChannel>,
         mut emit: impl FnMut(Ump),
     ) {
         let basic = |channel| self.is_basic(channel);
         // The visitor breaks nowhere, so the walk ends where its places end.
         let protocol = Protocol::Midi2;
-        let _: ControlFlow<()> = walk(source, target, &basic, protocol, 0, skip, &mut |found| {
+        let _: ControlFlow<()> = walk(source, target, &basic, protocol, 0, alike, &mut |found| {
             for message in [Some(found.message), found.then].into_iter().flatten() {
                 if let Wire::Voice(voice) = message {
                     emit(self.packet(found.channel, voice));

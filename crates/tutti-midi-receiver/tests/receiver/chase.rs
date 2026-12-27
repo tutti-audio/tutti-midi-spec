@@ -1,6 +1,7 @@
 //! What a receiver tells its successor.
 
 use core::ops::ControlFlow;
+use tutti_midi_receiver::ItemSet;
 use tutti_midi_receiver::{ChaseCursor, ChaseRecord, Checkpoint, Program, System};
 use tutti_midi_set::Set;
 use tutti_midi1::U14;
@@ -177,8 +178,7 @@ fn a_start_carries_told_numbers() {
             rig.receiver.reset();
         },
         |rig: &mut Rig| {
-            let start = rig.receiver.config().start;
-            rig.receiver.reset_channel(channel(0), &start);
+            rig.receiver.reset_channel(channel(0));
         },
     ] {
         rig.send(0, control_change(given.get(), 1));
@@ -235,16 +235,18 @@ fn a_chase_from_a_status_brings_a_successor_in_that_status_here() {
     );
     let every: Set<MidiChannel> = MidiChannel::all().collect();
     let mut source = Rig::new(POLY);
-    source.send(4, control_change(126, 1));
     let mut successor = Rig::new(POLY);
     for on in MidiChannel::all() {
-        successor.receiver.reset_channel(on, &status);
+        source.receiver.set_start(on, &status);
+        source.receiver.reset_channel(on);
+        successor.receiver.set_start(on, &status);
+        successor.receiver.reset_channel(on);
         successor.receiver.set_mono(on, true);
     }
+    source.send(4, control_change(126, 1));
+    source.send(2, control_change(7, 90));
     let mut messages = Vec::new();
-    source
-        .receiver
-        .chase_from(&status, every, |ump| messages.push(ump));
+    source.receiver.chase_from(every, |ump| messages.push(ump));
     for ump in messages {
         let Ok(Message::Midi2ChannelVoice(address, voice)) = ump.decode() else {
             panic!("a chase message is MIDI 2.0 channel voice")
@@ -256,30 +258,7 @@ fn a_chase_from_a_status_brings_a_successor_in_that_status_here() {
             .receiver
             .items(on)
             .differences(&source.receiver.items(on));
-        // The successor's status put Volume there, which tells it; nothing told the writer,
-        // and no message takes that back: the one difference a chase leaves. The values are
-        // the writer's.
-        let volume = [
-            ControllerNumber::CHANNEL_VOLUME,
-            ControllerNumber::CHANNEL_VOLUME.lsb().unwrap(),
-        ];
-        let settings = |rig: &Rig| *rig.receiver.channel(on);
-        for number in volume {
-            assert_eq!(
-                settings(&successor).controller(number),
-                settings(&source).controller(number)
-            );
-            assert_eq!(settings(&source).last_told(number), None);
-        }
-        let left: Vec<_> = differs.iter().collect();
-        assert!(
-            left.iter().all(|item| volume.iter().any(|&number| {
-                tutti_midi_receiver::DataController::new(number)
-                    .map(tutti_midi_receiver::ChannelItem::Controller)
-                    == Some(*item)
-            })),
-            "{on:?}: {differs:?}"
-        );
+        assert_eq!(differs, ItemSet::EMPTY, "{on:?}");
         assert_eq!(
             successor.receiver.channel_notes().mode(on),
             source.receiver.channel_notes().mode(on),

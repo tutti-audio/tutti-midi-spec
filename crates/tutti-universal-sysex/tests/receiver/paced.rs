@@ -468,7 +468,10 @@ fn act(source: &mut Receiver<u32>, random: &mut SplitMix64) {
     let program = u7(random.below(3) as u8);
     match random.below(8) {
         0 => source.reset(),
-        1 => source.reset_channel(on, &start),
+        1 => {
+            source.set_start(on, &start);
+            source.reset_channel(on);
+        }
         2 => source.copy_channel(on, channel(random.below(3) as u8)),
         3 => source.reset_controllers(on),
         4 => source.clear_channel(on),

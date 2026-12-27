@@ -111,10 +111,10 @@ fn a_parameter_kept_by_number_goes_through_every_operation() {
     }
     assert_eq!(successor.parameters(on).collect::<Vec<_>>(), chased);
 
-    receiver.return_item(on, own, &POLY.start, |_, _| Semitones::new(0.0));
+    receiver.return_item(on, own, |_, _| Semitones::new(0.0));
     assert_eq!(receiver.parameter(on, own), None);
     assert_eq!(receiver.parameters(on).count(), 1);
-    receiver.reset_channel(on, &POLY.start);
+    receiver.reset_channel(on);
     assert_eq!(receiver.parameters(on).count(), 0);
     assert_eq!(receiver.parameters(other).count(), 2);
 }

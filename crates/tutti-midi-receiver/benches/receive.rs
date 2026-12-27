@@ -307,5 +307,16 @@ fn song(criterion: &mut Criterion) {
     }
 }
 
-criterion_group!(benches, receive, chase, song);
+fn checkpoint(criterion: &mut Criterion) {
+    let source = usual_song();
+    let mut into = source.checkpoint();
+    criterion.bench_function("checkpoint/into", |bencher| {
+        bencher.iter(|| source.checkpoint_into(black_box(&mut into)))
+    });
+    criterion.bench_function("checkpoint/clone", |bencher| {
+        bencher.iter(|| black_box(&into).clone())
+    });
+}
+
+criterion_group!(benches, receive, chase, song, checkpoint);
 criterion_main!(benches);

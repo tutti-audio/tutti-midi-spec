@@ -421,6 +421,8 @@ impl PartialEq for Checkpoint {
             config,
             notes,
             channels,
+            starts: _,
+            own_starts: _,
             moved,
             start_modes: _,
             master_tuning,
@@ -443,6 +445,7 @@ impl PartialEq for Checkpoint {
         let that = &*other.record;
         notes.checkpoint() == that.notes.checkpoint()
             && *channels == that.channels
+            && self.record.starts_alike(that) == Set::from_iter(MidiChannel::all())
             && *moved == that.moved
             && *master_tuning == that.master_tuning
             && *master_tuned == that.master_tuned
@@ -615,6 +618,31 @@ impl Checkpoint {
         self.record.set_reset_lists(channel, lists);
     }
 
+    /// Says what the target's `channel` starts with, where that is not [`Config::start`], as
+    /// [`Receiver::set_start`] does. Say it for a start you change on the receiver too:
+    /// [`chase_to_start_paced`](Receiver::chase_to_start_paced) returns the target to what
+    /// this record says it started with.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_midi_receiver::ChannelSettings;
+    /// # use tutti_midi_receiver::midi1::{MidiChannel, receiver as midi1};
+    /// # use tutti_midi_receiver::{Checkpoint, Config};
+    /// # use tutti_units::Semitones;
+    /// # let notes = midi1::Config::new(NonZeroUsize::new(16).unwrap());
+    /// # let config = Config::new(notes, ChannelSettings::DEFAULT);
+    /// let wide = ChannelSettings::DEFAULT.with_pitch_bend_sensitivity(Semitones::new(12.0));
+    /// let mut sent = Checkpoint::new(config);
+    /// sent.set_start(MidiChannel::MIN, &wide);
+    /// let record = sent.into_record();
+    /// assert_eq!(record.channel(MidiChannel::MIN).pitch_bend_sensitivity(), Semitones::new(12.0));
+    /// ```
+    pub fn set_start(&mut self, channel: MidiChannel, start: &ChannelSettings) {
+        self.record.set_start(channel, start);
+    }
+
     /// Returns the receiver the record is kept in: one that keeps no note. A layer that keeps
     /// more state than a [`Receiver`] has it as its own record's ([`ChaseRecord`]).
     ///
@@ -740,6 +768,11 @@ pub struct Receiver<Id> {
     config: Config,
     notes: midi1::Receiver<Id, NoteData>,
     channels: [ChannelSettings; 16],
+    /// What each channel starts with.
+    starts: [ChannelSettings; 16],
+    /// The channels given a start since a reset: every other has the configuration's, so
+    /// nothing copies or compares it.
+    own_starts: Set<MidiChannel>,
     /// The items each channel has been told since it last started.
     moved: [ItemSet; 16],
     /// The mode each channel powers up in.
@@ -773,6 +806,8 @@ impl<Id: Copy + Eq> Clone for Receiver<Id> {
             config: self.config,
             notes: self.notes.clone(),
             channels: self.channels,
+            starts: self.starts,
+            own_starts: self.own_starts,
             moved: self.moved,
             start_modes: self.start_modes,
             master_tuning: self.master_tuning,
@@ -838,6 +873,8 @@ impl<Id: Copy + Eq> Receiver<Id> {
             config,
             notes,
             channels: [config.start; 16],
+            starts: [config.start; 16],
+            own_starts: Set::EMPTY,
             moved: [ItemSet::EMPTY; 16],
             start_modes,
             master_tuning: Semitones::new(0.0),
@@ -1474,11 +1511,11 @@ impl<Id: Copy + Eq> Receiver<Id> {
         note
     }
 
-    /// Returns `item` of `channel` to the value it has in `start`, and forgets that it was told.
+    /// Returns `item` of `channel` to the value it has in the channel's [start](Self::start), and
+    /// forgets that it was told.
     ///
     /// A pedal or switch is released too. [`items`](Self::items) then gives the message that
-    /// sends the value on. Pass [`config`](Self::config)'s `start`, unless your layer starts its
-    /// channels another way. `tuning` is as in [`receive_tuned`](Self::receive_tuned).
+    /// sends the value on.
     ///
     /// # Examples
     ///
@@ -1501,8 +1538,8 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// let item = ChannelItem::Controller(DataController::new(volume).ok_or("no value")?);
     /// let down = ChannelVoice::control_change(volume, ControlValue::MIN);
     /// receiver.receive(channel, down, 1, |_| None);
-    /// let start = receiver.config().start;
-    /// receiver.return_item(channel, item, &start, |_, _| Semitones::new(0.0));
+    /// let start = *receiver.start(channel);
+    /// receiver.return_item(channel, item, |_, _| Semitones::new(0.0));
     /// assert_eq!(receiver.channel(channel).volume(), start.volume());
     /// assert!(!receiver.moved(channel).contains(item));
     /// # Ok::<(), &str>(())
@@ -1511,7 +1548,19 @@ impl<Id: Copy + Eq> Receiver<Id> {
         &mut self,
         channel: MidiChannel,
         item: impl Into<Item>,
-        start: &ChannelSettings,
+        tuning: impl Fn(MidiChannel, NoteNumber) -> Semitones,
+    ) {
+        let start = self.starts[channel.index()];
+        self.return_item_to(channel, item, &start, tuning);
+    }
+
+    /// [`return_item`](Self::return_item) with the value `item` has in `values` in place of the
+    /// start's, for a mode that has power-up values of its own and keeps the channel's start.
+    pub fn return_item_to(
+        &mut self,
+        channel: MidiChannel,
+        item: impl Into<Item>,
+        values: &ChannelSettings,
         tuning: impl Fn(MidiChannel, NoteNumber) -> Semitones,
     ) {
         self.output.begin();
@@ -1519,6 +1568,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
             return;
         };
         let index = read.index();
+        let start = *values;
         let item = match item.into() {
             Item::Channel(item) => item,
             // A parameter starts with no value.
@@ -1537,7 +1587,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
                     mode: self.notes.mode_settings(read),
                 };
                 let from = Channel {
-                    settings: *start,
+                    settings: start,
                     mode: self.start_modes[index],
                 };
                 mode.copy_item(&from, item);
@@ -1553,11 +1603,11 @@ impl<Id: Copy + Eq> Receiver<Id> {
                         notes.control_change(channel, controller.get(), U7::MIN),
                     )
                 });
-                self.channels[index].copy_item(start, item);
+                self.channels[index].copy_item(&start, item);
             }
             ChannelItem::Value(channel_value) => {
                 let pitch = self.channels[index].pitch();
-                self.channels[index].copy_item(start, item);
+                self.channels[index].copy_item(&start, item);
                 if channel_value == ChannelValue::PerNotePitchBendSensitivity {
                     self.send_per_note_sensitivity(read);
                 }
@@ -1565,7 +1615,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
                     self.report_channel_pitch(read);
                 }
             }
-            ChannelItem::Generator(_) => self.channels[index].copy_item(start, item),
+            ChannelItem::Generator(_) => self.channels[index].copy_item(&start, item),
         }
         self.moved[index].remove(item);
     }
@@ -2118,12 +2168,71 @@ impl<Id: Copy + Eq> Receiver<Id> {
         });
     }
 
-    /// Gives `channel` the settings `start`, whatever [`Config::start`] says, and forgets what it
-    /// was told.
+    /// Returns what `channel` starts with: [`Config::start`], until
+    /// [`set_start`](Self::set_start) gives it another.
+    ///
+    /// # Examples
+    ///
+    /// See the example on [`reset_channel`](Self::reset_channel).
+    #[must_use]
+    pub fn start(&self, channel: MidiChannel) -> &ChannelSettings {
+        &self.starts[channel.index()]
+    }
+
+    /// Gives `channel` another start, for a layer whose channels do not start alike, or whose
+    /// start moves with the status of the device.
+    ///
+    /// What the channel was told since it last started stays; all else reads as `start` does.
+    /// A channel pitch this moves is reported. A chase, Reset All Controllers and
+    /// [`reset_channel`](Self::reset_channel) go by this start from here on, until
+    /// [`reset`](Self::reset) gives every channel [`Config::start`] again.
+    ///
+    /// # Examples
+    ///
+    /// See the example on [`reset_channel`](Self::reset_channel).
+    pub fn set_start(&mut self, channel: MidiChannel, start: &ChannelSettings) {
+        self.output.begin();
+        let pitch = self.channel_parts(channel);
+        let index = channel.index();
+        let told = self.channels[index];
+        let mut now = *start;
+        for item in self.moved[index].iter() {
+            now.copy_item(&told, item);
+        }
+        self.starts[index] = *start;
+        self.own_starts.insert(channel);
+        self.channels[index] = now;
+        self.send_per_note_sensitivity(channel);
+        if self.channel_parts(channel) != pitch {
+            self.report_channel_pitch(channel);
+        }
+    }
+
+    /// Takes the channel starts of `from`, which has this receiver's configuration.
+    fn take_starts<T: Copy + Eq>(&mut self, from: &Receiver<T>) {
+        for channel in self.own_starts.union(from.own_starts) {
+            self.starts[channel.index()] = from.starts[channel.index()];
+        }
+        self.own_starts = from.own_starts;
+    }
+
+    /// The channels that this receiver and `other` start alike.
+    fn starts_alike<T: Copy + Eq>(&self, other: &Receiver<T>) -> Set<MidiChannel> {
+        let same_config = self.config.start == other.config.start;
+        let own = self.own_starts.union(other.own_starts);
+        MidiChannel::all()
+            .filter(|&channel| {
+                (same_config && !own.contains(channel))
+                    || self.starts[channel.index()] == other.starts[channel.index()]
+            })
+            .collect()
+    }
+
+    /// Puts `channel` back to its [start](Self::start), and forgets what it was told.
     ///
     /// It is for layers that return a device to some status. Notes, pedals, modes and per-note
-    /// values stay. A channel pitch this moves is reported. [`chase`](Self::chase) still writes the difference from a fresh receiver of
-    /// this configuration.
+    /// values stay. A channel pitch this moves is reported. [`chase`](Self::chase) still writes
+    /// the difference from a new receiver of this configuration.
     ///
     /// # Examples
     ///
@@ -2153,15 +2262,15 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// # let pedal_down =
     /// #     ChannelVoice::control_change(ControllerNumber::DAMPER_PEDAL, ControlValue::MAX);
     /// let wide = ChannelSettings::DEFAULT.with_pitch_bend_sensitivity(Semitones::new(12.0));
-    /// receiver.reset_channel(channel, &wide);
+    /// receiver.set_start(channel, &wide);
+    /// receiver.reset_channel(channel);
     /// receiver.receive(channel, bend, 1, |_| None);
     /// assert_eq!(receiver.channel_pitch(channel), Semitones::new(12.0));
     /// ```
-    pub fn reset_channel(&mut self, channel: MidiChannel, start: &ChannelSettings) {
+    pub fn reset_channel(&mut self, channel: MidiChannel) {
         self.output.begin();
         let pitch = self.channel_parts(channel);
-        self.channels[channel.index()] = *start;
-        self.channels[channel.index()].write_differences(&self.config.start);
+        self.channels[channel.index()] = self.starts[channel.index()];
         self.moved[channel.index()] = ItemSet::EMPTY;
         for owner in Parameter::owners(channel.index()) {
             self.parameters.clear(owner);
@@ -2333,6 +2442,8 @@ impl<Id: Copy + Eq> Receiver<Id> {
         {
             self.apply_notes(read, &tuning, |notes| (None, notes.copy_channel(from, to)));
             self.channels[read.index()] = self.channels[source.index()];
+            // What differs from this channel's own start is written, for a chase to see.
+            self.channels[read.index()].write_differences(&self.starts[read.index()]);
             self.moved[read.index()] = self.moved[source.index()];
             let owners = Parameter::owners(source.index());
             for (from, to) in owners.into_iter().zip(Parameter::owners(read.index())) {
@@ -2512,6 +2623,8 @@ impl<Id: Copy + Eq> Receiver<Id> {
             config: _,
             notes,
             channels,
+            starts: _,
+            own_starts: _,
             moved,
             start_modes: _,
             master_tuning,
@@ -2535,6 +2648,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
         );
         record.notes.restore(&notes.checkpoint());
         record.channels = *channels;
+        record.take_starts(self);
         record.moved = *moved;
         record.master_tuning = *master_tuning;
         record.master_tuned = *master_tuned;
@@ -2702,6 +2816,8 @@ impl<Id: Copy + Eq> Receiver<Id> {
             config: _,
             notes,
             channels,
+            starts: _,
+            own_starts: _,
             moved,
             start_modes: _,
             master_tuning,
@@ -2731,6 +2847,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
                 _ => None,
             }));
         self.channels = *channels;
+        self.take_starts(record);
         self.moved = *moved;
         self.master_tuning = *master_tuning;
         self.master_tuned = *master_tuned;
@@ -2763,6 +2880,8 @@ impl<Id: Copy + Eq> Receiver<Id> {
             config,
             notes,
             channels,
+            starts,
+            own_starts,
             moved,
             start_modes: _,
             master_tuning,
@@ -2779,6 +2898,9 @@ impl<Id: Copy + Eq> Receiver<Id> {
         output.begin();
         notes.reset();
         *channels = [config.start; 16];
+        for channel in core::mem::take(own_starts) {
+            starts[channel.index()] = config.start;
+        }
         parameters.clear_all();
         *moved = [ItemSet::EMPTY; 16];
         output.per_note.clear();
@@ -3075,7 +3197,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
         after.reset_by(
             &self.reset_lists[channel.index()],
             value,
-            &self.config.start,
+            &self.starts[channel.index()],
         );
         for controller in SWITCH_CONTROLLERS {
             let to = after.controller(controller).to_u7();
@@ -3101,7 +3223,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
     fn reset_values(&mut self, channel: MidiChannel, value: ControlValue) {
         let lists = self.reset_lists[channel.index()];
         let before = self.channels[channel.index()];
-        self.channels[channel.index()].reset_by(&lists, value, &self.config.start);
+        self.channels[channel.index()].reset_by(&lists, value, &self.starts[channel.index()]);
         for (parameter, value) in lists.parameters(value) {
             self.set_parameter(channel, parameter, value);
         }

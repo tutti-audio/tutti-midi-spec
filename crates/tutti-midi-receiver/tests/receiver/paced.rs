@@ -517,10 +517,14 @@ fn a_value_taken_from_another_start_is_chased() {
     let range = Semitones::new(12.0);
     let start = ChannelSettings::DEFAULT.with_pitch_bend_sensitivity(range);
     let channel = channel(5);
-    let reset = |source: &mut Receiver<u32>| source.reset_channel(channel, &start);
+    let reset = |source: &mut Receiver<u32>| {
+        source.set_start(channel, &start);
+        source.reset_channel(channel);
+    };
     let returned = |source: &mut Receiver<u32>| {
         let item = ChannelItem::Value(ChannelValue::PitchBendSensitivity);
-        source.return_item(channel, item, &start, |_, _| Semitones::new(0.0));
+        source.set_start(channel, &start);
+        source.return_item(channel, item, |_, _| Semitones::new(0.0));
     };
     let ways: [&dyn Fn(&mut Receiver<u32>); 2] = [&reset, &returned];
     for (way, set) in ways.into_iter().enumerate() {

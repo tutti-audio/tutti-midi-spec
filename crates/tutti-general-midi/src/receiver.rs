@@ -1134,10 +1134,9 @@ impl<Id: Copy + Eq> Receiver<Id> {
                 *position = default;
             }
         }
-        let initial = self.mode_of(self.status).initial_values;
         if let Some(data) = DataController::new(controller) {
             self.universal
-                .return_item(channel, ChannelItem::Controller(data), &initial);
+                .return_item(channel, ChannelItem::Controller(data));
             self.take_events();
         }
     }
@@ -1782,7 +1781,9 @@ impl<Id: Copy + Eq> Receiver<Id> {
         if role != self.role(channel) {
             self.switch_role(channel, role);
         }
-        self.universal.reset_channel(channel, &mode.initial_values);
+        self.universal.set_start(channel, &mode.initial_values);
+        self.take_events();
+        self.universal.reset_channel(channel);
         self.take_events();
         self.put_mono(channel, mode.mono);
         &self.out
@@ -2309,7 +2310,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
         };
         let lower = self.universal.channel_voice_receiver();
         let mut told = Set::<MidiChannel>::EMPTY;
-        lower.chase_from(&start.initial_values, mono, |ump| {
+        lower.chase_from(mono, |ump| {
             if let Ok(Message::Midi2ChannelVoice(address, voice)) = ump.decode()
                 && !matches!(voice, ChannelVoice::ProgramChange { .. })
             {
@@ -2335,7 +2336,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
             emit(self.chase_program(channel, Role::Melody));
         }
         let unmoved = start.initial_values;
-        lower.chase_from(&start.initial_values, mono, |ump| {
+        lower.chase_from(mono, |ump| {
             emit(match ump.decode() {
                 // The programs are chased here, with what each did to its channel.
                 Ok(Message::Midi2ChannelVoice(_, ChannelVoice::ProgramChange { .. })) => return,
@@ -2770,7 +2771,9 @@ impl<Id: Copy + Eq> Receiver<Id> {
         self.keys.fill([Controls::PRESET; KEYS]);
         for channel in MidiChannel::all() {
             if status != Status::Initialized {
-                self.universal.reset_channel(channel, &mode.initial_values);
+                self.universal.set_start(channel, &mode.initial_values);
+                self.take_events();
+                self.universal.reset_channel(channel);
                 self.take_events();
             }
             self.put_mono(channel, mode.mono);

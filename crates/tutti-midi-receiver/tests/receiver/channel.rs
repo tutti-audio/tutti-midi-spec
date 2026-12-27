@@ -337,7 +337,8 @@ fn a_channel_is_reset_to_the_initial_values_given() {
     receiver.receive(channel(0), volume, 2, |_| None);
     receiver.receive(channel(1), volume, 3, |_| None);
     let given = ChannelSettings::DEFAULT.with_pitch_bend_sensitivity(Semitones::new(12.0));
-    receiver.reset_channel(channel(0), &given);
+    receiver.set_start(channel(0), &given);
+    receiver.reset_channel(channel(0));
     assert_eq!(*receiver.channel(channel(0)), given);
     assert_ne!(*receiver.channel(channel(1)), INITIAL);
     assert_eq!(receiver.pitch(1), Some(Semitones::new(60.0)));
@@ -449,7 +450,7 @@ fn one_controller_returns_to_its_default() {
     let _ = receiver.receive(on, note_off(60), 2, |_| None);
     let item = |controller| ChannelItem::Controller(DataController::new(controller).unwrap());
     let lifted = {
-        receiver.return_item(on, item(ControllerNumber::DAMPER_PEDAL), &INITIAL, none);
+        receiver.return_item(on, item(ControllerNumber::DAMPER_PEDAL), none);
         receiver.events()
     };
     assert!(
@@ -460,7 +461,7 @@ fn one_controller_returns_to_its_default() {
         "{lifted:?}"
     );
     let pan = receiver.channel(on).pan_steps();
-    receiver.return_item(on, item(ControllerNumber::CHANNEL_VOLUME), &INITIAL, none);
+    receiver.return_item(on, item(ControllerNumber::CHANNEL_VOLUME), none);
     let fresh = INITIAL;
     assert_eq!(receiver.channel(on).volume(), fresh.volume());
     assert_eq!(receiver.channel(on).pan_steps(), pan);

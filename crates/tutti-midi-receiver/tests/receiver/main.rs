@@ -17,6 +17,7 @@ mod per_note;
 mod record;
 mod report;
 mod soundfont;
+mod start;
 mod translate;
 mod wire;
 
