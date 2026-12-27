@@ -447,8 +447,19 @@ impl ChannelSettings {
     }
 
     /// Returns how far a per-note pitch bend reaches either way (RPN 7).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_receiver::ChannelSettings;
+    /// use tutti_units::Semitones;
+    ///
+    /// // 48 semitones by default, and readable in a `const`.
+    /// const RANGE: Semitones = ChannelSettings::DEFAULT.per_note_pitch_bend_sensitivity();
+    /// assert_eq!(RANGE, Semitones::new(48.0));
+    /// ```
     #[must_use]
-    pub fn per_note_pitch_bend_sensitivity(&self) -> Semitones {
+    pub const fn per_note_pitch_bend_sensitivity(&self) -> Semitones {
         self.per_note_pitch_bend_sensitivity
     }
 
@@ -1816,8 +1827,19 @@ impl ChannelSettings {
     }
 
     /// Returns how far Pitch Bend reaches either way: the Pitch Bend Sensitivity (RPN 0).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_receiver::ChannelSettings;
+    /// use tutti_units::Semitones;
+    ///
+    /// // 2 semitones by default, and readable in a `const`.
+    /// const RANGE: Semitones = ChannelSettings::DEFAULT.pitch_bend_sensitivity();
+    /// assert_eq!(RANGE, Semitones::new(2.0));
+    /// ```
     #[must_use]
-    pub fn pitch_bend_sensitivity(&self) -> Semitones {
+    pub const fn pitch_bend_sensitivity(&self) -> Semitones {
         self.pitch_bend_sensitivity
     }
 
