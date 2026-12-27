@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `sender::Record::pending` says how many Note Offs and pedal lifts wait because the output refused them, or refused a message that would have ended the same: a Note Off, All Notes Off, All Sound Off, a mode message, a System Reset, a pedal lift or a Reset All Controllers.
 - `byte_stream::Pushed::not_sent` counts the packets that will never be sent after a push.
 - `translation::Translator::push` returns a `Pushed`: the packet, `Kept` for a part of a later message, or `Discarded` for one nothing comes of (a Data Entry with no parameter selected, an ignored MIDI 2.0 Control Change), which is no loss: `losses` counts what it did. `Pushed::packet` gives what `push` gave before.
 - `sender::Record::release_count` says how many messages a release gives now, and `Record::release` offers them and forgets what the output takes, without making a new record.

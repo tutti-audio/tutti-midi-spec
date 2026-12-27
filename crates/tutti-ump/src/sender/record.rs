@@ -16,6 +16,11 @@ struct Sounding {
     off: Ump,
     /// Whether a message that ends the channel's notes came after it.
     silenced: bool,
+    /// Whether the output refused its Note Off.
+    off_refused: bool,
+    /// Whether the output refused a message that would have ended it with the others, and none
+    /// has gone out since.
+    end_refused: bool,
 }
 
 /// Remembers which notes sound after a stream of packets passed on as it is, so that they can
@@ -29,6 +34,9 @@ struct Sounding {
 /// Group. After All Notes Off, All Sound Off or a mode message a note is still kept, since none of
 /// them replaces its Note Off (MIDI 1.0 Detailed Specification, Channel Mode Messages); its place
 /// goes to a new note when there is no other.
+///
+/// What the output refuses of a message that would have ended a note or lifted a pedal is
+/// [pending](Self::pending) until [`release`](Self::release) gets it out.
 ///
 /// A Note On past the capacity is refused and not offered to the output, as nothing could end
 /// it. It allocates when made and nowhere else.
@@ -123,6 +131,49 @@ impl Record {
         self.notes.len() + self.controls.lifts(true)
     }
 
+    /// Returns how many messages of a release wait to be sent because the output refused them,
+    /// or refused a message that would have ended the same: Note Offs, and pedals to lift.
+    ///
+    /// A refused Note Off, All Notes Off, All Sound Off, mode message, System Reset, pedal
+    /// lift or Reset All Controllers leaves what it would have ended pending. A refused Note
+    /// On, clock or other message ends nothing and leaves nothing pending, and neither does
+    /// one that would end what is not kept. [`release`](Self::release) offers what is pending,
+    /// with all else that sounds.
+    /// System Exclusive is not read, so a refused GM System message leaves nothing pending: the
+    /// receiver and the record both keep every note.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_ump::midi1::system::{Message as System, RealTime};
+    /// use tutti_ump::midi1::{MidiChannel, U7, channel_voice};
+    /// use tutti_ump::sender::Record;
+    /// use tutti_ump::{Group, Message, Ump};
+    ///
+    /// let note = channel_voice::NoteNumber::new(60).unwrap();
+    /// let on = channel_voice::Message::note_on(note, U7::MAX);
+    /// let mut record = Record::new(16);
+    /// assert!(record.send(Message::midi1(MidiChannel::MIN, on).into(), |_| true));
+    ///
+    /// let clock = Ump::from(Message::System(Group::MIN, System::RealTime(RealTime::TimingClock)));
+    /// assert!(!record.send(clock, |_| false));
+    /// assert_eq!(record.pending(), 0);
+    ///
+    /// let reset = Ump::from(Message::System(Group::MIN, System::RealTime(RealTime::Reset)));
+    /// assert!(!record.send(reset, |_| false));
+    /// assert_eq!(record.pending(), 1);
+    /// record.release(|_| true);
+    /// assert_eq!(record.pending(), 0);
+    /// ```
+    #[must_use]
+    pub fn pending(&self) -> usize {
+        let notes = self.notes.iter();
+        notes
+            .filter(|kept| kept.off_refused || kept.end_refused)
+            .count()
+            + self.controls.waits()
+    }
+
     /// Offers `packet` to `emit`, which returns whether it took it, and keeps what it starts
     /// or ends. Returns `false` for a packet that did not go out.
     ///
@@ -136,13 +187,17 @@ impl Record {
         };
         if let Some((address, note)) = message.ended_note() {
             let taken = emit(packet);
-            if taken
-                && let Some(index) = self
-                    .notes
-                    .iter()
-                    .position(|kept| kept.address == address && kept.note == note)
+            let ends = |kept: &Sounding| kept.address == address && kept.note == note;
+            if taken {
+                if let Some(index) = self.notes.iter().position(ends) {
+                    self.notes.remove(index);
+                }
+            } else if let Some(kept) = self
+                .notes
+                .iter_mut()
+                .find(|kept| ends(kept) && !kept.off_refused)
             {
-                self.notes.remove(index);
+                kept.off_refused = true;
             }
             return taken;
         }
@@ -162,6 +217,8 @@ impl Record {
                     note,
                     off: off.into(),
                     silenced: false,
+                    off_refused: false,
+                    end_refused: false,
                 });
             }
             return taken;
@@ -170,6 +227,8 @@ impl Record {
         if taken {
             self.controls.track(packet);
             self.track_message(message);
+        } else {
+            self.track_refused(message);
         }
         taken
     }
@@ -195,7 +254,11 @@ impl Record {
     /// assert_eq!(record.release_count(), 0);
     /// ```
     pub fn release(&mut self, mut emit: impl FnMut(Ump) -> bool) {
-        self.notes.retain(|sounding| !emit(sounding.off));
+        self.notes.retain_mut(|sounding| {
+            let taken = emit(sounding.off);
+            sounding.off_refused |= !taken;
+            !taken
+        });
         self.controls.restore(|_| true, true, &mut emit);
     }
 
@@ -222,8 +285,32 @@ impl Record {
                 message
         {
             for kept in &mut self.notes {
-                kept.silenced |= kept.address == address;
+                if kept.address == address {
+                    kept.silenced = true;
+                    kept.end_refused = false;
+                }
             }
+        }
+    }
+
+    /// What a message the output refused would have ended, and no earlier one has.
+    fn track_refused(&mut self, message: Message) {
+        self.controls.refused_lift(&message);
+        let reset = match message {
+            Message::System(group, system::Message::RealTime(RealTime::Reset)) => Some(group),
+            _ => None,
+        };
+        let channel = match message {
+            Message::Midi1ChannelVoice(address, _) | Message::Midi2ChannelVoice(address, _)
+                if message.ends_notes() =>
+            {
+                Some(address)
+            }
+            _ => None,
+        };
+        for kept in &mut self.notes {
+            let ended = reset == Some(kept.address.group) || channel == Some(kept.address);
+            kept.end_refused |= ended && !kept.silenced;
         }
     }
 }

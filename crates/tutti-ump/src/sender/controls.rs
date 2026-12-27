@@ -187,6 +187,30 @@ impl Controls {
         self.waiting[index] &= !controls;
     }
 
+    /// Makes each pedal that may keep a note sounding, and that `message` would have lifted,
+    /// wait, for an output that refused it.
+    pub(super) fn refused_lift(&mut self, message: &Message) {
+        let (to, controls) = match *message {
+            Message::Midi1ChannelVoice(
+                to,
+                channel_voice::Message::ControlChange { controller, value },
+            ) => (to, lifted_by(controller, value.get() >= 64)),
+            Message::Midi2ChannelVoice(to, ChannelVoice::ControlChange { controller, value }) => {
+                (to, lifted_by(controller, value.get() >= 1 << 31))
+            }
+            Message::System(group, system::Message::RealTime(RealTime::Reset)) => {
+                let start = group.index() * CHANNELS;
+                for index in start..start + CHANNELS {
+                    self.wait(index, (self.bits[index] & SUSTAINING) as u16);
+                }
+                return;
+            }
+            _ => return,
+        };
+        let index = index_from_address(to);
+        self.wait(index, (self.bits[index] & controls & SUSTAINING) as u16);
+    }
+
     /// Notes what `packet`, which the output took, moved.
     pub(super) fn track(&mut self, packet: Ump) {
         let Ok(message) = packet.decode() else {
@@ -269,6 +293,18 @@ impl Controls {
 /// A pedal or switch, which is on from the middle of its range.
 fn is_switch(number: ControllerNumber) -> bool {
     (ControllerNumber::DAMPER_PEDAL..=ControllerNumber::HOLD_2).contains(&number)
+}
+
+/// The bits of the controls that a Control Change `number` takes to rest, where `on` says
+/// whether its value is in the upper half.
+fn lifted_by(number: ControllerNumber, on: bool) -> u32 {
+    if number == ControllerNumber::RESET_ALL_CONTROLLERS {
+        RESET_BY_121
+    } else if is_switch(number) && !on {
+        bits(&[number])
+    } else {
+        0
+    }
 }
 
 fn resting_value(number: ControllerNumber) -> U7 {

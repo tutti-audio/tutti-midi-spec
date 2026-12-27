@@ -693,3 +693,74 @@ fn a_record_keeps_what_a_release_could_not_send() {
     assert_eq!(record.release_count(), 0);
     record.for_each_release(|packet| unreachable!("{packet:?} is over"));
 }
+
+/// What an output refuses of a message that would have ended a note or lifted a pedal is
+/// pending, and nothing else is: not a Note On, a pedal press, a clock, a Note Off of no kept
+/// note or a lift of a pedal that is up.
+#[test]
+fn a_record_counts_what_a_refused_message_would_have_ended() {
+    let system = |message| Ump::from(Message::System(Group::MIN, message));
+    let clock = system(system::Message::RealTime(RealTime::TimingClock));
+    let reset = system(system::Message::RealTime(RealTime::Reset));
+    let down = || {
+        let mut record = Record::new(4);
+        for packet in [note_on(0, 60), note_on(0, 62), note_on(1, 64)] {
+            assert!(record.send(packet, |_| true));
+        }
+        assert!(record.send(control_change(0, 64, 127), |_| true));
+        record
+    };
+    for (refused, pending) in [
+        (note_on(0, 65), 0),
+        (control_change(1, 64, 127), 0),
+        (control_change(0, 7, 0), 0),
+        (clock, 0),
+        (note_off(0, 61), 0),
+        (control_change(1, 64, 0), 0),
+        (note_off(0, 60), 1),
+        (control_change(0, 64, 0), 1),
+        (control_change(0, 121, 0), 1),
+        (control_change(0, 123, 0), 2),
+        (control_change(1, 120, 0), 1),
+        (reset, 4),
+    ] {
+        let mut record = down();
+        assert!(!record.send(refused, |_| false));
+        assert_eq!(record.pending(), pending, "{refused:?}");
+        record.release(|_| true);
+        assert_eq!(record.pending(), 0, "{refused:?}");
+    }
+}
+
+/// A message that goes out afterwards takes back what a refused one left pending, a release the
+/// output refuses leaves all it offered pending, and an All Notes Off does not stand in for a
+/// refused Note Off.
+#[test]
+fn a_record_stops_counting_what_goes_out_later() {
+    let mut record = Record::new(4);
+    assert!(record.send(note_on(0, 60), |_| true));
+    assert!(record.send(control_change(0, 64, 127), |_| true));
+
+    assert!(!record.send(control_change(0, 123, 0), |_| false));
+    assert!(record.send(control_change(0, 123, 0), |_| true));
+    assert_eq!(record.pending(), 0);
+    // The note that All Notes Off ended is not ended twice.
+    assert!(!record.send(control_change(0, 123, 0), |_| false));
+    assert_eq!(record.pending(), 0);
+
+    assert!(!record.send(control_change(0, 64, 0), |_| false));
+    assert!(record.send(control_change(0, 64, 0), |_| true));
+    assert_eq!(record.pending(), 0);
+
+    assert!(!record.send(note_off(0, 60), |_| false));
+    assert!(record.send(control_change(0, 123, 0), |_| true));
+    assert_eq!(record.pending(), 1);
+    assert!(record.send(note_off(0, 60), |_| true));
+    assert_eq!(record.pending(), 0);
+
+    assert!(record.send(note_on(0, 62), |_| true));
+    assert!(record.send(control_change(0, 66, 127), |_| true));
+    assert_eq!(record.pending(), 0);
+    record.release(|_| false);
+    assert_eq!(record.pending(), 2);
+}
