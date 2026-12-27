@@ -428,6 +428,52 @@ impl PartialEq for Checkpoint {
 }
 
 impl Checkpoint {
+    /// Makes the record read MIDI 1.0 as `group`'s, with what it has read so far.
+    pub(super) fn move_to(&mut self, group: Group) {
+        let read = self.record.parser_state();
+        self.record.group = group;
+        self.record.restore_parser_state(&read);
+    }
+
+    /// Reads a MIDI 1.0 message the way the target's [`Receiver::translate`] does, and returns
+    /// the MIDI 2.0 message to give [`record_sent`](Self::record_sent).
+    ///
+    /// The record of a MIDI 1.0 target takes each message you send it through this first, so
+    /// that it has the parameter selection and the Data Entry the target has.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_midi_receiver::ChannelSettings;
+    /// # use tutti_midi_receiver::midi1::{MidiChannel, U7, control_change::ControllerNumber};
+    /// # use tutti_midi_receiver::midi1::{channel_voice::Message, receiver as midi1};
+    /// # use tutti_midi_receiver::{Checkpoint, Config};
+    /// # let config = Config::new(
+    /// #     midi1::Config::new(NonZeroUsize::new(16).unwrap()),
+    /// #     ChannelSettings::DEFAULT,
+    /// # );
+    /// # let channel = MidiChannel::MIN;
+    /// # let cc = |number, value| Message::control_change(
+    /// #     ControllerNumber::new(number).unwrap(),
+    /// #     U7::new(value).unwrap(),
+    /// # );
+    /// let mut told = Checkpoint::new(config);
+    /// // RPN 00/00, the Pitch Bend Sensitivity, then its Data Entry.
+    /// for message in [cc(101, 0), cc(100, 0), cc(6, 12), cc(38, 0)] {
+    ///     if let Some(voice) = told.translate(channel, message) {
+    ///         told.record_sent(channel, voice);
+    ///     }
+    /// }
+    /// ```
+    pub fn translate(
+        &mut self,
+        channel: MidiChannel,
+        message: channel_voice::Message,
+    ) -> Option<ChannelVoice> {
+        self.record.translate(channel, message)
+    }
+
     /// Returns what the System Common messages had told ([`Receiver::system`]).
     #[must_use]
     pub fn system(&self) -> System {
@@ -477,7 +523,9 @@ impl Checkpoint {
     }
 
     /// Takes a message you sent the target of this record, on `channel`: the record then has what
-    /// the target has. Note messages change what a note starts with, and no note is kept.
+    /// the target has. Note messages change what a note starts with, and no note is kept. The
+    /// record of a MIDI 1.0 target takes each message you send it through
+    /// [`translate`](Self::translate) first.
     ///
     /// # Examples
     ///

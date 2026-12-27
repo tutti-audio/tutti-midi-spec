@@ -80,7 +80,9 @@ impl ChaseCursor {
     /// On MIDI 1.0 the messages are MIDI 1.0 ones (M2-115 translation), a value has the 7 or 14
     /// bits they carry, and what has no MIDI 1.0 form is left out: per-note pitch bend, per-note
     /// controllers and Per-Note Management. The parameter selection of each channel ends as the
-    /// source's is, or with the Null Function.
+    /// source's is, or with the Null Function. The record of a MIDI 1.0 target takes each
+    /// message you send it through [`Checkpoint::translate`](crate::Checkpoint::translate)
+    /// first.
     ///
     /// # Examples
     ///
@@ -788,8 +790,8 @@ impl<Id: Copy + Eq> Receiver<Id> {
         mut emit: impl FnMut(Ump) -> ControlFlow<()>,
         step: impl Fn(&Checkpoint, u32) -> Option<Found>,
     ) -> ControlFlow<()> {
-        // The record's selection is read by this receiver's Group.
-        told.record.group = self.group;
+        // The record reads and keeps a parameter selection by this receiver's Group.
+        told.move_to(self.group);
         loop {
             let (channel, message) = match cursor.current.or_else(|| cursor.pending.take()) {
                 Some(current) => current,
@@ -809,9 +811,13 @@ impl<Id: Copy + Eq> Receiver<Id> {
                 cursor.part = 0;
                 continue;
             };
-            if cursor.protocol == Protocol::Midi1 {
-                // The record reads the selection as the target does, packet by packet.
-                let _ = told.record.translator.push(packet);
+            // The record of a MIDI 1.0 target reads each packet as the target does, as it
+            // reads what the caller sends: the selection, and a Data Entry half that a new
+            // selection ends. The message's own value is recorded whole below.
+            if let Ok(Message::Midi1ChannelVoice(_, sent)) = packet.decode()
+                && let Some(voice) = told.translate(channel, sent)
+            {
+                told.record_sent(channel, voice);
             }
             if last {
                 if let Wire::Voice(voice) = message {

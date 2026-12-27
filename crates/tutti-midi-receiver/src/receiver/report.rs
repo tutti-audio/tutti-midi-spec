@@ -10,7 +10,6 @@ use tutti_midi_set::{Set, Slot};
 use tutti_midi1::MidiChannel;
 use tutti_midi1::channel_voice::NoteNumber;
 use tutti_midi1::control_change::ControllerNumber;
-use tutti_midi1::parameter_number::Nrpn;
 use tutti_midi1::receiver::{ModeSettings, SWITCH_CONTROLLERS};
 use tutti_midi1::system::{self, Common};
 use tutti_ump::midi2::{ChannelVoice, ControlValue, Velocity};
@@ -160,7 +159,9 @@ pub struct ReportKinds {
 /// How much a report says (M2-101 9.5.1, Message Data Control).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum ReportAmount {
-    /// What differs from the defaults, and the active notes.
+    /// What differs from the defaults, the program where one was selected, each Basic
+    /// Channel's Mode, and the active notes. The Mode always goes: the Initiator is not told
+    /// the device's power-up mode, so leaving it out would say nothing it can read.
     NonDefault,
     /// Every controller and setting, and a Note Off for each note that is not active.
     Full,
@@ -235,14 +236,14 @@ const SECTIONS: [Section; 16] = [
     Section::NoteOffs,
 ];
 
-/// What one place says.
-enum Said {
+/// The messages of one place.
+enum Messages {
     System(Common),
     Channel([Option<Wire>; 2]),
 }
 
-fn voice(message: ChannelVoice) -> Said {
-    Said::Channel([Some(Wire::Voice(message)), None])
+fn voice(message: ChannelVoice) -> Messages {
+    Messages::Channel([Some(Wire::Voice(message)), None])
 }
 
 /// The Registered Controllers that are settings, in the order of their numbers.
@@ -303,8 +304,8 @@ type Active = (MidiChannel, NoteNumber, NoteData);
 /// while state.next_report(channel, &request, &mut cursor).is_some() {
 ///     messages += 1;
 /// }
-/// // The note's On and Off.
-/// assert_eq!(messages, 2);
+/// // The two messages of the channel's Mode, and the note's On and Off.
+/// assert_eq!(messages, 4);
 /// # Ok::<(), tutti_midi_receiver::CapacityMismatch>(())
 /// ```
 #[derive(Clone, Debug)]
@@ -398,18 +399,18 @@ impl ReportState {
         // Each turn goes on to a later packet, message, place or section.
         loop {
             let section = *SECTIONS.get(usize::from(cursor.section))?;
-            let Some((next, said)) = self.find(section, channel, request, cursor.at) else {
+            let Some((next, found)) = self.find(section, channel, request, cursor.at) else {
                 cursor.section = cursor.section.saturating_add(1);
                 cursor.at = 0;
                 continue;
             };
-            let messages = match said {
-                Said::System(message) => {
+            let messages = match found {
+                Messages::System(message) => {
                     cursor.at = next;
                     let message = system::Message::Common(message);
                     return Some(Message::System(group, message).into());
                 }
-                Said::Channel(messages) => messages,
+                Messages::Channel(messages) => messages,
             };
             let Some(&Some(message)) = messages.get(usize::from(cursor.message)) else {
                 cursor.at = next;
@@ -440,7 +441,7 @@ impl ReportState {
         channel: MidiChannel,
         request: &ReportRequest<'_>,
         at: u32,
-    ) -> Option<(u32, Said)> {
+    ) -> Option<(u32, Messages)> {
         let kinds = &request.kinds;
         let channel_kind = |kind| kinds.channel.contains(kind);
         let note_kind = |kind| kinds.note.contains(kind);
@@ -468,7 +469,7 @@ impl ReportState {
                     && self
                         .find(Section::Registered, channel, request, 0)
                         .is_some();
-                any.then(|| (1, Said::Channel(Wire::null_registered())))
+                any.then(|| (1, Messages::Channel(Wire::null_registered())))
             }
             Section::AssignableEnd => {
                 let any = midi1
@@ -476,7 +477,7 @@ impl ReportState {
                     && self
                         .find(Section::Assignable, channel, request, 0)
                         .is_some();
-                any.then(|| (1, Said::Channel(Wire::null_assignable())))
+                any.then(|| (1, Messages::Channel(Wire::null_assignable())))
             }
             Section::Program => {
                 // A program has no default: one that was selected is reported.
@@ -504,10 +505,8 @@ impl ReportState {
             }
             Section::Inactive if full && note_kind(NoteKind::Notes) => {
                 let active = |key| {
-                    let notes = self.notes.iter().map_while(Option::as_ref);
-                    notes
-                        .into_iter()
-                        .any(|&(on, note, _)| on == channel && note == key)
+                    let mut notes = self.notes.iter().map_while(Option::as_ref);
+                    notes.any(|&(on, note, _)| on == channel && note == key)
                 };
                 let key = (at..)
                     .map_while(|key| NoteNumber::new(u8::try_from(key).ok()?))
@@ -542,7 +541,7 @@ impl ReportState {
         }
     }
 
-    fn find_system(&self, kinds: Set<SystemKind>, at: u32) -> Option<(u32, Said)> {
+    fn find_system(&self, kinds: Set<SystemKind>, at: u32) -> Option<(u32, Messages)> {
         let told = self.record.system();
         (at..10).find_map(|place| {
             let message = match place {
@@ -560,7 +559,7 @@ impl ReportState {
                     .and_then(|frames| frames.get(usize::try_from(place).ok()?).copied())
                     .map(Common::QuarterFrame),
             };
-            Some((place + 1, Said::System(message?)))
+            Some((place + 1, Messages::System(message?)))
         })
     }
 
@@ -594,7 +593,7 @@ impl ReportState {
         item: ChannelItem,
         request: &ReportRequest<'_>,
         at: u32,
-    ) -> Option<(u32, Said)> {
+    ) -> Option<(u32, Messages)> {
         let settings = &self.record.record.channels[channel.index()];
         (at == 0 && self.reported(channel, request).contains(item))
             .then(|| settings.message(item))?
@@ -608,18 +607,16 @@ impl ReportState {
         channel: MidiChannel,
         request: &ReportRequest<'_>,
         at: u32,
-    ) -> Option<(u32, Said)> {
+    ) -> Option<(u32, Messages)> {
         let receiver = &self.record.record;
         let settings = &receiver.channels[channel.index()];
         let mode = receiver.notes.mode_settings(channel);
-        let start = receiver.start_modes[channel.index()];
         let down = receiver.switches(channel);
         let items = self.reported(channel, request);
         let full = request.amount == ReportAmount::Full;
-        // A Mode is Omni and Poly or Mono together, so both messages go or neither, and only a
-        // Basic Channel has one.
-        let modes = receiver.is_basic(channel)
-            && (full || (mode.omni, mode.mono) != (start.omni, start.mono));
+        // A Mode is Omni and Poly or Mono together, so both messages go, and only a Basic
+        // Channel has one.
+        let modes = receiver.is_basic(channel);
         let of_mode = |value, mode: ModeSettings| {
             let wanted = Channel {
                 settings: *settings,
@@ -681,7 +678,7 @@ impl ReportState {
             let messages = messages.map(|message| message.map(Wire::Voice));
             messages[0]
                 .is_some()
-                .then_some((place + 1, Said::Channel(messages)))
+                .then_some((place + 1, Messages::Channel(messages)))
         })
     }
 
@@ -693,7 +690,7 @@ impl ReportState {
         request: &ReportRequest<'_>,
         at: u32,
         assignable: bool,
-    ) -> Option<(u32, Said)> {
+    ) -> Option<(u32, Messages)> {
         let receiver = &self.record.record;
         let settings = &receiver.channels[channel.index()];
         let items = self.reported(channel, request);
@@ -736,10 +733,9 @@ impl ReportState {
             }
             let message = match (parameter.rpn(), parameter.nrpn()) {
                 (Some(controller), _) => ChannelVoice::RegisteredController { controller, value },
-                (None, Some(controller)) => ChannelVoice::AssignableController {
-                    controller: Nrpn::new(controller.bank(), controller.index()),
-                    value,
-                },
+                (None, Some(controller)) => {
+                    ChannelVoice::AssignableController { controller, value }
+                }
                 (None, None) => return None,
             };
             Some((place + 1, voice(message)))
@@ -762,7 +758,7 @@ impl ReportState {
         full: bool,
         at: u32,
         of_kind: impl Fn(PerNote) -> bool,
-    ) -> Option<(u32, Said)> {
+    ) -> Option<(u32, Messages)> {
         let values = self.record.record.output.per_note.stored();
         let first = u8::try_from(at / IDS).ok()?;
         (first..).map_while(NoteNumber::new).find_map(|note| {

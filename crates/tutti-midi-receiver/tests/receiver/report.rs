@@ -128,6 +128,9 @@ fn a_midi1_report_is_what_the_specification_orders() {
             0x20B0_2105,
             0x20B0_075A,
             0x20B0_407F,
+            // The Mode: Omni Off and Poly.
+            0x20B0_7C00,
+            0x20B0_7F00,
             // RPN 00/00, then the Null Function by RPN.
             0x20B0_6500,
             0x20B0_6400,
@@ -302,7 +305,11 @@ fn a_value_at_its_default_is_reported_only_in_full() {
         note: Set::from([NoteKind::RegisteredPerNote]),
     };
     let of = |amount| voices(report(&state, 0, amount, kinds, Protocol::Midi2));
-    assert_eq!(of(ReportAmount::NonDefault), []);
+    // The Mode alone, which always goes.
+    assert_eq!(
+        of(ReportAmount::NonDefault),
+        [control_change(124, 0), control_change(127, 0)]
+    );
     let full = of(ReportAmount::Full);
     assert!(full.contains(&volume(ControlValue::MAX)), "{full:?}");
     assert!(
@@ -337,8 +344,13 @@ fn the_reportable_kinds_follow_the_state_and_the_protocol() {
     receiver.receive(channel(0), note_on(60), 1, |_| None);
     let kinds = state.reportable(Protocol::Midi2);
     assert_eq!(kinds.system, Set::EMPTY);
+    // The note struck after the state was taken is not in its report.
+    let notes = ReportKinds {
+        channel: Set::EMPTY,
+        ..kinds
+    };
     assert_eq!(
-        report(&state, 0, ReportAmount::NonDefault, kinds, Protocol::Midi2),
+        report(&state, 0, ReportAmount::NonDefault, notes, Protocol::Midi2),
         []
     );
     assert_eq!(

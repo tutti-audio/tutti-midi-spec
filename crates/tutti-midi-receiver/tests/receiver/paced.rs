@@ -326,86 +326,129 @@ fn assert_carried(source: &Receiver<u32>, target: &Receiver<u32>, what: &str) {
     assert_eq!(switches(target), switches(source), "{what}");
 }
 
+/// A selection, a Data Entry or a controller by MIDI 1.0, as a caller's own messages have them.
+fn any_midi1(random: &mut SplitMix64) -> Vec<(u8, u8)> {
+    let seven = random.below(128) as u8;
+    let (rpn, nrpn) = (random.below(3) as u8, random.below(12) as u8);
+    match random.below(8) {
+        0 => vec![(101, 0), (100, rpn)],
+        1 => vec![(101, 0), (100, rpn), (6, seven), (38, 0)],
+        2 => vec![(99, 3), (98, nrpn)],
+        3 => vec![(99, 3), (98, nrpn), (6, seven), (38, seven)],
+        // Half a selection.
+        4 => vec![[(101, 0), (100, rpn), (99, 3), (98, nrpn)][random.below(4) as usize]],
+        // Data Increment and Decrement.
+        5 => vec![(96 + random.below(2) as u8, 0)],
+        6 => vec![(6, seven)],
+        _ => vec![([1, 7, 10, 64][random.below(4) as usize], seven)],
+    }
+}
+
+/// Takes the chase of `source` for a MIDI 1.0 `target` to its end, a packet at a time, and
+/// starts it over at random.
+fn chase_midi1(source: &Receiver<u32>, target: &mut Target, random: &mut SplitMix64) {
+    let mut cursor = ChaseCursor::new(Protocol::Midi1);
+    for _ in 0..20_000 {
+        let receiver = &mut target.receiver;
+        let flow = source
+            .chase_paced(&mut target.told, &mut cursor, |packet| {
+                feed_midi1(receiver, packet);
+                ControlFlow::Break(())
+            })
+            .unwrap();
+        if flow.is_continue() {
+            return;
+        }
+        if random.below(4) == 0 {
+            cursor = ChaseCursor::new(Protocol::Midi1);
+        }
+    }
+    panic!("the chase does not end");
+}
+
+/// What a Data Entry on `on` changes in `receiver`, as MIDI 1.0 carries it: the parameter it has
+/// selected there, at the value it takes, or nothing.
+fn entry_reaches(receiver: &Receiver<u32>, on: MidiChannel) -> Vec<String> {
+    let mut entered = receiver.clone();
+    // An LSB of its own, so that no value told before is the one entered.
+    for (number, value) in [(6, 7), (38, 99)] {
+        feed_midi1(&mut entered, midi1_control(on, number, value));
+    }
+    let items = ChannelItem::all().filter_map(|item| {
+        let now = as_midi1(entered.items(on).message(item));
+        (now != as_midi1(receiver.items(on).message(item))).then(|| format!("{item:?} {now:?}"))
+    });
+    let parameters = entered.parameters(on).filter_map(|(parameter, value)| {
+        let carried = |value| {
+            as_midi1(Some(ChannelVoice::AssignableController {
+                controller: Nrpn::new(U7::MIN, U7::MIN),
+                value,
+            }))
+        };
+        let had = receiver.parameter(on, parameter).map(carried);
+        (had != Some(carried(value))).then(|| format!("{parameter:?} {:?}", carried(value)))
+    });
+    items.chain(parameters).collect()
+}
+
 /// A MIDI 1.0 target behind the Translator, whose chase is stopped after packets and started
 /// again from the beginning, ends with the source's values as MIDI 1.0 can carry them: no
-/// message is left half sent. Data Entry then reaches the parameter the source has selected,
-/// or none where the source has none.
+/// message is left half sent. Data Entry then reaches what it reaches at the source. So it does
+/// again after the caller sent the target selections, Data Entry and controllers of its own,
+/// recorded through [`Checkpoint::translate`].
 #[test]
-fn a_midi1_chase_started_over_inside_a_message_writes_it_whole() {
+fn a_midi1_chase_brings_the_selection_and_the_values_after_the_callers_own_messages() {
     for stream in 0..40_u64 {
         let mut random = SplitMix64(0x1D1 ^ (stream + 1));
-        let mut source = receiver();
-        play(&mut source, &mut random, 120);
-        let selected = stream % 2 == 0;
-        if selected {
-            // RPN 00/00, the Pitch Bend Sensitivity, by MIDI 1.0.
-            for (number, value) in [(101, 0), (100, 0)] {
-                feed_midi1(&mut source, midi1_control(number, value));
-            }
-        }
-        // Its NRPN are read, as a synthesizer of the source's generators reads them.
-        let mut target = Target::with_room(Config {
+        // Both read NRPN, as a synthesizer of the source's generators does.
+        let config = Config {
             reads_nrpn: true,
             ..POLY
-        });
-        let mut cursor = ChaseCursor::new(Protocol::Midi1);
-        let mut calls = 0;
-        loop {
-            let receiver = &mut target.receiver;
-            let flow = source
-                .chase_paced(&mut target.told, &mut cursor, |packet| {
-                    feed_midi1(receiver, packet);
-                    ControlFlow::Break(())
-                })
-                .unwrap();
-            if flow.is_continue() {
-                break;
-            }
-            calls += 1;
-            assert!(calls < 20_000, "stream {stream}: the chase does not end");
-            if random.below(4) == 0 {
-                cursor = ChaseCursor::new(Protocol::Midi1);
-            }
-        }
-        assert_carried(&source, &target.receiver, &format!("stream {stream}"));
-
-        let entry = |receiver: &mut Receiver<u32>| {
-            feed_midi1(receiver, midi1_control(6, 7));
-            feed_midi1(receiver, midi1_control(38, 0));
         };
-        let was = target.receiver.clone();
-        entry(&mut target.receiver);
-        if selected {
-            entry(&mut source);
-            let sensitivity =
-                |receiver: &Receiver<u32>| receiver.channel(channel(0)).pitch_bend_sensitivity();
-            assert_eq!(sensitivity(&target.receiver), sensitivity(&source));
-            assert_eq!(sensitivity(&source), Semitones::new(7.0));
+        let mut source = with_room(config);
+        play(&mut source, &mut random, 120);
+        for on in (0..4).map(channel) {
+            let selection = match random.below(3) {
+                0 => vec![],
+                1 => vec![(101, 0), (100, random.below(3) as u8)],
+                _ => vec![(99, 3), (98, random.below(12) as u8)],
+            };
+            for (number, value) in selection {
+                feed_midi1(&mut source, midi1_control(on, number, value));
+            }
         }
-        // On every other channel, and on all where the source has no selection, Data Entry
-        // reaches no parameter.
-        for on in MidiChannel::all().skip(usize::from(selected)) {
-            let mut moved = Vec::new();
-            target
-                .receiver
-                .channel(on)
-                .chase(was.channel(on), |voice| moved.push(voice));
-            assert!(
-                moved.iter().all(|voice| matches!(
-                    voice,
-                    ChannelVoice::ControlChange { controller, .. }
-                        if [6, 38].contains(&controller.get())
-                )),
-                "stream {stream}: {on:?} {moved:?}"
-            );
-            assert!(target.receiver.parameters(on).eq(was.parameters(on)));
+        let mut target = Target::with_room(config);
+        for round in 0..4 {
+            chase_midi1(&source, &mut target, &mut random);
+            let what = format!("stream {stream}, round {round}");
+            assert_carried(&source, &target.receiver, &what);
+            for on in (0..4).map(channel) {
+                assert_eq!(
+                    entry_reaches(&target.receiver, on),
+                    entry_reaches(&source, on),
+                    "{what}: {on:?}"
+                );
+            }
+            for _ in 0..random.below(12) {
+                let on = channel(random.below(4) as u8);
+                for (number, value) in any_midi1(&mut random) {
+                    let packet = midi1_control(on, number, value);
+                    feed_midi1(&mut target.receiver, packet);
+                    let Ok(Message::Midi1ChannelVoice(_, sent)) = packet.decode() else {
+                        unreachable!("a MIDI 1.0 packet");
+                    };
+                    if let Some(voice) = target.told.translate(on, sent) {
+                        target.told.record_sent(on, voice);
+                    }
+                }
+            }
         }
     }
 }
 
-fn midi1_control(number: u8, value: u8) -> Ump {
+fn midi1_control(on: MidiChannel, number: u8, value: u8) -> Ump {
     let controller = ControllerNumber::new(number).unwrap();
     let voice =
         tutti_midi1::channel_voice::Message::control_change(controller, U7::new(value).unwrap());
-    Message::midi1(channel(0), voice).into()
+    Message::midi1(on, voice).into()
 }
