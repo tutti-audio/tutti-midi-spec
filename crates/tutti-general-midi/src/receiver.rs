@@ -193,6 +193,7 @@
 use alloc::vec::Vec;
 use core::num::NonZeroUsize;
 
+use tutti_midi_receiver::LiftedPedals;
 use tutti_midi_receiver::{self as channel_voice, ChannelItem, ChannelSettings, Event};
 use tutti_midi_receiver::{NoteData, ParameterCapacity, ParserState, PerNoteCapacity};
 use tutti_midi_set::Set;
@@ -2136,14 +2137,38 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
     ///
     /// A GM2 device does this when its input goes quiet for too long, which
     /// [`active_sensing::Monitor`](tutti_midi1::active_sensing::Monitor) detects (section 5.1).
-    /// See [`universal_receiver::Receiver::turn_voices_off`].
-    pub fn turn_voices_off(&mut self) {
+    /// See [`universal_receiver::Receiver::turn_voices_off`]. It returns the pedals that came
+    /// up.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use core::num::NonZeroUsize;
+    /// use tutti_general_midi::receiver::{Config, Receiver};
+    /// use tutti_midi1::control_change::ControllerNumber;
+    /// use tutti_midi1::MidiChannel;
+    /// use tutti_ump::Group;
+    /// use tutti_ump::midi2::{ChannelVoice, ControlValue};
+    /// use tutti_units::Semitones;
+    /// use tutti_universal_sysex::tuning::Capacity;
+    ///
+    /// let notes = NonZeroUsize::new(16).unwrap();
+    /// let config = Config::new(notes, Semitones::new(48.0), Capacity::DEFAULT);
+    /// let mut receiver = Receiver::<u32>::new(Group::MIN, config);
+    /// let down = ChannelVoice::control_change(ControllerNumber::DAMPER_PEDAL, ControlValue::MAX);
+    /// receiver.receive(MidiChannel::MIN, down, 1, |_| None);
+    ///
+    /// let lifted = receiver.turn_voices_off();
+    /// assert!(lifted.damper.contains(MidiChannel::MIN) && lifted.sostenuto.is_empty());
+    /// ```
+    pub fn turn_voices_off(&mut self) -> LiftedPedals {
         self.begin();
-        self.universal.turn_voices_off();
+        let lifted = self.universal.turn_voices_off();
         drain(
             &mut self.universal,
             &mut sink(&mut self.out, &mut self.refused_events),
         );
+        lifted
     }
 
     /// Forgets every note, key and pedal position, and keeps everything else.

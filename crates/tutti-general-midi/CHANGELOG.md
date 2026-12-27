@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `receiver::Receiver::turn_voices_off` and `mpe::Receiver::turn_voices_off` return the pedals they lifted.
 - After `mpe::Receiver::system_reset`, `mpe::Changes::reset` names every channel.
 - `pan::stereo_position_from_msb` takes a 7-bit pan, and `mpe::Receiver::chase_in` chases to a given Group.
 - `mpe::Receiver::receive_ump` and `mpe::Checkpoint::record_sent_ump` take a whole UMP packet of a `universal::Reader`'s Group: channel voice messages of both protocols, Universal messages and System Reset.

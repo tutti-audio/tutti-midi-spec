@@ -96,7 +96,9 @@ fn a_note_is_found_by_its_id_where_the_walk_finds_it() {
                 81..84 => receiver.stop_fading(id),
                 84..96 => receiver.end(id),
                 96..98 => receiver.reset_channel(channel),
-                98 => receiver.turn_voices_off(),
+                98 => {
+                    receiver.turn_voices_off();
+                }
                 _ => receiver.reset(),
             }
             while receiver.next_event().is_some() {}

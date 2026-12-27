@@ -2,7 +2,7 @@
 
 use core::ops::ControlFlow;
 
-use tutti_midi_receiver::{ChaseCursor, Checkpoint};
+use tutti_midi_receiver::{ChaseCursor, Checkpoint, LiftedPedals};
 use tutti_midi_set::Set;
 use tutti_midi1::receiver::PedalsAndModes;
 use tutti_ump::Message;
@@ -157,9 +157,17 @@ fn a_silent_input_names_the_channels_whose_pedals_it_lifted() {
     receiver.receive(channel(9), control_change(66, 127), 2, |_| None);
     let _ = receiver.take_changes();
 
-    receiver.turn_voices_off();
+    let lifted = receiver.turn_voices_off();
+    assert_eq!(
+        lifted,
+        LiftedPedals {
+            damper: Set::from([channel(0)]),
+            sostenuto: Set::from([channel(9)]),
+        }
+    );
     assert_eq!(
         receiver.take_changes().channels,
         Set::from([channel(0), channel(9)])
     );
+    assert_eq!(receiver.turn_voices_off(), LiftedPedals::default());
 }

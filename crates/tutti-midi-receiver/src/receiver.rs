@@ -211,6 +211,16 @@ pub enum Event<Id> {
     },
 }
 
+/// The pedals [`Receiver::turn_voices_off`] lifted: for each, the channels whose setting of it
+/// read on and now reads off.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct LiftedPedals {
+    /// The channels whose damper pedal (CC 64) came up.
+    pub damper: Set<MidiChannel>,
+    /// The channels whose sostenuto pedal (CC 66) came up.
+    pub sostenuto: Set<MidiChannel>,
+}
+
 /// What changed, taken by [`Receiver::take_changes`].
 ///
 /// It builds up over every message and call since the last take, so [`channels`](Self::channels) and
@@ -3016,6 +3026,8 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
     /// and their channels,
     /// so that nothing above has to lift them by hand. The other switches stay.
     ///
+    /// The return says which pedal came up on which channel.
+    ///
     /// # Examples
     ///
     /// ```
@@ -3031,22 +3043,29 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
     /// let damper = ControllerNumber::DAMPER_PEDAL;
     /// let down = ChannelVoice::control_change(damper, ControlValue::MAX);
     /// receiver.receive(MidiChannel::MIN, down, 1, |_| None);
-    /// receiver.turn_voices_off();
+    /// let lifted = receiver.turn_voices_off();
+    /// assert!(lifted.damper.contains(MidiChannel::MIN) && lifted.sostenuto.is_empty());
     /// assert_eq!(receiver.channel(MidiChannel::MIN).controller(damper), ControlValue::MIN);
     /// ```
-    pub fn turn_voices_off(&mut self) {
+    pub fn turn_voices_off(&mut self) -> LiftedPedals {
         self.output.begin();
+        let mut lifted = LiftedPedals::default();
         for channel in MidiChannel::all() {
             self.apply_notes(channel, &|_, _| Semitones::new(0.0), |notes| {
                 (None, notes.turn_voices_off(channel))
             });
-            for pedal in [ControllerNumber::DAMPER_PEDAL, ControllerNumber::SOSTENUTO] {
+            for (pedal, channels) in [
+                (ControllerNumber::DAMPER_PEDAL, &mut lifted.damper),
+                (ControllerNumber::SOSTENUTO, &mut lifted.sostenuto),
+            ] {
                 let settings = &self.channels[channel.index()];
                 if settings.controller(pedal).to_u7().is_on() {
                     self.set_controller(channel, pedal, ControlValue::MIN);
+                    channels.insert(channel);
                 }
             }
         }
+        lifted
     }
 
     /// Returns where the MIDI 1.0 input stands, for

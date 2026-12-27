@@ -88,7 +88,9 @@ fn every_call_that_ends_sounds_at_once_cuts_them() {
 fn a_call_that_releases_or_touches_no_note_cuts_nothing() {
     type Call = fn(&mut Receiver<u32>);
     let calls: [(&str, Call); 3] = [
-        ("turn_voices_off", Receiver::turn_voices_off),
+        ("turn_voices_off", |r| {
+            r.turn_voices_off();
+        }),
         ("reset_channel", |r| r.reset_channel(channel(0))),
         ("All Notes Off", |receiver| {
             receiver.receive(channel(0), control_change(123, 0), 9, |_| None);

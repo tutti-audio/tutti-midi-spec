@@ -112,7 +112,7 @@ use alloc::vec::Vec;
 use core::num::NonZeroUsize;
 
 use tutti_midi_receiver::{self as channel_voice, NoteData, ParserState};
-use tutti_midi_receiver::{ChannelItem, ChannelSettings};
+use tutti_midi_receiver::{ChannelItem, ChannelSettings, LiftedPedals};
 use tutti_midi_receiver::{Event, NotePitch, PerNote, ValuePool};
 use tutti_midi_receiver::{ReportState, ResetList, ResetLists};
 use tutti_midi_set::Set;
@@ -1588,11 +1588,35 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
     }
 
     /// Turns off every voice of every channel
-    /// ([`channel_voice::Receiver::turn_voices_off`](tutti_midi_receiver::Receiver::turn_voices_off)).
-    pub fn turn_voices_off(&mut self) {
+    /// ([`channel_voice::Receiver::turn_voices_off`](tutti_midi_receiver::Receiver::turn_voices_off)),
+    /// and returns the pedals that came up.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use core::num::NonZeroUsize;
+    /// use tutti_midi_receiver::{self as channel_voice, ChannelSettings};
+    /// use tutti_midi1::control_change::ControllerNumber;
+    /// use tutti_midi1::{MidiChannel, receiver as midi1};
+    /// use tutti_ump::Group;
+    /// use tutti_ump::midi2::{ChannelVoice, ControlValue};
+    /// use tutti_universal_sysex::receiver::{Config, Receiver};
+    /// use tutti_universal_sysex::tuning::Capacity;
+    ///
+    /// let notes = midi1::Config::new(NonZeroUsize::new(16).unwrap());
+    /// let channel = channel_voice::Config::new(notes, ChannelSettings::DEFAULT);
+    /// let mut receiver = Receiver::<u32>::new(Group::MIN, Config::new(channel, Capacity::DEFAULT));
+    /// let down = ChannelVoice::control_change(ControllerNumber::SOSTENUTO, ControlValue::MAX);
+    /// receiver.receive(MidiChannel::MIN, down, 1, |_| None);
+    ///
+    /// let lifted = receiver.turn_voices_off();
+    /// assert!(lifted.sostenuto.contains(MidiChannel::MIN) && lifted.damper.is_empty());
+    /// ```
+    pub fn turn_voices_off(&mut self) -> LiftedPedals {
         self.begin();
-        self.channel_voice.turn_voices_off();
+        let lifted = self.channel_voice.turn_voices_off();
         self.take_events();
+        lifted
     }
 
     /// Returns a snapshot of everything but the notes, for [`restore`](Self::restore).

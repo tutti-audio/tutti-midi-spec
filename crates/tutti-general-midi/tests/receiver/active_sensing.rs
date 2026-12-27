@@ -22,7 +22,13 @@ fn a_silent_input_turns_off_every_voice() {
     let drum = rig.strike(9, 38);
     assert!(!input.on_timeout(start + TIMEOUT));
     assert!(input.on_timeout(input.deadline().unwrap()));
-    let events = rig.call(|receiver| receiver.turn_voices_off());
+    let events = rig.call(|receiver| {
+        let lifted = receiver.turn_voices_off();
+        assert!(lifted.damper.contains(MidiChannel::MIN) && lifted.sostenuto.is_empty());
+    });
     assert_eq!(released(&events), [damped, down, drum]);
-    assert!(rig.call(Receiver::turn_voices_off).is_empty(), "once");
+    let again = rig.call(|receiver| {
+        receiver.turn_voices_off();
+    });
+    assert!(again.is_empty(), "once");
 }

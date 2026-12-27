@@ -186,7 +186,7 @@ mod zoning;
 
 use alloc::vec::Vec;
 
-use tutti_midi_receiver::{ChannelItem, Event, NoteData, ParserState};
+use tutti_midi_receiver::{ChannelItem, Event, LiftedPedals, NoteData, ParserState};
 use tutti_midi_set::Set;
 use tutti_midi1::channel_voice as midi1_voice;
 use tutti_midi1::control_change::ControllerNumber;
@@ -796,11 +796,37 @@ impl<Id: Copy + Eq + core::hash::Hash, L: Layout> Receiver<Id, L> {
     /// section 5.1).
     ///
     /// See [`general_midi::Receiver::turn_voices_off`](crate::receiver::Receiver::turn_voices_off)
-    /// and [`active_sensing::Monitor`](tutti_midi1::active_sensing::Monitor).
-    pub fn turn_voices_off(&mut self) {
+    /// and [`active_sensing::Monitor`](tutti_midi1::active_sensing::Monitor). It returns the
+    /// pedals that came up.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use core::num::NonZeroUsize;
+    /// use tutti_general_midi::mpe::Receiver;
+    /// use tutti_general_midi::receiver::Config;
+    /// use tutti_midi1::control_change::ControllerNumber;
+    /// use tutti_midi1::MidiChannel;
+    /// use tutti_mpe::Zones;
+    /// use tutti_ump::Group;
+    /// use tutti_ump::midi2::{ChannelVoice, ControlValue};
+    /// use tutti_units::Semitones;
+    /// use tutti_universal_sysex::tuning::Capacity;
+    ///
+    /// let notes = NonZeroUsize::new(16).unwrap();
+    /// let config = Config::new(notes, Semitones::new(48.0), Capacity::DEFAULT);
+    /// let mut receiver = Receiver::<u32, Zones>::new(Group::MIN, config);
+    /// let down = ChannelVoice::control_change(ControllerNumber::DAMPER_PEDAL, ControlValue::MAX);
+    /// receiver.receive(MidiChannel::MIN, down, 1, |_| None);
+    ///
+    /// assert!(receiver.turn_voices_off().damper.contains(MidiChannel::MIN));
+    /// assert!(receiver.turn_voices_off().damper.is_empty());
+    /// ```
+    pub fn turn_voices_off(&mut self) -> LiftedPedals {
         self.begin();
-        self.general_midi.turn_voices_off();
+        let lifted = self.general_midi.turn_voices_off();
         self.drain();
+        lifted
     }
 
     /// Forgets every note, key and pedal position, and keeps everything else.
