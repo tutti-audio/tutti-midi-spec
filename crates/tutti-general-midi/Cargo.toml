@@ -25,7 +25,7 @@ receiver = [
     "tutti-universal-sysex/receiver",
 ]
 # The receiver with MPE zones (`mpe::Receiver`): `receiver` with tutti-mpe's.
-mpe = ["receiver", "dep:tutti-mpe", "tutti-mpe/receiver"]
+mpe = ["receiver", "dep:tutti-mpe", "tutti-mpe/layout"]
 
 [dependencies]
 libm = { workspace = true }

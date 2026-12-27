@@ -70,13 +70,13 @@ jobs:
       - run: cargo build --no-default-features --features mpe --target x86_64-unknown-none --locked -p tutti-general-midi
       - run: cargo clippy -p tutti-general-midi --no-default-features --features mpe --locked -- -D warnings
       - run: "! cargo tree -p tutti-general-midi --no-default-features --features receiver -e normal --locked | grep -q tutti-mpe"
-      # tutti-mpe without its receiver and sender builds on its own for a target with no std, and takes no tutti-ump.
+      # tutti-mpe without its layout and sender builds on its own for a target with no std, and takes no tutti-ump.
       # Each of the two features also builds alone.
       - run: cargo build --no-default-features --target x86_64-unknown-none --locked -p tutti-mpe
       - run: cargo clippy -p tutti-mpe --no-default-features --locked -- -D warnings
-      - run: cargo build --no-default-features --features receiver --target x86_64-unknown-none --locked -p tutti-mpe
+      - run: cargo build --no-default-features --features layout --target x86_64-unknown-none --locked -p tutti-mpe
       - run: cargo build --no-default-features --features sender --target x86_64-unknown-none --locked -p tutti-mpe
-      - run: cargo clippy -p tutti-mpe --no-default-features --features receiver --locked -- -D warnings
+      - run: cargo clippy -p tutti-mpe --no-default-features --features layout --locked -- -D warnings
       - run: cargo clippy -p tutti-mpe --no-default-features --features sender --locked -- -D warnings
       - run: "! cargo tree -p tutti-mpe --no-default-features -e normal --locked | grep -q tutti-ump"
       # sha2's x86 backend does not compile for x86_64-unknown-none (no SSE there), so the crate that hashes builds for

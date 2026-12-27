@@ -1,4 +1,4 @@
-//! The MPE Profile's rules (M2-120) over its zone set, for [`tutti_mpe::receiver::Receiver`]
+//! The MPE Profile's rules (M2-120) over its zone set, for `tutti_general_midi::mpe::Receiver`
 //! and [`tutti_mpe::sender::Sender`].
 
 use tutti_midi1::parameter_number::PitchBendSensitivity;
@@ -28,7 +28,7 @@ fn set_ranges(zones: &mut ZoneSet<Zone>, range: impl Fn(Zone) -> PitchBendSensit
 }
 
 /// The zones the Profile enabled, as a receiver applies them: give them to
-/// [`Receiver::set_layout`](tutti_mpe::receiver::Receiver::set_layout) each time a Profile is
+/// `set_layout` of `tutti_general_midi::mpe::Receiver` each time a Profile is
 /// enabled or disabled, and `None` when none is left. The bend range of a zone is the
 /// receiver's: a zone that turns on starts at [`Zone::DEFAULT_RANGE`], the Manager Channel
 /// changes it, and it stays while the zone does, whatever range the given [`Zone`] carries.
@@ -44,13 +44,19 @@ fn set_ranges(zones: &mut ZoneSet<Zone>, range: impl Fn(Zone) -> PitchBendSensit
 /// use tutti_midi_ci_profiles::mpe::{Zone, ZoneSet};
 /// use tutti_midi1::MidiChannel;
 /// use tutti_mpe::profile;
-/// use tutti_mpe::receiver::Receiver;
+/// use tutti_general_midi::mpe::Receiver;
+/// use tutti_general_midi::receiver::{Config, InitializedMode, Modes};
 /// use tutti_mpe::zone::MemberCount;
 /// use tutti_ump::Group;
+/// use tutti_universal_sysex::tuning::Capacity;
+/// use tutti_units::Semitones;
 ///
 /// let manager = MidiChannel::new(0).unwrap();
 /// let span = profile::Zone::new(manager, MemberCount::new(7).unwrap()).unwrap();
-/// let mut receiver = Receiver::<u32, ZoneSet<Zone>>::new(Group::MIN, NonZeroUsize::new(16).unwrap());
+/// let notes = NonZeroUsize::new(16).unwrap();
+/// let config = Config::new(notes, Semitones::new(48.0), Capacity::DEFAULT)
+///     .with_modes(Modes::Own(InitializedMode::PLAIN));
+/// let mut receiver = Receiver::<u32, ZoneSet<Zone>>::new(Group::MIN, config);
 /// receiver.set_layout(Some(ZoneSet::single(Zone::new(span, Zone::DEFAULT_RANGE))));
 /// assert!(receiver.layout().is_some());
 /// ```

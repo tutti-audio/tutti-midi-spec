@@ -7,43 +7,32 @@
 //!
 //! The channels set aside for this form a *zone*: one *Manager Channel*, for what concerns every
 //! note (a sustain pedal, say), and 1 to 15 *Member Channels*, one for each note. With this crate
-//! you can set up zones, read what an MPE controller plays, and turn ordinary MIDI 2.0 notes into
-//! MPE.
+//! you can set up zones and turn ordinary MIDI 2.0 notes into MPE.
 //!
 //! # Quick start
 //!
-//! A controller bends one note and leaves the other alone. This needs the `receiver` feature:
+//! A zone, and what one of its Member Channels starts with:
 //!
 //! ```
-//! use core::num::NonZeroUsize;
 //! use tutti_mpe::Zones;
-//! use tutti_mpe::receiver::Receiver;
-//! use tutti_mpe::tutti_midi1::MidiChannel;
-//! use tutti_mpe::tutti_midi1::channel_voice::NoteNumber;
-//! use tutti_mpe::tutti_ump::Group;
-//! use tutti_mpe::tutti_ump::midi2::{Attribute, BendValue, ChannelVoice};
+//! use tutti_mpe::tutti_midi1::parameter_number::PitchBendSensitivity;
+//! use tutti_mpe::tutti_midi1::{MidiChannel, U7};
 //! use tutti_mpe::zone::{Configuration, Kind, MemberCount};
 //!
-//! // One zone: Channel 1 manages, Channels 2 to 8 take the notes.
-//! let mut receiver = Receiver::<u32, Zones>::new(Group::MIN, NonZeroUsize::new(16).unwrap());
+//! // One zone: Channel 1 manages, Channels 2 to 8 take the notes. Channels count from 0 here.
 //! let lower = Configuration::new(Kind::Lower, MemberCount::new(7).unwrap());
-//! receiver.set_layout(Some(Zones::from_zone(lower.into())));
+//! let zones = Zones::from_zone(lower.into());
 //!
-//! // Two notes, each on its own channel. Channels count from 0 here.
-//! let (first, second) = (MidiChannel::new(1).unwrap(), MidiChannel::new(2).unwrap());
-//! receiver.start(first, NoteNumber::new(60).unwrap(), Attribute::NoAttributeData, 1);
-//! receiver.start(second, NoteNumber::new(64).unwrap(), Attribute::NoAttributeData, 2);
-//!
-//! // Bend the first note's channel all the way up: 48 semitones by default.
-//! receiver.receive(first, ChannelVoice::PitchBend(BendValue::MAX));
-//!
-//! let pitch = |id| receiver.expression(id).unwrap().pitch.to_semitones().get();
-//! assert_eq!(pitch(1), 108.0);
-//! assert_eq!(pitch(2), 64.0);
+//! let member = MidiChannel::new(1).unwrap();
+//! let zone = zones.zone_of(member).unwrap();
+//! assert_eq!(zone.configuration().manager_channel(), MidiChannel::MIN);
+//! let range = PitchBendSensitivity::from_semitones(U7::new(48).unwrap());
+//! assert_eq!(zone.pitch_bend_sensitivity(member), range);
 //! ```
 //!
-//! The numbers 1 and 2 passed to `start` are yours: they name the notes, for example the voices
-//! of your synthesizer.
+//! To read what an MPE controller plays, use `tutti_general_midi::mpe::Receiver`, with the `mpe`
+//! feature of the `tutti-general-midi` crate. To drive an MPE synthesizer, use the
+//! `sender::Sender` of this one.
 //!
 //! # Where to look
 //!
@@ -56,8 +45,7 @@
 //!
 //! To play and to be played:
 //!
-//! - `receiver::Receiver` (feature `receiver`): reads what an MPE controller sends, and gives the
-//!   pitch, pressure and timbre of every note.
+//! - `Layout` (feature `layout`): the rules a receiver or a sender works with.
 //! - `sender::Sender` (feature `sender`): gives each note a channel of its own, to drive an MPE
 //!   synthesizer.
 //!
@@ -74,8 +62,8 @@
 //!
 //! All are off by default.
 //!
-//! - `receiver`: the `receiver` module.
-//! - `sender`: the `sender` module.
+//! - `layout`: the `Layout` trait, and the Configuration Message as a Channel Voice message.
+//! - `sender`: the `sender` module, and `layout`.
 //! - `serde`: `Serialize` and `Deserialize` for the values a project saves (zones and pitch bend
 //!   ranges), each checked as it is read back.
 //!
@@ -90,13 +78,10 @@
 
 extern crate alloc;
 
-#[cfg(any(feature = "receiver", feature = "sender"))]
+#[cfg(feature = "layout")]
 mod layout;
 pub mod mcm;
 pub mod profile;
-#[cfg(feature = "receiver")]
-#[cfg_attr(docsrs, doc(cfg(feature = "receiver")))]
-pub mod receiver;
 #[cfg(feature = "sender")]
 #[cfg_attr(docsrs, doc(cfg(feature = "sender")))]
 pub mod sender;
@@ -105,16 +90,16 @@ mod testing;
 pub mod zone;
 mod zones;
 
-#[cfg(any(feature = "receiver", feature = "sender"))]
-#[cfg_attr(docsrs, doc(cfg(any(feature = "receiver", feature = "sender"))))]
+#[cfg(feature = "layout")]
+#[cfg_attr(docsrs, doc(cfg(feature = "layout")))]
 pub use layout::Layout;
 pub use zones::{Zone, Zones};
 
 /// The MIDI 1.0 numbers and messages this crate takes and returns, re-exported.
 pub use tutti_midi1;
 
-/// The MIDI 2.0 packets the receiver reads and the sender writes, re-exported.
-#[cfg(any(feature = "receiver", feature = "sender"))]
+/// The MIDI 2.0 packets a receiver reads and the sender writes, re-exported.
+#[cfg(feature = "layout")]
 pub use tutti_ump;
 
 /// The units this crate's methods take and return, re-exported.

@@ -625,18 +625,18 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
             | ChannelVoice::RelativeRegisteredController { controller, .. }
                 if controller == Rpn::PITCH_BEND_SENSITIVITY =>
             {
-                // The Manager Channel's is its own; one received on any Member Channel is
-                // every Member Channel's (section 2.2.5).
-                for each in MidiChannel::all() {
-                    let is_meant = if member {
-                        each != manager && self.manager_of(each) == Some(manager)
-                    } else {
-                        each == manager
-                    };
-                    if is_meant {
-                        self.read(each, voice, id, |_| None);
-                    }
-                }
+                // Read where it arrived, which works out a step from that Channel's value;
+                // the zones' rules then say which other Channels it is for.
+                let mut zones = self.layout()?;
+                self.read(channel, voice, id, |_| None);
+                let state = self
+                    .general_midi
+                    .universal_receiver()
+                    .channel_voice_receiver();
+                let range = state.channel(channel).pitch_bend_sensitivity();
+                let sensitivity = PitchBendSensitivity::nearest(range);
+                zones.set_pitch_bend_sensitivity(channel, sensitivity);
+                self.set_sensitivities(&zones);
                 self.zones_changed = true;
                 None
             }

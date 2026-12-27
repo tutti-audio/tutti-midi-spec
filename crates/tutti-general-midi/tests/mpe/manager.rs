@@ -291,6 +291,8 @@ fn cuts(events: &[Event<u32>]) -> Vec<u8> {
 /// Each call that ends sounds at once cuts their channels: All Sound Off on a Member Channel
 /// and on a Channel of no zone, and a System Reset all 16. The Manager Channel ignores All
 /// Sound Off (M1-100 Appendix E), so it cuts nothing.
+///
+/// Spec: m1-100/e#sound-off
 #[test]
 fn a_caller_that_cuts_by_sound_off_alone_has_nothing_left() {
     let mut rig = Rig::lower_zone(3);

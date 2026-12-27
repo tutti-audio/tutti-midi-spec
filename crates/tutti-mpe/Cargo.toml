@@ -18,10 +18,11 @@ workspace = true
 default = []
 # serde for the values a project saves: the MPE zones, their layout and Pitch Bend Sensitivities.
 serde = ["dep:serde", "tutti-midi1/serde"]
-# The receiver of the notes in the zones, over the Channel Voice messages of `tutti-ump`.
-receiver = ["dep:tutti-ump", "dep:tutti-midi-receiver"]
+# The rules a receiver or a sender of MPE works with (`Layout`), over the Channel Voice messages
+# of `tutti-ump`.
+layout = ["dep:tutti-ump"]
 # The sender of MIDI 2.0 input as MPE: the Member Channel of each note and what is sent on it.
-sender = ["dep:tutti-midi-set", "dep:tutti-ump", "dep:tutti-midi-receiver"]
+sender = ["layout", "dep:tutti-midi-set", "dep:tutti-midi-receiver"]
 
 [dependencies]
 tutti-units = { workspace = true }
@@ -34,7 +35,7 @@ thiserror = { workspace = true }
 
 [dev-dependencies]
 serde_json = { workspace = true }
-tutti-mpe = { path = ".", features = ["serde", "receiver", "sender"] }
+tutti-mpe = { path = ".", features = ["serde", "sender"] }
 tutti-ump = { workspace = true }
 tutti-test-support = { workspace = true }
 assert_no_alloc = { workspace = true }

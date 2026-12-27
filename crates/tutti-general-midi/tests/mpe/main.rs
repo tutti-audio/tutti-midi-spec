@@ -13,6 +13,7 @@ mod no_alloc;
 mod notes;
 mod replay;
 mod routed;
+mod rules;
 mod support;
 mod table;
 mod zones;

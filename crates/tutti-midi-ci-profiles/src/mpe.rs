@@ -7,7 +7,7 @@
 //!
 //! [`Zone`] is one zone and [`ZoneSet`] the zones of a Group. [`Features`] is what a receiver says
 //! it supports, and [`ExpressionController`] the expression controls it names. The rules make
-//! [`ZoneSet`] the [`Layout`](tutti_mpe::Layout) of a [`Receiver`](tutti_mpe::receiver::Receiver)
+//! [`ZoneSet`] the [`Layout`](tutti_mpe::Layout) of a receiver (`tutti_general_midi::mpe::Receiver`)
 //! and of a [`Sender`](tutti_mpe::sender::Sender). The zone layout of MPE 1.1 and its Configuration
 //! Message are in `tutti-mpe`.
 //!

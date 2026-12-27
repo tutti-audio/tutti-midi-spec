@@ -10,7 +10,8 @@ mod mpe11;
 
 /// A set of MPE zones together with the rules that go with them.
 ///
-/// `receiver::Receiver` asks it what to accept, and `sender::Sender` what it may send. You do not
+/// A receiver (`tutti_general_midi::mpe::Receiver`) asks it what to accept, and `sender::Sender`
+/// what it may send. You do not
 /// implement it for ordinary MPE: [`Zones`](crate::Zones) does, for MPE 1.1 (M1-100). The MIDI-CI
 /// MPE Profile (M2-120) has its own rules, implemented in the `tutti-midi-ci-profiles` crate.
 pub trait Layout: Copy {

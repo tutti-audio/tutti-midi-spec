@@ -5,53 +5,37 @@
 
 Let every finger on a controller bend its own note, using MIDI Polyphonic Expression (MPE).
 
-- Read what an MPE controller plays: the pitch, pressure and timbre of every note.
 - Turn ordinary MIDI 2.0 notes into MPE, to drive an MPE synthesizer.
 - Set up MPE zones, the groups of MIDI channels that give notes a channel of their own.
-- Reading a controller never allocates after setup, so it is safe in a real-time audio callback.
+- To read what an MPE controller plays, use `tutti-general-midi` with its `mpe` feature.
 
 ## Example
 
 ```toml
 [dependencies]
-tutti-mpe = { git = "https://github.com/tutti-audio/tutti-midi-spec", features = ["receiver"] }
+tutti-mpe = { git = "https://github.com/tutti-audio/tutti-midi-spec" }
 ```
 
-A controller bends one note and leaves the other alone:
+A zone, and the Manager Channel of one of its Member Channels:
 
 ```rust
-use core::num::NonZeroUsize;
 use tutti_mpe::Zones;
-use tutti_mpe::receiver::Receiver;
 use tutti_mpe::tutti_midi1::MidiChannel;
-use tutti_mpe::tutti_midi1::channel_voice::NoteNumber;
-use tutti_mpe::tutti_ump::Group;
-use tutti_mpe::tutti_ump::midi2::{Attribute, BendValue, ChannelVoice};
 use tutti_mpe::zone::{Configuration, Kind, MemberCount};
 
 fn main() {
-    // One zone: Channel 1 manages, Channels 2 to 8 take the notes.
-    let mut receiver = Receiver::<u32, Zones>::new(Group::MIN, NonZeroUsize::new(16).unwrap());
+    // One zone: Channel 1 manages, Channels 2 to 8 take the notes. Channels count from 0 here.
     let lower = Configuration::new(Kind::Lower, MemberCount::new(7).unwrap());
-    receiver.set_layout(Some(Zones::from_zone(lower.into())));
+    let zones = Zones::from_zone(lower.into());
 
-    // Two notes, each on its own channel. Channels count from 0 here.
-    let (first, second) = (MidiChannel::new(1).unwrap(), MidiChannel::new(2).unwrap());
-    receiver.start(first, NoteNumber::new(60).unwrap(), Attribute::NoAttributeData, 1);
-    receiver.start(second, NoteNumber::new(64).unwrap(), Attribute::NoAttributeData, 2);
-
-    // Bend the first note's channel all the way up: 48 semitones by default.
-    receiver.receive(first, ChannelVoice::PitchBend(BendValue::MAX));
-
-    let pitch = |id| receiver.expression(id).unwrap().pitch.to_semitones().get();
-    assert_eq!(pitch(1), 108.0);
-    assert_eq!(pitch(2), 64.0);
+    let zone = zones.zone_of(MidiChannel::new(1).unwrap()).unwrap();
+    assert_eq!(zone.configuration().manager_channel(), MidiChannel::MIN);
 }
 ```
 
 The [documentation of the crate](https://github.com/tutti-audio/tutti-midi-spec/blob/main/crates/tutti-mpe/src/lib.rs) says which type to use for what. Build it with `cargo doc --open -p tutti-mpe --all-features`.
 
-The crate follows MPE 1.1 (MIDI Association specification M1-100; MPE 1.0 is RP-053). It is `no_std` (with `alloc`). The optional features are `receiver`, `sender` and `serde`. It needs Rust 1.100 or later.
+The crate follows MPE 1.1 (MIDI Association specification M1-100; MPE 1.0 is RP-053). It is `no_std` (with `alloc`). The optional features are `layout`, `sender` and `serde`. It needs Rust 1.100 or later.
 
 ## License
 

@@ -133,7 +133,7 @@ fn reset_returns_to_the_zones_the_instrument_configured() {
 /// stopped, a zone's and another's, held by the damper or not, and the zones are those the
 /// instrument is in at power-up (M1-100 section 2.2.2), with nothing a message set since.
 ///
-/// Spec: gm2/rx/system-reset
+/// Spec: gm2/rx/system-reset, m1/rx/system-reset
 #[test]
 fn a_system_reset_stops_every_note_and_returns_to_the_power_up_zones() {
     let mut rig = Rig::new(config());

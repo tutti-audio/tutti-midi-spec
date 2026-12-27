@@ -53,8 +53,8 @@
 //! - [`mpe::MessagesUsed`] says what is asked of each kind of message on each Channel (Table 15).
 //! - [`mpe::ControlTracker`] keeps the values a new note starts from, and [`mpe::Zone`] has the
 //!   Pitch Bend equations (Appendix C).
-//! - A [`tutti_mpe::receiver::Receiver`] over an [`mpe::ZoneSet`] applies these rules to the notes
-//!   it receives.
+//! - `tutti_general_midi::mpe::Receiver` over an [`mpe::ZoneSet`] applies these rules to the
+//!   notes it receives, with the `mpe` feature of `tutti-general-midi`.
 //!
 //! **Channel Mode messages**
 //!

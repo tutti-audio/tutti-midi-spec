@@ -2,7 +2,7 @@
 
 use tutti_midi1::parameter_number::{DataEntry, Rpn};
 use tutti_midi1::{MidiChannel, U7};
-#[cfg(any(feature = "receiver", feature = "sender"))]
+#[cfg(feature = "layout")]
 use tutti_ump::midi2::{ChannelVoice, ControlValue};
 
 use crate::zone::{Configuration, Kind, MemberCount};
@@ -123,7 +123,7 @@ impl TryFrom<(MidiChannel, Rpn, DataEntry)> for Message {
     }
 }
 
-#[cfg(any(feature = "receiver", feature = "sender"))]
+#[cfg(feature = "layout")]
 impl Message {
     /// Returns the channel to send on and the message as a MIDI 2.0 Registered Controller.
     ///
