@@ -120,6 +120,7 @@ fn a_paced_chase_takes_a_receiver_back(midi1: bool) {
         config(),
         own_mode(true),
         two_rhythm_channels(false),
+        own_start(),
         level_one,
     ]
     .map(small)

@@ -81,6 +81,20 @@ fn two_rhythm_channels(mono: bool) -> Config {
     config().with_modes(Modes::OwnAndGeneralMidi(mode, GeneralMidi::default()))
 }
 
+/// A device with General MIDI's rules from power-up and settings of its own: a 12 semitone
+/// bend, drums on Channel 10 and program 5, which its channels do not start with.
+fn own_start() -> Config {
+    let mut mode = InitializedMode::general_midi_2();
+    mode.initial_values = mode
+        .initial_values
+        .with_pitch_bend_sensitivity(Semitones::new(12.0))
+        .with_program(channel_voice::Program {
+            bank: None,
+            number: U7::new(5).unwrap(),
+        });
+    config().with_modes(Modes::GeneralMidiWithOwnStart(mode, GeneralMidi::default()))
+}
+
 fn channel(number: u8) -> MidiChannel {
     MidiChannel::new(number).unwrap()
 }

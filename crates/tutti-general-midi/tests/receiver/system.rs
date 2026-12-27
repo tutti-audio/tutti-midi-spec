@@ -662,3 +662,38 @@ fn clearing_the_tunings_takes_back_what_a_reset_keeps() {
     assert_eq!(rig.pitch(note), Some(60.0));
     assert!(rig.receiver.take_changes().universal.tuning);
 }
+
+/// A device with General MIDI's rules and a start of its own switches a role by bank before
+/// any System message, on channels that start as its settings say and with program 0 of
+/// their role's bank (GM2 section 3.3.1).
+#[test]
+fn a_start_of_its_own_has_general_midis_rules_from_power_up() {
+    let mut rig = Rig::new(own_start());
+    assert_eq!(rig.receiver.status(), Status::Initialized);
+    assert_eq!(rig.receiver.program(channel(0)).number, U7::MIN);
+    assert_eq!(rig.receiver.role(channel(9)), Role::Rhythm);
+    let told = Event::Role {
+        channel: channel(9),
+        role: Role::Melody,
+    };
+    assert_eq!(rig.send(9, program_change(0, Some(SOUND_SET_BANK))), [told]);
+    assert_eq!(rig.receiver.role(channel(9)), Role::Melody);
+    assert_eq!(pitches(&rig.send(0, bend(u32::MAX))), [(0, 12.0)]);
+}
+
+/// GM System On gives General MIDI's start, and GM System Off returns to the device's own,
+/// where the rules still act.
+#[test]
+fn general_midi_off_returns_to_a_start_of_its_own_with_the_rules() {
+    for (message, status) in ON {
+        let mut rig = Rig::new(own_start());
+        rig.universal(ALL, general_midi(message));
+        assert_eq!(rig.receiver.status(), status);
+        assert_eq!(pitches(&rig.send(0, bend(u32::MAX))), [(0, 2.0)]);
+        rig.universal(ALL, general_midi(gm::Mode::SystemOff));
+        assert_eq!(rig.receiver.status(), Status::Initialized);
+        assert_eq!(pitches(&rig.send(0, bend(u32::MAX))), [(0, 12.0)]);
+        rig.send(10, program_change(0, Some(PERCUSSION_BANK)));
+        assert_eq!(rig.receiver.role(channel(10)), Role::Rhythm);
+    }
+}

@@ -67,12 +67,15 @@
 //!
 //! # A device with a mode of its own
 //!
-//! A device whose [`Config::modes`] have one of its own, and that was told no GM System On, is
+//! A device of [`Modes::OwnAndGeneralMidi`] or [`Modes::Own`] that was told no GM System On is
 //! a universal receiver: no Program Change switches a role, the damper catches nothing again and
 //! every channel takes Key-Based Instrument Control. With [`InitializedMode::PLAIN`] it gives the
 //! events and the values of a universal receiver for any stream. GM System On puts it in General
 //! MIDI's state, and GM System Off takes it back to the state of a new one. A device that has
 //! no General MIDI ([`Modes::Own`]) ignores all three, so it is such a receiver always.
+//!
+//! A device of [`Modes::GeneralMidiWithOwnStart`] is the other kind: General MIDI's rules act
+//! from power-up, and only the settings it starts with are its own.
 //!
 //! # Modes and levels
 //!
@@ -252,6 +255,42 @@ pub enum Modes {
     /// A mode of its own, where it starts, and General MIDI, which GM System On enters and GM
     /// System Off leaves (section 4.9.3).
     OwnAndGeneralMidi(InitializedMode, GeneralMidi),
+    /// General MIDI with a start of its own: General MIDI's rules act from power-up, and the
+    /// device starts with these settings. GM System On gives General MIDI's start
+    /// ([`InitializedMode::general_midi_2`]), and GM System Off returns to these, with the
+    /// rules still acting.
+    ///
+    /// Each channel starts with program 0 of its role's bank, as in General MIDI, whatever
+    /// program the settings name. A device of [`GeneralMidi::Level1`] or
+    /// [`GeneralMidi::Lite`] ignores Bank Select from power-up.
+    ///
+    /// # Examples
+    ///
+    /// A synthesizer with a bend range of its own, whose drum channels a bank switches at once:
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// use tutti_general_midi::channel::Role;
+    /// use tutti_general_midi::receiver::{Config, GeneralMidi, InitializedMode, Modes, Receiver};
+    /// use tutti_midi1::{MidiChannel, U7};
+    /// # use tutti_ump::Group;
+    /// use tutti_ump::midi2::{Bank, ChannelVoice};
+    /// # use tutti_units::Semitones;
+    /// # use tutti_universal_sysex::tuning::Capacity;
+    ///
+    /// # let config = Config::new(NonZeroUsize::new(64).unwrap(), Semitones::new(48.0), Capacity::DEFAULT);
+    /// let own = InitializedMode::PLAIN;
+    /// let modes = Modes::GeneralMidiWithOwnStart(own, GeneralMidi::default());
+    /// let mut receiver = Receiver::<u32>::new(Group::MIN, config.with_modes(modes));
+    ///
+    /// let channel_10 = MidiChannel::new(9).unwrap();
+    /// assert_eq!(receiver.role(channel_10), Role::Melody);
+    /// let drums = Bank { msb: U7::new(0x78).unwrap(), lsb: U7::MIN };
+    /// let change = ChannelVoice::ProgramChange { program: U7::MIN, bank: Some(drums) };
+    /// receiver.receive(channel_10, change, 1, |_| None);
+    /// assert_eq!(receiver.role(channel_10), Role::Rhythm);
+    /// ```
+    GeneralMidiWithOwnStart(InitializedMode, GeneralMidi),
     /// A mode of its own and no General MIDI: the device ignores GM System On, GM2 System On
     /// and GM System Off. With [`InitializedMode::PLAIN`] and [`PedalsAndModes::Apply`] it is a
     /// universal receiver.
@@ -273,14 +312,18 @@ impl Modes {
     const fn own(self) -> Option<InitializedMode> {
         match self {
             Self::GeneralMidi(_) => None,
-            Self::OwnAndGeneralMidi(own, _) | Self::Own(own, _) => Some(own),
+            Self::OwnAndGeneralMidi(own, _)
+            | Self::GeneralMidiWithOwnStart(own, _)
+            | Self::Own(own, _) => Some(own),
         }
     }
 
     /// The level of General MIDI, where the device has General MIDI.
     const fn general_midi(self) -> Option<GeneralMidi> {
         match self {
-            Self::GeneralMidi(level) | Self::OwnAndGeneralMidi(_, level) => Some(level),
+            Self::GeneralMidi(level)
+            | Self::OwnAndGeneralMidi(_, level)
+            | Self::GeneralMidiWithOwnStart(_, level) => Some(level),
             Self::Own(..) => None,
         }
     }
@@ -288,9 +331,17 @@ impl Modes {
     /// Whether the pedals and mode messages act on the notes.
     const fn pedals_and_modes(self) -> PedalsAndModes {
         match self {
-            Self::GeneralMidi(_) | Self::OwnAndGeneralMidi(..) => PedalsAndModes::Apply,
+            Self::GeneralMidi(_)
+            | Self::OwnAndGeneralMidi(..)
+            | Self::GeneralMidiWithOwnStart(..) => PedalsAndModes::Apply,
             Self::Own(_, pedals_and_modes) => pedals_and_modes,
         }
+    }
+
+    /// Whether General MIDI's rules wait for a GM System On: the device's mode of its own has
+    /// none of them.
+    const fn rules_wait(self) -> bool {
+        matches!(self, Self::OwnAndGeneralMidi(..) | Self::Own(..))
     }
 }
 
@@ -674,7 +725,9 @@ impl Config {
         match self.modes {
             Modes::GeneralMidi(GeneralMidi::Level2(_)) => Some(gm::Mode::Level2SystemOn),
             Modes::GeneralMidi(GeneralMidi::Level1 | GeneralMidi::Lite) => Some(gm::Mode::SystemOn),
-            Modes::OwnAndGeneralMidi(..) => Some(gm::Mode::SystemOff),
+            Modes::OwnAndGeneralMidi(..) | Modes::GeneralMidiWithOwnStart(..) => {
+                Some(gm::Mode::SystemOff)
+            }
             Modes::Own(..) => None,
         }
     }
@@ -976,9 +1029,10 @@ impl State {
         }
     }
 
-    /// Whether General MIDI's rules act: not on a device in a mode of its own.
+    /// Whether General MIDI's rules act: not on a device whose mode of its own has none, until
+    /// a GM System On.
     fn in_general_midi(&self, config: &Config) -> bool {
-        self.status != Status::Initialized || config.modes.own().is_none()
+        self.status != Status::Initialized || !config.modes.rules_wait()
     }
 
     /// Whether the device answers as one of General MIDI Level 1 or Lite does: it is one, and it

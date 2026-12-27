@@ -856,3 +856,50 @@ fn a_chase_writes_the_programs_no_channel_selects_last() {
         "{rest:?}"
     );
 }
+
+/// A chase between two devices with a start of their own gives the same state, from one that
+/// a bank and a System On have moved to a new one, and from a new one to one they have moved.
+#[test]
+fn a_chase_carries_a_start_of_its_own_in_both_directions() {
+    let config = own_start();
+    for system in [None, Some(gm::Mode::Level2SystemOn)] {
+        let mut moved = Rig::new(config);
+        if let Some(mode) = system {
+            moved.universal(ALL, general_midi(mode));
+        }
+        moved.send(9, program_change(3, Some(SOUND_SET_BANK)));
+        moved.send(10, program_change(4, Some(PERCUSSION_BANK)));
+        moved.send(0, bend(u32::MAX));
+        let case = || format!("{system:?}");
+
+        let successor = successor_of(&moved, config);
+        assert_eq!(
+            successor.receiver.status(),
+            moved.receiver.status(),
+            "{}",
+            case()
+        );
+        assert_same_channels(&successor, &moved, &case);
+
+        let start = Rig::new(config);
+        let mut back = successor_of(&moved, config);
+        let mut told = back.receiver.checkpoint();
+        let mut packets = Vec::new();
+        let mut cursor = ChaseCursor::default();
+        let walked = start.receiver.chase_paced(&mut told, &mut cursor, |ump| {
+            packets.push(ump);
+            ControlFlow::Continue(())
+        });
+        assert_eq!(walked, Ok(ControlFlow::Continue(())), "{}", case());
+        let mut reader = universal::Reader::new(Group::MIN, DeviceId::DEFAULT);
+        for ump in packets {
+            if let Ok(Message::Midi2ChannelVoice(address, voice)) = ump.decode() {
+                back.send(address.channel.get(), voice);
+            } else if let Some(universal::Received::Message(heard)) = reader.push(ump) {
+                back.receiver.receive_universal(heard);
+            }
+        }
+        assert_eq!(back.receiver.status(), Status::Initialized, "{}", case());
+        assert_same_channels(&back, &start, &case);
+    }
+}

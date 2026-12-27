@@ -127,6 +127,23 @@ fn a_mode_of_its_own_is_not_narrowed() {
     assert_eq!(rig.receiver.program(channel(9)).number, u7(25));
 }
 
+/// With General MIDI's rules from power-up it takes none, before any System message.
+#[test]
+fn a_start_of_its_own_ignores_bank_select_from_power_up() {
+    for level in LEVELS {
+        let modes = Modes::GeneralMidiWithOwnStart(InitializedMode::general_midi_2(), level);
+        let mut rig = Rig::new(config().with_modes(modes));
+        rig.send(0, program_change(25, Some(u7(5))));
+        let program = rig.receiver.program(channel(0));
+        assert_eq!(
+            (program.bank.msb, program.number),
+            (SOUND_SET_BANK, u7(25)),
+            "{level:?}"
+        );
+        assert_eq!(rig.receiver.status(), Status::Initialized);
+    }
+}
+
 /// Spec: rp-003/dg/p.4#1
 #[test]
 fn a_message_outside_general_midi_leaves_it_in_general_midi() {
