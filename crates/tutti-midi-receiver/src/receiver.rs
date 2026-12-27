@@ -17,6 +17,7 @@ use tutti_units::{Bipolar, Losses, Normalized, RoundFrom, Semitones};
 
 use crate::items::{ChannelItem, ChannelValue, DataController, Generator, ItemSet};
 use crate::parameter::{Item, Parameter, ParameterCapacity};
+use crate::per_note::manager::{Part, Reading};
 use crate::per_note::{
     MAX_EVENTS, NoteControl, NoteEvent, PerNote, PerNoteCapacity, PerNoteState, sensitivity_data,
 };
@@ -25,7 +26,9 @@ use crate::reset_list::{ResetLists, Rule};
 use crate::settings::{Changed, Channel, ChannelSettings, keeps_no_value};
 use crate::soundfont_selector::Selector;
 use tutti_ump::function_block::GroupsSpanned;
-use tutti_ump::midi2::{Attribute, ChannelVoice, ControlValue, Velocity};
+use tutti_ump::midi2::{
+    Attribute, ChannelVoice, ControlValue, RegisteredPerNoteController, Velocity,
+};
 use tutti_ump::soundfont_nrpn;
 use tutti_ump::translation::{Translator, TranslatorChannel};
 use tutti_ump::{Address, Group, Message, Ump};
@@ -140,7 +143,9 @@ impl Config {
     /// channel.
     #[must_use]
     pub const fn max_events(&self) -> usize {
-        self.channel_notes.max_events() + 1 + MAX_EVENTS + 16
+        // A Manager Channel's message moves the pitch, pressure and third dimension of its
+        // Member Channels' notes.
+        self.channel_notes.max_events() + 1 + MAX_EVENTS + 16 + 3 * self.channel_notes.notes.get()
     }
 }
 
@@ -243,8 +248,9 @@ pub struct NotePitch {
     /// What tunes the whole channel: its Channel Tuning (RPN 00/01 and 00/02), the Master
     /// Fine and Coarse Tuning (CA-025) and the Pitch Control of its routings.
     pub channel_tuning: Semitones,
-    /// The channel's Pitch Bend over its sensitivity. 0 for a note whose receiver has
-    /// combined it into [`per_note_bend`](Self::per_note_bend), as an MPE zone does.
+    /// The channel's Pitch Bend over its sensitivity. 0 for a note of a channel with a
+    /// [Manager Channel](Receiver::set_manager), which has it in
+    /// [`per_note_bend`](Self::per_note_bend).
     pub channel_bend: Semitones,
 }
 
@@ -254,6 +260,15 @@ impl NotePitch {
     pub fn sum(self) -> Semitones {
         self.key + self.per_note_bend + self.channel_tuning + self.channel_bend
     }
+}
+
+/// A Control Change 74 that a Controller Destination Setting routes.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct RoutedTimbre {
+    /// The Pitch Control it adds at full position.
+    pub pitch_at_full: Semitones,
+    /// Where the controller is.
+    pub position: ControlValue,
 }
 
 /// What a note starts with.
@@ -369,6 +384,10 @@ impl<Id: Copy + Eq> Output<Id> {
                     _ => None,
                 })
                 .unwrap_or(ControlValue::MIN);
+            let pressure = self
+                .per_note
+                .note_combined(address, note.key, note.id)
+                .map_or(pressure, |combined| pressure.max(combined.pressure));
             let (key, per_note_bend) = self
                 .per_note
                 .note_parts(address, note.key, note.id)
@@ -451,6 +470,8 @@ impl PartialEq for Checkpoint {
             master_tuning,
             master_tuned,
             pitch_control,
+            pressure_at_full,
+            routed_timbre,
             translator: _,
             soundfont: _,
             reset_lists: _,
@@ -473,6 +494,8 @@ impl PartialEq for Checkpoint {
             && *master_tuning == that.master_tuning
             && *master_tuned == that.master_tuned
             && *pitch_control == that.pitch_control
+            && *pressure_at_full == that.pressure_at_full
+            && *routed_timbre == that.routed_timbre
             && *system == that.system
             // The translator and the SoundFont selections, as this record's Group reads them.
             && self.record.parser_state() == that.parser_state()
@@ -805,6 +828,10 @@ pub struct Receiver<Id> {
     master_tuned: Set<MidiChannel>,
     /// What a controller routed to Pitch Control adds to each channel's pitch.
     pitch_control: [Semitones; 16],
+    /// The Pitch Control of each channel's Channel Pressure at full.
+    pressure_at_full: [Semitones; 16],
+    /// Where each channel's Control Change 74 is while it is routed.
+    routed_timbre: [Option<RoutedTimbre>; 16],
     /// The RPN sequences and velocity prefixes of MIDI 1.0 input.
     translator: Translator,
     /// The SoundFont NRPN selection of each channel of MIDI 1.0 input.
@@ -836,6 +863,8 @@ impl<Id: Copy + Eq> Clone for Receiver<Id> {
             master_tuning: self.master_tuning,
             master_tuned: self.master_tuned,
             pitch_control: self.pitch_control,
+            pressure_at_full: self.pressure_at_full,
+            routed_timbre: self.routed_timbre,
             translator: self.translator.clone(),
             soundfont: self.soundfont,
             reset_lists: self.reset_lists,
@@ -903,6 +932,8 @@ impl<Id: Copy + Eq> Receiver<Id> {
             master_tuning: Semitones::new(0.0),
             master_tuned: Set::from_iter(MidiChannel::all()),
             pitch_control: [Semitones::new(0.0); 16],
+            pressure_at_full: [Semitones::new(0.0); 16],
+            routed_timbre: [None; 16],
             translator: Translator::new().with_msb_at_once(),
             soundfont: [Selector::NONE; 16],
             reset_lists: [ResetLists::NONE; 16],
@@ -1571,6 +1602,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
             None => None,
         };
         self.mark_mode_moved(read, before);
+        self.follow_managers();
         note
     }
 
@@ -1627,12 +1659,23 @@ impl<Id: Copy + Eq> Receiver<Id> {
         tuning: impl Fn(MidiChannel, NoteNumber) -> Semitones,
     ) {
         self.output.begin();
+        self.return_item_value(channel, item.into(), values, &tuning);
+        self.follow_managers();
+    }
+
+    fn return_item_value(
+        &mut self,
+        channel: MidiChannel,
+        item: Item,
+        values: &ChannelSettings,
+        tuning: &impl Fn(MidiChannel, NoteNumber) -> Semitones,
+    ) {
         let Some(read) = self.notes.voice_channel(channel) else {
             return;
         };
         let index = read.index();
         let start = *values;
-        let item = match item.into() {
+        let item = match item {
             Item::Channel(item) => item,
             // A parameter starts with no value.
             Item::Parameter(parameter) => {
@@ -1654,13 +1697,13 @@ impl<Id: Copy + Eq> Receiver<Id> {
                     mode: self.start_modes[index],
                 };
                 mode.copy_item(&from, item);
-                self.apply_notes(read, &tuning, |notes| {
+                self.apply_notes(read, tuning, |notes| {
                     (None, notes.set_mode_settings(read, mode.mode))
                 });
             }
             ChannelItem::Controller(controller) => {
                 // Every pedal and switch starts off.
-                self.apply_notes(read, &tuning, |notes| {
+                self.apply_notes(read, tuning, |notes| {
                     (
                         None,
                         notes.control_change(channel, controller.get(), U7::MIN),
@@ -1908,6 +1951,172 @@ impl<Id: Copy + Eq> Receiver<Id> {
         self.output
             .per_note
             .poly_key_pressure_pitch_control(Address::from(channel))
+    }
+
+    /// Gives `channel` its Manager Channel, as in an MPE zone (M1-100), or takes it away. A
+    /// Manager Channel is given itself. Without one, as at first, a channel is on its own. A
+    /// reset keeps it, as it keeps the [`ResetLists`], and a [`Checkpoint`] has no part of it.
+    ///
+    /// A note of a channel with a Manager Channel has in its
+    /// [`per_note_bend`](NotePitch::per_note_bend) everything that bends it, and its
+    /// [`channel_bend`](NotePitch::channel_bend) is 0:
+    ///
+    /// - the Pitch Bend of its channel and that of the Manager Channel, each over its own
+    ///   sensitivity, added (M1-100 Appendix C.1);
+    /// - its pressure, the larger of its own Poly Pressure and the two channels' Channel
+    ///   Pressure;
+    /// - its Control Change 74 (the Registered Per-Note Controller of the same number), its
+    ///   channel's offset by as far as the Manager Channel's is from the centre;
+    /// - the [Pitch Control](Self::set_channel_pressure_pitch_control) of its channel's
+    ///   routings of that pressure and that controller.
+    ///
+    /// M1-100 leaves to the maker how two pressures and two Control Changes 74 combine: the
+    /// larger and the offset are Max and Add of its Appendix D.
+    ///
+    /// After its Note Off a note of a Member Channel keeps what its own channel had, and goes
+    /// on following the Manager Channel (M1-100 sections 2.2.6 to 2.2.8). A call that moves
+    /// any of this gives a [`PerNote`](Event::PerNote) event for each note it moves; this one
+    /// does for the sounding notes of `channel`.
+    ///
+    /// # Examples
+    ///
+    /// Member Channel 2 bends two semitones of its range, and its Manager Channel one:
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_midi_receiver::midi1::{MidiChannel, receiver as midi1};
+    /// # use tutti_midi_receiver::midi1::channel_voice::NoteNumber;
+    /// # use tutti_midi_receiver::{ChannelSettings, Config, Receiver};
+    /// # use tutti_ump::Group;
+    /// # use tutti_ump::midi2::{BendValue, ChannelVoice, Velocity};
+    /// # use tutti_units::Semitones;
+    /// # let notes = midi1::Config::new(NonZeroUsize::new(16).unwrap());
+    /// # let config = Config::new(notes, ChannelSettings::DEFAULT);
+    /// let mut receiver = Receiver::<u32>::new(Group::MIN, config);
+    /// let manager = MidiChannel::MIN;
+    /// let member = MidiChannel::new(1).unwrap();
+    /// receiver.set_manager(manager, Some(manager));
+    /// receiver.set_manager(member, Some(manager));
+    /// assert_eq!(receiver.manager(member), Some(manager));
+    ///
+    /// let on = ChannelVoice::note_on(NoteNumber::new(60).unwrap(), Velocity::new(0x8000));
+    /// receiver.receive(member, on, 1, |_| None);
+    /// receiver.receive(member, ChannelVoice::PitchBend(BendValue::MAX), 2, |_| None);
+    /// receiver.receive(manager, ChannelVoice::PitchBend(BendValue::MIN), 3, |_| None);
+    /// // Both channels have the default sensitivity of 2 semitones.
+    /// assert_eq!(receiver.pitch(1), Some(Semitones::new(60.0)));
+    /// ```
+    pub fn set_manager(&mut self, channel: MidiChannel, manager: Option<MidiChannel>) {
+        self.output.begin();
+        let pitch = self.channel_parts(channel);
+        let readings = self.readings();
+        let out = &mut self.output.out;
+        self.output
+            .per_note
+            .set_manager(channel, manager, readings, |event| {
+                out.push(Event::PerNote(event));
+            });
+        if self.channel_parts(channel) != pitch {
+            self.report_channel_pitch(channel);
+        }
+    }
+
+    /// Returns the Manager Channel [`set_manager`](Self::set_manager) gave `channel`, itself
+    /// for a Manager Channel.
+    #[must_use]
+    pub fn manager(&self, channel: MidiChannel) -> Option<MidiChannel> {
+        self.output.per_note.managers().of(channel.index())
+    }
+
+    /// Sets the Pitch Control of `channel` at full Channel Pressure, the destination CA-022
+    /// gives Channel Pressure: 0 at first. Which the range is, is yours.
+    ///
+    /// The channel has its share of it, by its pressure, in its
+    /// [`channel_tuning`](NotePitch::channel_tuning). With a [Manager
+    /// Channel](Self::set_manager) each note has its own share, by its two channels' pressure.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_midi_receiver::midi1::{MidiChannel, receiver as midi1};
+    /// # use tutti_midi_receiver::{ChannelSettings, Config, Receiver};
+    /// # use tutti_ump::Group;
+    /// # use tutti_ump::midi2::{ChannelVoice, ControlValue};
+    /// # use tutti_units::Semitones;
+    /// # let notes = midi1::Config::new(NonZeroUsize::new(16).unwrap());
+    /// # let config = Config::new(notes, ChannelSettings::DEFAULT);
+    /// let mut receiver = Receiver::<u32>::new(Group::MIN, config);
+    /// let channel = MidiChannel::MIN;
+    /// receiver.set_channel_pressure_pitch_control(channel, Semitones::new(2.0));
+    /// receiver.receive(channel, ChannelVoice::ChannelPressure(ControlValue::MAX), 1, |_| None);
+    /// assert_eq!(receiver.channel_pitch(channel), Semitones::new(2.0));
+    /// ```
+    pub fn set_channel_pressure_pitch_control(&mut self, channel: MidiChannel, at_full: Semitones) {
+        self.output.begin();
+        self.pressure_at_full[channel.index()] = at_full;
+        self.report_channel_pitch(channel);
+        self.follow_managers();
+    }
+
+    /// Returns what
+    /// [`set_channel_pressure_pitch_control`](Self::set_channel_pressure_pitch_control) last
+    /// gave `channel`, 0 until then.
+    #[must_use]
+    pub fn channel_pressure_pitch_control(&self, channel: MidiChannel) -> Semitones {
+        self.pressure_at_full[channel.index()]
+    }
+
+    /// Says where the Control Change 74 of `channel` is while a routing keeps it from its own
+    /// job, and what Pitch Control it adds; `None` when it is not routed. The controller keeps
+    /// in the channel's [settings](Self::channel) the value it had before.
+    ///
+    /// The Pitch Control is in the channel's [`channel_tuning`](NotePitch::channel_tuning),
+    /// and with a [Manager Channel](Self::set_manager) in each note's own bend, by the
+    /// position its two channels give it ([`note_routed_timbre`](Self::note_routed_timbre)).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_midi_receiver::midi1::{MidiChannel, receiver as midi1};
+    /// # use tutti_midi_receiver::{ChannelSettings, Config, Receiver, RoutedTimbre};
+    /// # use tutti_ump::Group;
+    /// # use tutti_ump::midi2::ControlValue;
+    /// # use tutti_units::Semitones;
+    /// # let notes = midi1::Config::new(NonZeroUsize::new(16).unwrap());
+    /// # let config = Config::new(notes, ChannelSettings::DEFAULT);
+    /// let mut receiver = Receiver::<u32>::new(Group::MIN, config);
+    /// let channel = MidiChannel::MIN;
+    /// let routed = RoutedTimbre {
+    ///     pitch_at_full: Semitones::new(-2.0),
+    ///     position: ControlValue::MAX,
+    /// };
+    /// receiver.set_routed_timbre(channel, Some(routed));
+    /// assert_eq!(receiver.channel_pitch(channel), Semitones::new(-2.0));
+    /// ```
+    pub fn set_routed_timbre(&mut self, channel: MidiChannel, timbre: Option<RoutedTimbre>) {
+        self.output.begin();
+        self.routed_timbre[channel.index()] = timbre;
+        self.report_channel_pitch(channel);
+        self.follow_managers();
+    }
+
+    /// Returns what [`set_routed_timbre`](Self::set_routed_timbre) last gave `channel`.
+    #[must_use]
+    pub fn routed_timbre(&self, channel: MidiChannel) -> Option<RoutedTimbre> {
+        self.routed_timbre[channel.index()]
+    }
+
+    /// Returns where the routed Control Change 74 of note `id` is: its channel's, or with a
+    /// [Manager Channel](Self::set_manager) what its two channels give it. `None` where its
+    /// channel does not route it.
+    #[must_use]
+    pub fn note_routed_timbre(&self, id: Id) -> Option<ControlValue> {
+        let (address, number) = self.locate(id)?;
+        let routed = self.routed_timbre[address.channel.index()]?;
+        let combined = self.output.per_note.note_combined(address, number, id);
+        Some(combined.map_or(routed.position, |combined| combined.position))
     }
 
     /// Returns the [Master Tuning](Self::set_master_tuning) that moves the notes of `channel`: 0
@@ -2271,6 +2480,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
         if self.channel_parts(channel) != pitch {
             self.report_channel_pitch(channel);
         }
+        self.follow_managers();
     }
 
     /// Takes the channel starts of `from`, which has this receiver's configuration.
@@ -2352,6 +2562,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
         if self.channel_parts(channel) != pitch {
             self.report_channel_pitch(channel);
         }
+        self.follow_managers();
     }
 
     /// Resets the settings of `channel` as Reset All Controllers does (RP-015), but leaves the
@@ -2402,6 +2613,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
         for controller in SWITCH_CONTROLLERS {
             self.channels[index].copy_controller(&before, controller);
         }
+        self.follow_managers();
     }
 
     /// Stops every note of `channel` and forgets its pedals, mode and per-note values.
@@ -2454,7 +2666,10 @@ impl<Id: Copy + Eq> Receiver<Id> {
         self.output.per_note.clear_channel(address);
         self.send_per_note_sensitivity(channel);
         self.pitch_control[channel.index()] = Semitones::new(0.0);
+        self.pressure_at_full[channel.index()] = Semitones::new(0.0);
+        self.routed_timbre[channel.index()] = None;
         self.report_channel_pitch(channel);
+        self.follow_managers();
     }
 
     /// Gives `to` the settings and pedals of `from`, but not its notes.
@@ -2527,6 +2742,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
             }
             self.send_per_note_sensitivity(read);
             self.report_channel_pitch(read);
+            self.follow_managers();
         }
     }
 
@@ -2705,6 +2921,8 @@ impl<Id: Copy + Eq> Receiver<Id> {
             master_tuning,
             master_tuned,
             pitch_control,
+            pressure_at_full,
+            routed_timbre,
             translator: _,
             soundfont: _,
             reset_lists: _,
@@ -2728,6 +2946,8 @@ impl<Id: Copy + Eq> Receiver<Id> {
         record.master_tuning = *master_tuning;
         record.master_tuned = *master_tuned;
         record.pitch_control = *pitch_control;
+        record.pressure_at_full = *pressure_at_full;
+        record.routed_timbre = *routed_timbre;
         record.system = *system;
         record.restore_parser_state(&self.parser_state());
     }
@@ -2898,6 +3118,8 @@ impl<Id: Copy + Eq> Receiver<Id> {
             master_tuning,
             master_tuned,
             pitch_control,
+            pressure_at_full,
+            routed_timbre,
             translator: _,
             soundfont: _,
             reset_lists: _,
@@ -2927,6 +3149,8 @@ impl<Id: Copy + Eq> Receiver<Id> {
         self.master_tuning = *master_tuning;
         self.master_tuned = *master_tuned;
         self.pitch_control = *pitch_control;
+        self.pressure_at_full = *pressure_at_full;
+        self.routed_timbre = *routed_timbre;
         self.system = *system;
         // The translator and the SoundFont selections, as the record's Group reads them.
         self.restore_parser_state(&record.parser_state());
@@ -2937,6 +3161,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
             per_note.pressure_ranges(),
         );
         self.sound_off_every_channel();
+        self.follow_managers();
         Ok(())
     }
 
@@ -2962,6 +3187,8 @@ impl<Id: Copy + Eq> Receiver<Id> {
             master_tuning,
             master_tuned,
             pitch_control,
+            pressure_at_full,
+            routed_timbre,
             translator,
             soundfont,
             reset_lists: _,
@@ -2984,8 +3211,11 @@ impl<Id: Copy + Eq> Receiver<Id> {
         *master_tuning = Semitones::new(0.0);
         *master_tuned = Set::from_iter(MidiChannel::all());
         *pitch_control = [Semitones::new(0.0); 16];
+        *pressure_at_full = [Semitones::new(0.0); 16];
+        *routed_timbre = [None; 16];
         *system = System::default();
         self.sound_off_every_channel();
+        self.follow_managers();
     }
 
     /// Takes one System Common message: a quarter frame, a Song Position Pointer or a Song
@@ -3053,13 +3283,15 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// Returns how far the notes of `channel` sound from their own pitches.
     ///
     /// It is the Pitch Bend over its sensitivity, the Channel Tuning, the
-    /// [Master Tuning](Self::master_tuning) and the [Pitch Control](Self::pitch_control).
+    /// [Master Tuning](Self::master_tuning) and the [Pitch Control](Self::pitch_control). With
+    /// a [Manager Channel](Self::set_manager) the bend, and the Pitch Control of its Channel
+    /// Pressure and routed Control Change 74, are each note's own and not in this.
     ///
     /// See the example on [`restore`](Self::restore).
     #[must_use]
     pub fn channel_pitch(&self, channel: MidiChannel) -> Semitones {
-        let index = channel.index();
-        self.channels[index].pitch() + self.pitch_control[index] + self.master_tuning(channel)
+        let (tuning, bend) = self.channel_parts(channel);
+        tuning + bend
     }
 
     /// Returns the pitch note `id` sounds at, as a note number, or `None` if the note has ended or
@@ -3164,14 +3396,21 @@ impl<Id: Copy + Eq> Receiver<Id> {
     ///
     /// Empty for a note that is not sounding, and for one a Per-Note Management detached.
     pub fn note_values(&self, id: Id) -> impl Iterator<Item = NoteControl> + '_ {
-        let located = self
-            .locate(id)
-            .filter(|&(address, number)| !self.output.per_note.is_detached(address, number, id));
-        located
+        let knob = RegisteredPerNoteController::SoundController5;
+        let at = self.locate(id);
+        // With a Manager Channel, the note's Control Change 74 is what its two channels give.
+        let combined = at
+            .and_then(|(address, number)| self.output.per_note.note_combined(address, number, id));
+        let timbre = combined.map(|combined| NoteControl::Registered(knob, combined.timbre));
+        let located =
+            at.filter(|&(address, number)| !self.output.per_note.is_detached(address, number, id));
+        let kept = located
             .into_iter()
             .flat_map(|(address, number)| self.output.per_note.values(address, number))
             .filter(|(which, _)| matches!(which, PerNote::Registered(_) | PerNote::Assignable(_)))
-            .filter_map(|(which, value)| which.note_control(value))
+            .filter(move |&(which, _)| combined.is_none() || which != PerNote::Registered(knob))
+            .filter_map(|(which, value)| which.note_control(value));
+        timbre.into_iter().chain(kept)
     }
 
     /// Returns how much was lost: the notes [evicted](Losses::evicted) from a full set, the
@@ -3406,8 +3645,12 @@ impl<Id: Copy + Eq> Receiver<Id> {
                 self.set_controller(read, controller, value);
             }
             ChannelVoice::ChannelPressure(value) => {
+                let pitch = self.channel_parts(read);
                 self.channels[index].set_pressure(Normalized::round_from(value));
                 self.mark_moved(read, ChannelItem::Value(ChannelValue::Pressure));
+                if self.channel_parts(read) != pitch {
+                    self.report_channel_pitch(read);
+                }
             }
             ChannelVoice::PitchBend(value) => {
                 self.channels[index].set_pitch_bend(Bipolar::round_from(value));
@@ -3673,7 +3916,53 @@ impl<Id: Copy + Eq> Receiver<Id> {
         let settings = &self.channels[index];
         let tuning =
             settings.channel_tuning() + self.pitch_control[index] + self.master_tuning(channel);
+        // With a Manager Channel, the rest is each note's own.
+        if self.output.per_note.managers().of(index).is_some() {
+            return (tuning, Semitones::new(0.0));
+        }
+        let pressure = self.pressure_at_full[index] * settings.pressure().get();
+        let timbre = self.routed_timbre[index].map_or(Semitones::new(0.0), |timbre| {
+            timbre.pitch_at_full * Normalized::round_from(timbre.position).get()
+        });
         let bend = settings.pitch_bend_sensitivity() * settings.pitch_bend().get();
-        (tuning, bend)
+        (tuning + pressure + timbre, bend)
+    }
+
+    /// What `channel` gives its notes and, as a Manager Channel, its Member Channels' notes.
+    fn reading(&self, channel: MidiChannel) -> Reading {
+        let index = channel.index();
+        let settings = &self.channels[index];
+        let timbre = self.routed_timbre[index];
+        Reading {
+            part: Part {
+                bend: settings.pitch_bend_sensitivity() * settings.pitch_bend().get(),
+                pressure: ControlValue::round_from(settings.pressure()),
+                timbre: settings.controller(ControllerNumber::SOUND_CONTROLLER_5),
+                position: timbre.map_or(ControlValue::CENTER, |timbre| timbre.position),
+            },
+            pressure_at_full: self.pressure_at_full[index],
+            timbre_at_full: timbre.map_or(Semitones::new(0.0), |timbre| timbre.pitch_at_full),
+        }
+    }
+
+    fn readings(&self) -> [Reading; 16] {
+        let mut readings = [Reading::REST; 16];
+        for channel in MidiChannel::all() {
+            readings[channel.index()] = self.reading(channel);
+        }
+        readings
+    }
+
+    /// Tells the notes of channels with a Manager Channel what has moved. Every call that can
+    /// change what a channel reads ends with it.
+    fn follow_managers(&mut self) {
+        if !self.output.per_note.managers().any() {
+            return;
+        }
+        let readings = self.readings();
+        let out = &mut self.output.out;
+        self.output
+            .per_note
+            .follow_channels(readings, |event| out.push(Event::PerNote(event)));
     }
 }

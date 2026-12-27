@@ -201,7 +201,7 @@ pub use pool::ValuePool;
 pub use receiver::{
     CapacityMismatch, Changes, ChannelKind, ChaseCursor, ChaseRecord, Checkpoint, Config, Event,
     NoteData, NoteKind, NotePitch, NoteStart, ParserState, Receiver, ReportAmount, ReportCursor,
-    ReportKinds, ReportRequest, ReportState, SystemKind,
+    ReportKinds, ReportRequest, ReportState, RoutedTimbre, SystemKind,
 };
 pub use reset_list::{Reset, ResetList, ResetLists, ResetSetting, ResetValues, Unlisted};
 pub use settings::{Changed, Channel, ChannelSettings, Program};

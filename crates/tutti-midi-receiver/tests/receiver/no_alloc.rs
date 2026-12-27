@@ -46,6 +46,38 @@ fn no_call_reports_more_than_max_events() {
     );
 }
 
+/// A Manager Channel returned to its start moves the pitch, the pressure and the third
+/// dimension of every Member Channel's note: the most events a note, which
+/// [`Config::max_events`] covers, with no allocation.
+#[test]
+fn a_manager_channels_messages_allocate_nothing() {
+    let config = Config {
+        channel_notes: midi1::Config::new(NonZeroUsize::new(4096).unwrap()),
+        ..POLY
+    };
+    let manager = channel(0);
+    let mut rig = Rig::new(config);
+    for number in 0..=8 {
+        rig.receiver.set_manager(channel(number), Some(manager));
+    }
+    for on in 1..=8 {
+        for _ in 0..4 {
+            for number in 0..128 {
+                rig.send(on, note_on(number));
+            }
+        }
+    }
+    rig.send(0, bend(u32::MAX));
+    rig.send(0, ChannelVoice::ChannelPressure(ControlValue::MAX));
+    rig.send(0, control_change(74, 127));
+    let events = assert_no_alloc(|| {
+        rig.receiver.reset_channel(manager);
+        rig.receiver.count_events()
+    });
+    assert_eq!(events, 3 * 4096);
+    assert!(events <= config.max_events(), "{}", config.max_events());
+}
+
 /// Every entry point, past capacity: notes, pedals, modes, bends, per-note messages, MIDI 1.0
 /// sequences and ends. A linear congruential generator with a fixed seed picks them.
 fn play(receiver: &mut Receiver<u32>, saved: &mut Checkpoint, reported: &mut ReportState) -> usize {
