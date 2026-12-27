@@ -127,14 +127,14 @@ impl ChaseCursor {
     }
 }
 
-/// What a chase's target was told: what [`Receiver::chase_record`] reads and keeps.
+/// What a chase's target was told: what [`Receiver::chase_paced`] reads and keeps.
 ///
 /// A [`Checkpoint`] is one. A layer that keeps more state than a [`Receiver`] implements it for
 /// its own record, so that the channel voice walk runs against it.
 ///
 /// # Examples
 ///
-/// See the example on [`Receiver::chase_record`].
+/// See the example on [`Receiver::chase_paced`].
 pub trait ChaseRecord {
     /// Returns what the target has of the channels.
     fn channel_voice(&self) -> &Receiver<u8>;
@@ -717,6 +717,8 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// There are at most [`Config::chase_messages`](crate::Config::chase_messages), and one
     /// Per-Note Management more for each per-note value `told` has room for.
     ///
+    /// `told` is any [record](ChaseRecord): a [`Checkpoint`], or a layer's own.
+    ///
     /// # Errors
     ///
     /// [`CapacityMismatch`] if `told` has other room than this receiver. Nothing is written.
@@ -754,48 +756,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// assert_eq!(told, receiver.checkpoint());
     /// # Ok::<(), tutti_midi_receiver::CapacityMismatch>(())
     /// ```
-    pub fn chase_paced(
-        &self,
-        told: &mut Checkpoint,
-        cursor: &mut ChaseCursor,
-        emit: impl FnMut(Ump) -> ControlFlow<()>,
-    ) -> Result<ControlFlow<()>, CapacityMismatch> {
-        self.chase_record(told, cursor, emit)
-    }
-
-    /// [`chase_paced`](Self::chase_paced) against any [record](ChaseRecord), for a layer that
-    /// keeps its own.
-    ///
-    /// # Errors
-    ///
-    /// [`CapacityMismatch`] if the record has other room than this receiver. Nothing is
-    /// written.
-    ///
-    /// # Examples
-    ///
-    /// ```
-    /// # use core::num::NonZeroUsize;
-    /// # use tutti_midi_receiver::ChannelSettings;
-    /// # use tutti_midi_receiver::midi1::{MidiChannel, receiver as midi1};
-    /// # use tutti_midi_receiver::{ChaseCursor, Checkpoint, Config, Receiver};
-    /// # use tutti_ump::Group;
-    /// # use tutti_ump::midi2::{BendValue, ChannelVoice};
-    /// # let notes = midi1::Config::new(NonZeroUsize::new(16).unwrap());
-    /// # let config = Config::new(notes, ChannelSettings::DEFAULT);
-    /// use core::ops::ControlFlow;
-    ///
-    /// let mut source = Receiver::<u32>::new(Group::MIN, config);
-    /// source.receive(MidiChannel::MIN, ChannelVoice::PitchBend(BendValue::MAX), 1, |_| None);
-    /// let mut record = Checkpoint::new(config);
-    /// let mut sent = 0;
-    /// let done = source.chase_record(&mut record, &mut ChaseCursor::default(), |_| {
-    ///     sent += 1;
-    ///     ControlFlow::Continue(())
-    /// })?;
-    /// assert_eq!((done, sent), (ControlFlow::Continue(()), 1));
-    /// # Ok::<(), tutti_midi_receiver::CapacityMismatch>(())
-    /// ```
-    pub fn chase_record<R: ChaseRecord>(
+    pub fn chase_paced<R: ChaseRecord>(
         &self,
         told: &mut R,
         cursor: &mut ChaseCursor,
@@ -824,6 +785,8 @@ impl<Id: Copy + Eq> Receiver<Id> {
     ///
     /// It reads this receiver for its configuration alone, so it can be called after a
     /// [`reset`](Self::reset) too.
+    ///
+    /// `told` is any [record](ChaseRecord): a [`Checkpoint`], or a layer's own.
     ///
     /// # Errors
     ///
@@ -856,43 +819,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// assert_eq!((done, back), (ControlFlow::Continue(()), 1));
     /// # Ok::<(), tutti_midi_receiver::CapacityMismatch>(())
     /// ```
-    pub fn chase_to_start_paced(
-        &self,
-        told: &mut Checkpoint,
-        cursor: &mut ChaseCursor,
-        emit: impl FnMut(Ump) -> ControlFlow<()>,
-    ) -> Result<ControlFlow<()>, CapacityMismatch> {
-        self.chase_record_to_start(told, cursor, emit)
-    }
-
-    /// [`chase_to_start_paced`](Self::chase_to_start_paced) against any
-    /// [record](ChaseRecord).
-    ///
-    /// # Errors
-    ///
-    /// [`CapacityMismatch`] if the record has other room than this receiver. Nothing is
-    /// written.
-    ///
-    /// # Examples
-    ///
-    /// ```
-    /// # use core::num::NonZeroUsize;
-    /// # use tutti_midi_receiver::ChannelSettings;
-    /// # use tutti_midi_receiver::midi1::{MidiChannel, receiver as midi1};
-    /// # use tutti_midi_receiver::{ChaseCursor, Checkpoint, Config, Receiver};
-    /// # use tutti_ump::Group;
-    /// # let notes = midi1::Config::new(NonZeroUsize::new(16).unwrap());
-    /// # let config = Config::new(notes, ChannelSettings::DEFAULT);
-    /// use core::ops::ControlFlow;
-    ///
-    /// let receiver = Receiver::<u32>::new(Group::MIN, config);
-    /// let mut record = Checkpoint::new(config);
-    /// receiver.chase_record_to_start(&mut record, &mut ChaseCursor::default(), |_| {
-    ///     ControlFlow::Continue(())
-    /// })?;
-    /// # Ok::<(), tutti_midi_receiver::CapacityMismatch>(())
-    /// ```
-    pub fn chase_record_to_start<R: ChaseRecord>(
+    pub fn chase_to_start_paced<R: ChaseRecord>(
         &self,
         told: &mut R,
         cursor: &mut ChaseCursor,
@@ -925,6 +852,8 @@ impl<Id: Copy + Eq> Receiver<Id> {
     ///
     /// `emit` breaks as in [`chase_paced`](Self::chase_paced). What was lifted is off in `told`,
     /// so the next call goes on by itself and takes no cursor.
+    ///
+    /// `told` is any [record](ChaseRecord): a [`Checkpoint`], or a layer's own.
     ///
     /// # Errors
     ///
@@ -961,39 +890,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// assert_eq!(lifted, 1);
     /// # Ok::<(), tutti_midi_receiver::CapacityMismatch>(())
     /// ```
-    pub fn lift_switches(
-        &self,
-        told: &mut Checkpoint,
-        emit: impl FnMut(Ump) -> ControlFlow<()>,
-    ) -> Result<ControlFlow<()>, CapacityMismatch> {
-        self.lift_switches_record(told, emit)
-    }
-
-    /// [`lift_switches`](Self::lift_switches) against any [record](ChaseRecord).
-    ///
-    /// # Errors
-    ///
-    /// [`CapacityMismatch`] if the record has other room than this receiver. Nothing is
-    /// written.
-    ///
-    /// # Examples
-    ///
-    /// ```
-    /// # use core::num::NonZeroUsize;
-    /// # use tutti_midi_receiver::ChannelSettings;
-    /// # use tutti_midi_receiver::midi1::{MidiChannel, receiver as midi1};
-    /// # use tutti_midi_receiver::{Checkpoint, Config, Receiver};
-    /// # use tutti_ump::Group;
-    /// # let notes = midi1::Config::new(NonZeroUsize::new(16).unwrap());
-    /// # let config = Config::new(notes, ChannelSettings::DEFAULT);
-    /// use core::ops::ControlFlow;
-    ///
-    /// let receiver = Receiver::<u32>::new(Group::MIN, config);
-    /// let mut record = Checkpoint::new(config);
-    /// receiver.lift_switches_record(&mut record, |_| ControlFlow::Continue(()))?;
-    /// # Ok::<(), tutti_midi_receiver::CapacityMismatch>(())
-    /// ```
-    pub fn lift_switches_record<R: ChaseRecord>(
+    pub fn lift_switches<R: ChaseRecord>(
         &self,
         told: &mut R,
         mut emit: impl FnMut(Ump) -> ControlFlow<()>,

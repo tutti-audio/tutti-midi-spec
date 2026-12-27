@@ -844,7 +844,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
         emit: impl FnMut(Ump) -> ControlFlow<()>,
     ) -> Result<ControlFlow<()>, CapacityMismatch> {
         self.check_record(told)?;
-        Ok(self.channel_voice.lift_switches_record(told, emit)?)
+        Ok(self.channel_voice.lift_switches(told, emit)?)
     }
 
     fn check_record(&self, told: &Checkpoint) -> Result<(), CapacityMismatch> {
@@ -890,9 +890,9 @@ impl<Id: Copy + Eq> Receiver<Id> {
                 let base = &mut cursor.base;
                 let flow = if to_start {
                     self.channel_voice
-                        .chase_record_to_start(told, base, &mut *emit)?
+                        .chase_to_start_paced(told, base, &mut *emit)?
                 } else {
-                    self.channel_voice.chase_record(told, base, &mut *emit)?
+                    self.channel_voice.chase_paced(told, base, &mut *emit)?
                 };
                 if flow.is_break() {
                     return Ok(flow);
