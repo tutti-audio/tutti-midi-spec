@@ -174,7 +174,7 @@ impl KeptPlaces {
 
     /// The values at `at`, a free place found for them where there are none yet; `None` when
     /// every place is taken.
-    pub(super) fn of(&mut self, at: &mut Option<PlaceIndex>) -> Option<&mut KeptValues> {
+    pub(super) fn find_or_take(&mut self, at: &mut Option<PlaceIndex>) -> Option<&mut KeptValues> {
         if at.is_none() {
             let free = self.first_free?;
             let place = self.place_mut(free)?;
@@ -426,7 +426,7 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
         let mut without = 0;
         self.for_each_entry_mut(channel, |entry, places| {
             if entry.released && entry.kept_at != Some(NO_PLACE) {
-                match places.of(&mut entry.kept_at) {
+                match places.find_or_take(&mut entry.kept_at) {
                     Some(kept) => {
                         kept.channel.get_or_insert(values);
                     }

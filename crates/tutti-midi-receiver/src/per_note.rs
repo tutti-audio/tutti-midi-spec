@@ -464,7 +464,7 @@ impl<Id: Copy + Eq> Live<Id> {
         let mut without = 0;
         for entry in self.notes.iter_mut().flatten() {
             if !entry.detached {
-                match places.of(&mut entry.kept_at) {
+                match places.find_or_take(&mut entry.kept_at) {
                     Some(kept) => kept.own = own,
                     None => without += 1,
                 }
