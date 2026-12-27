@@ -9,6 +9,7 @@ use core::ops::{ControlFlow, Range};
 
 use tutti_midi_set::Set;
 use tutti_midi1::MidiChannel;
+use tutti_midi1::U7;
 use tutti_midi1::channel_mode::NumberOfChannels;
 use tutti_midi1::channel_voice::{self as midi1_voice, NoteNumber};
 use tutti_midi1::control_change::ControllerNumber;
@@ -45,7 +46,9 @@ const NOTE: u32 = 1024;
 /// The parameter selection, after all that selects one.
 const SELECTION: u32 = NOTES + KEYS * NOTE;
 /// The bank that waits for a Program Change, after all that sends one.
-const BANK: u32 = SELECTION + 1;
+/// The Data Entry LSB the next MSB takes, after the selection it belongs to.
+const DATA_LSB: u32 = SELECTION + 1;
+const BANK: u32 = DATA_LSB + 1;
 const CHANNEL: u32 = BANK + 1;
 /// The Per-Note Managements of every channel come before all else: the values one frees make the
 /// room of another's.
@@ -220,6 +223,10 @@ struct View<'a> {
     down: [bool; 6],
     /// The parameter MIDI 1.0 input has selected.
     selection: (Option<Rpn>, Option<Nrpn>),
+    /// The Data Entry LSB the next MSB takes, where it takes one that came by MIDI 1.0.
+    data_lsb: Option<U7>,
+    /// Whether a Data Entry LSB sent now changes no value.
+    takes_data_lsb: bool,
     /// The bank MIDI 1.0 input has for the next Program Change.
     waiting: Option<Bank>,
     /// What the channel starts with.
@@ -250,6 +257,8 @@ impl<Id: Copy + Eq> End<'_, Id> {
         match *self {
             End::Of(receiver) => View {
                 selection: receiver.selection(channel),
+                data_lsb: receiver.next_data_lsb(channel),
+                takes_data_lsb: receiver.takes_data_lsb(channel),
                 waiting: receiver.translator.bank(Address {
                     group: receiver.group,
                     channel,
@@ -264,6 +273,8 @@ impl<Id: Copy + Eq> End<'_, Id> {
                 mode: modes(channel),
                 down: [false; 6],
                 selection: (None, None),
+                data_lsb: None,
+                takes_data_lsb: false,
                 waiting: None,
                 start: &starts[channel.index()],
             },
@@ -371,7 +382,9 @@ fn walk<S: Copy + Eq, T: Copy + Eq>(
             && no_values
             && source.mode == target.mode
             && source.down == target.down
-            && (!midi1 || (source.selection, waits(&source)) == (target.selection, waits(&target)))
+            && (!midi1
+                || (source.selection, source.data_lsb, waits(&source))
+                    == (target.selection, target.data_lsb, waits(&target)))
         {
             continue;
         }
@@ -573,6 +586,15 @@ fn walk<S: Copy + Eq, T: Copy + Eq>(
                 };
                 wire(place(SELECTION + 1), channel, messages)?;
             }
+        }
+        // A Data Entry MSB by itself takes the LSB read last, so the target reads the
+        // source's, or 0 where the source has none, where that changes no value by itself.
+        let lsb = source.data_lsb.unwrap_or(U7::MIN);
+        let differs = source.data_lsb != target.data_lsb
+            && (source.data_lsb.is_some() || target.data_lsb != Some(U7::MIN));
+        if midi1 && at <= DATA_LSB && differs && target.takes_data_lsb {
+            let message = Wire::Control(ControllerNumber::DATA_ENTRY_LSB, lsb);
+            wire(place(DATA_LSB + 1), channel, [Some(message), None])?;
         }
         // A Bank Select changes no sound until a Program Change, so the one that waits for it
         // goes last, after the bank of the chase's own Program Change.
@@ -1087,7 +1109,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
                     // channel too, which a target may not take.
                     let asked = match found.message {
                         Wire::Voice(voice) => Some(voice),
-                        Wire::Select(controller, value) => BANK_SELECTS
+                        Wire::Control(controller, value) => BANK_SELECTS
                             .contains(&controller)
                             .then(|| ChannelVoice::control_change(controller, value.into())),
                     };
@@ -1171,6 +1193,29 @@ impl<Id: Copy + Eq> Receiver<Id> {
             self.translator.selected_registered(address),
             self.translator.selected_assignable(address),
         )
+    }
+
+    /// The Data Entry LSB the next MSB on `channel` takes: a selected generator's last one, or
+    /// one that came before its MSB.
+    fn next_data_lsb(&self, channel: MidiChannel) -> Option<U7> {
+        let address = Address {
+            group: self.group,
+            channel,
+        };
+        self.soundfont[channel.index()]
+            .next_data_lsb()
+            .or_else(|| self.translator.early_data_lsb(address))
+    }
+
+    /// Whether a Data Entry LSB on `channel` changes no value: a generator's, which only its MSB
+    /// sets, or one that would wait for its MSB.
+    fn takes_data_lsb(&self, channel: MidiChannel) -> bool {
+        let address = Address {
+            group: self.group,
+            channel,
+        };
+        self.soundfont[channel.index()].next_data_lsb().is_some()
+            || self.translator.takes_early_data_lsb(address)
     }
 
     fn packet(&self, channel: MidiChannel, message: ChannelVoice) -> Ump {

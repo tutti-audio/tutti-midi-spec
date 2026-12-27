@@ -5,11 +5,13 @@
 //! [`Receiver::clear_tunings`].
 
 use tutti_general_midi::slot_path;
+use tutti_midi_receiver::Generator;
 use tutti_midi_testing::assert_only_controllers_added;
 use tutti_midi1::channel_voice::Message as Midi1;
 use tutti_midi1::parameter_number::Nrpn;
 use tutti_midi1::receiver::PedalsAndModes;
 use tutti_ump::soundfont_nrpn;
+use tutti_ump::stream::Protocol;
 use tutti_universal_sysex::controller_destination_setting::ControlSource;
 use tutti_universal_sysex::scalable_polyphony::{ChannelMip, MipTable, MipValue};
 
@@ -18,7 +20,7 @@ use super::destinations::{routed, setting};
 use super::effects::global_parameters;
 use super::keys::key_message;
 use super::protocol::{chase, dump, feed, small};
-use super::returns::acting;
+use super::returns::{acting, paced, told_midi1};
 use super::*;
 
 /// Streams of each family and configuration.
@@ -418,4 +420,71 @@ fn a_rebuilt_device_reads_on_from_mip() {
 #[test]
 fn a_rebuilt_device_reads_on_from_what_a_drum_channel_ignores() {
     check(ignored, "ignored");
+}
+
+/// Selects a SoundFont generator by NRPN (SoundFont 2.04 section 9.6) and gives it `lsb`.
+fn generator(lsb: u8) -> [(u8, u8); 4] {
+    [
+        (99, soundfont_nrpn::BANK.get()),
+        (98, 8),
+        (6, 64),
+        (38, lsb),
+    ]
+}
+
+/// A Data Entry MSB by itself takes the Data Entry LSB that was read last: a SoundFont
+/// generator's (section 9.6.3), or one that came before any MSB of a parameter. So a device
+/// brought by a MIDI 1.0 chase to where another is reads the next CC 6 as that one does, whatever
+/// LSB it had read itself.
+#[test]
+fn a_midi1_chase_leaves_the_data_entry_lsb_the_next_msb_takes() {
+    // A parameter with no value yet, whose LSB waits for its MSB.
+    let early = [(99, 1), (98, 2), (38, 90)];
+    let other = generator(99);
+    let cases: [(&str, Vec<(u8, u8)>, &[(u8, u8)]); 4] = [
+        ("a generator", generator(33).into(), &[]),
+        (
+            "a generator, the target another LSB",
+            generator(33).into(),
+            &other,
+        ),
+        (
+            "a generator at 0, the target another LSB",
+            generator(0).into(),
+            &other,
+        ),
+        ("an early LSB", early.into(), &[]),
+    ];
+    let config = config().with_nrpn();
+    let change = |controller, value| {
+        let controller = ControllerNumber::new(controller).unwrap();
+        let value = u7(value);
+        Midi1::ControlChange { controller, value }
+    };
+    // What a Data Entry changes: a generator, and the parameters.
+    let entered = |receiver: &Receiver<u32>| {
+        let voice = receiver.universal_receiver().channel_voice_receiver();
+        let settings = voice.channel(channel(0));
+        let decay = Generator::new(8).unwrap();
+        let parameters: Vec<_> = voice.parameters(channel(0)).collect();
+        (settings.generator_offset(decay), parameters)
+    };
+    for (what, source_read, target_read) in cases {
+        let mut source = Receiver::new(Group::MIN, config);
+        for &(controller, value) in &source_read {
+            told_midi1(&mut source, 0, change(controller, value));
+        }
+        let mut target = Receiver::new(Group::MIN, config);
+        for &(controller, value) in target_read {
+            told_midi1(&mut target, 0, change(controller, value));
+        }
+        let mut told = target.checkpoint();
+        let packets = paced(&source, &mut told, Protocol::Midi1, false);
+        feed(&mut target, &packets, true);
+        assert_eq!(acting(&target, false), acting(&source, false), "{what}");
+        for receiver in [&mut source, &mut target] {
+            told_midi1(receiver, 0, change(6, 70));
+        }
+        assert_eq!(entered(&target), entered(&source), "{what}, then CC 6");
+    }
 }

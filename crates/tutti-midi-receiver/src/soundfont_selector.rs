@@ -34,6 +34,11 @@ impl Selector {
         data_lsb: U7::MIN,
     };
 
+    /// The Data Entry LSB the next Data Entry MSB takes, where a generator is selected.
+    pub(crate) fn next_data_lsb(&self) -> Option<U7> {
+        (self.ours && !self.registered && self.generator.is_some()).then_some(self.data_lsb)
+    }
+
     /// Reads one Control Change. A Data Entry MSB for a selected generator returns its number
     /// and the 14-bit value.
     pub(crate) fn receive_control_change(

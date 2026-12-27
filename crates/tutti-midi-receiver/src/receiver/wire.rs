@@ -14,9 +14,9 @@ use tutti_ump::{Address, Group, Message, Ump};
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(super) enum Wire {
     Voice(ChannelVoice),
-    /// A Control Change that selects a parameter or a bank, which only MIDI 1.0 has (M2-115
-    /// section 3.1).
-    Select(ControllerNumber, U7),
+    /// A Control Change that only MIDI 1.0 has (M2-115 section 3.1): one that selects a
+    /// parameter or a bank, or a Data Entry LSB by itself.
+    Control(ControllerNumber, U7),
 }
 
 impl Wire {
@@ -26,8 +26,8 @@ impl Wire {
         (lsb_number, lsb): (ControllerNumber, U7),
     ) -> [Option<Self>; 2] {
         [
-            Some(Self::Select(msb_number, msb)),
-            Some(Self::Select(lsb_number, lsb)),
+            Some(Self::Control(msb_number, msb)),
+            Some(Self::Control(lsb_number, lsb)),
         ]
     }
 
@@ -70,11 +70,11 @@ impl Wire {
                 let packet = packets.nth(at)?;
                 Some((packet.into(), at + 1 == count))
             }
-            (Self::Select(controller, value), Protocol::Midi1) => (part == 0).then(|| {
+            (Self::Control(controller, value), Protocol::Midi1) => (part == 0).then(|| {
                 let voice = channel_voice::Message::control_change(controller, value);
                 (Message::Midi1ChannelVoice(address, voice).into(), true)
             }),
-            (Self::Select(..), Protocol::Midi2) => None,
+            (Self::Control(..), Protocol::Midi2) => None,
         }
     }
 }

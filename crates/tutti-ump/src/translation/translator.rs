@@ -680,6 +680,59 @@ impl translation::Translator {
         self.channels[address.group.index()][address.channel.index()].bank
     }
 
+    /// Returns the Data Entry LSB (CC 38) that waits on `address` for the Data Entry MSB (CC 6)
+    /// it goes with, having come before it, or `None` where none does.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_ump::{Address, Message, Group, Ump};
+    /// use tutti_ump::midi1::{channel_voice, MidiChannel, U7};
+    /// use tutti_ump::midi1::control_change::ControllerNumber;
+    /// use tutti_ump::translation::Translator;
+    ///
+    /// let address = Address { group: Group::MIN, channel: MidiChannel::MIN };
+    /// let mut translator = Translator::new();
+    /// let mut change = |controller, value| {
+    ///     let value = U7::new(value).unwrap();
+    ///     let voice = channel_voice::Message::control_change(controller, value);
+    ///     translator.push(Ump::from(Message::midi1(address, voice)));
+    ///     translator.early_data_lsb(address).map(U7::get)
+    /// };
+    /// change(ControllerNumber::RPN_MSB, 0);
+    /// change(ControllerNumber::RPN_LSB, 1);
+    /// assert_eq!(change(ControllerNumber::DATA_ENTRY_LSB, 5), Some(5));
+    /// assert_eq!(change(ControllerNumber::DATA_ENTRY_MSB, 64), None);
+    /// ```
+    #[must_use]
+    pub fn early_data_lsb(&self, address: Address) -> Option<U7> {
+        match self.channels[address.group.index()][address.channel.index()].entry {
+            Entry::EarlyLsb(lsb) => Some(lsb),
+            Entry::Empty | Entry::Waiting(_) | Entry::Sent(_) => None,
+        }
+    }
+
+    /// Whether a Data Entry LSB (CC 38) on `address` now would wait for its MSB: a parameter is
+    /// selected there with no Data Entry MSB, so the LSB would send nothing.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_ump::{Address, Group};
+    /// use tutti_ump::midi1::MidiChannel;
+    /// use tutti_ump::translation::Translator;
+    ///
+    /// let address = Address { group: Group::MIN, channel: MidiChannel::MIN };
+    /// // Nothing is selected, so Data Entry goes nowhere.
+    /// assert!(!Translator::new().takes_early_data_lsb(address));
+    /// ```
+    #[must_use]
+    pub fn takes_early_data_lsb(&self, address: Address) -> bool {
+        let channel = &self.channels[address.group.index()][address.channel.index()];
+        channel.selected != Selected::None
+            && matches!(channel.entry, Entry::Empty | Entry::EarlyLsb(_))
+    }
+
     /// Returns how many kept-back Data Entry messages were discarded.
     ///
     /// A CC 6 or CC 38 still waiting is discarded by [`reset`](Self::reset),

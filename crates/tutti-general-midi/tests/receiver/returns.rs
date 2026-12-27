@@ -187,7 +187,11 @@ fn a_paced_chase_takes_a_receiver_back_in_midi1() {
 }
 
 /// Reads a MIDI 1.0 message of channel `on`, as a stream's reader does.
-fn told_midi1(receiver: &mut Receiver<u32>, on: u8, message: tutti_midi1::channel_voice::Message) {
+pub(super) fn told_midi1(
+    receiver: &mut Receiver<u32>,
+    on: u8,
+    message: tutti_midi1::channel_voice::Message,
+) {
     let message = tutti_ump::Message::midi1(channel(on), message);
     feed(receiver, &[message.into()], true);
 }
