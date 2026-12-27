@@ -1465,6 +1465,13 @@ impl ChannelSettings {
         self.written |= items;
     }
 
+    /// Puts Channel Coarse Tuning back to 0, as if it had never been written.
+    pub(crate) fn clear_coarse_tuning(&mut self) {
+        self.coarse = Semitones::new(0.0);
+        self.written
+            .remove(ChannelItem::Value(ChannelValue::CoarseTuning));
+    }
+
     fn write_value(&mut self, value: ChannelValue) {
         self.written.insert(ChannelItem::Value(value));
     }

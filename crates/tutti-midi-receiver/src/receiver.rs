@@ -77,6 +77,12 @@ pub struct Config {
     /// NRPNs to stay off until the user turns them on. MIDI 2.0 Assignable Controllers are read
     /// either way.
     pub reads_nrpn: bool,
+    /// The channels that take Channel Coarse Tuning (RPN 2): all of them at first.
+    ///
+    /// On any other channel its coarse tuning stays at 0: the message changes nothing, a
+    /// [start](Self::start) or a reset list that names a value gives none, and a chase writes
+    /// none. A DLS Level 1 device leaves out Channel 10 (DLS 1.1 p.16).
+    pub coarse_tuning_channels: Set<MidiChannel>,
 }
 
 impl Config {
@@ -91,7 +97,24 @@ impl Config {
             parameters: ParameterCapacity::DEFAULT,
             per_note_values: PerNoteCapacity::DEFAULT,
             reads_nrpn: false,
+            coarse_tuning_channels: Set::ALL,
         }
+    }
+
+    /// Takes the coarse tuning out of `settings` where `channel` takes none.
+    fn leave_out_coarse_tuning(&self, channel: MidiChannel, settings: &mut ChannelSettings) {
+        if !self.coarse_tuning_channels.contains(channel) {
+            settings.clear_coarse_tuning();
+        }
+    }
+
+    /// [`start`](Self::start) as each channel takes it.
+    fn starts(&self) -> [ChannelSettings; 16] {
+        let mut starts = [self.start; 16];
+        for (start, channel) in starts.iter_mut().zip(MidiChannel::all()) {
+            self.leave_out_coarse_tuning(channel, start);
+        }
+        starts
     }
 
     /// Returns the most messages [`Receiver::chase`] writes.
@@ -872,8 +895,8 @@ impl<Id: Copy + Eq> Receiver<Id> {
             group,
             config,
             notes,
-            channels: [config.start; 16],
-            starts: [config.start; 16],
+            channels: config.starts(),
+            starts: config.starts(),
             own_starts: Set::EMPTY,
             moved: [ItemSet::EMPTY; 16],
             start_modes,
@@ -2235,11 +2258,13 @@ impl<Id: Copy + Eq> Receiver<Id> {
         let pitch = self.channel_parts(channel);
         let index = channel.index();
         let told = self.channels[index];
-        let mut now = *start;
+        let mut start = *start;
+        self.config.leave_out_coarse_tuning(channel, &mut start);
+        let mut now = start;
         for item in self.moved[index].iter() {
             now.copy_item(&told, item);
         }
-        self.starts[index] = *start;
+        self.starts[index] = start;
         self.own_starts.insert(channel);
         self.channels[index] = now;
         self.send_per_note_sensitivity(channel);
@@ -2254,11 +2279,19 @@ impl<Id: Copy + Eq> Receiver<Id> {
             self.starts[channel.index()] = from.starts[channel.index()];
         }
         self.own_starts = from.own_starts;
+        for channel in MidiChannel::all() {
+            let index = channel.index();
+            self.config
+                .leave_out_coarse_tuning(channel, &mut self.starts[index]);
+            self.config
+                .leave_out_coarse_tuning(channel, &mut self.channels[index]);
+        }
     }
 
     /// The channels that this receiver and `other` start alike.
     fn starts_alike<T: Copy + Eq>(&self, other: &Receiver<T>) -> Set<MidiChannel> {
-        let same_config = self.config.start == other.config.start;
+        let same_config = self.config.start == other.config.start
+            && self.config.coarse_tuning_channels == other.config.coarse_tuning_channels;
         let own = self.own_starts.union(other.own_starts);
         MidiChannel::all()
             .filter(|&channel| {
@@ -2482,6 +2515,8 @@ impl<Id: Copy + Eq> Receiver<Id> {
         {
             self.apply_notes(read, &tuning, |notes| (None, notes.copy_channel(from, to)));
             self.channels[read.index()] = self.channels[source.index()];
+            self.config
+                .leave_out_coarse_tuning(read, &mut self.channels[read.index()]);
             // What differs from this channel's own start is written, for a chase to see.
             self.channels[read.index()].write_differences(&self.starts[read.index()]);
             self.moved[read.index()] = self.moved[source.index()];
@@ -2937,9 +2972,9 @@ impl<Id: Copy + Eq> Receiver<Id> {
         } = self;
         output.begin();
         notes.reset();
-        *channels = [config.start; 16];
+        *channels = config.starts();
         for channel in core::mem::take(own_starts) {
-            starts[channel.index()] = config.start;
+            starts[channel.index()] = channels[channel.index()];
         }
         parameters.clear_all();
         *moved = [ItemSet::EMPTY; 16];
@@ -3266,6 +3301,8 @@ impl<Id: Copy + Eq> Receiver<Id> {
         let lists = self.reset_lists[channel.index()];
         let before = self.channels[channel.index()];
         self.channels[channel.index()].reset_by(&lists, value, &self.starts[channel.index()]);
+        self.config
+            .leave_out_coarse_tuning(channel, &mut self.channels[channel.index()]);
         // RP-049 p.3: the 3D Sound Controllers go to their defaults, as anything no list names
         // does unless the lists keep it on this value. One that was told is written over, not
         // forgotten, so that a chase carries it. A list that names one has the last word.
@@ -3437,6 +3474,11 @@ impl<Id: Copy + Eq> Receiver<Id> {
     fn set_registered_value(&mut self, channel: MidiChannel, rpn: Rpn, value: ControlValue) {
         if let Ok(parameter) = Parameter::try_from(rpn) {
             self.set_parameter(channel, parameter, value);
+            return;
+        }
+        if rpn == Rpn::CHANNEL_COARSE_TUNING
+            && !self.config.coarse_tuning_channels.contains(channel)
+        {
             return;
         }
         let data = DataEntry::from(value);

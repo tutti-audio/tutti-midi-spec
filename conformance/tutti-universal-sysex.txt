@@ -792,8 +792,8 @@ dls-1/p.6#1 | receiver | permitted | DLS 1.1b p.6, p.28 | informative | Level 1 
 dls-1/p.29#1 | sender | required | DLS 1.1b p.29 | na-app | An application sends Instrument Lock messages, on General MIDI channels too | DLS 1.1b p.29: what an application sends; Instrument Lock is defined in the Protocol and Messaging Guidelines, which is not on disk
 dls-2.2/1.4.6#1 | receiver | required | DLS 2.2 §1.4.6 p.7 | covered | A Program Change selects the instrument by the Bank Select MSB and LSB received before it and the program number |
 dls-2.2/1.4.6#2 | sender | required | DLS 2.2 §1.4.6 p.7 | covered | a program is chosen by content sending the two Bank Selects, MSB first, and then the Program Change |
-dls-2.2/1.4.6#3 | receiver | required | DLS 2.2 §1.4.6 p.7 | missing | Bank MSB 79H with a Program Change makes any channel melodic, on the default melodic bank |
-dls-2.2/1.4.6#4 | receiver | required | DLS 2.2 §1.4.6 p.7 | missing | Bank MSB 78H with a Program Change makes any channel a drum channel, on the default drum bank |
+dls-2.2/1.4.6#3 | receiver | required | DLS 2.2 §1.4.6 p.7 | covered | Bank MSB 79H with a Program Change makes any channel melodic, on the default melodic bank | General MIDI: all 16 channels switchable; else the receiver reports the bank and the instrument picks by it
+dls-2.2/1.4.6#4 | receiver | required | DLS 2.2 §1.4.6 p.7 | covered | Bank MSB 78H with a Program Change makes any channel a drum channel, on the default drum bank | General MIDI: all 16 channels switchable; else the receiver reports the bank and the instrument picks by it
 dls-2.2/1.4.6#5 | receiver | recommended | DLS 2.2 §1.4.6 p.7 | covered | Built-in GM sets sit at bank 78H 00H program 0 for percussion and 79H 00H (GM2 00H to 09H) for melody |
 dls-2.2/1.4.6#6 | receiver | required | DLS 2.2 RP-025/amd2 item I | covered | At power on the channels are set as General MIDI has them: Channel 10 drums, the others melodic |
 dls-2.2/1.4.6#7 | receiver | required | DLS 2.2 §1.4.6 p.7; DLS 1.1b p.8 | instrument | A loaded instrument at the bank and program of a built-in one replaces it until it is unloaded | DLS 2.2 §1.4.6, DLS 1.1b p.8: which sound a loaded instrument replaces is instrument memory
@@ -802,7 +802,7 @@ dls-2.2/1.8.5#5 | receiver | required | DLS 2.2 §1.8.5 p.22 | instrument | CC10
 dls-2.2/1.8.8#1 | receiver | required | DLS 2.2 §1.8.8, §1.13 Table 4 | covered | Pitch Bend moves pitch as a bipolar source scaled by RPN 0 |
 dls-2.2/1.8.12.2#1 | receiver | required | DLS 2.2 §1.8.12.2, §1.13 Tables 4 and 6 | covered | RPN 1 moves pitch from -100 cents to just under +100 cents in steps of 1/8192 semitone |
 dls-2.2/1.8.12.3#1 | receiver | required | DLS 2.2 §1.8.12.3, §1.7.3 | instrument | RPN 2 shifts the note number before the region and sample are chosen, and the pitch with it | DLS 2.2 §1.8.12.3: choosing the region and sample by the shifted note number is the sampler's; the pitch shift of RPN 2 is rp-022/rx/tuning-data
-dls-1/p.16#1 | receiver | required | DLS 1.1b p.16, p.28 | missing | A Level 1 device applies no Coarse Tuning on Channel 10 |
+dls-1/p.16#1 | receiver | required | DLS 1.1b p.16, p.28 | covered | A Level 1 device applies no Coarse Tuning on Channel 10 | a Level 1 device leaves Channel 10 out of the receiver's coarse tuning channels
 dls-2.2/1.8.13#1 | sender | recommended | DLS 2.2 §1.8.13 pp.23-24 | covered | An RPN is set as CC101, CC100, CC6, CC38, then CC101 and CC100 to 127, which may wait for the last of several |
 dls-2.2/1.9.1#1 | receiver | required | DLS 2.2 §1.9.1; DLS 1.1b errata | covered | Reset All Controllers with data 0 resets every controller, Expression included, except Volume and Pan | differs from RP-015, which keeps more (rp-015/rx/keeps)
 dls-2.2/1.9.1#2 | receiver | required | DLS 2.2 §1.9.1, §1.11 | covered | Reset All Controllers with data 127 returns all controllers and RPNs to their power-on values |

@@ -322,7 +322,8 @@ impl Default for GeneralMidi {
 pub struct Level2 {
     /// The channels that a Program Change with bank 78H or 79H switches between drums and melody.
     ///
-    /// By default 10 and 11 (section 3.3.1). You may add others (section 2.4, optional).
+    /// By default 10 and 11 (section 3.3.1). You may add others (section 2.4, optional). A DLS
+    /// 2.2 device makes all 16 switchable (section 1.4.6).
     pub switchable_channels: Set<MidiChannel>,
     /// Whether drum channels also ignore what General MIDI 2 recommends they ignore.
     ///
@@ -500,6 +501,13 @@ pub struct Config {
     /// Whether MIDI 1.0 input changes NRPNs, SoundFont's among them
     /// ([`channel_voice::Config::reads_nrpn`](tutti_midi_receiver::Config::reads_nrpn)).
     pub reads_nrpn: bool,
+    /// The channels that take Channel Coarse Tuning (RPN 2): all of them at first. A DLS Level
+    /// 1 device leaves out Channel 10.
+    ///
+    /// See [`channel_voice::Config::coarse_tuning_channels`](tutti_midi_receiver::Config::coarse_tuning_channels).
+    /// The Rhythm Channels of General MIDI 2 ignore it as well where
+    /// [`Level2::recommended_ignores`] is on.
+    pub coarse_tuning_channels: Set<MidiChannel>,
     /// Who the device says it is when asked by an Identity Request. With `None` it answers
     /// none.
     pub identity: Option<IdentityReply>,
@@ -548,6 +556,7 @@ impl Config {
             tuning,
             device: DeviceId::DEFAULT,
             reads_nrpn: false,
+            coarse_tuning_channels: Set::ALL,
             identity: None,
             parameters: ParameterCapacity::DEFAULT,
             per_note_values: PerNoteCapacity::DEFAULT,
@@ -661,6 +670,29 @@ impl Config {
             Some(GeneralMidi::Level2(level)) => level.recommended_ignores,
             Some(GeneralMidi::Level1 | GeneralMidi::Lite) | None => false,
         }
+    }
+
+    /// Returns this configuration with `channels` taking Channel Coarse Tuning.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_general_midi::receiver::{Config, Receiver};
+    /// # use tutti_units::Semitones;
+    /// # use tutti_universal_sysex::tuning::Capacity;
+    /// # let config = Config::new(NonZeroUsize::new(64).unwrap(), Semitones::new(48.0), Capacity::DEFAULT);
+    /// use tutti_midi1::MidiChannel;
+    ///
+    /// let channel_10 = MidiChannel::new(9).unwrap();
+    /// let others = MidiChannel::all().filter(|&channel| channel != channel_10);
+    /// let config = config.with_coarse_tuning_channels(others.collect());
+    /// assert!(!config.coarse_tuning_channels.contains(channel_10));
+    /// ```
+    #[must_use]
+    pub const fn with_coarse_tuning_channels(mut self, channels: Set<MidiChannel>) -> Self {
+        self.coarse_tuning_channels = channels;
+        self
     }
 
     /// Returns this configuration for a device that answers an Identity Request with
@@ -791,6 +823,7 @@ impl Config {
         let start = initial_values.with_per_note_pitch_bend_sensitivity(self.per_note_bend_range);
         let mut channel_voice = channel_voice::Config::new(channel_notes, start);
         channel_voice.reads_nrpn = self.reads_nrpn;
+        channel_voice.coarse_tuning_channels = self.coarse_tuning_channels;
         channel_voice.parameters = self.parameters;
         channel_voice.per_note_values = self.per_note_values;
         let mut universal =

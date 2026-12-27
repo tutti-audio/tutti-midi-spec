@@ -506,3 +506,32 @@ fn the_real_time_scale_octave_tuning_is_answered_by_melody_channels_alone() {
     assert!(sharp.abs() < 1e-6, "{sharp}");
     assert_eq!(rig.pitch(rhythm), Some(60.0));
 }
+
+/// A device with all 16 channels switchable, as a DLS 2.2 device has them: the bank of a
+/// Program Change makes any channel a drum channel or a melody channel.
+///
+/// Spec: dls-2.2/1.4.6#3, dls-2.2/1.4.6#4
+#[test]
+fn every_channel_takes_the_drum_and_the_melody_bank_where_all_switch() {
+    let every = Level2::new().with_switchable_channels(MidiChannel::all().collect());
+    let mut rig = Rig::new(only(GeneralMidi::Level2(every)));
+    for on in 0..16 {
+        rig.send(on, program_change(0, Some(PERCUSSION_BANK)));
+        assert_eq!(rig.receiver.role(channel(on)), Role::Rhythm, "{on}");
+        rig.send(on, program_change(0, Some(SOUND_SET_BANK)));
+        assert_eq!(rig.receiver.role(channel(on)), Role::Melody, "{on}");
+    }
+}
+
+/// A channel left out of the coarse tuning channels takes none, whatever its role.
+#[test]
+fn a_channel_left_out_of_coarse_tuning_takes_none() {
+    let others = MidiChannel::all().filter(|&on| on != channel(9));
+    let config = config().with_coarse_tuning_channels(others.collect());
+    let level = Level2::new().with_recommended_ignores(false);
+    let mut rig = Rig::new(config.with_modes(Modes::GeneralMidi(GeneralMidi::Level2(level))));
+    for on in [0, 9] {
+        rig.send(on, registered(Rpn::CHANNEL_COARSE_TUNING, 67 << 25));
+    }
+    assert_eq!([0, 9].map(|on| rig.channel_pitch(on)), [3.0, 0.0]);
+}

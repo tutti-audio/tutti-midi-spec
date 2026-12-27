@@ -6,6 +6,7 @@
 mod channel;
 mod chase;
 mod checkpoint;
+mod coarse_tuning;
 mod events;
 mod items;
 mod master_tuning;

@@ -4,7 +4,7 @@ use tutti_midi_receiver::{
     Channel, Parameter, Reset, ResetList, ResetLists, ResetValues, Unlisted,
 };
 use tutti_midi1::parameter_number::Nrpn;
-use tutti_ump::midi2::BendValue;
+use tutti_ump::midi2::{Bank, BendValue};
 use tutti_ump::reserved::MaybeReserved;
 use tutti_units::Losses;
 use tutti_universal_sysex::controller_destination_setting::{
@@ -574,4 +574,28 @@ fn a_list_of_the_app_stays_through_dls_mode() {
     lists.push(&DLS_RESET).unwrap();
     assert_eq!(before.set_reset_lists(channel(0), lists), Err(&DLS_RESET));
     assert_eq!(before.reset_lists(channel(0)), ResetLists::NONE);
+}
+
+/// A Program Change brings the bank that says melodic or drums, on any channel, for the
+/// instrument to pick its default bank by.
+///
+/// Spec: dls-2.2/1.4.6#3, dls-2.2/1.4.6#4
+#[test]
+fn a_program_change_names_a_melodic_or_a_drum_bank_on_any_channel() {
+    let mut rig = Rig::new(config(poly(16)));
+    for on in [0, 9, 15] {
+        for msb in [0x79, 0x78] {
+            let bank = Bank {
+                msb: u7(msb),
+                lsb: U7::MIN,
+            };
+            let program = ChannelVoice::ProgramChange {
+                program: u7(3),
+                bank: Some(bank),
+            };
+            rig.send(on, program);
+            let told = rig.channel_state(on).program().expect("a program");
+            assert_eq!((told.bank, told.number), (Some(bank), u7(3)), "{on} {msb}");
+        }
+    }
 }
