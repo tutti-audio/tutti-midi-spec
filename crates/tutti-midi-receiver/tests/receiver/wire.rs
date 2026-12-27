@@ -169,3 +169,18 @@ fn a_mode_set_on_the_receiver_releases_and_reports() {
     rig.receiver.set_mono(channel(1), true);
     assert_eq!(rig.receiver.events(), []);
 }
+
+/// M1 pp.22 and 24: in Mode 4 All Notes Off on a voice channel ends that channel's note, and a
+/// mode message on the Basic Channel ends those of every voice channel.
+#[test]
+fn a_voice_channels_notes_are_ended_from_it_and_from_the_basic_channel() {
+    let basic = midi1::Instrument::new(channel(0)).with_mode(Mode::OmniOffPoly);
+    let notes = midi1::Config::new(NonZeroUsize::new(16).unwrap())
+        .with_basic_channels(midi1::BasicChannels::One(basic));
+    let mut rig = Rig::new(Config::new(notes, INITIAL));
+    rig.send(0, control_change(126, 3));
+    rig.send(1, note_on(60));
+    rig.send(2, note_on(64));
+    assert_eq!(ended(&rig.send(1, control_change(123, 0))), [1]);
+    assert_eq!(ended(&rig.send(0, control_change(127, 0))), [2]);
+}

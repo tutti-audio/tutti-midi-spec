@@ -1345,14 +1345,14 @@ impl<Id: Copy + Eq> Receiver<Id> {
         }
         let before = self.notes.mode_settings(read);
         let note = match voice_channel {
-            // A Mode message is read on the Basic Channel alone, whatever Omni says (p. 20).
+            // The channel note receiver says where a Mode message is read (pp. 20, 24).
             _ if matches!(message, ChannelVoice::ControlChange { controller, .. }
                 if controller.is_channel_mode()) =>
             {
                 if let ChannelVoice::ControlChange { controller, value } = message
-                    && self.is_basic(channel)
+                    && let Some(on) = self.notes.control_channel(channel, controller)
                 {
-                    self.receive_mode_message(channel, controller, value, &tuning);
+                    self.receive_mode_message(on, controller, value, &tuning);
                 }
                 None
             }
