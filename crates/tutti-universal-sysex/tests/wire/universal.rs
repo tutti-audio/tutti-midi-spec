@@ -3304,3 +3304,56 @@ fn a_reader_for_any_device_takes_every_recipient_and_counts_its_losses() {
     let cut = [0xF0, 0x7F, 0x05, 0x04, 0x01, 0x7F, 0xF7];
     assert_eq!(push(&cut), (0, Losses::lost(1)));
 }
+
+/// One packet at a time, an instrument's edge: each channel voice message with its channel, a
+/// Universal message when its last packet arrives, nothing for another group or message.
+#[test]
+fn a_whole_packet_is_read_as_what_it_is() {
+    let channel = MidiChannel::new(3).unwrap();
+    let group = Group::new(0).unwrap();
+    let mut r = reader(0);
+    let note = NoteNumber::new(60).unwrap();
+    let midi1 = tutti_midi1::channel_voice::Message::note_on(note, U7::MAX);
+    assert_eq!(
+        r.read_packet(Message::midi1(channel, midi1).into()),
+        Some(universal::Packet::Midi1(channel, midi1))
+    );
+    let other = Address {
+        group: Group::new(1).unwrap(),
+        channel,
+    };
+    assert_eq!(r.read_packet(Message::midi1(other, midi1).into()), None);
+    let clock = tutti_midi1::system::Message::RealTime(tutti_midi1::system::RealTime::TimingClock);
+    assert_eq!(r.read_packet(Message::System(group, clock).into()), None);
+
+    let reply = packets(0, &REPLY);
+    let (last, first) = reply.split_last().unwrap();
+    for &ump in first {
+        assert_eq!(r.read_packet(ump), None);
+    }
+    let universal::Read::Universal(whole) = parse(&REPLY) else {
+        panic!("a Universal message");
+    };
+    assert_eq!(
+        r.read_packet(*last),
+        Some(universal::Packet::Universal(&whole))
+    );
+}
+
+/// A System Reset throws away the half-received message, so its end completes nothing.
+#[test]
+fn a_system_reset_drops_the_half_received_message() {
+    let mut r = reader(0);
+    let reply = packets(0, &REPLY);
+    let (last, first) = reply.split_last().unwrap();
+    for &ump in first {
+        assert_eq!(r.read_packet(ump), None);
+    }
+    let reset = tutti_midi1::system::Message::RealTime(tutti_midi1::system::RealTime::Reset);
+    assert_eq!(
+        r.read_packet(Message::System(Group::MIN, reset).into()),
+        Some(universal::Packet::SystemReset)
+    );
+    assert!(!r.is_receiving());
+    assert_eq!(r.read_packet(*last), None);
+}

@@ -1,10 +1,9 @@
 //! A whole UMP packet at a time: one match of the kinds a receiver reads, for the receiver and
 //! for the record of what one was sent.
 
-use tutti_midi1::system::{self, RealTime};
-use tutti_ump::{Message, Ump};
+use tutti_ump::Ump;
 use tutti_universal_sysex::Addressed;
-use tutti_universal_sysex::universal::{Reader, Received};
+use tutti_universal_sysex::universal::{Packet, Reader};
 
 use super::{Checkpoint, Layout, NoteData, Receiver, midi1};
 
@@ -31,46 +30,6 @@ pub enum Taken<Id> {
     },
     /// A System Reset, which put the receiver and the reader back to their starts.
     SystemReset,
-}
-
-/// What a packet is to a receiver.
-#[expect(
-    clippy::large_enum_variant,
-    reason = "a Universal message is returned by value, as universal::Reader returns it"
-)]
-enum Packet {
-    Midi1(
-        tutti_midi1::MidiChannel,
-        tutti_midi1::channel_voice::Message,
-    ),
-    Midi2(tutti_midi1::MidiChannel, tutti_ump::midi2::ChannelVoice),
-    Universal(Addressed),
-    SystemReset,
-}
-
-/// Reads `ump` of the Group of `reader`. Every packet of that Group goes to the reader too,
-/// since one that is no continuation ends an open System Exclusive message (M2-104 section
-/// 7.7.1).
-fn read(reader: &mut Reader, ump: Ump) -> Option<Packet> {
-    if ump.group() != Some(reader.group()) {
-        return None;
-    }
-    if let Some(received) = reader.push(ump) {
-        return match received {
-            Received::Message(heard) => Some(Packet::Universal(heard)),
-            // A Machine Control command in error: an instrument is no transport.
-            Received::CommandErrors { .. } => None,
-        };
-    }
-    match ump.decode().ok()? {
-        Message::Midi1ChannelVoice(to, message) => Some(Packet::Midi1(to.channel, message)),
-        Message::Midi2ChannelVoice(to, message) => Some(Packet::Midi2(to.channel, message)),
-        Message::System(_, system::Message::RealTime(RealTime::Reset)) => {
-            reader.reset();
-            Some(Packet::SystemReset)
-        }
-        _ => None,
-    }
 }
 
 impl<Id: Copy + Eq + core::hash::Hash, L: Layout> Receiver<Id, L> {
@@ -118,7 +77,7 @@ impl<Id: Copy + Eq + core::hash::Hash, L: Layout> Receiver<Id, L> {
         choose: impl FnOnce(midi1::KeysDown<'_, Id, NoteData>) -> Option<Id>,
     ) -> Taken<Id> {
         self.begin();
-        match read(reader, ump) {
+        match reader.read_packet(ump) {
             None => Taken::Nothing,
             Some(Packet::Midi1(channel, message)) => match self.translate(channel, message) {
                 Some(voice) => Taken::ChannelVoice(self.receive(channel, voice, id, choose)),
@@ -127,7 +86,7 @@ impl<Id: Copy + Eq + core::hash::Hash, L: Layout> Receiver<Id, L> {
             Some(Packet::Midi2(channel, message)) => {
                 Taken::ChannelVoice(self.receive(channel, message, id, choose))
             }
-            Some(Packet::Universal(heard)) => Taken::Universal {
+            Some(Packet::Universal(&heard)) => Taken::Universal {
                 heard,
                 reply: self.receive_universal(heard),
             },
@@ -166,7 +125,7 @@ impl<L: Layout> Checkpoint<L> {
     /// sent.record_sent_ump(&mut reader, Message::midi1(MidiChannel::MIN, volume).into());
     /// ```
     pub fn record_sent_ump(&mut self, reader: &mut Reader, ump: Ump) {
-        match read(reader, ump) {
+        match reader.read_packet(ump) {
             None => {}
             Some(Packet::Midi1(channel, message)) => {
                 if let Some(voice) = self.translate(channel, message) {
@@ -174,7 +133,7 @@ impl<L: Layout> Checkpoint<L> {
                 }
             }
             Some(Packet::Midi2(channel, message)) => self.record_sent(channel, message),
-            Some(Packet::Universal(heard)) => self.record_sent_universal(&heard),
+            Some(Packet::Universal(heard)) => self.record_sent_universal(heard),
             Some(Packet::SystemReset) => self.reset(),
         }
     }

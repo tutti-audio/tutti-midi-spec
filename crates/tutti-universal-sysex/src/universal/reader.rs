@@ -2,7 +2,9 @@
 
 use alloc::boxed::Box;
 use alloc::vec;
-use tutti_ump::sysex7;
+use tutti_midi1::{MidiChannel, channel_voice, system};
+use tutti_ump::midi2::ChannelVoice;
+use tutti_ump::{Message, sysex7};
 
 use tutti_ump::assembler::Step;
 use tutti_ump::{Group, Ump};
@@ -39,6 +41,20 @@ pub enum Received {
         /// The commands and errors.
         commands: CommandString,
     },
+}
+
+/// What one UMP packet of a reader's group is, as [`Reader::read_packet`] returns it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Packet<'a> {
+    /// A MIDI 1.0 Protocol channel voice message.
+    Midi1(MidiChannel, channel_voice::Message),
+    /// A MIDI 2.0 Protocol channel voice message.
+    Midi2(MidiChannel, ChannelVoice),
+    /// A Universal message for this device, which this packet completed. The reader keeps it
+    /// until the next one.
+    Universal(&'a Addressed),
+    /// A System Reset. The reader has [reset](Reader::reset) itself.
+    SystemReset,
 }
 
 /// Collects the Universal messages for one device from a stream of UMP packets.
@@ -100,6 +116,8 @@ pub struct Reader {
     device: Option<DeviceId>,
     assembler: sysex7::Assembler<Box<[u8]>>,
     undelivered: Losses,
+    /// The message [`read_packet`](Reader::read_packet) lent last: it is large, so it stays here.
+    last: Option<Addressed>,
 }
 
 impl Reader {
@@ -140,6 +158,7 @@ impl Reader {
                 vec![0; MAX_MESSAGE].into_boxed_slice(),
             ),
             undelivered: Losses::ZERO,
+            last: None,
         }
     }
 
@@ -167,7 +186,69 @@ impl Reader {
         self.device
     }
 
+    /// Takes one UMP packet of any kind, and returns what it is for an instrument: a channel
+    /// voice message, a Universal message for this device, or a System Reset.
+    ///
+    /// Use it to act on every packet, as an instrument does; use [`push`](Self::push) where only
+    /// the Universal messages matter, or the commands in error do.
+    ///
+    /// It returns `None` for a packet of another group or of none, for a part of a longer
+    /// message, for any other message, and for a Machine Control command in error, which only
+    /// [`push`](Self::push) returns. A System Reset throws away a half-received message.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi1::MidiChannel;
+    /// use tutti_midi1::system::{self, RealTime};
+    /// use tutti_ump::midi2::{ChannelVoice, ControlValue};
+    /// use tutti_ump::{Group, Message, Ump, sysex7};
+    /// use tutti_universal_sysex::DeviceId;
+    /// use tutti_universal_sysex::universal::{Packet, Reader};
+    ///
+    /// let group = Group::MIN;
+    /// let mut reader = Reader::new(group, DeviceId::DEFAULT);
+    ///
+    /// let pressure = ChannelVoice::ChannelPressure(ControlValue::MAX);
+    /// let ump = Ump::from(Message::midi2(MidiChannel::MIN, pressure));
+    /// assert_eq!(reader.read_packet(ump), Some(Packet::Midi2(MidiChannel::MIN, pressure)));
+    ///
+    /// // A Master Volume message for everyone, in one packet.
+    /// let bytes = [0xF0, 0x7F, 0x7F, 0x04, 0x01, 0x7F, 0x7F, 0xF7];
+    /// for ump in sysex7::Message::try_from(&bytes[..]).unwrap().packets(group) {
+    ///     assert!(matches!(reader.read_packet(ump), Some(Packet::Universal(_))));
+    /// }
+    ///
+    /// let reset = system::Message::RealTime(RealTime::Reset);
+    /// assert_eq!(reader.read_packet(Message::System(group, reset).into()), Some(Packet::SystemReset));
+    /// ```
+    pub fn read_packet(&mut self, ump: Ump) -> Option<Packet<'_>> {
+        if ump.group() != Some(self.group) {
+            return None;
+        }
+        if let Some(received) = self.push(ump) {
+            return match received {
+                Received::Message(addressed) => {
+                    Some(Packet::Universal(self.last.insert(addressed)))
+                }
+                Received::CommandErrors { .. } => None,
+            };
+        }
+        match ump.decode().ok()? {
+            Message::Midi1ChannelVoice(to, message) => Some(Packet::Midi1(to.channel, message)),
+            Message::Midi2ChannelVoice(to, message) => Some(Packet::Midi2(to.channel, message)),
+            Message::System(_, system::Message::RealTime(system::RealTime::Reset)) => {
+                self.reset();
+                Some(Packet::SystemReset)
+            }
+            _ => None,
+        }
+    }
+
     /// Takes one UMP packet, and returns a message if this packet completed one for this device.
+    ///
+    /// Use it where only the Universal messages matter, or the commands in error do; use
+    /// [`read_packet`](Self::read_packet) to act on every packet, as an instrument does.
     ///
     /// A packet of another group is skipped. Every packet of this group is taken, because a message
     /// of the group that is not a continuation ends an open SysEx message (M2-104 section 7.7.1).

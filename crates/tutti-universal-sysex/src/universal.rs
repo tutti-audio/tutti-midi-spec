@@ -109,7 +109,7 @@ use crate::tuning;
 use crate::visual_control;
 use tutti_ump::sysex7;
 
-pub use reader::{Reader, Received};
+pub use reader::{Packet, Reader, Received};
 pub use write::{MAX_PAYLOAD, Payload};
 
 use tutti_midi1::U7;
