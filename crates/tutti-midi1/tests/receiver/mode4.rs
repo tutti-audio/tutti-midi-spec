@@ -214,3 +214,27 @@ fn a_reset_stops_every_sound() {
     assert_eq!(rig.sounding(), 0);
     assert!(!rig.receiver.is_damper_down(channel(2)));
 }
+
+/// What the instrument does, beside what it was asked: M cut to its voices and to channel 16, and
+/// the mode it takes where it has not the one asked (pp. 22 and 23).
+#[test]
+fn the_mode_settings_in_use_count_the_channels_it_reads() {
+    let count = |basic: u8, mode_4: Mode4, m: u8| {
+        let mut rig = Rig::new(instrument(basic, Mode::OmniOffPoly, mode_4));
+        rig.control_change(basic, 126, m);
+        let settings = rig.receiver.mode_settings_in_use(channel(basic));
+        (settings.omni, settings.mono.map(NumberOfChannels::get))
+    };
+    assert_eq!(count(0, voices(4), 3), (false, Some(3)));
+    assert_eq!(count(0, voices(4), 7), (false, Some(4)));
+    assert_eq!(count(0, voices(4), 0), (false, Some(4)));
+    assert_eq!(count(14, voices(16), 5), (false, Some(2)));
+    // Without Mode 4 it takes Omni On: Mono for an M of 1, else Poly.
+    assert_eq!(count(0, Mode4::Alternate, 1), (true, Some(1)));
+    assert_eq!(count(0, Mode4::Alternate, 2), (true, None));
+    // With Omni on, M is ignored.
+    let mut rig = Rig::new(instrument(0, Mode::OmniOnPoly, voices(4)));
+    rig.control_change(0, 126, 3);
+    let settings = rig.receiver.mode_settings_in_use(channel(0));
+    assert_eq!(settings.mono.map(NumberOfChannels::get), Some(1));
+}

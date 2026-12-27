@@ -1139,6 +1139,60 @@ impl<Id: Copy + Eq, V: Copy> Receiver<Id, V> {
         }
     }
 
+    /// Returns [`mode_settings`](Self::mode_settings) as the instrument plays them: the flags of
+    /// the [mode in use](Self::mode), and in Mono the number of channels it reads voice messages
+    /// on.
+    ///
+    /// That number is 1 with Omni on. With Omni off it is M cut to the voices of
+    /// [`Mode4::Voices`] and to the channels from the Basic Channel up, where 0 asks for as many
+    /// as that. A report of what the instrument is doing states these; a copy of its setup is made
+    /// from [`mode_settings`](Self::mode_settings).
+    ///
+    /// # Examples
+    ///
+    /// An instrument with 4 voices asked for 7 channels:
+    ///
+    /// ```
+    /// use core::num::NonZeroUsize;
+    /// use tutti_midi1::control_change::ControllerNumber;
+    /// use tutti_midi1::receiver::{BasicChannels, Config, Instrument, Mode4, Receiver};
+    /// use tutti_midi1::channel_mode::NumberOfChannels;
+    /// use tutti_midi1::{MidiChannel, U7};
+    ///
+    /// let four = NumberOfChannels::new(4).unwrap();
+    /// let one = Instrument::new(MidiChannel::MIN).with_mode_4(Mode4::Voices(four));
+    /// let config = Config::new(NonZeroUsize::new(8).unwrap())
+    ///     .with_basic_channels(BasicChannels::One(one));
+    /// let mut receiver = Receiver::<u32>::new(config);
+    /// let first = MidiChannel::MIN;
+    /// receiver.control_change(first, ControllerNumber::OMNI_MODE_OFF, U7::MIN);
+    /// receiver.control_change(first, ControllerNumber::MONO_MODE_ON, U7::new(7).unwrap());
+    ///
+    /// assert_eq!(receiver.mode_settings(first).mono.map(|m| m.get()), Some(7));
+    /// assert_eq!(receiver.mode_settings_in_use(first).mono, Some(four));
+    /// ```
+    #[must_use]
+    pub fn mode_settings_in_use(&self, channel: MidiChannel) -> ModeSettings {
+        let mode = self.mode(channel);
+        let mono = matches!(mode, Mode::OmniOnMono | Mode::OmniOffMono).then(|| {
+            let voices = MidiChannel::all()
+                .filter(|&channel| self.is_voice_channel(channel))
+                .count();
+            // No voice channels: a channel of its own, or Omni on.
+            const ONE: NumberOfChannels = NumberOfChannels::new(1).unwrap();
+            u8::try_from(voices)
+                .ok()
+                .filter(|&voices| voices > 0)
+                .and_then(NumberOfChannels::new)
+                .unwrap_or(ONE)
+        });
+        ModeSettings {
+            omni: mode.is_omni_on(),
+            mono,
+            source: self.state(channel).source,
+        }
+    }
+
     /// Writes the mode and glide source of `channel`, and returns what that did to its notes.
     ///
     /// A change of mode releases the channel's notes, as a mode message does. Omni is applied

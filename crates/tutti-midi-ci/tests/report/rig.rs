@@ -73,8 +73,12 @@ pub(crate) struct Instrument {
 
 impl Instrument {
     pub(crate) fn new(on: Group) -> Self {
+        Self::with_config(on, config())
+    }
+
+    pub(crate) fn with_config(on: Group, config: Config) -> Self {
         Self {
-            receiver: Receiver::new(on, config()),
+            receiver: Receiver::new(on, config),
             next: 0,
         }
     }

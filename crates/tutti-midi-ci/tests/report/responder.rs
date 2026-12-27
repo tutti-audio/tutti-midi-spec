@@ -7,8 +7,9 @@ use tutti_midi_ci::process_inquiry::{
     NoteDataMessages as Notes, ReportEvent, ReportItem, ReportResponder, ReportScope,
     ReportSources, SystemMessages,
 };
-use tutti_midi_ci::tutti_midi_receiver::ChannelSettings;
+use tutti_midi_ci::tutti_midi_receiver::{ChannelSettings, midi1::receiver as midi1_receiver};
 use tutti_midi_ci::{Muid, management, nak, property_exchange::Role};
+use tutti_midi1::channel_mode::NumberOfChannels;
 use tutti_midi1::channel_voice;
 use tutti_midi1::system::{self, Common, QuarterFrame};
 use tutti_ump::midi2::{Attribute, Bank, BendValue, ChannelVoice, ControlValue, Velocity};
@@ -372,36 +373,44 @@ fn the_control_changes_of_a_report() {
     );
 }
 
-/// Mono Mode On says how many channels it has. No state of the receiver has another count than
-/// 1: with Omni off it takes Mono Mode On for one channel alone, and with Omni on it ignores the
-/// count (MIDI 1.0 Detailed Specification p. 23).
+/// Mono Mode On says how many channels the device plays on: M as far as its 4 voices go, and all
+/// of them for an M of 0 (MIDI 1.0 Detailed Specification p. 23).
 ///
 /// Spec: m2-101/9.7.2#6
 #[test]
 fn mono_mode_is_reported_with_its_channel_count() {
-    let mut source = Instrument::new(Group::MIN);
-    // Omni Off, then Mono Mode On with one channel.
-    source.cc(channel(0), 124, 0);
-    source.cc(channel(0), 126, 1);
-    let state = source.state();
-    let sources = ReportSources::new(&ChannelSettings::DEFAULT).with_group(
-        Group::MIN,
-        &state,
-        channels(&[0]),
-    );
-    let scope = ReportScope::Channel {
-        channel: channel(0),
-        controllers: Controllers::CONTROL_CHANGE,
-        notes: Notes::empty(),
-    };
-    let (_, items) = report(
-        Protocol::Midi1,
-        Group::MIN,
-        MessageDataControl::NonDefault,
-        scope,
-        &sources,
-    );
-    assert_eq!(words(&items), [Said::Cc(124, 0), Said::Cc(126, 1)]);
+    let four = NumberOfChannels::new(4).unwrap();
+    let instrument = midi1_receiver::Instrument::new(channel(0))
+        .with_mode_4(midi1_receiver::Mode4::Voices(four));
+    let mut config = config();
+    config.channel_notes = config
+        .channel_notes
+        .with_basic_channels(midi1_receiver::BasicChannels::One(instrument));
+    for (asked, count) in [(1, 1), (3, 3), (7, 4), (0, 4)] {
+        let mut source = Instrument::with_config(Group::MIN, config);
+        // Omni Off, then Mono Mode On.
+        source.cc(channel(0), 124, 0);
+        source.cc(channel(0), 126, asked);
+        let state = source.state();
+        let sources = ReportSources::new(&ChannelSettings::DEFAULT).with_group(
+            Group::MIN,
+            &state,
+            channels(&[0]),
+        );
+        let scope = ReportScope::Channel {
+            channel: channel(0),
+            controllers: Controllers::CONTROL_CHANGE,
+            notes: Notes::empty(),
+        };
+        let (_, items) = report(
+            Protocol::Midi1,
+            Group::MIN,
+            MessageDataControl::NonDefault,
+            scope,
+            &sources,
+        );
+        assert_eq!(words(&items), [Said::Cc(124, 0), Said::Cc(126, count)]);
+    }
 }
 
 /// In the MIDI 1.0 Protocol the RPNs end with the Null Function, and so do the NRPNs.

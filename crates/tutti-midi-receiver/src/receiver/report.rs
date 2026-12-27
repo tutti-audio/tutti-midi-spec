@@ -684,7 +684,8 @@ impl ReportState {
     ) -> Option<(u32, Messages)> {
         let receiver = &self.record.record;
         let settings = &receiver.channels[channel.index()];
-        let mode = receiver.notes.mode_settings(channel);
+        // What the device is doing, not what it was asked (section 9.7.2).
+        let mode = receiver.notes.mode_settings_in_use(channel);
         let down = receiver.switches(channel);
         let items = self.reported(channel, request);
         let full = request.amount == ReportAmount::Full;
