@@ -89,8 +89,14 @@ fn a_chase_carries_kept_pedals() {
                 });
             assert_eq!(done, Ok(ControlFlow::Continue(())));
         };
-        // Values both protocols carry exactly.
-        for value in [ControlValue::MAX, ControlValue::CENTER, ControlValue::MIN] {
+        // Values both protocols carry exactly, one a pedal pressed half way to its switch.
+        let half = ControlValue::new(32 << 25);
+        for value in [
+            ControlValue::MAX,
+            half,
+            ControlValue::CENTER,
+            ControlValue::MIN,
+        ] {
             for number in PEDALS {
                 let number = ControllerNumber::new(number).unwrap();
                 let message = ChannelVoice::control_change(number, value);
