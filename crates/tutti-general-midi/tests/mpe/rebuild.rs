@@ -106,7 +106,7 @@ fn a_configuration_half_sent_is_read_on() {
 #[test]
 fn a_number_sent_to_a_manager_channel_is_told_to_the_zone() {
     let mut rig = Rig::lower_zone(3);
-    for number in [0, 32, 99, 98, 6, 38] {
+    for number in [0, 32, 99, 98, 6, 38, 88, 96, 97] {
         rig.send(0, control_change(number, number / 2 + 1));
     }
     rig.send(2, control_change(6, 100));
@@ -116,7 +116,7 @@ fn a_number_sent_to_a_manager_channel_is_told_to_the_zone() {
             .last_told(number)
             .map(|value| value.to_u7().get())
     };
-    for number in [0, 32, 99, 98, 38] {
+    for number in [0, 32, 99, 98, 38, 88, 96, 97] {
         for on in 0..4 {
             assert_eq!(
                 told(&rig, on, number),

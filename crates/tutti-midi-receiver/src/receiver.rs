@@ -54,6 +54,12 @@ const TAKEN_UP: [ControllerNumber; 3] = [
     ControllerNumber::DATA_DECREMENT,
 ];
 
+/// Whether what `controller` was sent is read back by its number only: the Translator or a data
+/// step takes it up, or the channel keeps no value of it.
+fn read_back_by_number(controller: ControllerNumber) -> bool {
+    keeps_no_value(controller) || TAKEN_UP.contains(&controller)
+}
+
 const SELECTS: [ControllerNumber; 4] = [
     ControllerNumber::NRPN_LSB,
     ControllerNumber::NRPN_MSB,
@@ -987,10 +993,10 @@ impl<Id: Copy + Eq> Receiver<Id> {
 
     /// Records that `channel` was sent `value` under `controller`, for a layer that gives one
     /// channel's message to others. It is what
-    /// [`ChannelSettings::last_told`] then reads, for a number that keeps no value here (see
-    /// [`ChannelSettings`]): [`translate`](Self::translate) takes such a number up into another
-    /// message, so a layer has no other way to give it. Nothing else changes, and any other
-    /// number is ignored.
+    /// [`ChannelSettings::last_told`] then reads, for a number that
+    /// [`translate`](Self::translate) takes up into another message or that keeps no value here
+    /// (see [`ChannelSettings`]): a layer has no other way to give one. Nothing else changes,
+    /// and any other number is ignored.
     ///
     /// # Examples
     ///
@@ -1010,7 +1016,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// assert_eq!(told.map(|value| value.to_u7().get()), Some(12));
     /// ```
     pub fn set_last_told(&mut self, channel: MidiChannel, controller: ControllerNumber, value: U7) {
-        if keeps_no_value(controller) {
+        if read_back_by_number(controller) {
             self.channels[channel.index()].set_controller_midi1(controller, value);
         }
     }
@@ -1066,9 +1072,8 @@ impl<Id: Copy + Eq> Receiver<Id> {
             group: self.group,
             channel,
         };
-        // The Translator or a data step takes these up; they are read back by number.
         if let channel_voice::Message::ControlChange { controller, value } = message
-            && (keeps_no_value(controller) || TAKEN_UP.contains(&controller))
+            && read_back_by_number(controller)
             && let Some(read) = self.notes.voice_channel(channel)
         {
             self.channels[read.index()].set_controller_midi1(controller, value);
