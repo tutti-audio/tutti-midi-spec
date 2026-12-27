@@ -88,6 +88,22 @@ fn another_program_returns_the_keys_to_the_instrument_s_own() {
     assert!(receiver.take_changes().keys.contains(channel(9)));
 }
 
+/// A channel's values are cleared alone, and said to have changed where it had any.
+#[test]
+fn a_channel_s_key_values_are_cleared() {
+    let mut receiver = receiver(config(poly(16)));
+    let one = value(KeyController::REVERB_SEND, 9);
+    receiver.receive_universal(given(9, 36, &[one]));
+    receiver.receive_universal(given(8, 36, &[one]));
+    let _ = receiver.take_changes();
+    assert!(receiver.has_key_values(channel(9)));
+    receiver.clear_key_values(channel(9));
+    receiver.clear_key_values(channel(7));
+    assert!(!receiver.has_key_values(channel(9)));
+    assert_eq!(values(&receiver, 8, 36), [one]);
+    assert_eq!(receiver.take_changes().keys, Set::from([channel(9)]));
+}
+
 /// A channel that is not keyed ignores the message.
 #[test]
 fn a_channel_that_is_not_keyed_takes_no_values() {

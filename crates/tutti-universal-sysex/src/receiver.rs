@@ -333,6 +333,10 @@ enum TuningPart {
 /// with their names, the Scale/Octave offsets, the Master settings, the tuned channels and the
 /// underlying [`Checkpoint`](channel_voice::Checkpoint). Its size depends on the receiver's
 /// [`Capacity`].
+///
+/// As a record of what a paced chase told a target, it counts every message sent as taken. A
+/// MIDI 1.0 target that does not read Non-Registered Parameter Numbers
+/// ([`channel_voice::Config::reads_nrpn`], off unless asked for) drops those all the same.
 #[derive(Clone, Debug)]
 pub struct Checkpoint {
     /// A receiver that keeps no note, so that a message is read in one place.
@@ -611,6 +615,12 @@ impl Checkpoint {
     #[must_use]
     pub fn losses(&self) -> Losses {
         self.record.losses()
+    }
+
+    /// Returns the receiver that keeps what the target was told, for a layer that reads each
+    /// message with rules of its own. It has room for one note.
+    pub fn record_mut(&mut self) -> &mut Receiver<u8> {
+        &mut self.record
     }
 }
 

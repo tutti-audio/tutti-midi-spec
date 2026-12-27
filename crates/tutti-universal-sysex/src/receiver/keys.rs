@@ -180,6 +180,23 @@ impl<Id: Copy + Eq> Receiver<Id> {
         }
     }
 
+    /// Forgets every Key-Based Instrument Control value of `channel`, as a Program Change does:
+    /// for a channel whose instrument changes another way.
+    pub fn clear_key_values(&mut self, channel: MidiChannel) {
+        if self.has_key_values(channel) {
+            self.changes.keys.insert(channel);
+        }
+        self.clear_keys(channel);
+    }
+
+    /// Returns whether any key of `channel` has a value of its own, keyed or not: without
+    /// reading each key's [`key_values`](Self::key_values).
+    #[must_use]
+    pub fn has_key_values(&self, channel: MidiChannel) -> bool {
+        (channel.index() * KEYS..(channel.index() + 1) * KEYS)
+            .any(|owner| self.keys.iter(owner).next().is_some())
+    }
+
     pub(super) fn clear_keys(&mut self, channel: MidiChannel) {
         for owner in channel.index() * KEYS..(channel.index() + 1) * KEYS {
             self.keys.clear(owner);
@@ -205,8 +222,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
         if self.program(channel) == before {
             return false;
         }
-        let had = (channel.index() * KEYS..(channel.index() + 1) * KEYS)
-            .any(|owner| self.keys.iter(owner).next().is_some());
+        let had = self.has_key_values(channel);
         self.clear_keys(channel);
         had
     }

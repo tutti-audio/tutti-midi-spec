@@ -794,7 +794,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
         cursor: &mut ChaseCursor,
         mut emit: impl FnMut(Ump) -> ControlFlow<()>,
     ) -> Result<ControlFlow<()>, CapacityMismatch> {
-        self.check_record(told.universal_receiver())?;
+        self.check_record(told)?;
         self.pace(told, cursor, false, &mut emit)
     }
 
@@ -840,7 +840,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
         cursor: &mut ChaseCursor,
         mut emit: impl FnMut(Ump) -> ControlFlow<()>,
     ) -> Result<ControlFlow<()>, CapacityMismatch> {
-        self.check_record(told.universal_receiver())?;
+        self.check_record(told)?;
         self.pace(told, cursor, true, &mut emit)
     }
 
@@ -878,11 +878,17 @@ impl<Id: Copy + Eq> Receiver<Id> {
         told: &mut R,
         emit: impl FnMut(Ump) -> ControlFlow<()>,
     ) -> Result<ControlFlow<()>, CapacityMismatch> {
-        self.check_record(told.universal_receiver())?;
+        self.check_record(told)?;
         Ok(self.channel_voice.lift_switches(told, emit)?)
     }
 
-    fn check_record(&self, record: &Receiver<u8>) -> Result<(), CapacityMismatch> {
+    /// Whether `told` has this receiver's room, which each paced call asks before it writes.
+    ///
+    /// # Errors
+    ///
+    /// [`CapacityMismatch`] with the first room that differs.
+    pub fn check_record<R: ChaseRecord>(&self, told: &R) -> Result<(), CapacityMismatch> {
+        let record = told.universal_receiver();
         self.channel_voice.check_record(&record.channel_voice)?;
         if self.store.capacity() != record.store.capacity() {
             return Err(CapacityMismatch::Tuning {
