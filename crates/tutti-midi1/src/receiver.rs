@@ -356,6 +356,41 @@ pub enum Overlap {
     Retrigger,
 }
 
+/// What a [`Receiver`] makes of the pedals, switches and Channel Mode messages: Control Changes
+/// 64 to 69, 84 and 120 to 127.
+///
+/// # Examples
+///
+/// An instrument with pedal rules of its own ends its notes itself:
+///
+/// ```
+/// use core::num::NonZeroUsize;
+/// use tutti_midi1::channel_voice::NoteNumber;
+/// use tutti_midi1::control_change::ControllerNumber;
+/// use tutti_midi1::receiver::{Config, Event, PedalsAndModes, Receiver};
+/// use tutti_midi1::{MidiChannel, U7};
+///
+/// let notes = NonZeroUsize::new(8).unwrap();
+/// let config = Config::new(notes).with_pedals_and_modes(PedalsAndModes::Keep);
+/// let mut receiver = Receiver::<u32>::new(config);
+/// let (channel, note) = (MidiChannel::MIN, NoteNumber::new(60).unwrap());
+/// receiver.control_change(channel, ControllerNumber::DAMPER_PEDAL, U7::MAX);
+/// receiver.note_on(channel, note, U7::MAX, 1);
+/// let events = receiver.note_off(channel, note, U7::MIN, |_| None).events;
+/// assert!(matches!(events, [Event::Release { id: 1, .. }]));
+/// assert!(!receiver.is_damper_down(channel));
+/// ```
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum PedalsAndModes {
+    /// They act on the notes and the modes, as MIDI 1.0 says.
+    #[default]
+    Apply,
+    /// They move no note and no mode: you act on them yourself, and end notes with
+    /// [`release`](Receiver::release) and [`stop`](Receiver::stop). What you call, such as
+    /// [`turn_voices_off`](Receiver::turn_voices_off), acts as ever.
+    Keep,
+}
+
 /// How a [`Receiver`] is set up.
 ///
 /// # Examples
@@ -381,8 +416,11 @@ pub struct Config {
     pub basic_channels: BasicChannels,
     /// What a Mono channel does with an overlapped note.
     pub mono_overlap: Overlap,
-    /// Whether the sostenuto pedal (controller 66) keeps notes.
+    /// Whether the sostenuto pedal (controller 66) keeps notes. It has no meaning under
+    /// [`PedalsAndModes::Keep`].
     pub sostenuto: bool,
+    /// Whether the pedals and mode messages act on the notes.
+    pub pedals_and_modes: PedalsAndModes,
 }
 
 impl Config {
@@ -397,6 +435,7 @@ impl Config {
             basic_channels: BasicChannels::Each { mono: false },
             mono_overlap: Overlap::Legato,
             sostenuto: true,
+            pedals_and_modes: PedalsAndModes::Apply,
         }
     }
 
@@ -418,6 +457,14 @@ impl Config {
     #[must_use]
     pub const fn with_sostenuto(mut self, sostenuto: bool) -> Self {
         self.sostenuto = sostenuto;
+        self
+    }
+
+    /// Sets whether the pedals and mode messages act on the notes. See [`PedalsAndModes`] for an
+    /// example.
+    #[must_use]
+    pub const fn with_pedals_and_modes(mut self, pedals_and_modes: PedalsAndModes) -> Self {
+        self.pedals_and_modes = pedals_and_modes;
         self
     }
 
@@ -1787,6 +1834,8 @@ impl<Id: Copy + Eq, V: Copy> Receiver<Id, V> {
     /// receiver.control_change(channel, ControllerNumber::PORTAMENTO_CONTROL, source);
     /// assert_eq!(receiver.portamento_source(channel), Some(c4));
     /// ```
+    ///
+    /// Under [`PedalsAndModes::Keep`] no message moves it: read controller 84 from what you sent.
     #[must_use]
     pub fn portamento_source(&self, channel: MidiChannel) -> Option<NoteNumber> {
         self.state(channel).source
@@ -1802,7 +1851,7 @@ impl<Id: Copy + Eq, V: Copy> Receiver<Id, V> {
             || matches!(self.mode(channel), Mode::OmniOnMono | Mode::OmniOffMono)
     }
 
-    /// Returns `true` if the sustain (damper) pedal of `channel` is down.
+    /// Returns `true` if the sustain (damper) pedal of `channel` keeps notes sounding: it is down.
     ///
     /// # Examples
     ///
@@ -1826,14 +1875,21 @@ impl<Id: Copy + Eq, V: Copy> Receiver<Id, V> {
     /// assert!(!receiver.is_portamento_on(channel));
     /// assert!(!receiver.is_legato_on(channel));
     /// ```
+    ///
+    /// Under [`PedalsAndModes::Keep`] no message moves it: read the pedal's position from what you
+    /// sent, or from the controller values of `tutti-midi-receiver`'s channel settings.
     #[must_use]
     pub fn is_damper_down(&self, channel: MidiChannel) -> bool {
         self.state(channel).damper
     }
 
-    /// Returns `true` if the sostenuto pedal of `channel` is down.
+    /// Returns `true` if the sostenuto pedal of `channel` keeps the notes it caught sounding: it is
+    /// down.
     ///
     /// See [`is_damper_down`](Self::is_damper_down) for an example.
+    ///
+    /// Under [`PedalsAndModes::Keep`] no message moves it: read the pedal's position from what you
+    /// sent, or from the controller values of `tutti-midi-receiver`'s channel settings.
     #[must_use]
     pub fn is_sostenuto_down(&self, channel: MidiChannel) -> bool {
         self.state(channel).sostenuto.is_down()
@@ -1843,13 +1899,19 @@ impl<Id: Copy + Eq, V: Copy> Receiver<Id, V> {
     ///
     /// A new note is then to be played softer, as your instrument does it (General MIDI 2 section
     /// 3.3.10). See [`is_damper_down`](Self::is_damper_down) for an example.
+    ///
+    /// Under [`PedalsAndModes::Keep`] no message moves it: read the pedal's position from what you
+    /// sent, or from the controller values of `tutti-midi-receiver`'s channel settings.
     #[must_use]
     pub fn is_soft_down(&self, channel: MidiChannel) -> bool {
         self.state(channel).soft
     }
 
-    /// Returns `true` if Hold 2 of `channel` is on. See [`is_damper_down`](Self::is_damper_down)
-    /// for an example.
+    /// Returns `true` if Hold 2 of `channel` keeps notes sounding: it is on. See
+    /// [`is_damper_down`](Self::is_damper_down) for an example.
+    ///
+    /// Under [`PedalsAndModes::Keep`] no message moves it: read the pedal's position from what you
+    /// sent, or from the controller values of `tutti-midi-receiver`'s channel settings.
     #[must_use]
     pub fn is_hold_2_down(&self, channel: MidiChannel) -> bool {
         self.state(channel).hold_2
@@ -1857,6 +1919,9 @@ impl<Id: Copy + Eq, V: Copy> Receiver<Id, V> {
 
     /// Returns `true` if Portamento is on for `channel`. See
     /// [`is_damper_down`](Self::is_damper_down) for an example.
+    ///
+    /// Under [`PedalsAndModes::Keep`] no message moves it: read the pedal's position from what you
+    /// sent, or from the controller values of `tutti-midi-receiver`'s channel settings.
     #[must_use]
     pub fn is_portamento_on(&self, channel: MidiChannel) -> bool {
         self.state(channel).portamento
@@ -1864,6 +1929,9 @@ impl<Id: Copy + Eq, V: Copy> Receiver<Id, V> {
 
     /// Returns `true` if the Legato Footswitch of `channel` is down. See
     /// [`is_damper_down`](Self::is_damper_down) for an example.
+    ///
+    /// Under [`PedalsAndModes::Keep`] no message moves it: read the pedal's position from what you
+    /// sent, or from the controller values of `tutti-midi-receiver`'s channel settings.
     #[must_use]
     pub fn is_legato_on(&self, channel: MidiChannel) -> bool {
         self.state(channel).legato
@@ -2141,6 +2209,11 @@ impl<Id: Copy + Eq, V: Copy> Receiver<Id, V> {
     }
 
     fn control(&mut self, channel: MidiChannel, controller: ControllerNumber, value: U7) {
+        let pedal_or_mode =
+            matches!(controller.get(), 64..=69 | 84) || controller.is_channel_mode();
+        if pedal_or_mode && self.config.pedals_and_modes == PedalsAndModes::Keep {
+            return;
+        }
         let omni = self.is_omni_on(channel);
         match controller {
             ControllerNumber::DAMPER_PEDAL => self.set_damper(channel, value.is_on()),

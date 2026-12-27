@@ -17,7 +17,9 @@ use core::num::NonZeroUsize;
 
 use tutti_midi1::channel_voice::NoteNumber;
 use tutti_midi1::control_change::ControllerNumber;
-use tutti_midi1::receiver::{BasicChannels, Config, Event, KeysDown, Note, Overlap, Receiver};
+use tutti_midi1::receiver::{
+    BasicChannels, Config, Event, KeysDown, Note, Overlap, PedalsAndModes, Receiver,
+};
 use tutti_midi1::{MidiChannel, U7};
 
 #[global_allocator]

@@ -24,6 +24,7 @@ fn receiver() -> Receiver<u32> {
         basic_channels: midi1::BasicChannels::Each { mono: false },
         mono_overlap: midi1::Overlap::Retrigger,
         sostenuto: true,
+        pedals_and_modes: midi1::PedalsAndModes::Apply,
     };
     Receiver::new(Group::new(0).unwrap(), Config::new(notes, INITIAL))
 }

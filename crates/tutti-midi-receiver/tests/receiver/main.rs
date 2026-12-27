@@ -13,6 +13,7 @@ mod no_alloc;
 mod notes;
 mod paced;
 mod parameters;
+mod pedals;
 mod per_note;
 mod record;
 mod report;

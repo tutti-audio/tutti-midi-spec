@@ -13,6 +13,7 @@ use tutti_midi1::channel_mode::NumberOfChannels;
 use tutti_midi1::channel_voice::{self as midi1_voice, NoteNumber};
 use tutti_midi1::control_change::ControllerNumber;
 use tutti_midi1::parameter_number::{Nrpn, Rpn};
+use tutti_midi1::receiver::PedalsAndModes;
 use tutti_midi1::receiver::{ModeSettings, SWITCH_CONTROLLERS};
 use tutti_ump::midi2::{Bank, BendValue, ChannelVoice, ControlValue, PerNoteManagement};
 use tutti_ump::reserved::MaybeReserved;
@@ -1143,9 +1144,14 @@ impl<Id: Copy + Eq> Receiver<Id> {
         Message::Midi2ChannelVoice(address, message).into()
     }
 
-    /// Returns whether the note rules have each pedal and switch of `channel` down, in the order
-    /// of [`SWITCH_CONTROLLERS`].
+    /// Returns whether each pedal and switch of `channel` is down, in the order of
+    /// [`SWITCH_CONTROLLERS`]: as the note rules have it, or, where they are only kept
+    /// ([`PedalsAndModes::Keep`]), as the channel's controllers say.
     pub(super) fn switches(&self, channel: MidiChannel) -> [bool; 6] {
+        if self.config.channel_notes.pedals_and_modes == PedalsAndModes::Keep {
+            let settings = &self.channels[channel.index()];
+            return SWITCH_CONTROLLERS.map(|controller| settings.controller(controller).is_on());
+        }
         let notes = &self.notes;
         SWITCH_CONTROLLERS.map(|controller| match controller {
             ControllerNumber::DAMPER_PEDAL => notes.is_damper_down(channel),

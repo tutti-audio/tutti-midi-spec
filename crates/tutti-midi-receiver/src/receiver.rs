@@ -3204,7 +3204,9 @@ impl<Id: Copy + Eq> Receiver<Id> {
                 )
             });
         }
-        match controller.stop() {
+        // A mode message that is only kept ends nothing.
+        let kept = self.config.channel_notes.pedals_and_modes == midi1::PedalsAndModes::Keep;
+        match controller.stop().filter(|_| !kept) {
             // Every sound of the channel is over, a tail's too.
             Some(Stop::Cut) => {
                 self.output.per_note.end_channel(address);

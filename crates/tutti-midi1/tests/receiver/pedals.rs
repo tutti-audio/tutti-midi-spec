@@ -540,3 +540,50 @@ fn lifting_the_switch_controllers_lifts_every_position_kept() {
     }
     assert_eq!(kept(&rig), [false; 6]);
 }
+
+/// Under [`PedalsAndModes::Keep`] a pedal keeps no note and lets none go: a Note Off releases
+/// with the pedals down, and no switch or glide source is read.
+#[test]
+fn kept_pedals_and_switches_move_no_note() {
+    let mut receiver = Receiver::<u32>::new(POLY.with_pedals_and_modes(PedalsAndModes::Keep));
+    let on = channel(0);
+    for number in [64, 65, 66, 67, 68, 69, 84] {
+        let number = ControllerNumber::new(number).unwrap();
+        assert!(receiver.control_change(on, number, U7::MAX).is_empty());
+    }
+    assert!(!receiver.is_damper_down(on));
+    assert!(!receiver.is_sostenuto_down(on));
+    assert!(!receiver.is_soft_down(on));
+    assert!(!receiver.is_hold_2_down(on));
+    assert!(!receiver.is_portamento_on(on));
+    assert!(!receiver.is_legato_on(on));
+    assert_eq!(receiver.portamento_source(on), None);
+    receiver.note_on(on, key(60), VELOCITY, 1);
+    let events = receiver.note_off(on, key(60), U7::MIN, |_| None).events;
+    assert!(
+        matches!(events, [Event::Release { id: 1, .. }]),
+        "{events:?}"
+    );
+}
+
+/// Under [`PedalsAndModes::Keep`] the Channel Mode messages end no note and change no mode, and
+/// what the caller does itself still acts.
+#[test]
+fn kept_mode_messages_end_no_note_and_change_no_mode() {
+    let mut receiver = Receiver::<u32>::new(POLY.with_pedals_and_modes(PedalsAndModes::Keep));
+    let on = channel(0);
+    receiver.note_on(on, key(60), VELOCITY, 1);
+    let mode = receiver.mode_settings(on);
+    for number in 120..=127 {
+        let number = ControllerNumber::new(number).unwrap();
+        let events = receiver.control_change(on, number, U7::new(1).unwrap());
+        assert!(events.is_empty(), "{number:?}: {events:?}");
+        assert_eq!(receiver.mode_settings(on), mode, "{number:?}");
+    }
+    assert!(receiver.keys_down(on).any(|key| key.id == 1));
+    let events = receiver.turn_voices_off(on);
+    assert!(
+        matches!(events, [Event::Release { id: 1, .. }]),
+        "{events:?}"
+    );
+}
