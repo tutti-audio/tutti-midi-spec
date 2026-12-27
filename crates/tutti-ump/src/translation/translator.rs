@@ -342,8 +342,8 @@ pub enum Pushed {
     /// Entry that waits, a Bank Select or a High Resolution Velocity Prefix.
     Kept,
     /// Nothing comes of the packet, now or later: a Data Entry with no parameter selected, or
-    /// a MIDI 2.0 Control Change that the Protocol ignores. It is counted in
-    /// [`Translator::losses`].
+    /// a MIDI 2.0 Control Change that the Protocol ignores. The specification says these do
+    /// nothing, so this is no loss by itself and [`Translator::losses`] does not count it.
     Discarded,
 }
 
@@ -435,7 +435,7 @@ impl IntoIterator for Pushed {
 ///   Bank Select, as RP-015 has it, and a pending velocity prefix.
 /// - **System Reset** (`FF`) passes through. It returns the sixteen channels of its Group to the
 ///   state of [`new`](Self::new), as it returns a MIDI 1.0 device to its power-up state (MIDI
-///   1.0, System Real Time). A Data Entry it throws away is counted in [`losses`](Self::losses).
+///   1.0, System Real Time). A Data Entry it discards is counted in [`losses`](Self::losses).
 ///
 /// A MIDI 2.0 Control Change of CC 0, 6, 32, 38 or 98 to 101 is dropped (M2-104 section 7.4.6,
 /// [`is_ignored_by_midi2_receivers`](crate::translation::is_ignored_by_midi2_receivers)). Every
@@ -801,13 +801,14 @@ impl translation::Translator {
             && matches!(channel.entry, Entry::Empty | Entry::EarlyLsb(_))
     }
 
-    /// Returns how many messages nothing came of.
+    /// Returns how many kept-back Data Entry messages were discarded.
     ///
-    /// Each [`Pushed::Discarded`] is one: a Data Entry with no parameter selected, or after the
-    /// Null Function, which D.3.3 does not translate, and an ignored MIDI 2.0 Control Change. So
-    /// is a CC 6 or CC 38 still waiting that [`reset`](Self::reset),
-    /// [`reset_group`](Self::reset_group), a System Reset or a Reset All Controllers throws away.
-    /// The count is never reset.
+    /// A CC 6 or CC 38 still waiting is discarded by [`reset`](Self::reset),
+    /// [`reset_group`](Self::reset_group), a System Reset or a Reset All Controllers, and counted
+    /// once. The count is never reset.
+    ///
+    /// A Data Entry after the Null Function, or with nothing selected, is not a loss: D.3.3 does
+    /// not translate it.
     ///
     /// # Examples
     ///
@@ -906,8 +907,7 @@ impl translation::Translator {
     /// Converts one packet.
     ///
     /// Returns [`Pushed::Kept`] for a packet kept back as part of an unfinished sequence, and
-    /// [`Pushed::Discarded`], counted in [`losses`](Self::losses), for one that nothing comes
-    /// of: a Data Entry with no parameter selected, or a MIDI 2.0 Control Change the Protocol
+    /// [`Pushed::Discarded`] for one that nothing comes of: a Data Entry with no parameter selected, or a MIDI 2.0 Control Change the Protocol
     /// ignores (CC 0, 6, 32, 38, 98 to 101).
     ///
     /// Otherwise it returns the converted packet. A select or CC 6 that completes a sequence
@@ -925,7 +925,7 @@ impl translation::Translator {
                 _,
                 midi2::ChannelVoice::ControlChange { controller, .. },
             )) if crate::translation::is_ignored_by_midi2_receivers(controller) => {
-                return self.discard();
+                return Pushed::Discarded;
             }
             // Every channel of the Group goes back to its power-up state.
             Ok(Message::System(group, system::Message::RealTime(RealTime::Reset))) => {
@@ -998,14 +998,8 @@ impl translation::Translator {
         };
         match voice {
             Some(voice) => Pushed::Packet(Message::Midi2ChannelVoice(address, voice).into()),
-            None if spent => self.discard(),
+            None if spent => Pushed::Discarded,
             None => Pushed::Kept,
         }
-    }
-
-    /// Counts a packet that nothing comes of.
-    fn discard(&mut self) -> Pushed {
-        self.losses += Losses::lost(1);
-        Pushed::Discarded
     }
 }

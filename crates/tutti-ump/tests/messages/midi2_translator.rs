@@ -1447,8 +1447,8 @@ fn every_control_change_in_every_state_is_one_packet_at_most() {
 }
 
 /// **A CC 6 or a CC 38 that a reset or a Reset All Controllers discards is counted once in
-/// `losses`**, as is a Data Entry the Null Function leaves untranslated (D.3.3), and `reset`
-/// keeps the count. A sequence that was sent and a select with no Data Entry are no loss.
+/// `losses`**, and `reset` keeps the count. A sequence that was sent, a select with no Data Entry
+/// and a Data Entry the Null Function leaves untranslated (D.3.3) are no loss.
 /// Spec: m2-104/d.3.3#1
 #[test]
 fn a_waiting_data_entry_that_a_reset_discards_is_counted() {
@@ -1481,7 +1481,7 @@ fn a_waiting_data_entry_that_a_reset_discards_is_counted() {
         None
     );
     t.reset();
-    assert_eq!(t.losses(), Losses::lost(1), "nothing comes of it");
+    assert_eq!(t.losses(), Losses::ZERO);
 
     // A CC 6 waiting on one channel and a CC 38 waiting on another.
     select(&mut t, ADDRESS);
@@ -1497,9 +1497,9 @@ fn a_waiting_data_entry_that_a_reset_discards_is_counted() {
         None
     );
     t.reset_group(other.group);
-    assert_eq!(t.losses(), Losses::lost(2));
+    assert_eq!(t.losses(), Losses::lost(1));
     t.reset();
-    assert_eq!(t.losses(), Losses::lost(3), "reset keeps the count");
+    assert_eq!(t.losses(), Losses::lost(2), "reset keeps the count");
 
     // A sequence already sent is not waiting.
     select(&mut t, ADDRESS);
@@ -1514,7 +1514,7 @@ fn a_waiting_data_entry_that_a_reset_discards_is_counted() {
             .is_some()
     );
     t.reset();
-    assert_eq!(t.losses(), Losses::lost(3));
+    assert_eq!(t.losses(), Losses::lost(2));
 
     // Reset All Controllers discards the waiting CC 6 and passes on as a Control Change.
     select(&mut t, ADDRESS);
@@ -1534,7 +1534,7 @@ fn a_waiting_data_entry_that_a_reset_discards_is_counted() {
             midi2::ChannelVoice::ControlChange { .. }
         ))
     ));
-    assert_eq!(t.losses(), Losses::lost(4));
+    assert_eq!(t.losses(), Losses::lost(3));
     let mut waiting: Vec<Ump> = Vec::new();
     t.flush(&mut waiting);
     assert!(waiting.is_empty());
@@ -1891,8 +1891,8 @@ fn what_is_flushed_or_reset_is_no_longer_due() {
 
 /// M2-104 appendix D.3.3 translates no Data Entry after the Null Function (RPN 127/127) or with
 /// nothing selected, and a MIDI 2.0 receiver ignores Control Change 6 (section 7.4.6): nothing
-/// comes of either, and each is counted. A select, a Data Entry that waits, a Bank Select and a
-/// High Resolution Velocity Prefix (CA-031) are part of a later message.
+/// comes of either, and neither is a loss. A select, a Data Entry that waits, a Bank Select and
+/// a High Resolution Velocity Prefix (CA-031) are part of a later message.
 #[test]
 fn a_packet_is_given_kept_or_discarded() {
     let mut t = translation::Translator::new();
@@ -1907,7 +1907,7 @@ fn a_packet_is_given_kept_or_discarded() {
         );
     }
     assert_eq!(t.push(entry), translation::Pushed::Discarded);
-    assert_eq!(t.losses(), Losses::lost(3));
+    assert_eq!(t.losses(), Losses::ZERO);
 
     for number in [
         ControllerNumber::RPN_MSB,
@@ -1923,11 +1923,11 @@ fn a_packet_is_given_kept_or_discarded() {
         );
     }
     assert!(matches!(t.push(fine), translation::Pushed::Packet(_)));
-    assert_eq!(t.losses(), Losses::lost(3));
+    assert_eq!(t.losses(), Losses::ZERO);
 
     let ignored =
         midi2::ChannelVoice::control_change(ControllerNumber::DATA_ENTRY_MSB, ControlValue::MAX);
     let ignored = Message::Midi2ChannelVoice(ADDRESS, ignored).into();
     assert_eq!(t.push(ignored), translation::Pushed::Discarded);
-    assert_eq!(t.losses(), Losses::lost(4));
+    assert_eq!(t.losses(), Losses::ZERO);
 }
