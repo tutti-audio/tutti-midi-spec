@@ -503,6 +503,32 @@ pub struct Note<Id, V = U7> {
     /// It is the Portamento Control's source note, or with Portamento On the key the sound leaves
     /// (p. 16). How fast it glides is your instrument's business.
     pub glide_from: Option<NoteNumber>,
+    /// The key a Portamento Control (CC 84) named for this strike (p. 16), the struck key among
+    /// them. It is `None` without one, and for a note returned to.
+    ///
+    /// [`glide_from`](Self::glide_from) is where the pitch glides from. This says which sounding
+    /// note the control named, for an instrument that moves that note's own voice, a releasing
+    /// one too.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use core::num::NonZeroUsize;
+    /// use tutti_midi1::channel_voice::NoteNumber;
+    /// use tutti_midi1::control_change::ControllerNumber;
+    /// use tutti_midi1::receiver::{Config, Event, Receiver};
+    /// use tutti_midi1::{MidiChannel, U7};
+    ///
+    /// let mut receiver = Receiver::<u32>::new(Config::new(NonZeroUsize::new(16).unwrap()));
+    /// let c4 = NoteNumber::new(60).unwrap();
+    /// let source = U7::new(60).unwrap();
+    /// receiver.control_change(MidiChannel::MIN, ControllerNumber::PORTAMENTO_CONTROL, source);
+    /// let struck = receiver.note_on(MidiChannel::MIN, c4, U7::MAX, 1).events;
+    /// let [Event::Start(note)] = struck else { panic!("{struck:?}") };
+    /// // There is nowhere to glide from, but the control named the key.
+    /// assert_eq!((note.glide_from, note.portamento_source), (None, Some(c4)));
+    /// ```
+    pub portamento_source: Option<NoteNumber>,
 }
 
 /// What you are to do.
@@ -1835,6 +1861,8 @@ impl<Id: Copy + Eq, V: Copy> Receiver<Id, V> {
     /// assert_eq!(receiver.portamento_source(channel), Some(c4));
     /// ```
     ///
+    /// The strike that takes it names it in [`Note::portamento_source`].
+    ///
     /// Under [`PedalsAndModes::Keep`] no message moves it: read controller 84 from what you sent.
     #[must_use]
     pub fn portamento_source(&self, channel: MidiChannel) -> Option<NoteNumber> {
@@ -1992,6 +2020,7 @@ impl<Id: Copy + Eq, V: Copy> Receiver<Id, V> {
             key,
             data: velocity,
             glide_from: glide_from.filter(|&from| from != key),
+            portamento_source: source,
         };
 
         // Whether a move took a sostenuto latch with it.
@@ -2168,6 +2197,7 @@ impl<Id: Copy + Eq, V: Copy> Receiver<Id, V> {
             key: entry.key,
             data: entry.velocity,
             glide_from: glide_from.filter(|&source| source != entry.key),
+            portamento_source: None,
         };
         // A key returned to sounds again, so its earlier sound is the note's.
         self.tails.retain(|&(tail, _)| tail != to);

@@ -58,6 +58,7 @@ fn note(id: u32, on: u8, number: u8, glide_from: Option<u8>) -> Note<u32> {
         key: key(number),
         data: VELOCITY,
         glide_from: glide_from.map(key),
+        portamento_source: None,
     }
 }
 

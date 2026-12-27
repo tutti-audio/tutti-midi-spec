@@ -1,11 +1,27 @@
 //! Portamento On/Off and Portamento Control (M1 p.16).
 
-use tutti_midi1::receiver::Event;
+use tutti_midi1::receiver::{Event, Note};
 
 use super::*;
 
-/// The move to note `id` without a new attack, gliding from `from_key`.
+/// `note`, as the strike a Portamento Control named `source` for.
+fn named(note: Note<u32>, source: u8) -> Note<u32> {
+    Note {
+        portamento_source: Some(key(source)),
+        ..note
+    }
+}
+
+/// The move to note `id` without a new attack, by a Portamento Control from `from_key`.
 fn glide_to(from: u32, id: u32, number: u8, from_key: u8) -> Event<u32> {
+    Event::Retarget {
+        from,
+        to: named(note(id, 0, number, Some(from_key)), from_key),
+    }
+}
+
+/// The move to note `id` without a new attack, gliding from the key the sound leaves.
+fn leave_for(from: u32, id: u32, number: u8, from_key: u8) -> Event<u32> {
     Event::Retarget {
         from,
         to: note(id, 0, number, Some(from_key)),
@@ -22,7 +38,10 @@ fn a_portamento_control_glides_the_next_note_only() {
     let mut rig = Rig::new(POLY);
     assert_eq!(rig.control_change(0, 84, 60), []);
     assert!(!rig.receiver.is_portamento_on(channel(0)));
-    assert_eq!(rig.note_on(0, 64), [Event::Start(note(1, 0, 64, Some(60)))]);
+    assert_eq!(
+        rig.note_on(0, 64),
+        [Event::Start(named(note(1, 0, 64, Some(60)), 60))]
+    );
     assert_eq!(rig.note_on(0, 65), [start(2, 0, 65)]);
     // Another channel's note is not the one it is for.
     rig.control_change(0, 84, 60);
@@ -72,8 +91,8 @@ fn portamento_on_glides_from_the_previous_key() {
     let mut rig = Rig::new(LEGATO);
     rig.control_change(0, 65, 127);
     rig.note_on(0, 60);
-    assert_eq!(rig.note_on(0, 67), [glide_to(1, 2, 67, 60)]);
-    assert_eq!(rig.note_off(0, 67), [glide_to(2, 1, 60, 67)]);
+    assert_eq!(rig.note_on(0, 67), [leave_for(1, 2, 67, 60)]);
+    assert_eq!(rig.note_off(0, 67), [leave_for(2, 1, 60, 67)]);
 }
 
 /// M1 p.16: in every mode, the Note Off that ends a note is the one with its key number. A note the

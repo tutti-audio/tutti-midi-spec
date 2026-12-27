@@ -113,6 +113,7 @@ fn start(id: u32, on: u8, number: u8) -> Event<u32> {
             pressure: ControlValue::MIN,
         },
         glide_from: None,
+        portamento_source: None,
     }))
 }
 

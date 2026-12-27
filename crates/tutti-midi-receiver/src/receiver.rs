@@ -462,6 +462,7 @@ fn with_start<Id: Copy>(
         key: of.key,
         data: start,
         glide_from: of.glide_from,
+        portamento_source: of.portamento_source,
     };
     match event {
         midi1::Event::Start(of) => midi1::Event::Start(note(of)),
