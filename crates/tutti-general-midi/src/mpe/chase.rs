@@ -397,6 +397,8 @@ pub struct ChaseCursor {
     protocol: Protocol,
     group: Option<Group>,
     walk: general_midi::ChaseCursor,
+    /// Whether the walk ends with the tuning programs no channel selects.
+    unselected: bool,
 }
 
 impl ChaseCursor {
@@ -409,6 +411,7 @@ impl ChaseCursor {
             protocol,
             group: None,
             walk: general_midi::ChaseCursor::new(protocol),
+            unselected: true,
         }
     }
 
@@ -430,11 +433,39 @@ impl ChaseCursor {
         self
     }
 
+    /// Returns this cursor leaving out the tuning programs no channel selects, which the whole
+    /// walk writes last.
+    ///
+    /// Its walk returns [`Continue`](core::ops::ControlFlow::Continue) once the target has all
+    /// that notes may sound by: you may play from there on. A second cursor, a whole one, on
+    /// the same record then writes those programs, while you play.
+    ///
+    /// The receiver that second walk chases from must have read everything the target was sent
+    /// since the first walk ended, as the record has. A receiver left where it was makes the
+    /// second walk write old values over new ones.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_general_midi::mpe::ChaseCursor;
+    ///
+    /// let cursor = ChaseCursor::default();
+    /// assert_ne!(cursor.without_unselected_tuning(), cursor);
+    /// ```
+    #[must_use]
+    pub const fn without_unselected_tuning(mut self) -> Self {
+        self.unselected = false;
+        self
+    }
+
     fn go(&mut self, stage: Stage, group: Group) {
         self.stage = stage;
         self.place = 0;
         self.walk = general_midi::ChaseCursor::new(self.protocol).with_group(group);
-        self.walk.unselected = matches!(stage, Stage::Stored);
+        // General MIDI 2's walks of the other stages leave them to the last one.
+        if stage != Stage::Stored {
+            self.walk = self.walk.without_unselected_tuning();
+        }
     }
 }
 
@@ -703,6 +734,10 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
                 }
                 Stage::Managers | Stage::Members | Stage::Stored => {
                     let stored = cursor.stage == Stage::Stored;
+                    if stored && !cursor.unselected {
+                        cursor.go(Stage::End, group);
+                        continue;
+                    }
                     let members = cursor.stage == Stage::Members;
                     let mut pass = Pass {
                         told: &mut *told,

@@ -3,11 +3,12 @@
 use core::ops::ControlFlow;
 
 use tutti_general_midi::channel::Role;
-use tutti_general_midi::mpe::{ChaseCursor, Receiver};
+use tutti_general_midi::mpe::{ChaseCursor, Checkpoint, Receiver};
 use tutti_midi_receiver::ItemSet;
 use tutti_midi1::U7;
 use tutti_midi1::channel_voice;
 use tutti_midi1::channel_voice::NoteNumber;
+use tutti_midi1::control_change::ControllerNumber;
 use tutti_ump::midi2::ChannelVoice;
 use tutti_ump::reserved::MaybeReserved;
 use tutti_ump::stream::Protocol;
@@ -26,6 +27,21 @@ fn packets(rig: &Rig) -> Vec<Ump> {
     let mut packets = Vec::new();
     rig.receiver.chase(|ump| packets.push(ump));
     packets
+}
+
+/// A change of key 64 of tuning program 1 of bank 0 to the pitch of key 67.
+fn one_key_of_program_1() -> NonRealTime {
+    let mut changes = KeyChanges::new();
+    let change = KeyChange {
+        key: NoteNumber::new(64).unwrap(),
+        frequency: FrequencyData::equal_tempered(NoteNumber::new(67).unwrap()),
+    };
+    changes.push_within_capacity(change).unwrap();
+    NonRealTime::SingleNoteTuningChangeWithBank(SingleNoteTuningChangeBank {
+        bank: U7::MIN,
+        program: u7(1),
+        changes,
+    })
 }
 
 /// The chase of a zone of 14 Member Channels with every controller, value, routing and tuning
@@ -147,6 +163,75 @@ fn an_unselected_tuning_program_comes_after_the_zone() {
         };
         assert_eq!(routes(&before), routes(&original), "{on}");
     }
+}
+
+/// A cursor without the unselected tuning programs ends where notes may start, and a second,
+/// whole one then writes those programs alone, though the source and the target were both sent
+/// a Control Change and a Program Change in between.
+#[test]
+fn the_unselected_programs_go_by_a_second_walk_while_you_play() {
+    let mut original = Rig::lower_zone(5);
+    original.send(2, bend(0x3000));
+    original.universal(Universal::NonRealTime(
+        universal::NonRealTime::MidiTuningStandard(one_key_of_program_1()),
+    ));
+    let mut told = Checkpoint::new(config());
+    let mut successor = Rig::new(config());
+    let mut reader = universal::Reader::new(Group::MIN, DeviceId::DEFAULT);
+    let mut walk = |original: &Rig, told: &mut Checkpoint, successor: &mut Rig, cursor| {
+        let mut cursor: ChaseCursor = cursor;
+        let mut written = Vec::new();
+        let done = original.receiver.chase_paced(told, &mut cursor, |ump| {
+            written.push(ump);
+            ControlFlow::Continue(())
+        });
+        assert_eq!(done, Ok(ControlFlow::Continue(())));
+        for &ump in &written {
+            if let Ok(Message::Midi2ChannelVoice(address, voice)) = ump.decode() {
+                successor
+                    .receiver
+                    .receive(address.channel, voice, 0, |_| None);
+            } else if let Some(universal::Received::Message(heard)) = reader.push(ump) {
+                successor.receiver.receive_universal(heard);
+            }
+        }
+        written
+    };
+    let offset = |of: &Rig| {
+        let tuning = of.receiver.general_midi().universal_receiver().tuning();
+        tuning
+            .program_offset(U7::MIN, u7(1), NoteNumber::new(64).unwrap())
+            .get()
+    };
+
+    let first = ChaseCursor::default().without_unselected_tuning();
+    walk(&original, &mut told, &mut successor, first);
+    assert_eq!(offset(&successor), 0.0);
+    for on in 0..16 {
+        assert_eq!(successor.differs(on, &original, on), ItemSet::EMPTY, "{on}");
+    }
+
+    let volume = ControllerNumber::CHANNEL_VOLUME;
+    for voice in [
+        ChannelVoice::control_change(volume, u7(33).into()),
+        ChannelVoice::ProgramChange {
+            program: u7(12),
+            bank: None,
+        },
+    ] {
+        for rig in [&mut original, &mut successor] {
+            rig.receiver.receive(channel(15), voice, 0, |_| None);
+        }
+        told.record_sent(channel(15), voice);
+    }
+
+    let second = walk(&original, &mut told, &mut successor, ChaseCursor::default());
+    assert!(!second.is_empty());
+    for ump in second {
+        assert!(matches!(ump.decode(), Ok(Message::SysEx7(..))), "{ump:?}");
+    }
+    assert_eq!(offset(&successor), 3.0);
+    assert_eq!(successor.differs(15, &original, 15), ItemSet::EMPTY);
 }
 
 /// A fresh receiver fed the chase has the zones, the mode, the sensitivities, what the Manager

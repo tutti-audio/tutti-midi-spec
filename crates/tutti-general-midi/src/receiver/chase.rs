@@ -202,9 +202,8 @@ pub struct ChaseCursor {
     again: bool,
     /// Whether the universal walk was gone through again, at the end.
     rewalked: bool,
-    /// Whether that walk has the tuning programs no channel selects: not where a layer writes
-    /// more after this walk, and has them in a walk of its own.
-    pub(crate) unselected: bool,
+    /// Whether that walk has the tuning programs no channel selects.
+    unselected: bool,
 }
 
 impl ChaseCursor {
@@ -240,6 +239,31 @@ impl ChaseCursor {
     pub const fn with_group(mut self, group: Group) -> Self {
         self.group = Some(group);
         self.universal = self.universal.with_group(group);
+        self
+    }
+
+    /// Returns this cursor leaving out the tuning programs no channel selects, which the whole
+    /// walk writes last.
+    ///
+    /// Its walk returns [`Continue`](core::ops::ControlFlow::Continue) once the target has all
+    /// that notes may sound by: you may play from there on. A second cursor, a whole one, on
+    /// the same record then writes those programs, while you play.
+    ///
+    /// The receiver that second walk chases from must have read everything the target was sent
+    /// since the first walk ended, as the record has. A receiver left where it was makes the
+    /// second walk write old values over new ones.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_general_midi::receiver::ChaseCursor;
+    ///
+    /// let cursor = ChaseCursor::default();
+    /// assert_ne!(cursor.without_unselected_tuning(), cursor);
+    /// ```
+    #[must_use]
+    pub const fn without_unselected_tuning(mut self) -> Self {
+        self.unselected = false;
         self
     }
 

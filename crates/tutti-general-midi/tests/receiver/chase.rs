@@ -834,4 +834,21 @@ fn a_chase_writes_the_programs_no_channel_selects_last() {
     assert_eq!(program(&successor), Semitones::new(3.0));
     assert_eq!(stored_at, Some(packets.len() - 1), "{packets:?}");
     assert_same_channels(&successor, &rig, &|| "the whole chase".into());
+
+    // Without them, the walk is the same up to the program's packets.
+    let mut told = Checkpoint::new(config());
+    let mut cursor = ChaseCursor::default().without_unselected_tuning();
+    let mut without = Vec::new();
+    let done = rig.receiver.chase_paced(&mut told, &mut cursor, |ump| {
+        without.push(ump);
+        ControlFlow::Continue(())
+    });
+    assert_eq!(done, Ok(ControlFlow::Continue(())));
+    let rest = packets.strip_prefix(without.as_slice()).unwrap();
+    assert!(!rest.is_empty());
+    assert!(
+        rest.iter()
+            .all(|ump| matches!(ump.decode(), Ok(Message::SysEx7(..)))),
+        "{rest:?}"
+    );
 }
