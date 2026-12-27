@@ -1799,6 +1799,27 @@ impl ChannelSettings {
         self.position(EXPRESSION)
     }
 
+    /// Returns channel pressure as the value of its message, for a target that takes it on the
+    /// wire: a MIDI 1.0 one has its 7 bits from [`to_u7`](ControlValue::to_u7).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_receiver::ChannelSettings;
+    /// use tutti_midi_receiver::midi1::U7;
+    /// use tutti_ump::midi2::ControlValue;
+    /// use tutti_ump::tutti_units::Normalized;
+    ///
+    /// let mut channel = ChannelSettings::DEFAULT;
+    /// channel.set_pressure(Normalized::MAX);
+    /// assert_eq!(channel.pressure_value(), ControlValue::MAX);
+    /// assert_eq!(channel.pressure_value().to_u7(), U7::MAX);
+    /// ```
+    #[must_use]
+    pub fn pressure_value(&self) -> ControlValue {
+        ControlValue::round_from(self.pressure)
+    }
+
     /// Returns channel pressure. See [`set_pressure`](Self::set_pressure).
     #[must_use]
     pub fn pressure(&self) -> Normalized {
@@ -1822,6 +1843,23 @@ impl ChannelSettings {
     #[must_use]
     pub fn pan_steps(&self) -> f64 {
         self.steps(PAN)
+    }
+
+    /// Returns the Pitch Bend as the value of its message, for a target that takes it on the
+    /// wire: a MIDI 1.0 one has its 14 bits from [`to_u14`](BendValue::to_u14).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_receiver::ChannelSettings;
+    /// use tutti_ump::midi2::BendValue;
+    ///
+    /// assert_eq!(ChannelSettings::DEFAULT.pitch_bend_value(), BendValue::CENTER);
+    /// assert_eq!(ChannelSettings::DEFAULT.pitch_bend_value().to_u14().get(), 8192);
+    /// ```
+    #[must_use]
+    pub fn pitch_bend_value(&self) -> BendValue {
+        BendValue::round_from(self.pitch_bend)
     }
 
     /// Returns the Pitch Bend, `-1..=1`.

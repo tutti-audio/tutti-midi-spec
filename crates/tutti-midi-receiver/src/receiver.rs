@@ -3585,8 +3585,7 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
         let per_note = &self.output.per_note;
         let (poly_pressure, managed) = per_note.note_pressures(address, number, id)?;
         let settings = &self.channels[address.channel.index()];
-        let channel_pressure =
-            managed.unwrap_or_else(|| ControlValue::round_from(settings.pressure()));
+        let channel_pressure = managed.unwrap_or_else(|| settings.pressure_value());
         Some(NotePressureParts {
             channel: address.channel,
             channel_pressure,
@@ -4154,7 +4153,7 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
         ChannelReading {
             values: ChannelValues {
                 bend: settings.pitch_bend_sensitivity() * settings.pitch_bend().get(),
-                pressure: ControlValue::round_from(settings.pressure()),
+                pressure: settings.pressure_value(),
                 // Once routed, a controller controls only what its routing says (General MIDI
                 // 2 section 4.6.2), and what nothing controls is at its start. The clause
                 // names no value: the start is this receiver's reading of it.

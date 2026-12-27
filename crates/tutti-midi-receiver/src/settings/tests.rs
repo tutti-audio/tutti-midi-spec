@@ -812,3 +812,26 @@ fn a_chase_sends_only_the_last_value_of_each_controller() {
         ]
     );
 }
+
+/// What a message of MIDI 2.0 said of Channel Pressure and Pitch Bend is read back to the last
+/// bit (M2-104 sections 7.4.10 and 7.4.11: 32 bits each, the bend's centre 0x8000_0000).
+#[test]
+fn pressure_and_bend_are_read_back_as_their_messages() {
+    for word in [
+        0,
+        1,
+        0x0200_0000,
+        0x7FFF_FFFF,
+        0x8000_0000,
+        0x8000_0001,
+        u32::MAX,
+    ] {
+        let mut settings = state();
+        let pressure = ControlValue::new(word);
+        let bend = BendValue::new(word);
+        play(&mut settings, ChannelVoice::ChannelPressure(pressure));
+        play(&mut settings, ChannelVoice::PitchBend(bend));
+        assert_eq!(settings.pressure_value(), pressure, "{word:#x}");
+        assert_eq!(settings.pitch_bend_value(), bend, "{word:#x}");
+    }
+}
