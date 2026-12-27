@@ -245,7 +245,9 @@ const CHANNELS_10_AND_11: Set<MidiChannel> = Set::from_bits(0b0000_0110_0000_000
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Modes {
     /// Exclusively General MIDI: the device starts in
-    /// [`InitializedMode::general_midi_2`] and ignores GM System Off (section 4.9.3).
+    /// [`InitializedMode::general_midi_2`], and GM System Off changes none of its values (section
+    /// 4.9.3). Its [`Status`] does go back to [`Status::Initialized`], so that a chase can tell
+    /// whether the last System message it was told was an On.
     GeneralMidi(GeneralMidi),
     /// A mode of its own, where it starts, and General MIDI, which GM System On enters and GM
     /// System Off leaves (section 4.9.3).
@@ -261,6 +263,12 @@ pub enum Modes {
 }
 
 impl Modes {
+    /// Whether the device is General MIDI alone, with no mode of its own to go back to: it
+    /// ignores what GM System Off asks of the values.
+    const fn is_exclusive(self) -> bool {
+        self.own().is_none() && self.general_midi().is_some()
+    }
+
     /// The device's own settings, where it has a mode of its own.
     const fn own(self) -> Option<InitializedMode> {
         match self {
@@ -1258,14 +1266,17 @@ impl State {
         if let Universal::NonRealTime(universal::NonRealTime::GeneralMidi(message)) = heard.message
         {
             let status = Status::from_mode(message);
-            // A device without General MIDI ignores all three, one of Level 1 or Lite does
-            // not know GM2 System On, and one with no mode of its own ignores System Off.
+            // An exclusively General MIDI device changes nothing on a System Off (section
+            // 4.9.3), but it is no longer as a System On left it: a chase tells the two apart.
+            if status == Status::Initialized && config.modes.is_exclusive() {
+                self.status = status;
+                return None;
+            }
+            // A device without General MIDI ignores all three, and one of Level 1 or Lite does
+            // not know GM2 System On.
             let ignored = match config.modes.general_midi() {
                 None => true,
-                Some(level) => {
-                    status == Status::Level2 && !matches!(level, GeneralMidi::Level2(_))
-                        || status == Status::Initialized && config.modes.own().is_none()
-                }
+                Some(level) => status == Status::Level2 && !matches!(level, GeneralMidi::Level2(_)),
             };
             if !ignored {
                 self.reset_to(config, receiver, status, out);
@@ -1332,6 +1343,10 @@ pub struct Checkpoint {
     config: Config,
     universal: universal_receiver::Checkpoint,
     state: State,
+    /// An exclusively General MIDI target was told a System Off after a System On, and has not
+    /// been returned to the start since. It may have taken the Off, so what it has of the
+    /// values is not known.
+    off_told: bool,
 }
 
 impl Checkpoint {
@@ -1360,7 +1375,38 @@ impl Checkpoint {
             config,
             universal,
             state,
+            off_told: false,
         }
+    }
+
+    /// Makes this record that of a fresh target again, in place: it allocates nothing. What
+    /// [`set_reset_lists`](Self::set_reset_lists) gave it stays.
+    ///
+    /// Call it once the target is back at the start and a fresh chase is to write all it would
+    /// write to a fresh one.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_general_midi::receiver::{Checkpoint, Config};
+    /// # use tutti_midi1::MidiChannel;
+    /// # use tutti_ump::midi2::{BendValue, ChannelVoice};
+    /// # use tutti_units::Semitones;
+    /// # use tutti_universal_sysex::tuning::Capacity;
+    /// # let config = Config::new(NonZeroUsize::new(16).unwrap(), Semitones::new(48.0), Capacity::DEFAULT);
+    /// let mut told = Checkpoint::new(config);
+    /// told.record_sent(MidiChannel::MIN, ChannelVoice::PitchBend(BendValue::MAX));
+    /// told.reset();
+    /// ```
+    pub fn reset(&mut self) {
+        self.universal.reset();
+        self.state = State::new();
+        let record = self.universal.record_mut();
+        self.state
+            .enter(&self.config, record, Status::Initialized, &mut |_| {});
+        let _ = record.take_changes();
+        self.off_told = false;
     }
 
     /// Reads a MIDI 1.0 message of `channel` as the target does
@@ -1390,15 +1436,25 @@ impl Checkpoint {
 
     /// Takes a Universal message sent to the target.
     pub fn record_sent_universal(&mut self, sent: &Addressed) {
-        let record = self.universal.record_mut();
         // A dump request's reply is the target's to make.
-        let _ = self.state.receive_universal(
-            &self.config,
-            record,
-            *sent,
-            &mut Changes::default(),
-            &mut |_| {},
-        );
+        let _ = self.read_universal(*sent);
+    }
+
+    /// Reads `sent` as the target does, and returns what it replies and whether it was a System
+    /// message that reset it.
+    fn read_universal(&mut self, sent: Addressed) -> (Option<Addressed>, bool) {
+        let before = self.state.status;
+        let record = self.universal.record_mut();
+        let mut changes = Changes::default();
+        let reply =
+            self.state
+                .receive_universal(&self.config, record, sent, &mut changes, &mut |_| {});
+        if changes.status {
+            self.off_told = false;
+        } else if before != Status::Initialized && self.state.status == Status::Initialized {
+            self.off_told = true;
+        }
+        (reply, changes.status)
     }
 
     /// Sets the Reset All Controllers lists the target has on `channel`
@@ -1435,12 +1491,7 @@ impl Checkpoint {
         &mut self,
         sent: Addressed,
     ) -> (Option<Addressed>, bool) {
-        let record = self.universal.record_mut();
-        let mut changes = Changes::default();
-        let reply =
-            self.state
-                .receive_universal(&self.config, record, sent, &mut changes, &mut |_| {});
-        (reply, changes.status)
+        self.read_universal(sent)
     }
 
     #[cfg(feature = "mpe")]
@@ -1817,6 +1868,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
             config: self.config,
             universal: self.universal.checkpoint(),
             state: self.state,
+            off_told: false,
         }
     }
 

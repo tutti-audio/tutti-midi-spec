@@ -498,7 +498,9 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
     /// ```
     #[must_use]
     pub const fn chase_messages(config: &Config) -> usize {
-        2 * config.chase_messages() + ZONE_MESSAGES + routing::MESSAGES
+        // Two walks of General MIDI 2's, the zones and their routings, all of it twice where a
+        // return to the start goes before the walk.
+        2 * (2 * config.walk_messages() + ZONE_MESSAGES + routing::MESSAGES)
     }
 
     /// Returns the most events that one call of a receiver built with `config` can report.

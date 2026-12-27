@@ -4,6 +4,7 @@ use core::ops::ControlFlow;
 
 use tutti_general_midi::channel::Role;
 use tutti_general_midi::mpe::{ChaseCursor, Checkpoint, Receiver};
+use tutti_general_midi::receiver::{GeneralMidi, InitializedMode, Level2, Modes};
 use tutti_midi_receiver::{ChannelItem, ChannelValue, ItemSet};
 use tutti_midi1::U7;
 use tutti_midi1::channel_voice;
@@ -517,6 +518,146 @@ fn a_walk_dropped_after_its_message_is_finished_leaves_nothing_half_sent() {
                     .map(|bank| bank.lsb);
                 assert_eq!(number.unwrap_or(U7::MIN), U7::MIN, "{after}: {on}");
                 assert_eq!(lsb.unwrap_or(U7::MIN), U7::MIN, "{after}: {on}");
+            }
+        }
+    }
+}
+
+/// The message that puts a device in General MIDI 2.
+fn gm2_on() -> Universal {
+    Universal::NonRealTime(universal::NonRealTime::GeneralMidi(
+        gm::Mode::Level2SystemOn,
+    ))
+}
+
+/// Two General MIDI 2 devices: one that is that alone and ignores GM System Off, and one with
+/// that for its own mode too, which takes it (GM2 section 4.9.3).
+fn either_kind() -> [Rig; 2] {
+    let level = GeneralMidi::Level2(Level2::new());
+    let own = Modes::OwnAndGeneralMidi(InitializedMode::general_midi_2(), level);
+    [
+        Rig::new(general_midi()),
+        Rig::new(general_midi().with_modes(own)),
+    ]
+}
+
+/// Feeds `targets` a walk's packet.
+fn hear_both(targets: &mut [Rig; 2], readers: &mut [universal::Reader; 2], packet: Ump) {
+    for (target, reader) in targets.iter_mut().zip(readers) {
+        hear(target, reader, &mut [[127; 2]; 16], packet);
+    }
+}
+
+/// Asserts that `target` sounds as `wanted` does.
+fn assert_sounds_as(target: &Rig, wanted: &Rig, what: &str) {
+    assert_eq!(target.receiver.layout(), wanted.receiver.layout(), "{what}");
+    for on in 0..16 {
+        let differs: Vec<_> = target
+            .differs(on, wanted, on)
+            .iter()
+            .filter(|&item| item != ChannelItem::Value(ChannelValue::Program))
+            .collect();
+        assert_eq!(differs, [], "{what}: {on}");
+    }
+}
+
+/// What a device told General MIDI 2 System On, a lower zone and some settings has.
+fn after_system_on() -> Rig {
+    let mut rig = Rig::new(general_midi());
+    rig.universal(gm2_on());
+    for (controller, value) in [(101, 0), (100, 6), (6, 3)] {
+        rig.send(0, control_change(controller, value));
+    }
+    rig.send(5, control_change(7, 50));
+    rig.send(6, control_change(10, 30));
+    rig.send(1, bend(0x3000));
+    rig
+}
+
+/// The same settings with no System On, and one that the first did not change from its start.
+fn without_system_on() -> Rig {
+    let mut rig = Rig::new(general_midi());
+    for (controller, value) in [(101, 0), (100, 6), (6, 3)] {
+        rig.send(0, control_change(controller, value));
+    }
+    rig.send(5, control_change(7, 50));
+    rig.send(7, control_change(11, 60));
+    rig
+}
+
+/// A walk to a source that was told no System On, over a target that was told one, leaves a
+/// device that ignores the System Off and one that takes it where the source is, though the
+/// cursor is dropped after any one of its packets, and so does the return to the start.
+#[test]
+fn a_target_told_system_on_is_returned_whether_it_takes_the_off_or_not() {
+    let had = after_system_on();
+    let start = Rig::new(general_midi());
+    let wanted = without_system_on();
+    for (source, to_start) in [(&wanted, false), (&start, true)] {
+        for after in 1.. {
+            let mut targets = either_kind();
+            let mut readers =
+                [(); 2].map(|()| universal::Reader::new(Group::MIN, DeviceId::DEFAULT));
+            let mut told = Checkpoint::new(general_midi());
+            let done = had
+                .receiver
+                .chase_paced(&mut told, &mut ChaseCursor::default(), |packet| {
+                    hear_both(&mut targets, &mut readers, packet);
+                    ControlFlow::Continue(())
+                });
+            assert_eq!(done, Ok(ControlFlow::Continue(())));
+            for target in &targets {
+                assert_sounds_as(target, &had, "before");
+            }
+
+            let mut cursor = ChaseCursor::default();
+            let mut taken = 0;
+            let mut walk = |cursor: &mut ChaseCursor,
+                            told: &mut Checkpoint,
+                            targets: &mut [Rig; 2],
+                            most: usize| {
+                let emit = |packet| {
+                    hear_both(targets, &mut readers, packet);
+                    taken += 1;
+                    if taken == most {
+                        ControlFlow::Break(())
+                    } else {
+                        ControlFlow::Continue(())
+                    }
+                };
+                let flow = if to_start {
+                    source.receiver.chase_to_start_paced(told, cursor, emit)
+                } else {
+                    source.receiver.chase_paced(told, cursor, emit)
+                };
+                flow.unwrap()
+            };
+            let flow = walk(&mut cursor, &mut told, &mut targets, after);
+            if flow.is_break() {
+                let done = source
+                    .receiver
+                    .finish_message(&mut told, &mut cursor, |packet| {
+                        let mut readers =
+                            [(); 2].map(|()| universal::Reader::new(Group::MIN, DeviceId::DEFAULT));
+                        hear_both(&mut targets, &mut readers, packet);
+                        ControlFlow::Continue(())
+                    });
+                assert_eq!(done, Ok(ControlFlow::Continue(())));
+                let rest = walk(
+                    &mut ChaseCursor::default(),
+                    &mut told,
+                    &mut targets,
+                    usize::MAX,
+                );
+                assert!(rest.is_continue());
+            }
+            let what = format!("to the start {to_start}, dropped after {after}");
+            for target in &targets {
+                assert_sounds_as(target, source, &what);
+            }
+            if flow.is_continue() {
+                assert!(after > 4, "{after}");
+                break;
             }
         }
     }

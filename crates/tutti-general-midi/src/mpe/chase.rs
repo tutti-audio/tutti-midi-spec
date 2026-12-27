@@ -85,6 +85,8 @@ use crate::receiver::{self as general_midi, Config, Sending, numbers, selected, 
 #[derive(Clone, Debug)]
 pub struct Checkpoint<L = Zones> {
     record: general_midi::Checkpoint,
+    /// The layout of a fresh receiver.
+    initialized: Option<L>,
     zones: Option<L>,
     monophonic: [bool; CHANNELS],
 }
@@ -95,6 +97,7 @@ impl<L: Layout> Checkpoint<L> {
     pub fn new(config: Config) -> Self {
         Self {
             record: general_midi::Checkpoint::new(config),
+            initialized: None,
             zones: None,
             monophonic: [false; CHANNELS],
         }
@@ -104,8 +107,35 @@ impl<L: Layout> Checkpoint<L> {
     /// [built with `layout`](Receiver::with_initialized_layout).
     #[must_use]
     pub fn with_initialized_layout(mut self, layout: Option<L>) -> Self {
+        self.initialized = layout;
         self.zoning().apply(layout);
         self
+    }
+
+    /// Makes this record that of a fresh target again, in place: it allocates nothing
+    /// ([`general_midi::Checkpoint::reset`]).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_general_midi::mpe::Checkpoint;
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_general_midi::receiver::Config;
+    /// # use tutti_midi1::MidiChannel;
+    /// # use tutti_ump::midi2::{BendValue, ChannelVoice};
+    /// # use tutti_units::Semitones;
+    /// # use tutti_universal_sysex::tuning::Capacity;
+    /// # let config = Config::new(NonZeroUsize::new(16).unwrap(), Semitones::new(48.0), Capacity::DEFAULT);
+    /// let mut told = <Checkpoint>::new(config);
+    /// told.record_sent(MidiChannel::MIN, ChannelVoice::PitchBend(BendValue::MAX));
+    /// told.reset();
+    /// ```
+    pub fn reset(&mut self) {
+        self.record.reset();
+        self.zones = None;
+        self.monophonic = [false; CHANNELS];
+        let initialized = self.initialized;
+        self.zoning().apply(initialized);
     }
 
     /// Records a message the target was sent.
@@ -228,6 +258,10 @@ impl<L: Layout> ChaseRecord<L> for Checkpoint<L> {
 impl<L: Layout> general_midi::ChaseRecord for Checkpoint<L> {
     fn general_midi(&self) -> &general_midi::Checkpoint {
         &self.record
+    }
+
+    fn start_anew(&mut self) {
+        self.reset();
     }
 }
 
@@ -367,11 +401,20 @@ impl<R: ChaseRecord<L>, L: Layout> general_midi::ChaseRecord for Pass<'_, R, L> 
     fn general_midi(&self) -> &general_midi::Checkpoint {
         self.told.general_midi()
     }
+
+    // The walk over this one returns the target and begins the record anew, zones and all.
+    fn return_due(&self) -> bool {
+        false
+    }
+
+    fn start_anew(&mut self) {}
 }
 
 /// The stages of the walk, in the order they are written.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 enum Stage {
+    /// Whether the target has to be returned to the start before it is walked to the source.
+    Return,
     Zones,
     Lifts,
     Managers,
@@ -399,6 +442,9 @@ pub struct ChaseCursor {
     walk: general_midi::ChaseCursor,
     /// Whether the walk ends with the tuning programs no channel selects.
     unselected: bool,
+    /// Whether the walk is the return to the start that goes before the walk to a source that
+    /// was told no System On.
+    returning: bool,
 }
 
 impl ChaseCursor {
@@ -406,12 +452,13 @@ impl ChaseCursor {
     #[must_use]
     pub const fn new(protocol: Protocol) -> Self {
         Self {
-            stage: Stage::Zones,
+            stage: Stage::Return,
             place: 0,
             protocol,
             group: None,
             walk: general_midi::ChaseCursor::new(protocol),
             unselected: true,
+            returning: false,
         }
     }
 
@@ -539,6 +586,7 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
     pub fn checkpoint(&self) -> Checkpoint<L> {
         Checkpoint {
             record: self.general_midi.checkpoint(),
+            initialized: self.initialized_layout,
             zones: self.layout(),
             monophonic: self.monophonic,
         }
@@ -612,7 +660,8 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
     /// says, and around it the zones: their MPE Configuration Messages where the target was told
     /// others, and where a zone's pedals or routings differ, that zone's pedals lifted and set
     /// again with the routings. A zone the target has right is told nothing, so its notes go on.
-    /// Before you drop a cursor, [finish its message](Self::finish_message).
+    /// Before you drop a cursor, [finish its message](Self::finish_message). A return to the
+    /// start goes first where General MIDI 2's walk has one.
     ///
     /// # Errors
     ///
@@ -705,16 +754,12 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
         self.general_midi.universal_receiver().check_record(told)?;
         let group = cursor.group.unwrap_or(self.group);
         told.set_group(group);
-        let target = if to_start {
-            self.initialized_layout
-        } else {
-            layout_of(
-                self.zones,
-                self.general_midi
-                    .universal_receiver()
-                    .channel_voice_receiver(),
-            )
-        };
+        let source = layout_of(
+            self.zones,
+            self.general_midi
+                .universal_receiver()
+                .channel_voice_receiver(),
+        );
         loop {
             if cursor.walk.sending.is_some() {
                 if write_packet(group, told, &mut cursor.walk, emit).is_break() {
@@ -722,7 +767,22 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
                 }
                 continue;
             }
+            // A return under way is a walk to the start.
+            let to_start = to_start || cursor.returning;
+            let target = if to_start {
+                self.initialized_layout
+            } else {
+                source
+            };
             match cursor.stage {
+                Stage::Return => {
+                    // As General MIDI 2's walk returns first: see there.
+                    if !to_start && self.general_midi.returns_first(told) {
+                        cursor.returning = true;
+                        continue;
+                    }
+                    cursor.go(Stage::Zones, group);
+                }
                 Stage::Zones => {
                     let Some(&kind) = KINDS.get(usize::from(cursor.place % 2)) else {
                         continue;
@@ -752,7 +812,8 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
                 }
                 Stage::Managers | Stage::Members | Stage::Stored => {
                     let stored = cursor.stage == Stage::Stored;
-                    if stored && !cursor.unselected {
+                    // A return leaves no program behind.
+                    if stored && !cursor.unselected && !cursor.returning {
                         cursor.go(Stage::End, group);
                         continue;
                     }
@@ -923,7 +984,18 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
                             .map(|lowest| Sending::voice(lowest, mode_message(wanted)));
                     }
                 }
-                Stage::End => return Ok(ControlFlow::Continue(())),
+                Stage::End => {
+                    if to_start && told.return_due() {
+                        told.start_anew();
+                    }
+                    if !cursor.returning {
+                        return Ok(ControlFlow::Continue(()));
+                    }
+                    let (unselected, chosen) = (cursor.unselected, cursor.group);
+                    *cursor = ChaseCursor::new(cursor.protocol);
+                    cursor.unselected = unselected;
+                    cursor.group = chosen;
+                }
             }
         }
     }

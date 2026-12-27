@@ -751,6 +751,10 @@ impl ChaseRecord for Without {
     fn general_midi(&self) -> &Checkpoint {
         &self.kept
     }
+
+    fn start_anew(&mut self) {
+        self.kept.reset();
+    }
 }
 
 /// The walk runs on a record that only keeps General MIDI 2's: what it writes is recorded there,

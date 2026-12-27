@@ -90,11 +90,27 @@ impl universal_receiver::ChaseRecord for Checkpoint {
 pub trait ChaseRecord: universal_receiver::ChaseRecord {
     /// Returns what the target has of General MIDI 2.
     fn general_midi(&self) -> &Checkpoint;
+
+    /// Whether the target of an exclusively General MIDI record has to go back to the start
+    /// before it is where a source that was told no System On is: it was told a System On, or
+    /// a System Off that it may have taken, and has not been returned since.
+    fn return_due(&self) -> bool {
+        let record = self.general_midi();
+        record.state.status != Status::Initialized || record.off_told
+    }
+
+    /// Makes the record that of a fresh target, in place, once a walk has returned the target
+    /// to the start: [`Checkpoint::reset`].
+    fn start_anew(&mut self);
 }
 
 impl ChaseRecord for Checkpoint {
     fn general_midi(&self) -> &Checkpoint {
         self
+    }
+
+    fn start_anew(&mut self) {
+        self.reset();
     }
 }
 
@@ -204,6 +220,9 @@ pub struct ChaseCursor {
     rewalked: bool,
     /// Whether that walk has the tuning programs no channel selects.
     unselected: bool,
+    /// Whether the walk is the return to the start that goes before the walk to a source that
+    /// was told no System On.
+    returning: bool,
 }
 
 impl ChaseCursor {
@@ -220,6 +239,7 @@ impl ChaseCursor {
             again: false,
             rewalked: false,
             unselected: true,
+            returning: false,
         }
     }
 
@@ -413,6 +433,13 @@ impl Config {
     /// Returns the most packets [`Receiver::chase`] writes for a receiver built with this.
     #[must_use]
     pub const fn chase_messages(&self) -> usize {
+        // A return to the start and a walk, where an exclusively General MIDI target may have
+        // taken a System Off.
+        2 * self.walk_messages()
+    }
+
+    /// The most packets of one walk.
+    pub(crate) const fn walk_messages(&self) -> usize {
         let universal = self
             .universal_config(INITIAL_VALUES, false)
             .chase_messages();
@@ -486,6 +513,10 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// General MIDI's own: first a GM System message and each channel's role, then after it the
     /// reverb, the chorus and the equal temperament a System message leaves. Before you drop a
     /// cursor, [finish its message](Self::finish_message).
+    ///
+    /// Where this receiver is exclusively General MIDI and was told no System On, and the target
+    /// was told one, the walk writes System Off, returns the target to the start and only then
+    /// brings it here: a target that takes the Off and one that ignores it end alike.
     ///
     /// # Errors
     ///
@@ -588,15 +619,36 @@ impl<Id: Copy + Eq> Receiver<Id> {
         self.universal.lift_switches(told, &cursor.universal, emit)
     }
 
-    /// The System message for a target whose status is not the one `wanted`.
-    fn system_message<R: ChaseRecord>(&self, wanted: Status, told: &R) -> Option<gm::Mode> {
+    /// Whether a walk to this receiver returns the target of `told` to the start first: an
+    /// exclusively General MIDI device that was told no System On, and a target that was, or
+    /// that may have taken a System Off. A System Off leaves such a target's values as they are
+    /// or returns them, as it takes it; returned first, they are the start's either way.
+    pub(crate) fn returns_first<R: ChaseRecord>(&self, told: &R) -> bool {
+        self.config.modes.is_exclusive()
+            && self.state.status == Status::Initialized
+            && told.return_due()
+    }
+
+    /// The System message for a target whose status is not the one wanted: this receiver's, or
+    /// on the way to the start a fresh one's.
+    fn system_message<R: ChaseRecord>(&self, to_start: bool, told: &R) -> Option<Sending> {
+        let wanted = if to_start {
+            Status::Initialized
+        } else {
+            self.state.status
+        };
         if wanted == told.general_midi().state.status {
             return None;
         }
-        // An exclusively General MIDI device ignores System Off (section 4.9.3).
+        // A device without General MIDI is told none, and so has the status of every source.
         wanted
             .message()
-            .or(self.config.modes.own().map(|_| gm::Mode::SystemOff))
+            .or(self
+                .config
+                .modes
+                .general_midi()
+                .map(|_| gm::Mode::SystemOff))
+            .map(Sending::system)
     }
 
     /// The role `channel` of the target ends with.
@@ -756,11 +808,6 @@ impl<Id: Copy + Eq> Receiver<Id> {
             .group
             .unwrap_or_else(|| self.universal.channel_voice_receiver().group());
         channel_voice::ChaseRecord::set_group(told, group);
-        let status = if to_start {
-            Status::Initialized
-        } else {
-            self.state.status
-        };
         loop {
             if cursor.sending.is_some() {
                 if write_packet(group, told, cursor, emit).is_break() {
@@ -768,11 +815,24 @@ impl<Id: Copy + Eq> Receiver<Id> {
                 }
                 continue;
             }
-            let place = cursor.place;
+            // A return under way is a walk to the start.
+            let (to_start, place) = (to_start || cursor.returning, cursor.place);
+            let status = if to_start {
+                Status::Initialized
+            } else {
+                self.state.status
+            };
             match cursor.stage {
                 Stage::System => {
+                    // A System Off leaves an exclusively General MIDI target's values as they
+                    // are, or returns them, as the target takes it: return them first, and
+                    // they are the start's either way.
+                    if !to_start && self.returns_first(told) {
+                        cursor.returning = true;
+                        continue;
+                    }
                     cursor.go(Stage::Roles);
-                    cursor.sending = self.system_message(status, told).map(Sending::system);
+                    cursor.sending = self.system_message(to_start, told);
                 }
                 Stage::Roles => match MidiChannel::new(place) {
                     Some(channel) => {
@@ -885,14 +945,27 @@ impl<Id: Copy + Eq> Receiver<Id> {
                     cursor.rewalked = true;
                     let whole =
                         universal_receiver::ChaseCursor::new(cursor.protocol).with_group(group);
-                    cursor.universal = if cursor.unselected {
+                    // A return leaves no program behind.
+                    cursor.universal = if cursor.unselected || cursor.returning {
                         whole
                     } else {
                         whole.without_unselected_tuning()
                     };
                     cursor.go(Stage::Universal);
                 }
-                Stage::End => return Ok(ControlFlow::Continue(())),
+                Stage::End => {
+                    if to_start && told.return_due() {
+                        told.start_anew();
+                    }
+                    if !cursor.returning {
+                        return Ok(ControlFlow::Continue(()));
+                    }
+                    let unselected = cursor.unselected;
+                    *cursor = ChaseCursor::new(cursor.protocol);
+                    cursor.unselected = unselected;
+                    // The record reads by the Group written on.
+                    *cursor = cursor.with_group(group);
+                }
             }
         }
     }
