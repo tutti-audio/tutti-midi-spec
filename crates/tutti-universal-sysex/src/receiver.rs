@@ -138,7 +138,7 @@ mod device;
 mod keys;
 mod routes;
 
-pub use chase::{ChaseCursor, SCALE_OCTAVE_PACKETS, TUNING_DUMP_PACKETS};
+pub use chase::{ChaseCursor, ChaseRecord, SCALE_OCTAVE_PACKETS, TUNING_DUMP_PACKETS};
 pub use device::{DLS_CHANNEL_PRIORITY, DLS_POWER_ON, DLS_RESET, Dls};
 pub use keys::KeyValueCapacity;
 use routes::{Route, RoutedPitch};

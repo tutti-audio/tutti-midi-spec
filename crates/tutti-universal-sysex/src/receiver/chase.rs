@@ -7,7 +7,7 @@
 use core::ops::ControlFlow;
 
 use tutti_midi_receiver as channel_voice;
-use tutti_midi_receiver::{ChannelItem, ChaseRecord, DataController, ValuePool};
+use tutti_midi_receiver::{ChannelItem, DataController, ValuePool};
 use tutti_midi_set::Set;
 use tutti_midi1::channel_voice::{self as midi1_voice, NoteNumber};
 use tutti_midi1::control_change::ControllerNumber;
@@ -32,7 +32,36 @@ use crate::tuning::{
 use crate::universal::write::Payload;
 use crate::{Addressed, Read, Recipient, Universal, dls, universal};
 
+/// What a chase's target was told, for [`Receiver::chase_paced`]: the channel voice record
+/// ([`channel_voice::ChaseRecord`](tutti_midi_receiver::ChaseRecord)) and what Universal
+/// messages give a receiver.
+///
+/// A [`Checkpoint`] is one. A layer that keeps more state than a [`Receiver`] implements it for
+/// its own record, so that the walk hands it every message it sends.
+///
+/// # Examples
+///
+/// See the example on [`Receiver::chase_paced`].
+pub trait ChaseRecord: channel_voice::ChaseRecord {
+    /// Returns what the target has, as a receiver that keeps no note.
+    fn universal_receiver(&self) -> &Receiver<u8>;
+
+    /// Takes a Universal message sent to the target, as
+    /// [`Checkpoint::record_sent_universal`] does.
+    fn record_sent_universal(&mut self, sent: &Addressed);
+}
+
 impl ChaseRecord for Checkpoint {
+    fn universal_receiver(&self) -> &Receiver<u8> {
+        &self.record
+    }
+
+    fn record_sent_universal(&mut self, sent: &Addressed) {
+        Checkpoint::record_sent_universal(self, sent);
+    }
+}
+
+impl channel_voice::ChaseRecord for Checkpoint {
     fn channel_voice(&self) -> &tutti_midi_receiver::Receiver<u8> {
         &self.record.channel_voice
     }
@@ -225,8 +254,8 @@ impl Default for ChaseCursor {
 }
 
 /// Has the record read `packet`, and the whole message with its last.
-fn record(
-    told: &mut Checkpoint,
+fn record<R: ChaseRecord>(
+    told: &mut R,
     cursor: &mut ChaseCursor,
     sending: Sending,
     packet: Ump,
@@ -723,6 +752,8 @@ impl<Id: Copy + Eq> Receiver<Id> {
     ///   chase.
     /// - **Equal temperament after a reset** is said by no message here.
     ///
+    /// `told` is any [record](ChaseRecord): a [`Checkpoint`], or a layer's own.
+    ///
     /// # Errors
     ///
     /// [`CapacityMismatch`] if `told` has other room than this receiver. Nothing is written.
@@ -757,13 +788,13 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// assert_eq!((done, packets), (ControlFlow::Continue(()), 1));
     /// # Ok::<(), tutti_universal_sysex::receiver::CapacityMismatch>(())
     /// ```
-    pub fn chase_paced(
+    pub fn chase_paced<R: ChaseRecord>(
         &self,
-        told: &mut Checkpoint,
+        told: &mut R,
         cursor: &mut ChaseCursor,
         mut emit: impl FnMut(Ump) -> ControlFlow<()>,
     ) -> Result<ControlFlow<()>, CapacityMismatch> {
-        self.check_record(told)?;
+        self.check_record(told.universal_receiver())?;
         self.pace(told, cursor, false, &mut emit)
     }
 
@@ -773,6 +804,8 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// ([`channel_voice::Receiver::chase_to_start_paced`](tutti_midi_receiver::Receiver::chase_to_start_paced)).
     /// It is paced as [`chase_paced`](Self::chase_paced) is, and what stays is what stays
     /// there, the source being one that was told nothing.
+    ///
+    /// `told` is any [record](ChaseRecord): a [`Checkpoint`], or a layer's own.
     ///
     /// # Errors
     ///
@@ -801,18 +834,20 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// })?;
     /// # Ok::<(), tutti_universal_sysex::receiver::CapacityMismatch>(())
     /// ```
-    pub fn chase_to_start_paced(
+    pub fn chase_to_start_paced<R: ChaseRecord>(
         &self,
-        told: &mut Checkpoint,
+        told: &mut R,
         cursor: &mut ChaseCursor,
         mut emit: impl FnMut(Ump) -> ControlFlow<()>,
     ) -> Result<ControlFlow<()>, CapacityMismatch> {
-        self.check_record(told)?;
+        self.check_record(told.universal_receiver())?;
         self.pace(told, cursor, true, &mut emit)
     }
 
     /// Lifts each pedal and switch the target of `told` has down
     /// ([`channel_voice::Receiver::lift_switches`](tutti_midi_receiver::Receiver::lift_switches)).
+    ///
+    /// `told` is any [record](ChaseRecord): a [`Checkpoint`], or a layer's own.
     ///
     /// # Errors
     ///
@@ -838,17 +873,16 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// receiver.lift_switches(&mut told, |_| ControlFlow::Continue(()))?;
     /// # Ok::<(), tutti_universal_sysex::receiver::CapacityMismatch>(())
     /// ```
-    pub fn lift_switches(
+    pub fn lift_switches<R: ChaseRecord>(
         &self,
-        told: &mut Checkpoint,
+        told: &mut R,
         emit: impl FnMut(Ump) -> ControlFlow<()>,
     ) -> Result<ControlFlow<()>, CapacityMismatch> {
-        self.check_record(told)?;
+        self.check_record(told.universal_receiver())?;
         Ok(self.channel_voice.lift_switches(told, emit)?)
     }
 
-    fn check_record(&self, told: &Checkpoint) -> Result<(), CapacityMismatch> {
-        let record = &*told.record;
+    fn check_record(&self, record: &Receiver<u8>) -> Result<(), CapacityMismatch> {
         self.channel_voice.check_record(&record.channel_voice)?;
         if self.store.capacity() != record.store.capacity() {
             return Err(CapacityMismatch::Tuning {
@@ -865,15 +899,15 @@ impl<Id: Copy + Eq> Receiver<Id> {
         Ok(())
     }
 
-    fn pace(
+    fn pace<R: ChaseRecord>(
         &self,
-        told: &mut Checkpoint,
+        told: &mut R,
         cursor: &mut ChaseCursor,
         to_start: bool,
         emit: &mut dyn FnMut(Ump) -> ControlFlow<()>,
     ) -> Result<ControlFlow<()>, CapacityMismatch> {
         let group = cursor.group.unwrap_or_else(|| self.channel_voice.group());
-        told.record.channel_voice.set_group(group);
+        told.set_group(group);
         loop {
             if let Some(sending) = cursor.sending {
                 let Some((packet, last)) = cursor.packet(sending, group) else {
@@ -901,7 +935,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
                 continue;
             }
             let source = Source((!to_start).then_some(self));
-            match self.next(source, told, cursor) {
+            match self.next(source, told.universal_receiver(), cursor) {
                 Some(Next::Universal(message)) => {
                     let addressed = Addressed {
                         device_id: Recipient::AllCall,
@@ -927,10 +961,9 @@ impl<Id: Copy + Eq> Receiver<Id> {
     fn next(
         &self,
         source: Source<'_, Id>,
-        told: &Checkpoint,
+        told: &Receiver<u8>,
         cursor: &mut ChaseCursor,
     ) -> Option<Next> {
-        let told = &*told.record;
         let midi1 = cursor.protocol == Protocol::Midi1;
         let places = match cursor.stage {
             Stage::Dls => 2,
