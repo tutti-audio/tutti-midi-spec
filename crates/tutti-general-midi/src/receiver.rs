@@ -99,8 +99,8 @@
 //! decides. Such a note goes on until you [end](Receiver::end) it, or an all-off message stops it.
 //!
 //! **It stays polyphonic**, so it plays many notes at once (Mode 4 is for melody channels, section
-//! 2.5). A Mono Mode On with M of 1 only stops all notes (section 3.5.6). The Legato Footswitch
-//! does nothing.
+//! 2.5). A Mono Mode On with M of 1 only stops all notes (section 3.5.6), and so does one with M
+//! of 0 where the device's own mode reads it. The Legato Footswitch does nothing.
 //!
 //! **Drums cut each other off.** A Note On mutes every sounding note of the channel in the same
 //! group of the kit ([`percussion::exclusive_group`], section 2.8.1). You get a
@@ -1154,7 +1154,8 @@ impl State {
         if self.ignores(config, channel, &message) {
             return None;
         }
-        if mono_on(1) {
+        // A drum channel stays polyphonic: a Mono Mode On only stops its notes.
+        if mono_on(1) || mono_on(0) {
             let off = ControllerNumber::ALL_NOTES_OFF;
             return Some(ChannelVoice::control_change(off, ControlValue::MIN));
         }

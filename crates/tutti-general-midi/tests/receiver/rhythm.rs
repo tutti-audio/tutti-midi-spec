@@ -535,3 +535,17 @@ fn a_channel_left_out_of_coarse_tuning_takes_none() {
     }
     assert_eq!([0, 9].map(|on| rig.channel_pitch(on)), [3.0, 0.0]);
 }
+
+/// A device in a mode of its own, where an M of 0 is read, keeps a drum channel polyphonic: the
+/// Mono Mode On stops its notes and no more.
+#[test]
+fn a_drum_channel_stays_polyphonic_where_an_m_of_0_is_read() {
+    for m in [0, 1] {
+        let mode = InitializedMode::general_midi_2();
+        let mut rig = Rig::new(config().with_modes(Modes::Own(mode)));
+        let sounding = rig.strike(9, 36);
+        let events = rig.send(9, control_change(126, m));
+        assert_eq!(released(&events), [sounding], "M of {m}");
+        assert!(!rig.channel_notes().is_mono(channel(9)), "M of {m}");
+    }
+}
