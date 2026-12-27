@@ -13,6 +13,21 @@ pub use writer::frame;
 
 use crate::U7;
 
+/// How many bytes a System Exclusive message has around what it carries, its manufacturer id
+/// and data: `0xF0` before and `0xF7` after (MIDI 1.0 Table VII).
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi1::sysex::{self, ManufacturerId};
+///
+/// let data = [tutti_midi1::U7::MIN; 3];
+/// // A manufacturer id of one byte, and the data.
+/// let message = sysex::frame(ManufacturerId::NON_COMMERCIAL, &data);
+/// assert_eq!(message.count(), sysex::FRAMING_BYTES + 1 + data.len());
+/// ```
+pub const FRAMING_BYTES: usize = 2;
+
 /// One piece of a System Exclusive message, as the byte-stream parser yields it.
 ///
 /// The message is the start byte `0xF0`, any number of 7-bit data bytes, and the end byte `0xF7`

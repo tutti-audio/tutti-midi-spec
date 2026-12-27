@@ -113,6 +113,30 @@ pub struct Pushed<'a> {
     pub abandoned_packets: usize,
 }
 
+impl Pushed<'_> {
+    /// Returns the packets taken for sending that will never be sent: those given up
+    /// ([`abandoned_packets`](Self::abandoned_packets)) and, where the port `refused`
+    /// [`wire`](Self::wire), those it was made from ([`packets`](Self::packets)).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_ump::byte_stream::Writer;
+    /// use tutti_ump::tutti_units::Losses;
+    /// use tutti_ump::Ump;
+    ///
+    /// let mut writer = Writer::new(128);
+    /// let pushed = writer.push(Ump::masked([0x2091_3C64, 0, 0, 0]));
+    /// assert_eq!(pushed.not_sent(false), Losses::ZERO);
+    /// assert_eq!(pushed.not_sent(true), Losses::lost(1));
+    /// ```
+    #[must_use]
+    pub fn not_sent(&self, refused: bool) -> Losses {
+        let made_of = if refused { self.packets } else { 0 };
+        Losses::lost((self.abandoned_packets + made_of) as u64)
+    }
+}
+
 /// Turns packets into the bytes of a MIDI 1.0 port: the reverse of [`Reader`](super::Reader).
 ///
 /// It joins SysEx7 packets back into one System Exclusive message. A byte stream has no Groups,

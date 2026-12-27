@@ -335,6 +335,34 @@ impl Follower {
         }
     }
 
+    /// Returns whether [`receive`](Self::receive) reads `message`: a Song Position Pointer, a
+    /// Song Select, or a Start, Continue, Stop, Timing Clock or System Reset. Every other
+    /// message says nothing to a follower, so one that passes messages on can leave it out.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi1::system::{Message, RealTime};
+    /// use tutti_midi1::transport::Follower;
+    ///
+    /// assert!(Follower::takes(Message::RealTime(RealTime::TimingClock)));
+    /// assert!(!Follower::takes(Message::RealTime(RealTime::ActiveSensing)));
+    /// ```
+    #[must_use]
+    pub const fn takes(message: Message) -> bool {
+        matches!(
+            message,
+            Message::Common(Common::SongPositionPointer(_) | Common::SongSelect(_))
+                | Message::RealTime(
+                    RealTime::TimingClock
+                        | RealTime::Start
+                        | RealTime::Continue
+                        | RealTime::Stop
+                        | RealTime::Reset
+                )
+        )
+    }
+
     /// Takes a System message and returns what it said. Messages of other kinds say nothing.
     ///
     /// # Examples
