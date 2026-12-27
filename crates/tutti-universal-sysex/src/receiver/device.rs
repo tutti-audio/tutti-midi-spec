@@ -122,7 +122,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
     pub fn is_muted(&self, channel: MidiChannel) -> bool {
         self.mip
             .as_ref()
-            .is_some_and(|table| table.muted(channel, self.config.polyphony))
+            .is_some_and(|table| table.is_muted(channel, self.config.polyphony))
     }
 
     pub(super) fn apply_dls(&mut self, message: dls::Message) {

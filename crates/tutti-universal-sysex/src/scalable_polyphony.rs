@@ -146,12 +146,12 @@ impl MipTable {
     ///     .with_pair(ChannelMip { channel: first, polyphony: MipValue::new(8).unwrap() })
     ///     .unwrap();
     /// let room = MipValue::new(8).unwrap();
-    /// assert!(!table.muted(first, room));
-    /// assert!(table.muted(first, MipValue::new(7).unwrap()));
-    /// assert!(table.muted(second, room));
+    /// assert!(!table.is_muted(first, room));
+    /// assert!(table.is_muted(first, MipValue::new(7).unwrap()));
+    /// assert!(table.is_muted(second, room));
     /// ```
     #[must_use]
-    pub fn muted(&self, channel: MidiChannel, polyphony: MipValue) -> bool {
+    pub fn is_muted(&self, channel: MidiChannel, polyphony: MipValue) -> bool {
         self.pairs()
             .iter()
             .find(|pair| pair.channel == channel)
