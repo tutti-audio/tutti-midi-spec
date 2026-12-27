@@ -232,10 +232,10 @@ fn assert_alike(history: &mut Receiver<u32>, rebuilt: &mut Receiver<u32>, dls: b
     for on in MidiChannel::all() {
         let read = |receiver: &Receiver<u32>| {
             let settings = receiver.channel_voice_receiver().channel(on);
-            // But Data Entry, Data Increment and Decrement and the parameter selections,
-            // which are commands.
+            // But Data Entry, the High Resolution Velocity Prefix, Data Increment and
+            // Decrement and the parameter selections, which are commands.
             (0..120)
-                .filter(|controller| !matches!(controller, 6 | 38 | 96..=101))
+                .filter(|controller| !matches!(controller, 6 | 38 | 88 | 96..=101))
                 .map(|controller| settings.controller(number(controller)))
                 .collect::<Vec<_>>()
         };

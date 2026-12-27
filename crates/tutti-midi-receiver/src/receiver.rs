@@ -45,6 +45,15 @@ pub use report::{
     SystemKind,
 };
 
+/// The controllers with a value of their own that translation does not send on as a Control
+/// Change: the High Resolution Velocity Prefix, and Data Increment and Decrement where a
+/// parameter is selected.
+const TAKEN_UP: [ControllerNumber; 3] = [
+    ControllerNumber::HIGH_RESOLUTION_VELOCITY_PREFIX,
+    ControllerNumber::DATA_INCREMENT,
+    ControllerNumber::DATA_DECREMENT,
+];
+
 const SELECTS: [ControllerNumber; 4] = [
     ControllerNumber::NRPN_LSB,
     ControllerNumber::NRPN_MSB,
@@ -1057,9 +1066,9 @@ impl<Id: Copy + Eq> Receiver<Id> {
             group: self.group,
             channel,
         };
-        // The Translator takes these up; they are read back by number.
+        // The Translator or a data step takes these up; they are read back by number.
         if let channel_voice::Message::ControlChange { controller, value } = message
-            && keeps_no_value(controller)
+            && (keeps_no_value(controller) || TAKEN_UP.contains(&controller))
             && let Some(read) = self.notes.voice_channel(channel)
         {
             self.channels[read.index()].set_controller_midi1(controller, value);

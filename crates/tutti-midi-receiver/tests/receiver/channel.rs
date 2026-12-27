@@ -559,3 +559,36 @@ fn a_program_change_with_a_bank_selects_both() {
     };
     assert_eq!(rig.receiver.channel(channel(0)).program(), Some(wanted));
 }
+
+/// CC 88, 96 and 97 are taken up by translation, and what last arrived under each is read with
+/// [`ChannelSettings::last_told`], with a parameter selected and without one.
+#[test]
+fn what_translation_takes_up_is_still_told_to_the_channel() {
+    let mut rig = Rig::new(POLY);
+    let change = |controller, value: u8| tutti_midi1::channel_voice::Message::ControlChange {
+        controller,
+        value: U7::new(value).unwrap(),
+    };
+    let told = |rig: &Rig, on, controller| {
+        let settings = rig.receiver.channel(channel(on));
+        settings.last_told(controller).map(ControlValue::to_u7)
+    };
+    for controller in [ControllerNumber::RPN_MSB, ControllerNumber::RPN_LSB] {
+        rig.receiver.translate(channel(3), change(controller, 0));
+    }
+    for (number, value) in [
+        (ControllerNumber::HIGH_RESOLUTION_VELOCITY_PREFIX, 5),
+        (ControllerNumber::DATA_INCREMENT, 6),
+        (ControllerNumber::DATA_DECREMENT, 7),
+    ] {
+        for on in [3, 4] {
+            assert_eq!(told(&rig, on, number), None, "CC {number:?} on {on}");
+            rig.receiver.translate(channel(on), change(number, value));
+            assert_eq!(
+                told(&rig, on, number),
+                U7::new(value),
+                "CC {number:?} on {on}"
+            );
+        }
+    }
+}
