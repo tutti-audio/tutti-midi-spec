@@ -55,7 +55,7 @@ m1-100/2.2.4 | sender | required | M1-100 §2.2.4 and 2.2.4.3 | covered | a send
 m1-100/2.2.4.2 | both | required | M1-100 §2.2.4.2 | covered | MPE in Mode 4 uses no MIDI 1.0 Global Channel beside the Manager Channel |
 rp-053/2.2.2 | sender | recommended | RP-053 §2.2.2 | na-app | control under Mode 4 uses the Lower Zone, so that devices with and without MPE agree | RP-053 §2.2.2: which zone to set up is the choice of the application; M1-100 v1.1 drops the advice
 m1-100/2.2.4.3 | sender | recommended | M1-100 §2.2.4.3 | covered | to move a receiver between Mode 3 and Mode 4, a sender addresses the lowest Member Channel of the Zone |
-m1-100/2.1#range | both | required | M1-100 §2.1 and 2.2.5 | missing | Pitch Bend Sensitivity of 0 to 96 semitones is usable on the Manager and Member Channels | M1-100 Appendix F and the RP-053 appendix table give 1 to 96, against 0 in their main text
+m1-100/2.1#range | both | required | M1-100 §2.1 and 2.2.5 | covered | Pitch Bend Sensitivity of 0 to 96 semitones is usable on the Manager and Member Channels | M1-100 Appendix F and the RP-053 appendix table give 1 to 96, against 0 in their main text
 m1-100/2.2.5#2 | sender | recommended | M1-100 §2.2.5 | covered | a sender gives the sensitivity in whole semitones, with a zero LSB or none |
 m1-100/2.2.5#3 | receiver | permitted | M1-100 §2.2.5 | covered | a receiver can take a 14-bit sensitivity, its LSB a fraction of a semitone |
 rp-053/2.4.1 | sender | recommended | RP-053 §2.4.1 | instrument | a pitch-calibrated controller whose sensitivity is set to 0 stops modulating pitch | how a calibrated instrument makes pitch at a sensitivity of 0 (RP-053 §2.4.1)
@@ -67,12 +67,12 @@ m1-100/2.2.7#2 | receiver | permitted | M1-100 §2.2.7, App. F | covered | a rec
 m1-100/2.3.3 | sender | required | M1-100 §2.3.3, App. E | covered | in Mode 3 a sender sends no Program Change or Bank Select on a Member Channel |
 m1-100/2.3.3#1 | receiver | required | M1-100 §1.5.1 and 2.3.3 | covered | in Mode 3 a Program Change on the Manager Channel sets the program of every Channel of the zone |
 m1-100/2.3.3#2 | sender | permitted | M1-100 §2.3.3, App. E | informative | in Mode 4 a sender can send Program Change and Bank Select on Member Channels | a permission for Mode 4; the Sender has no way to put a zone in Mode 4, and no sender test sends either message on a Member Channel (M1-100 §2.3.3)
-m1-100/2.3.3#3 | receiver | recommended | M1-100 §2.3.3 | missing | in Mode 4 a receiver applies the Program Changes of the Manager and Member Channels in the order they arrive |
-m1-100/e#bank-select | receiver | required | M1-100 §App. E | missing | in Mode 3 a receiver ignores Bank Select on a Member Channel |
+m1-100/2.3.3#3 | receiver | recommended | M1-100 §2.3.3 | covered | in Mode 4 a receiver applies the Program Changes of the Manager and Member Channels in the order they arrive |
+m1-100/e#bank-select | receiver | required | M1-100 §App. E | covered | in Mode 3 a receiver ignores Bank Select on a Member Channel |
 m1-100/e#omni-on-tx | sender | required | M1-100 §App. E | covered | a sender sends Omni On on no Channel of a zone |
-m1-100/e#omni-on-rx | receiver | required | M1-100 §App. E | missing | a receiver ignores Omni On on every Channel of a zone |
+m1-100/e#omni-on-rx | receiver | required | M1-100 §App. E | covered | a receiver ignores Omni On on every Channel of a zone |
 m1-100/e#sound-off | receiver | required | M1-100 §App. E | covered | a receiver ignores All Sound Off on a Manager Channel | RP-053 Table 1 lists All Sound Off as a zone message
-m1-100/e#mode-select | receiver | required | M1-100 §App. E | missing | a receiver ignores Mono Mode On and Poly Mode On on a Manager Channel | tests assert this for Mono Mode On only
+m1-100/e#mode-select | receiver | required | M1-100 §App. E | covered | a receiver ignores Mono Mode On and Poly Mode On on a Manager Channel |
 m1-100/a.1 | both | permitted | M1-100 §App. A.1 | informative | a device stops a loop of configuration messages: it ignores one after sending its own, or adapts or ignores without sending one back | suggested strategies against a configuration loop (M1-100 App. A.1); the Receiver only takes a configuration and sends none back on its own
 m1-100/a.2 | both | recommended | M1-100 §App. A.2 | na-app | the product's display gives the Manager Channel and the span of Member Channels | M1-100 App. A.2: the user interface of the product
 m1-100/a.2#1 | both | permitted | M1-100 §App. A.2 | na-app | a device with one zone uses the Lower Zone or lets the user choose | M1-100 App. A.2: the choice of the product and its user

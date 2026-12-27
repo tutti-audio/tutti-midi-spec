@@ -93,6 +93,9 @@
 //! CC 74 is an offset from the centre. Neither M1-100 nor M2-120 takes a zone out of tuning, so the
 //! bends are on top of the pitch any note of its key would have. After its Note Off a note keeps its
 //! Member Channel's bend, pressure and CC 74, and goes on following the Manager Channel.
+//! Any other controller of a Member Channel, routed or not, is the Channel's and goes on acting
+//! on its released notes; M1-100 Appendix A.4 advises a sender to end a note's own control at
+//! its Note Off.
 //!
 //! **In Mono mode** (MPE's Mode 4, M1-100 section 2.2.4.2) a new note stops the older ones of its
 //! Member Channel. The mode under it stays Poly, so no other rule of Mono applies.
@@ -546,12 +549,27 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
 
     /// Turns a MIDI 1.0 message of `channel` into MIDI 2.0, ready for [`receive`](Self::receive).
     ///
-    /// See [`general_midi::Receiver::translate`](crate::receiver::Receiver::translate).
+    /// See [`general_midi::Receiver::translate`](crate::receiver::Receiver::translate). A Bank
+    /// Select that the zones have a receiver ignore is not taken up: no later Program Change
+    /// has it.
     pub fn translate(
         &mut self,
         channel: MidiChannel,
         message: midi1_voice::Message,
     ) -> Option<ChannelVoice> {
+        if let midi1_voice::Message::ControlChange { controller, value } = message
+            && [
+                ControllerNumber::BANK_SELECT,
+                ControllerNumber::BANK_SELECT_LSB,
+            ]
+            .contains(&controller)
+            && let Some(zones) = self.zones
+            && let Some(manager) = zones.manager_of(channel)
+        {
+            let voice = ChannelVoice::control_change(controller, value.into());
+            let monophonic = self.monophonic[manager.index()];
+            zones.filter_received(channel, monophonic, voice)?;
+        }
         self.general_midi.translate(channel, message)
     }
 
@@ -610,12 +628,12 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
                 // The Manager Channel's is its own; one received on any Member Channel is
                 // every Member Channel's (section 2.2.5).
                 for each in MidiChannel::all() {
-                    let of_these = if member {
+                    let is_meant = if member {
                         each != manager && self.manager_of(each) == Some(manager)
                     } else {
                         each == manager
                     };
-                    if of_these {
+                    if is_meant {
                         self.read(each, voice, id, |_| None);
                     }
                 }
@@ -957,8 +975,9 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
         let old = self.zones;
         self.zones = layout;
         self.zones_changed = true;
-        let of = |zones: Option<L>, channel| zones.and_then(|zones| zones.manager_of(channel));
-        let moved = |channel| of(old, channel) != of(layout, channel);
+        let manager_in =
+            |zones: Option<L>, channel| zones.and_then(|zones| zones.manager_of(channel));
+        let moved = |channel| manager_in(old, channel) != manager_in(layout, channel);
         for channel in MidiChannel::all().filter(|&channel| moved(channel)) {
             self.general_midi.set_manager(channel, None);
             self.drain();
@@ -967,12 +986,12 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
             self.reset_channels.insert(channel);
         }
         for channel in MidiChannel::all() {
-            if let Some(manager) = of(layout, channel) {
+            if let Some(manager) = manager_in(layout, channel) {
                 self.general_midi.set_manager(channel, Some(manager));
                 self.drain();
             }
             // A zone's mode is its configuration's until a mode message switches it.
-            if of(layout, channel) == Some(channel) {
+            if manager_in(layout, channel) == Some(channel) {
                 let configured = layout.is_some_and(|zones| zones.is_monophonic(channel));
                 let was = old.is_some_and(|zones| zones.is_monophonic(channel));
                 if moved(channel) || configured != was {

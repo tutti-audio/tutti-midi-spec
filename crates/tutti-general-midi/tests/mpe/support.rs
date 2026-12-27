@@ -333,6 +333,11 @@ impl Rig {
         Reading::pitch(&self.receiver, id).map(Semitones::get)
     }
 
+    /// Whether note `id` of a zone sounds.
+    pub(crate) fn zone_note(&self, id: u32) -> bool {
+        self.receiver.zone_channel(id).is_some()
+    }
+
     /// The pressure and third dimension of note `id`, as 7-bit values.
     pub(crate) fn pressure_and_timbre(&self, id: u32) -> Option<(u8, u8)> {
         self.receiver

@@ -183,7 +183,8 @@ fn a_controller_the_manager_routes_does_only_that_on_every_channel() {
     assert_eq!(tuned, [(0, 12.0), (1, 12.0), (2, 12.0), (3, 12.0)]);
 }
 
-/// A released note goes on following a controller that the Manager Channel routes.
+/// A released note goes on following a routed controller, from the Manager Channel and from its
+/// own Member Channel.
 ///
 /// Spec: m1-100/rx/manager-destination-setting
 #[test]
@@ -195,6 +196,8 @@ fn a_released_note_follows_the_managers_routed_controller() {
     rig.lift(1, 60);
     rig.send(0, control_change(16, 127));
     assert_near(rig.pitch(id), 72.0);
+    rig.send(1, control_change(16, 0));
+    assert_near(rig.pitch(id), 60.0);
 }
 
 /// Routing another controller gives CC 74 back: the third dimension returns to its default and

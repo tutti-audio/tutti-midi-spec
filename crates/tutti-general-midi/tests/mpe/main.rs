@@ -14,6 +14,7 @@ mod notes;
 mod replay;
 mod routed;
 mod support;
+mod table;
 mod zones;
 
 #[global_allocator]

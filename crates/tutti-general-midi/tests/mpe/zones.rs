@@ -3,6 +3,7 @@
 use tutti_general_midi::channel::Role;
 use tutti_general_midi::mpe::Receiver;
 use tutti_general_midi::system_message::Status;
+use tutti_midi_set::Set;
 use tutti_mpe::Zones;
 use tutti_mpe::zone::{Configuration, Kind, MemberCount};
 use tutti_ump::{Group, Message};
@@ -196,4 +197,41 @@ fn a_chase_turns_off_the_initialized_zones_that_are_gone() {
     });
     let id = successor.strike(1, 60);
     assert_eq!(successor.receiver.expression(id), None);
+}
+
+/// A GM System message sets the zones up again though the device is in that status already:
+/// the sensitivities stand, Channel 10 is a melody Channel, and the mode is the configured one.
+#[test]
+fn a_second_system_on_sets_the_zones_up_again() {
+    let system_on = Universal::NonRealTime(universal::NonRealTime::GeneralMidi(
+        gm::Mode::Level2SystemOn,
+    ));
+    let mut rig = Rig::general_midi_zone(15);
+    rig.universal(system_on);
+    rig.registered(0, 0, 12);
+    rig.send(1, control_change(126, 1));
+    rig.universal(system_on);
+    assert_eq!(rig.receiver.general_midi().role(channel(9)), Role::Melody);
+    let first = rig.strike(9, 60);
+    rig.strike(9, 62);
+    assert!(rig.zone_note(first), "Mode 4 is over");
+    rig.send(0, bend(0x3FFF));
+    assert_eq!(rig.pitch(first), Some(72.0));
+}
+
+/// Setting the zones in use again stops no note and clears no Channel.
+#[test]
+fn setting_the_same_zones_changes_nothing_of_their_channels() {
+    let mut rig = Rig::lower_zone(3);
+    let id = rig.strike(1, 60);
+    rig.send(1, bend(0x3FFF));
+    rig.send(0, control_change(7, 30));
+    let before = [0, 1, 2, 3].map(|on| rig.state(on));
+    rig.receiver.take_changes();
+    rig.receiver.set_layout(Some(lower(3)));
+    assert_eq!(rig.receiver.events(), []);
+    assert_eq!(rig.receiver.take_changes().reset, Set::EMPTY);
+    assert!(rig.zone_note(id));
+    assert_eq!(rig.pitch(id), Some(108.0));
+    assert_eq!([0, 1, 2, 3].map(|on| rig.state(on)), before);
 }
