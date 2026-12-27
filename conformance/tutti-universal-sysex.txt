@@ -214,7 +214,7 @@ mts/rx/offsets-from-preset | receiver | required | CA-021 and RP-020 | covered |
 mts/rx/offsets-over-program | receiver | required | CA-021 and RP-020 | covered | offsets add to the selected tuning program |
 mts/rx/dumps-stored | receiver | required | CA-020 and CA-021 | covered | key-based and scale or octave dumps are stored |
 m1/device-id/one-per-physical-device | both | recommended | M1 p.35 | na-app | by default a Device ID names one physical device or I/O port, not a channel or a virtual device | M1 p.35: which ID a product takes is its own configuration
-m1/device-id/several-per-device | receiver | permitted | M1 p.35 | informative | a complex device may answer to more than one Device ID | M1 p.35: permitted; universal::Reader takes one DeviceId, so an app makes one Reader for each ID; no test shows it
+m1/device-id/several-per-device | receiver | permitted | M1 p.35 | informative | a complex device may answer to more than one Device ID | M1 p.35: permitted; universal::Reader takes one DeviceId, so a device makes one Reader for each ID; one made for_any_device listens to all and answers to none; no test shows a device with several
 m1/device-id/explain-several | receiver | recommended | M1 p.35 | na-app | a device with several Device IDs explains them in its manual | M1 p.35: product documentation
 m1/device-id/virtual-devices | both | permitted | M1 p.35 | informative | the channel numbers can reach up to sixteen virtual devices at one Device ID | M1 p.35: describes what a device can offer, depending on its capabilities
 m1/tables/sub-id-00 | both | permitted | Table VIIa (T-9, T-10) | informative | sub-ID#1 00 is unused in both Universal ranges | Table VIIa: an unassigned code

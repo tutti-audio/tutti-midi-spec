@@ -3282,3 +3282,25 @@ fn a_message_that_ends_before_a_field_is_truncated() {
         .collect();
     assert_eq!(got, expected);
 }
+
+#[test]
+fn a_reader_for_any_device_takes_every_recipient_and_counts_its_losses() {
+    let group = Group::MIN;
+    let mut reader = universal::Reader::for_any_device(group);
+    let mut push = |bytes: &[u8]| {
+        let message = sysex7::Message::try_from(bytes).expect("a framed message");
+        let received = message
+            .packets(group)
+            .filter_map(|packet| reader.push(packet))
+            .count();
+        (received, reader.losses())
+    };
+    // Master Volume to device 5, to device 0x10 and to all.
+    for (number, id) in [0x05, 0x10, 0x7F].into_iter().enumerate() {
+        let volume = [0xF0, 0x7F, id, 0x04, 0x01, 0x7F, 0x7F, 0xF7];
+        assert_eq!(push(&volume), (1, Losses::ZERO), "{number}");
+    }
+    // A Master Volume cut short, for device 5.
+    let cut = [0xF0, 0x7F, 0x05, 0x04, 0x01, 0x7F, 0xF7];
+    assert_eq!(push(&cut), (0, Losses::lost(1)));
+}

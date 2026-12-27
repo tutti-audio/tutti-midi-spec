@@ -721,3 +721,23 @@ fn a_missing_piece_is_counted_as_lost() {
         (1, 1)
     );
 }
+
+#[test]
+fn it_runs_from_its_start_until_it_stops_or_is_lost() {
+    let mut fed = FedFollower::new();
+    fed.feed_set(example(), 0);
+    assert!(!fed.follower.is_running());
+    fed.feed_set(example(), 1);
+    assert!(fed.follower.is_running());
+    let deadline = fed.follower.deadline().unwrap();
+    fed.follower.on_timeout(deadline, &mut fed.events);
+    assert!(!fed.follower.is_running());
+
+    // Two sets with no advance: it stands.
+    let mut fed = FedFollower::new();
+    fed.feed_set(example(), 0);
+    fed.feed_set(example(), 1);
+    fed.feed_set(example() - 2, 2);
+    fed.feed_set(example() - 4, 3);
+    assert!(!fed.follower.is_running());
+}

@@ -43,6 +43,9 @@ pub enum Received {
 
 /// Collects the Universal messages for one device from a stream of UMP packets.
 ///
+/// A reader [for any device](Self::for_any_device), such as a monitor or a follower of a source,
+/// returns the messages for every Device ID instead.
+///
 /// A SysEx message travels over MIDI 2.0 in several packets. Feed every packet of one group to
 /// [`push`](Self::push). It puts the packets back together, and returns the message when the last
 /// one arrives, if it is for this device or for all devices.
@@ -93,7 +96,8 @@ pub enum Received {
 #[derive(Debug)]
 pub struct Reader {
     group: Group,
-    device: DeviceId,
+    /// `None` accepts every Device ID.
+    device: Option<DeviceId>,
     assembler: sysex7::Assembler<Box<[u8]>>,
     undelivered: Losses,
 }
@@ -104,6 +108,31 @@ impl Reader {
     /// See [the type's example](Self#examples).
     #[must_use]
     pub fn new(group: Group, device: DeviceId) -> Self {
+        Self::with(group, Some(device))
+    }
+
+    /// Creates a reader of the messages of `group` for every Device ID, for one that listens
+    /// and is not itself addressed, such as a monitor or a follower of a source.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_ump::{Group, sysex7};
+    /// use tutti_universal_sysex::universal::Reader;
+    ///
+    /// let group = Group::new(0).unwrap();
+    /// let mut reader = Reader::for_any_device(group);
+    /// let bytes = [0xF0, 0x7F, 0x05, 0x04, 0x01, 0x7F, 0x7F, 0xF7]; // for device 5
+    /// let message = sysex7::Message::try_from(&bytes[..]).unwrap();
+    /// assert!(message.packets(group).any(|packet| reader.push(packet).is_some()));
+    /// assert_eq!(reader.device(), None);
+    /// ```
+    #[must_use]
+    pub fn for_any_device(group: Group) -> Self {
+        Self::with(group, None)
+    }
+
+    fn with(group: Group, device: Option<DeviceId>) -> Self {
         Self {
             group,
             device,
@@ -114,9 +143,10 @@ impl Reader {
         }
     }
 
-    /// Returns the device ID this reader accepts, besides the all-call.
+    /// Returns the device ID this reader accepts, besides the all-call, or `None` for one that
+    /// accepts every ID.
     #[must_use]
-    pub fn device(&self) -> DeviceId {
+    pub fn device(&self) -> Option<DeviceId> {
         self.device
     }
 
@@ -183,11 +213,12 @@ impl Reader {
     fn is_for_us(&self, recipient: Recipient) -> bool {
         match recipient {
             Recipient::AllCall => true,
-            Recipient::Device(device) => device == self.device,
+            Recipient::Device(device) => self.device.is_none_or(|own| own == device),
         }
     }
 
-    /// Returns how many messages for this device could not be returned.
+    /// Returns how many messages for this device could not be returned. For a reader
+    /// [for any device](Self::for_any_device), every recipient is its own.
     ///
     /// # What is counted
     ///
@@ -232,6 +263,6 @@ impl Reader {
 impl Clone for Reader {
     /// Returns a reader of the same group and device with nothing half received.
     fn clone(&self) -> Self {
-        Self::new(self.group, self.device)
+        Self::with(self.group, self.device)
     }
 }

@@ -709,6 +709,32 @@ impl Follower {
             .filter(|_| matches!(self.mode, Mode::Running | Mode::Standing))
     }
 
+    /// Returns whether time runs: from the piece that gives [`Event::Started`] until
+    /// [`Event::Stopped`] or [`Event::Lost`].
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_ump::Instant;
+    /// use tutti_universal_sysex::mtc::{Follower, Rate, TimeCode};
+    ///
+    /// let mut follower = Follower::new();
+    /// let mut events = Vec::new();
+    /// for piece in 0..16u64 {
+    ///     let set = TimeCode::from_frame_count(2 * (piece / 8), Rate::Fps25);
+    ///     let frame = set.quarter_frames().frames()[piece as usize % 8];
+    ///     follower.receive_quarter_frame(frame, Instant::from_micros(piece * 10_000), &mut events);
+    /// }
+    /// assert!(follower.is_running());
+    ///
+    /// follower.on_timeout(follower.deadline().unwrap(), &mut events);
+    /// assert!(!follower.is_running());
+    /// ```
+    #[must_use]
+    pub const fn is_running(&self) -> bool {
+        matches!(self.mode, Mode::Running)
+    }
+
     /// Returns the time code of where the source was last placed.
     ///
     /// See [`receive_full_message`](Self::receive_full_message) for an example.
