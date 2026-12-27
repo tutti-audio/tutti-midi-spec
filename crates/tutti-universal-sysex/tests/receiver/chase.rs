@@ -1,5 +1,6 @@
 //! The chase: the messages that bring a fresh receiver to where another is.
 
+use core::ops::ControlFlow;
 use tutti_midi_receiver::{ReportAmount, ReportCursor, ReportRequest, ReportState};
 use tutti_midi_set::Set;
 use tutti_midi1::parameter_number::Nrpn;
@@ -16,7 +17,7 @@ use tutti_universal_sysex::dls;
 use tutti_universal_sysex::key_based_instrument_control::{
     self as key_based, Control, ControllerNumber as KeyController,
 };
-use tutti_universal_sysex::receiver::Dls;
+use tutti_universal_sysex::receiver::{ChaseCursor, Checkpoint, Dls};
 use tutti_universal_sysex::scalable_polyphony::{ChannelMip, MipTable, MipValue};
 use tutti_universal_sysex::tuning::{
     FrequencyData, KeyChange, KeyChanges, Offsets, ScaleOctave, SingleNoteTuningChangeBank,
@@ -307,4 +308,27 @@ fn a_report_reads_the_routed_controller_where_it_is() {
         }
     }
     assert_eq!(volume, [ControlValue::CENTER]);
+}
+
+/// A target that was just reset was told nothing, so the record of it is a new one, made
+/// without allocating, and takes what is sent afterwards as a new one does.
+#[test]
+fn a_reset_record_is_a_new_one() {
+    let source = told();
+    let record = |record: &mut Checkpoint| {
+        let mut cursor = ChaseCursor::default();
+        let done = source.chase_paced(record, &mut cursor, |_| ControlFlow::Continue(()));
+        assert_eq!(done, Ok(ControlFlow::Continue(())));
+    };
+    let new = Checkpoint::new(source.config());
+    let mut sent = new.clone();
+    record(&mut sent);
+    assert!(sent != new);
+    let mut as_new = new.clone();
+    record(&mut as_new);
+
+    assert_no_alloc::assert_no_alloc(|| sent.reset());
+    assert!(sent == new);
+    record(&mut sent);
+    assert!(sent == as_new);
 }

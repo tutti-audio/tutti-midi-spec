@@ -433,6 +433,35 @@ impl PartialEq for Checkpoint {
 }
 
 impl Checkpoint {
+    /// Makes this the record of a target that was just reset: what [`new`](Self::new) makes,
+    /// in the room it already has. It does not allocate. The Reset All Controllers lists set
+    /// with [`set_reset_lists`](Self::set_reset_lists), which no message changes, stay, and so
+    /// does the count of [`losses`](Self::losses).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_midi_receiver::midi1::{MidiChannel, receiver as midi1};
+    /// # use tutti_midi_receiver::midi1::control_change::ControllerNumber;
+    /// # use tutti_midi_receiver::ChannelSettings;
+    /// use tutti_midi_receiver::{Checkpoint, Config};
+    /// use tutti_ump::midi2::{ChannelVoice, ControlValue};
+    ///
+    /// # let notes = midi1::Config::new(NonZeroUsize::new(16).unwrap());
+    /// # let config = Config::new(notes, ChannelSettings::DEFAULT);
+    /// let mut sent = Checkpoint::new(config);
+    /// let volume = ControllerNumber::CHANNEL_VOLUME;
+    /// sent.record_sent(MidiChannel::MIN, ChannelVoice::control_change(volume, ControlValue::MIN));
+    /// assert_ne!(sent, Checkpoint::new(config));
+    /// sent.reset();
+    /// assert_eq!(sent, Checkpoint::new(config));
+    /// ```
+    pub fn reset(&mut self) {
+        self.record.reset();
+        self.record.output.begin();
+    }
+
     /// Reads a MIDI 1.0 message the way the target's [`Receiver::translate`] does, and returns
     /// the MIDI 2.0 message to give [`record_sent`](Self::record_sent).
     ///

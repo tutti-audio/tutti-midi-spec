@@ -601,3 +601,32 @@ fn a_count_of_channels_that_alone_differs_from_the_start_is_chased() {
     rig.send(0, control_change(126, 3));
     assert_eq!(chase(&rig), [(0, control_change(126, 3))]);
 }
+
+/// A target that was just reset was told nothing, so the record of it is a new one, made
+/// without allocating.
+#[test]
+fn a_reset_record_is_a_new_one() {
+    let mut source = Rig::new(POLY);
+    source.send(1, control_change(7, 1));
+    source.send(1, control_change(126, 1));
+    source.send(2, bend(u32::MAX));
+    source.send(2, registered(0, 12 << 25));
+    source.send(3, control_change(64, 127));
+    let new = Checkpoint::new(source.receiver.config());
+    let record = |record: &mut Checkpoint| {
+        let mut cursor = ChaseCursor::default();
+        let done = source
+            .receiver
+            .chase_paced(record, &mut cursor, |_| ControlFlow::Continue(()));
+        assert_eq!(done, Ok(ControlFlow::Continue(())));
+    };
+    let mut sent = new.clone();
+    record(&mut sent);
+    assert_ne!(sent, new);
+    let as_new = sent.clone();
+
+    assert_no_alloc::assert_no_alloc(|| sent.reset());
+    assert_eq!(sent, new);
+    record(&mut sent);
+    assert_eq!(sent, as_new);
+}

@@ -242,6 +242,26 @@ impl Store {
         true
     }
 
+    /// Makes every table, name and channel offset what [`new`](Self::new) makes them, keeping
+    /// what was [refused](Self::losses). It does not allocate.
+    #[cfg(feature = "receiver")]
+    pub(crate) fn clear(&mut self) {
+        let tables = self.tables.iter_mut().zip(self.names.iter_mut());
+        for ((table, name), stored) in tables.zip(self.stored.iter_mut()) {
+            if core::mem::take(stored) {
+                *table = KeyTable::equal_temperament();
+                *name = Name::BLANK;
+            }
+        }
+        self.clear_offsets();
+    }
+
+    /// Returns `true` if `other` has the same tables, names and channel offsets.
+    #[cfg(feature = "receiver")]
+    pub(crate) fn has_same_tunings(&self, other: &Self) -> bool {
+        self.tables == other.tables && self.names == other.names && self.offsets == other.offsets
+    }
+
     /// Returns the room it was made with.
     #[must_use]
     pub fn capacity(&self) -> Capacity {

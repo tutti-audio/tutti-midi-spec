@@ -338,7 +338,70 @@ pub struct Checkpoint {
     record: Box<Receiver<u8>>,
 }
 
+/// Two records are equal when a chase reads them alike.
+impl PartialEq for Checkpoint {
+    /// It allocates, as [`Checkpoint::new`] does: compare records on the control side.
+    fn eq(&self, other: &Self) -> bool {
+        let [this, other] = [&*self.record, &*other.record];
+        this.channel_voice.checkpoint() == other.channel_voice.checkpoint()
+            && this.store.has_same_tunings(&other.store)
+            && this.master == other.master
+            && this.tuned == other.tuned
+            && this.equal_tempered == other.equal_tempered
+            && this.routes == other.routes
+            && this.routed == other.routed
+            && this.routed_pitch == other.routed_pitch
+            && this.keys == other.keys
+            && this.keyed == other.keyed
+            && this.dls == other.dls
+            && this.mip == other.mip
+    }
+}
+
 impl Checkpoint {
+    /// Makes this the record of a target that was just reset: what [`new`](Self::new) makes,
+    /// in the room it already has. It does not allocate. The Reset All Controllers lists set
+    /// with [`set_reset_lists`](Self::set_reset_lists), which no message changes, stay.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_midi1::{MidiChannel, receiver as midi1};
+    /// # use tutti_midi1::control_change::ControllerNumber;
+    /// # use tutti_midi_receiver::ChannelSettings;
+    /// # use tutti_midi_receiver as channel_voice;
+    /// # use tutti_ump::midi2::{ChannelVoice, ControlValue};
+    /// # use tutti_universal_sysex::receiver::{Checkpoint, Config};
+    /// # use tutti_universal_sysex::tuning::Capacity;
+    /// # let notes = midi1::Config::new(NonZeroUsize::new(16).unwrap());
+    /// # let channel_voice = channel_voice::Config::new(notes, ChannelSettings::DEFAULT);
+    /// # let config = Config::new(channel_voice, Capacity::DEFAULT);
+    /// let mut sent = Checkpoint::new(config);
+    /// let volume = ControllerNumber::CHANNEL_VOLUME;
+    /// sent.record_sent(MidiChannel::MIN, ChannelVoice::control_change(volume, ControlValue::MIN));
+    /// sent.reset();
+    /// assert!(sent == Checkpoint::new(config));
+    /// ```
+    pub fn reset(&mut self) {
+        let record = &mut *self.record;
+        record.channel_voice.reset();
+        record.store.clear();
+        record.master = Master::new();
+        record.tuned = MidiChannel::all().collect();
+        record.equal_tempered = Set::masked(0);
+        record.routes = [Route::default(); 16];
+        record.routed = MidiChannel::all().collect();
+        record.routed_pitch = [RoutedPitch::NONE; 16];
+        record.keys.clear_all();
+        record.keyed = MidiChannel::all().collect();
+        record.dls = Dls::Off;
+        record.follow_dls_lists();
+        record.mip = None;
+        record.sounding.clear();
+        record.begin();
+    }
+
     /// Makes the record of a target that was told nothing: a receiver of `config` with no
     /// notes. It allocates what one does.
     ///
