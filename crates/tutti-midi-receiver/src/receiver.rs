@@ -758,6 +758,9 @@ impl Receiver<u8> {
     /// assert_eq!(record.group(), Group::MAX);
     /// ```
     pub fn set_group(&mut self, group: Group) {
+        if self.group == group {
+            return;
+        }
         let read = self.parser_state();
         self.group = group;
         self.restore_parser_state(&read);
@@ -2090,6 +2093,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
         self.output.begin();
         let pitch = self.channel_parts(channel);
         self.channels[channel.index()] = *start;
+        self.channels[channel.index()].write_differences(&self.config.start);
         self.moved[channel.index()] = ItemSet::EMPTY;
         for owner in Parameter::owners(channel.index()) {
             self.parameters.clear(owner);

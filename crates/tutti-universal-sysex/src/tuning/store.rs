@@ -193,6 +193,8 @@ pub struct Store {
     tables: Box<[KeyTable]>,
     /// Each table's name.
     names: Box<[Name]>,
+    /// Whether each table was stored to: each other is as [`new`](Self::new) makes it.
+    stored: Box<[bool]>,
     /// Each channel's Scale/Octave offsets, C to B.
     offsets: [[Semitones; 12]; 16],
     /// Messages for a bank or program there is no room for.
@@ -211,6 +213,7 @@ impl Store {
             tables: vec![KeyTable::equal_temperament(); n].into_boxed_slice(),
             names: vec![Name::BLANK; n].into_boxed_slice(),
             offsets: [[Semitones::new(0.0); 12]; 16],
+            stored: vec![false; n].into_boxed_slice(),
             refused: Losses::ZERO,
         }
     }
@@ -226,6 +229,7 @@ impl Store {
             tables,
             names,
             offsets,
+            stored,
             refused: _,
         } = from;
         if *capacity != self.capacity {
@@ -233,6 +237,7 @@ impl Store {
         }
         self.tables.copy_from_slice(tables);
         self.names.copy_from_slice(names);
+        self.stored.copy_from_slice(stored);
         self.offsets = *offsets;
         true
     }
@@ -316,6 +321,7 @@ impl Store {
         let i = self
             .index(bank, program)
             .ok_or(NoSuchTuning { bank, program })?;
+        self.mark(i);
         self.names[i] = name;
         Ok(())
     }
@@ -342,7 +348,21 @@ impl Store {
             self.refused += Losses::refused(1);
             return None;
         };
+        self.mark(i);
         Some(&mut self.tables[i])
+    }
+
+    fn mark(&mut self, i: usize) {
+        if let Some(stored) = self.stored.get_mut(i) {
+            *stored = true;
+        }
+    }
+
+    /// Whether the table or the name of `bank` and `program` was ever stored to.
+    #[cfg(feature = "receiver")]
+    pub(crate) fn is_stored(&self, bank: U7, program: U7) -> bool {
+        self.index(bank, program)
+            .is_some_and(|i| self.stored.get(i) == Some(&true))
     }
 
     /// Replaces the table of `program` of `bank`, with your own tunings.
@@ -374,6 +394,7 @@ impl Store {
         let i = self
             .index(bank, program)
             .ok_or(NoSuchTuning { bank, program })?;
+        self.mark(i);
         self.tables[i] = table;
         self.names[i] = Name::BLANK;
         Ok(())

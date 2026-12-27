@@ -3,7 +3,7 @@
 use core::ops::ControlFlow;
 
 use tutti_midi_receiver::{
-    CapacityMismatch, ChannelItem, ChaseCursor, Checkpoint, PerNote, PerNoteCapacity,
+    CapacityMismatch, ChannelItem, ChannelValue, ChaseCursor, Checkpoint, PerNote, PerNoteCapacity,
 };
 use tutti_midi1::parameter_number::Nrpn;
 use tutti_ump::stream::Protocol;
@@ -451,4 +451,27 @@ fn midi1_control(on: MidiChannel, number: u8, value: u8) -> Ump {
     let voice =
         tutti_midi1::channel_voice::Message::control_change(controller, U7::new(value).unwrap());
     Message::midi1(on, voice).into()
+}
+
+/// An app gives a channel values of a start of its own, which no message told: the walk, which
+/// passes over what was never written, still finds them.
+#[test]
+fn a_value_taken_from_another_start_is_chased() {
+    let range = Semitones::new(12.0);
+    let start = ChannelSettings::DEFAULT.with_pitch_bend_sensitivity(range);
+    let channel = channel(5);
+    let reset = |source: &mut Receiver<u32>| source.reset_channel(channel, &start);
+    let returned = |source: &mut Receiver<u32>| {
+        let item = ChannelItem::Value(ChannelValue::PitchBendSensitivity);
+        source.return_item(channel, item, &start, |_, _| Semitones::new(0.0));
+    };
+    let ways: [&dyn Fn(&mut Receiver<u32>); 2] = [&reset, &returned];
+    for (way, set) in ways.into_iter().enumerate() {
+        let mut source = receiver();
+        set(&mut source);
+        let mut target = Target::new();
+        assert!(target.take(&source, &mut ChaseCursor::default(), 100));
+        let had = target.receiver.channel(channel).pitch_bend_sensitivity();
+        assert_eq!(had, range, "way {way}");
+    }
 }

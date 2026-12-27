@@ -18,6 +18,7 @@ use tutti_universal_sysex::key_based_instrument_control::{
 };
 use tutti_universal_sysex::receiver::{ChaseCursor, Checkpoint, TUNING_DUMP_PACKETS};
 use tutti_universal_sysex::scalable_polyphony::{ChannelMip, MipTable, MipValue};
+use tutti_universal_sysex::tuning::{KeyTable, Name};
 
 use super::*;
 
@@ -82,7 +83,8 @@ fn any(random: &mut SplitMix64) -> Sent {
     let system = |message| sent(Recipient::AllCall, message);
     match kind {
         0..=2 => {
-            let number = random.pick(&[1, 7, 10, 11, 64, 66, 71, 91, 93, 3, 9]);
+            // The last two are Data Increment and Decrement.
+            let number = random.pick(&[1, 7, 10, 11, 64, 66, 71, 91, 93, 3, 9, 96, 97]);
             let controller = ControllerNumber::new(number).unwrap();
             voice(ChannelVoice::control_change(controller, seven))
         }
@@ -105,7 +107,8 @@ fn any(random: &mut SplitMix64) -> Sent {
             voice(registered(rpn, u32::from(number) << 25))
         }
         7 => voice(ChannelVoice::AssignableController {
-            controller: Nrpn::new(u7(1), u7(random.below(3) as u8)),
+            // Bank 120 is SoundFont's generators, which are settings.
+            controller: Nrpn::new(u7(random.pick(&[1, 120])), u7(random.below(3) as u8)),
             // What a Data Entry of two bytes carries.
             value: ControlValue::from_u14(U14::new(u16::from(value) * 129).unwrap()),
         }),
@@ -385,11 +388,38 @@ impl Target {
                     ChannelVoice::RegisteredController { .. }
                         | ChannelVoice::AssignableController { .. }
                 );
-            if !unheard && !refused {
+            // A pedal or switch goes by the position the notes have it in, below.
+            let switch = matches!(voice, ChannelVoice::ControlChange { controller, .. }
+                if (64..70).contains(&controller.get()));
+            if !unheard && !refused && !switch {
                 left.push(voice);
             }
         });
         assert_eq!(left, [], "{what}");
+        let pedals = |of: &Receiver<u32>| {
+            let mut down = [false; 6];
+            of.channel_voice_receiver().chase(|packet| {
+                if let Ok(Message::Midi2ChannelVoice(
+                    address,
+                    ChannelVoice::ControlChange { controller, value },
+                )) = packet.decode()
+                    && address.channel == on
+                    && Some(controller.get()) != routed
+                    && let Some(at) = usize::from(controller.get()).checked_sub(64)
+                    && at < down.len()
+                {
+                    down[at] = value.to_u7().is_on();
+                }
+            });
+            down
+        };
+        let mut wanted = pedals(source);
+        if let Some(at) = routed.and_then(|number| number.checked_sub(64))
+            && let Some(pedal) = wanted.get_mut(usize::from(at))
+        {
+            *pedal = false;
+        }
+        assert_eq!(pedals(target), wanted, "{what}: pedals");
         if !(protocol == Protocol::Midi1 && routed == Some(6)) {
             for (parameter, value) in source.channel_voice_receiver().parameters(on) {
                 let had = target.channel_voice_receiver().parameter(on, parameter);
@@ -431,9 +461,42 @@ impl Target {
     }
 }
 
+/// What an app does to the source with no message: each moves values a chase has to find.
+fn act(source: &mut Receiver<u32>, random: &mut SplitMix64) {
+    let on = channel(random.below(3) as u8);
+    let start = INITIAL.with_midi1(ControllerNumber::PAN, u7(random.seven()));
+    let program = u7(random.below(3) as u8);
+    match random.below(8) {
+        0 => source.reset(),
+        1 => source.reset_channel(on, &start),
+        2 => source.copy_channel(on, channel(random.below(3) as u8)),
+        3 => source.reset_controllers(on),
+        4 => source.clear_channel(on),
+        5 => {
+            let kept = source.checkpoint();
+            source.reset();
+            source.restore(&kept).unwrap();
+        }
+        6 => {
+            let table = KeyTable::from_pitches(|number| {
+                Some(Semitones::new(f64::from(number.get().min(126) + 1)))
+            });
+            source.set_table(U7::MIN, program, table.unwrap()).unwrap();
+        }
+        _ => {
+            let name = Name::new([u7(b'a' + random.below(3) as u8); 16]);
+            source.set_name(U7::MIN, program, name).unwrap();
+        }
+    }
+}
+
 fn play(source: &mut Receiver<u32>, random: &mut SplitMix64, count: u64) {
     for _ in 0..random.below(count) {
-        hear(source, any(random));
+        if random.below(24) == 0 {
+            act(source, random);
+        } else {
+            hear(source, any(random));
+        }
     }
 }
 

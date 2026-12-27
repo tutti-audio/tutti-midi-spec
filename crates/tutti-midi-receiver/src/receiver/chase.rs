@@ -4,7 +4,8 @@
 //! from two ends, the one that is wanted and the one the target has, so that a chase, a return to
 //! the start and the chases that are paced are one walk.
 
-use core::ops::ControlFlow;
+use core::cell::OnceCell;
+use core::ops::{ControlFlow, Range};
 
 use tutti_midi_set::Set;
 use tutti_midi1::MidiChannel;
@@ -258,6 +259,7 @@ fn walk<S: Copy + Eq, T: Copy + Eq>(
     basic: &dyn Fn(MidiChannel) -> bool,
     protocol: Protocol,
     from: u32,
+    skip: bool,
     visit: &mut dyn FnMut(Found) -> ControlFlow<()>,
 ) -> ControlFlow<()> {
     let midi1 = protocol == Protocol::Midi1;
@@ -278,6 +280,9 @@ fn walk<S: Copy + Eq, T: Copy + Eq>(
         && !kept.is_empty()
     {
         for channel in MidiChannel::all().skip((from / KEYS) as usize) {
+            if kept.is_empty_in(notes_of(channel)) {
+                continue;
+            }
             for (key, number) in (0..).zip((0..).map_while(NoteNumber::new)) {
                 let at = u32::from(channel.get()) * KEYS + key;
                 if at < from {
@@ -299,6 +304,24 @@ fn walk<S: Copy + Eq, T: Copy + Eq>(
         let at = from.saturating_sub(base);
         let place = |slot: u32| CHANNELS + base + slot;
         let (source, target) = (source.view(channel), target.view(channel));
+        // What a write may have moved from the start both ends descend from. Where neither
+        // end was written and nothing else of the channel differs, there is nothing to
+        // compare.
+        let unwritten = source.settings.unwritten_with(target.settings);
+        let no_values = wanted_pools.is_none_or(|(parameters, values)| {
+            let [registered, assignable] = Parameter::owners(channel.index());
+            values.is_empty_in(notes_of(channel))
+                && parameters.is_empty_in(registered..assignable + 1)
+        });
+        if skip
+            && unwritten
+            && no_values
+            && source.mode == target.mode
+            && source.down == target.down
+            && (!midi1 || source.selection == target.selection)
+        {
+            continue;
+        }
         // The message of a Mode or of the glide source, which a channel as a whole has.
         let of_mode = |value| {
             let wanted = Channel {
@@ -323,14 +346,27 @@ fn walk<S: Copy + Eq, T: Copy + Eq>(
         }
         if at < SWITCHES {
             let mut items = ItemSet::EMPTY;
-            source.settings.differences(target.settings, &mut items);
+            if !skip || source.settings.mostly_written_with(target.settings) {
+                source.settings.differences(target.settings, &mut items);
+            } else if !unwritten {
+                let of = source.settings.written_with(target.settings);
+                source
+                    .settings
+                    .differences_of(target.settings, of, &mut items);
+            }
             // The pedals and switches go by the position the notes have them in, last.
             for controller in SWITCH_CONTROLLERS {
                 if let Some(controller) = DataController::new(controller) {
                     items.remove(ChannelItem::Controller(controller));
                 }
             }
-            for rank in 1..=LAST_RANK {
+            let glides = source.mode.source.is_some() && source.mode.source != target.mode.source;
+            let ranks = if glides || items != ItemSet::EMPTY {
+                LAST_RANK
+            } else {
+                0
+            };
+            for rank in 1..=ranks {
                 let rank_at = ITEMS + u32::from(rank) * RANK;
                 if at >= rank_at + RANK {
                     continue;
@@ -403,7 +439,11 @@ fn walk<S: Copy + Eq, T: Copy + Eq>(
                     wire(place(slot + 1), channel, voices([Some(message), None]))?;
                 }
             }
-            let first_note = at.saturating_sub(NOTES) / NOTE;
+            let first_note = if values.is_empty_in(notes_of(channel)) {
+                KEYS
+            } else {
+                at.saturating_sub(NOTES) / NOTE
+            };
             for (key, note) in (0..)
                 .zip((0..).map_while(NoteNumber::new))
                 .skip(first_note as usize)
@@ -453,6 +493,12 @@ fn voices(messages: [Option<ChannelVoice>; 2]) -> [Option<Wire>; 2] {
     messages.map(|message| message.map(Wire::Voice))
 }
 
+/// The per-note pool's owners of `channel`.
+fn notes_of(channel: MidiChannel) -> Range<usize> {
+    let first = channel.index() * KEYS as usize;
+    first..first + KEYS as usize
+}
+
 /// The first step of the walk from `from` on.
 fn first<S: Copy + Eq, T: Copy + Eq>(
     source: &End<'_, S>,
@@ -460,9 +506,10 @@ fn first<S: Copy + Eq, T: Copy + Eq>(
     basic: &dyn Fn(MidiChannel) -> bool,
     protocol: Protocol,
     from: u32,
+    skip: bool,
 ) -> Option<Found> {
     let mut first = None;
-    let _: ControlFlow<()> = walk(source, target, basic, protocol, from, &mut |found| {
+    let _: ControlFlow<()> = walk(source, target, basic, protocol, from, skip, &mut |found| {
         first = Some(found);
         ControlFlow::Break(())
     });
@@ -571,7 +618,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
             start,
             modes: &modes,
         };
-        self.write_all(&End::Of(self), &target, emit);
+        self.write_all(&End::Of(self), &target, *start == self.config.start, emit);
     }
 
     /// Writes the messages that put a target back to the start of this receiver's
@@ -624,7 +671,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
             start: &self.config.start,
             modes: &modes,
         };
-        self.write_all(&source, &End::Of(self), emit);
+        self.write_all(&source, &End::Of(self), true, emit);
     }
 
     /// Writes [`chase_to_start`](Self::chase_to_start)'s messages of one channel, for before a
@@ -761,13 +808,17 @@ impl<Id: Copy + Eq> Receiver<Id> {
     ) -> Result<ControlFlow<()>, CapacityMismatch> {
         self.check_record(told.channel_voice())?;
         let protocol = cursor.protocol;
+        let skip = OnceCell::new();
         Ok(self.pace(told, cursor, emit, |told, from| {
+            // A record of another start was written from that one.
+            let skip = *skip.get_or_init(|| told.channel_voice().config.start == self.config.start);
             first(
                 &End::Of(self),
                 &End::Of(told.channel_voice()),
                 &|channel| self.is_basic(channel),
                 protocol,
                 from,
+                skip,
             )
         }))
     }
@@ -855,7 +906,9 @@ impl<Id: Copy + Eq> Receiver<Id> {
         self.check_record(told.channel_voice())?;
         let modes = |channel: MidiChannel| self.start_modes[channel.index()];
         let protocol = cursor.protocol;
+        let skip = OnceCell::new();
         Ok(self.pace(told, cursor, emit, |told, from| {
+            let skip = *skip.get_or_init(|| told.channel_voice().config.start == self.config.start);
             let source = End::<u8>::Start {
                 start: &self.config.start,
                 modes: &modes,
@@ -866,6 +919,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
                 &|channel| self.is_basic(channel),
                 protocol,
                 from,
+                skip,
             )
         }))
     }
@@ -982,7 +1036,10 @@ impl<Id: Copy + Eq> Receiver<Id> {
             let (channel, message) = match cursor.current.or_else(|| cursor.pending.take()) {
                 Some(current) => current,
                 None => {
-                    let Some(found) = step(told, cursor.place) else {
+                    let found = (cursor.place != END)
+                        .then(|| step(told, cursor.place))
+                        .flatten();
+                    let Some(found) = found else {
                         cursor.place = END;
                         return ControlFlow::Continue(());
                     };
@@ -1031,12 +1088,13 @@ impl<Id: Copy + Eq> Receiver<Id> {
         &self,
         source: &End<'_, S>,
         target: &End<'_, T>,
+        skip: bool,
         mut emit: impl FnMut(Ump),
     ) {
         let basic = |channel| self.is_basic(channel);
         // The visitor breaks nowhere, so the walk ends where its places end.
         let protocol = Protocol::Midi2;
-        let _: ControlFlow<()> = walk(source, target, &basic, protocol, 0, &mut |found| {
+        let _: ControlFlow<()> = walk(source, target, &basic, protocol, 0, skip, &mut |found| {
             for message in [Some(found.message), found.then].into_iter().flatten() {
                 if let Wire::Voice(voice) = message {
                     emit(self.packet(found.channel, voice));

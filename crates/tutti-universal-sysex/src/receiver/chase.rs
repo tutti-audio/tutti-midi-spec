@@ -7,7 +7,7 @@
 use core::ops::ControlFlow;
 
 use tutti_midi_receiver as channel_voice;
-use tutti_midi_receiver::{ChannelItem, ChaseRecord, DataController};
+use tutti_midi_receiver::{ChannelItem, ChaseRecord, DataController, ValuePool};
 use tutti_midi_set::Set;
 use tutti_midi1::channel_voice::{self as midi1_voice, NoteNumber};
 use tutti_midi1::control_change::ControllerNumber;
@@ -333,10 +333,6 @@ impl<Id: Copy + Eq> Source<'_, Id> {
             source.controller_destinations(channel)
         })
     }
-
-    fn has_no_keys(self) -> bool {
-        self.0.is_none_or(|source| source.keys.is_empty())
-    }
 }
 
 fn non_real_time(message: NonRealTime) -> Next {
@@ -391,6 +387,10 @@ fn next_tuning<Id: Copy + Eq>(
     let bank = u8::try_from(place / programs).ok().and_then(U7::new)?;
     let program = u8::try_from(place % programs).ok().and_then(U7::new)?;
     let equal = KeyTable::equal_temperament();
+    let stored = |of: &Store| of.is_stored(bank, program);
+    if !source.0.is_some_and(|source| stored(&source.store)) && !stored(&told.store) {
+        return None;
+    }
     let (table, name) = match source.0 {
         Some(source) => (
             source.store.table(bank, program)?,
@@ -942,8 +942,6 @@ impl<Id: Copy + Eq> Receiver<Id> {
             Stage::ScaleOctave => 16,
             Stage::Routes => 16 * 4,
             Stage::Positions => 16 * 2,
-            // Nothing to compare where neither has a key value.
-            Stage::Keys if source.has_no_keys() && told.keys.is_empty() => 0,
             Stage::Keys => 16 * 128,
             Stage::Mip => 1,
             Stage::Channels | Stage::End => 0,
@@ -951,6 +949,15 @@ impl<Id: Copy + Eq> Receiver<Id> {
         while cursor.place < places {
             let place = cursor.place;
             cursor.place += 1;
+            // A channel neither end has a key value on is passed whole.
+            if cursor.stage == Stage::Keys && place.is_multiple_of(128) {
+                let channel = place as usize..place as usize + 128;
+                let none = |of: &ValuePool| of.is_empty_in(channel.clone());
+                if source.0.is_none_or(|source| none(&source.keys)) && none(&told.keys) {
+                    cursor.place = place + 128;
+                    continue;
+                }
+            }
             let found = match cursor.stage {
                 Stage::Dls => next_dls(source, told, place),
                 Stage::Tuning => next_tuning(source, told, place),

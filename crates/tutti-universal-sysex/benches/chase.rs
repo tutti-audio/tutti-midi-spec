@@ -8,9 +8,13 @@ use std::hint::black_box;
 use criterion::{BatchSize, Criterion, criterion_group, criterion_main};
 use tutti_midi_receiver as channel_voice;
 use tutti_midi_receiver::ChannelSettings;
+use tutti_midi1::MidiChannel;
 use tutti_midi1::channel_voice::NoteNumber;
+use tutti_midi1::control_change::ControllerNumber;
+use tutti_midi1::parameter_number::Rpn;
 use tutti_midi1::{U7, U14, receiver as midi1};
 use tutti_ump::Group;
+use tutti_ump::midi2::{ChannelVoice, ControlValue};
 use tutti_ump::stream::Protocol;
 use tutti_universal_sysex::receiver::{ChaseCursor, Checkpoint, Config, Receiver};
 use tutti_universal_sysex::tuning::{
@@ -54,6 +58,32 @@ fn retuned(programs: u8) -> Receiver<u32> {
     receiver
 }
 
+/// A usual song: each channel a program, volume, pan, two sends and a bend range.
+fn song() -> Receiver<u32> {
+    let mut receiver = Receiver::new(Group::MIN, config());
+    for channel in MidiChannel::all() {
+        let mut send = |message| {
+            receiver.receive(channel, message, 0, |_| None);
+        };
+        send(ChannelVoice::ProgramChange {
+            program: U7::new(24).unwrap(),
+            bank: None,
+        });
+        for number in [7, 10, 91, 93] {
+            let controller = ControllerNumber::new(number).unwrap();
+            send(ChannelVoice::control_change(
+                controller,
+                ControlValue::new(3 << 29),
+            ));
+        }
+        send(ChannelVoice::RegisteredController {
+            controller: Rpn::PITCH_BEND_SENSITIVITY,
+            value: ControlValue::new(12 << 25),
+        });
+    }
+    receiver
+}
+
 fn walk(source: &Receiver<u32>, told: &mut Checkpoint, cursor: &mut ChaseCursor) -> usize {
     let mut packets = 0;
     let flow = source.chase_paced(told, cursor, |packet| {
@@ -66,6 +96,25 @@ fn walk(source: &Receiver<u32>, told: &mut Checkpoint, cursor: &mut ChaseCursor)
 }
 
 fn chase(criterion: &mut Criterion) {
+    let source = song();
+    let fresh = Checkpoint::new(config());
+    criterion.bench_function("chase/song/first_call_of_a_fresh_target", |bencher| {
+        bencher.iter_batched_ref(
+            || fresh.clone(),
+            |told| {
+                source.chase_paced(told, &mut ChaseCursor::default(), |packet| {
+                    black_box(packet);
+                    ControlFlow::Break(())
+                })
+            },
+            BatchSize::LargeInput,
+        );
+    });
+    let mut told = fresh.clone();
+    walk(&source, &mut told, &mut ChaseCursor::default());
+    criterion.bench_function("chase/song/nothing_from_a_fresh_cursor", |bencher| {
+        bencher.iter(|| walk(&source, &mut told, &mut ChaseCursor::default()));
+    });
     for programs in [0, 128] {
         let source = retuned(programs);
         for (protocol, label) in [(Protocol::Midi2, "midi2"), (Protocol::Midi1, "midi1")] {

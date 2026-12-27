@@ -3,6 +3,7 @@
 use alloc::boxed::Box;
 use alloc::vec;
 use core::hash::{Hash, Hasher};
+use core::ops::Range;
 use tutti_ump::midi2::ControlValue;
 
 /// No entry: the end of a list.
@@ -205,6 +206,28 @@ impl ValuePool {
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.len == 0
+    }
+
+    /// Returns whether no owner of `owners` has a value, at the cost of a look at each owner.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_receiver::ValuePool;
+    /// use tutti_ump::midi2::ControlValue;
+    ///
+    /// let mut pool = ValuePool::new(256, 4);
+    /// pool.insert(128, 0, ControlValue::MAX);
+    /// assert!(pool.is_empty_in(0..128));
+    /// assert!(!pool.is_empty_in(128..256));
+    /// ```
+    #[must_use]
+    pub fn is_empty_in(&self, owners: Range<usize>) -> bool {
+        self.is_empty()
+            || self
+                .heads
+                .get(owners)
+                .is_none_or(|heads| heads.iter().all(|&head| head == NONE))
     }
 
     /// Makes the values of `to` those of `from`. Returns how many there was no room for.

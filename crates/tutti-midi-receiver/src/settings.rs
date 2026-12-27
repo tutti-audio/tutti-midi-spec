@@ -140,7 +140,7 @@ pub enum Changed {
 ///
 /// [`controller`](ChannelSettings::controller) returns a pair's 14 bits scaled to 32 (M2-115
 /// section 3). Its top 7 bits are the MSB and its top 14 the pair.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug)]
 pub struct ChannelSettings {
     /// The value of each Control Change, by number. For an MSB of `pairs`, the pair's 14 bits
     /// scaled to 32, so that each fact has one reading.
@@ -171,6 +171,48 @@ pub struct ChannelSettings {
     told: Set<ControllerNumber>,
     /// Local Control (CC 122).
     local_control: bool,
+    /// The items written since the settings were a start a chase knows, but for the
+    /// controllers `told` has: each other item has the value that start gives it. It is no
+    /// setting, and no part of equality.
+    written: ItemSet,
+}
+
+impl PartialEq for ChannelSettings {
+    fn eq(&self, other: &Self) -> bool {
+        let Self {
+            controllers,
+            pairs,
+            pressure,
+            modulation_depth_range,
+            pitch_bend,
+            pitch_bend_sensitivity,
+            coarse,
+            fine,
+            generators,
+            tuning_bank,
+            tuning_program,
+            program,
+            per_note_pitch_bend_sensitivity,
+            told,
+            local_control,
+            written: _,
+        } = self;
+        *controllers == other.controllers
+            && *pairs == other.pairs
+            && *pressure == other.pressure
+            && *modulation_depth_range == other.modulation_depth_range
+            && *pitch_bend == other.pitch_bend
+            && *pitch_bend_sensitivity == other.pitch_bend_sensitivity
+            && *coarse == other.coarse
+            && *fine == other.fine
+            && *generators == other.generators
+            && *tuning_bank == other.tuning_bank
+            && *tuning_program == other.tuning_program
+            && *program == other.program
+            && *per_note_pitch_bend_sensitivity == other.per_note_pitch_bend_sensitivity
+            && *told == other.told
+            && *local_control == other.local_control
+    }
 }
 
 /// The MSBs, controllers 0 to 31.
@@ -217,6 +259,7 @@ impl ChannelSettings {
             per_note_pitch_bend_sensitivity: Semitones::new(48.0),
             told: Set::EMPTY,
             local_control: true,
+            written: ItemSet::EMPTY,
         };
         let mut number = *SOUND_CONTROLLERS.start();
         while number <= *SOUND_CONTROLLERS.end() {
@@ -326,11 +369,13 @@ impl ChannelSettings {
 
     /// Takes a Program Change. One that names no bank keeps the bank (M2-104 section 7.4.9).
     pub(crate) fn set_program(&mut self, number: U7, bank: Option<Bank>) {
+        self.write_value(ChannelValue::Program);
         let bank = bank.or_else(|| self.program.and_then(|program| program.bank));
         self.program = Some(Program { bank, number });
     }
 
     pub(crate) fn set_per_note_pitch_bend_sensitivity(&mut self, range: Semitones) {
+        self.write_value(ChannelValue::PerNotePitchBendSensitivity);
         self.per_note_pitch_bend_sensitivity = range;
     }
 
@@ -458,6 +503,7 @@ impl ChannelSettings {
         let Some(controller) = ControllerNumber::new(number) else {
             return;
         };
+        self.write_controller(number);
         let fresh = from;
         self.controllers[usize::from(number)] = fresh.controller(controller);
         if controller == ControllerNumber::LOCAL_CONTROL {
@@ -678,6 +724,7 @@ impl ChannelSettings {
     /// assert_eq!(channel.pressure(), Normalized::MAX);
     /// ```
     pub fn set_pressure(&mut self, pressure: Normalized) {
+        self.write_value(ChannelValue::Pressure);
         self.pressure = pressure;
     }
 
@@ -699,6 +746,7 @@ impl ChannelSettings {
     /// assert_eq!(channel.pitch(), Semitones::new(1.0));
     /// ```
     pub fn set_pitch_bend(&mut self, position: Bipolar) {
+        self.write_value(ChannelValue::PitchBend);
         self.pitch_bend = position;
     }
 
@@ -731,6 +779,16 @@ impl ChannelSettings {
     /// assert_eq!(channel.set_registered(Rpn::TUNING_BANK_SELECT, twelve), None);
     /// ```
     pub fn set_registered(&mut self, rpn: Rpn, data: DataEntry) -> Option<Changed> {
+        let value = match rpn {
+            Rpn::PITCH_BEND_SENSITIVITY => Some(ChannelValue::PitchBendSensitivity),
+            Rpn::CHANNEL_FINE_TUNING => Some(ChannelValue::FineTuning),
+            Rpn::CHANNEL_COARSE_TUNING => Some(ChannelValue::CoarseTuning),
+            Rpn::MODULATION_DEPTH_RANGE => Some(ChannelValue::ModulationDepthRange),
+            _ => None,
+        };
+        if let Some(value) = value {
+            self.write_value(value);
+        }
         match rpn {
             // Cents of 100 or more are no cents: the entry is refused.
             Rpn::PITCH_BEND_SENSITIVITY => {
@@ -773,6 +831,9 @@ impl ChannelSettings {
             && let Some(generator) = self.generators.get_mut(usize::from(nrpn.index().get()))
         {
             *generator = value;
+            if let Some(generator) = Generator::new(nrpn.index().get()) {
+                self.written.insert(ChannelItem::Generator(generator));
+            }
         }
     }
 
@@ -856,6 +917,7 @@ impl ChannelSettings {
     /// assert_eq!((channel.tuning_program().get(), channel.tuning_bank().get()), (3, 1));
     /// ```
     pub fn set_tuning_program(&mut self, program: U7) {
+        self.write_value(ChannelValue::TuningProgram);
         self.tuning_program = program;
     }
 
@@ -865,6 +927,7 @@ impl ChannelSettings {
     ///
     /// See the example on [`set_tuning_program`](Self::set_tuning_program).
     pub fn set_tuning_bank(&mut self, bank: U7) {
+        self.write_value(ChannelValue::TuningBank);
         self.tuning_bank = bank;
     }
 
@@ -1278,6 +1341,74 @@ impl ChannelSettings {
     /// Adds to `items` those that differ from `from`'s. A new field does not compile until it is
     /// compared here.
     pub(crate) fn differences(&self, from: &Self, items: &mut ItemSet) {
+        self.differences_of(from, ChannelItem::all(), items);
+    }
+
+    /// Whether nothing was written to `self` or `other` since the start.
+    pub(crate) fn unwritten_with(&self, other: &Self) -> bool {
+        self.written == ItemSet::EMPTY
+            && other.written == ItemSet::EMPTY
+            && self.told == Set::EMPTY
+            && other.told == Set::EMPTY
+    }
+
+    /// Whether so much was told that comparing every item costs less than gathering them.
+    pub(crate) fn mostly_written_with(&self, other: &Self) -> bool {
+        self.told.len() + other.told.len() > 64
+    }
+
+    /// The controllers and generators a write may have moved from a start, those of `self`
+    /// and of `other`, some of them twice.
+    pub(crate) fn written_with<'a>(
+        &'a self,
+        other: &'a Self,
+    ) -> impl Iterator<Item = ChannelItem> + 'a {
+        let told = self.told.union(other.told);
+        // An LSB is compared with its MSB.
+        let told = told.iter().filter_map(DataController::new);
+        let written = self.written.iter().chain(other.written.iter());
+        written.chain(told.map(ChannelItem::Controller))
+    }
+
+    /// Marks each item whose value `start` does not give it, for settings taken whole from
+    /// another start.
+    pub(crate) fn write_differences(&mut self, start: &Self) {
+        let mut items = ItemSet::EMPTY;
+        self.differences(start, &mut items);
+        self.written |= items;
+    }
+
+    fn write_value(&mut self, value: ChannelValue) {
+        self.written.insert(ChannelItem::Value(value));
+    }
+
+    /// A controller, with the MSB of an LSB, and Local Control where the number is that.
+    fn write_controller(&mut self, number: u8) {
+        if number == ControllerNumber::LOCAL_CONTROL.get() {
+            self.write_value(ChannelValue::LocalControl);
+        }
+        let pair = if (LSB_OFFSET..2 * LSB_OFFSET).contains(&number) {
+            [Some(number), Some(number - LSB_OFFSET)]
+        } else if number < LSB_OFFSET {
+            [Some(number), Some(number + LSB_OFFSET)]
+        } else {
+            [Some(number), None]
+        };
+        for number in pair.into_iter().flatten() {
+            if let Some(data) = ControllerNumber::new(number).and_then(DataController::new) {
+                self.written.insert(ChannelItem::Controller(data));
+            }
+        }
+    }
+
+    /// [`differences`](Self::differences) among the controllers and generators of `of`, and
+    /// every channel value.
+    pub(crate) fn differences_of(
+        &self,
+        from: &Self,
+        of: impl Iterator<Item = ChannelItem>,
+        items: &mut ItemSet,
+    ) {
         let Self {
             controllers,
             pairs: _,
@@ -1294,6 +1425,7 @@ impl ChannelSettings {
             per_note_pitch_bend_sensitivity,
             told,
             local_control,
+            written: _,
         } = self;
         let channel_values = [
             (ChannelValue::Program, *program != from.program),
@@ -1328,7 +1460,7 @@ impl ChannelSettings {
                 items.insert(ChannelItem::Value(channel_value));
             }
         }
-        for item in ChannelItem::all() {
+        for item in of {
             match item {
                 ChannelItem::Value(_) => {}
                 ChannelItem::Generator(generator) => {
@@ -1370,6 +1502,7 @@ impl ChannelSettings {
     /// Gives `item` the value `from` has. A controller of a pair takes its other half with it.
     /// The mode is not kept here.
     pub(crate) fn copy_item(&mut self, from: &Self, item: ChannelItem) {
+        self.written.insert(item);
         match item {
             ChannelItem::Value(channel_value) => match channel_value {
                 ChannelValue::Program => self.program = from.program,
@@ -1461,6 +1594,7 @@ impl ChannelSettings {
     /// Moves `item` by `delta` steps of its 32-bit data, stopping at the ends. Returns `false` for
     /// an item no message moves by a step.
     pub(crate) fn step(&mut self, item: ChannelItem, delta: i32) -> bool {
+        self.written.insert(item);
         match item {
             ChannelItem::Value(channel_value) => {
                 let rpn = match channel_value {
