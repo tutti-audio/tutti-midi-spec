@@ -4,6 +4,7 @@
 use tutti_general_midi::percussion::{ORCHESTRA_SET, SFX_SET};
 
 use tutti_midi_receiver::{ChannelItem, ChannelValue};
+use tutti_midi1::receiver::PedalsAndModes;
 
 use super::*;
 
@@ -542,7 +543,7 @@ fn a_channel_left_out_of_coarse_tuning_takes_none() {
 fn a_drum_channel_stays_polyphonic_where_an_m_of_0_is_read() {
     for m in [0, 1] {
         let mode = InitializedMode::general_midi_2();
-        let mut rig = Rig::new(config().with_modes(Modes::Own(mode)));
+        let mut rig = Rig::new(config().with_modes(Modes::Own(mode, PedalsAndModes::Apply)));
         let sounding = rig.strike(9, 36);
         let events = rig.send(9, control_change(126, m));
         assert_eq!(released(&events), [sounding], "M of {m}");

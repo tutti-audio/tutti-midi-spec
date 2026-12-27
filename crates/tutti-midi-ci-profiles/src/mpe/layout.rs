@@ -47,6 +47,7 @@ fn set_ranges(zones: &mut ZoneSet<Zone>, range: impl Fn(Zone) -> PitchBendSensit
 /// use tutti_general_midi::mpe::Receiver;
 /// use tutti_general_midi::receiver::{Config, InitializedMode, Modes};
 /// use tutti_mpe::zone::MemberCount;
+/// use tutti_midi1::receiver::PedalsAndModes;
 /// use tutti_ump::Group;
 /// use tutti_universal_sysex::tuning::Capacity;
 /// use tutti_units::Semitones;
@@ -55,7 +56,7 @@ fn set_ranges(zones: &mut ZoneSet<Zone>, range: impl Fn(Zone) -> PitchBendSensit
 /// let span = profile::Zone::new(manager, MemberCount::new(7).unwrap()).unwrap();
 /// let notes = NonZeroUsize::new(16).unwrap();
 /// let config = Config::new(notes, Semitones::new(48.0), Capacity::DEFAULT)
-///     .with_modes(Modes::Own(InitializedMode::PLAIN));
+///     .with_modes(Modes::Own(InitializedMode::PLAIN, PedalsAndModes::Apply));
 /// let mut receiver = Receiver::<u32, ZoneSet<Zone>>::new(Group::MIN, config);
 /// receiver.set_layout(Some(ZoneSet::single(Zone::new(span, Zone::DEFAULT_RANGE))));
 /// assert!(receiver.layout().is_some());

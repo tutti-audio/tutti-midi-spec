@@ -64,10 +64,11 @@
 //! # use tutti_units::Semitones;
 //! # use tutti_universal_sysex::tuning::Capacity;
 //! use tutti_general_midi::receiver::{Config, InitializedMode, Modes};
+//! use tutti_midi1::receiver::PedalsAndModes;
 //!
 //! # let notes = NonZeroUsize::new(64).unwrap();
 //! let config = Config::new(notes, Semitones::new(48.0), Capacity::DEFAULT)
-//!     .with_modes(Modes::Own(InitializedMode::PLAIN));
+//!     .with_modes(Modes::Own(InitializedMode::PLAIN, PedalsAndModes::Apply));
 //! let receiver = Receiver::<u32>::new(Group::MIN, config);
 //! ```
 //!

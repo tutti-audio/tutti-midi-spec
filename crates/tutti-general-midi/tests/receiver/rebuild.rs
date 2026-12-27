@@ -8,6 +8,7 @@ use tutti_general_midi::slot_path;
 use tutti_midi_testing::assert_only_controllers_added;
 use tutti_midi1::channel_voice::Message as Midi1;
 use tutti_midi1::parameter_number::Nrpn;
+use tutti_midi1::receiver::PedalsAndModes;
 use tutti_ump::soundfont_nrpn;
 use tutti_universal_sysex::controller_destination_setting::ControlSource;
 use tutti_universal_sysex::scalable_polyphony::{ChannelMip, MipTable, MipValue};
@@ -324,7 +325,10 @@ fn configs() -> [Config; 5] {
         only(GeneralMidi::Lite),
         only(GeneralMidi::default()),
         own_mode(false),
-        config().with_modes(Modes::Own(InitializedMode::general_midi_2())),
+        config().with_modes(Modes::Own(
+            InitializedMode::general_midi_2(),
+            PedalsAndModes::Apply,
+        )),
     ]
     .map(small)
 }

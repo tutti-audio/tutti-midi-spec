@@ -12,6 +12,7 @@ use tutti_midi1::channel_voice::NoteNumber;
 use tutti_midi1::control_change::ControllerNumber;
 use tutti_midi1::parameter_number::{Cents, DataEntry, PitchBendSensitivity, Rpn};
 use tutti_midi1::receiver as midi1;
+use tutti_midi1::receiver::PedalsAndModes;
 use tutti_midi1::{MidiChannel, U7};
 use tutti_mpe::profile;
 use tutti_mpe::zone::MemberCount;
@@ -45,7 +46,7 @@ fn receiver() -> Profiled {
         Semitones::new(48.0),
         Capacity::DEFAULT,
     )
-    .with_modes(Modes::Own(InitializedMode::PLAIN));
+    .with_modes(Modes::Own(InitializedMode::PLAIN, PedalsAndModes::Apply));
     Receiver::new(Group::MIN, config)
 }
 

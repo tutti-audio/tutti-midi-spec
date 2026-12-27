@@ -2,6 +2,7 @@
 
 use tutti_general_midi::receiver::Checkpoint;
 use tutti_midi1::channel_voice::Message;
+use tutti_midi1::receiver::PedalsAndModes;
 use tutti_ump::Ump;
 use tutti_ump::midi2::ChannelVoice;
 use tutti_ump::stream::Protocol;
@@ -187,7 +188,7 @@ fn a_chase_of_level_1_writes_no_program_change_the_target_ignores() {
 /// and is sent none.
 #[test]
 fn a_chase_sends_the_system_message_the_device_knows() {
-    let own = Modes::Own(InitializedMode::PLAIN);
+    let own = Modes::Own(InitializedMode::PLAIN, PedalsAndModes::Apply);
     for modes in LEVELS.map(Modes::GeneralMidi).into_iter().chain([own]) {
         let config = config().with_modes(modes);
         // Tuning program 0 is retuned, and then every channel is put back to equal
@@ -235,7 +236,8 @@ fn a_chase_sends_the_system_message_the_device_knows() {
 /// A device without General MIDI is given no Rhythm Channel by any GM System message.
 #[test]
 fn a_device_without_general_midi_ignores_the_system_messages() {
-    let mut rig = Rig::new(config().with_modes(Modes::Own(InitializedMode::PLAIN)));
+    let mut rig =
+        Rig::new(config().with_modes(Modes::Own(InitializedMode::PLAIN, PedalsAndModes::Apply)));
     rig.send(0, control_change(7, 3));
     for mode in [
         gm::Mode::SystemOn,
@@ -253,4 +255,31 @@ fn a_device_without_general_midi_ignores_the_system_messages() {
 /// A device of `level` with a plain mode of its own.
 fn own_and(level: GeneralMidi) -> Config {
     config().with_modes(Modes::OwnAndGeneralMidi(InitializedMode::PLAIN, level))
+}
+
+/// An instrument with rules of its own has the pedals and mode messages kept: the pedal holds
+/// no note, All Notes Off and Mono Mode On move none, and the pedal's value is there to read.
+#[test]
+fn a_device_of_its_own_can_keep_the_pedals_and_mode_messages() {
+    for pedals_and_modes in [PedalsAndModes::Apply, PedalsAndModes::Keep] {
+        let applies = pedals_and_modes == PedalsAndModes::Apply;
+        let own = Modes::Own(InitializedMode::PLAIN, pedals_and_modes);
+        let mut rig = Rig::new(config().with_modes(own));
+        rig.send(0, control_change(64, 127));
+        let struck = rig.strike(0, 60);
+        assert_eq!(rig.lift(0, 60), if applies { vec![] } else { vec![struck] });
+        assert_eq!(
+            rig.state(0)
+                .controller(ControllerNumber::DAMPER_PEDAL)
+                .to_u7(),
+            u7(127)
+        );
+
+        rig.send(0, control_change(64, 0));
+        let sounding = rig.strike(0, 62);
+        let stopped = released(&rig.send(0, control_change(123, 0)));
+        assert_eq!(stopped, if applies { vec![sounding] } else { vec![] });
+        rig.send(0, control_change(126, 1));
+        assert_eq!(rig.channel_notes().is_mono(channel(0)), applies);
+    }
 }

@@ -11,6 +11,7 @@ use tutti_general_midi::receiver::{ChaseCursor, Config, InitializedMode, Modes, 
 use tutti_midi1::MidiChannel;
 use tutti_midi1::channel_voice::NoteNumber;
 use tutti_midi1::control_change::ControllerNumber;
+use tutti_midi1::receiver::PedalsAndModes;
 use tutti_ump::Group;
 use tutti_ump::midi2::{ChannelVoice, ControlValue, Velocity};
 use tutti_units::Semitones;
@@ -31,7 +32,7 @@ fn control_change(value: u32) -> ChannelVoice {
 }
 
 fn receivers(c: &mut Criterion) {
-    let plain = config().with_modes(Modes::Own(InitializedMode::PLAIN));
+    let plain = config().with_modes(Modes::Own(InitializedMode::PLAIN, PedalsAndModes::Apply));
     let mut universal = universal_receiver::Receiver::<u32>::new(
         Group::MIN,
         Receiver::<u32>::new(Group::MIN, plain)

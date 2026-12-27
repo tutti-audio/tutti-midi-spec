@@ -11,6 +11,7 @@ use tutti_midi_receiver::{Event, NoteControl, NoteEvent};
 use tutti_midi1::channel_voice::{self, NoteNumber};
 use tutti_midi1::control_change::ControllerNumber;
 use tutti_midi1::receiver as midi1;
+use tutti_midi1::receiver::PedalsAndModes;
 use tutti_midi1::{MidiChannel, U7, U14};
 use tutti_mpe::{Layout, Zones};
 use tutti_ump::Group;
@@ -23,7 +24,7 @@ use tutti_universal_sysex::{Addressed, DeviceId, Recipient, Universal, universal
 
 /// An instrument that takes MPE and is not a General MIDI device.
 pub(crate) fn config() -> Config {
-    general_midi().with_modes(Modes::Own(InitializedMode::PLAIN))
+    general_midi().with_modes(Modes::Own(InitializedMode::PLAIN, PedalsAndModes::Apply))
 }
 
 /// A General MIDI 2 device that takes MPE.

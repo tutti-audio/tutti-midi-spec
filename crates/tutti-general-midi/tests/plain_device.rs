@@ -8,6 +8,7 @@ use tutti_general_midi::receiver::{InitializedMode, Modes, Receiver};
 use tutti_midi1::channel_voice::{Message as Midi1, NoteNumber};
 use tutti_midi1::control_change::ControllerNumber;
 use tutti_midi1::parameter_number::Rpn;
+use tutti_midi1::receiver::PedalsAndModes;
 use tutti_midi1::{MidiChannel, U7, U14};
 use tutti_ump::midi2::{Bank, BendValue, ChannelVoice, ControlValue, PerNoteManagement, Velocity};
 use tutti_ump::reserved::MaybeReserved;
@@ -260,7 +261,7 @@ fn midi1_chase<R>(mut chase: impl FnMut(&mut dyn FnMut(Ump) -> ControlFlow<()>) 
 /// that has General MIDI is told none.
 #[test]
 fn a_plain_device_never_told_general_midi_on_is_a_universal_receiver() {
-    let own = Modes::Own(InitializedMode::PLAIN);
+    let own = Modes::Own(InitializedMode::PLAIN, PedalsAndModes::Apply);
     let both = [
         GeneralMidi::default(),
         GeneralMidi::Level1,

@@ -197,7 +197,7 @@ use tutti_midi1::channel_voice::{self as midi1_voice, NoteNumber};
 use tutti_midi1::control_change::ControllerNumber;
 use tutti_midi1::device_inquiry::IdentityReply;
 use tutti_midi1::parameter_number::{PitchBendSensitivity, Rpn};
-use tutti_midi1::receiver::{self as midi1, BasicChannels, Overlap};
+use tutti_midi1::receiver::{self as midi1, BasicChannels, Overlap, PedalsAndModes};
 use tutti_midi1::{MidiChannel, U7};
 use tutti_ump::Group;
 use tutti_ump::midi2::{Bank, ChannelVoice, ControlValue};
@@ -251,8 +251,13 @@ pub enum Modes {
     /// System Off leaves (section 4.9.3).
     OwnAndGeneralMidi(InitializedMode, GeneralMidi),
     /// A mode of its own and no General MIDI: the device ignores GM System On, GM2 System On
-    /// and GM System Off. With [`InitializedMode::PLAIN`] it is a universal receiver.
-    Own(InitializedMode),
+    /// and GM System Off. With [`InitializedMode::PLAIN`] and [`PedalsAndModes::Apply`] it is a
+    /// universal receiver.
+    ///
+    /// Only here can the pedals and mode messages be [kept](PedalsAndModes::Keep) without
+    /// acting on the notes, for an instrument with rules of its own: General MIDI's rules need
+    /// them to act.
+    Own(InitializedMode, PedalsAndModes),
 }
 
 impl Modes {
@@ -260,7 +265,7 @@ impl Modes {
     const fn own(self) -> Option<InitializedMode> {
         match self {
             Self::GeneralMidi(_) => None,
-            Self::OwnAndGeneralMidi(own, _) | Self::Own(own) => Some(own),
+            Self::OwnAndGeneralMidi(own, _) | Self::Own(own, _) => Some(own),
         }
     }
 
@@ -268,7 +273,15 @@ impl Modes {
     const fn general_midi(self) -> Option<GeneralMidi> {
         match self {
             Self::GeneralMidi(level) | Self::OwnAndGeneralMidi(_, level) => Some(level),
-            Self::Own(_) => None,
+            Self::Own(..) => None,
+        }
+    }
+
+    /// Whether the pedals and mode messages act on the notes.
+    const fn pedals_and_modes(self) -> PedalsAndModes {
+        match self {
+            Self::GeneralMidi(_) | Self::OwnAndGeneralMidi(..) => PedalsAndModes::Apply,
+            Self::Own(_, pedals_and_modes) => pedals_and_modes,
         }
     }
 }
@@ -460,8 +473,8 @@ impl InitializedMode {
 /// An exclusively General MIDI device ([`Modes::GeneralMidi`], the default) powers up in General
 /// MIDI, as General MIDI 2 has it (section 4.9.3).
 ///
-/// General MIDI's rules need the pedals and mode messages to act, so there is no setting here
-/// for [`midi1::Config::pedals_and_modes`](tutti_midi1::receiver::Config::pedals_and_modes).
+/// General MIDI's rules need the pedals and mode messages to act, so only a device without
+/// General MIDI says otherwise, in [`Modes::Own`].
 ///
 /// # Examples
 ///
@@ -635,10 +648,11 @@ impl Config {
     /// # use tutti_units::Semitones;
     /// # use tutti_universal_sysex::tuning::Capacity;
     /// # let config = Config::new(NonZeroUsize::new(64).unwrap(), Semitones::new(48.0), Capacity::DEFAULT);
+    /// use tutti_midi1::receiver::PedalsAndModes;
     /// use tutti_general_midi::receiver::{InitializedMode, Modes};
     ///
-    /// let config = config.with_modes(Modes::Own(InitializedMode::PLAIN));
-    /// assert_eq!(config.modes, Modes::Own(InitializedMode::PLAIN));
+    /// let plain = Modes::Own(InitializedMode::PLAIN, PedalsAndModes::Apply);
+    /// assert_eq!(config.with_modes(plain).modes, plain);
     /// ```
     #[must_use]
     pub const fn with_modes(mut self, modes: Modes) -> Self {
@@ -653,7 +667,7 @@ impl Config {
             Modes::GeneralMidi(GeneralMidi::Level2(_)) => Some(gm::Mode::Level2SystemOn),
             Modes::GeneralMidi(GeneralMidi::Level1 | GeneralMidi::Lite) => Some(gm::Mode::SystemOn),
             Modes::OwnAndGeneralMidi(..) => Some(gm::Mode::SystemOff),
-            Modes::Own(_) => None,
+            Modes::Own(..) => None,
         }
     }
 
@@ -821,7 +835,8 @@ impl Config {
         let channel_notes = midi1::Config::new(self.kept_notes())
             .with_basic_channels(BasicChannels::Each { mono })
             .with_mono_overlap(self.mono_overlap)
-            .with_sostenuto(self.sostenuto);
+            .with_sostenuto(self.sostenuto)
+            .with_pedals_and_modes(self.modes.pedals_and_modes());
         let start = initial_values.with_per_note_pitch_bend_sensitivity(self.per_note_bend_range);
         let mut channel_voice = channel_voice::Config::new(channel_notes, start);
         channel_voice.reads_nrpn = self.reads_nrpn;
