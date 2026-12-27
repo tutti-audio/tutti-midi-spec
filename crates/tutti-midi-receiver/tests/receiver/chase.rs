@@ -17,6 +17,11 @@ use tutti_ump::stream::Protocol;
 
 use super::*;
 
+/// A Control Change of `number` with all 32 bits of `value`.
+fn full_change(number: u8, value: ControlValue) -> ChannelVoice {
+    ChannelVoice::control_change(ControllerNumber::new(number).unwrap(), value)
+}
+
 /// The messages a chase writes, as their channel and message.
 fn chase(rig: &Rig) -> Vec<(u8, ChannelVoice)> {
     let mut messages = Vec::new();
@@ -675,6 +680,61 @@ impl ChaseRecord for Skipping {
 
     fn skips_channel(&self, channel: MidiChannel) -> bool {
         self.channel == Some(channel)
+    }
+}
+
+/// A pair comes out of a chase as a pair, so each number of it reads there as it does here, in
+/// both protocols. A value only MIDI 2.0 can carry is told at full width there.
+#[test]
+fn a_chase_leaves_each_number_told_as_the_source_was() {
+    let seven = |value| ControlValue::from(U7::new(value).unwrap());
+    let word = ControlValue::new(0x8123_4567);
+    let number = |raw| ControllerNumber::new(raw).unwrap();
+    for protocol in [Protocol::Midi1, Protocol::Midi2] {
+        let mut source = Rig::new(POLY);
+        // Reset All Controllers leaves Expression a pair; Volume becomes one by its LSB.
+        source.send(0, full_change(121, ControlValue::MIN));
+        source.send(0, full_change(7, seven(100)));
+        source.send(0, full_change(39, seven(65)));
+        if protocol == Protocol::Midi2 {
+            source.send(0, full_change(10, word));
+        }
+
+        let mut target = Rig::new(POLY);
+        let mut told = Checkpoint::new(source.receiver.config());
+        let mut cursor = ChaseCursor::new(protocol);
+        let done = source
+            .receiver
+            .chase_paced(&mut told, &mut cursor, |packet| {
+                match packet.decode() {
+                    Ok(Message::Midi1ChannelVoice(address, message)) => {
+                        if let Some(message) = target.receiver.translate(address.channel, message) {
+                            target
+                                .receiver
+                                .receive(address.channel, message, 1, |_| None);
+                        }
+                    }
+                    Ok(Message::Midi2ChannelVoice(address, message)) => {
+                        target
+                            .receiver
+                            .receive(address.channel, message, 1, |_| None);
+                    }
+                    other => panic!("{other:?}"),
+                }
+                ControlFlow::Continue(())
+            });
+        assert_eq!(done, Ok(ControlFlow::Continue(())));
+
+        let read = |rig: &Rig, raw| rig.receiver.channel(channel(0)).last_told(number(raw));
+        assert_eq!(read(&source, 7), Some(seven(100)));
+        assert_eq!(read(&source, 11), Some(seven(127)));
+        for raw in [7, 39, 10, 11, 43] {
+            assert_eq!(
+                read(&target, raw),
+                read(&source, raw),
+                "{protocol:?} CC {raw}"
+            );
+        }
     }
 }
 

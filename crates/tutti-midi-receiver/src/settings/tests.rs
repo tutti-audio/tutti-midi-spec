@@ -419,6 +419,38 @@ fn every_pair_reads_as_14_bits() {
     }
 }
 
+/// A format that reads controllers apart gets what each number was last sent: a pair's MSB is
+/// its own 7 bits, whatever the LSB is, and Reset All Controllers sends Expression 127 (RP-015).
+#[test]
+fn last_told_reads_each_number_of_a_pair_apart() {
+    let mut settings = state();
+    let msb = ControllerNumber::EXPRESSION;
+    let told = |settings: &ChannelSettings, number| settings.last_told(number);
+    let seven = |value| Some(ControlValue::from(u7(value)));
+
+    settings.set_controller_midi1(msb, u7(100));
+    assert_eq!(told(&settings, msb), seven(100));
+    assert_eq!(told(&settings, EXPRESSION_LSB), seven(0));
+
+    settings.set_controller_midi1(EXPRESSION_LSB, u7(65));
+    assert_eq!(told(&settings, msb), seven(100));
+    assert_eq!(told(&settings, EXPRESSION_LSB), seven(65));
+    assert_eq!(
+        settings.controller(msb),
+        ControlValue::from(U14::new(12_865).unwrap())
+    );
+
+    let word = ControlValue::new(0x8123_4567);
+    settings.set_controller(msb, word);
+    assert_eq!(told(&settings, msb), Some(word));
+    let entry = ControllerNumber::DATA_ENTRY_MSB;
+    settings.set_controller(entry, word);
+    assert_eq!(told(&settings, entry), Some(word));
+
+    settings.reset_all_controllers();
+    assert_eq!(told(&settings, msb), seven(127));
+}
+
 /// M2-104 section 7.4.6: a receiver ignores Bank Select, Data Entry and the parameter
 /// selects. MIDI 1.0 Detailed Specification, Channel Mode Messages: 120 to 127 are commands.
 ///

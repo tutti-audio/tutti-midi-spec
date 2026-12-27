@@ -668,10 +668,11 @@ impl ChannelSettings {
     /// a format that reads controllers by number. `None` while no message, reset or setter has
     /// given it one; a value the channel only started with is not one.
     ///
-    /// A number that keeps a value reads it at full width, as [`controller`](Self::controller)
-    /// does, so for a MIDI 1.0 pair the MSB reads the 14 bits and the LSB what it was told. Bank
-    /// Select, Data Entry, the selects and the Channel Mode messages, which have no value there,
-    /// read what last arrived.
+    /// Each number reads apart: an MSB (0 to 31) of a MIDI 1.0 pair reads its own 7 bits, scaled
+    /// as any 7-bit value, and its LSB answers under its own number, while
+    /// [`controller`](Self::controller) keeps the pair's 14 bits. A MIDI 2.0 value comes back as
+    /// given. Bank Select, Data Entry, the selects and the Channel Mode messages, which have no
+    /// value there, read what last arrived.
     ///
     /// Whether a number was told is part of these settings' equality, and a chase carries it: a
     /// number told here and not in the target is written, at the same value too. A value the
@@ -699,9 +700,15 @@ impl ChannelSettings {
     /// ```
     #[must_use]
     pub fn last_told(&self, number: ControllerNumber) -> Option<ControlValue> {
-        self.told
-            .contains(number)
-            .then(|| self.controllers[usize::from(number.get())])
+        self.told.contains(number).then(|| {
+            let value = self.controllers[usize::from(number.get())];
+            // The numbers with no value are never paired, whatever `pairs` starts with.
+            if !keeps_no_value(number) && self.is_pair(number.get()) {
+                ControlValue::from(value.to_u7())
+            } else {
+                value
+            }
+        })
     }
 
     /// Whether `controller` was told here and not in `from`.
