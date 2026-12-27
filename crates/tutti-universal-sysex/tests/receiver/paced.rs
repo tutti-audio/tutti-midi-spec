@@ -80,7 +80,11 @@ pub(super) fn any(random: &mut SplitMix64) -> Sent {
     match kind {
         0..=2 => {
             // The last two are Data Increment and Decrement.
-            let number = random.pick(&[1, 7, 10, 11, 64, 66, 71, 91, 93, 3, 9, 96, 97]);
+            let number = random.pick(&[
+                1, 7, 10, 11, 64, 65, 66, 67, 68, 69, 71, 91, 93, 3, 9, 96, 97,
+                // The low parts of the pairs.
+                33, 39, 43,
+            ]);
             let controller = ControllerNumber::new(number).unwrap();
             voice(ChannelVoice::control_change(controller, seven))
         }
@@ -157,7 +161,7 @@ pub(super) fn any(random: &mut SplitMix64) -> Sent {
                 1 => ControlSource::PolyKeyPressure,
                 _ => {
                     // Data Entry, a switch, and a number the chase would take as unused.
-                    let number = random.pick(&[1, 7, 6, 64, 3, 11]);
+                    let number = random.pick(&[1, 7, 6, 64, 66, 67, 3, 11]);
                     let number = setting::ControllerNumber::new(number).unwrap();
                     ControlSource::ControlChange(number)
                 }
@@ -392,30 +396,19 @@ impl Target {
             }
         });
         assert_eq!(left, [], "{what}");
+        // The pedals and switches as the notes have them, routed or not.
         let pedals = |of: &Receiver<u32>| {
-            let mut down = [false; 6];
-            of.channel_voice_receiver().chase(|packet| {
-                if let Ok(Message::Midi2ChannelVoice(
-                    address,
-                    ChannelVoice::ControlChange { controller, value },
-                )) = packet.decode()
-                    && address.channel == on
-                    && Some(controller.get()) != routed
-                    && let Some(at) = usize::from(controller.get()).checked_sub(64)
-                    && at < down.len()
-                {
-                    down[at] = value.to_u7().is_on();
-                }
-            });
-            down
+            let notes = of.channel_voice_receiver().channel_notes();
+            [
+                notes.is_damper_down(on),
+                notes.is_portamento_on(on),
+                notes.is_sostenuto_down(on),
+                notes.is_soft_down(on),
+                notes.is_legato_on(on),
+                notes.is_hold_2_down(on),
+            ]
         };
-        let mut wanted = pedals(source);
-        if let Some(at) = routed.and_then(|number| number.checked_sub(64))
-            && let Some(pedal) = wanted.get_mut(usize::from(at))
-        {
-            *pedal = false;
-        }
-        assert_eq!(pedals(target), wanted, "{what}: pedals");
+        assert_eq!(pedals(target), pedals(source), "{what}: pedals");
         if !(protocol == Protocol::Midi1 && routed == Some(6)) {
             for (parameter, value) in source.channel_voice_receiver().parameters(on) {
                 let had = target.channel_voice_receiver().parameter(on, parameter);

@@ -4,14 +4,13 @@
 //! # What a routing depends on
 //!
 //! A Member Channel is told no pedal of its own (M1-100 section 2.3.1): a pedal is a Manager
-//! Channel's message, read on every Channel of the zone, and a Channel that routes that
-//! controller takes its lift alone (General MIDI 2 section 4.6.2), though where the controller
-//! is (its position) moves with every message. A Controller Destination Setting that routes
-//! another controller returns the one routed before to its default. So, on each Channel, a
-//! pedal that is not routed is where the zone's last message put it, or at the default because
-//! the Channel routed it since; a routed pedal may also have a value apart from its position,
-//! kept from before the routing shielded it. What sets a Channel's pedals is therefore when it
-//! took its routing, relative to the last message of each pedal.
+//! Channel's message, read on every Channel of the zone. A Channel that routes that controller
+//! takes it for where the controller is (its position) and moves no note with it: the routing
+//! itself lets the pedal go (General MIDI 2 section 4.6.2). A Controller Destination Setting
+//! that routes another controller returns the one routed before to its default. So, on each
+//! Channel, a pedal (its value, or the position of a routed one) is where the zone's last
+//! message put it, or at the default because the Channel routed it since. What sets a Channel's
+//! pedals is therefore when it took its routing, relative to the last message of each pedal.
 //!
 //! # The order
 //!
@@ -20,11 +19,6 @@
 //!
 //! - a Channel with a pedal at its default, where the zone's is not, takes its routing after
 //!   that pedal's message: it routes the pedal and then another controller, which returns it;
-//! - a Channel whose routed pedal has a value of its own takes it (the value, or a default by
-//!   the same return) before the zone's last message of that pedal, which its routing shields
-//!   it from;
-//! - a lifted value of its own, which only one lift of the zone can have given, is taken before
-//!   any value down of that pedal, since no routing shields from a lift;
 //! - a Manager Channel's routing is read on every Channel of the zone, so it is one point for
 //!   all of them: a Member Channel routing another controller comes after it, and one routing
 //!   the same controller may come before. What the Manager Channel itself returns to a default
@@ -39,7 +33,7 @@
 //! # How much
 //!
 //! For each Channel of a zone this writes at most 48 packets: its two routings' settings, one
-//! routing for each pedal it returns and one to leave them, its own value and its routing, its
+//! routing for each pedal it returns and one to leave them, its routing and its
 //! position, the controllers written again, and its share of what the zone is told once. So
 //! all zones take at most 768.
 
@@ -155,10 +149,6 @@ impl Slot for Node {
     }
 }
 
-fn is_down(value: ControlValue) -> bool {
-    value.to_u7().is_on()
-}
-
 /// Whether a routed `controller` is the zone's alone to write: the Legato Footswitch, or
 /// CC 74, a note's third dimension.
 pub(super) fn is_zone_only_controller(controller: ControllerNumber) -> bool {
@@ -169,25 +159,22 @@ pub(super) fn is_zone_only_controller(controller: ControllerNumber) -> bool {
 /// A value of each pedal on each Channel.
 type Pedals = [[ControlValue; PEDAL_COUNT]; CHANNELS];
 
-/// What the original has in one zone, and the successor as the messages so far leave it.
+/// What the original has in one zone, and the successor's routings as the messages so far
+/// leave them.
 struct Zone {
     manager: MidiChannel,
     members: Set<MidiChannel>,
     /// The controller each Channel routes.
     routes: [Option<ControllerNumber>; CHANNELS],
-    values: Pedals,
+    /// Each pedal's value, or its position where the Channel routes it.
     positions: Pedals,
     /// Where the zone's last message of each pedal put it: the default when no Channel has it
     /// elsewhere.
     last: [ControlValue; PEDAL_COUNT],
-    /// The lifted value a Channel has apart from the default, if any has one.
-    lifted: [ControlValue; PEDAL_COUNT],
     /// A controller no Channel of the zone routes, routed to return another.
     spare: ControllerNumber,
     /// The successor's routings.
     now_routes: [Option<ControllerNumber>; CHANNELS],
-    /// The successor's pedals.
-    now: Pedals,
 }
 
 impl Zone {
@@ -206,36 +193,6 @@ impl Zone {
             })
             .collect()
     }
-
-    /// The pedal a Channel routes, with its value, when that is apart from the zone's.
-    fn own(&self, channel: MidiChannel) -> Option<(Pedal, ControlValue)> {
-        let pedal = Pedal::from_controller(self.routes[channel.index()])?;
-        let value = self.values[channel.index()][pedal.index()];
-        (self.positions[channel.index()][pedal.index()] != ControlValue::MIN
-            && value != self.last[pedal.index()])
-        .then_some((pedal, value))
-    }
-
-    /// The successor's `channel` routes `controller`, which returns the pedal it routed.
-    fn take(&mut self, channel: MidiChannel, controller: ControllerNumber) {
-        let at = channel.index();
-        if self.now_routes[at] != Some(controller)
-            && let Some(before) = Pedal::from_controller(self.now_routes[at])
-        {
-            self.now[at][before.index()] = ControlValue::MIN;
-        }
-        self.now_routes[at] = Some(controller);
-    }
-
-    /// The successor reads `value` of `pedal` on the Manager Channel.
-    fn hear(&mut self, pedal: Pedal, value: ControlValue) {
-        for channel in self.all() {
-            let at = channel.index();
-            if Pedal::from_controller(self.now_routes[at]) != Some(pedal) || !is_down(value) {
-                self.now[at][pedal.index()] = value;
-            }
-        }
-    }
 }
 
 /// The messages that rebuild one zone's routings, written as the order is walked.
@@ -251,7 +208,7 @@ impl<Id: Copy + Eq, L: Layout, F: FnMut(Sending)> Walk<'_, Id, L, F> {
         if self.zone.now_routes[channel.index()] != Some(controller) {
             self.receiver
                 .chase_routing_away(channel, controller, &mut *self.emit);
-            self.zone.take(channel, controller);
+            self.zone.now_routes[channel.index()] = Some(controller);
         }
     }
 
@@ -260,7 +217,7 @@ impl<Id: Copy + Eq, L: Layout, F: FnMut(Sending)> Walk<'_, Id, L, F> {
         self.receiver
             .chase_routing_away(self.zone.manager, controller, &mut *self.emit);
         for channel in self.zone.all() {
-            self.zone.take(channel, controller);
+            self.zone.now_routes[channel.index()] = Some(controller);
         }
     }
 
@@ -275,64 +232,36 @@ impl<Id: Copy + Eq, L: Layout, F: FnMut(Sending)> Walk<'_, Id, L, F> {
     fn hear(&mut self, pedal: Pedal, value: ControlValue) {
         let voice = ChannelVoice::control_change(pedal.controller(), value);
         (self.emit)(Sending::voice(self.zone.manager, voice));
-        self.zone.hear(pedal, value);
-    }
-
-    /// Writes what a routed `channel`'s third dimension is kept at.
-    fn kept_timbre(&mut self, channel: MidiChannel) {
-        let channels = Set::from([channel]);
-        self.receiver.chase_kept_timbre(channels, &mut *self.emit);
     }
 
     /// Writes what the Manager Channel returned to a default, before anything else is given:
-    /// it routes each such pedal, the zone is told it, and it moves on. Says which pedals.
-    fn manager_returns(&mut self) -> Set<Pedal> {
+    /// it routes each such pedal, the zone is told it, and it moves on.
+    fn manager_returns(&mut self) {
         let manager = self.zone.manager;
         let at = manager.index();
         if self.zone.routes[at].is_none() {
-            return Set::EMPTY;
+            return;
         }
         let returned = self.zone.returned(manager);
-        // Its routed pedal at the default while the zone's position is not: returned too.
-        let routed = Pedal::from_controller(self.zone.routes[at]).filter(|pedal| {
-            self.zone.values[at][pedal.index()] == ControlValue::MIN
-                && self.zone.positions[at][pedal.index()] != ControlValue::MIN
-        });
-        let visited = returned | routed.into_iter().collect();
-        for pedal in visited {
+        for pedal in returned {
             self.route_all(pedal.controller());
             self.part();
-            let value = if returned.contains(pedal) {
-                self.zone.last[pedal.index()]
-            } else {
-                self.zone.lifted[pedal.index()]
-            };
-            if value != ControlValue::MIN {
-                self.hear(pedal, value);
-            }
+            self.hear(pedal, self.zone.last[pedal.index()]);
         }
-        if !visited.is_empty() {
+        if !returned.is_empty() {
             self.route_all(self.zone.spare);
             self.part();
         }
-        visited
     }
 
     /// Walks the order: see the module docs.
     fn walk(&mut self) {
-        let visited = self.manager_returns();
+        self.manager_returns();
         let manager = self.zone.manager;
         let returned_by_manager = match self.zone.routes[manager.index()] {
             Some(_) => self.zone.returned(manager),
             None => Set::EMPTY,
         };
-        for pedal in Pedal::all() {
-            let lifted = self.zone.lifted[pedal.index()];
-            if !visited.contains(pedal) && lifted != ControlValue::MIN {
-                self.hear(pedal, lifted);
-            }
-        }
-
         let order = Order::new(&self.zone, returned_by_manager);
         let mut done = Set::EMPTY;
         // The lowest node whose bounds are met, so the Manager Channel's routing only when
@@ -346,71 +275,43 @@ impl<Id: Copy + Eq, L: Layout, F: FnMut(Sending)> Walk<'_, Id, L, F> {
             match node {
                 Node::Routing(channel) => self.member_routing(channel),
                 Node::LastMessage(pedal) => self.hear(pedal, self.zone.last[pedal.index()]),
-                Node::ManagerRouting => self.manager_routing(done, order.lift_again),
+                Node::ManagerRouting => self.manager_routing(done),
             }
         }
     }
 
-    /// The Manager Channel's routing, with its own value of the pedal it routes, and the Member
-    /// Channels still to come moved off it.
-    fn manager_routing(&mut self, done: Set<Node>, lift_again: bool) {
+    /// The Manager Channel's routing, with the Member Channels still to come moved off it.
+    fn manager_routing(&mut self, done: Set<Node>) {
         let manager = self.zone.manager;
-        let at = manager.index();
-        let Some(routed) = self.zone.routes[at] else {
+        let Some(routed) = self.zone.routes[manager.index()] else {
             return;
         };
-        let pedal = Pedal::from_controller(Some(routed));
-        if let Some(pedal) = pedal {
-            let value = self.zone.values[at][pedal.index()];
-            if self.zone.positions[at][pedal.index()] != ControlValue::MIN
-                && value != ControlValue::MIN
-                && self.zone.now[at][pedal.index()] != value
-            {
-                self.hear(pedal, value);
-            }
-        }
         self.receiver
             .chase_control_routing(manager, &mut *self.emit);
         for channel in self.zone.all() {
-            self.zone.take(channel, routed);
+            self.zone.now_routes[channel.index()] = Some(routed);
         }
         for channel in self.zone.members {
             if done.contains(Node::Routing(channel)) {
                 continue;
             }
-            let at = channel.index();
-            let moves = self.zone.routes[at] != Some(routed)
-                || !self.zone.returned(channel).is_empty()
-                || pedal.is_some_and(|pedal| {
-                    self.zone.now[at][pedal.index()] != self.zone.values[at][pedal.index()]
-                });
+            let moves = self.zone.routes[channel.index()] != Some(routed)
+                || !self.zone.returned(channel).is_empty();
             if moves {
                 self.route(channel, self.zone.spare);
             }
         }
-        if let Some(pedal) = pedal
-            && lift_again
-        {
-            self.hear(pedal, self.zone.lifted[pedal.index()]);
-        }
     }
 
-    /// A Member Channel's routing, with what it returns and what it keeps.
+    /// A Member Channel's routing, with what it returns.
     fn member_routing(&mut self, channel: MidiChannel) {
         let at = channel.index();
         let Some(routed) = self.zone.routes[at] else {
             return;
         };
-        let pedal = Pedal::from_controller(Some(routed));
-        let mut returned = self.zone.returned(channel);
-        let right = pedal.is_none_or(|pedal| {
-            self.zone.now[at][pedal.index()] == self.zone.values[at][pedal.index()]
-        });
-        if self.zone.now_routes[at] == Some(routed) && returned.is_empty() && right {
+        let returned = self.zone.returned(channel);
+        if self.zone.now_routes[at] == Some(routed) && returned.is_empty() {
             return;
-        }
-        if let Some((pedal, ControlValue::MIN)) = self.zone.own(channel) {
-            returned.insert(pedal);
         }
         for pedal in returned {
             self.route(channel, pedal.controller());
@@ -418,22 +319,6 @@ impl<Id: Copy + Eq, L: Layout, F: FnMut(Sending)> Walk<'_, Id, L, F> {
         if !returned.is_empty() || self.zone.now_routes[at] == Some(routed) {
             self.route(channel, self.zone.spare);
         }
-        match pedal {
-            Some(pedal) => {
-                let value = self.zone.values[at][pedal.index()];
-                if self.zone.positions[at][pedal.index()] != ControlValue::MIN
-                    && value != ControlValue::MIN
-                    && self.zone.now[at][pedal.index()] != value
-                {
-                    self.hear(pedal, value);
-                }
-            }
-            None if !is_zone_only_controller(routed) => {
-                self.receiver.tell(channel, routed, &mut *self.emit);
-            }
-            None => {}
-        }
-        self.kept_timbre(channel);
         self.route(channel, routed);
     }
 }
@@ -444,9 +329,6 @@ struct Order {
     after: [Set<Node>; NODES],
     /// The Manager Channel's routing and every node after it.
     past_manager: Set<Node>,
-    /// Whether a Member Channel moved off the Manager Channel's routing needs its pedal's
-    /// lifted value told again.
-    lift_again: bool,
 }
 
 impl Order {
@@ -483,7 +365,6 @@ impl Order {
             nodes: Set::EMPTY,
             after: [Set::EMPTY; NODES],
             past_manager: Set::EMPTY,
-            lift_again: false,
         };
         for channel in zone.members {
             if zone.routes[channel.index()].is_some() {
@@ -498,44 +379,10 @@ impl Order {
         if routed.is_some() {
             order.nodes.insert(Node::ManagerRouting);
         }
-        // The lifted value a Channel keeps, if it keeps one apart from the zone's.
-        let keeps_lift = |channel| {
-            zone.own(channel)
-                .filter(|&(_, value)| !is_down(value) && value != ControlValue::MIN)
-                .map(|(pedal, _)| pedal)
-        };
-        // Members that are told a value down of the pedal they route.
-        let told_down: Set<MidiChannel> = zone
-            .members
-            .iter()
-            .filter(|channel| {
-                let at = channel.index();
-                Pedal::from_controller(zone.routes[at]).is_some_and(|pedal| {
-                    zone.positions[at][pedal.index()] != ControlValue::MIN
-                        && is_down(zone.values[at][pedal.index()])
-                })
-            })
-            .collect();
-        let told_down_of = |pedal| {
-            told_down
-                .iter()
-                .filter(move |channel| {
-                    Pedal::from_controller(zone.routes[channel.index()]) == Some(pedal)
-                })
-                .map(Node::Routing)
-        };
         for channel in zone.members {
             let node = Node::Routing(channel);
             for pedal in zone.returned(channel) {
                 order.after(node, Node::LastMessage(pedal));
-            }
-            if let Some((pedal, value)) = zone.own(channel) {
-                order.after(Node::LastMessage(pedal), node);
-                if !is_down(value) && value != ControlValue::MIN {
-                    for other in told_down_of(pedal) {
-                        order.after(other, node);
-                    }
-                }
             }
             if let (Some(routed), Some(own)) = (routed, zone.routes[channel.index()])
                 && routed != own
@@ -548,48 +395,21 @@ impl Order {
                 }
             }
         }
+        order.close();
         let Some(pedal) = Pedal::from_controller(routed) else {
-            order.close();
             return order;
         };
-        // The Manager Channel's own value of the pedal it routes, and whether it has one.
-        let value = zone.values[manager][pedal.index()];
-        let position = zone.positions[manager][pedal.index()];
-        if position != ControlValue::MIN && value != zone.last[pedal.index()] {
-            order.after(Node::LastMessage(pedal), Node::ManagerRouting);
-            if !is_down(value) {
-                for other in told_down_of(pedal) {
-                    order.after(other, Node::ManagerRouting);
-                }
-            }
-        }
-        order.close();
         // A Member Channel that routes what the Manager Channel does, but takes it past that
         // routing, leaves it first and so loses the zone's value of it.
         loop {
             let before = order.after;
             for channel in zone.members {
-                if !order.past_manager.contains(Node::Routing(channel))
-                    || zone.routes[channel.index()] != routed
-                    || zone.returned(channel).is_empty()
+                if order.past_manager.contains(Node::Routing(channel))
+                    && zone.routes[channel.index()] == routed
+                    && !zone.returned(channel).is_empty()
+                    && zone.positions[channel.index()][pedal.index()] != ControlValue::MIN
                 {
-                    continue;
-                }
-                if zone.positions[channel.index()][pedal.index()] != ControlValue::MIN {
                     order.after(Node::LastMessage(pedal), Node::ManagerRouting);
-                }
-                if keeps_lift(channel) == Some(pedal) {
-                    order.lift_again = true;
-                    for other in told_down_of(pedal) {
-                        order.after(other, Node::ManagerRouting);
-                    }
-                    for other in zone.members {
-                        if zone.routes[other.index()] == routed
-                            && zone.own(other) == Some((pedal, ControlValue::MIN))
-                        {
-                            order.after(Node::Routing(other), Node::ManagerRouting);
-                        }
-                    }
                 }
             }
             order.close();
@@ -609,10 +429,6 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
         manager: MidiChannel,
         emit: &mut impl FnMut(Sending),
     ) -> ControllerNumber {
-        let lower = self
-            .general_midi
-            .universal_receiver()
-            .channel_voice_receiver();
         let members: Set<MidiChannel> = self
             .members()
             .filter(|&(_, of)| of == manager)
@@ -620,26 +436,19 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
             .collect();
         let zone_channels = members | Set::from([manager]);
         let mut routes = [None; CHANNELS];
-        let mut values = [[ControlValue::MIN; PEDAL_COUNT]; CHANNELS];
-        let mut positions = values;
+        let mut positions = [[ControlValue::MIN; PEDAL_COUNT]; CHANNELS];
         for channel in zone_channels {
             let at = channel.index();
             routes[at] = self.routed_controller(channel);
             for (pedal, &controller) in PEDALS.iter().enumerate() {
-                values[at][pedal] = lower.channel(channel).controller(controller);
                 positions[at][pedal] = self.position(channel, controller);
             }
         }
         let mut last = [ControlValue::MIN; PEDAL_COUNT];
-        let mut lifted = last;
         for at in zone_channels.iter().map(MidiChannel::index) {
             for pedal in 0..PEDAL_COUNT {
                 if positions[at][pedal] != ControlValue::MIN {
                     last[pedal] = positions[at][pedal];
-                }
-                let value = values[at][pedal];
-                if value != ControlValue::MIN && !is_down(value) {
-                    lifted[pedal] = value;
                 }
             }
         }
@@ -648,13 +457,10 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
             manager,
             members,
             routes,
-            values,
             positions,
             last,
-            lifted,
             spare,
             now_routes: [None; CHANNELS],
-            now: [[ControlValue::MIN; PEDAL_COUNT]; CHANNELS],
         };
         let mut walk = Walk {
             receiver: self,

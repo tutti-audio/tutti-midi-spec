@@ -764,7 +764,6 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
                         }
                         count = count.saturating_add(1);
                     };
-                    self.chase_kept_timbre(channels_of(zones, manager), &mut nth);
                     self.chase_zone_routes(manager, &mut nth);
                     self.chase_third_dimension(channels_of(zones, manager), &mut nth);
                     cursor.place = if found.is_some() {
@@ -896,8 +895,6 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
                         .iter()
                         .any(|&pedal| kept.controller(pedal) != ControlValue::MIN);
             }
-            let wants = state.channel(channel);
-            let timbre = ControllerNumber::SOUND_CONTROLLER_5;
             let wanted = universal.controller_destinations(channel);
             let route = |routing| {
                 routed(routing, spare).map(|of| (of.controller, of.ranges, as_sent(of.position)))
@@ -906,11 +903,10 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
                 || wanted.channel_pressure != routing.channel_pressure
                 || state.routed_timbre(channel).map(|of| as_sent(of.position))
                     != has.routed_timbre(channel).map(|of| as_sent(of.position))
-                || state.routed_timbre(channel).is_some()
-                    && as_sent(wants.controller(timbre)) != as_sent(kept.controller(timbre))
-                || PEDALS
-                    .into_iter()
-                    .any(|of| as_sent(wants.controller(of)) != as_sent(kept.controller(of)))
+                || PEDALS.into_iter().any(|of| {
+                    as_sent(universal.acting_controller(channel, of))
+                        != as_sent(record.acting_controller(channel, of))
+                })
         })
     }
 
@@ -948,16 +944,17 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
         let controller = ControllerNumber::SOUND_CONTROLLER_5;
         for channel in channels {
             let value = state.channel(channel).controller(controller);
-            let (position, carried) = match state.routed_timbre(channel) {
-                Some(routed) => (routed.position, value),
-                None => (value, initial.controller(controller)),
+            // A routed one is given its position, whatever the routing took it from. A value
+            // told that is the start's is written too: a routing on the way took what the
+            // walk had told.
+            let voice = match state.routed_timbre(channel) {
+                Some(routed) => Some(routed.position),
+                None => (value != initial.controller(controller)
+                    || state.channel(channel).last_told(controller).is_some())
+                .then_some(value),
             };
-            // A value told that is the start's is written too: a routing on the way took
-            // what the walk had told.
-            let told_as_start = state.routed_timbre(channel).is_none()
-                && state.channel(channel).last_told(controller).is_some();
-            if position != carried || told_as_start {
-                let voice = ChannelVoice::control_change(controller, position);
+            if let Some(value) = voice {
+                let voice = ChannelVoice::control_change(controller, value);
                 emit(Sending::voice(channel, voice));
             }
         }
@@ -1191,29 +1188,5 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
         };
         self.manager_of(channel)
             .is_some_and(|manager| !none(manager) && none(channel))
-    }
-
-    /// Writes the CC 74 that each routed channel of `channels` keeps for its third dimension.
-    pub(super) fn chase_kept_timbre(
-        &self,
-        channels: Set<MidiChannel>,
-        emit: &mut impl FnMut(Sending),
-    ) {
-        let state = self
-            .general_midi
-            .universal_receiver()
-            .channel_voice_receiver();
-        let initial = self.general_midi.initial_values();
-        let controller = ControllerNumber::SOUND_CONTROLLER_5;
-        for channel in channels {
-            let kept = state.channel(channel).controller(controller);
-            if self.manager_of(channel).is_some()
-                && state.routed_timbre(channel).is_some()
-                && kept != initial.controller(controller)
-            {
-                let voice = ChannelVoice::control_change(controller, kept);
-                emit(Sending::voice(channel, voice));
-            }
-        }
     }
 }

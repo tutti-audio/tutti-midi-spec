@@ -228,18 +228,19 @@ fn a_routed_controller_does_only_what_its_message_says() {
     assert!(close(rig.state(1).volume().get(), 1.0));
 }
 
-/// GM2 section 4.6.2: a pedal that was down before its controller was routed is lifted by the
-/// pedal going off, and not put down again.
+/// GM2 section 4.6.2: a routed controller controls its destinations alone, so a pedal that was
+/// down before its controller was routed is lifted at the routing, and not put down again.
 ///
 /// Spec: gm2/rx/routed-controller
 #[test]
-fn a_pedal_down_before_it_was_routed_still_lifts() {
+fn a_pedal_down_before_it_was_routed_is_lifted_by_the_routing() {
     let mut rig = Rig::new(config());
     rig.send(0, control_change(64, 127));
     let id = rig.strike(0, 60);
     assert_eq!(rig.lift(0, 60), []);
-    rig.universal(ALL, setting(routed(64), 0, &[(0, 0x42)]));
-    assert_eq!(released(&rig.send(0, control_change(64, 0))), [id]);
+    let events = rig.universal(ALL, setting(routed(64), 0, &[(0, 0x42)]));
+    assert_eq!(released(&events), [id]);
+    assert_eq!(released(&rig.send(0, control_change(64, 0))), []);
     rig.send(0, control_change(64, 127));
     assert!(!rig.channel_notes().is_damper_down(channel(0)));
 }
@@ -318,19 +319,19 @@ fn a_replaced_controller_returns_to_its_default() {
 }
 
 /// GM2 section 4.6.2: the replaced controller's default is in force when the message returns:
-/// a damper it had down is lifted, releasing its notes, and a routed controller routed again
-/// later starts from its default.
+/// a routed controller routed again later starts from its default. A damper it had down was
+/// lifted at its own routing.
 ///
 /// Spec: gm2/rx/routed-controller-replaced
 #[test]
-fn a_replaced_pedal_releases_its_notes() {
+fn a_replaced_controller_starts_from_its_default() {
     let mut rig = Rig::new(config());
     rig.send(0, control_change(64, 127));
     let id = rig.strike(0, 60);
     assert_eq!(rig.lift(0, 60), []);
-    rig.universal(ALL, setting(routed(64), 0, &[(0, 0x42)]));
-    let events = rig.universal(ALL, setting(routed(11), 0, &[(0, 0x4C)]));
+    let events = rig.universal(ALL, setting(routed(64), 0, &[(0, 0x42)]));
     assert_eq!(released(&events), [id]);
+    rig.universal(ALL, setting(routed(11), 0, &[(0, 0x4C)]));
     assert!(!rig.channel_notes().is_damper_down(channel(0)));
     // Expression is at 127 by default: Pitch Control is full at once when routed back.
     rig.send(0, control_change(11, 0));

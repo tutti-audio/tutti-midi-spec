@@ -16,7 +16,9 @@ use tutti_midi_ci::profile_configuration::responder::{SupportedProfile, Supporte
 use tutti_midi_ci::profile_configuration::{self, NumberOfChannels, State, id};
 use tutti_midi_ci::{Action, Muid};
 use tutti_midi_receiver::{NoteControl, NoteEvent};
+use tutti_midi_set::Set;
 use tutti_midi1::device_inquiry::IdentityReply;
+use tutti_midi1::receiver::PedalsAndModes;
 use tutti_ump::Instant;
 use tutti_ump::midi2::RegisteredPerNoteController;
 use tutti_universal_sysex::controller_destination_setting::Routing;
@@ -168,32 +170,121 @@ fn another_controller_returns_the_one_before() {
     assert_eq!(volume(&receiver), ControlValue::MIN);
 }
 
-/// A routed pedal keeps no note, and one let up still lets go of what it kept before.
+/// Whether the notes have the pedal or switch `controller` of channel `on` down.
+fn is_down(receiver: &Receiver<u32>, on: u8, controller: ControllerNumber) -> bool {
+    let notes = receiver.channel_voice_receiver().channel_notes();
+    let on = channel(on);
+    match controller {
+        ControllerNumber::DAMPER_PEDAL => notes.is_damper_down(on),
+        ControllerNumber::PORTAMENTO_ON_OFF => notes.is_portamento_on(on),
+        ControllerNumber::SOSTENUTO => notes.is_sostenuto_down(on),
+        ControllerNumber::SOFT_PEDAL => notes.is_soft_down(on),
+        ControllerNumber::LEGATO_FOOTSWITCH => notes.is_legato_on(on),
+        _ => notes.is_hold_2_down(on),
+    }
+}
+
+/// The ids of the notes `events` release.
+fn releases(events: &[Event<u32>]) -> Vec<u32> {
+    events
+        .iter()
+        .filter_map(|event| match event {
+            Event::Note(channel_voice::midi1::receiver::Event::Release { id, .. }) => Some(*id),
+            _ => None,
+        })
+        .collect()
+}
+
+/// General MIDI 2 section 4.6.2: a routed controller controls its destinations alone, so each
+/// pedal and switch that was on goes where [`Receiver::acting_controller`] has it at the
+/// routing, the channel's start: the notes a pedal kept are released there, and a message of it
+/// afterwards moves the position alone. A start that has one on keeps it on.
 #[test]
-fn a_routed_pedal_is_still_lifted() {
+fn routing_a_pedal_puts_it_where_it_acts() {
+    for controller in channel_voice::midi1::receiver::SWITCH_CONTROLLERS {
+        for starts_on in [false, true] {
+            let what = format!("CC {} from {starts_on}", controller.get());
+            let mut receiver = receiver();
+            if starts_on {
+                let start = INITIAL.with_midi1(controller, U7::MAX);
+                receiver.set_start(channel(0), &start);
+            }
+            read(&mut receiver, note_on(60), 1);
+            read(&mut receiver, full(controller.get(), true), 2);
+            let off = ChannelVoice::note_off(key(60), Velocity::CENTER);
+            let lifted = releases(&read(&mut receiver, off, 3));
+            let keeps = lifted.is_empty();
+
+            set(&mut receiver, routing(control(controller.get()), 0, 0));
+            receiver.receive_universal(routing(control(controller.get()), 0, 0));
+            receiver.set_routed_channels(Set::EMPTY);
+            receiver.set_routed_channels(MidiChannel::all().collect());
+            let acting = receiver.acting_controller(channel(0), controller);
+            assert_eq!(acting.to_u7().is_on(), starts_on, "{what}");
+            assert_eq!(is_down(&receiver, 0, controller), starts_on, "{what}");
+            let sent = releases(&read(&mut receiver, full(controller.get(), false), 4));
+            assert_eq!(sent, [0; 0], "{what}");
+            assert_eq!(is_down(&receiver, 0, controller), starts_on, "{what}");
+            // The damper and the sostenuto are the ones that keep a note from its release.
+            assert_eq!(keeps, matches!(controller.get(), 64 | 66), "{what}");
+        }
+    }
+}
+
+/// The notes a pedal kept are released at the routing, not at a later let-up, and are told so
+/// there; the value the channel was told stays.
+#[test]
+fn routing_a_pedal_lets_its_notes_go() {
+    let damper = ControllerNumber::DAMPER_PEDAL;
+    for controller in [64, 66] {
+        let mut receiver = receiver();
+        read(&mut receiver, note_on(60), 1);
+        read(&mut receiver, full(controller, true), 2);
+        let off = ChannelVoice::note_off(key(60), Velocity::CENTER);
+        read(&mut receiver, off, 3);
+        receiver.receive_universal(routing(control(controller), 0, 0));
+        assert_eq!(releases(&receiver.events()), [1], "CC {controller}");
+    }
+
     let mut receiver = receiver();
     read(&mut receiver, full(64, true), 1);
-    read(&mut receiver, note_on(60), 2);
-    read(
-        &mut receiver,
-        ChannelVoice::note_off(key(60), Velocity::CENTER),
-        3,
-    );
     set(&mut receiver, routing(control(64), 0, 0));
-    let events = read(&mut receiver, full(64, false), 4);
-    assert!(
-        events.iter().any(|event| matches!(
-            event,
-            Event::Note(channel_voice::midi1::receiver::Event::Release { id: 2, .. })
-        )),
-        "{events:?}"
-    );
-    assert!(
-        !receiver
-            .channel_voice_receiver()
-            .channel_notes()
-            .is_damper_down(channel(0))
-    );
+    let had = receiver.channel_voice_receiver().channel(channel(0));
+    assert_eq!(had.controller(damper), ControlValue::MAX);
+}
+
+/// A receiver that keeps its pedals moves no note by one, routed or not.
+#[test]
+fn routing_a_kept_pedal_releases_nothing() {
+    let mut config = config(poly(16));
+    let notes = config.channel_voice.channel_notes;
+    config.channel_voice.channel_notes = notes.with_pedals_and_modes(PedalsAndModes::Keep);
+    let mut receiver = Receiver::<u32>::new(Group::MIN, config);
+    read(&mut receiver, full(64, true), 1);
+    read(&mut receiver, note_on(60), 2);
+    let off = ChannelVoice::note_off(key(60), Velocity::CENTER);
+    assert_eq!(releases(&read(&mut receiver, off, 3)), [2]);
+    receiver.receive_universal(routing(control(64), 0, 0));
+    assert_eq!(releases(&receiver.events()), [0; 0]);
+}
+
+/// A routing that releases every note there is room for reports no more than
+/// [`Config::max_events`].
+#[test]
+fn the_releases_of_a_routing_are_within_max_events() {
+    let config = config(poly(16));
+    let mut receiver = Receiver::<u32>::new(Group::MIN, config);
+    read(&mut receiver, full(64, true), 100);
+    for id in 0..16 {
+        let number = 40 + id as u8;
+        read(&mut receiver, note_on(number), id);
+        let off = ChannelVoice::note_off(key(number), Velocity::CENTER);
+        assert_eq!(releases(&read(&mut receiver, off, id)), [0; 0]);
+    }
+    receiver.receive_universal(routing(control(64), 0, 0));
+    let events = receiver.events();
+    assert_eq!(releases(&events).len(), 16, "{events:?}");
+    assert!(events.len() <= config.max_events());
 }
 
 /// A routed Data Entry of a MIDI 1.0 stream is no part of a parameter sequence.

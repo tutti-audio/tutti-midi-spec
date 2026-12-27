@@ -107,6 +107,26 @@ fn successor_of(writer: &Rig, config: Config) -> Rig {
     successor
 }
 
+/// Channel `number` of `rig` with a routed controller, and its LSB, at what each acts at: its own
+/// value acts nowhere, and no chase writes it.
+fn as_it_acts(rig: &Rig, number: u8) -> tutti_midi_receiver::ChannelSettings {
+    let universal = rig.receiver.universal_receiver();
+    let mut state = rig.state(number);
+    let routing = universal.controller_destinations(channel(number));
+    let routed = routing
+        .control_change
+        .and_then(|routed| ControllerNumber::new(routed.controller.get()));
+    for controller in routed
+        .into_iter()
+        .flat_map(|msb| [Some(msb), msb.lsb()])
+        .flatten()
+    {
+        let acts = universal.acting_controller(channel(number), controller);
+        state.set_controller(controller, acts);
+    }
+    state
+}
+
 /// Every Channel of `successor` is as `writer`'s: its role, mode, controllers, pedals and
 /// switches, and what it would tell a successor of its own, the Drum Set among it.
 fn assert_same_channels(successor: &Rig, writer: &Rig, case: &dyn Fn() -> String) {
@@ -137,8 +157,8 @@ fn assert_same_channels(successor: &Rig, writer: &Rig, case: &dyn Fn() -> String
             "channel {number}, {}",
             case()
         );
-        let state = successor.state(number);
-        let expected = writer.state(number);
+        let state = as_it_acts(successor, number);
+        let expected = as_it_acts(writer, number);
         // A value told in 7 bits and in 32 is one value, so compare what each sounds as.
         assert_eq!(
             (

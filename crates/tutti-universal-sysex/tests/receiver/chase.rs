@@ -24,6 +24,7 @@ use tutti_universal_sysex::tuning::{
 };
 
 use super::*;
+use tutti_midi_receiver::ChannelItem;
 
 fn hear(receiver: &mut Receiver<u32>, to: Recipient, message: Universal) {
     receiver.receive_universal(Addressed {
@@ -247,10 +248,16 @@ fn a_chase_brings_a_fresh_receiver_to_the_source() {
             );
         }
         let base = |of: &Receiver<u32>| of.channel_voice_receiver().items(at);
-        assert_eq!(
-            base(&target).differences(&base(&source)).iter().next(),
-            None
-        );
+        // A routed controller's own value acts nowhere, and no chase writes it.
+        let acts_alike = |item: &ChannelItem| match item {
+            ChannelItem::Controller(data) => {
+                let acts = |of: &Receiver<u32>| of.acting_controller(at, data.get());
+                acts(&target) == acts(&source)
+            }
+            _ => false,
+        };
+        let differs = base(&target).differences(&base(&source));
+        assert_eq!(differs.iter().find(|item| !acts_alike(item)), None);
         assert_eq!(
             target.controller_destinations(at),
             source.controller_destinations(at),

@@ -13,15 +13,6 @@ use crate::controller_destination_setting::{
     self as setting, ControlChange, Modulation, Ranges, Routing,
 };
 
-/// The pedals and switches a value below 64 lifts, so a routed one still lets go of what it
-/// kept before it was routed.
-const SWITCHES: [ControllerNumber; 4] = [
-    ControllerNumber::DAMPER_PEDAL,
-    ControllerNumber::SOSTENUTO,
-    ControllerNumber::SOFT_PEDAL,
-    ControllerNumber::HOLD_2,
-];
-
 /// What the messages gave one Channel, and where its routed controller is.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(super) struct Route {
@@ -277,6 +268,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
         for channel in MidiChannel::all() {
             if before.contains(channel) != channels.contains(channel) {
                 self.changes.routes.insert(channel);
+                self.return_routed_pedal(channel);
                 self.apply_routing(channel);
             }
         }
@@ -333,6 +325,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
                 {
                     self.return_controller(channel, old);
                 }
+                self.return_routed_pedal(channel);
             }
         }
         self.changes.routes.insert(channel);
@@ -367,8 +360,8 @@ impl<Id: Copy + Eq> Receiver<Id> {
     }
 
     /// Takes a Control Change the channel routes, which does its destinations' work alone
-    /// (General MIDI 2 section 4.6.2). Returns `false` for one the channel voice receiver is
-    /// still to read: one not routed, or a pedal being lifted.
+    /// (General MIDI 2 section 4.6.2). Returns `false` for one not routed, which the channel
+    /// voice receiver is still to read.
     pub(super) fn take_routed(
         &mut self,
         channel: MidiChannel,
@@ -383,9 +376,6 @@ impl<Id: Copy + Eq> Receiver<Id> {
         {
             control.position = value;
             self.changes.routes.insert(channel);
-        }
-        if SWITCHES.contains(&controller) && !value.to_u7().is_on() {
-            return false;
         }
         self.changes.base.channels.insert(channel);
         self.changes.base.controllers.insert(controller);

@@ -231,12 +231,12 @@ fn assert_alike(history: &mut Receiver<u32>, rebuilt: &mut Receiver<u32>, dls: b
     }
     for on in MidiChannel::all() {
         let read = |receiver: &Receiver<u32>| {
-            let settings = receiver.channel_voice_receiver().channel(on);
-            // But Data Entry, the High Resolution Velocity Prefix, Data Increment and
+            // As each acts: a routed controller's own value acts nowhere, and no chase writes
+            // it. But Data Entry, the High Resolution Velocity Prefix, Data Increment and
             // Decrement and the parameter selections, which are commands.
             (0..120)
                 .filter(|controller| !matches!(controller, 6 | 38 | 88 | 96..=101))
-                .map(|controller| settings.controller(number(controller)))
+                .map(|controller| receiver.acting_controller(on, number(controller)))
                 .collect::<Vec<_>>()
         };
         assert_eq!(read(history), read(rebuilt), "{what}: {on:?}");

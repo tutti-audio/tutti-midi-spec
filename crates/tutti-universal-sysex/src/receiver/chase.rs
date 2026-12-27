@@ -92,22 +92,12 @@ impl channel_voice::ChaseRecord for Checkpoint {
         Checkpoint::record_sent(self, channel, message);
     }
 
-    // A value sent to a routed controller would be its position: a switch going off is that,
-    // and lifts the switch too. Over MIDI 1.0 a parameter is a Data Entry, which a target
-    // that routes it takes for the position.
+    // A value sent to a routed controller would be its position. Over MIDI 1.0 a parameter is
+    // a Data Entry, which a target that routes it takes for the position.
     fn skips(&self, channel: MidiChannel, message: &ChannelVoice, protocol: Protocol) -> bool {
         let routed = |controller| self.record.is_routed_controller(channel, controller);
         match *message {
-            ChannelVoice::ControlChange { controller, value } => {
-                let switch = [
-                    ControllerNumber::DAMPER_PEDAL,
-                    ControllerNumber::SOSTENUTO,
-                    ControllerNumber::SOFT_PEDAL,
-                    ControllerNumber::HOLD_2,
-                ]
-                .contains(&controller);
-                routed(controller) && !(switch && !value.to_u7().is_on())
-            }
+            ChannelVoice::ControlChange { controller, .. } => routed(controller),
             ChannelVoice::RegisteredController { .. }
             | ChannelVoice::AssignableController { .. } => {
                 protocol == Protocol::Midi1 && routed(ControllerNumber::DATA_ENTRY_MSB)
@@ -1001,7 +991,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
             }
             Stage::Master => 6,
             Stage::ScaleOctave => 16,
-            Stage::Routes => 16 * 4,
+            Stage::Routes => 16 * 3,
             Stage::Positions => 16 * 2,
             Stage::Keys => 16 * 128,
             Stage::Mip => 1,
@@ -1024,8 +1014,8 @@ impl<Id: Copy + Eq> Receiver<Id> {
                 Stage::Tuning => next_tuning(source, told, place),
                 Stage::Master => self.next_master(source, told, place),
                 Stage::ScaleOctave => next_scale_octave(source, told, place),
-                // The poly pressure routing, `place % 4 == 1`, is every channel's.
-                Stage::Routes if place % 4 != 1 && skipped(unrouted, place / 4) => None,
+                // The poly pressure routing, `place % 3 == 1`, is every channel's.
+                Stage::Routes if place % 3 != 1 && skipped(unrouted, place / 3) => None,
                 Stage::Positions if skipped(unrouted, place / 2) => None,
                 Stage::Routes => self.next_route(source, told, midi1, place),
                 Stage::Positions => next_position(source, told, midi1, place),
@@ -1237,11 +1227,11 @@ impl<Id: Copy + Eq> Receiver<Id> {
         midi1: bool,
         place: u32,
     ) -> Option<Next> {
-        let channel = u8::try_from(place / 4).ok().and_then(MidiChannel::new)?;
+        let channel = u8::try_from(place / 3).ok().and_then(MidiChannel::new)?;
         let wanted = source.routing(channel);
         let kept = told.controller_destinations(channel);
         let control = wanted.control_change;
-        match place % 4 {
+        match place % 3 {
             0 => (wanted.channel_pressure != kept.channel_pressure).then(|| {
                 let source = ControlSource::ChannelPressure;
                 destinations(channel, source, wanted.channel_pressure)
@@ -1250,27 +1240,6 @@ impl<Id: Copy + Eq> Receiver<Id> {
                 let source = ControlSource::PolyKeyPressure;
                 destinations(channel, source, wanted.poly_pressure)
             }),
-            // The controller's own value, before the route freezes it.
-            2 => {
-                let control = control?;
-                if kept
-                    .control_change
-                    .is_some_and(|kept| kept.controller == control.controller)
-                {
-                    return None;
-                }
-                let number = ControllerNumber::new(control.controller.get())?;
-                DataController::new(number)?;
-                let value = source.0?.channel_voice.channel(channel).controller(number);
-                let has = told.channel_voice.channel(channel).controller(number);
-                let same = if midi1 {
-                    has.to_u7() == value.to_u7()
-                } else {
-                    has == value
-                };
-                let message = ChannelVoice::control_change(number, value);
-                (!same).then_some(Next::Voice(channel, message))
-            }
             _ => match (control, kept.control_change) {
                 (Some(control), kept) => {
                     let same = kept.is_some_and(|kept| {

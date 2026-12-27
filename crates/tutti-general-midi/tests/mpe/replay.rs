@@ -7,7 +7,6 @@ use tutti_general_midi::mpe::{ChaseCursor, Receiver};
 use tutti_midi1::MidiChannel;
 use tutti_midi1::control_change::ControllerNumber;
 use tutti_midi1::parameter_number::{Nrpn, Rpn};
-use tutti_mpe::Layout;
 use tutti_ump::midi2::{Bank, BendValue, ChannelVoice, ControlValue};
 use tutti_ump::reserved::MaybeReserved;
 use tutti_ump::stream::Protocol;
@@ -218,7 +217,6 @@ fn reading(rig: &Rig, on: u8) -> Vec<(String, String)> {
     let at: MidiChannel = channel(on);
     let general_midi = rig.receiver.general_midi();
     let notes = rig.channel_notes();
-    let state = rig.state(on);
     let lower = general_midi.universal_receiver().channel_voice_receiver();
     let mut read: Vec<(String, String)> = (0..128)
         .filter_map(ControllerNumber::new)
@@ -227,7 +225,11 @@ fn reading(rig: &Rig, on: u8) -> Vec<(String, String)> {
         .map(|cc| {
             (
                 format!("cc{}", cc.get()),
-                format!("{:?}", state.controller(cc)),
+                // As it acts: a routed controller's own value acts nowhere.
+                format!(
+                    "{:?}",
+                    general_midi.universal_receiver().acting_controller(at, cc)
+                ),
             )
         })
         .collect();
@@ -276,36 +278,6 @@ fn put_away(routing: ControlChange) -> bool {
     routing.ranges == Ranges::default() && [3, 9, 14, 15, 20].contains(&routing.controller.get())
 }
 
-/// The readings of channel `on` that the walk below the zones gets wrong on a channel in no
-/// zone that routes a controller: the General MIDI 2 chase does not carry the value stored
-/// under a routed controller or the other half of its pair, and it leaves a routed pedal up
-/// where the target had the routing already.
-fn wrong_below(wanted: &Rig, on: u8) -> Vec<String> {
-    let zoned = wanted
-        .receiver
-        .layout()
-        .is_some_and(|zones| zones.manager_of(channel(on)).is_some());
-    let routing = wanted
-        .receiver
-        .general_midi()
-        .universal_receiver()
-        .controller_destinations(channel(on));
-    let Some(routed) = routing.control_change.filter(|_| !zoned) else {
-        return Vec::new();
-    };
-    let number = routed.controller.get();
-    let switch = match number {
-        64 => "damper",
-        65 => "portamento",
-        66 => "sostenuto",
-        67 => "soft",
-        69 => "hold2",
-        _ => "",
-    };
-    let pair = [number, number ^ 32].map(|number| format!("cc{number}"));
-    pair.into_iter().chain([switch.to_owned()]).collect()
-}
-
 /// What `rig` reads of channel `on` that a target with a history can be brought to: a
 /// portamento source is taken by the next note and no message takes it back, and no message
 /// removes a routing, which a walk puts away on an undefined controller with no destination.
@@ -320,14 +292,13 @@ fn reached(rig: &Rig, wanted: &Rig, on: u8) -> Vec<(String, String)> {
     if universal(wanted).control_change.is_none() && routing.control_change.is_some_and(put_away) {
         routing.control_change = None;
     }
-    let below = wrong_below(wanted, on);
     let none = wanted
         .channel_notes()
         .portamento_source(channel(on))
         .is_none();
     reading(rig, on)
         .into_iter()
-        .filter(|(name, _)| !(none && name == "source") && !below.contains(name))
+        .filter(|(name, _)| !(none && name == "source"))
         .map(|(name, value)| match name.as_str() {
             "routes" => (name, format!("{routing:?}")),
             _ => (name, value),

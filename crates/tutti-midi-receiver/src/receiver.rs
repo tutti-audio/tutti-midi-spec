@@ -1708,6 +1708,49 @@ impl<Id: Copy + Eq> Receiver<Id> {
         self.return_item_to(channel, item, &start, tuning);
     }
 
+    /// Puts the pedal or switch `controller` (Control Changes 64 to 69) of `channel` where the
+    /// channel's [start](Self::start) has it, in the note rules alone: the value the channel was
+    /// told stays. This is for a mode that gives the controller other work, from where it moves
+    /// no note (General MIDI 2 section 4.6.2). Another controller number does nothing, and
+    /// neither does a receiver that [keeps](midi1::PedalsAndModes::Keep) its pedals.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_midi_receiver::midi1::{MidiChannel, receiver as midi1};
+    /// # use tutti_midi_receiver::midi1::control_change::ControllerNumber;
+    /// # use tutti_midi_receiver::{ChannelSettings, Config, Receiver};
+    /// # use tutti_ump::Group;
+    /// # use tutti_ump::midi2::{ChannelVoice, ControlValue};
+    /// # use tutti_units::Semitones;
+    /// # let notes = midi1::Config::new(NonZeroUsize::new(16).unwrap());
+    /// # let config = Config::new(notes, ChannelSettings::DEFAULT);
+    /// # let mut receiver = Receiver::<u32>::new(Group::MIN, config);
+    /// # let channel = MidiChannel::MIN;
+    /// let damper = ControllerNumber::DAMPER_PEDAL;
+    /// let down = ChannelVoice::control_change(damper, ControlValue::MAX);
+    /// receiver.receive(channel, down, 1, |_| None);
+    /// receiver.return_pedal(channel, damper, |_, _| Semitones::new(0.0));
+    /// assert!(!receiver.channel_notes().is_damper_down(channel));
+    /// assert_eq!(receiver.channel(channel).controller(damper), ControlValue::MAX);
+    /// ```
+    pub fn return_pedal(
+        &mut self,
+        channel: MidiChannel,
+        controller: ControllerNumber,
+        tuning: impl Fn(MidiChannel, NoteNumber) -> Semitones,
+    ) {
+        self.output.begin();
+        if let Some(read) = self.notes.voice_channel(channel)
+            && SWITCH_CONTROLLERS.contains(&controller)
+        {
+            let to = self.starts[read.index()].controller(controller).to_u7();
+            self.follow_pedal(read, controller, to, &tuning);
+            self.follow_channel(read);
+        }
+    }
+
     /// [`return_item`](Self::return_item) with the value `item` has in `values` in place of the
     /// start's, for a mode that has power-up values of its own and keeps the channel's start.
     pub fn return_item_to(
@@ -3669,20 +3712,32 @@ impl<Id: Copy + Eq> Receiver<Id> {
         );
         for controller in SWITCH_CONTROLLERS {
             let to = after.controller(controller).to_u7();
-            let notes = &self.notes;
-            let on = match controller {
-                ControllerNumber::DAMPER_PEDAL => notes.is_damper_down(channel),
-                ControllerNumber::PORTAMENTO_ON_OFF => notes.is_portamento_on(channel),
-                ControllerNumber::SOSTENUTO => notes.is_sostenuto_down(channel),
-                ControllerNumber::SOFT_PEDAL => notes.is_soft_down(channel),
-                ControllerNumber::LEGATO_FOOTSWITCH => notes.is_legato_on(channel),
-                _ => notes.is_hold_2_down(channel),
-            };
-            if to.is_on() != on {
-                self.apply_notes(channel, tuning, |notes| {
-                    (None, notes.control_change(channel, controller, to))
-                });
-            }
+            self.follow_pedal(channel, controller, to, tuning);
+        }
+    }
+
+    /// Puts the pedal or switch `controller` of the notes where `to` has it, where that is
+    /// another place than it is in.
+    fn follow_pedal(
+        &mut self,
+        channel: MidiChannel,
+        controller: ControllerNumber,
+        to: U7,
+        tuning: &impl Fn(MidiChannel, NoteNumber) -> Semitones,
+    ) {
+        let notes = &self.notes;
+        let on = match controller {
+            ControllerNumber::DAMPER_PEDAL => notes.is_damper_down(channel),
+            ControllerNumber::PORTAMENTO_ON_OFF => notes.is_portamento_on(channel),
+            ControllerNumber::SOSTENUTO => notes.is_sostenuto_down(channel),
+            ControllerNumber::SOFT_PEDAL => notes.is_soft_down(channel),
+            ControllerNumber::LEGATO_FOOTSWITCH => notes.is_legato_on(channel),
+            _ => notes.is_hold_2_down(channel),
+        };
+        if to.is_on() != on {
+            self.apply_notes(channel, tuning, |notes| {
+                (None, notes.control_change(channel, controller, to))
+            });
         }
     }
 

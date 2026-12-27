@@ -363,3 +363,29 @@ fn a_chase_of_a_zone_gives_a_pair_as_the_messages_made_it() {
     assert_eq!(positions.len(), 0, "{positions:?}");
     assert_eq!(differ.len(), 0, "{:?}", &differ[..differ.len().min(6)]);
 }
+
+/// General MIDI 2 section 4.6.2: one setting that routes the Damper Pedal on the Manager Channel
+/// lifts it for the whole zone, releasing there every note it kept on every Member Channel,
+/// within what [`Config::max_events`] promises.
+///
+/// Spec: gm2/rx/routed-controller
+#[test]
+fn routing_the_managers_damper_releases_every_note_it_kept() {
+    let config = small();
+    let mut rig = Rig::new(config);
+    rig.configure(0, 7);
+    rig.send(0, control_change(64, 127));
+    let ids: Vec<_> = (0..8_u8)
+        .map(|at| {
+            let on = 1 + at % 7;
+            let id = rig.strike(on, 40 + at);
+            assert_eq!(rig.lift(on, 40 + at), []);
+            id
+        })
+        .collect();
+    let events = rig.universal(to_pitch(0, cc(64)));
+    let mut lifted = released(&events);
+    lifted.sort_unstable();
+    assert_eq!(lifted, ids);
+    assert!(events.len() <= config.max_events(), "{}", events.len());
+}

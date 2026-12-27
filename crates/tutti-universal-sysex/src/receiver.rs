@@ -1046,6 +1046,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
         }
         if let Some(value) = reset {
             self.reset_position(channel, value);
+            self.return_routed_pedal(channel);
         }
         if self.follow_program(channel, program) {
             self.changes.keys.insert(channel);
@@ -1071,6 +1072,26 @@ impl<Id: Copy + Eq> Receiver<Id> {
         self.return_base_item(channel, item, &start);
         self.follow_program(channel, program);
         self.apply_routing(channel);
+    }
+
+    /// Puts a pedal that `channel` routes where the channel's start has it: it controls its
+    /// destinations alone, and so moves no note (General MIDI 2 section 4.6.2).
+    fn return_routed_pedal(&mut self, channel: MidiChannel) {
+        let routed = self.controller_destinations(channel).control_change;
+        let Some(number) = routed.and_then(|it| ControllerNumber::new(it.controller.get())) else {
+            return;
+        };
+        let tunings = Tunings {
+            store: &self.store,
+            selected: selections(&self.channel_voice),
+            tuned: self.tuned,
+            equal_tempered: self.equal_tempered,
+        };
+        self.channel_voice
+            .return_pedal(channel, number, |channel, key| {
+                tunings.key_tuning(channel, key).total()
+            });
+        self.take_events();
     }
 
     /// The channel voice receiver's part of [`return_item`](Self::return_item), to the value
@@ -1369,6 +1390,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
         let program = self.program(channel);
         self.channel_voice.set_start(channel, start);
         self.take_events();
+        self.return_routed_pedal(channel);
         if self.follow_program(channel, program) {
             self.changes.keys.insert(channel);
         }
@@ -1497,6 +1519,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
         self.take_events();
         self.retune(TuningPart::Program, |note, _| note == read);
         self.routes[read.index()] = self.routes[source.index()];
+        self.return_routed_pedal(read);
         self.copy_keys(source, read);
         self.apply_routing(read);
     }
