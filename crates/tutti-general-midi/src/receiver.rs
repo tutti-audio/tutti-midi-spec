@@ -1077,9 +1077,9 @@ impl State {
         out: &mut impl FnMut(Event<Id>),
     ) {
         self.status = status;
-        // A device that goes on in General MIDI keeps what was sent to its own ID; one that
-        // goes back to its own mode is as a new one.
-        let kept = self.in_general_midi(config).then(|| {
+        // A GM System On keeps what was sent to the device's own ID. A reset and a GM System
+        // Off leave the device as a new one.
+        let kept = (status != Status::Initialized).then(|| {
             let mut kept = *receiver.master();
             master::reset_to_initial_status(&mut kept);
             kept

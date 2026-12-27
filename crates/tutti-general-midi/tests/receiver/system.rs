@@ -190,6 +190,14 @@ fn general_midi_resets_the_master_but_not_the_own_knob() {
 /// their defaults, and the channels to the initialized mode.
 #[test]
 fn reset_returns_to_the_devices_own_mode_and_every_master_level() {
+    // A device that is only General MIDI too, whose GM System On keeps its own ID's.
+    let mut rig = Rig::new(config());
+    rig.universal(OWN, volume(0x2000));
+    rig.universal(ALL, general_midi(gm::Mode::SystemOn));
+    assert_eq!(rig.volumes(), [0x3FFF, 0x2000]);
+    rig.receiver.reset();
+    assert_eq!(rig.volumes(), [0x3FFF; 2]);
+
     let mut rig = Rig::new(own_mode(true));
     rig.universal(ALL, general_midi(gm::Mode::Level2SystemOn));
     rig.universal(ALL, volume(0x2000));
