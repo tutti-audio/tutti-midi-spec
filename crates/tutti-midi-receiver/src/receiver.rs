@@ -4,6 +4,7 @@ use crate::system::System;
 use alloc::boxed::Box;
 use core::num::NonZeroUsize;
 use tutti_midi_set::Set;
+use tutti_midi1::channel_mode::NumberOfChannels;
 use tutti_midi1::channel_voice::{self, NoteNumber};
 use tutti_midi1::control_change::{ControllerNumber, Stop};
 use tutti_midi1::parameter_number::{DataEntry, DataStep, Nrpn, Rpn};
@@ -1951,9 +1952,9 @@ impl<Id: Copy + Eq> Receiver<Id> {
         self.notes.ignore_note_off(id);
     }
 
-    /// Puts the Basic Channel of `channel` in Mono (one note at a time) or Poly, without an All
-    /// Notes Off
-    /// ([`midi1::receiver::Receiver::set_mono`](tutti_midi1::receiver::Receiver::set_mono)).
+    /// Puts the Basic Channel of `channel` in Mono (one note at a time) or Poly. A change of
+    /// mode releases its notes, as a mode message does
+    /// ([`midi1::receiver::Receiver::set_mode_settings`](tutti_midi1::receiver::Receiver::set_mode_settings)).
     ///
     /// # Examples
     ///
@@ -1993,7 +1994,17 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// )));
     /// ```
     pub fn set_mono(&mut self, channel: MidiChannel, mono: bool) {
-        self.notes.set_mono(channel, mono);
+        const ONE: NumberOfChannels = NumberOfChannels::new(1).unwrap();
+        let mut settings = self.notes.mode_settings(channel);
+        settings.mono = mono.then(|| settings.mono.unwrap_or(ONE));
+        let basic = match self.config.channel_notes.basic_channels {
+            midi1::BasicChannels::Each { .. } => channel,
+            midi1::BasicChannels::One { channel: basic, .. } => basic,
+        };
+        self.output.begin();
+        self.apply_notes(basic, &|_, _| Semitones::new(0.0), |notes| {
+            (None, notes.set_mode_settings(channel, settings))
+        });
     }
 
     /// Gives `channel` the settings `start`, whatever [`Config::start`] says, and forgets what it

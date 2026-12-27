@@ -128,3 +128,26 @@ fn local_control_is_off_at_0_and_on_at_127() {
         assert_eq!(rig.receiver.channel(channel(0)).local_control(), on);
     }
 }
+
+/// The notes released with no Note Off.
+fn ended(events: &[Event<u32>]) -> Vec<u32> {
+    events
+        .iter()
+        .filter_map(|event| match event {
+            Event::Note(midi1::Event::Release { id, data: None }) => Some(*id),
+            _ => None,
+        })
+        .collect()
+}
+
+/// M1 p.A-4: a switch between Poly and Mono turns the notes off, one made on the receiver too,
+/// and the caller is told.
+#[test]
+fn a_mode_set_on_the_receiver_releases_and_reports() {
+    let mut rig = Rig::new(POLY);
+    rig.send(1, note_on(60));
+    rig.receiver.set_mono(channel(1), true);
+    assert_eq!(ended(&rig.receiver.events()), [1]);
+    rig.receiver.set_mono(channel(1), true);
+    assert_eq!(rig.receiver.events(), []);
+}

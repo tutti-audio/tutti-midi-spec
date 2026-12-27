@@ -997,12 +997,14 @@ impl<Id: Copy + Eq> Receiver<Id> {
         self.channel_voice.ignore_note_off(id);
     }
 
-    /// Puts `channel` in Mono or Poly mode, with no All Notes Off
+    /// Puts `channel` in Mono or Poly mode. A change of mode releases its notes
     /// ([`channel_voice::Receiver::set_mono`](tutti_midi_receiver::Receiver::set_mono)).
     ///
     /// See the example of [`copy_channel`](Self::copy_channel).
     pub fn set_mono(&mut self, channel: MidiChannel, mono: bool) {
+        self.begin();
         self.channel_voice.set_mono(channel, mono);
+        self.take_events();
     }
 
     /// Gives `channel` the settings `start`, and forgets what it was told

@@ -1558,7 +1558,10 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
         let events = self.general_midi.set_role(channel, Role::Melody);
         self.inner_events.general_midi.extend_from_slice(events);
         self.report_general_midi_events();
-        self.general_midi.set_mono(channel, false);
+        self.inner_events.general_midi.clear();
+        let events = self.general_midi.set_mono(channel, false);
+        self.inner_events.general_midi.extend_from_slice(events);
+        self.report_general_midi_events();
     }
 
     /// The notes the zones stopped go in the General MIDI 2 receiver too.

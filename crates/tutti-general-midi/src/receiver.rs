@@ -998,7 +998,13 @@ impl<Id: Copy + Eq> Receiver<Id> {
     ) -> Received<'_, Id> {
         self.out.clear();
         let rhythm = self.rhythm.contains(channel);
-        let message = if rhythm {
+        // GM2 section 2.5: Mono Mode On is obeyed with an M of 1 alone. The channel note
+        // receiver takes 0 too, as M1 p.22 reads it, so it is not told.
+        let message = if matches!(message, ChannelVoice::ControlChange { controller, value }
+            if controller == ControllerNumber::MONO_MODE_ON && value.to_u7() == U7::MIN)
+        {
+            None
+        } else if rhythm {
             self.filter_for_rhythm_channel(channel, message)
         } else {
             Some(message)
@@ -1646,7 +1652,8 @@ impl<Id: Copy + Eq> Receiver<Id> {
         &self.out
     }
 
-    /// Makes `channel` play one note at a time (Mono) or many (Poly), without stopping notes.
+    /// Makes `channel` play one note at a time (Mono) or many (Poly). A change of mode releases
+    /// its notes, as a mode message does.
     ///
     /// A drum channel stays polyphonic. See [`universal_receiver::Receiver::set_mono`].
     ///
@@ -1673,9 +1680,17 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// receiver.receive(piano, note(64), 2, |_| None);
     /// assert_eq!(receiver.turn_voices_off().len(), 1);
     /// ```
-    pub fn set_mono(&mut self, channel: MidiChannel, mono: bool) {
+    pub fn set_mono(&mut self, channel: MidiChannel, mono: bool) -> &[Event<Id>] {
+        self.out.clear();
+        self.put_mono(channel, mono);
+        &self.out
+    }
+
+    /// [`set_mono`](Self::set_mono), adding its events to the list.
+    fn put_mono(&mut self, channel: MidiChannel, mono: bool) {
         let mono = mono && !self.rhythm.contains(channel);
         self.universal.set_mono(channel, mono);
+        self.take_events();
     }
 
     /// Returns the controllers of `channel` to their starting values, as Reset All Controllers
@@ -1769,7 +1784,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
         }
         self.universal.reset_channel(channel, &mode.initial_values);
         self.take_events();
-        self.set_mono(channel, mode.mono);
+        self.put_mono(channel, mode.mono);
         &self.out
     }
 
@@ -2758,8 +2773,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
                 self.universal.reset_channel(channel, &mode.initial_values);
                 self.take_events();
             }
-            let mono = mode.mono && !self.rhythm.contains(channel);
-            self.universal.set_mono(channel, mono);
+            self.put_mono(channel, mode.mono);
         }
         self.tune_melody_channels();
     }

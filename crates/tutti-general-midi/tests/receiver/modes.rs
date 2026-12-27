@@ -180,3 +180,14 @@ fn a_configuration_is_a_const() {
     );
     assert_eq!(MODE.rhythm_channels, Set::from([channel(9)]));
 }
+
+/// M1 p.A-4: a switch between Poly and Mono turns the notes off, one made on the device too,
+/// and the caller is told.
+#[test]
+fn a_mode_set_on_the_device_releases_and_reports() {
+    let mut rig = Rig::new(config());
+    let id = rig.strike(0, 60);
+    let events = rig.receiver.set_mono(channel(0), true).to_vec();
+    assert_eq!(released(&events), [id]);
+    assert_eq!(rig.receiver.set_mono(channel(0), true), []);
+}
