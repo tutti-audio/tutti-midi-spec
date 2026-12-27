@@ -21,7 +21,7 @@ use crate::per_note::{
     MAX_EVENTS, NoteControl, NoteEvent, PerNote, PerNoteCapacity, PerNoteState, sensitivity_data,
 };
 use crate::pool::ValuePool;
-use crate::reset_list::ResetLists;
+use crate::reset_list::{ResetLists, Rule};
 use crate::settings::{Changed, Channel, ChannelSettings, keeps_no_value};
 use crate::soundfont_selector::Selector;
 use tutti_ump::function_block::GroupsSpanned;
@@ -3264,18 +3264,21 @@ impl<Id: Copy + Eq> Receiver<Id> {
         let lists = self.reset_lists[channel.index()];
         let before = self.channels[channel.index()];
         self.channels[channel.index()].reset_by(&lists, value, &self.starts[channel.index()]);
+        // RP-049 p.3: the 3D Sound Controllers go to their defaults, as anything no list names
+        // does unless the lists keep it on this value. One that was told is written over, not
+        // forgotten, so that a chase carries it. A list that names one has the last word.
+        if lists.unnamed(value) != Rule::Listed(crate::Reset::Keep) {
+            for parameter in three_dimensional_sound::Parameter::ALL {
+                if let Some(parameter) = Parameter::registered(parameter.rpn())
+                    && self.parameter(channel, parameter).is_some()
+                    && let Some(default) = parameter.default_value()
+                {
+                    self.set_parameter(channel, parameter, default);
+                }
+            }
+        }
         for (parameter, value) in lists.parameters(value) {
             self.set_parameter(channel, parameter, value);
-        }
-        // RP-049 p.3: the 3D Sound Controllers go to their defaults. One that was told is
-        // written over, not forgotten, so that a chase carries it.
-        for parameter in three_dimensional_sound::Parameter::ALL {
-            if let Some(parameter) = Parameter::registered(parameter.rpn())
-                && self.parameter(channel, parameter).is_some()
-                && let Some(default) = parameter.default_value()
-            {
-                self.set_parameter(channel, parameter, default);
-            }
         }
         let changes = &mut self.output.changes;
         self.channels[channel.index()].differences(&before, &mut changes.items);

@@ -299,6 +299,14 @@ impl ResetLists {
         rule
     }
 
+    /// What a message of `value` makes of an item no list names, by the lists that cover all of
+    /// those.
+    pub(crate) fn unnamed(&self, value: ControlValue) -> Rule {
+        self.rule(value, |list| {
+            (list.unlisted == Unlisted::Start).then_some(Reset::Start)
+        })
+    }
+
     /// The parameters a message of `value` sets, with their values, each once.
     pub(crate) fn parameters(
         &self,

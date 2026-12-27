@@ -478,9 +478,8 @@ fn walk<S: Copy + Eq, T: Copy + Eq>(
         }
         for (first, owner) in (0..).zip(Parameter::owners(channel.index())) {
             let owner_at = PARAMETERS + first * OWNER;
-            let mut parameter = |id: u16, value: ControlValue| {
+            let mut parameter = |id: u16, value: ControlValue, had: Option<ControlValue>| {
                 let slot = owner_at + u32::from(id);
-                let had = kept_pools.and_then(|(kept, _)| kept.get(owner, id));
                 if slot < at || had == Some(value) {
                     return ControlFlow::Continue(());
                 }
@@ -498,21 +497,25 @@ fn walk<S: Copy + Eq, T: Copy + Eq>(
                 };
                 wire(place(slot + 1), channel, voices([Some(message), None]))
             };
-            if let Some((wanted, _)) = wanted_pools {
-                for (id, value) in wanted.iter(owner) {
-                    parameter(id, value)?;
-                }
-            }
-            // What the target was told and the source never: back to the default, where the
+            // Both ends' lists are in the order of the numbers, which is the order of the places,
+            // and are merged as they are, so that a chase that stops at a place passes none.
+            // What the target was told and the source never goes back to the default, where the
             // parameter has one.
-            if let Some((kept, _)) = kept_pools {
-                for (id, _) in kept.iter(owner) {
-                    if wanted_pools.is_none_or(|(wanted, _)| wanted.get(owner, id).is_none())
-                        && let Some(default) =
-                            Parameter::from_place(owner, id).and_then(Parameter::default_value)
-                    {
-                        parameter(id, default)?;
-                    }
+            let mut wanted = parameters_of(wanted_pools, owner).peekable();
+            let mut kept = parameters_of(kept_pools, owner).peekable();
+            loop {
+                let id = match (wanted.peek(), kept.peek()) {
+                    (Some(&(wanted, _)), Some(&(kept, _))) => wanted.min(kept),
+                    (Some(&(id, _)), None) | (None, Some(&(id, _))) => id,
+                    (None, None) => break,
+                };
+                let had = kept.next_if(|&(at, _)| at == id).map(|(_, value)| value);
+                let value = match wanted.next_if(|&(at, _)| at == id) {
+                    Some((_, value)) => Some(value),
+                    None => Parameter::from_place(owner, id).and_then(Parameter::default_value),
+                };
+                if let Some(value) = value {
+                    parameter(id, value, had)?;
                 }
             }
         }
@@ -581,6 +584,16 @@ fn walk<S: Copy + Eq, T: Copy + Eq>(
         }
     }
     ControlFlow::Continue(())
+}
+
+/// The parameters an end keeps for `owner`, by number.
+fn parameters_of<'a>(
+    pools: Option<(&'a ValuePool, &'a ValuePool)>,
+    owner: usize,
+) -> impl Iterator<Item = (u16, ControlValue)> + 'a {
+    pools
+        .into_iter()
+        .flat_map(move |(parameters, _)| parameters.iter(owner))
 }
 
 /// Messages of channel voice, as the walk hands them out.

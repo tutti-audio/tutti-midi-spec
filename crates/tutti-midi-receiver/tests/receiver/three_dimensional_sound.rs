@@ -3,7 +3,7 @@
 use core::ops::ControlFlow;
 
 use tutti_midi_receiver::midi1::parameter_number::three_dimensional_sound::{Parameter, Value};
-use tutti_midi_receiver::{ChaseCursor, Checkpoint};
+use tutti_midi_receiver::{ChaseCursor, Checkpoint, ResetList, ResetLists, ResetValues, Unlisted};
 use tutti_midi1::channel_voice as midi1_voice;
 use tutti_ump::Message;
 use tutti_ump::stream::Protocol;
@@ -201,4 +201,135 @@ fn a_chase_writes_the_default_of_a_parameter_the_source_was_not_told() {
             );
         }
     }
+}
+
+/// A target told several parameters, some the source has too, and what says so of it.
+fn heard_elsewhere() -> (Rig, Checkpoint) {
+    let mut target = Rig::new(Config {
+        reads_nrpn: true,
+        ..POLY
+    });
+    let mut told = Checkpoint::new(Config {
+        reads_nrpn: true,
+        ..POLY
+    });
+    let values = [
+        Value::Azimuth(Azimuth::new(90.0)),
+        Value::Gain(Db::new(-6.0)),
+        Value::PanSpreadAngle(ArcDegrees::new(90.0)),
+    ];
+    let own = [
+        control(99, 3),
+        control(98, 4),
+        control(6, 5),
+        control(38, 6),
+    ];
+    for message in values.into_iter().flat_map(Value::messages).chain(own) {
+        feed(&mut target.receiver, message);
+        if let Some(message) = told.translate(channel(1), message) {
+            told.record_sent(channel(1), message);
+        }
+    }
+    (target, told)
+}
+
+/// A chase that stops after every message hands out what an unbroken one does, between two
+/// receivers and to the start, with parameters on both ends.
+#[test]
+fn a_chase_stopped_at_every_message_hands_out_what_an_unbroken_one_does() {
+    let mut source = Rig::new(Config {
+        reads_nrpn: true,
+        ..POLY
+    });
+    let values = [
+        Value::Elevation(ArcDegrees::new(45.0)),
+        Value::PanSpreadAngle(ArcDegrees::new(45.0)),
+    ];
+    let own = [
+        control(99, 3),
+        control(98, 9),
+        control(6, 1),
+        control(38, 2),
+    ];
+    for message in values.into_iter().flat_map(Value::messages).chain(own) {
+        feed(&mut source.receiver, message);
+    }
+    for protocol in [Protocol::Midi1, Protocol::Midi2] {
+        for to_start in [false, true] {
+            let what = format!("{protocol:?} {to_start}");
+            let run = |stop: bool| {
+                let (mut target, mut told) = heard_elsewhere();
+                let mut cursor = ChaseCursor::new(protocol);
+                let mut packets = Vec::new();
+                loop {
+                    let emit = |packet| {
+                        packets.push(packet);
+                        if stop {
+                            ControlFlow::Break(())
+                        } else {
+                            ControlFlow::Continue(())
+                        }
+                    };
+                    let flow = if to_start {
+                        source
+                            .receiver
+                            .chase_to_start_paced(&mut told, &mut cursor, emit)
+                    } else {
+                        source.receiver.chase_paced(&mut told, &mut cursor, emit)
+                    };
+                    if flow == Ok(ControlFlow::Continue(())) {
+                        break;
+                    }
+                }
+                for packet in &packets {
+                    match packet.decode() {
+                        Ok(Message::Midi1ChannelVoice(_, message)) => {
+                            feed(&mut target.receiver, message);
+                        }
+                        Ok(Message::Midi2ChannelVoice(address, message)) => {
+                            target
+                                .receiver
+                                .receive(address.channel, message, 1, |_| None);
+                        }
+                        other => panic!("{other:?}"),
+                    }
+                }
+                (packets, target)
+            };
+            let (whole, _) = run(false);
+            let (stopped, target) = run(true);
+            assert_eq!(stopped, whole, "{what}");
+            // A default before the source's own numbers, and one between them.
+            for parameter in [Parameter::Azimuth, Parameter::Gain] {
+                let wanted = read(&Rig::new(POLY).receiver, parameter);
+                assert_eq!(read(&target.receiver, parameter), wanted, "{what}");
+            }
+        }
+    }
+}
+
+/// A list that covers what it does not name and resets on no value of the message keeps the 3D
+/// Sound Controllers with the rest; on its own value they go to their defaults.
+#[test]
+fn a_reset_a_list_keeps_everything_on_keeps_the_3d_values() {
+    static EVERYTHING: ResetList = ResetList {
+        controllers: &[],
+        parameters: &[],
+        settings: &[],
+        unlisted: Unlisted::Start,
+        values: ResetValues::Max,
+    };
+    let mut rig = Rig::new(POLY);
+    let mut lists = ResetLists::NONE;
+    lists.push(&EVERYTHING).unwrap();
+    rig.receiver.set_reset_lists(channel(1), lists);
+    let value = Value::Azimuth(Azimuth::new(90.0));
+    set(&mut rig.receiver, value);
+    feed(&mut rig.receiver, control(121, 0));
+    assert_eq!(read(&rig.receiver, Parameter::Azimuth), value);
+    feed(&mut rig.receiver, control(121, 127));
+    assert_eq!(
+        read(&rig.receiver, Parameter::Azimuth),
+        Value::Azimuth(Azimuth::new(0.0))
+    );
 }
