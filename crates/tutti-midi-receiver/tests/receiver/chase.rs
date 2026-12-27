@@ -1,7 +1,7 @@
 //! What a receiver tells its successor.
 
 use core::ops::ControlFlow;
-use tutti_midi_receiver::{ChaseCursor, ChaseRecord, Checkpoint, System};
+use tutti_midi_receiver::{ChaseCursor, ChaseRecord, Checkpoint, Program, System};
 use tutti_midi_set::Set;
 use tutti_midi1::U14;
 use tutti_midi1::channel_mode::{Mode, NumberOfChannels};
@@ -696,5 +696,221 @@ impl ChaseRecord for Skipping {
 
     fn skips_channel(&self, channel: MidiChannel) -> bool {
         self.channel == Some(channel)
+    }
+}
+
+/// A Bank Select waits for its Program Change (M2-104 Appendix D.3.4), so a chase between the two
+/// writes it, after the program the channel has now. A MIDI 2.0 target keeps no such state.
+#[test]
+fn a_chase_between_bank_select_and_program_change_brings_the_waiting_bank() {
+    let feed = |receiver: &mut Receiver<u32>, message| {
+        if let Some(message) = receiver.translate(channel(1), message) {
+            receiver.receive(channel(1), message, 1, |_| None);
+        }
+    };
+    let program = |number| midi1_voice::Message::ProgramChange(U7::new(number).unwrap());
+    let select = |number, value| {
+        let number = ControllerNumber::new(number).unwrap();
+        midi1_voice::Message::control_change(number, U7::new(value).unwrap())
+    };
+    let mut source = Rig::new(POLY);
+    for message in [select(0, 1), program(10), select(0, 121), select(32, 2)] {
+        feed(&mut source.receiver, message);
+    }
+    for protocol in [Protocol::Midi1, Protocol::Midi2] {
+        let mut target = Rig::new(POLY);
+        let mut told = Checkpoint::new(source.receiver.config());
+        let mut chase = |target: &mut Receiver<u32>| {
+            let mut packets = Vec::new();
+            let mut cursor = ChaseCursor::new(protocol);
+            let done = source
+                .receiver
+                .chase_paced(&mut told, &mut cursor, |packet| {
+                    packets.push(packet);
+                    ControlFlow::Continue(())
+                });
+            assert_eq!(done, Ok(ControlFlow::Continue(())));
+            for &packet in &packets {
+                match packet.decode() {
+                    Ok(Message::Midi1ChannelVoice(_, message)) => feed(target, message),
+                    Ok(Message::Midi2ChannelVoice(address, message)) => {
+                        target.receive(address.channel, message, 1, |_| None);
+                    }
+                    other => panic!("{other:?}"),
+                }
+            }
+            packets.len()
+        };
+        assert!(chase(&mut target.receiver) > 0);
+        assert_eq!(chase(&mut target.receiver), 0);
+        if protocol == Protocol::Midi1 {
+            // The record read the two halves as the target did.
+            assert_eq!(told.translate(channel(1), program(11)), {
+                let mut heard = source.receiver.clone();
+                heard.translate(channel(1), program(11))
+            });
+            let mut heard = source.receiver.clone();
+            feed(&mut heard, program(11));
+            feed(&mut target.receiver, program(11));
+            assert_eq!(
+                target.receiver.channel(channel(1)).program(),
+                heard.channel(channel(1)).program()
+            );
+        }
+    }
+}
+
+/// A Program Change that names no bank plays the bank the channel is on. So a chase from a
+/// source that names none, which is a song back at its start, takes the target off another: off
+/// the bank of its program, and off a Bank Select that waits.
+#[test]
+fn a_chase_from_a_source_without_a_bank_takes_the_target_back_to_the_start_bank() {
+    let on = channel(1);
+    let feed = |receiver: &mut Receiver<u32>, message| {
+        if let Some(message) = receiver.translate(on, message) {
+            receiver.receive(on, message, 1, |_| None);
+        }
+    };
+    let program = |number| midi1_voice::Message::ProgramChange(U7::new(number).unwrap());
+    let select =
+        midi1_voice::Message::control_change(ControllerNumber::BANK_SELECT, U7::new(8).unwrap());
+    // Channels that start on 0/0, which no message names, and on bank 3.
+    let bank = tutti_ump::midi2::Bank {
+        msb: U7::new(3).unwrap(),
+        lsb: U7::MIN,
+    };
+    let start = ChannelSettings::DEFAULT.with_program(Program {
+        bank: Some(bank),
+        number: U7::MIN,
+    });
+    let on_bank = Config { start, ..POLY };
+    let ways: [(Config, u8); 2] = [(POLY, 0), (on_bank, 3)];
+    // The target got a program of bank 8, or only the Bank Select for one, or both.
+    let later: [&[_]; 3] = [
+        &[select, program(9)],
+        &[select],
+        &[select, program(9), select],
+    ];
+    for ((config, start), sent) in ways
+        .into_iter()
+        .flat_map(|way| later.map(|sent| (way, sent)))
+    {
+        for protocol in [Protocol::Midi1, Protocol::Midi2] {
+            for to_start in [false, true] {
+                if protocol == Protocol::Midi2 && sent.len() == 1 {
+                    // A MIDI 2.0 Program Change names its bank, so none waits.
+                    continue;
+                }
+                let what = format!("{start} {sent:?} {protocol:?} {to_start}");
+                let mut source = Rig::new(config);
+                if !to_start {
+                    feed(&mut source.receiver, program(5));
+                }
+                let mut target = Rig::new(config);
+                let mut told = Checkpoint::new(config);
+                for &message in sent {
+                    feed(&mut target.receiver, message);
+                    if let Some(message) = told.translate(on, message) {
+                        told.record_sent(on, message);
+                    }
+                }
+                let mut packets = Vec::new();
+                let mut cursor = ChaseCursor::new(protocol);
+                let emit = |packet| {
+                    packets.push(packet);
+                    ControlFlow::Continue(())
+                };
+                let done = if to_start {
+                    source
+                        .receiver
+                        .chase_to_start_paced(&mut told, &mut cursor, emit)
+                } else {
+                    source.receiver.chase_paced(&mut told, &mut cursor, emit)
+                };
+                assert_eq!(done, Ok(ControlFlow::Continue(())), "{what}");
+                for packet in packets {
+                    match packet.decode() {
+                        Ok(Message::Midi1ChannelVoice(_, message)) => {
+                            feed(&mut target.receiver, message);
+                        }
+                        Ok(Message::Midi2ChannelVoice(address, message)) => {
+                            target
+                                .receiver
+                                .receive(address.channel, message, 1, |_| None);
+                        }
+                        other => panic!("{other:?}"),
+                    }
+                }
+                // The song's own Program Change, which names no bank.
+                if protocol == Protocol::Midi1 {
+                    feed(&mut target.receiver, program(5));
+                } else {
+                    let message = ChannelVoice::ProgramChange {
+                        program: U7::new(5).unwrap(),
+                        bank: None,
+                    };
+                    target.receiver.receive(on, message, 1, |_| None);
+                }
+                let played = target.receiver.channel(on).program().unwrap();
+                let msb = played.bank.map_or(0, |bank| bank.msb.get());
+                assert_eq!((played.number.get(), msb), (5, start), "{what}");
+            }
+        }
+    }
+}
+
+/// A channel given no program plays the one it starts with, or else program 0. So a chase from
+/// a source given none, which is a song back before its first Program Change, takes a target
+/// that was told another back to it, and writes a target told none no program.
+#[test]
+fn a_chase_from_a_source_without_a_program_takes_the_target_back_to_the_start_program() {
+    let on = channel(1);
+    let own = ChannelSettings::DEFAULT.with_program(Program {
+        bank: None,
+        number: U7::new(40).unwrap(),
+    });
+    let ways = [(POLY, 0), (Config { start: own, ..POLY }, 40)];
+    for (config, start) in ways {
+        for protocol in [Protocol::Midi1, Protocol::Midi2] {
+            for told_one in [false, true] {
+                let what = format!("{start} {protocol:?} {told_one}");
+                let source = Rig::new(config);
+                let mut told = Checkpoint::new(config);
+                if told_one {
+                    told.record_sent(
+                        on,
+                        ChannelVoice::ProgramChange {
+                            program: U7::new(9).unwrap(),
+                            bank: None,
+                        },
+                    );
+                }
+                let mut sent = Vec::new();
+                let mut cursor = ChaseCursor::new(protocol);
+                let done = source
+                    .receiver
+                    .chase_paced(&mut told, &mut cursor, |packet| {
+                        sent.push(packet);
+                        ControlFlow::Continue(())
+                    });
+                assert_eq!(done, Ok(ControlFlow::Continue(())), "{what}");
+                let programs: Vec<u8> = sent
+                    .iter()
+                    .filter_map(|packet| match packet.decode() {
+                        Ok(Message::Midi1ChannelVoice(
+                            _,
+                            midi1_voice::Message::ProgramChange(program),
+                        )) => Some(program.get()),
+                        Ok(Message::Midi2ChannelVoice(
+                            _,
+                            ChannelVoice::ProgramChange { program, .. },
+                        )) => Some(program.get()),
+                        _ => None,
+                    })
+                    .collect();
+                let expected: &[u8] = if told_one { &[start] } else { &[] };
+                assert_eq!(programs, expected, "{what}");
+            }
+        }
     }
 }

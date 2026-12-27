@@ -63,7 +63,16 @@ fn a_performance_ends_with_all_notes_off_and_all_sound_off_on_each_channel_used(
     player.start(micros(10));
     player.on_timeout(micros(10), &mut out);
     assert_eq!(out[..4], end);
-    assert_eq!(out[4..], [packet(2, on(60)), packet(5, program(1))]);
+    // The file names no program before the note, and the target was told one, so it gets
+    // program 0 back first.
+    assert_eq!(
+        out[4..],
+        [
+            packet(5, program(0)),
+            packet(2, on(60)),
+            packet(5, program(1))
+        ]
+    );
 }
 
 /// Spec: rp-033/5.3.2#1, rp-033/5.3.3#2, m1/gm/system-to-all-call

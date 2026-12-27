@@ -653,6 +653,33 @@ impl translation::Translator {
         }
     }
 
+    /// Returns the Bank Select that the next Program Change on `address` is in, or `None` if none
+    /// has arrived.
+    ///
+    /// A bank stays for every Program Change after it, until another Bank Select
+    /// (M2-104 Appendix D.3.4).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_ump::midi1::{MidiChannel, U7, channel_voice, control_change::ControllerNumber};
+    /// use tutti_ump::midi2::Bank;
+    /// use tutti_ump::translation::Translator;
+    /// use tutti_ump::{Address, Group, Message};
+    ///
+    /// let address = Address { group: Group::MIN, channel: MidiChannel::MIN };
+    /// let bank = U7::new(121).unwrap();
+    /// let mut translator = Translator::new();
+    /// assert_eq!(translator.bank(address), None);
+    /// let select = channel_voice::Message::control_change(ControllerNumber::BANK_SELECT, bank);
+    /// let _ = translator.push(Message::Midi1ChannelVoice(address, select).into());
+    /// assert_eq!(translator.bank(address), Some(Bank { msb: bank, lsb: U7::MIN }));
+    /// ```
+    #[must_use]
+    pub fn bank(&self, address: Address) -> Option<Bank> {
+        self.channels[address.group.index()][address.channel.index()].bank
+    }
+
     /// Returns how many kept-back Data Entry messages were discarded.
     ///
     /// A CC 6 or CC 38 still waiting is discarded by [`reset`](Self::reset),

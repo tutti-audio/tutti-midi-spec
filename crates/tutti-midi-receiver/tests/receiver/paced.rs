@@ -6,6 +6,7 @@ use tutti_midi_receiver::{
     CapacityMismatch, ChannelItem, ChannelValue, ChaseCursor, Checkpoint, PerNote, PerNoteCapacity,
 };
 use tutti_midi1::parameter_number::Nrpn;
+use tutti_ump::midi2::Bank;
 use tutti_ump::stream::Protocol;
 use tutti_ump::translation::Translation;
 use tutti_ump::{Message, Ump};
@@ -83,13 +84,16 @@ impl Target {
 
     /// Asserts that the target has all that a message can give it of what `source` has, and that
     /// the record is of the target. What it may have beside: a controller number told to it
-    /// alone, and a parameter or a program the source lacks.
+    /// alone, a parameter the source lacks, and a bank named where the source names none.
     fn assert_has(&self, source: &Receiver<u32>, what: &str) {
         assert_eq!(self.told, self.receiver.checkpoint(), "{what}");
         for on in MidiChannel::all() {
             let mut left = Vec::new();
             let wanted = source.channel(on);
             wanted.chase(self.receiver.channel(on), |voice| left.push(voice));
+            // The program goes by the bank it plays, not by whether a message named it.
+            left.retain(|voice| !matches!(voice, ChannelVoice::ProgramChange { .. }));
+            assert_program(source, &self.receiver, on, what);
             assert_eq!(left, [], "{what}: {on:?}");
             let (had, wanted) = (self.receiver.items(on).mode, source.items(on).mode);
             assert_eq!(
@@ -290,7 +294,12 @@ fn as_midi1(message: Option<ChannelVoice>) -> Vec<tutti_midi1::channel_voice::Me
 fn assert_carried(source: &Receiver<u32>, target: &Receiver<u32>, what: &str) {
     for on in MidiChannel::all() {
         let (wanted, had) = (source.items(on), target.items(on));
+        // The program goes by the bank it plays, not by whether a message named it.
+        assert_program(source, target, on, what);
         for item in ChannelItem::all() {
+            if item == ChannelItem::Value(ChannelValue::Program) {
+                continue;
+            }
             let carried = as_midi1(wanted.message(item));
             if !carried.is_empty() {
                 assert_eq!(
@@ -326,11 +335,13 @@ fn assert_carried(source: &Receiver<u32>, target: &Receiver<u32>, what: &str) {
     assert_eq!(switches(target), switches(source), "{what}");
 }
 
-/// A selection, a Data Entry or a controller by MIDI 1.0, as a caller's own messages have them.
+/// A selection, a Data Entry, a Bank Select or a controller by MIDI 1.0, as a caller's own messages have them.
 fn any_midi1(random: &mut SplitMix64) -> Vec<(u8, u8)> {
     let seven = random.below(128) as u8;
     let (rpn, nrpn) = (random.below(3) as u8, random.below(12) as u8);
-    match random.below(8) {
+    match random.below(9) {
+        // A Bank Select with no Program Change.
+        8 => vec![([0, 32][random.below(2) as usize], seven)],
         0 => vec![(101, 0), (100, rpn)],
         1 => vec![(101, 0), (100, rpn), (6, seven), (38, 0)],
         2 => vec![(99, 3), (98, nrpn)],
@@ -364,6 +375,31 @@ fn chase_midi1(source: &Receiver<u32>, target: &mut Target, random: &mut SplitMi
         }
     }
     panic!("the chase does not end");
+}
+
+/// The bank `on` is on. A channel that was named none is on 0/0.
+fn bank_of(receiver: &Receiver<u32>, on: MidiChannel) -> Bank {
+    let power_up = Bank {
+        msb: U7::MIN,
+        lsb: U7::MIN,
+    };
+    let program = receiver.channel(on).program();
+    program.and_then(|program| program.bank).unwrap_or(power_up)
+}
+
+/// Asserts that `target` is on the bank `source` is on and, where either was given a program,
+/// plays `source`'s, which is 0 where it was given none.
+fn assert_program(source: &Receiver<u32>, target: &Receiver<u32>, on: MidiChannel, what: &str) {
+    assert_eq!(bank_of(target, on), bank_of(source, on), "{what}: {on:?}");
+    let number = |receiver: &Receiver<u32>| {
+        let program = receiver.channel(on).program();
+        program.map(|program| program.number)
+    };
+    let (wanted, had) = (number(source), number(target));
+    if wanted.is_some() || had.is_some() {
+        let wanted = wanted.unwrap_or(U7::MIN);
+        assert_eq!(had, Some(wanted), "{what}: {on:?}");
+    }
 }
 
 /// What a Data Entry on `on` changes in `receiver`, as MIDI 1.0 carries it: the parameter it has
@@ -413,7 +449,10 @@ fn a_midi1_chase_brings_the_selection_and_the_values_after_the_callers_own_messa
                 1 => vec![(101, 0), (100, random.below(3) as u8)],
                 _ => vec![(99, 3), (98, random.below(12) as u8)],
             };
-            for (number, value) in selection {
+            // Half the channels have a bank that waits for a Program Change to come.
+            let bank = ([0, 32][random.below(2) as usize], random.below(128) as u8);
+            let bank = (random.below(2) == 0).then_some(bank);
+            for (number, value) in selection.into_iter().chain(bank) {
                 feed_midi1(&mut source, midi1_control(on, number, value));
             }
         }
@@ -429,8 +468,26 @@ fn a_midi1_chase_brings_the_selection_and_the_values_after_the_callers_own_messa
                     "{what}: {on:?}"
                 );
             }
+            // The Program Change that follows finds one bank at both.
+            for on in (0..4).map(channel) {
+                let next = |receiver: &Receiver<u32>| {
+                    let mut entered = receiver.clone();
+                    let message = tutti_midi1::channel_voice::Message::ProgramChange(U7::MAX);
+                    feed_midi1(&mut entered, Message::midi1(on, message).into());
+                    bank_of(&entered, on)
+                };
+                assert_eq!(next(&target.receiver), next(&source), "{what}: {on:?}");
+            }
             for _ in 0..random.below(12) {
                 let on = channel(random.below(4) as u8);
+                if random.below(4) == 0 {
+                    // The caller's own program, which takes the bank that waits.
+                    let sent = tutti_midi1::channel_voice::Message::ProgramChange(U7::MAX);
+                    feed_midi1(&mut target.receiver, Message::midi1(on, sent).into());
+                    if let Some(voice) = target.told.translate(on, sent) {
+                        target.told.record_sent(on, voice);
+                    }
+                }
                 for (number, value) in any_midi1(&mut random) {
                     let packet = midi1_control(on, number, value);
                     feed_midi1(&mut target.receiver, packet);

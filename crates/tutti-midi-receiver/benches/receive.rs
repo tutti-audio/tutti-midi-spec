@@ -7,12 +7,13 @@ use criterion::{BatchSize, Criterion, criterion_group, criterion_main};
 use tutti_midi_receiver::ChannelSettings;
 use tutti_midi_receiver::{ChaseCursor, Checkpoint, Config, Receiver};
 use tutti_midi1::MidiChannel;
-use tutti_midi1::channel_voice::NoteNumber;
+use tutti_midi1::channel_voice::{self, NoteNumber};
 use tutti_midi1::control_change::ControllerNumber;
 use tutti_midi1::parameter_number::Rpn;
 use tutti_midi1::receiver as midi1;
 use tutti_ump::Group;
 use tutti_ump::midi2::{Attribute, BendValue, ChannelVoice, ControlValue, Velocity};
+use tutti_ump::stream::Protocol;
 use tutti_units::Semitones;
 
 const INITIAL: ChannelSettings = ChannelSettings::DEFAULT;
@@ -250,5 +251,61 @@ fn chase(criterion: &mut Criterion) {
     nothing("chase/nothing_after_the_end", ended);
 }
 
-criterion_group!(benches, receive, chase);
+/// A receiver told by MIDI 1.0 what a song sets up: on each channel a bank and a program, the
+/// mixer's controllers, a pedal, a bend range and a bend.
+fn usual_song() -> Receiver<u32> {
+    let mut receiver = receiver();
+    for channel in MidiChannel::all() {
+        let mut send = |message| {
+            if let Some(message) = receiver.translate(channel, message) {
+                receiver.receive(channel, message, 0, |_| None);
+            }
+        };
+        let seven = |value| tutti_midi1::U7::new(value).unwrap();
+        let control = |number, value| {
+            let number = ControllerNumber::new(number).unwrap();
+            channel_voice::Message::control_change(number, seven(value))
+        };
+        send(control(0, 121));
+        send(control(32, 1));
+        send(channel_voice::Message::ProgramChange(seven(30)));
+        for (number, value) in [(7, 90), (10, 40), (11, 110), (91, 50), (93, 20), (64, 127)] {
+            send(control(number, value));
+        }
+        for (number, value) in [(101, 0), (100, 0), (6, 12), (38, 0)] {
+            send(control(number, value));
+        }
+        send(channel_voice::Message::PitchBend(
+            tutti_midi1::U14::new(9000).unwrap(),
+        ));
+    }
+    receiver
+}
+
+fn song(criterion: &mut Criterion) {
+    let source = usual_song();
+    let fresh = Checkpoint::new(source.config());
+    let chase = |told: &mut Checkpoint, protocol| {
+        source.chase_paced(told, &mut ChaseCursor::new(protocol), |packet| {
+            black_box(packet);
+            ControlFlow::Continue(())
+        })
+    };
+    for (name, protocol) in [("midi1", Protocol::Midi1), ("midi2", Protocol::Midi2)] {
+        criterion.bench_function(&format!("song/{name}_to_a_fresh_target"), |bencher| {
+            bencher.iter_batched_ref(
+                || fresh.clone(),
+                |told| chase(told, protocol),
+                BatchSize::SmallInput,
+            )
+        });
+        let mut told = fresh.clone();
+        let _ = chase(&mut told, protocol);
+        criterion.bench_function(&format!("song/{name}_with_nothing_to_send"), |bencher| {
+            bencher.iter(|| chase(&mut told, protocol))
+        });
+    }
+}
+
+criterion_group!(benches, receive, chase, song);
 criterion_main!(benches);

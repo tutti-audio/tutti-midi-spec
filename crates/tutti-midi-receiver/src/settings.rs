@@ -50,6 +50,12 @@ pub struct Program {
     pub number: U7,
 }
 
+/// The bank a MIDI 1.0 device is on at power-up.
+const POWER_UP_BANK: Bank = Bank {
+    msb: U7::MIN,
+    lsb: U7::MIN,
+};
+
 /// What a setting changed, as [`set_registered`](ChannelSettings::set_registered) reports it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Changed {
@@ -355,10 +361,73 @@ impl ChannelSettings {
         self
     }
 
+    /// Returns the settings of a channel that starts on `program`.
+    ///
+    /// Name the program your instrument starts with, where it is not program 0 of bank 0/0, so
+    /// that a chase can bring it back.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_receiver::{ChannelSettings, Program};
+    /// use tutti_midi_receiver::midi1::U7;
+    ///
+    /// let program = Program { bank: None, number: U7::new(40).unwrap() };
+    /// let start = ChannelSettings::DEFAULT.with_program(program);
+    /// assert_eq!(start.program(), Some(program));
+    /// ```
+    #[must_use]
+    pub const fn with_program(mut self, program: Program) -> Self {
+        self.program = Some(program);
+        self
+    }
+
     /// Returns the program the channel plays, or `None` before a Program Change.
     #[must_use]
     pub fn program(&self) -> Option<Program> {
         self.program
+    }
+
+    /// The bank the channel is on, where it started on `start`.
+    pub(crate) fn bank_or(&self, start: Bank) -> Bank {
+        self.program
+            .and_then(|program| program.bank)
+            .unwrap_or(start)
+    }
+
+    /// The bank a channel that starts with these settings is on.
+    pub(crate) fn start_bank(&self) -> Bank {
+        self.bank_or(POWER_UP_BANK)
+    }
+
+    /// The Program Change that brings a channel with `had`'s program to this one's, or `None`
+    /// where it plays it already, or neither was given a program. Both started with `start`;
+    /// `waiting` is the bank the channel's next Program Change picks from. A channel given no
+    /// program plays `start`'s, or else program 0.
+    pub(crate) fn program_change(
+        &self,
+        had: &Self,
+        start: &Self,
+        waiting: Bank,
+    ) -> Option<ChannelVoice> {
+        if self.program.is_none() && had.program.is_none() {
+            return None;
+        }
+        let number = self
+            .program
+            .or(start.program)
+            .map_or(U7::MIN, |program| program.number);
+        let start = start.start_bank();
+        let (bank, had_bank) = (self.bank_or(start), had.bank_or(start));
+        if had.program.is_some_and(|had| had.number == number) && bank == had_bank {
+            return None;
+        }
+        // A bank no message named goes unnamed while the channel is on it anyway.
+        let named = self.program.is_some_and(|program| program.bank.is_some());
+        Some(ChannelVoice::ProgramChange {
+            program: number,
+            bank: (named || had_bank != bank || waiting != bank).then_some(bank),
+        })
     }
 
     /// Returns how far a per-note pitch bend reaches either way (RPN 7).

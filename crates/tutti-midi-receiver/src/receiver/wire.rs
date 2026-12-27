@@ -14,13 +14,13 @@ use tutti_ump::{Address, Group, Message, Ump};
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(super) enum Wire {
     Voice(ChannelVoice),
-    /// A Control Change that selects a parameter, which only MIDI 1.0 has (M2-115 section
-    /// 3.1).
+    /// A Control Change that selects a parameter or a bank, which only MIDI 1.0 has (M2-115
+    /// section 3.1).
     Select(ControllerNumber, U7),
 }
 
 impl Wire {
-    /// The two Control Changes that select the parameter `msb` and `lsb` name.
+    /// The two Control Changes that select what `msb` and `lsb` name.
     pub(super) fn selection(
         (msb_number, msb): (ControllerNumber, U7),
         (lsb_number, lsb): (ControllerNumber, U7),

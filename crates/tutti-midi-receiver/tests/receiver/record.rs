@@ -6,6 +6,7 @@ use tutti_midi_receiver::{
 };
 use tutti_midi1::control_change::ControllerNumber;
 use tutti_midi1::parameter_number::Nrpn;
+use tutti_ump::midi2::Bank;
 use tutti_ump::midi2::{BendValue, PerNoteManagement, RegisteredPerNoteController};
 use tutti_ump::reserved::MaybeReserved;
 
@@ -81,7 +82,10 @@ pub(super) fn any(random: &mut SplitMix64) -> (MidiChannel, ChannelVoice) {
         },
         12 => ChannelVoice::ProgramChange {
             program: U7::new(seven).unwrap(),
-            bank: None,
+            bank: (random.below(2) == 0).then(|| Bank {
+                msb: U7::new(seven % 3).unwrap(),
+                lsb: U7::MIN,
+            }),
         },
         13 => ChannelVoice::PerNotePitchBend {
             note,

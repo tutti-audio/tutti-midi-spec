@@ -14,7 +14,7 @@ use tutti_midi1::channel_voice::{self as midi1_voice, NoteNumber};
 use tutti_midi1::control_change::ControllerNumber;
 use tutti_midi1::parameter_number::{Nrpn, Rpn};
 use tutti_midi1::receiver::{ModeSettings, SWITCH_CONTROLLERS};
-use tutti_ump::midi2::{BendValue, ChannelVoice, ControlValue, PerNoteManagement};
+use tutti_ump::midi2::{Bank, BendValue, ChannelVoice, ControlValue, PerNoteManagement};
 use tutti_ump::reserved::MaybeReserved;
 use tutti_ump::stream::Protocol;
 use tutti_ump::{Address, Group, Message, Ump};
@@ -43,7 +43,9 @@ const NOTES: u32 = PARAMETERS + 2 * OWNER;
 const NOTE: u32 = 1024;
 /// The parameter selection, after all that selects one.
 const SELECTION: u32 = NOTES + KEYS * NOTE;
-const CHANNEL: u32 = SELECTION + 1;
+/// The bank that waits for a Program Change, after all that sends one.
+const BANK: u32 = SELECTION + 1;
+const CHANNEL: u32 = BANK + 1;
 /// The Per-Note Managements of every channel come before all else: the values one frees make the
 /// room of another's.
 const CHANNELS: u32 = 16 * KEYS;
@@ -84,6 +86,17 @@ impl ChaseCursor {
     /// source's is, or with the Null Function. The record of a MIDI 1.0 target takes each
     /// message you send it through [`Checkpoint::translate`](crate::Checkpoint::translate)
     /// first.
+    ///
+    /// The target ends on the source's program and bank, and on MIDI 1.0 its next Program Change
+    /// picks from the bank the source's does. A channel that was named no program, or no bank,
+    /// is on the one it starts with: that of [`Config`](crate::Config)'s start program, or else
+    /// program 0 of bank 0/0. The chase writes it where the target was told another.
+    ///
+    /// A target that was never told a program is written none, so an instrument whose preset
+    /// your app picked keeps it until the source names a program. From then on a chase brings
+    /// back the start program, not your preset: name the preset's program in
+    /// `Config`'s start with
+    /// [`ChannelSettings::with_program`].
     ///
     /// # Examples
     ///
@@ -200,6 +213,10 @@ struct View<'a> {
     down: [bool; 6],
     /// The parameter MIDI 1.0 input has selected.
     selection: (Option<Rpn>, Option<Nrpn>),
+    /// The bank MIDI 1.0 input has for the next Program Change.
+    waiting: Option<Bank>,
+    /// What the channel starts with.
+    start: &'a ChannelSettings,
 }
 
 /// An end of a chase.
@@ -226,6 +243,11 @@ impl<Id: Copy + Eq> End<'_, Id> {
         match *self {
             End::Of(receiver) => View {
                 selection: receiver.selection(channel),
+                waiting: receiver.translator.bank(Address {
+                    group: receiver.group,
+                    channel,
+                }),
+                start: &receiver.config.start,
                 settings: &receiver.channels[channel.index()],
                 mode: receiver.notes.mode_settings(channel),
                 down: receiver.switches(channel),
@@ -235,6 +257,8 @@ impl<Id: Copy + Eq> End<'_, Id> {
                 mode: modes(channel),
                 down: [false; 6],
                 selection: (None, None),
+                waiting: None,
+                start,
             },
         }
     }
@@ -308,6 +332,19 @@ fn walk<S: Copy + Eq, T: Copy + Eq>(
         let at = from.saturating_sub(base);
         let place = |slot: u32| CHANNELS + base + slot;
         let (source, target) = (source.view(channel), target.view(channel));
+        // The bank each end is on, and the one its next Program Change picks from: on MIDI 1.0
+        // a Bank Select that waits says another.
+        let start = source.start.start_bank();
+        let bank = source.settings.bank_or(start);
+        let had_bank = target.settings.bank_or(start);
+        let (waiting, had_waiting) = if midi1 {
+            (
+                source.waiting.unwrap_or(bank),
+                target.waiting.unwrap_or(had_bank),
+            )
+        } else {
+            (bank, had_bank)
+        };
         // What a write may have moved from the start both ends descend from. Where neither
         // end was written and nothing else of the channel differs, there is nothing to
         // compare.
@@ -322,7 +359,7 @@ fn walk<S: Copy + Eq, T: Copy + Eq>(
             && no_values
             && source.mode == target.mode
             && source.down == target.down
-            && (!midi1 || source.selection == target.selection)
+            && (!midi1 || (source.selection, waiting) == (target.selection, had_waiting))
         {
             continue;
         }
@@ -348,6 +385,10 @@ fn walk<S: Copy + Eq, T: Copy + Eq>(
                 }
             }
         }
+        let program_change =
+            source
+                .settings
+                .program_change(target.settings, source.start, had_waiting);
         if at < SWITCHES {
             let mut items = ItemSet::EMPTY;
             if !skip || source.settings.mostly_written_with(target.settings) {
@@ -357,6 +398,13 @@ fn walk<S: Copy + Eq, T: Copy + Eq>(
                 source
                     .settings
                     .differences_of(target.settings, of, &mut items);
+            }
+            // By the bank it plays, not by whether a message named it.
+            let program = ChannelItem::Value(ChannelValue::Program);
+            if program_change.is_some() {
+                items.insert(program);
+            } else {
+                items.remove(program);
             }
             // The pedals and switches go by the position the notes have them in, last.
             for controller in SWITCH_CONTROLLERS {
@@ -390,7 +438,11 @@ fn walk<S: Copy + Eq, T: Copy + Eq>(
                 for item in items.iter().filter(|item| item.rank() == rank) {
                     let slot = rank_at + u32::try_from(item.bit()).unwrap_or(RANK);
                     if slot >= at {
-                        let messages = source.settings.messages_of(items, item);
+                        let messages = if item == program {
+                            [program_change, None]
+                        } else {
+                            source.settings.messages_of(items, item)
+                        };
                         wire(place(slot + 1), channel, voices(messages))?;
                     }
                 }
@@ -486,6 +538,21 @@ fn walk<S: Copy + Eq, T: Copy + Eq>(
                 };
                 wire(place(SELECTION + 1), channel, messages)?;
             }
+        }
+        // A Bank Select changes no sound until a Program Change, so the one that waits for it
+        // goes last, after the bank of the chase's own Program Change.
+        let will_wait = match program_change {
+            Some(ChannelVoice::ProgramChange {
+                bank: Some(bank), ..
+            }) => bank,
+            _ => had_waiting,
+        };
+        if midi1 && at <= BANK && will_wait != waiting {
+            let messages = Wire::selection(
+                (ControllerNumber::BANK_SELECT, waiting.msb),
+                (ControllerNumber::BANK_SELECT_LSB, waiting.lsb),
+            );
+            wire(place(BANK + 1), channel, messages)?;
         }
     }
     ControlFlow::Continue(())
