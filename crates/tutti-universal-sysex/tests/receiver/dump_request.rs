@@ -161,3 +161,29 @@ fn a_request_for_a_program_there_is_no_room_for_is_ignored() {
     assert_eq!(reply(&mut rig, &[0x7E, 0x00, 0x08, 0x03, 0x01, 0x00]), None);
     assert_eq!(rig.receiver.losses(), tutti_units::Losses::refused(2));
 }
+
+/// M1 p.49: a dump gives the pitch a key plays by its tuning program. The Master and channel
+/// tunings are no part of the program, and a dump loaded back with them in would tune twice.
+///
+/// Spec: m1/tuning/dump-gives-played-pitch
+#[test]
+fn a_dump_gives_the_programs_pitches_with_the_device_tuned_elsewhere() {
+    let mut rig = rig_for_device(5);
+    let request = [0x7E, 0x05, 0x08, 0x00, 0x00];
+    let change = key_change(60, frequency_data(61, 0x1000));
+    rig.universal(note_change(Timing::RealTime, None, 0, &[change]));
+    let played = rig.strike_tuning(0, 60);
+    assert_eq!(played, 1.25);
+    let dump = reply(&mut rig, &request).expect("a reply");
+    // Key 60's three bytes, after the header of five and the name of sixteen.
+    assert_eq!(dump[201..204], [61, 0x20, 0x00]);
+
+    rig.universal(coarse_tuning(0x4C));
+    rig.select(0, Rpn::CHANNEL_COARSE_TUNING, 0x44);
+    let elsewhere = rig
+        .receiver
+        .channel_voice_receiver()
+        .channel_pitch(channel(0));
+    assert_eq!(elsewhere.get(), 16.0);
+    assert_eq!(reply(&mut rig, &request), Some(dump));
+}

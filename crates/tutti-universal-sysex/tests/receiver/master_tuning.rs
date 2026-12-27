@@ -167,3 +167,32 @@ fn the_master_volume_and_balance_are_kept_by_their_recipient() {
     });
     assert_eq!(rig.receiver.master().volumes(), [U14::MIN, U14::MAX]);
 }
+
+/// DLS 2.2 section 1.8.12.2: RPN 1 moves the pitch from -100 cents to one step under +100
+/// cents, in steps of 1/8192 of a semitone.
+///
+/// Spec: dls-2.2/1.8.12.2#1
+#[test]
+fn channel_fine_tuning_runs_a_semitone_each_way_in_8192_steps() {
+    let mut rig = Rig::new(config(poly(16)));
+    let mut tuned = |data: u16| {
+        let value = ControlValue::from_registered(
+            Rpn::CHANNEL_FINE_TUNING.index(),
+            U14::new(data).unwrap(),
+        );
+        rig.send(
+            0,
+            ChannelVoice::RegisteredController {
+                controller: Rpn::CHANNEL_FINE_TUNING,
+                value,
+            },
+        );
+        rig.receiver
+            .channel_voice_receiver()
+            .channel_pitch(channel(0))
+            .get()
+    };
+    assert_eq!(tuned(0), -1.0);
+    assert_eq!(tuned(0x2001), 1.0 / 8_192.0);
+    assert_eq!(tuned(0x3FFF), 8_191.0 / 8_192.0);
+}

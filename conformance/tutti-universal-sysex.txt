@@ -309,11 +309,11 @@ m1/file-dump/any-packet-size | receiver | required | M1 p.46 | covered | the rec
 m1/tuning/constant-cents | receiver | recommended | M1 p.47 | instrument | tuning resolution is the same in cents, not in hertz, across the whole range | M1 p.47: how finely the sound engine tunes its pitches
 m1/tuning/full-resolution | receiver | recommended | M1 p.47 | covered | a receiver keeps the full resolution of frequency data, to send it on |
 m1/tuning/stores-every-key | receiver | recommended | M1 p.49 | covered | a receiver keeps the tuning of all 128 keys, also of keys it cannot play |
-m1/tuning/dump-gives-played-pitch | sender | recommended | M1 p.49 | missing | a dump gives for a key in range the pitch a Note On would play |
+m1/tuning/dump-gives-played-pitch | sender | recommended | M1 p.49 | covered | a dump gives for a key in range the pitch a Note On would play |
 m1/tuning/dump-pads-unplayed | sender | permitted | M1 p.49 | informative | a dump may give no change (7F 7F 7F) for keys outside the instrument range | M1 p.49: permitted; the reply has no key range and sends a pitch for all 128 keys
 m1/tuning/unplayable-changes | receiver | recommended | M1 p.49 | instrument | changes for keys the instrument cannot play are ignored | M1 p.49: such a key makes no sound, whatever is kept for it
 m1/tuning/inactive-programs | receiver | permitted | M1 p.50 | covered | a Single Note Tuning Change also changes a tuning program that no channel has selected |
-m1/tuning/bank-apart-from-bank-select | receiver | required | M1 p.50 | missing | the Tuning Bank number is its own: Bank Select (Control Change 0 and 32) does not change it |
+m1/tuning/bank-apart-from-bank-select | receiver | required | M1 p.50 | covered | the Tuning Bank number is its own: Bank Select (Control Change 0 and 32) does not change it |
 m1/tuning/link-bank-select | receiver | permitted | M1 p.50 | informative | an instrument may offer the user a link from Bank Select to the tuning bank | M1 p.50: permitted; a feature a product may offer its user
 m1/tuning/next-note-option | receiver | permitted | M1 p.51 | informative | an instrument may offer a switch between retuning at once and from the next Note On | M1 p.51: permitted; a switch a product may offer
 m1/tuning/explain-shared-table | receiver | recommended | M1 p.51 | na-app | how virtual instruments share tuning tables is explained in the manual | M1 p.51: product documentation
@@ -334,13 +334,13 @@ m1/notation/delayed-display | receiver | permitted | M1 p.55 | informative | a d
 m1/notation/signature-ahead | sender | required | M1 p.56 | na-app | the sender gives the time signature of the next bar ahead of time, so a receiver need not count clocks | M1 p.56: the sending sequencer must send the next bar's signature early; it alone knows the bars, and no type or writer can refuse a late one
 m1/device-control/volume-zero-is-off | receiver | required | M1 p.57 | covered | Master Volume 00 00 is silence |
 m1/device-control/balance-ends | receiver | required | M1 p.57 | covered | Master Balance 00 00 is hard left and 7F 7F hard right |
-m1/device-control/channel-scalars-apart | receiver | required | M1 p.57 | missing | channel Volume (CC 7) and Balance (CC 8) are kept apart from both master scalars |
+m1/device-control/channel-scalars-apart | receiver | required | M1 p.57 | covered | channel Volume (CC 7) and Balance (CC 8) are kept apart from both master scalars |
 m1/device-control/scalars-combine | receiver | required | M1 p.57 | covered | the own-ID and All Call volumes act together, and so do the two balances, and changing one does not lose the other level |
 m1/device-control/own-volume-power-up | receiver | required | M1 p.57 | covered | the own-ID volume is full at power-up when no knob gives it |
 m1/sample-dump/receiver-wait | receiver | permitted | M1 p.36 | informative | a receiver that needs time during a sample dump sends WAIT, and later ACK to go on or CANCEL to abort | M1 p.36: permitted; the WAIT bytes are read (m1/p.36#1) but no test shows a transfer that pauses on it
 m1/file-dump/listed-types | sender | recommended | M1 p.41 | na-app | a type other than the listed ones is asked for only when the other end is known to recognize it | M1 p.41: what the other end recognizes is the application's knowledge
 m1/file-dump/empty-name-is-loaded | both | required | M1 p.42 | covered | an omitted file name stands for whatever is currently loaded |
-m1/tuning/every-key-tunable | receiver | required | M1 p.47 | missing | every MIDI key, or at least every playable one, can be tuned to any frequency in the tuning range |
+m1/tuning/every-key-tunable | receiver | required | M1 p.47 | covered | every MIDI key, or at least every playable one, can be tuned to any frequency in the tuning range |
 m1/tuning/instrument-sends-changes | sender | permitted | M1 p.50 | na-app | an instrument may send Single Note Tuning Changes itself, for example from a front panel button | M1 p.50: when a product sends one is left to its maker
 m1/tuning/selection-per-channel | receiver | permitted | M1 p.50 | covered | with several tunings active, the receiver chooses how a selection applies to them, for example by the channel it came on |
 m1/tuning/one-shared-table | receiver | permitted | M1 p.51 | na-app | a modest instrument may keep one alterable tuning table, for the Basic Channel alone or shared by all its parts | M1 p.51: how many copies a product keeps is its own design
@@ -744,7 +744,7 @@ spmidi-1.0b/2.3.2#4 | receiver | recommended | SP-MIDI §2.3.2 p.8 | missing | T
 spmidi-1.0b/2.3.2#5 | sender | permitted | SP-MIDI §2.3.2 p.8 | informative | Content sends the current controller values with a MIP message that unmutes a channel | SP-MIDI §2.3.2: permitted; content may send controller values with the MIP message
 spmidi-1.0b/2.3.2#6 | sender | recommended | SP-MIDI §2.3.2 p.8 | na-app | Content does not rely on a controller its target profile does not name | SP-MIDI §2.3.2: advice to the writer of content
 spmidi-1.0b/2.3.2#7 | receiver | permitted | SP-MIDI §2.3.2 p.8 | informative | A Program Change to a simpler sound may raise the polyphony available, which unmutes channels | SP-MIDI §2.3.2: permitted; a simpler sound may free polyphony, which is the sound engine
-spmidi-1.0b/3.1#1 | receiver | required | SP-MIDI §3.1 p.9 | missing | The priority and MIP tables change only when the whole message, to its EOX, has arrived and is valid |
+spmidi-1.0b/3.1#1 | receiver | required | SP-MIDI §3.1 p.9 | covered | The priority and MIP tables change only when the whole message, to its EOX, has arrived and is valid |
 spmidi-1.0b/3.1#2 | receiver | recommended | SP-MIDI §3.1 p.9 | covered | A MIP message does not reset the device; only a reset message does |
 spmidi-1.0b/3.1.1#1 | receiver | required | SP-MIDI §3.1.1 and §3.1.2 | covered | At power on and on a device reset every MIP value is the device maximum polyphony, and the channel table is initial |
 spmidi-1.0b/3.1.1#2 | receiver | permitted | SP-MIDI §3.1.1 p.9 | informative | Initial channel priority is the Device Profile choice, and may be ignored until the first MIP message | SP-MIDI §3.1.1: permitted; initial channel priority is the Device Profile's choice
@@ -803,7 +803,7 @@ dls-2.2/1.4.6#7 | receiver | required | DLS 2.2 §1.4.6 p.7; DLS 1.1b p.8 | inst
 dls-2.2/1.8.5#3 | receiver | permitted | DLS 2.2 §1.8.5 Compatibility Note; DLS 1.1b p.15 | informative | A Level 1 device may keep the Level 1 pan equations | DLS 2.2 §1.8.5: permitted
 dls-2.2/1.8.5#5 | receiver | required | DLS 2.2 §1.8.5 p.22 | instrument | CC10 moves a sounding note with no audible lag or artifact | a property of the audio only (§1.8.5)
 dls-2.2/1.8.8#1 | receiver | required | DLS 2.2 §1.8.8, §1.13 Table 4 | covered | Pitch Bend moves pitch as a bipolar source scaled by RPN 0 |
-dls-2.2/1.8.12.2#1 | receiver | required | DLS 2.2 §1.8.12.2, §1.13 Tables 4 and 6 | missing | RPN 1 moves pitch from -100 cents to just under +100 cents in steps of 1/8192 semitone |
+dls-2.2/1.8.12.2#1 | receiver | required | DLS 2.2 §1.8.12.2, §1.13 Tables 4 and 6 | covered | RPN 1 moves pitch from -100 cents to just under +100 cents in steps of 1/8192 semitone |
 dls-2.2/1.8.12.3#1 | receiver | required | DLS 2.2 §1.8.12.3, §1.7.3 | instrument | RPN 2 shifts the note number before the region and sample are chosen, and the pitch with it | DLS 2.2 §1.8.12.3: choosing the region and sample by the shifted note number is the sampler's; the pitch shift of RPN 2 is rp-022/rx/tuning-data
 dls-1/p.16#1 | receiver | required | DLS 1.1b p.16, p.28 | missing | A Level 1 device applies no Coarse Tuning on Channel 10 |
 dls-2.2/1.8.13#1 | sender | recommended | DLS 2.2 §1.8.13 pp.23-24 | covered | An RPN is set as CC101, CC100, CC6, CC38, then CC101 and CC100 to 127, which may wait for the last of several |

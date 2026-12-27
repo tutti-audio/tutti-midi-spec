@@ -722,3 +722,52 @@ fn a_table_the_caller_stores_is_the_next_notes() {
             .is_err()
     );
 }
+
+/// M1 p.50: the Tuning Bank has its own number, which Bank Select (CC 0 and 32) does not
+/// change, nor a Program Change that takes the bank it selected.
+///
+/// Spec: m1/tuning/bank-apart-from-bank-select
+#[test]
+fn bank_select_leaves_the_tuning_bank() {
+    let mut rig = Rig::new(with_room(2, 128));
+    rig.select(0, Rpn::TUNING_BANK_SELECT, 1);
+    let select = |number: u8, value: u8| {
+        let number = ControllerNumber::new(number).unwrap();
+        Midi1::control_change(number, U7::new(value).unwrap())
+    };
+    for message in [
+        select(0, 5),
+        select(32, 6),
+        Midi1::ProgramChange(U7::new(7).unwrap()),
+    ] {
+        if let Some(message) = rig.receiver.translate(channel(0), message) {
+            rig.receiver.receive(channel(0), message, 0, |_| None);
+        }
+    }
+    let settings = rig.channel_state(0);
+    let bank = settings.program().and_then(|program| program.bank).unwrap();
+    assert_eq!((bank.msb.get(), bank.lsb.get()), (5, 6));
+    assert_eq!(settings.tuning_bank().get(), 1);
+}
+
+/// M1 p.47: every key can be tuned to any frequency of the range, from the lowest to the
+/// highest, whatever its own pitch.
+///
+/// Spec: m1/tuning/every-key-tunable
+#[test]
+fn every_key_takes_any_frequency_of_the_range() {
+    let mut rig = Rig::new(config(poly(16)));
+    for number in 0..128 {
+        for (semitone, steps) in [(0, 0), (127, 16_382), (127 - number, 8_192)] {
+            let change = key_change(number, frequency_data(semitone, steps));
+            rig.universal(note_change(Timing::RealTime, None, 0, &[change]));
+            let pitch = rig
+                .receiver
+                .pitch_of_key(channel(0), key(number))
+                .sum()
+                .get();
+            let wanted = f64::from(semitone) + f64::from(steps) / 16_384.0;
+            assert_eq!(pitch, wanted, "key {number}");
+        }
+    }
+}
