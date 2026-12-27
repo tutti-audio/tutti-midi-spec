@@ -238,3 +238,20 @@ fn the_mode_settings_in_use_count_the_channels_it_reads() {
     let settings = rig.receiver.mode_settings_in_use(channel(0));
     assert_eq!(settings.mono.map(NumberOfChannels::get), Some(1));
 }
+
+/// The controllers a receiver without the mode asked for ignores (p. 23): Table III's continuous
+/// ones, without Bank Select (0 and 32) and Data Entry (6 and 38), which carry choices.
+#[test]
+fn the_continuous_controllers_are_those_of_table_iii() {
+    let found: Vec<u8> = (0..128)
+        .filter(|&number| ControllerNumber::new(number).unwrap().is_continuous())
+        .collect();
+    let expected: Vec<u8> = (1..=5)
+        .chain(7..=31)
+        .chain(33..=37)
+        .chain(39..=63)
+        .chain(70..=79)
+        .chain(91..=95)
+        .collect();
+    assert_eq!(found, expected);
+}

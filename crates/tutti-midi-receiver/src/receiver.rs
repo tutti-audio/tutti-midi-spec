@@ -1348,6 +1348,10 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// `tuning` says how far `key` of `channel` sounds from equal temperament. It is asked when a
     /// note starts.
     ///
+    /// While the instrument [is fallen back](midi1::Receiver::is_fallen_back) from Mode 4,
+    /// Pitch Bend, Channel Pressure and every
+    /// [continuous controller](ControllerNumber::is_continuous) are ignored (p. 23).
+    ///
     /// # Examples
     ///
     /// Every key a quarter tone sharp:
@@ -1381,6 +1385,15 @@ impl<Id: Copy + Eq> Receiver<Id> {
         choose: impl FnOnce(midi1::KeysDown<'_, Id, NoteData>) -> Option<Id>,
     ) -> Option<Id> {
         self.output.begin();
+        // A receiver fallen back from Mode 4 ignores what one voice's part moves (p. 23).
+        let continuous = match message {
+            ChannelVoice::PitchBend(_) | ChannelVoice::ChannelPressure(_) => true,
+            ChannelVoice::ControlChange { controller, .. } => controller.is_continuous(),
+            _ => false,
+        };
+        if continuous && self.notes.is_fallen_back(channel) {
+            return None;
+        }
         let voice_channel = self.notes.voice_channel(channel);
         let read = voice_channel.unwrap_or(channel);
         if voice_channel.is_some() || self.is_basic(channel) {

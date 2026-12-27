@@ -410,3 +410,50 @@ fn a_note_is_started_and_ended_by_its_parts() {
     assert_eq!(again, None);
     assert!(receiver.events().is_empty());
 }
+
+/// An instrument that has not Mode 4 and was asked for it plays with Omni on, and ignores what
+/// one voice's part moves, so that it does not reach every voice (p. 23). Switches pass, and once
+/// the instrument has a mode it was asked for the same messages are heard.
+///
+/// Spec: m1/rx/fallback-ignores-continuous
+#[test]
+fn a_fallen_back_receiver_ignores_continuous_controllers() {
+    let instrument = midi1::Instrument::new(channel(0)).with_mode_4(midi1::Mode4::Alternate);
+    let config = Config {
+        channel_notes: POLY
+            .channel_notes
+            .with_basic_channels(midi1::BasicChannels::One(instrument)),
+        ..POLY
+    };
+    let mut rig = Rig::new(config);
+    rig.send(0, control_change(124, 0));
+    rig.send(0, control_change(126, 2));
+    assert!(rig.receiver.channel_notes().is_fallen_back(channel(0)));
+    rig.send(0, note_on(60));
+    let moving = [
+        bend(u32::MAX),
+        control_change(1, 100),
+        control_change(7, 1),
+        ChannelVoice::ChannelPressure(ControlValue::MAX),
+    ];
+    let start = *rig.receiver.channel(channel(0));
+    for message in moving {
+        assert_eq!(rig.send(0, message), [], "{message:?}");
+    }
+    assert_eq!(rig.receiver.channel(channel(0)), &start);
+    rig.send(0, control_change(64, 127));
+    assert!(rig.receiver.channel_notes().is_damper_down(channel(0)));
+
+    rig.send(0, control_change(127, 0));
+    assert!(!rig.receiver.channel_notes().is_fallen_back(channel(0)));
+    for message in moving {
+        rig.send(0, message);
+    }
+    assert_eq!(rig.receiver.channel_pitch(channel(0)), Semitones::new(2.0));
+    assert_eq!(
+        rig.receiver
+            .channel(channel(0))
+            .controller(ControllerNumber::CHANNEL_VOLUME),
+        ControlValue::new(1 << 25)
+    );
+}

@@ -240,6 +240,29 @@ impl ControllerNumber {
         self.0 >= 120
     }
 
+    /// Returns `true` for a controller that carries an amount that goes on changing as a hand
+    /// moves it: Control Changes 1 to 31 and their low halves 33 to 63, the Sound Controllers 70
+    /// to 79 and the effect depths 91 to 95.
+    ///
+    /// Bank Select and Data Entry are not among them: they carry a choice and the value of a
+    /// parameter. Nor is a switch. A receiver without a mode it was asked for ignores these, so
+    /// that what one voice's part does with them does not reach every voice (p. 23).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi1::control_change::ControllerNumber;
+    ///
+    /// assert!(ControllerNumber::CHANNEL_VOLUME.is_continuous());
+    /// assert!(!ControllerNumber::DAMPER_PEDAL.is_continuous());
+    /// assert!(!ControllerNumber::DATA_ENTRY_MSB.is_continuous());
+    /// ```
+    #[inline]
+    #[must_use]
+    pub const fn is_continuous(self) -> bool {
+        matches!(self.0, 1..=5 | 7..=31 | 33..=37 | 39..=63 | 70..=79 | 91..=95)
+    }
+
     /// Returns how this message turns off the channel's notes, or `None` if it does not.
     ///
     /// All Sound Off (120) cuts them. All Notes Off (123) releases them, and so do Omni Off, Omni
