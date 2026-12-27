@@ -1012,17 +1012,15 @@ impl<Id: Copy + Eq> Receiver<Id> {
         Some((bank, program))
     }
 
-    /// Whether a channel selects the tuning program where the walk ends: as this receiver has
-    /// it, or at its start.
-    fn selects(&self, at: (U7, U7), to_start: bool) -> bool {
-        MidiChannel::all().any(|channel| {
-            let settings = if to_start {
-                self.channel_voice.start(channel)
-            } else {
-                self.channel_voice.channel(channel)
-            };
-            (settings.tuning_bank(), settings.tuning_program()) == at
-        })
+    /// The tuning program `channel` selects where the walk ends: as this receiver has it, or
+    /// at its start.
+    fn selection(&self, channel: MidiChannel, to_start: bool) -> (U7, U7) {
+        let settings = if to_start {
+            self.channel_voice.start(channel)
+        } else {
+            self.channel_voice.channel(channel)
+        };
+        (settings.tuning_bank(), settings.tuning_program())
     }
 
     /// The next message of the cursor's stage, at its place or after.
@@ -1036,7 +1034,9 @@ impl<Id: Copy + Eq> Receiver<Id> {
         let midi1 = cursor.protocol == Protocol::Midi1;
         let places = match cursor.stage {
             Stage::Dls => 2,
-            Stage::Tuning => self.tuning_places(),
+            // By channel, and the others by place: the store's room may be many times what
+            // is selected.
+            Stage::Tuning => 16,
             Stage::UnselectedTuning if cursor.unselected => self.tuning_places(),
             Stage::UnselectedTuning => 0,
             Stage::Master => 6,
@@ -1061,12 +1061,23 @@ impl<Id: Copy + Eq> Receiver<Id> {
             }
             let found = match cursor.stage {
                 Stage::Dls => next_dls(source, told, place),
-                Stage::Tuning | Stage::UnselectedTuning => {
-                    let selected = cursor.stage == Stage::Tuning;
-                    self.tuning_at(told, place)
-                        .filter(|&at| self.selects(at, source.0.is_none()) == selected)
-                        .and_then(|(bank, program)| next_tuning(source, told, bank, program))
-                }
+                Stage::Tuning => u8::try_from(place)
+                    .ok()
+                    .and_then(MidiChannel::new)
+                    .map(|channel| self.selection(channel, source.0.is_none()))
+                    .and_then(|(bank, program)| next_tuning(source, told, bank, program)),
+                Stage::UnselectedTuning => self
+                    .tuning_at(told, place)
+                    // Whether it is stored is asked first: most places hold nothing.
+                    .filter(|&(bank, program)| {
+                        let stored = |of: &Store| of.is_stored(bank, program);
+                        source.0.is_some_and(|source| stored(&source.store)) || stored(&told.store)
+                    })
+                    .filter(|&at| {
+                        let to_start = source.0.is_none();
+                        MidiChannel::all().all(|channel| self.selection(channel, to_start) != at)
+                    })
+                    .and_then(|(bank, program)| next_tuning(source, told, bank, program)),
                 Stage::Master => self.next_master(source, told, place),
                 Stage::ScaleOctave => next_scale_octave(source, told, place),
                 // The poly pressure routing, `place % 3 == 1`, is every channel's.
