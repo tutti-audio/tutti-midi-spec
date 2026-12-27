@@ -2,6 +2,7 @@
 
 use alloc::boxed::Box;
 use alloc::vec;
+use core::hash::{Hash, Hasher};
 use tutti_ump::midi2::ControlValue;
 
 /// No entry: the end of a list.
@@ -20,12 +21,29 @@ const UNUSED: Entry = Entry {
     value: ControlValue::MIN,
 };
 
-/// One list of values for each owner, sorted by id, in one array with a free list.
+/// Values a few owners have, out of room shared between them and made once: one list for each
+/// owner, sorted by id, in one array with a free list.
 ///
-/// Nothing is allocated after [`new`](Self::new) and no entry moves. A lookup or an insert walks
-/// one owner's list, which is at most the room long.
+/// The receivers keep their per-note values and parameters in one, and a layer above keeps its
+/// own the same way. Nothing is allocated after [`new`](Self::new) and no entry moves. A lookup
+/// or an insert walks one owner's list, which is at most the room long. An owner is a number
+/// below the count given to `new`; another has no values and takes none.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi_receiver::ValuePool;
+/// use tutti_ump::midi2::ControlValue;
+///
+/// let mut pool = ValuePool::new(2, 8);
+/// assert!(pool.insert(1, 7, ControlValue::MAX));
+/// assert_eq!(pool.get(1, 7), Some(ControlValue::MAX));
+/// assert_eq!(pool.iter(1).collect::<Vec<_>>(), [(7, ControlValue::MAX)]);
+/// assert!(pool.remove(1, 7));
+/// assert!(pool.is_empty());
+/// ```
 #[derive(Clone, Debug)]
-pub(crate) struct Pool {
+pub struct ValuePool {
     entries: Box<[Entry]>,
     heads: Box<[u16]>,
     free: u16,
@@ -52,9 +70,10 @@ impl Iterator for Walk<'_> {
     }
 }
 
-impl Pool {
+impl ValuePool {
     /// Room for `capacity` values, at most 65 535, of `owners` owners. Allocates.
-    pub(crate) fn new(owners: usize, capacity: u16) -> Self {
+    #[must_use]
+    pub fn new(owners: usize, capacity: u16) -> Self {
         let mut pool = Self {
             entries: vec![UNUSED; usize::from(capacity)].into_boxed_slice(),
             heads: vec![NONE; owners].into_boxed_slice(),
@@ -65,15 +84,22 @@ impl Pool {
         pool
     }
 
-    pub(crate) fn iter(&self, owner: usize) -> Walk<'_> {
+    /// The values of `owner`, in the order of their ids.
+    pub fn iter(&self, owner: usize) -> impl Iterator<Item = (u16, ControlValue)> + '_ {
         Walk {
             entries: &self.entries,
-            at: self.heads[owner],
+            at: self.head(owner),
             left: self.entries.len(),
         }
     }
 
-    pub(crate) fn get(&self, owner: usize, id: u16) -> Option<ControlValue> {
+    fn head(&self, owner: usize) -> u16 {
+        self.heads.get(owner).copied().unwrap_or(NONE)
+    }
+
+    /// The value `id` of `owner` has.
+    #[must_use]
+    pub fn get(&self, owner: usize, id: u16) -> Option<ControlValue> {
         self.iter(owner)
             .take_while(|&(at, _)| at <= id)
             .find_map(|(at, value)| (at == id).then_some(value))
@@ -81,7 +107,7 @@ impl Pool {
 
     /// Returns the entry before the place of `id` in the list of `owner`, and the one at it.
     fn place(&self, owner: usize, id: u16) -> (u16, u16) {
-        let (mut before, mut at) = (NONE, self.heads[owner]);
+        let (mut before, mut at) = (NONE, self.head(owner));
         for _ in 0..self.entries.len() {
             match self.entries.get(usize::from(at)) {
                 Some(entry) if entry.id < id => (before, at) = (at, entry.next),
@@ -92,15 +118,19 @@ impl Pool {
     }
 
     fn link(&mut self, owner: usize, before: u16, to: u16) {
-        match self.entries.get_mut(usize::from(before)) {
-            Some(entry) => entry.next = to,
-            None => self.heads[owner] = to,
+        if let Some(entry) = self.entries.get_mut(usize::from(before)) {
+            entry.next = to;
+        } else if let Some(head) = self.heads.get_mut(owner) {
+            *head = to;
         }
     }
 
     /// Gives `id` of `owner` the value `value`. Returns `false` when it is a new one and the
     /// pool is full: nothing is evicted.
-    pub(crate) fn insert(&mut self, owner: usize, id: u16, value: ControlValue) -> bool {
+    pub fn insert(&mut self, owner: usize, id: u16, value: ControlValue) -> bool {
+        if owner >= self.heads.len() {
+            return false;
+        }
         let (before, at) = self.place(owner, id);
         if let Some(entry) = self.entries.get_mut(usize::from(at))
             && entry.id == id
@@ -124,7 +154,7 @@ impl Pool {
     }
 
     /// Removes `id` of `owner`. Returns whether it was there.
-    pub(crate) fn remove(&mut self, owner: usize, id: u16) -> bool {
+    pub fn remove(&mut self, owner: usize, id: u16) -> bool {
         let (before, at) = self.place(owner, id);
         let Some(&entry) = self.entries.get(usize::from(at)) else {
             return false;
@@ -140,8 +170,11 @@ impl Pool {
     }
 
     /// Removes every value of `owner`.
-    pub(crate) fn clear(&mut self, owner: usize) {
-        let mut at = core::mem::replace(&mut self.heads[owner], NONE);
+    pub fn clear(&mut self, owner: usize) {
+        let Some(head) = self.heads.get_mut(owner) else {
+            return;
+        };
+        let mut at = core::mem::replace(head, NONE);
         for _ in 0..self.entries.len() {
             let Some(entry) = self.entries.get_mut(usize::from(at)) else {
                 break;
@@ -154,7 +187,7 @@ impl Pool {
     }
 
     /// Removes every value.
-    pub(crate) fn clear_all(&mut self) {
+    pub fn clear_all(&mut self) {
         self.heads.fill(NONE);
         let count = self.entries.len();
         for (index, entry) in self.entries.iter_mut().enumerate() {
@@ -169,17 +202,18 @@ impl Pool {
     }
 
     /// Whether no owner has a value.
-    pub(crate) fn is_empty(&self) -> bool {
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
         self.len == 0
     }
 
     /// Makes the values of `to` those of `from`. Returns how many there was no room for.
-    pub(crate) fn copy_owner(&mut self, from: usize, to: usize) -> u64 {
+    pub fn copy_owner(&mut self, from: usize, to: usize) -> u64 {
         if from == to {
             return 0;
         }
         self.clear(to);
-        let (mut at, mut refused) = (self.heads[from], 0);
+        let (mut at, mut refused) = (self.head(from), 0);
         for _ in 0..self.entries.len() {
             let Some(&entry) = self.entries.get(usize::from(at)) else {
                 break;
@@ -192,7 +226,7 @@ impl Pool {
 
     /// Makes `self` hold what `from` holds. Returns `false`, changing nothing, when they were
     /// made with other room. Allocates nothing.
-    pub(crate) fn copy_from(&mut self, from: &Self) -> bool {
+    pub fn copy_from(&mut self, from: &Self) -> bool {
         if self.entries.len() != from.entries.len() || self.heads.len() != from.heads.len() {
             return false;
         }
@@ -205,10 +239,23 @@ impl Pool {
 }
 
 /// Two pools are equal when every owner has the same values, wherever they lie.
-impl PartialEq for Pool {
+impl PartialEq for ValuePool {
     fn eq(&self, other: &Self) -> bool {
         self.heads.len() == other.heads.len()
             && (0..self.heads.len()).all(|owner| self.iter(owner).eq(other.iter(owner)))
+    }
+}
+
+impl Eq for ValuePool {}
+
+impl Hash for ValuePool {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.heads.len().hash(state);
+        for owner in 0..self.heads.len() {
+            for value in self.iter(owner) {
+                (owner, value).hash(state);
+            }
+        }
     }
 }
 
@@ -217,7 +264,7 @@ mod tests {
     use super::*;
     use alloc::vec::Vec;
 
-    fn values(pool: &Pool, owner: usize) -> Vec<(u16, u32)> {
+    fn values(pool: &ValuePool, owner: usize) -> Vec<(u16, u32)> {
         pool.iter(owner)
             .map(|(id, value)| (id, value.get()))
             .collect()
@@ -229,7 +276,7 @@ mod tests {
 
     #[test]
     fn a_full_pool_refuses_a_new_id_and_takes_a_new_value_of_an_old_one() {
-        let mut pool = Pool::new(2, 3);
+        let mut pool = ValuePool::new(2, 3);
         assert!(pool.insert(0, 5, value(1)));
         assert!(pool.insert(0, 1, value(2)));
         assert!(pool.insert(1, 5, value(3)));
@@ -251,7 +298,7 @@ mod tests {
         use alloc::collections::BTreeMap;
         use alloc::vec::Vec;
         let (owners, room) = (3, 17_u16);
-        let mut pool = Pool::new(owners, room);
+        let mut pool = ValuePool::new(owners, room);
         let mut model: BTreeMap<(usize, u16), u32> = BTreeMap::new();
         let mut seed = 0x9E37_79B9_u64;
         let mut next = |below: u64| {
@@ -301,9 +348,9 @@ mod tests {
                 assert_eq!(values(&pool, owner), expected, "step {step}");
             }
         }
-        let mut copy = Pool::new(owners, room);
+        let mut copy = ValuePool::new(owners, room);
         assert!(copy.copy_from(&pool));
         assert_eq!(copy, pool);
-        assert!(!Pool::new(owners, room + 1).copy_from(&pool));
+        assert!(!ValuePool::new(owners, room + 1).copy_from(&pool));
     }
 }

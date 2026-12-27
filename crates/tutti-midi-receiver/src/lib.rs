@@ -197,6 +197,7 @@ pub use per_note::{
     LIVE_NOTES, MAX_EVENTS as MAX_PER_NOTE_EVENTS, NoteControl, NoteEvent, PerNote,
     PerNoteCapacity, PerNoteState, sensitivity_data,
 };
+pub use pool::ValuePool;
 pub use receiver::{
     CapacityMismatch, Changes, ChannelKind, ChaseCursor, Checkpoint, Config, Event, NoteData,
     NoteKind, NotePitch, NoteStart, ParserState, Receiver, ReportAmount, ReportCursor, ReportKinds,

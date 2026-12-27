@@ -24,7 +24,7 @@ use super::{CapacityMismatch, Checkpoint, Receiver};
 use crate::items::{ChannelItem, ChannelValue, DataController, ItemSet, LAST_RANK};
 use crate::parameter::Parameter;
 use crate::per_note::PerNote;
-use crate::pool::Pool;
+use crate::pool::ValuePool;
 use crate::settings::{Channel, ChannelSettings};
 
 /// The Note Numbers.
@@ -134,7 +134,7 @@ enum End<'a, Id> {
 
 impl<Id: Copy + Eq> End<'_, Id> {
     /// The parameters and the per-note values, where it has any.
-    fn pools(&self) -> Option<(&Pool, &Pool)> {
+    fn pools(&self) -> Option<(&ValuePool, &ValuePool)> {
         match *self {
             End::Of(receiver) => Some((&receiver.parameters, receiver.output.per_note.stored())),
             End::Start { .. } => None,

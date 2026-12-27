@@ -18,7 +18,7 @@ use crate::parameter::{Item, Parameter, ParameterCapacity};
 use crate::per_note::{
     MAX_EVENTS, NoteControl, NoteEvent, PerNote, PerNoteCapacity, PerNoteState, sensitivity_data,
 };
-use crate::pool::Pool;
+use crate::pool::ValuePool;
 use crate::reset_list::ResetLists;
 use crate::settings::{Changed, Channel, ChannelSettings, keeps_no_value};
 use crate::soundfont_selector::Selector;
@@ -684,7 +684,7 @@ pub struct Receiver<Id> {
     /// The SoundFont NRPN selection of each channel of MIDI 1.0 input.
     soundfont: [Selector; 16],
     reset_lists: [ResetLists; 16],
-    parameters: Pool,
+    parameters: ValuePool,
     /// The parameters there was no room for.
     refused: Losses,
     /// What the System Common messages told.
@@ -748,7 +748,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
             translator: Translator::new().with_msb_at_once(),
             soundfont: [Selector::NONE; 16],
             reset_lists: [ResetLists::NONE; 16],
-            parameters: Pool::new(Parameter::OWNERS, config.parameters.get()),
+            parameters: ValuePool::new(Parameter::OWNERS, config.parameters.get()),
             refused: Losses::ZERO,
             system: System::default(),
             output: Output {

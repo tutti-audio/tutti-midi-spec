@@ -110,7 +110,7 @@ use alloc::vec::Vec;
 
 use tutti_midi_receiver::{self as channel_voice, NoteData, ParserState};
 use tutti_midi_receiver::{ChannelItem, ChannelSettings};
-use tutti_midi_receiver::{Event, NotePitch, PerNote};
+use tutti_midi_receiver::{Event, NotePitch, PerNote, ValuePool};
 use tutti_midi_set::Set;
 use tutti_midi1::channel_voice::{self as midi1_voice, NoteNumber};
 use tutti_midi1::control_change::ControllerNumber;
@@ -128,8 +128,10 @@ use crate::tuning::{
 };
 use crate::{Addressed, DeviceId, Recipient, Universal, universal};
 
+mod keys;
 mod routes;
 
+pub use keys::KeyValueCapacity;
 use routes::{Route, RoutedPitch};
 
 /// What a [`Receiver`] is built with.
@@ -139,6 +141,8 @@ pub struct Config {
     pub channel_voice: channel_voice::Config,
     /// How many tuning banks, and programs in each, to make room for.
     pub tuning: Capacity,
+    /// How many values of single keys to make room for (CA-023).
+    pub key_values: KeyValueCapacity,
     /// This device's ID, sent in its replies.
     pub device: DeviceId,
 }
@@ -170,6 +174,7 @@ impl Config {
         Self {
             channel_voice,
             tuning,
+            key_values: KeyValueCapacity::DEFAULT,
             device: DeviceId::DEFAULT,
         }
     }
@@ -209,6 +214,8 @@ pub struct Changes {
     /// The channels whose [`controller_destinations`](Receiver::controller_destinations) a
     /// message gave, or whose routed controller it moved.
     pub routes: Set<MidiChannel>,
+    /// The channels where a key's [value](Receiver::key_value) was given or taken away.
+    pub keys: Set<MidiChannel>,
 }
 
 /// How far a key sounds from equal temperament, in the parts the tuning messages move apart.
@@ -296,6 +303,9 @@ pub struct Checkpoint {
     routes: [Route; 16],
     routed: Set<MidiChannel>,
     routed_pitch: [RoutedPitch; 16],
+    keys: ValuePool,
+    key_values: KeyValueCapacity,
+    keyed: Set<MidiChannel>,
 }
 
 /// A [`Checkpoint`] from a receiver with other room; nothing was restored.
@@ -308,6 +318,14 @@ pub enum CapacityMismatch {
         checkpoint: Capacity,
         /// The capacity of this receiver.
         receiver: Capacity,
+    },
+    /// The checkpoint has room for another number of keys' values.
+    #[error("the checkpoint holds key values of another capacity than the receiver's")]
+    KeyValues {
+        /// What the checkpoint was made with.
+        checkpoint: KeyValueCapacity,
+        /// What the receiver was made with.
+        receiver: KeyValueCapacity,
     },
     /// The channels' parameters or per-note values have another room.
     #[error(transparent)]
@@ -372,6 +390,11 @@ pub struct Receiver<Id> {
     routed: Set<MidiChannel>,
     /// What the routings last gave the channel voice receiver.
     routed_pitch: [RoutedPitch; 16],
+    /// The values of single keys, one list for each channel and key.
+    keys: ValuePool,
+    /// The channels that take a Key-Based Instrument Control message.
+    keyed: Set<MidiChannel>,
+    refused_key_values: Losses,
     /// Oldest first.
     sounding: Vec<Sounding<Id>>,
     out: Vec<Event<Id>>,
@@ -405,6 +428,9 @@ impl<Id: Copy + Eq> Clone for Receiver<Id> {
             routes: self.routes,
             routed: self.routed,
             routed_pitch: self.routed_pitch,
+            keys: self.keys.clone(),
+            keyed: self.keyed,
+            refused_key_values: self.refused_key_values,
             sounding,
             out,
             given: self.given,
@@ -444,6 +470,9 @@ impl<Id: Copy + Eq> Receiver<Id> {
             routes: [Route::default(); 16],
             routed: MidiChannel::all().collect(),
             routed_pitch: [RoutedPitch::NONE; 16],
+            keys: keys::pool(config.key_values),
+            keyed: MidiChannel::all().collect(),
+            refused_key_values: Losses::ZERO,
             sounding: Vec::with_capacity(sounding_capacity(notes)),
             out: Vec::with_capacity(config.max_events()),
             given: 0,
@@ -613,6 +642,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
                 reset = Some(value);
             }
         }
+        let program = self.program(channel);
         let read = self.channel_voice.channel_notes().voice_channel(channel);
         let selected = match read {
             Some(read) => match self.apply_selection(read, message) {
@@ -647,6 +677,9 @@ impl<Id: Copy + Eq> Receiver<Id> {
         if let Some(value) = reset {
             self.reset_position(channel, value);
         }
+        if self.follow_program(channel, program) {
+            self.changes.keys.insert(channel);
+        }
         self.apply_routing(channel);
         note
     }
@@ -667,7 +700,9 @@ impl<Id: Copy + Eq> Receiver<Id> {
         {
             self.return_position(channel, start);
         }
+        let program = self.program(channel);
         self.return_base_item(channel, item, start);
+        self.follow_program(channel, program);
         self.apply_routing(channel);
     }
 
@@ -736,6 +771,9 @@ impl<Id: Copy + Eq> Receiver<Id> {
             }
             Universal::RealTime(universal::RealTime::ControllerDestinationSetting(message)) => {
                 self.apply_destinations(&message);
+            }
+            Universal::RealTime(universal::RealTime::KeyBasedInstrumentControl(message)) => {
+                self.apply_key_based(&message);
             }
             _ => {}
         }
@@ -919,8 +957,10 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// See the example of [`copy_channel`](Self::copy_channel).
     pub fn reset_channel(&mut self, channel: MidiChannel, start: &ChannelSettings) {
         self.begin();
+        let program = self.program(channel);
         self.channel_voice.reset_channel(channel, start);
         self.take_events();
+        self.follow_program(channel, program);
         self.return_position(channel, start);
         self.apply_routing(channel);
     }
@@ -951,6 +991,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
         self.take_events();
         self.routes[channel.index()] = Route::default();
         self.routed_pitch[channel.index()] = RoutedPitch::NONE;
+        self.clear_keys(channel);
     }
 
     /// Copies to channel `to` what channel `from` was told, apart from its notes
@@ -1025,6 +1066,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
         self.take_events();
         self.retune(TuningPart::Program, |note, _| note == read);
         self.routes[read.index()] = self.routes[source.index()];
+        self.copy_keys(source, read);
         self.apply_routing(read);
     }
 
@@ -1119,6 +1161,9 @@ impl<Id: Copy + Eq> Receiver<Id> {
             routes,
             routed,
             routed_pitch,
+            keys,
+            keyed,
+            refused_key_values: _,
             sounding: _,
             out: _,
             given: _,
@@ -1133,6 +1178,9 @@ impl<Id: Copy + Eq> Receiver<Id> {
             routes: *routes,
             routed: *routed,
             routed_pitch: *routed_pitch,
+            keys: keys.clone(),
+            key_values: self.config.key_values,
+            keyed: *keyed,
         }
     }
 
@@ -1181,9 +1229,25 @@ impl<Id: Copy + Eq> Receiver<Id> {
             routes,
             routed,
             routed_pitch,
+            keys,
+            key_values,
+            keyed,
         } = checkpoint;
         // Every room is checked before anything changes.
         self.channel_voice.check_capacity(channel_voice)?;
+        if self.store.capacity() != store.capacity() {
+            return Err(CapacityMismatch::Tuning {
+                checkpoint: store.capacity(),
+                receiver: self.store.capacity(),
+            });
+        }
+        // Takes it or changes nothing.
+        if !self.keys.copy_from(keys) {
+            return Err(CapacityMismatch::KeyValues {
+                checkpoint: *key_values,
+                receiver: self.config.key_values,
+            });
+        }
         if !self.store.restore(store) {
             return Err(CapacityMismatch::Tuning {
                 checkpoint: store.capacity(),
@@ -1198,6 +1262,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
         self.routes = *routes;
         self.routed = *routed;
         self.routed_pitch = *routed_pitch;
+        self.keyed = *keyed;
         self.take_events();
         self.sounding.clear();
         Ok(())
@@ -1226,6 +1291,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
         self.equal_tempered = MidiChannel::all().collect();
         self.routes = [Route::default(); 16];
         self.routed_pitch = [RoutedPitch::NONE; 16];
+        self.keys.clear_all();
     }
 
     /// Returns the underlying receiver: keys, pedals, controllers, and every note's and channel's
@@ -1396,6 +1462,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
     pub fn losses(&self) -> Losses {
         let mut losses = self.store.losses();
         losses += self.channel_voice.losses();
+        losses += self.refused_key_values;
         losses
     }
 

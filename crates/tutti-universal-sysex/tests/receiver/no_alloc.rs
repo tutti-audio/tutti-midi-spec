@@ -3,10 +3,39 @@
 use assert_no_alloc::assert_no_alloc;
 use tutti_midi1::channel_voice::Message as Midi1;
 use tutti_ump::midi2::BendValue;
+use tutti_ump::reserved::MaybeReserved;
 use tutti_units::Losses;
+use tutti_universal_sysex::controller_destination_setting::{
+    self as setting, ControlledParameter, Destination,
+};
+use tutti_universal_sysex::key_based_instrument_control;
 use tutti_universal_sysex::tuning::KeyTable;
 
 use super::*;
+
+fn control(number: u8) -> setting::ControlSource {
+    setting::ControlSource::ControlChange(setting::ControllerNumber::new(number).unwrap())
+}
+
+fn real_time_routing(source: setting::ControlSource) -> Universal {
+    let message = setting::Message::new(source, channel(0))
+        .with_destination(Destination {
+            parameter: MaybeReserved::Value(ControlledParameter::Pitch),
+            range: U7::new(0x42).unwrap(),
+        })
+        .unwrap();
+    Universal::RealTime(universal::RealTime::ControllerDestinationSetting(message))
+}
+
+fn key_based(on: u8, number: u8) -> Universal {
+    let message = key_based_instrument_control::Message::new(channel(on), key(number))
+        .with_control(key_based_instrument_control::Control {
+            controller: key_based_instrument_control::ControllerNumber::PAN,
+            value: U7::MAX,
+        })
+        .unwrap();
+    Universal::RealTime(universal::RealTime::KeyBasedInstrumentControl(message))
+}
 
 /// The messages a stream picks from, built before anything is measured.
 fn messages() -> Vec<Universal> {
@@ -31,6 +60,12 @@ fn messages() -> Vec<Universal> {
         }),
         coarse_tuning(0x42),
         fine_tuning(0),
+        real_time_routing(setting::ControlSource::ChannelPressure),
+        real_time_routing(setting::ControlSource::PolyKeyPressure),
+        real_time_routing(control(1)),
+        real_time_routing(control(7)),
+        key_based(0, 60),
+        key_based(1, 61),
     ]
 }
 
@@ -79,7 +114,7 @@ fn play(receiver: &mut Receiver<u32>, messages: &[Universal], table: KeyTable) -
             .wrapping_add(1_442_695_040_888_963_407);
         (seed >> 33) % below
     };
-    let controllers = [64, 65, 84, 120, 121, 123, 126, 127];
+    let controllers = [1, 7, 64, 65, 84, 120, 121, 123, 126, 127];
     let max = receiver.config().max_events();
     let mut retuned = 0;
     for id in 0..4_000_u32 {
@@ -138,6 +173,14 @@ fn play(receiver: &mut Receiver<u32>, messages: &[Universal], table: KeyTable) -
                     None => continue,
                 }
             }
+            17 => ChannelVoice::PolyPressure {
+                note: key(number),
+                value: ControlValue::new(random(1 << 32) as u32),
+            },
+            18 => ChannelVoice::ProgramChange {
+                program: U7::new(random(2) as u8).unwrap(),
+                bank: None,
+            },
             _ => note_on(number),
         };
         receiver.receive(on, message, id, |mut keys| keys.next().map(|key| key.id));

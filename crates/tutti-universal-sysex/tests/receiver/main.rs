@@ -7,6 +7,7 @@
 
 mod checkpoint;
 mod dump_request;
+mod keys;
 mod master_tuning;
 mod mono_return;
 mod no_alloc;
