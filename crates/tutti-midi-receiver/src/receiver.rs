@@ -216,6 +216,19 @@ pub struct Changes {
     pub parameters: Set<MidiChannel>,
 }
 
+/// The pressures of a note, each by where it comes from
+/// ([`Receiver::note_pressure_parts`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct NotePressureParts {
+    /// The channel the note is on.
+    pub channel: MidiChannel,
+    /// Its channel's Channel Pressure, and with a [Manager Channel](Receiver::set_manager) the
+    /// larger of that and the Manager's.
+    pub channel_pressure: ControlValue,
+    /// Its Poly Pressure, at the minimum when it was told none.
+    pub poly_pressure: ControlValue,
+}
+
 /// Where a note sounds, in the four parts a message can change one of.
 ///
 /// An event about pitch replaces whole parts, so a listener that writes each into what it
@@ -3479,6 +3492,45 @@ impl<Id: Copy + Eq> Receiver<Id> {
         Some(match combined {
             Some(combined) => combined.pressure,
             None => own.unwrap_or(ControlValue::MIN),
+        })
+    }
+
+    /// Returns the pressures of note `id` apart, as a destination of Channel Pressure and one of
+    /// Poly Pressure count them (CA-022), or `None` for a note the receiver keeps nothing of.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_midi_receiver::midi1::{MidiChannel, receiver as midi1, channel_voice::NoteNumber};
+    /// # use tutti_midi_receiver::{ChannelSettings, Config, Receiver};
+    /// # use tutti_ump::Group;
+    /// # use tutti_ump::midi2::{ChannelVoice, ControlValue, Velocity};
+    /// # let notes = midi1::Config::new(NonZeroUsize::new(16).unwrap());
+    /// # let config = Config::new(notes, ChannelSettings::DEFAULT);
+    /// # let mut receiver = Receiver::<u32>::new(Group::MIN, config);
+    /// let channel = MidiChannel::MIN;
+    /// let key = NoteNumber::new(60).unwrap();
+    /// receiver.receive(channel, ChannelVoice::note_on(key, Velocity::CENTER), 1, |_| None);
+    /// receiver.receive(channel, ChannelVoice::ChannelPressure(ControlValue::MAX), 2, |_| None);
+    ///
+    /// let parts = receiver.note_pressure_parts(1).unwrap();
+    /// assert_eq!(parts.channel, channel);
+    /// assert_eq!(parts.channel_pressure, ControlValue::MAX);
+    /// assert_eq!(parts.poly_pressure, ControlValue::MIN);
+    /// ```
+    #[must_use]
+    pub fn note_pressure_parts(&self, id: Id) -> Option<NotePressureParts> {
+        let (address, number) = self.locate(id)?;
+        let per_note = &self.output.per_note;
+        let (poly_pressure, managed) = per_note.note_pressures(address, number, id)?;
+        let settings = &self.channels[address.channel.index()];
+        let channel_pressure =
+            managed.unwrap_or_else(|| ControlValue::round_from(settings.pressure()));
+        Some(NotePressureParts {
+            channel: address.channel,
+            channel_pressure,
+            poly_pressure,
         })
     }
 

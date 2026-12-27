@@ -382,3 +382,140 @@ fn a_profile_turned_on_resets_the_destinations_of_its_channels() {
     assert_eq!(volume(&receiver), ControlValue::MAX);
     assert_eq!(pitch(&receiver, 1), 60.0);
 }
+
+/// A message that routes `source` of channel `on` to every destination besides pitch, each at
+/// the value given: cutoff, amplitude, and the three wobble depths.
+fn modulating(source: ControlSource, on: u8, values: [u8; 5]) -> Addressed {
+    let parameters = [
+        ControlledParameter::FilterCutoff,
+        ControlledParameter::Amplitude,
+        ControlledParameter::LfoPitchDepth,
+        ControlledParameter::LfoFilterDepth,
+        ControlledParameter::LfoAmplitudeDepth,
+    ];
+    let message = parameters.into_iter().zip(values).fold(
+        setting::Message::new(source, channel(on)),
+        |message, (parameter, value)| {
+            let destination = Destination {
+                parameter: MaybeReserved::Value(parameter),
+                range: u7(value),
+            };
+            message.with_destination(destination).unwrap()
+        },
+    );
+    Addressed {
+        device_id: Recipient::AllCall,
+        message: Universal::RealTime(universal::RealTime::ControllerDestinationSetting(message)),
+    }
+}
+
+fn assert_near(got: f64, want: f64, what: &str) {
+    assert!((got - want).abs() < 1e-6, "{what}: {got} and not {want}");
+}
+
+/// CA-022's figures: a cutoff range of 00H is -9600 cents and 7FH is +9450, 150 to the step
+/// from 40H; an amplitude range is its value over 40H; the wobble depths are up to 600 cents,
+/// 2400 cents and all of the loudness.
+#[test]
+fn every_source_adds_to_what_a_note_has_besides_pitch() {
+    let mut receiver = receiver();
+    set(
+        &mut receiver,
+        modulating(ControlSource::ChannelPressure, 0, [0x7F, 0x60, 0x7F, 0, 0]),
+    );
+    set(
+        &mut receiver,
+        modulating(ControlSource::PolyKeyPressure, 0, [0x00, 0x20, 0, 0x7F, 0]),
+    );
+    set(
+        &mut receiver,
+        modulating(control(1), 0, [0x40, 0x40, 0x7F, 0, 0x7F]),
+    );
+    read(&mut receiver, note_on(60), 1);
+    read(&mut receiver, note_on(62), 2);
+    read(
+        &mut receiver,
+        ChannelVoice::ChannelPressure(ControlValue::MAX),
+        3,
+    );
+    let poly = ChannelVoice::PolyPressure {
+        note: key(60),
+        value: ControlValue::MAX,
+    };
+    read(&mut receiver, poly, 4);
+    read(&mut receiver, full(1, true), 5);
+
+    let both = receiver.note_modulation(1).unwrap();
+    assert_near(both.filter_cutoff.get(), 9450.0 - 9600.0, "cutoff");
+    // 1.5 and 0.5 and 1, each as far from 1 as it is.
+    assert_near(both.amplitude.get(), 1.0, "amplitude");
+    assert_near(both.lfo_pitch.get(), 1200.0, "wobble of pitch");
+    assert_near(both.lfo_filter.get(), 2400.0, "wobble of brightness");
+    assert_near(both.lfo_amplitude.get(), 1.0, "wobble of loudness");
+
+    let other = receiver.note_modulation(2).unwrap();
+    assert_near(
+        other.filter_cutoff.get(),
+        9450.0,
+        "no Poly Pressure of its own",
+    );
+    assert_near(other.amplitude.get(), 1.5, "no Poly Pressure of its own");
+    assert_near(other.lfo_filter.get(), 0.0, "no Poly Pressure of its own");
+    assert_eq!(receiver.note_modulation(3), None);
+}
+
+/// In a zone a note's Channel Pressure is the larger of its channel's and its Manager's, and its
+/// routed Control Change 74 the Manager's offset on its own (M1-100 Appendix D), by its member
+/// channel's routing.
+#[test]
+fn a_member_channels_note_takes_its_pressure_and_timbre_from_both_channels() {
+    let mut receiver = receiver();
+    receiver.set_manager(channel(0), Some(channel(0)));
+    receiver.set_manager(channel(1), Some(channel(0)));
+    set(
+        &mut receiver,
+        modulating(ControlSource::ChannelPressure, 1, [0x7F, 0x40, 0, 0, 0]),
+    );
+    set(
+        &mut receiver,
+        modulating(control(74), 1, [0x40, 0x40, 0x7F, 0, 0]),
+    );
+    // The Manager routes it too, so that where it is counts.
+    set(
+        &mut receiver,
+        modulating(control(74), 0, [0x40, 0x40, 0, 0, 0]),
+    );
+    receiver.receive(channel(1), note_on(60), 1, |_| None);
+
+    let pressure = ChannelVoice::ChannelPressure(ControlValue::MAX);
+    receiver.receive(channel(0), pressure, 2, |_| None);
+    let from_manager = receiver.note_modulation(1).unwrap();
+    assert_near(
+        from_manager.filter_cutoff.get(),
+        9450.0,
+        "the Manager's pressure",
+    );
+    // The routed controller's position was the centre when it was routed.
+    assert_near(from_manager.lfo_pitch.get(), 300.0, "both at the centre");
+
+    let timbre = full(74, true);
+    receiver.receive(channel(0), timbre, 3, |_| None);
+    let offset = receiver.note_modulation(1).unwrap();
+    assert_near(offset.lfo_pitch.get(), 600.0, "the Manager's offset");
+}
+
+/// A routed controller does its routing and nothing of its own, so it acts at its start,
+/// whatever it was set to before.
+#[test]
+fn a_routed_controller_acts_at_its_start() {
+    let mut receiver = receiver();
+    let volume_number = ControllerNumber::CHANNEL_VOLUME;
+    read(&mut receiver, full(7, false), 1);
+    let acting = |receiver: &Receiver<u32>| receiver.acting_controller(channel(0), volume_number);
+    assert_eq!(acting(&receiver), ControlValue::MIN);
+    set(&mut receiver, routing(control(7), 0, 2));
+    assert_eq!(volume(&receiver), ControlValue::MIN);
+    assert_eq!(acting(&receiver), INITIAL.controller(volume_number));
+    set(&mut receiver, routing(control(1), 0, 2));
+    assert_eq!(acting(&receiver), INITIAL.controller(volume_number));
+}

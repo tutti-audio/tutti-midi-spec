@@ -500,6 +500,78 @@ impl Routing {
         }
         pitch
     }
+
+    /// Returns what a note has besides pitch, from its channel's pressure, its own Poly
+    /// Pressure, and the routed controller at `position`, or where it is for `None`.
+    ///
+    /// Each source moves each destination evenly from nothing at 0 to its full range, and the
+    /// sources add: the loudness is 1 and what each takes it from 1, never below silence, and
+    /// the wobble of the loudness is at most all of it.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi1::U7;
+    /// use tutti_units::{Amplitude, Normalized};
+    /// use tutti_universal_sysex::controller_destination_setting::{Ranges, Routing};
+    ///
+    /// let silent = Ranges { amplitude: U7::MIN, ..Ranges::default() };
+    /// let routing = Routing { poly_pressure: silent, ..Routing::default() };
+    /// let none = Normalized::MIN;
+    /// assert_eq!(routing.modulation(none, none, None).amplitude, Amplitude::UNITY);
+    /// let full = routing.modulation(none, Normalized::MAX, None);
+    /// assert_eq!(full.amplitude.get(), 0.0);
+    /// ```
+    #[must_use]
+    pub fn modulation(
+        self,
+        channel_pressure: Normalized,
+        poly_pressure: Normalized,
+        position: Option<ControlValue>,
+    ) -> Modulation {
+        let control = self.control_change.map(|routed| {
+            let position = position.unwrap_or(routed.position);
+            (routed.ranges, Normalized::round_from(position))
+        });
+        let sources = [
+            Some((self.channel_pressure, channel_pressure)),
+            Some((self.poly_pressure, poly_pressure)),
+            control,
+        ];
+        let (mut cutoff, mut amplitude, mut lfo_pitch) = (0.0, 1.0, 0.0);
+        let (mut lfo_filter, mut lfo_amplitude) = (0.0, 0.0);
+        for (ranges, at) in sources.into_iter().flatten() {
+            let at = at.get();
+            cutoff += ranges.filter_cutoff_offset().get() * at;
+            amplitude += (ranges.amplitude_ratio().get() - 1.0) * at;
+            lfo_pitch += ranges.lfo_pitch().get() * at;
+            lfo_filter += ranges.lfo_filter().get() * at;
+            lfo_amplitude += ranges.lfo_amplitude().get() * at;
+        }
+        Modulation {
+            filter_cutoff: Cents::new(cutoff),
+            amplitude: Amplitude::clamped(amplitude),
+            lfo_pitch: Cents::new(lfo_pitch),
+            lfo_filter: Cents::new(lfo_filter),
+            lfo_amplitude: Normalized::clamped(lfo_amplitude),
+        }
+    }
+}
+
+/// What the Controller Destination Settings add to a note besides its pitch
+/// ([`Routing::modulation`]), every source together.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Modulation {
+    /// How far the filter's cutoff moves.
+    pub filter_cutoff: Cents,
+    /// What the loudness is multiplied by.
+    pub amplitude: Amplitude,
+    /// How much further the wobble moves the pitch.
+    pub lfo_pitch: Cents,
+    /// How far the wobble moves the brightness.
+    pub lfo_filter: Cents,
+    /// How much the wobble moves the loudness.
+    pub lfo_amplitude: Normalized,
 }
 
 impl universal::Payload {

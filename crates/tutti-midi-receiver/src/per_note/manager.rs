@@ -312,6 +312,16 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
             .map_or_else(|| self.stored_own(at), |values| values.own)
     }
 
+    pub(super) fn own_pressure(&self, at: usize, entry: &Entry<Id>) -> ControlValue {
+        self.own(at, entry).pressure
+    }
+
+    /// The Channel Pressure of the two channels of `entry` of slot `at`, without its own.
+    pub(super) fn managed_pressure(&self, at: usize, entry: &Entry<Id>) -> Option<ControlValue> {
+        let combined = self.managers.combined(at / KEYS, kept(&self.places, entry));
+        combined.map(|combined| combined.pressure)
+    }
+
     /// What `entry` of slot `at` has, where its channel has a Manager Channel.
     pub(super) fn combined(&self, at: usize, entry: &Entry<Id>) -> Option<Combined> {
         // The Manager Channels are those of the first Group, the only one a receiver has.

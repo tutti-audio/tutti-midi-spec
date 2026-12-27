@@ -1642,6 +1642,22 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
             .is_some_and(|stored| stored.detached)
     }
 
+    /// The Poly Pressure note `id` has, at the minimum when it was told none, and what the
+    /// Channel Pressure of its channel and Manager Channel give it, where it has a Manager.
+    pub(crate) fn note_pressures(
+        &self,
+        address: Address,
+        note: NoteNumber,
+        id: Id,
+    ) -> Option<(ControlValue, Option<ControlValue>)> {
+        let at = self.slot(address, note)?;
+        let entry = self.live_note(address, note, id)?;
+        Some((
+            self.own_pressure(at, entry),
+            self.managed_pressure(at, entry),
+        ))
+    }
+
     fn live_note(&self, address: Address, note: NoteNumber, id: Id) -> Option<&Entry<Id>> {
         let at = self.slot(address, note)?;
         self.live

@@ -9,7 +9,9 @@ use tutti_ump::midi2::ControlValue;
 use tutti_units::{Normalized, RoundFrom, Semitones};
 
 use super::Receiver;
-use crate::controller_destination_setting::{self as setting, ControlChange, Ranges, Routing};
+use crate::controller_destination_setting::{
+    self as setting, ControlChange, Modulation, Ranges, Routing,
+};
 
 /// The pedals and switches a value below 64 lifts, so a routed one still lets go of what it
 /// kept before it was routed.
@@ -123,6 +125,82 @@ impl<Id: Copy + Eq> Receiver<Id> {
                 position: control.position,
             }),
         }
+    }
+
+    /// Returns what the Controller Destination Settings add to note `id` besides its pitch,
+    /// which the note has in [its own](tutti_midi_receiver::Receiver::note_pitch), or `None` for a
+    /// note the receiver keeps nothing of. Each source is the note's: with a Manager Channel
+    /// ([`set_manager`](Self::set_manager)) its Channel Pressure and Control Change 74 are what
+    /// its two channels give it.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_midi1::{MidiChannel, receiver as midi1, channel_voice::NoteNumber};
+    /// # use tutti_midi_receiver::ChannelSettings;
+    /// # use tutti_midi_receiver as channel_voice;
+    /// # use tutti_ump::Group;
+    /// # use tutti_ump::midi2::{ChannelVoice, Velocity};
+    /// # use tutti_universal_sysex::receiver::{Config, Receiver};
+    /// # use tutti_universal_sysex::tuning::Capacity;
+    /// # let notes = midi1::Config::new(NonZeroUsize::new(16).unwrap());
+    /// # let channel_voice = channel_voice::Config::new(notes, ChannelSettings::DEFAULT);
+    /// # let config = Config::new(channel_voice, Capacity::DEFAULT);
+    /// # let mut receiver = Receiver::<u32>::new(Group::MIN, config);
+    /// let key = NoteNumber::new(60).unwrap();
+    /// let on = ChannelVoice::note_on(key, Velocity::CENTER);
+    /// receiver.receive(MidiChannel::MIN, on, 1, |_| None);
+    /// let modulation = receiver.note_modulation(1).unwrap();
+    /// assert_eq!(modulation.filter_cutoff.get(), 0.0);
+    /// ```
+    #[must_use]
+    pub fn note_modulation(&self, id: Id) -> Option<Modulation> {
+        let parts = self.channel_voice.note_pressure_parts(id)?;
+        let routing = self.controller_destinations(parts.channel);
+        Some(routing.modulation(
+            Normalized::round_from(parts.channel_pressure),
+            Normalized::round_from(parts.poly_pressure),
+            // Where Control Change 74 is the routed one.
+            self.channel_voice.note_routed_timbre(id),
+        ))
+    }
+
+    /// Returns the value `controller` of `channel` acts at: the one the channel has, but for a
+    /// routed controller and its LSB, which do the work of their destinations alone
+    /// (General MIDI 2 section 4.6.2) and so act at the channel's start for their own.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_midi1::{MidiChannel, receiver as midi1};
+    /// # use tutti_midi1::control_change::ControllerNumber;
+    /// # use tutti_midi_receiver::ChannelSettings;
+    /// # use tutti_midi_receiver as channel_voice;
+    /// # use tutti_ump::Group;
+    /// # use tutti_universal_sysex::receiver::{Config, Receiver};
+    /// # use tutti_universal_sysex::tuning::Capacity;
+    /// # let notes = midi1::Config::new(NonZeroUsize::new(16).unwrap());
+    /// # let channel_voice = channel_voice::Config::new(notes, ChannelSettings::DEFAULT);
+    /// # let config = Config::new(channel_voice, Capacity::DEFAULT);
+    /// # let receiver = Receiver::<u32>::new(Group::MIN, config);
+    /// let volume = ControllerNumber::CHANNEL_VOLUME;
+    /// let start = ChannelSettings::DEFAULT.controller(volume);
+    /// assert_eq!(receiver.acting_controller(MidiChannel::MIN, volume), start);
+    /// ```
+    #[must_use]
+    pub fn acting_controller(
+        &self,
+        channel: MidiChannel,
+        controller: ControllerNumber,
+    ) -> ControlValue {
+        let settings = if self.is_routed_controller(channel, controller) {
+            self.channel_voice.start(channel)
+        } else {
+            self.channel_voice.channel(channel)
+        };
+        settings.controller(controller)
     }
 
     /// Takes away what Controller Destination Setting messages gave `channel`: its pressures
