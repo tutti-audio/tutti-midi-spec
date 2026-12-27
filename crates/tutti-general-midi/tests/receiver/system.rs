@@ -18,6 +18,11 @@ use tutti_universal_sysex::tuning::{
 
 use super::effects::global_parameters;
 use super::*;
+use tutti_midi_receiver::{ParameterCapacity, PerNoteCapacity};
+use tutti_midi1::device_inquiry::IdentityReply;
+use tutti_universal_sysex::general_information::Message as Information;
+use tutti_universal_sysex::receiver::KeyValueCapacity;
+use tutti_universal_sysex::scalable_polyphony::MipValue;
 
 const ON: [(gm::Mode, Status); 2] = [
     (gm::Mode::SystemOn, Status::Level1),
@@ -582,4 +587,45 @@ fn a_reset_list_given_to_the_receiver_decides_what_reset_all_controllers_leaves(
     lists.push(&KEEPS_MODULATION).unwrap();
     rig.receiver.set_reset_lists(channel(0), lists).unwrap();
     assert_eq!(modulation(&mut rig), 90);
+}
+
+/// Spec: m1/rx/identity-request
+#[test]
+fn a_device_with_an_identity_answers_a_request_for_it() {
+    let identity = IdentityReply::MIDI2_NON_COMMERCIAL;
+    let request = Universal::NonRealTime(universal::NonRealTime::GeneralInformation(
+        Information::IdentityRequest,
+    ));
+    let mut rig = Rig::new(config().with_identity(identity));
+    let reply = rig.receiver.receive_universal(Addressed {
+        device_id: ALL,
+        message: request,
+    });
+    let answer = Information::IdentityReply(identity);
+    assert_eq!(
+        reply.map(|reply| reply.message),
+        Some(Universal::NonRealTime(
+            universal::NonRealTime::GeneralInformation(answer)
+        ))
+    );
+}
+
+/// The room the universal receiver inside is made with is the device's configuration's.
+#[test]
+fn the_universal_receiver_is_made_with_the_devices_room() {
+    let mut config = config();
+    config.parameters = ParameterCapacity::new(3).unwrap();
+    config.per_note_values = PerNoteCapacity::new(5).unwrap();
+    config.key_values = KeyValueCapacity::new(7).unwrap();
+    config.polyphony = MipValue::new(9).unwrap();
+    let under = Rig::new(config).receiver.universal_receiver().config();
+    let lower = under.channel_voice;
+    assert_eq!(
+        (lower.parameters, lower.per_note_values),
+        (config.parameters, config.per_note_values)
+    );
+    assert_eq!(
+        (under.key_values, under.polyphony),
+        (config.key_values, config.polyphony)
+    );
 }

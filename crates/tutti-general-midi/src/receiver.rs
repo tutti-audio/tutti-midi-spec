@@ -184,10 +184,11 @@ use alloc::vec::Vec;
 use core::num::NonZeroUsize;
 
 use tutti_midi_receiver::{self as channel_voice, ChannelItem, ChannelSettings, Event};
-use tutti_midi_receiver::{NoteData, ParserState};
+use tutti_midi_receiver::{NoteData, ParameterCapacity, ParserState, PerNoteCapacity};
 use tutti_midi_set::Set;
 use tutti_midi1::channel_voice::{self as midi1_voice, NoteNumber};
 use tutti_midi1::control_change::ControllerNumber;
+use tutti_midi1::device_inquiry::IdentityReply;
 use tutti_midi1::parameter_number::Rpn;
 use tutti_midi1::receiver::{self as midi1, BasicChannels, Overlap};
 use tutti_midi1::{MidiChannel, U7};
@@ -197,6 +198,8 @@ use tutti_units::{Losses, Semitones};
 use tutti_universal_sysex::device_control;
 use tutti_universal_sysex::device_control::global_parameter_control;
 use tutti_universal_sysex::receiver as universal_receiver;
+use tutti_universal_sysex::receiver::KeyValueCapacity;
+use tutti_universal_sysex::scalable_polyphony::MipValue;
 use tutti_universal_sysex::tuning::{Capacity, KeyTable, Name, NoSuchTuning};
 use tutti_universal_sysex::{Addressed, DeviceId, Universal, universal};
 
@@ -338,6 +341,18 @@ pub struct Config {
     /// Whether MIDI 1.0 input changes NRPNs, SoundFont's among them
     /// ([`channel_voice::Config::reads_nrpn`](tutti_midi_receiver::Config::reads_nrpn)).
     pub reads_nrpn: bool,
+    /// Who the device says it is when asked by an Identity Request. With `None` it answers
+    /// none.
+    pub identity: Option<IdentityReply>,
+    /// How many Registered and Assignable Controllers' values the channels keep between them.
+    pub parameters: ParameterCapacity,
+    /// How many per-note values the Note Numbers keep between them.
+    pub per_note_values: PerNoteCapacity,
+    /// How many values of single keys to make room for.
+    pub key_values: KeyValueCapacity,
+    /// How many notes at once the instrument sounds, which a Scalable Polyphony table mutes
+    /// channels by. 127 at first, which no value of a table is above.
+    pub polyphony: MipValue,
 }
 impl Config {
     /// Creates the usual choices for a device that is only General MIDI 2, with room for `notes`
@@ -376,6 +391,11 @@ impl Config {
             tuning,
             device: DeviceId::DEFAULT,
             reads_nrpn: false,
+            identity: None,
+            parameters: ParameterCapacity::DEFAULT,
+            per_note_values: PerNoteCapacity::DEFAULT,
+            key_values: KeyValueCapacity::DEFAULT,
+            polyphony: MipValue::MAX,
         }
     }
 
@@ -500,6 +520,28 @@ impl Config {
         self
     }
 
+    /// Returns this configuration for a device that answers an Identity Request with
+    /// `identity`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_general_midi::receiver::{Config, Receiver};
+    /// # use tutti_units::Semitones;
+    /// # use tutti_universal_sysex::tuning::Capacity;
+    /// # let config = Config::new(NonZeroUsize::new(64).unwrap(), Semitones::new(48.0), Capacity::DEFAULT);
+    /// use tutti_midi1::device_inquiry::IdentityReply;
+    ///
+    /// let identity = IdentityReply::MIDI2_NON_COMMERCIAL;
+    /// assert_eq!(config.with_identity(identity).identity, Some(identity));
+    /// ```
+    #[must_use]
+    pub const fn with_identity(mut self, identity: IdentityReply) -> Self {
+        self.identity = Some(identity);
+        self
+    }
+
     /// Returns this configuration for the device ID `device`.
     ///
     /// # Examples
@@ -605,7 +647,14 @@ impl Config {
         let start = initial_values.with_per_note_pitch_bend_sensitivity(self.per_note_bend_range);
         let mut channel_voice = channel_voice::Config::new(channel_notes, start);
         channel_voice.reads_nrpn = self.reads_nrpn;
-        universal_receiver::Config::new(channel_voice, self.tuning).with_device(self.device)
+        channel_voice.parameters = self.parameters;
+        channel_voice.per_note_values = self.per_note_values;
+        let mut universal =
+            universal_receiver::Config::new(channel_voice, self.tuning).with_device(self.device);
+        universal.key_values = self.key_values;
+        universal.polyphony = self.polyphony;
+        universal.identity = self.identity;
+        universal
     }
 
     fn own_universal_config(&self) -> universal_receiver::Config {
