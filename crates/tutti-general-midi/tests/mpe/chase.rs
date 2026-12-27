@@ -1,12 +1,15 @@
 //! A fresh receiver fed the chase.
 
+use core::ops::ControlFlow;
+
 use tutti_general_midi::channel::Role;
-use tutti_general_midi::mpe::Receiver;
+use tutti_general_midi::mpe::{ChaseCursor, Receiver};
 use tutti_midi_receiver::ItemSet;
 use tutti_midi1::channel_voice;
 use tutti_ump::midi2::ChannelVoice;
 use tutti_ump::reserved::MaybeReserved;
-use tutti_ump::{Message, Ump};
+use tutti_ump::stream::Protocol;
+use tutti_ump::{Address, Group, Message, Ump};
 use tutti_universal_sysex::controller_destination_setting::{
     self as setting, ControlSource, ControlledParameter, Destination,
 };
@@ -172,5 +175,57 @@ fn a_zones_channel_10_stays_a_melody_channel() {
         let id = rig.strike(9, 60);
         rig.send(9, bend(0x3FFF));
         assert_eq!(rig.pitch(id), Some(108.0));
+    }
+}
+
+/// The lift writes a zone's pedals on its Manager Channel alone, since a Member Channel takes
+/// none of its own, in the protocol of the cursor and on its Group.
+#[test]
+fn the_lift_writes_a_zones_pedals_on_its_manager_channel() {
+    let mut source = Rig::lower_zone(5);
+    source.configure(15, 3);
+    for manager in [0, 15] {
+        source.send(manager, control_change(64, 127));
+    }
+    let mut target = Rig::new(config());
+    source.feed_chase(&mut target);
+    let mut told = target.receiver.checkpoint();
+    let group = Group::new(5).unwrap();
+    let cursor = ChaseCursor::new(Protocol::Midi1).with_group(group);
+    let mut lift = || {
+        let mut lifted = Vec::new();
+        let flow = source
+            .receiver
+            .lift_switches(&mut told, &cursor, |ump| {
+                lifted.push(ump);
+                ControlFlow::Continue(())
+            })
+            .unwrap();
+        assert!(flow.is_continue());
+        lifted
+    };
+    let lifted: Vec<_> = lift()
+        .into_iter()
+        .map(|ump| match ump.decode() {
+            Ok(Message::Midi1ChannelVoice(address, message)) => (address, message),
+            other => panic!("MIDI 1.0 voice: {other:?}"),
+        })
+        .collect();
+    let up = |on| {
+        (
+            Address {
+                group,
+                channel: channel(on),
+            },
+            control_change(64, 0),
+        )
+    };
+    assert_eq!(lifted, [up(0), up(15)]);
+    assert_eq!(lift(), []);
+    for (address, message) in lifted {
+        target.send(address.channel.get(), message);
+    }
+    for on in 0..16 {
+        assert!(!target.channel_notes().is_damper_down(channel(on)), "{on}");
     }
 }

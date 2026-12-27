@@ -287,7 +287,7 @@ fn a_paced_chase_allocates_nothing() {
             while source.chase_to_start_paced(&mut told, &mut start, &mut one)
                 == Ok(ControlFlow::Break(()))
             {}
-            assert!(source.lift_switches(&mut told, &mut one).is_ok());
+            assert!(source.lift_switches(&mut told, &cursor, &mut one).is_ok());
         });
         assert!(packets > 40, "{protocol:?}: {packets}");
     }

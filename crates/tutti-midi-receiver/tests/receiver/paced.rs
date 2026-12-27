@@ -2,6 +2,7 @@
 
 use core::ops::ControlFlow;
 
+use tutti_midi_receiver::ChaseRecord;
 use tutti_midi_receiver::{
     CapacityMismatch, ChannelItem, ChannelValue, ChaseCursor, Checkpoint, PerNote, PerNoteCapacity,
 };
@@ -235,36 +236,53 @@ fn a_record_of_other_room_is_refused() {
     assert!(matches!(flow, Err(CapacityMismatch::PerNoteValues { .. })));
 }
 
-/// A stop that keeps the sound lifts the pedals the record has down and nothing else, goes on
-/// where a `Break` left it, and then has nothing to lift.
+/// A stop that keeps the sound lifts the pedals the record has down and nothing else, in the
+/// protocol and on the Group of the cursor, goes on where a `Break` left it, and then has
+/// nothing to lift.
 #[test]
 fn lifting_the_switches_leaves_every_other_value() {
-    let source = receiver();
-    let mut target = Target::new();
-    for (on, number, value) in [(0, 7, 33), (0, 64, 127), (0, 66, 127), (5, 67, 127)] {
-        target.play(channel(on), control_change(number, value));
+    let other = Group::new(3).unwrap();
+    for (protocol, group) in [(Protocol::Midi2, Group::MIN), (Protocol::Midi1, other)] {
+        let source = receiver();
+        let mut target = Target::new();
+        for (on, number, value) in [(0, 7, 33), (0, 64, 127), (0, 66, 127), (5, 67, 127)] {
+            target.play(channel(on), control_change(number, value));
+        }
+        let cursor = ChaseCursor::new(protocol).with_group(group);
+        let mut lifted = Vec::new();
+        let mut lift = |target: &mut Target| {
+            let receiver = &mut target.receiver;
+            source
+                .lift_switches(&mut target.told, &cursor, |packet| {
+                    let (address, voice, midi1) = match packet.decode() {
+                        Ok(Message::Midi2ChannelVoice(address, voice)) => {
+                            (address, Some(voice), false)
+                        }
+                        Ok(Message::Midi1ChannelVoice(address, voice)) => {
+                            let voice = receiver.translate(address.channel, voice);
+                            (address, voice, true)
+                        }
+                        other => panic!("a channel voice message: {other:?}"),
+                    };
+                    assert_eq!(midi1, protocol == Protocol::Midi1);
+                    assert_eq!(address.group, group);
+                    let voice = voice.expect("a message by itself");
+                    lifted.push((address.channel.get(), voice));
+                    receiver.receive(address.channel, voice, 0, |_| None);
+                    ControlFlow::Break(())
+                })
+                .unwrap()
+        };
+        while lift(&mut target).is_break() {}
+        let up = |on: u8, number: u8| (on, control_change(number, 0));
+        assert_eq!(lifted, [up(0, 64), up(0, 66), up(5, 67)]);
+        let mut wanted = target.receiver.checkpoint();
+        wanted.set_group(group);
+        assert_eq!(target.told, wanted);
+        let volume = ControllerNumber::CHANNEL_VOLUME;
+        let kept = target.receiver.channel(channel(0)).controller(volume);
+        assert_eq!(kept.to_u7(), U7::new(33).unwrap());
     }
-    let mut lifted = Vec::new();
-    let mut lift = |target: &mut Target| {
-        let receiver = &mut target.receiver;
-        source
-            .lift_switches(&mut target.told, |packet| {
-                let Ok(Message::Midi2ChannelVoice(address, voice)) = packet.decode() else {
-                    panic!("a channel voice message");
-                };
-                lifted.push((address.channel.get(), voice));
-                feed(receiver, packet);
-                ControlFlow::Break(())
-            })
-            .unwrap()
-    };
-    while lift(&mut target).is_break() {}
-    let up = |on: u8, number: u8| (on, control_change(number, 0));
-    assert_eq!(lifted, [up(0, 64), up(0, 66), up(5, 67)]);
-    assert_eq!(target.told, target.receiver.checkpoint());
-    let volume = ControllerNumber::CHANNEL_VOLUME;
-    let kept = target.receiver.channel(channel(0)).controller(volume);
-    assert_eq!(kept.to_u7(), U7::new(33).unwrap());
 }
 
 fn feed_midi1(receiver: &mut Receiver<u32>, packet: Ump) {

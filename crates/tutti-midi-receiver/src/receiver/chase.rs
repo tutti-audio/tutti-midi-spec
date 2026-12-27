@@ -215,6 +215,26 @@ impl Default for ChaseCursor {
     }
 }
 
+/// The first pedal or switch from place `from` on that the target of `record` has down or on,
+/// lifted.
+fn next_down(record: &Receiver<u8>, from: u32) -> Option<Found> {
+    let places = MidiChannel::all().flat_map(|channel| {
+        let switches = SWITCH_CONTROLLERS.into_iter().enumerate();
+        switches.map(move |switch| (channel, switch))
+    });
+    (0..).zip(places).skip_while(|&(at, _)| at < from).find_map(
+        |(at, (channel, (index, controller)))| {
+            let value = record.channels[channel.index()].controller(controller);
+            (record.switches(channel)[index] || value.is_on()).then(|| Found {
+                next: at + 1,
+                channel,
+                message: Wire::Voice(ChannelVoice::control_change(controller, ControlValue::MIN)),
+                then: None,
+            })
+        },
+    )
+}
+
 /// What one end of a chase has of a channel.
 struct View<'a> {
     settings: &'a ChannelSettings,
@@ -1019,8 +1039,9 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// message at a time, and keeps that in `told`. Every other value stays, for a stop that
     /// keeps the sound of the place it stopped at.
     ///
-    /// `emit` breaks as in [`chase_paced`](Self::chase_paced). What was lifted is off in `told`,
-    /// so the next call goes on by itself and takes no cursor.
+    /// The messages are written in the protocol of `cursor`, on its Group, as
+    /// [`chase_paced`](Self::chase_paced) writes them, and `emit` breaks as there. The cursor
+    /// does not move: what was lifted is off in `told`, so the next call goes on by itself.
     ///
     /// `told` is any [record](ChaseRecord): a [`Checkpoint`], or a layer's own.
     ///
@@ -1044,6 +1065,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// # );
     /// # let receiver = Receiver::<u32>::new(Group::MIN, config);
     /// use core::ops::ControlFlow;
+    /// use tutti_midi_receiver::ChaseCursor;
     ///
     /// let damper = ControllerNumber::DAMPER_PEDAL;
     /// let mut told = Checkpoint::new(config);
@@ -1052,7 +1074,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
     ///     ChannelVoice::control_change(damper, ControlValue::MAX),
     /// );
     /// let mut lifted = 0;
-    /// receiver.lift_switches(&mut told, |_| {
+    /// receiver.lift_switches(&mut told, &ChaseCursor::default(), |_| {
     ///     lifted += 1;
     ///     ControlFlow::Continue(())
     /// })?;
@@ -1062,25 +1084,18 @@ impl<Id: Copy + Eq> Receiver<Id> {
     pub fn lift_switches<R: ChaseRecord>(
         &self,
         told: &mut R,
-        mut emit: impl FnMut(Ump) -> ControlFlow<()>,
+        cursor: &ChaseCursor,
+        emit: impl FnMut(Ump) -> ControlFlow<()>,
     ) -> Result<ControlFlow<()>, CapacityMismatch> {
         self.check_record(told.channel_voice())?;
-        for channel in MidiChannel::all() {
-            for (index, controller) in SWITCH_CONTROLLERS.into_iter().enumerate() {
-                let record = told.channel_voice();
-                let down = record.switches(channel)[index];
-                let value = record.channels[channel.index()].controller(controller);
-                if !down && !value.is_on() {
-                    continue;
-                }
-                let message = ChannelVoice::control_change(controller, ControlValue::MIN);
-                told.record_sent(channel, message);
-                if emit(self.packet(channel, message)).is_break() {
-                    return Ok(ControlFlow::Break(()));
-                }
-            }
-        }
-        Ok(ControlFlow::Continue(()))
+        // Its own places: what is lifted is recorded, so a `Break` needs no place kept.
+        let mut walk = ChaseCursor {
+            group: cursor.group,
+            ..ChaseCursor::new(cursor.protocol)
+        };
+        Ok(self.pace(told, &mut walk, emit, |told, from| {
+            next_down(told.channel_voice(), from)
+        }))
     }
 
     fn pace<R: ChaseRecord>(

@@ -270,6 +270,8 @@ struct Pass<'a, R, L> {
     told: &'a mut R,
     members: bool,
     to_start: bool,
+    /// Whether the walk is the lift of the pedals, which no other walk writes for a zone.
+    lifting: bool,
     layout: core::marker::PhantomData<L>,
 }
 
@@ -309,7 +311,7 @@ impl<R: ChaseRecord<L>, L: Layout> channel_voice::ChaseRecord for Pass<'_, R, L>
         // program has its own stage.
         let of_another_stage = match *message {
             ChannelVoice::ControlChange { controller, .. } => {
-                is_pedal(controller) || is_mode_message(controller)
+                is_pedal(controller) && !self.lifting || is_mode_message(controller)
             }
             ChannelVoice::ProgramChange { .. } => channel != manager,
             _ => false,
@@ -607,7 +609,9 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
     }
 
     /// Lifts each pedal and switch the target of `told` has down
-    /// ([`general_midi::Receiver::lift_switches`]), for the Protocol and Group of `cursor`.
+    /// ([`general_midi::Receiver::lift_switches`]), in the protocol of `cursor` and on its
+    /// Group. A zone's are written on its Manager Channel: a Member Channel takes none of its
+    /// own (M1-100 section 2.3.1).
     ///
     /// # Errors
     ///
@@ -616,10 +620,21 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
     pub fn lift_switches<R: ChaseRecord<L>>(
         &self,
         told: &mut R,
-        _cursor: &ChaseCursor,
+        cursor: &ChaseCursor,
         emit: impl FnMut(Ump) -> ControlFlow<()>,
     ) -> Result<ControlFlow<()>, universal_receiver::CapacityMismatch> {
-        self.general_midi.lift_switches(told, emit)
+        let mut walk = general_midi::ChaseCursor::new(cursor.protocol);
+        if let Some(group) = cursor.group {
+            walk = walk.with_group(group);
+        }
+        let mut pass = Pass {
+            told,
+            members: false,
+            to_start: false,
+            lifting: true,
+            layout: core::marker::PhantomData::<L>,
+        };
+        self.general_midi.lift_switches(&mut pass, &walk, emit)
     }
 
     fn pace<R: ChaseRecord<L>>(
@@ -688,6 +703,7 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
                         told: &mut *told,
                         members,
                         to_start,
+                        lifting: false,
                         layout: core::marker::PhantomData::<L>,
                     };
                     let walk = &mut cursor.walk;

@@ -504,9 +504,10 @@ impl<Id: Copy + Eq> Receiver<Id> {
     pub fn lift_switches<R: ChaseRecord>(
         &self,
         told: &mut R,
+        cursor: &ChaseCursor,
         emit: impl FnMut(Ump) -> ControlFlow<()>,
     ) -> Result<ControlFlow<()>, universal_receiver::CapacityMismatch> {
-        self.universal.lift_switches(told, emit)
+        self.universal.lift_switches(told, &cursor.universal, emit)
     }
 
     /// The System message for a target whose status is not the one `wanted`.

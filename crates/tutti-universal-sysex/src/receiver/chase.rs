@@ -871,22 +871,24 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// # use tutti_universal_sysex::receiver::{Config, Receiver};
     /// # use tutti_universal_sysex::tuning::Capacity;
     /// use core::ops::ControlFlow;
+    /// use tutti_universal_sysex::receiver::ChaseCursor;
     /// # let notes = midi1::Config::new(NonZeroUsize::new(16).unwrap());
     /// # let channel_voice = channel_voice::Config::new(notes, ChannelSettings::DEFAULT);
     /// # let config = Config::new(channel_voice, Capacity::DEFAULT);
     ///
     /// let receiver = Receiver::<u32>::new(Group::MIN, config);
     /// let mut told = receiver.checkpoint();
-    /// receiver.lift_switches(&mut told, |_| ControlFlow::Continue(()))?;
+    /// receiver.lift_switches(&mut told, &ChaseCursor::default(), |_| ControlFlow::Continue(()))?;
     /// # Ok::<(), tutti_universal_sysex::receiver::CapacityMismatch>(())
     /// ```
     pub fn lift_switches<R: ChaseRecord>(
         &self,
         told: &mut R,
+        cursor: &ChaseCursor,
         emit: impl FnMut(Ump) -> ControlFlow<()>,
     ) -> Result<ControlFlow<()>, CapacityMismatch> {
         self.check_record(told)?;
-        Ok(self.channel_voice.lift_switches(told, emit)?)
+        Ok(self.channel_voice.lift_switches(told, &cursor.base, emit)?)
     }
 
     /// Whether `told` has this receiver's room, which each paced call asks before it writes.
