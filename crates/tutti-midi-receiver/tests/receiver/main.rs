@@ -18,6 +18,7 @@ mod record;
 mod report;
 mod soundfont;
 mod translate;
+mod wire;
 
 use core::num::NonZeroUsize;
 

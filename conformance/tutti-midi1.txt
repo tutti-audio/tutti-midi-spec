@@ -111,7 +111,7 @@ rp-022/rx/tuning-data | receiver | required | M1 p.18; RP-022 | covered | Coarse
 m1/p.1#1 | both | permitted | M1 p.1 Hardware | na-deprecated | the Hardware section of pages 1 and 2 (port rate, circuit, jacks, cables, Thru) is replaced by CA-033 | CA-033 Abstract: replaces the Hardware section of MIDI 1.0 4.2; its clauses are the ca-033 rows
 m1/p.4#1 | receiver | required | M1 p.4 Channel Messages | covered | a Channel message is for the receivers whose channel it encodes: with Omni off only the selected channel is read, with Omni on every channel |
 m1/p.4#2 | both | required | M1 p.4 System Messages | covered | a System message has no channel number in its status |
-m1/p.4#3 | receiver | required | M1 p.4 System Messages | missing | a receiver acts on System messages whatever its Basic Channel and mode |
+m1/p.4#3 | receiver | required | M1 p.4 System Messages | covered | a receiver acts on System messages whatever its Basic Channel and mode |
 m1/p.5#1 | receiver | required | M1 p.5 Real-Time | covered | a Real-Time byte can fall between the bytes of another message, which then completes unchanged |
 m1/p.5#2 | sender | permitted | M1 p.5 Real-Time | covered | a sender can put a Real-Time byte inside another message |
 m1/p.5#3 | receiver | required | M1 p.5 Exclusive | covered | a System Exclusive message ends at EOX or at any other status byte that is not Real-Time |
@@ -126,7 +126,7 @@ m1/p.5#11 | receiver | required | M1 p.5 Running Status | covered | after a Voic
 m1/p.5#12 | sender | permitted | M1 p.5 Running Status | covered | a sender can omit a Voice or Mode status byte that repeats the last one |
 m1/p.5#13 | both | required | M1 p.5 Running Status | covered | Running Status is for Voice and Mode messages only: any other status, Real-Time apart, ends it |
 m1/p.5#14 | receiver | recommended | M1 p.5 Running Status | covered | Real-Time bytes leave Running Status unchanged |
-m1/p.6#1 | receiver | recommended | M1 p.6 Unimplemented Status | missing | a status for a function the receiver lacks is ignored with its data bytes | a test of the note receiver asserts no events for a Pitch Bend, not that the data bytes and state are unaffected
+m1/p.6#1 | receiver | recommended | M1 p.6 Unimplemented Status | covered | a status for a function the receiver lacks is ignored with its data bytes |
 m1/p.6#2 | sender | recommended | M1 p.6 Undefined Status | covered | a sender never sends an undefined status byte |
 m1/p.6#3 | receiver | recommended | M1 p.6 Undefined Status | covered | an undefined status is ignored and causes no other effect on the messages around it |
 m1/p.6#4 | sender | recommended | M1 p.6 Undefined Status | na-app | nothing is sent out of the MIDI Out port while power goes on or off | M1 p.6: electrical behaviour of a product at power-up and power-down
@@ -155,7 +155,7 @@ m1/p.11#4 | sender | recommended | M1 p.11 Controller Numbers | na-app | device-
 m1/p.11#5 | both | required | M1 p.11-12 Controller Numbers | covered | controllers 32 to 63 are the LSBs of 0 to 31, and 64 and above have one byte and no LSB |
 m1/p.12#1 | receiver | required | M1 p.12 Controller Numbers | covered | an MSB with no LSB is a complete value |
 m1/p.12#2 | sender | permitted | M1 p.12 Controller Numbers | covered | a sender can leave the LSB out when 128 steps are enough |
-m1/p.12#3 | receiver | required | M1 p.12 Controller Numbers | missing | after an MSB and LSB, a later LSB sent alone refines the value with the same MSB |
+m1/p.12#3 | receiver | required | M1 p.12 Controller Numbers | covered | after an MSB and LSB, a later LSB sent alone refines the value with the same MSB |
 m1/p.12#4 | sender | permitted | M1 p.12 Controller Numbers | covered | a fine change can send the LSB alone |
 m1/p.12#13 | sender | required | M1 p.12 Controller Numbers | covered | a change that moves the MSB sends the MSB again |
 m1/p.12#5 | both | permitted | M1 p.12 Controller Numbers | covered | a switch controller can carry any value 0 to 127 |
@@ -177,7 +177,7 @@ m1/p.13#9 | receiver | required | M1 p.13 Bank Select | covered | Bank Select al
 m1/p.13#10 | receiver | required | M1 p.13 Bank Select | covered | a later Program Change with no Bank Select picks a program in the same bank |
 m1/p.13#11 | receiver | permitted | M1 p.13 Bank Select | covered | a sounding note need not change on a program change |
 m1/p.13#12 | both | required | M1 p.13-14 Bank Select | na-app | bank and program numbers count from 1, so the number shown is the MIDI value plus one | M1 p.14: the number a user is shown for a bank or program; the values on the wire start at 0
-m1/p.14#1 | receiver | required | M1 p.14 Legato Footswitch | missing | turning legato off returns the voice assignment mode to what it was before | the test asserts the Poly case
+m1/p.14#1 | receiver | required | M1 p.14 Legato Footswitch | covered | turning legato off returns the voice assignment mode to what it was before |
 m1/p.14#2 | sender | required | M1 p.14 Legato Footswitch | na-app | the footswitch replaces neither Mode 4 legato nor the Note Off of every Note On | M1 p.14: how a product plays and uses the pedal
 m1/p.14#3 | receiver | recommended | M1 p.14 Effects Controller Redefinition | instrument | controllers 91 to 95 are Effects Depth 1 to 5, their former effect names being the recommended defaults | M1 p.14: which effect a depth drives is the sound's
 m1/p.14#4 | both | permitted | M1 p.14-15 Sound Controllers | informative | makers and users can map any function to Sound Controllers 70 to 79, though later defaults may differ | M1 pp.14-15: permission with no effect on messages
@@ -210,8 +210,8 @@ m1/p.19#3 | both | required | M1 p.19 Pitch Bend Change | covered | Pitch Bend a
 m1/p.19#4 | both | required | M1 p.19 Pitch Bend Change | covered | data bytes 00 00 are the largest downward bend and 7F 7F the largest upward one |
 m1/p.19#5 | receiver | required | M1 p.19 Pitch Bend Change | covered | the receiver chooses its bend sensitivity |
 m1/p.19#6 | sender | permitted | M1 p.19 Pitch Bend Change | covered | a transmitter can set the bend sensitivity with RPN 00 00 |
-m1/p.19#7 | receiver | required | M1 p.19 Aftertouch | missing | Channel Pressure affects all notes sounding on its channel |
-m1/p.19#8 | receiver | required | M1 p.19 Aftertouch | missing | Polyphonic Key Pressure affects only the note it names | the test of this for MIDI 2.0 does not send the MIDI 1.0 message
+m1/p.19#7 | receiver | required | M1 p.19 Aftertouch | covered | Channel Pressure affects all notes sounding on its channel |
+m1/p.19#8 | receiver | required | M1 p.19 Aftertouch | covered | Polyphonic Key Pressure affects only the note it names |
 m1/p.t1#1 | both | required | M1 p.T-1 Table I | covered | the high nibble of a channel status names the message and the low nibble is the channel less one |
 m1/p.t2#1 | both | required | M1 p.T-2 Table II | covered | each Channel Voice message has the data bytes of Table II in their order |
 m1/p.t2#2 | sender | required | M1 p.T-2 Table II note 4 | covered | when both halves of a controller are sent the MSB goes first |
@@ -224,7 +224,7 @@ m1/p.A2#3 | sender | recommended | M1 p.A-2 Running Status | covered | a sender 
 m1/tx/all-notes-off-sparingly | sender | recommended | M1 p.20 Mode Messages as All Notes Off Messages | na-app | mode messages that end notes are not sent periodically, only for a purpose such as the system coming to rest | p.20 and p.25 All Notes Off: when to send one is the choice of the app
 m1/tx/note-offs-before-all-notes-off | sender | required | M1 p.20 Mode Messages as All Notes Off Messages | covered | a sender ends every note with its own Note Off, and does so before any All Notes Off or All Sound Off, which never replace them |
 m1/rx/all-notes-off-optional | receiver | permitted | M1 p.20 Mode Messages as All Notes Off Messages | informative | a receiver that cannot be left with stuck notes may ignore All Notes Off | p.20 and p.24: a permission only; recognition is not required
-m1/rx/basic-channel-fixed | receiver | required | M1 p.20 The Basic Channel of an Instrument | missing | the Basic Channel is set by wiring, panel or System Exclusive, and no mode or voice message changes it |
+m1/rx/basic-channel-fixed | receiver | required | M1 p.20 The Basic Channel of an Instrument | covered | the Basic Channel is set by wiring, panel or System Exclusive, and no mode or voice message changes it |
 m1/tx/mode-messages-on-basic-channel | sender | required | M1 p.20 The Basic Channel of an Instrument | covered | a mode message is sent on the Basic Channel of the instrument it is for |
 m1/rx/panel-mode-change | receiver | permitted | M1 p.21 Receiver's Mode | informative | the four modes can be changed by controls on the receiver as well as by mode messages | M1 p.21: permitted; set_mono changes Poly/Mono and no test asserts it, Omni from the panel is m1/rx/omni-off-from-panel
 m1/rx/omni-voice-channels | receiver | required | M1 p.21 Receiver's Mode | covered | with Omni on voice messages of every channel are read, with Omni off only those of the Basic Channel |
@@ -239,7 +239,7 @@ m1/rx/mode4-channel-range | receiver | required | M1 p.22 Omni-Off/Mono | missin
 m1/rx/mode4-second-note | receiver | permitted | M1 p.22 Omni-Off/Mono | informative | what a Mode 4 channel does with more than one Note On is not specified | p.22: the response is left open
 m1/rx/mode4-m-zero | receiver | required | M1 p.22 Omni-Off/Mono | missing | M of 0 gives one voice to each channel from N up to 16 until the voices are used up |
 m1/tx/mono-may-stay-polyphonic | sender | permitted | M1 p.22 Omni-On/Mono | informative | a sender of Mono Mode On may go on sending overlapping notes, since the receiver may lack Mono | p.22: a permission to the sender; no testable effect
-m1/rx/omni-mono-one-voice | receiver | required | M1 p.23 Omni-On/Mono | missing | in Omni On Mono notes from any channel drive one voice, one note at a time |
+m1/rx/omni-mono-one-voice | receiver | required | M1 p.23 Omni-On/Mono | covered | in Omni On Mono notes from any channel drive one voice, one note at a time |
 m1/rx/omni-mono-ignores-m | receiver | required | M1 p.23 Omni-On/Mono | covered | with Omni on, an M of 2 or more is ignored and the receiver is monophonic |
 m1/tx/omni-mono-m | sender | recommended | M1 p.23 Omni-On/Mono | covered | Mono Mode On with M above 1 is not sent to a receiver in Omni on |
 m1/rx/unimplemented-mode-fallback | receiver | recommended | M1 p.23 Modes Not Implemented in a Receiver | missing | asked for Mode 4 it lacks, a receiver changes to Omni On Poly, or Omni On Mono when M is 1, rather than ignore the message | also pp.23-24 and the chart on p.23; the receiver ignores M other than 1
@@ -252,7 +252,7 @@ m1/rx/all-notes-off-mode-3 | receiver | required | M1 p.25 All Notes Off | cover
 m1/rx/all-notes-off-mode-4 | receiver | recommended | M1 p.25 All Notes Off | missing | in Mode 4, All Notes Off ends only the notes of the channel it came on |
 m1/rx/all-sound-off-other-devices | receiver | permitted | M1 p.25 All Sound Off | informative | All Sound Off may also darken lights or clear the audio buffer of an effect | p.25: an example of another use
 m1/tx/reset-all-controllers-initial-state | sender | recommended | M1 p.25 Reset All Controllers | covered | a sequencer sends its initial value of every controller before Reset All Controllers, for receivers that lack it |
-m1/local-control-values | both | required | M1 p.26 Local Control | missing | Local Control 0 is Local Off and 127 is Local On, which restores the path from keyboard to sound | what Local Off cuts is m1/rx/local-control
+m1/local-control-values | both | required | M1 p.26 Local Control | covered | Local Control 0 is Local Off and 127 is Local On, which restores the path from keyboard to sound |
 m1/rx/local-control-panel | receiver | recommended | M1 p.26 Local Control | na-app | Local Control can be switched from the front panel | p.26: a control of the product UI
 m1/rx/local-control-use | receiver | permitted | M1 p.26 Local Control | informative | a keyboard used as a receiver may disconnect its keys from its sound | p.26: advice on when to use Local Off
 m1/rx/local-on-at-power-up | receiver | recommended | M1 p.26 Local Control | instrument | an instrument powers up in Local On | M1 p.26: the state of a product's own keyboard path at power-up
@@ -316,7 +316,7 @@ m1/merge/filters-all-notes-off | sender | recommended | M1 p.A-4 MIDI Merging an
 m1/rx/hold-pedal-sustain-level | receiver | recommended | M1 p.A-5 Further Description of Hold Pedal | instrument | the hold pedal keeps the envelope at its sustain level | p.A-5: what the sound does
 m1/rx/midi-in-priority | receiver | required | M1 p.A-5 Priority of MIDI Receiving | na-app | MIDI In has priority over local work such as the panel and keyboard | p.A-5: how a product schedules its work
 m1/rx/no-input-lost | receiver | required | M1 p.A-5 Priority of MIDI Receiving | na-adapter | incoming data is not lost or mishandled because the processor is busy, as by buffering it | p.A-5: reading and buffering the port is the transport adapter's
-m1/rx/omni-off-from-panel | receiver | recommended | M1 p.A-5 Release of Omni | missing | Omni can always be turned off from the receiver itself | Omni is set only at construction and by messages
+m1/rx/omni-off-from-panel | receiver | recommended | M1 p.A-5 Release of Omni | covered | Omni can always be turned off from the receiver itself |
 m1/rx/sequencer-basic-channel | receiver | permitted | M1 p.A-6 Basic Channel of a Sequencer | informative | a sequencer needs no Basic Channel but may have one for mode messages | p.A-6: a permission with no testable effect
 m1/transpose-allowed | both | permitted | M1 p.A-6 Transposing | informative | transmitters and receivers may transpose, so note 60 need not be middle C | p.A-6: a permission
 m1/rx/transpose-separate | both | recommended | M1 p.A-6 Transposing | na-app | transposition applies to keyboard data and to incoming MIDI data separately | M1 p.A-6: a product's transposition settings for its keys and its input
