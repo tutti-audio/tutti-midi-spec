@@ -4099,7 +4099,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
                 bend: settings.pitch_bend_sensitivity() * settings.pitch_bend().get(),
                 pressure: ControlValue::round_from(settings.pressure()),
                 timbre: settings.controller(ControllerNumber::SOUND_CONTROLLER_5),
-                position: timbre.map_or(ControlValue::CENTER, |timbre| timbre.position),
+                position: timbre.map(|timbre| timbre.position),
             },
             pressure_at_full: self.pressure_at_full[index],
             timbre_at_full: timbre.map_or(Semitones::new(0.0), |timbre| timbre.pitch_at_full),

@@ -15,8 +15,10 @@ use tutti_midi_ci::message::{self, Decoded};
 use tutti_midi_ci::profile_configuration::responder::{SupportedProfile, SupportedProfiles};
 use tutti_midi_ci::profile_configuration::{self, NumberOfChannels, State, id};
 use tutti_midi_ci::{Action, Muid};
+use tutti_midi_receiver::NoteControl;
 use tutti_midi1::device_inquiry::IdentityReply;
 use tutti_ump::Instant;
+use tutti_ump::midi2::RegisteredPerNoteController;
 use tutti_universal_sysex::controller_destination_setting::Routing;
 
 /// The `rr` byte of a Pitch Control of `semitones` (General MIDI 2 section 4.6: 40H is none).
@@ -465,7 +467,7 @@ fn every_source_adds_to_what_a_note_has_besides_pitch() {
 }
 
 /// In a zone a note's Channel Pressure is the larger of its channel's and its Manager's, and its
-/// routed Control Change 74 the Manager's offset on its own (M1-100 Appendix D), by its member
+/// Control Change 74 the Manager's offset on its own (M1-100 Appendix D), by its member
 /// channel's routing.
 #[test]
 fn a_member_channels_note_takes_its_pressure_and_timbre_from_both_channels() {
@@ -479,11 +481,6 @@ fn a_member_channels_note_takes_its_pressure_and_timbre_from_both_channels() {
     set(
         &mut receiver,
         modulating(control(74), 1, [0x40, 0x40, 0x7F, 0, 0]),
-    );
-    // The Manager routes it too, so that where it is counts.
-    set(
-        &mut receiver,
-        modulating(control(74), 0, [0x40, 0x40, 0, 0, 0]),
     );
     receiver.receive(channel(1), note_on(60), 1, |_| None);
 
@@ -518,4 +515,40 @@ fn a_routed_controller_acts_at_its_start() {
     assert_eq!(acting(&receiver), INITIAL.controller(volume_number));
     set(&mut receiver, routing(control(1), 0, 2));
     assert_eq!(acting(&receiver), INITIAL.controller(volume_number));
+}
+
+/// Whether a zone's Member Channel or its Manager routes Control Change 74, the Manager's moves
+/// a Member's note (M1-100 section 2.2.8), which hears it as its own channel routes it: by the
+/// wobble of pitch up to 600 cents where routed, and by the note's value where not.
+#[test]
+fn a_managers_control_change_74_reaches_a_member_whatever_either_routes() {
+    let knob = RegisteredPerNoteController::SoundController5;
+    let cases = [(false, false), (false, true), (true, false), (true, true)];
+    for (member_routes, manager_routes) in cases {
+        let what = format!("{member_routes} {manager_routes}");
+        let mut receiver = receiver();
+        receiver.set_manager(channel(0), Some(channel(0)));
+        receiver.set_manager(channel(1), Some(channel(0)));
+        for (on, routes) in [(1, member_routes), (0, manager_routes)] {
+            if routes {
+                let depths = modulating(control(74), on, [0x40, 0x40, 0x7F, 0, 0]);
+                set(&mut receiver, depths);
+            }
+        }
+        receiver.receive(channel(1), note_on(60), 1, |_| None);
+        receiver.receive(channel(0), full(74, true), 2, |_| None);
+
+        let notes = receiver.channel_voice_receiver();
+        let value = notes.note_values(1).find_map(|control| match control {
+            NoteControl::Registered(of, value) if of == knob => Some(value.get()),
+            _ => None,
+        });
+        // Where routed it is no value of the note's, which stays at the centre; where not, the
+        // offset is all the way up from there.
+        let by_value = if member_routes { 1 << 31 } else { u32::MAX };
+        assert_eq!(value, Some(by_value), "{what}");
+        let wobble = receiver.note_modulation(1).unwrap().lfo_pitch.get();
+        let want = if member_routes { 600.0 } else { 0.0 };
+        assert_near(wobble, want, &what);
+    }
 }

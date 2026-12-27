@@ -32,8 +32,8 @@ pub(crate) struct ChannelValues {
     pub(crate) pressure: ControlValue,
     /// Control Change 74.
     pub(crate) timbre: ControlValue,
-    /// Where a routed Control Change 74 is.
-    pub(crate) position: ControlValue,
+    /// Where a routed Control Change 74 is, on a channel that routes it.
+    pub(crate) position: Option<ControlValue>,
 }
 
 impl ChannelValues {
@@ -42,7 +42,7 @@ impl ChannelValues {
         bend: Semitones::new(0.0),
         pressure: ControlValue::MIN,
         timbre: ControlValue::CENTER,
-        position: ControlValue::CENTER,
+        position: None,
     };
 }
 
@@ -251,7 +251,10 @@ impl Managers {
     ///
     /// The bends add (M1-100 Appendix C.1). M1-100 leaves the other two to the maker: the
     /// pressure is the larger of the two (Appendix D, Max), and Control Change 74 of the
-    /// Manager Channel is an offset from the centre (Appendix D, Add).
+    /// Manager Channel is an offset from the centre (Appendix D, Add). Where it is, at its
+    /// routing's position if the Manager Channel routes it and at its value if not, offsets
+    /// what the note's own channel makes of Control Change 74: the position of its routing, or
+    /// the note's value where it has none (section 2.2.8).
     #[inline]
     pub(super) fn combined(&self, channel: usize, kept: Option<ChannelValues>) -> Option<Combined> {
         if !self.any() {
@@ -266,7 +269,19 @@ impl Managers {
         };
         let managed = self.readings.get(manager)?.values;
         let pressure = own.pressure.max(managed.pressure);
-        let position = offset_from_center(own.position, managed.position);
+        // The Manager Channel's own note has each as its channel has it. A routed Control
+        // Change 74 does its routing alone (General MIDI 2 section 4.6.2), so a note of a
+        // channel that routes it takes the offset by its position, not its value.
+        let (timbre, position) = if manager == channel {
+            (managed.timbre, managed.position)
+        } else {
+            let offset = managed.position.unwrap_or(managed.timbre);
+            match own.position {
+                Some(position) => (own.timbre, Some(offset_from_center(position, offset))),
+                None => (offset_from_center(own.timbre, offset), None),
+            }
+        };
+        let position = position.unwrap_or(ControlValue::CENTER);
         let pitch = own.bend
             + managed.bend
             + routing.pressure_at_full * Normalized::round_from(pressure).get()
@@ -274,7 +289,7 @@ impl Managers {
         Some(Combined {
             pitch,
             pressure,
-            timbre: offset_from_center(own.timbre, managed.timbre),
+            timbre,
             position,
         })
     }

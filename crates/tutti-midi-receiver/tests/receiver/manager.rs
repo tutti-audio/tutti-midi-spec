@@ -399,3 +399,87 @@ fn a_channel_pitch_that_has_not_changed_is_not_reported() {
     assert_eq!(reports(rig.send(MEMBER, bend(u32::MAX))), 1);
     assert_eq!(reports(rig.send(MEMBER, bend(u32::MAX))), 0);
 }
+
+/// Gives channel `number` its Control Change 74 at `value`: to its routing, of 12 semitones at
+/// full, where it `routes` it, and by the message otherwise.
+fn move_timbre(rig: &mut Rig, number: u8, routes: bool, value: u32) -> Vec<Event<u32>> {
+    if !routes {
+        return rig.send(number, timbre(value));
+    }
+    let routed = RoutedTimbre {
+        pitch_at_full: Semitones::new(12.0),
+        position: ControlValue::new(value),
+    };
+    rig.receiver
+        .set_routed_timbre(channel(number), Some(routed));
+    rig.receiver.events()
+}
+
+/// The values of the third dimension note `id` is told in `events`.
+fn told_timbre(events: &[Event<u32>], id: u32) -> Vec<u32> {
+    events
+        .iter()
+        .filter_map(|event| match *event {
+            Event::PerNote(NoteEvent::Control {
+                id: of,
+                control: NoteControl::Registered(_, value),
+                ..
+            }) if of == id => Some(value.get()),
+            _ => None,
+        })
+        .collect()
+}
+
+/// M1-100 section 2.2.8: a receiver responds to Control Change 74 on the Manager Channel, so
+/// where the Manager's is, routed or not, offsets a Member Channel's note from the centre
+/// (Appendix D, Add). The note takes it as its own channel routes it: by the position and the
+/// pitch of its routing where routed, and by its value where not. A released note keeps what
+/// its Member Channel had and takes the Manager's still.
+#[test]
+fn a_managers_control_change_74_offsets_a_member_whatever_either_routes() {
+    for (member_routes, manager_routes, released) in
+        (0..8_u8).map(|case| (case & 1 != 0, case & 2 != 0, case & 4 != 0))
+    {
+        let what = format!("{member_routes} {manager_routes} {released}");
+        let mut rig = zone();
+        // Both start at the centre, routed or not.
+        for (number, routes) in [(MEMBER, member_routes), (MANAGER, manager_routes)] {
+            move_timbre(&mut rig, number, routes, 0x8000_0000);
+        }
+        rig.send(MEMBER, note_on(60));
+        move_timbre(&mut rig, MEMBER, member_routes, 0x9000_0000);
+        if released {
+            rig.send(MEMBER, note_off(60));
+            move_timbre(&mut rig, MEMBER, member_routes, 0x1000_0000);
+        }
+        let events = move_timbre(&mut rig, MANAGER, manager_routes, 0xA000_0000);
+
+        // A routed Control Change 74 is no value of its channel's, which stays at the centre.
+        let (told, value) = if member_routes {
+            (vec![], 0x8000_0000)
+        } else {
+            (vec![0xB000_0000], 0xB000_0000)
+        };
+        assert_eq!(told_timbre(&events, 1), told, "{what}");
+        assert_eq!(timbre_of(&rig, 1), Some(value), "{what}");
+        let position = member_routes.then_some(0xB000_0000);
+        let routed = rig.receiver.note_routed_timbre(1).map(ControlValue::get);
+        assert_eq!(routed, position, "{what}");
+        // 12 semitones at full: 0xB000_0000 of 32 bits is 11/16 of it.
+        let pitch = if member_routes { 68.25 } else { 60.0 };
+        close(rig.pitch(1), pitch);
+    }
+}
+
+/// A Manager Channel's own note does not take its channel's Control Change 74 twice, nor a
+/// routed one for its value.
+#[test]
+fn a_managers_own_note_takes_a_routed_control_change_74_by_its_routing_alone() {
+    let mut rig = zone();
+    move_timbre(&mut rig, MANAGER, true, 0x8000_0000);
+    rig.send(MANAGER, note_on(60));
+    move_timbre(&mut rig, MANAGER, true, 0xA000_0000);
+    assert_eq!(timbre_of(&rig, 1), Some(0x8000_0000));
+    let routed = rig.receiver.note_routed_timbre(1).map(ControlValue::get);
+    assert_eq!(routed, Some(0xA000_0000));
+}

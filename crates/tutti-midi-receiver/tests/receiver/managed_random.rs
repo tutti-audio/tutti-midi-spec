@@ -23,14 +23,15 @@ struct Values {
     bend: f64,
     pressure: ControlValue,
     timbre: ControlValue,
-    position: ControlValue,
+    /// Where it is routed, on a channel that routes it.
+    position: Option<ControlValue>,
 }
 
 const NEUTRAL: Values = Values {
     bend: 0.0,
     pressure: ControlValue::MIN,
     timbre: ControlValue::CENTER,
-    position: ControlValue::CENTER,
+    position: None,
 };
 
 fn values(receiver: &Receiver<u32>, on: MidiChannel) -> Values {
@@ -39,9 +40,7 @@ fn values(receiver: &Receiver<u32>, on: MidiChannel) -> Values {
         bend: settings.pitch_bend_sensitivity().get() * settings.pitch_bend().get(),
         pressure: ControlValue::round_from(settings.pressure()),
         timbre: settings.controller(ControllerNumber::SOUND_CONTROLLER_5),
-        position: receiver
-            .routed_timbre(on)
-            .map_or(ControlValue::CENTER, |routed| routed.position),
+        position: receiver.routed_timbre(on).map(|routed| routed.position),
     }
 }
 
@@ -91,7 +90,7 @@ impl Note {
             let pitch = key
                 + channel.bend
                 + pressure_at_full * of(channel.pressure)
-                + timbre_at_full * of(channel.position);
+                + timbre_at_full * of(channel.position.unwrap_or(ControlValue::CENTER));
             return (pitch, poly, None);
         };
         let member = if manager == on {
@@ -101,13 +100,23 @@ impl Note {
         };
         let managed = values(receiver, manager);
         let pressure = member.pressure.max(managed.pressure);
-        let position = offset(member.position, managed.position);
+        // The Manager Channel's value, routed or not, moves a Member Channel's routed position
+        // where it routes, and its value where not.
+        let (timbre, position) = if manager == on {
+            (managed.timbre, managed.position)
+        } else {
+            let by = managed.position.unwrap_or(managed.timbre);
+            match member.position {
+                Some(position) => (member.timbre, Some(offset(position, by))),
+                None => (offset(member.timbre, by), None),
+            }
+        };
+        let position = position.unwrap_or(ControlValue::CENTER);
         let pitch = key
             + member.bend
             + managed.bend
             + pressure_at_full * of(pressure)
             + timbre_at_full * of(position);
-        let timbre = offset(member.timbre, managed.timbre);
         let timbre = per_note_timbre.map_or(timbre, |own| offset(timbre, own));
         (pitch, pressure.max(poly), Some(timbre))
     }
