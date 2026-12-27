@@ -1684,7 +1684,8 @@ fn system_reset_forgets_its_groups_selection_data_entry_bank_and_prefix() {
 #[test]
 fn a_timed_translator_sends_a_lone_data_entry_msb_at_its_deadline() {
     use ControllerNumber as C;
-    let at = tutti_midi1::Instant::from_micros;
+    let start = std::time::Instant::now();
+    let at = |micros| start + core::time::Duration::from_micros(micros);
     let timeout = core::time::Duration::from_micros(500);
     let other = Address {
         channel: MidiChannel::new(1).unwrap(),
@@ -1697,31 +1698,179 @@ fn a_timed_translator_sends_a_lone_data_entry_msb_at_its_deadline() {
     let mut t = translation::TimedTranslator::new(timeout);
     for address in [ADDRESS, other] {
         for (controller, value) in [(C::RPN_MSB, 0), (C::RPN_LSB, 0)] {
-            assert_eq!(t.push(cc(address, controller, value), at(0)), None);
+            assert_eq!(t.push(cc(address, controller, value), at(0)), [None, None]);
         }
     }
     assert_eq!(t.deadline(), None);
-    assert_eq!(t.push(cc(ADDRESS, C::DATA_ENTRY_MSB, 12), at(100)), None);
-    assert_eq!(t.push(cc(other, C::DATA_ENTRY_MSB, 7), at(200)), None);
+    assert_eq!(
+        t.push(cc(ADDRESS, C::DATA_ENTRY_MSB, 12), at(100)),
+        [None, None]
+    );
+    assert_eq!(
+        t.push(cc(other, C::DATA_ENTRY_MSB, 7), at(200)),
+        [None, None]
+    );
     assert_eq!(t.deadline(), Some(at(600)));
-    let mut out = Vec::new();
-    t.on_timeout(at(599), &mut out);
-    assert!(out.is_empty());
-    t.on_timeout(at(600), &mut out);
-    let sent: Vec<_> = out.iter().map(|packet| packet.decode().unwrap()).collect();
-    assert_eq!(sent, [registered(0, 0, 12 << 25)]);
+    assert_eq!(t.pop_due(at(599)), None);
+    let (due, packet) = t.pop_due(at(600)).unwrap();
+    assert_eq!(due, at(600));
+    assert_eq!(packet.decode().unwrap(), registered(0, 0, 12 << 25));
+    assert_eq!(t.pop_due(at(600)), None);
     assert_eq!(t.deadline(), Some(at(700)));
-    assert!(t.push(cc(other, C::DATA_ENTRY_LSB, 0), at(650)).is_some());
+    let [due, sent] = t.push(cc(other, C::DATA_ENTRY_LSB, 0), at(650));
+    assert!(due.is_none() && sent.is_some());
     assert_eq!(t.deadline(), None);
 
     // A later CC 6 sends the one before it and waits from its own arrival.
-    assert_eq!(t.push(cc(ADDRESS, C::DATA_ENTRY_MSB, 2), at(1_000)), None);
-    assert!(
-        t.push(cc(ADDRESS, C::DATA_ENTRY_MSB, 3), at(1_400))
-            .is_some()
+    assert_eq!(
+        t.push(cc(ADDRESS, C::DATA_ENTRY_MSB, 2), at(1_000)),
+        [None, None]
     );
+    let [due, sent] = t.push(cc(ADDRESS, C::DATA_ENTRY_MSB, 3), at(1_400));
+    assert!(due.is_none() && sent.is_some());
     assert_eq!(t.deadline(), Some(at(1_900)));
     t.reset_group(ADDRESS.group);
     assert_eq!(t.deadline(), None);
     assert_eq!(t.losses(), Losses::lost(1));
+}
+
+/// The channels whose MSB waits, each with its value, its place and its time.
+fn selected(timeout: u64) -> translation::TimedTranslator<u64, u64> {
+    let mut t = translation::TimedTranslator::new(timeout);
+    for address in waiting_addresses() {
+        for controller in [ControllerNumber::RPN_MSB, ControllerNumber::RPN_LSB] {
+            assert_eq!(t.push(control_on(address, controller, 0), 0), [None, None]);
+        }
+    }
+    t
+}
+
+fn waiting_addresses() -> [Address; 3] {
+    let at = |group, channel| Address {
+        group: Group::new(group).unwrap(),
+        channel: MidiChannel::new(channel).unwrap(),
+    };
+    [at(15, 15), at(0, 0), at(0, 7)]
+}
+
+fn control_on(address: Address, controller: ControllerNumber, value: u8) -> Ump {
+    let change = channel_voice::Message::control_change(controller, U7::new(value).unwrap());
+    Ump::from(Message::Midi1ChannelVoice(address, change))
+}
+
+fn entry(address: Address, value: u8) -> Ump {
+    control_on(address, ControllerNumber::DATA_ENTRY_MSB, value)
+}
+
+/// The channel and the 7-bit value of a setting sent, with its time.
+fn setting((at, packet): (u64, Ump)) -> (u64, Address, u32) {
+    let Ok(Message::Midi2ChannelVoice(
+        address,
+        midi2::ChannelVoice::RegisteredController { value, .. },
+    )) = packet.decode()
+    else {
+        panic!("{packet:?}");
+    };
+    (at, address, value.get() >> 25)
+}
+
+fn drain(t: &mut translation::TimedTranslator<u64, u64>, now: u64) -> Vec<(u64, Address, u32)> {
+    core::iter::from_fn(|| t.pop_due(now))
+        .map(setting)
+        .collect()
+}
+
+/// What is due comes out earliest first, equal deadlines in the order pushed, whatever the
+/// channels' numbers, and a CC 6 again moves its channel to the end.
+#[test]
+fn what_is_due_comes_out_in_the_order_it_fell_due() {
+    let [high, low, middle] = waiting_addresses();
+    let mut t = selected(100);
+    for (address, value, now) in [(high, 1, 0), (low, 2, 5), (middle, 3, 5)] {
+        let _ = t.push(entry(address, value), now);
+    }
+    assert_eq!(t.deadline(), Some(100));
+    let [due, sent] = t.push(entry(high, 4), 50);
+    assert!(due.is_none());
+    assert_eq!(sent.map(setting), Some((50, high, 1)));
+    assert_eq!(t.deadline(), Some(105));
+    assert_eq!(
+        drain(&mut t, 1_000),
+        [(105, low, 2), (105, middle, 3), (150, high, 4)]
+    );
+    assert_eq!(t.deadline(), None);
+}
+
+/// What comes out of a channel is the same whether or not what was due was taken before the
+/// next packet: the due value first, then the packet, read after it.
+#[test]
+fn a_due_value_comes_before_the_next_packet_of_its_channel_taken_or_not() {
+    let [address, ..] = waiting_addresses();
+    let next = [
+        control_on(address, ControllerNumber::DATA_ENTRY_LSB, 9),
+        entry(address, 8),
+        control_on(address, ControllerNumber::CHANNEL_VOLUME, 7),
+        control_on(address, ControllerNumber::RPN_LSB, 1),
+        control_on(address, ControllerNumber::RESET_ALL_CONTROLLERS, 0),
+    ];
+    for packet in next {
+        let heard = |take_first: bool| {
+            let mut t = selected(100);
+            let _ = t.push(entry(address, 5), 0);
+            let mut heard = Vec::new();
+            if take_first {
+                heard.extend(t.pop_due(200));
+            }
+            heard.extend(t.push(packet, 200).into_iter().flatten());
+            heard.extend(core::iter::from_fn(|| t.pop_due(1_000)));
+            heard
+        };
+        let taken = heard(true);
+        assert_eq!(setting(taken[0]), (100, address, 5));
+        assert_eq!(heard(false), taken, "{packet:?}");
+    }
+}
+
+/// A time that goes back gives a deadline earlier than one before it: it waits for that one and
+/// follows it, with its own deadline, and nothing is lost.
+#[test]
+fn a_time_that_goes_back_waits_for_what_was_pushed_before() {
+    let [first, second, _] = waiting_addresses();
+    let mut t = selected(100);
+    let _ = t.push(entry(first, 1), 500);
+    let _ = t.push(entry(second, 2), 10);
+    assert_eq!(t.deadline(), Some(600));
+    assert_eq!(drain(&mut t, 599), []);
+    assert_eq!(drain(&mut t, 600), [(600, first, 1), (110, second, 2)]);
+    assert_eq!(t.losses(), Losses::ZERO);
+}
+
+/// What a `flush`, a `reset_group` and a System Reset take is no longer due.
+#[test]
+fn what_is_flushed_or_reset_is_no_longer_due() {
+    let [high, low, middle] = waiting_addresses();
+    let waiting = || {
+        let mut t = selected(100);
+        // The Group that is reset has the earlier deadlines.
+        for (address, now) in [(low, 0), (middle, 0), (high, 10)] {
+            let _ = t.push(entry(address, 1), now);
+        }
+        t
+    };
+    let mut t = waiting();
+    let mut out = Vec::new();
+    t.flush(&mut out);
+    assert_eq!((out.len(), t.deadline()), (3, None));
+
+    let mut t = waiting();
+    t.reset_group(low.group);
+    assert_eq!(t.deadline(), Some(110));
+    assert_eq!(drain(&mut t, 110), [(110, high, 1)]);
+
+    let mut t = waiting();
+    let reset = system::Message::RealTime(system::RealTime::Reset);
+    let _ = t.push(Ump::from(Message::System(low.group, reset)), 50);
+    assert_eq!(t.deadline(), Some(110));
+    assert_eq!(drain(&mut t, 110), [(110, high, 1)]);
+    assert_eq!(t.losses(), Losses::lost(2));
 }
