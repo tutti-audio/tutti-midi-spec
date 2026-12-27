@@ -862,7 +862,7 @@ impl State {
         drain(receiver, out);
     }
 
-    fn put_mono<Id: Copy + Eq>(
+    fn set_mono<Id: Copy + Eq>(
         &self,
         receiver: &mut universal_receiver::Receiver<Id>,
         channel: MidiChannel,
@@ -915,7 +915,7 @@ impl State {
             // The channel was told nothing since the receiver was made or reset, so it has its
             // start whole.
             self.set_start(config, receiver, channel, out);
-            self.put_mono(receiver, channel, mode.mono, out);
+            self.set_mono(receiver, channel, mode.mono, out);
         }
         self.apply_roles(config, receiver, out);
     }
@@ -1620,7 +1620,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// A drum channel stays polyphonic. See [`universal_receiver::Receiver::set_mono`].
     pub fn set_mono(&mut self, channel: MidiChannel, mono: bool) {
         self.begin();
-        self.state.put_mono(
+        self.state.set_mono(
             &mut self.universal,
             channel,
             mono,
@@ -1671,7 +1671,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
         self.universal.reset_channel(channel);
         drain(&mut self.universal, &mut out);
         self.state
-            .put_mono(&mut self.universal, channel, mode.mono, &mut out);
+            .set_mono(&mut self.universal, channel, mode.mono, &mut out);
     }
 
     #[cfg(feature = "mpe")]
