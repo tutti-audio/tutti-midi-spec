@@ -266,6 +266,54 @@ impl Follower {
         self.playing
     }
 
+    /// Takes a source that was [marked lost](Self::mark_lost) for one that stopped, where it was
+    /// last heard.
+    ///
+    /// Returns [`Event::StoppedUnheard`] if it was playing and lost, and `None` otherwise. A
+    /// Start that waits for its clock still does, and starts at beat 0.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi1::system::{Message, RealTime};
+    /// use tutti_midi1::transport::{Event, Follower};
+    ///
+    /// let mut follower = Follower::new();
+    /// follower.receive(Message::RealTime(RealTime::Start));
+    /// follower.receive(Message::RealTime(RealTime::TimingClock));
+    /// assert_eq!(follower.mark_stopped(), None); // not lost
+    ///
+    /// follower.mark_lost();
+    /// assert_eq!(follower.mark_stopped(), Some(Event::StoppedUnheard));
+    /// assert!(!follower.is_playing());
+    /// ```
+    pub fn mark_stopped(&mut self) -> Option<Event> {
+        self.report_unheard_stop()
+    }
+
+    /// Returns whether a source that plays was [marked lost](Self::mark_lost), and has not
+    /// since started or stopped.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi1::system::{Message, RealTime};
+    /// use tutti_midi1::transport::Follower;
+    ///
+    /// let mut follower = Follower::new();
+    /// follower.receive(Message::RealTime(RealTime::Start));
+    /// follower.receive(Message::RealTime(RealTime::TimingClock));
+    /// follower.mark_lost();
+    /// assert!(follower.is_lost());
+    ///
+    /// follower.receive(Message::RealTime(RealTime::Stop));
+    /// assert!(!follower.is_lost());
+    /// ```
+    #[must_use]
+    pub const fn is_lost(&self) -> bool {
+        self.lost.is_some()
+    }
+
     /// Counts clocks that passed while the source was silent, at the period you measured.
     ///
     /// # Examples
@@ -375,7 +423,10 @@ impl Follower {
         if !core::mem::take(&mut self.playing) {
             return None;
         }
-        self.next = silent_from;
+        // A Start that waits for its clock has returned to zero already.
+        if self.starting != Some(Starting::Start) {
+            self.next = silent_from;
+        }
         Some(Event::StoppedUnheard)
     }
 }

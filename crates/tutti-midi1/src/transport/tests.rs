@@ -170,3 +170,44 @@ fn a_start_stopped_before_its_clock_has_still_returned_to_zero() {
     events(&mut follower, CONTINUE);
     assert_eq!(clocks(&mut follower, 1), [Event::Play(clock_beat(0))]);
 }
+
+#[test]
+fn a_lost_source_is_taken_for_stopped_where_it_was_last_heard() {
+    let mut follower = Follower::new();
+    events(&mut follower, START);
+    clocks(&mut follower, 24);
+    assert_eq!(follower.mark_stopped(), None);
+    assert!(!follower.is_lost());
+    follower.mark_lost();
+    assert!(follower.is_lost());
+    // Clocks that come back do not say that it still plays.
+    clocks(&mut follower, 3);
+    assert!(follower.is_lost());
+    assert_eq!(follower.mark_stopped(), Some(Event::StoppedUnheard));
+    assert!(!follower.is_lost() && !follower.is_playing());
+    assert_eq!(follower.position(), clock_beat(24));
+    assert_eq!(follower.mark_stopped(), None);
+}
+
+/// Spec: m1/rx/start-waits-for-clock
+#[test]
+fn a_start_that_waits_outlasts_the_stop_of_a_lost_source() {
+    // The stop is said by the call, or by what only a stopped source sends.
+    for by in [None, Some(CONTINUE), Some(pointer(8))] {
+        let mut follower = Follower::new();
+        events(&mut follower, START);
+        clocks(&mut follower, 24);
+        follower.mark_lost();
+        events(&mut follower, START);
+        let said = match by {
+            None => follower.mark_stopped(),
+            Some(message) => follower.receive(message).next(),
+        };
+        assert_eq!(said, Some(Event::StoppedUnheard), "{by:?}");
+        assert_eq!(
+            events(&mut follower, CLOCK),
+            [Event::Play(Beat::ZERO)],
+            "{by:?}"
+        );
+    }
+}
