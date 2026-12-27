@@ -57,9 +57,10 @@ fn tells_timbre(events: &[Event<u32>]) -> bool {
     })
 }
 
-/// A CC 74 the Manager Channel's setting routes moves no note's third dimension, from the
-/// Manager Channel or a Member Channel, and each note's routed position is the two Channels'
-/// combined. A zone that routes none has its third dimension move.
+/// A CC 74 the Manager Channel's setting routes moves no note's third dimension, which is at its
+/// start from the routing on, from the Manager Channel or a Member Channel, and each note's
+/// routed position is the two Channels' combined. A zone that routes none has its third
+/// dimension move.
 ///
 /// Spec: gm2/rx/routed-controller, m1-100/rx/routed-third-dimension
 #[test]
@@ -69,11 +70,14 @@ fn a_routed_cc_74_is_not_the_third_dimension() {
     let id = rig.strike(1, 60);
     assert_eq!(rig.pressure_and_timbre(id), Some((0, 90)));
     assert_eq!(rig.receiver.routed_control(id), None);
-    rig.universal(to_pitch(0, cc(74)));
+    // The routing takes the third dimension's controller, which leaves it at its start.
+    let events = rig.universal(to_pitch(0, cc(74)));
+    assert!(tells_timbre(&events), "{events:?}");
+    assert_eq!(rig.pressure_and_timbre(id), Some((0, 64)));
     for (on, value) in [(1, 30), (0, 100)] {
         let events = rig.send(on, control_change(74, value));
         assert!(!tells_timbre(&events), "{on}: {events:?}");
-        assert_eq!(rig.pressure_and_timbre(id), Some((0, 90)), "{on}");
+        assert_eq!(rig.pressure_and_timbre(id), Some((0, 64)), "{on}");
     }
     // 30 on the Member Channel, 36 above the centre on the Manager Channel.
     assert_eq!(routed_position(&rig, id), Some(66));
@@ -200,8 +204,8 @@ fn a_released_note_follows_the_managers_routed_controller() {
     assert_near(rig.pitch(id), 60.0);
 }
 
-/// Routing another controller gives CC 74 back: the third dimension returns to its default and
-/// follows CC 74 again.
+/// Routing another controller gives CC 74 back: the third dimension, at its default, follows
+/// CC 74 again.
 ///
 /// Spec: gm2/rx/routed-controller-replaced, m1-100/rx/routed-third-dimension
 #[test]
@@ -210,8 +214,9 @@ fn a_replaced_cc_74_is_the_third_dimension_again() {
     rig.send(1, control_change(74, 90));
     let id = rig.strike(1, 60);
     rig.universal(to_pitch(0, cc(74)));
+    // At its start since the routing, so the replacement has nothing to tell.
     let events = rig.universal(to_pitch(0, cc(16)));
-    assert!(tells_timbre(&events), "{events:?}");
+    assert!(!tells_timbre(&events), "{events:?}");
     assert_eq!(rig.pressure_and_timbre(id), Some((0, 64)));
     assert_near(rig.pitch(id), 60.0);
     rig.send(1, control_change(74, 30));

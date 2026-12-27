@@ -39,7 +39,11 @@ fn values(receiver: &Receiver<u32>, on: MidiChannel) -> Values {
     Values {
         bend: settings.pitch_bend_sensitivity().get() * settings.pitch_bend().get(),
         pressure: ControlValue::round_from(settings.pressure()),
-        timbre: settings.controller(ControllerNumber::SOUND_CONTROLLER_5),
+        // Routed, it controls the channel's value no more, which is at its start.
+        timbre: match receiver.routed_timbre(on) {
+            Some(_) => ControlValue::CENTER,
+            None => settings.controller(ControllerNumber::SOUND_CONTROLLER_5),
+        },
         position: receiver.routed_timbre(on).map(|routed| routed.position),
     }
 }

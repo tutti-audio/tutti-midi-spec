@@ -4098,7 +4098,14 @@ impl<Id: Copy + Eq> Receiver<Id> {
             values: ChannelValues {
                 bend: settings.pitch_bend_sensitivity() * settings.pitch_bend().get(),
                 pressure: ControlValue::round_from(settings.pressure()),
-                timbre: settings.controller(ControllerNumber::SOUND_CONTROLLER_5),
+                // Once routed, a controller controls only what its routing says (General MIDI
+                // 2 section 4.6.2), and what nothing controls is at its start. The clause
+                // names no value: the start is this receiver's reading of it.
+                timbre: match timbre {
+                    Some(_) => &self.starts[index],
+                    None => settings,
+                }
+                .controller(ControllerNumber::SOUND_CONTROLLER_5),
                 position: timbre.map(|timbre| timbre.position),
             },
             pressure_at_full: self.pressure_at_full[index],

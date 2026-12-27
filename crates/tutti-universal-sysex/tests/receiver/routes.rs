@@ -15,7 +15,7 @@ use tutti_midi_ci::message::{self, Decoded};
 use tutti_midi_ci::profile_configuration::responder::{SupportedProfile, SupportedProfiles};
 use tutti_midi_ci::profile_configuration::{self, NumberOfChannels, State, id};
 use tutti_midi_ci::{Action, Muid};
-use tutti_midi_receiver::NoteControl;
+use tutti_midi_receiver::{NoteControl, NoteEvent};
 use tutti_midi1::device_inquiry::IdentityReply;
 use tutti_ump::Instant;
 use tutti_ump::midi2::RegisteredPerNoteController;
@@ -551,4 +551,63 @@ fn a_managers_control_change_74_reaches_a_member_whatever_either_routes() {
         let want = if member_routes { 600.0 } else { 0.0 };
         assert_near(wobble, want, &what);
     }
+}
+
+/// Once routed, a controller controls only what its routing says (General MIDI 2 section 4.6.2),
+/// so a note's value of a routed Control Change 74 is the channel's start, as
+/// [`Receiver::acting_controller`] reads it, whatever the channel had when the routing came; the
+/// note is told so once.
+#[test]
+fn a_notes_routed_control_change_74_is_what_the_controller_acts_at() {
+    let knob = RegisteredPerNoteController::SoundController5;
+    let number = ControllerNumber::SOUND_CONTROLLER_5;
+    let mut receiver = receiver();
+    receiver.set_manager(channel(0), Some(channel(0)));
+    receiver.set_manager(channel(1), Some(channel(0)));
+    let value = |receiver: &Receiver<u32>, id| {
+        let notes = receiver.channel_voice_receiver();
+        notes.note_values(id).find_map(|control| match control {
+            NoteControl::Registered(of, value) if of == knob => Some(value),
+            _ => None,
+        })
+    };
+    let acting = |receiver: &Receiver<u32>| receiver.acting_controller(channel(1), number);
+    let told = |events: Vec<Event<u32>>| {
+        events
+            .into_iter()
+            .filter_map(|event| match event {
+                Event::PerNote(NoteEvent::Control {
+                    id: 1,
+                    control: NoteControl::Registered(of, value),
+                    ..
+                }) if of == knob => Some(value),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+    let start = INITIAL.controller(number);
+    let sent = ControlValue::new(0xA000_0000);
+
+    receiver.receive(channel(1), note_on(60), 1, |_| None);
+    let change = ChannelVoice::control_change(number, sent);
+    receiver.receive(channel(1), change, 2, |_| None);
+    assert_eq!((value(&receiver, 1), acting(&receiver)), (Some(sent), sent));
+
+    receiver.receive_universal(routing(control(74), 1, 2));
+    assert_eq!(told(receiver.events()), [start]);
+    assert_eq!(
+        (value(&receiver, 1), acting(&receiver)),
+        (Some(start), start)
+    );
+
+    receiver.receive(channel(1), note_on(62), 3, |_| None);
+    assert_eq!(value(&receiver, 3), Some(start));
+
+    receiver.clear_controller_destinations(channel(1));
+    assert_eq!(told(receiver.events()), []);
+    assert_eq!(
+        (value(&receiver, 1), acting(&receiver)),
+        (Some(start), start)
+    );
+    assert_eq!(value(&receiver, 3), Some(start));
 }
