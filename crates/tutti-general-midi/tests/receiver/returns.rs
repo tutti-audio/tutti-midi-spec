@@ -9,7 +9,7 @@ use tutti_midi1::parameter_number::Nrpn;
 use tutti_ump::stream::Protocol;
 use tutti_ump::{Ump, soundfont_nrpn};
 
-use super::checkpoint::{Step, apply, end_notes};
+use super::checkpoint::{apply, end_notes};
 use super::protocol::{SEEDS, chase, feed, history, small, tunings};
 use super::*;
 
@@ -39,7 +39,7 @@ pub(super) fn paced(
 /// What acts of each Channel, the effects, the Master settings and the tunings: all a receiver keeps that a chase can set, but for
 /// Control Change 3, which has no work whatever routes it, and a routed
 /// controller's own value, which nothing hears and no chase writes.
-fn acting(receiver: &Receiver<u32>, all: bool) -> Vec<String> {
+fn acting(receiver: &Receiver<u32>, keyed: bool) -> Vec<String> {
     let mut acts = vec![format!(
         "{:?} {:?} {:?}",
         receiver.reverb(),
@@ -48,7 +48,7 @@ fn acting(receiver: &Receiver<u32>, all: bool) -> Vec<String> {
     )];
     acts.extend(tunings(receiver));
     for on in MidiChannel::all() {
-        let keys: Vec<_> = (0..if all { 128 } else { 0 })
+        let keys: Vec<_> = (0..if keyed { 128 } else { 0 })
             .map(|number| receiver.key_controls(on, key(number)))
             .collect();
         let voice = receiver.universal_receiver().channel_voice_receiver();
@@ -77,7 +77,7 @@ fn acting(receiver: &Receiver<u32>, all: bool) -> Vec<String> {
             "{:?} {controllers:?} {keys:?} {:?}",
             (
                 receiver.role(on),
-                all.then(|| receiver.program(on)),
+                receiver.program(on),
                 notes.mode(on),
                 notes.is_damper_down(on),
                 notes.is_sostenuto_down(on),
@@ -116,17 +116,6 @@ fn a_paced_chase_takes_a_receiver_back(midi1: bool) {
             for split in (0..steps.len()).step_by(61) {
                 let case = || format!("MIDI 1.0 {midi1}, seed {seed}, at {split}, {config:?}");
                 let mut position = Receiver::new(Group::MIN, config);
-                // In a mode of its own a device's programs have no start a chase knows, so
-                // the position names each.
-                if config.initialized_mode.is_some() {
-                    for on in 0..16 {
-                        apply(
-                            &mut position,
-                            &Step::Voice(on, program_change(0, Some(SOUND_SET_BANK))),
-                            0,
-                        );
-                    }
-                }
                 for (id, step) in (0..).zip(&steps[..split]) {
                     apply(&mut position, step, id);
                 }
@@ -146,27 +135,30 @@ fn a_paced_chase_takes_a_receiver_back(midi1: bool) {
                 feed(&mut downstream, &packets, midi1);
                 let mut chased = Receiver::new(Group::MIN, config);
                 feed(&mut chased, &chase(&position), midi1);
-                // In a mode of its own the device is a universal receiver, whose chase leaves
-                // an absolute key value while the program stays (CA-023) and can't take a
-                // program back to none.
-                let all =
+                // In a mode of its own the device is a universal receiver, which no message
+                // takes an absolute key value from while the program stays (CA-023).
+                let keyed =
                     config.initialized_mode.is_none() || position.status() != Status::Initialized;
-                assert_eq!(acting(&downstream, all), acting(&chased, all), "{}", case());
+                assert_eq!(
+                    acting(&downstream, keyed),
+                    acting(&chased, keyed),
+                    "{}",
+                    case()
+                );
                 let again = paced(&position, &mut told, protocol, false);
                 assert_eq!(again, [], "{}", case());
-                // And to the start, where nothing is told: only General MIDI knows every
-                // start.
-                if config.initialized_mode.is_none() {
-                    let back = paced(&position, &mut told, protocol, true);
-                    feed(&mut downstream, &back, midi1);
-                    let fresh = Receiver::new(Group::MIN, config);
-                    assert_eq!(
-                        acting(&downstream, true),
-                        acting(&fresh, true),
-                        "{}",
-                        case()
-                    );
-                }
+                // And to the start, where nothing is told: a device in a mode of its own goes
+                // back to that mode, so its key values stay for the same reason.
+                let keyed = config.initialized_mode.is_none();
+                let back = paced(&position, &mut told, protocol, true);
+                feed(&mut downstream, &back, midi1);
+                let fresh = Receiver::new(Group::MIN, config);
+                assert_eq!(
+                    acting(&downstream, keyed),
+                    acting(&fresh, keyed),
+                    "{}",
+                    case()
+                );
             }
         }
     }
