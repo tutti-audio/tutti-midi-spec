@@ -10,4 +10,4 @@ mod variation;
 
 pub use channel_state::{ChannelEffect, ChannelModeSetting, ChannelState, StateValue};
 pub use number::{ControllerNumber, Stop};
-pub use variation::switch_level;
+pub use variation::{switch_level, switch_position};
