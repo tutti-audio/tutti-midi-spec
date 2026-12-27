@@ -745,14 +745,14 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// the same `cursor` goes on. It allocates nothing and locks nothing.
     ///
     /// In this order, since each may move what comes after: the Downloadable Sounds mode, the
-    /// tuning programs a channel selects, the Master settings, Scale/Octave Tuning, the controller routes, the
-    /// channel voice state ([`channel_voice::Receiver::chase_paced`](tutti_midi_receiver::Receiver::chase_paced)),
+    /// tuning programs a channel selects, the Master settings, Scale/Octave Tuning, the
+    /// controller routes, the channel voice state
+    /// ([`channel_voice::Receiver::chase_paced`](tutti_midi_receiver::Receiver::chase_paced)),
     /// the routed positions, the key values, the MIP table, and the other tuning programs, which
-    /// no note waits for. A Universal message of many packets
-    /// is kept in the cursor, so send no System Exclusive of your own on that Group between its
-    /// packets. The record has a message with its last packet; a new cursor writes a half-sent
-    /// one whole. Notes that sound at the target are yours: only the Non-Real Time tuning
-    /// messages are written, which retune none.
+    /// no note waits for. A Universal message of many packets is kept in the cursor, so send no
+    /// System Exclusive of your own on that Group between its packets. The record has a message
+    /// with its last packet; a new cursor writes a half-sent one whole. Notes that sound at the
+    /// target are yours: only the Non-Real Time tuning messages are written, which retune none.
     ///
     /// A value that changes behind the cursor is written by the walk of a new one.
     ///

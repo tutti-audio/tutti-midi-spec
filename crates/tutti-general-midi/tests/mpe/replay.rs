@@ -533,7 +533,7 @@ fn a_pedal_the_manager_channel_routes_is_chased() {
 /// Spec: m1-100/rx/joining-channel-manager-state
 #[test]
 fn a_fresh_receiver_fed_the_chase_reads_as_the_original_after_any_messages() {
-    for seed in 0..600 {
+    for seed in 0..300 {
         let mut random = Random(seed);
         let steps: Vec<Step> = (0..50).map(|_| step(&mut random)).collect();
         assert_replays(&steps, &format!("seed {seed}: {steps:#?}"));

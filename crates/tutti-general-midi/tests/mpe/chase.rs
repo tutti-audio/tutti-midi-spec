@@ -28,7 +28,7 @@ fn packets(rig: &Rig) -> Vec<Ump> {
     packets
 }
 
-/// The chase of a zone of 15 Member Channels with every controller, value, routing and tuning
+/// The chase of a zone of 14 Member Channels with every controller, value, routing and tuning
 /// set, and of the channel outside it, is within what
 /// [`Receiver::chase_messages`] allows.
 #[test]
