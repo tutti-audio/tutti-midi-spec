@@ -348,11 +348,13 @@ fn walk<S: Copy + Eq, T: Copy + Eq>(
         // end was written and nothing else of the channel differs, there is nothing to
         // compare.
         let unwritten = source.settings.unwritten_with(target.settings);
+        let [registered, assignable] = Parameter::owners(channel.index());
+        let owners = registered..assignable + 1;
+        // A target's parameter may have a default to go back to, so it counts too.
         let no_values = wanted_pools.is_none_or(|(parameters, values)| {
-            let [registered, assignable] = Parameter::owners(channel.index());
-            values.is_empty_in(notes_of(channel))
-                && parameters.is_empty_in(registered..assignable + 1)
-        });
+            values.is_empty_in(notes_of(channel)) && parameters.is_empty_in(owners.clone())
+        }) && kept_pools
+            .is_none_or(|(parameters, _)| parameters.is_empty_in(owners));
         let skip = alike.contains(channel);
         if skip
             && unwritten
@@ -474,31 +476,47 @@ fn walk<S: Copy + Eq, T: Copy + Eq>(
                 wire(place(slot + 1), channel, voices([Some(message), None]))?;
             }
         }
-        if let Some((parameters, values)) = wanted_pools {
-            for (first, owner) in (0..).zip(Parameter::owners(channel.index())) {
-                let owner_at = PARAMETERS + first * OWNER;
-                for (id, value) in parameters.iter(owner) {
-                    let slot = owner_at + u32::from(id);
-                    if slot < at
-                        || kept_pools.and_then(|(kept, _)| kept.get(owner, id)) == Some(value)
-                    {
-                        continue;
+        for (first, owner) in (0..).zip(Parameter::owners(channel.index())) {
+            let owner_at = PARAMETERS + first * OWNER;
+            let mut parameter = |id: u16, value: ControlValue| {
+                let slot = owner_at + u32::from(id);
+                let had = kept_pools.and_then(|(kept, _)| kept.get(owner, id));
+                if slot < at || had == Some(value) {
+                    return ControlFlow::Continue(());
+                }
+                let Some(parameter) = Parameter::from_place(owner, id) else {
+                    return ControlFlow::Continue(());
+                };
+                let message = match (parameter.rpn(), parameter.nrpn()) {
+                    (Some(controller), _) => {
+                        ChannelVoice::RegisteredController { controller, value }
                     }
-                    let Some(parameter) = Parameter::from_place(owner, id) else {
-                        continue;
-                    };
-                    let message = match (parameter.rpn(), parameter.nrpn()) {
-                        (Some(controller), _) => {
-                            ChannelVoice::RegisteredController { controller, value }
-                        }
-                        (None, Some(controller)) => {
-                            ChannelVoice::AssignableController { controller, value }
-                        }
-                        (None, None) => continue,
-                    };
-                    wire(place(slot + 1), channel, voices([Some(message), None]))?;
+                    (None, Some(controller)) => {
+                        ChannelVoice::AssignableController { controller, value }
+                    }
+                    (None, None) => return ControlFlow::Continue(()),
+                };
+                wire(place(slot + 1), channel, voices([Some(message), None]))
+            };
+            if let Some((wanted, _)) = wanted_pools {
+                for (id, value) in wanted.iter(owner) {
+                    parameter(id, value)?;
                 }
             }
+            // What the target was told and the source never: back to the default, where the
+            // parameter has one.
+            if let Some((kept, _)) = kept_pools {
+                for (id, _) in kept.iter(owner) {
+                    if wanted_pools.is_none_or(|(wanted, _)| wanted.get(owner, id).is_none())
+                        && let Some(default) =
+                            Parameter::from_place(owner, id).and_then(Parameter::default_value)
+                    {
+                        parameter(id, default)?;
+                    }
+                }
+            }
+        }
+        if let Some((_, values)) = wanted_pools {
             let first_note = if values.is_empty_in(notes_of(channel)) {
                 KEYS
             } else {
@@ -722,9 +740,10 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// - a Per-Note Management with its reset flag for each note that has per-note values.
     ///
     /// Only what has a message that returns it is written. A target cannot be made untold, so a
-    /// controller told here at the start's value is not written. A [`Parameter`] starts with no
-    /// value, as the program and the portamento source do where the start names none, and no
-    /// message takes one away: they stay at the target. There are at most
+    /// controller told here at the start's value is not written. A [`Parameter`] that was told is
+    /// written its default where a specification gives one, which is so of the 3D Sound
+    /// Controllers (RP-049). Any other stays at the target, as the program and the portamento
+    /// source do where the start names none, since no message takes one away. There are at most
     /// [`Config::chase_messages`](crate::Config::chase_messages).
     ///
     /// # Examples
@@ -802,9 +821,10 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// The chase ends where `cursor` ends, not where the two are equal. A value `told` has no
     /// room for is handed out once and counted in [`Checkpoint::losses`]; and what no message
     /// takes away from a target stays there, as in [`chase_to_start`](Self::chase_to_start): a
-    /// controller it was told cannot be made untold, and a [`Parameter`] or a program it has and
-    /// this receiver lacks stays. Stop whenever you like: `told` says what the target has, so
-    /// [`chase_to_start_paced`](Self::chase_to_start_paced) returns it from there.
+    /// controller it was told cannot be made untold. A [`Parameter`] it has and this receiver
+    /// lacks is written its default where a specification gives one, which is so of the 3D Sound
+    /// Controllers (RP-049), and any other stays. Stop whenever you like: `told` says what the
+    /// target has, so [`chase_to_start_paced`](Self::chase_to_start_paced) returns it from there.
     ///
     /// There are at most [`Config::chase_messages`](crate::Config::chase_messages), and one
     /// Per-Note Management more for each per-note value `told` has room for.

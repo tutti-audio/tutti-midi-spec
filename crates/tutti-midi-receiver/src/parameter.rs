@@ -1,7 +1,8 @@
 //! The parameters a channel keeps by number, and what a change names.
 
-use tutti_midi1::parameter_number::{Nrpn, Rpn};
+use tutti_midi1::parameter_number::{Nrpn, Rpn, three_dimensional_sound};
 use tutti_midi1::{U7, U14};
+use tutti_ump::midi2::ControlValue;
 use tutti_ump::soundfont_nrpn;
 
 use crate::{ChannelItem, Generator};
@@ -100,6 +101,15 @@ impl Parameter {
             Number::Assignable(nrpn) => Some(nrpn),
             Number::Registered(_) => None,
         }
+    }
+
+    /// The value a specification gives the parameter at power-up, or `None` where none does:
+    /// of the parameters kept by number, the 3D Sound Controllers have one (RP-049 p.4 to p.7).
+    pub(crate) fn default_value(self) -> Option<ControlValue> {
+        let rpn = self.rpn()?;
+        let parameter = three_dimensional_sound::Parameter::from_rpn(rpn)?;
+        let data = parameter.default_value().to_data_entry();
+        Some(ControlValue::from_registered(rpn.index(), data.to_u14()))
     }
 
     /// Returns the owner it lies with among a pool's [`OWNERS`](Self::OWNERS), for the channel at

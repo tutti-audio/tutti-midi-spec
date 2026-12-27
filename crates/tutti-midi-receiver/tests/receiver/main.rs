@@ -18,6 +18,7 @@ mod record;
 mod report;
 mod soundfont;
 mod start;
+mod three_dimensional_sound;
 mod translate;
 mod wire;
 

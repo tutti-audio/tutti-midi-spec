@@ -8,7 +8,7 @@ use tutti_midi_set::Set;
 use tutti_midi1::channel_mode::NumberOfChannels;
 use tutti_midi1::channel_voice::{self, NoteNumber};
 use tutti_midi1::control_change::{ControllerNumber, Stop};
-use tutti_midi1::parameter_number::{DataEntry, DataStep, Nrpn, Rpn};
+use tutti_midi1::parameter_number::{DataEntry, DataStep, Nrpn, Rpn, three_dimensional_sound};
 use tutti_midi1::receiver as midi1;
 use tutti_midi1::receiver::{ModeSettings, SWITCH_CONTROLLERS};
 use tutti_midi1::system::Common;
@@ -1080,6 +1080,46 @@ impl<Id: Copy + Eq> Receiver<Id> {
         if let Some(data) = data {
             self.translator.set_data_msb(address, data.msb());
         }
+    }
+
+    /// Returns what a 3D Sound Controller is on `channel`: the value a message gave it, or the
+    /// default, which it has at power-up and after Reset All Controllers.
+    ///
+    /// It works relative to what the channel's other controls and the preset set, Pan for one,
+    /// and replaces none of them (RP-049 p.2), so your instrument adds it to those.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_midi_receiver::ChannelSettings;
+    /// # use tutti_midi_receiver::{Config, Receiver};
+    /// # use tutti_midi_receiver::midi1::{MidiChannel, receiver as midi1};
+    /// # use tutti_ump::Group;
+    /// use tutti_midi_receiver::midi1::parameter_number::three_dimensional_sound::{Parameter, Value};
+    /// use tutti_units::Azimuth;
+    ///
+    /// # let notes = midi1::Config::new(NonZeroUsize::new(16).unwrap());
+    /// # let config = Config::new(notes, ChannelSettings::DEFAULT);
+    /// let receiver = Receiver::<u32>::new(Group::MIN, config);
+    /// let azimuth = receiver.three_dimensional_sound(MidiChannel::MIN, Parameter::Azimuth);
+    /// assert_eq!(azimuth, Value::Azimuth(Azimuth::new(0.0)));
+    /// ```
+    #[must_use]
+    pub fn three_dimensional_sound(
+        &self,
+        channel: MidiChannel,
+        parameter: three_dimensional_sound::Parameter,
+    ) -> three_dimensional_sound::Value {
+        Parameter::registered(parameter.rpn())
+            .and_then(|kept| self.parameter(channel, kept))
+            .map_or_else(
+                || parameter.default_value(),
+                |value| {
+                    let data = DataEntry::from(value);
+                    three_dimensional_sound::Value::from_data_entry(parameter, data)
+                },
+            )
     }
 
     /// Returns the value `channel` has of `parameter`, or `None` if it has been told none.
@@ -3226,6 +3266,16 @@ impl<Id: Copy + Eq> Receiver<Id> {
         self.channels[channel.index()].reset_by(&lists, value, &self.starts[channel.index()]);
         for (parameter, value) in lists.parameters(value) {
             self.set_parameter(channel, parameter, value);
+        }
+        // RP-049 p.3: the 3D Sound Controllers go to their defaults. One that was told is
+        // written over, not forgotten, so that a chase carries it.
+        for parameter in three_dimensional_sound::Parameter::ALL {
+            if let Some(parameter) = Parameter::registered(parameter.rpn())
+                && self.parameter(channel, parameter).is_some()
+                && let Some(default) = parameter.default_value()
+            {
+                self.set_parameter(channel, parameter, default);
+            }
         }
         let changes = &mut self.output.changes;
         self.channels[channel.index()].differences(&before, &mut changes.items);
