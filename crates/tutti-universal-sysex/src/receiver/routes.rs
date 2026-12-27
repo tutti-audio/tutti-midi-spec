@@ -166,6 +166,18 @@ impl<Id: Copy + Eq> Receiver<Id> {
         self.routed
     }
 
+    /// The routed controller of `channel` and its position, where that is not the value the
+    /// channel voice receiver has for it: a chase and a report write it besides.
+    pub(super) fn routed_position(
+        &self,
+        channel: MidiChannel,
+    ) -> Option<(ControllerNumber, ControlValue)> {
+        let control = self.controller_destinations(channel).control_change?;
+        let number = ControllerNumber::new(control.controller.get())?;
+        let kept = self.channel_voice.channel(channel).controller(number);
+        (control.position != kept).then_some((number, control.position))
+    }
+
     pub(super) fn apply_destinations(&mut self, message: &setting::Message) {
         let channel = message.channel;
         if !self.routed.contains(channel) {

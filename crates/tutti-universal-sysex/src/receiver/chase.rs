@@ -348,18 +348,13 @@ impl<Id: Copy + Eq> Receiver<Id> {
             ControlSource::ControlChange(control.controller),
             control.ranges,
         );
-        let Some(number) =
-            tutti_midi1::control_change::ControllerNumber::new(control.controller.get())
-        else {
-            return;
-        };
         // The route starts the position where the channel's chase left the controller.
-        if control.position != self.channel_voice.channel(channel).controller(number) {
+        if let Some((controller, position)) = self.routed_position(channel) {
             let address = Address {
                 group: self.channel_voice.group(),
                 channel,
             };
-            let message = ChannelVoice::control_change(number, control.position);
+            let message = ChannelVoice::control_change(controller, position);
             emit(Message::Midi2ChannelVoice(address, message).into());
         }
     }

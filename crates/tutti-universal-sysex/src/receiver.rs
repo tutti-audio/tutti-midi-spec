@@ -108,6 +108,7 @@
 
 use alloc::vec::Vec;
 
+use tutti_midi_receiver::ReportState;
 use tutti_midi_receiver::{self as channel_voice, NoteData, ParserState};
 use tutti_midi_receiver::{ChannelItem, ChannelSettings};
 use tutti_midi_receiver::{Event, NotePitch, PerNote, ValuePool};
@@ -116,6 +117,7 @@ use tutti_midi1::channel_voice::{self as midi1_voice, NoteNumber};
 use tutti_midi1::control_change::ControllerNumber;
 use tutti_midi1::parameter_number::{DataEntry, Rpn};
 use tutti_midi1::receiver as midi1;
+use tutti_midi1::system::Common;
 use tutti_midi1::{MidiChannel, U7};
 use tutti_ump::Group;
 use tutti_ump::midi2::RegisteredPerNoteController;
@@ -1515,6 +1517,76 @@ impl<Id: Copy + Eq> Receiver<Id> {
             pitch.key += self.key_tuning(read, key);
         }
         pitch
+    }
+
+    /// Takes one System Common message, as the
+    /// [channel voice receiver](channel_voice::Receiver::receive_system) does; read what it told
+    /// from [`system`](channel_voice::Receiver::system) there. No event is given.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_midi1::{U7, receiver as midi1, system::Common};
+    /// # use tutti_midi_receiver::ChannelSettings;
+    /// # use tutti_midi_receiver as channel_voice;
+    /// # use tutti_ump::Group;
+    /// # use tutti_universal_sysex::receiver::{Config, Receiver};
+    /// # use tutti_universal_sysex::tuning::Capacity;
+    /// # let notes = midi1::Config::new(NonZeroUsize::new(16).unwrap());
+    /// # let channel_voice = channel_voice::Config::new(notes, ChannelSettings::DEFAULT);
+    /// # let config = Config::new(channel_voice, Capacity::DEFAULT);
+    /// # let mut receiver = Receiver::<u32>::new(Group::MIN, config);
+    ///
+    /// receiver.receive_system(Common::SongSelect(U7::new(3).unwrap()));
+    /// let system = receiver.channel_voice_receiver().system();
+    /// assert_eq!(system.song_select, U7::new(3));
+    /// ```
+    pub fn receive_system(&mut self, message: Common) {
+        self.channel_voice.receive_system(message);
+    }
+
+    /// Writes into `state` what a MIDI Message Report of this moment reads, as the
+    /// [channel voice receiver](channel_voice::Receiver::report_state_into) does, with each
+    /// routed controller where it is. It allocates nothing.
+    ///
+    /// # Errors
+    ///
+    /// [`CapacityMismatch`](channel_voice::CapacityMismatch) if `state` has other room than the
+    /// channel voice receiver. Nothing is written.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_midi1::receiver as midi1;
+    /// # use tutti_midi_receiver::ChannelSettings;
+    /// # use tutti_midi_receiver as channel_voice;
+    /// # use tutti_ump::Group;
+    /// # use tutti_universal_sysex::receiver::{Config, Receiver};
+    /// # use tutti_universal_sysex::tuning::Capacity;
+    /// use tutti_midi_receiver::ReportState;
+    /// # let notes = midi1::Config::new(NonZeroUsize::new(16).unwrap());
+    /// # let channel_voice = channel_voice::Config::new(notes, ChannelSettings::DEFAULT);
+    /// # let config = Config::new(channel_voice, Capacity::DEFAULT);
+    /// # let receiver = Receiver::<u32>::new(Group::MIN, config);
+    ///
+    /// let mut state = ReportState::new(channel_voice);
+    /// receiver.report_state_into(&mut state)?;
+    /// # Ok::<(), tutti_midi_receiver::CapacityMismatch>(())
+    /// ```
+    pub fn report_state_into(
+        &self,
+        state: &mut ReportState,
+    ) -> Result<(), channel_voice::CapacityMismatch> {
+        self.channel_voice.report_state_into(state)?;
+        for channel in MidiChannel::all() {
+            if let Some((controller, position)) = self.routed_position(channel) {
+                let message = ChannelVoice::control_change(controller, position);
+                state.record_sent(channel, message);
+            }
+        }
+        Ok(())
     }
 
     /// Returns the total of what could not be kept.

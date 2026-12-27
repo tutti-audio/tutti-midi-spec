@@ -1,10 +1,12 @@
 //! The chase: the messages that bring a fresh receiver to where another is.
 
+use tutti_midi_receiver::{ReportAmount, ReportCursor, ReportRequest, ReportState};
 use tutti_midi_set::Set;
 use tutti_midi1::parameter_number::Nrpn;
 use tutti_ump::Message;
 use tutti_ump::midi2::BendValue;
 use tutti_ump::reserved::MaybeReserved;
+use tutti_ump::stream::Protocol;
 use tutti_units::Losses;
 use tutti_universal_sysex::DeviceId;
 use tutti_universal_sysex::controller_destination_setting::{
@@ -279,4 +281,30 @@ fn a_chase_brings_a_fresh_receiver_to_the_source() {
 fn a_fresh_receiver_chases_no_message() {
     let source = Receiver::<u32>::new(Group::MIN, config(poly(16)));
     source.chase(|packet| panic!("{packet:?}"));
+}
+
+/// A routed controller's messages move its destinations alone, and a MIDI Message Report still
+/// reads where the sender last put it.
+#[test]
+fn a_report_reads_the_routed_controller_where_it_is() {
+    let source = told();
+    let mut state = ReportState::new(source.config().channel_voice);
+    source.report_state_into(&mut state).unwrap();
+    let request = ReportRequest {
+        amount: ReportAmount::NonDefault,
+        kinds: state.reportable(Protocol::Midi2),
+        protocol: Protocol::Midi2,
+        defaults: &ChannelSettings::DEFAULT,
+    };
+    let mut cursor = ReportCursor::default();
+    let mut volume = Vec::new();
+    while let Some(packet) = state.next_report(channel(2), &request, &mut cursor) {
+        if let Ok(Message::Midi2ChannelVoice(_, ChannelVoice::ControlChange { controller, value })) =
+            packet.decode()
+            && controller == ControllerNumber::CHANNEL_VOLUME
+        {
+            volume.push(value);
+        }
+    }
+    assert_eq!(volume, [ControlValue::CENTER]);
 }

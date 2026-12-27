@@ -870,6 +870,44 @@ fn controller_messages(
     }
 }
 
+impl ReportState {
+    /// Takes a message as told on `channel` since the state was written, as
+    /// [`Checkpoint::record_sent`] does: for a layer that keeps a value this receiver was not
+    /// given. The active notes stay as written.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_midi_receiver::ChannelSettings;
+    /// # use tutti_midi_receiver::midi1::{MidiChannel, receiver as midi1};
+    /// # use tutti_ump::midi2::{BendValue, ChannelVoice};
+    /// # let notes = midi1::Config::new(NonZeroUsize::new(16).unwrap());
+    /// # let config = Config::new(notes, ChannelSettings::DEFAULT);
+    /// use tutti_midi_receiver::{Config, ReportAmount, ReportCursor, ReportRequest, ReportState};
+    /// use tutti_ump::stream::Protocol;
+    ///
+    /// let mut state = ReportState::new(config);
+    /// state.record_sent(MidiChannel::MIN, ChannelVoice::PitchBend(BendValue::MAX));
+    /// let request = ReportRequest {
+    ///     amount: ReportAmount::NonDefault,
+    ///     kinds: state.reportable(Protocol::Midi2),
+    ///     protocol: Protocol::Midi2,
+    ///     defaults: &ChannelSettings::DEFAULT,
+    /// };
+    /// let mut cursor = ReportCursor::default();
+    /// let mut messages = 0;
+    /// while state.next_report(MidiChannel::MIN, &request, &mut cursor).is_some() {
+    ///     messages += 1;
+    /// }
+    /// // The two messages of the channel's Mode, and the bend.
+    /// assert_eq!(messages, 3);
+    /// ```
+    pub fn record_sent(&mut self, channel: MidiChannel, message: ChannelVoice) {
+        self.record.record_sent(channel, message);
+    }
+}
+
 impl<Id: Copy + Eq> Receiver<Id> {
     /// Writes into `state` what a MIDI Message Report of this moment reads: what a
     /// [`checkpoint`](Self::checkpoint) has and the active notes. It allocates nothing.
