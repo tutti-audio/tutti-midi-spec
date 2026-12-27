@@ -993,7 +993,7 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
 
     /// Records that `channel` was sent `value` under `controller`, for a layer that gives one
     /// channel's message to others. It is what
-    /// [`ChannelSettings::last_told`] then reads, for a number that
+    /// [`ChannelSettings::last_received`] then reads, for a number that
     /// [`translate`](Self::translate) takes up into another message or that keeps no value here
     /// (see [`ChannelSettings`]): a layer has no other way to give one. Nothing else changes,
     /// and any other number is ignored.
@@ -1011,11 +1011,16 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
     /// let config = Config::new(notes, ChannelSettings::DEFAULT);
     /// let mut receiver = Receiver::<u32>::new(Group::MIN, config);
     /// let entry = ControllerNumber::DATA_ENTRY_MSB;
-    /// receiver.set_last_told(MidiChannel::MIN, entry, U7::new(12).unwrap());
-    /// let told = receiver.items(MidiChannel::MIN).settings.last_told(entry);
+    /// receiver.set_last_received(MidiChannel::MIN, entry, U7::new(12).unwrap());
+    /// let told = receiver.items(MidiChannel::MIN).settings.last_received(entry);
     /// assert_eq!(told.map(|value| value.to_u7().get()), Some(12));
     /// ```
-    pub fn set_last_told(&mut self, channel: MidiChannel, controller: ControllerNumber, value: U7) {
+    pub fn set_last_received(
+        &mut self,
+        channel: MidiChannel,
+        controller: ControllerNumber,
+        value: U7,
+    ) {
         if read_back_by_number(controller) {
             self.channels[channel.index()].set_controller_midi1(controller, value);
         }

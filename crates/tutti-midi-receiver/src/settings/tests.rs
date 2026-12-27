@@ -422,10 +422,10 @@ fn every_pair_reads_as_14_bits() {
 /// A format that reads controllers apart gets what each number was last sent: a pair's MSB is
 /// its own 7 bits, whatever the LSB is, and Reset All Controllers sends Expression 127 (RP-015).
 #[test]
-fn last_told_reads_each_number_of_a_pair_apart() {
+fn last_received_reads_each_number_of_a_pair_apart() {
     let mut settings = state();
     let msb = ControllerNumber::EXPRESSION;
-    let told = |settings: &ChannelSettings, number| settings.last_told(number);
+    let told = |settings: &ChannelSettings, number| settings.last_received(number);
     let seven = |value| Some(ControlValue::from(u7(value)));
 
     settings.set_controller_midi1(msb, u7(100));
@@ -463,16 +463,16 @@ fn a_control_change_with_no_value_changes_no_value() {
         .into_iter()
         .chain(120..=127)
     {
-        assert_eq!(settings.last_told(number(raw)), None, "CC {raw}");
+        assert_eq!(settings.last_received(number(raw)), None, "CC {raw}");
         settings.set_controller(number(raw), ControlValue::MAX);
         assert_eq!(
-            settings.last_told(number(raw)),
+            settings.last_received(number(raw)),
             Some(ControlValue::MAX),
             "CC {raw}"
         );
         settings.set_controller_midi1(number(raw), u7(9));
         assert_eq!(
-            settings.last_told(number(raw)),
+            settings.last_received(number(raw)),
             Some(ControlValue::from(u7(9))),
             "CC {raw}"
         );

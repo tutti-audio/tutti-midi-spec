@@ -515,7 +515,7 @@ fn walk<S: Copy + Eq + core::hash::Hash, T: Copy + Eq + core::hash::Hash>(
             };
             if down != had
                 || target.settings.controller(controller) != value
-                || source.settings.newly_told(target.settings, controller)
+                || source.settings.newly_received(target.settings, controller)
             {
                 let message = ChannelVoice::control_change(controller, value);
                 wire(place(slot + 1), channel, voices([Some(message), None]))?;
@@ -888,31 +888,31 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
     }
 
     /// Writes what brings a target to where this receiver's channels are, a message at a time,
-    /// and keeps in `told` what the target then has.
+    /// and keeps in `record` what the target then has.
     ///
-    /// `told` is what the target was told: a fresh [`Checkpoint`] for a fresh target, kept up
+    /// `record` is what the target was told: a fresh [`Checkpoint`] for a fresh target, kept up
     /// with [`Checkpoint::record_sent`] for what you send it otherwise. Each message is recorded
     /// in it before `emit` gets it. `emit` returns [`ControlFlow::Break`] to say that it took that
     /// one and takes no more now; the call then returns `Break`, and the next call with the same
     /// `cursor` goes on. `Continue` returned here means the chase is over. Before you drop a
     /// cursor, [finish its message](Self::finish_message).
     ///
-    /// The chase ends where `cursor` ends, not where the two are equal. A value `told` has no
+    /// The chase ends where `cursor` ends, not where the two are equal. A value `record` has no
     /// room for is handed out once and counted in [`Checkpoint::losses`]; and what no message
     /// takes away from a target stays there, as in [`chase_to_start`](Self::chase_to_start): a
     /// controller it was told cannot be made untold. A [`Parameter`] it has and this receiver
     /// lacks is written its default where a specification gives one, which is so of the 3D Sound
-    /// Controllers (RP-049), and any other stays. Stop whenever you like: `told` says what the
+    /// Controllers (RP-049), and any other stays. Stop whenever you like: `record` says what the
     /// target has, so [`chase_to_start_paced`](Self::chase_to_start_paced) returns it from there.
     ///
     /// There are at most [`Config::chase_messages`](crate::Config::chase_messages), and one
-    /// Per-Note Management more for each per-note value `told` has room for.
+    /// Per-Note Management more for each per-note value `record` has room for.
     ///
-    /// `told` is any [record](ChaseRecord): a [`Checkpoint`], or a layer's own.
+    /// `record` is any [record](ChaseRecord): a [`Checkpoint`], or a layer's own.
     ///
     /// # Errors
     ///
-    /// [`CapacityMismatch`] if `told` has other room than this receiver. Nothing is written.
+    /// [`CapacityMismatch`] if `record` has other room than this receiver. Nothing is written.
     ///
     /// # Examples
     ///
@@ -949,19 +949,19 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
     /// ```
     pub fn chase_paced<R: ChaseRecord>(
         &self,
-        told: &mut R,
+        record: &mut R,
         cursor: &mut ChaseCursor,
         emit: impl FnMut(Ump) -> ControlFlow<()>,
     ) -> Result<ControlFlow<()>, CapacityMismatch> {
-        self.check_record(told.channel_voice())?;
+        self.check_record(record.channel_voice())?;
         let protocol = cursor.protocol;
         let alike = OnceCell::new();
-        Ok(self.pace(told, cursor, emit, |told, from| {
+        Ok(self.pace(record, cursor, emit, |record, from| {
             // A record of another start was written from that one.
-            let alike = *alike.get_or_init(|| self.starts_alike(told.channel_voice()));
+            let alike = *alike.get_or_init(|| self.starts_alike(record.channel_voice()));
             first(
                 &End::Of(self),
-                &End::Of(told.channel_voice()),
+                &End::Of(record.channel_voice()),
                 &|channel| self.is_basic(channel),
                 protocol,
                 from,
@@ -979,7 +979,7 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
     ///
     /// # Errors
     ///
-    /// [`CapacityMismatch`] if `told` has other room than this receiver. Nothing is written.
+    /// [`CapacityMismatch`] if `record` has other room than this receiver. Nothing is written.
     ///
     /// # Examples
     ///
@@ -1015,15 +1015,18 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
     /// ```
     pub fn finish_message<R: ChaseRecord>(
         &self,
-        told: &mut R,
+        record: &mut R,
         cursor: &mut ChaseCursor,
         mut emit: impl FnMut(Ump) -> ControlFlow<()>,
     ) -> Result<ControlFlow<()>, CapacityMismatch> {
-        self.check_record(told.channel_voice())?;
+        self.check_record(record.channel_voice())?;
         let group = cursor.group.unwrap_or(self.group);
-        told.set_group(group);
+        record.set_group(group);
         while cursor.current.is_some() {
-            if self.write_packet(group, told, cursor, &mut emit).is_break() {
+            if self
+                .write_packet(group, record, cursor, &mut emit)
+                .is_break()
+            {
                 return Ok(ControlFlow::Break(()));
             }
         }
@@ -1031,18 +1034,18 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
     }
 
     /// Writes what puts a target back to the start of this receiver's configuration, from what
-    /// it was told as `told` keeps it, a message at a time: [`chase_paced`](Self::chase_paced)
+    /// it was told as `record` keeps it, a message at a time: [`chase_paced`](Self::chase_paced)
     /// with the start as what is wanted.
     ///
-    /// The target goes back to what it started with, which `told` keeps
+    /// The target goes back to what it started with, which `record` keeps
     /// ([`Checkpoint::set_start`](crate::Checkpoint::set_start)). It reads this receiver for its
     /// configuration alone, so it can be called after a [`reset`](Self::reset) too.
     ///
-    /// `told` is any [record](ChaseRecord): a [`Checkpoint`], or a layer's own.
+    /// `record` is any [record](ChaseRecord): a [`Checkpoint`], or a layer's own.
     ///
     /// # Errors
     ///
-    /// [`CapacityMismatch`] if `told` has other room than this receiver. Nothing is written.
+    /// [`CapacityMismatch`] if `record` has other room than this receiver. Nothing is written.
     ///
     /// # Examples
     ///
@@ -1073,16 +1076,16 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
     /// ```
     pub fn chase_to_start_paced<R: ChaseRecord>(
         &self,
-        told: &mut R,
+        record: &mut R,
         cursor: &mut ChaseCursor,
         emit: impl FnMut(Ump) -> ControlFlow<()>,
     ) -> Result<ControlFlow<()>, CapacityMismatch> {
-        self.check_record(told.channel_voice())?;
+        self.check_record(record.channel_voice())?;
         let modes = |channel: MidiChannel| self.start_modes[channel.index()];
         let protocol = cursor.protocol;
-        Ok(self.pace(told, cursor, emit, |told, from| {
+        Ok(self.pace(record, cursor, emit, |record, from| {
             // The target goes back to what it started with, which its record keeps.
-            let record = told.channel_voice();
+            let record = record.channel_voice();
             let source = End::<u8>::Start {
                 starts: &record.starts,
                 modes: &modes,
@@ -1098,19 +1101,19 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
         }))
     }
 
-    /// Lifts each pedal and switch (CC 64 to 69) that `told` says its target has down or on, a
-    /// message at a time, and keeps that in `told`. Every other value stays, for a stop that
+    /// Lifts each pedal and switch (CC 64 to 69) that `record` says its target has down or on, a
+    /// message at a time, and keeps that in `record`. Every other value stays, for a stop that
     /// keeps the sound of the place it stopped at.
     ///
     /// The messages are written in the protocol of `cursor`, on its Group, as
     /// [`chase_paced`](Self::chase_paced) writes them, and `emit` breaks as there. The cursor
-    /// does not move: what was lifted is off in `told`, so the next call goes on by itself.
+    /// does not move: what was lifted is off in `record`, so the next call goes on by itself.
     ///
-    /// `told` is any [record](ChaseRecord): a [`Checkpoint`], or a layer's own.
+    /// `record` is any [record](ChaseRecord): a [`Checkpoint`], or a layer's own.
     ///
     /// # Errors
     ///
-    /// [`CapacityMismatch`] if `told` has other room than this receiver. Nothing is written.
+    /// [`CapacityMismatch`] if `record` has other room than this receiver. Nothing is written.
     ///
     /// # Examples
     ///
@@ -1146,38 +1149,38 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
     /// ```
     pub fn lift_switches<R: ChaseRecord>(
         &self,
-        told: &mut R,
+        record: &mut R,
         cursor: &ChaseCursor,
         emit: impl FnMut(Ump) -> ControlFlow<()>,
     ) -> Result<ControlFlow<()>, CapacityMismatch> {
-        self.check_record(told.channel_voice())?;
+        self.check_record(record.channel_voice())?;
         // Its own places: what is lifted is recorded, so a `Break` needs no place kept.
         let mut walk = ChaseCursor {
             group: cursor.group,
             ..ChaseCursor::new(cursor.protocol)
         };
-        Ok(self.pace(told, &mut walk, emit, |told, from| {
-            next_down(told.channel_voice(), from)
+        Ok(self.pace(record, &mut walk, emit, |record, from| {
+            next_down(record.channel_voice(), from)
         }))
     }
 
     fn pace<R: ChaseRecord>(
         &self,
-        told: &mut R,
+        record: &mut R,
         cursor: &mut ChaseCursor,
         mut emit: impl FnMut(Ump) -> ControlFlow<()>,
         step: impl Fn(&R, u32) -> Option<Found>,
     ) -> ControlFlow<()> {
         let group = cursor.group.unwrap_or(self.group);
         // The record reads and keeps a parameter selection by the Group written on.
-        told.set_group(group);
+        record.set_group(group);
         loop {
             if cursor.current.is_none() {
                 let (channel, message) = match cursor.pending.take() {
                     Some(second) => second,
                     None => {
                         let found = (cursor.place != END)
-                            .then(|| step(told, cursor.place))
+                            .then(|| step(record, cursor.place))
                             .flatten();
                         let Some(found) = found else {
                             cursor.place = END;
@@ -1192,9 +1195,9 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
                                 .contains(&controller)
                                 .then(|| ChannelVoice::control_change(controller, value.into())),
                         };
-                        if told.skips_channel(found.channel)
+                        if record.skips_channel(found.channel)
                             || asked.is_some_and(|voice| {
-                                told.skips(found.channel, &voice, cursor.protocol)
+                                record.skips(found.channel, &voice, cursor.protocol)
                             })
                         {
                             continue;
@@ -1205,7 +1208,7 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
                 };
                 cursor.current = Some((channel, message));
             }
-            self.write_packet(group, told, cursor, &mut emit)?;
+            self.write_packet(group, record, cursor, &mut emit)?;
         }
     }
 
@@ -1214,7 +1217,7 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
     fn write_packet<R: ChaseRecord>(
         &self,
         group: Group,
-        told: &mut R,
+        record: &mut R,
         cursor: &mut ChaseCursor,
         emit: &mut impl FnMut(Ump) -> ControlFlow<()>,
     ) -> ControlFlow<()> {
@@ -1231,13 +1234,13 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
         // what the caller sends: the selection, and a Data Entry half that a new selection
         // ends. The message's own value is recorded whole below.
         if let Ok(Message::Midi1ChannelVoice(_, sent)) = packet.decode()
-            && let Some(voice) = told.translate(channel, sent)
+            && let Some(voice) = record.translate(channel, sent)
         {
-            told.record_sent(channel, voice);
+            record.record_sent(channel, voice);
         }
         if last {
             if let Wire::Voice(voice) = message {
-                told.record_sent(channel, voice);
+                record.record_sent(channel, voice);
             }
             cursor.current = None;
             cursor.part = 0;

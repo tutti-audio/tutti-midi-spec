@@ -135,7 +135,7 @@ fn a_controller_the_translator_takes_is_read_by_number() {
             value: U7::new(value).unwrap(),
         };
         let _ = receiver.translate(channel(0), message);
-        let read = receiver.channel(channel(0)).last_told(controller);
+        let read = receiver.channel(channel(0)).last_received(controller);
         let told = U7::new(value).map(ControlValue::from);
         assert_eq!(read, told, "CC {number}");
     }

@@ -604,7 +604,7 @@ impl ChannelSettings {
     /// played.set_controller_midi1(volume, U7::MIN);
     /// let mut other = ChannelSettings::DEFAULT;
     /// other.copy_controller(&played, volume);
-    /// assert_eq!(other.last_told(volume), played.last_told(volume));
+    /// assert_eq!(other.last_received(volume), played.last_received(volume));
     /// ```
     pub fn copy_controller(&mut self, from: &Self, controller: ControllerNumber) {
         let number = controller.get();
@@ -707,14 +707,14 @@ impl ChannelSettings {
     ///
     /// let mut channel = ChannelSettings::DEFAULT;
     /// let entry = ControllerNumber::DATA_ENTRY_MSB;
-    /// assert_eq!(channel.last_told(entry), None);
+    /// assert_eq!(channel.last_received(entry), None);
     /// channel.set_controller_midi1(entry, U7::new(12).unwrap());
-    /// assert_eq!(channel.last_told(entry), Some(ControlValue::from(U7::new(12).unwrap())));
+    /// assert_eq!(channel.last_received(entry), Some(ControlValue::from(U7::new(12).unwrap())));
     /// // Volume starts at 100, which nobody told the channel.
-    /// assert_eq!(channel.last_told(ControllerNumber::CHANNEL_VOLUME), None);
+    /// assert_eq!(channel.last_received(ControllerNumber::CHANNEL_VOLUME), None);
     /// ```
     #[must_use]
-    pub fn last_told(&self, number: ControllerNumber) -> Option<ControlValue> {
+    pub fn last_received(&self, number: ControllerNumber) -> Option<ControlValue> {
         self.told.contains(number).then(|| {
             let value = self.controllers[usize::from(number.get())];
             // The numbers with no value are never paired, whatever `pairs` starts with.
@@ -727,7 +727,7 @@ impl ChannelSettings {
     }
 
     /// Whether `controller` was told here and not in `from`.
-    pub(crate) fn newly_told(&self, from: &Self, controller: ControllerNumber) -> bool {
+    pub(crate) fn newly_received(&self, from: &Self, controller: ControllerNumber) -> bool {
         self.told.difference(from.told).contains(controller)
     }
 
@@ -1378,7 +1378,7 @@ impl ChannelSettings {
     /// both were told is written only if the values differ. There is one difference a chase
     /// cannot close: no message makes a number untold, so where `fresh` was told a number that
     /// was not told here, it is written only if the values differ, and the two stay apart in
-    /// [`last_told`](Self::last_told) and in equality. The numbers with no value of their own
+    /// [`last_received`](Self::last_received) and in equality. The numbers with no value of their own
     /// and the events are never written.
     ///
     /// # Examples
@@ -1960,7 +1960,7 @@ impl ChannelSettings {
 }
 
 /// Whether `controller` has no value here: CC 0, 6, 32, 38, 98 to 101 and 120 to 127. What
-/// last arrived under it is read with [`ChannelSettings::last_told`] alone.
+/// last arrived under it is read with [`ChannelSettings::last_received`] alone.
 pub(crate) const fn keeps_no_value(controller: ControllerNumber) -> bool {
     matches!(controller.get(), 0 | 6 | 32 | 38 | 98..=101 | 120..)
 }

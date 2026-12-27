@@ -173,7 +173,7 @@ fn a_start_carries_told_numbers() {
     start.set_controller(given, ControlValue::CENTER);
     let config = Config { start, ..POLY };
     let mut rig = Rig::new(config);
-    let told = |rig: &Rig, number| rig.receiver.channel(channel(0)).last_told(number);
+    let told = |rig: &Rig, number| rig.receiver.channel(channel(0)).last_received(number);
     assert_eq!(told(&rig, given), Some(ControlValue::CENTER));
     assert_eq!(told(&rig, other), None);
     assert_eq!(chase(&rig), []);
@@ -725,7 +725,7 @@ fn a_chase_leaves_each_number_told_as_the_source_was() {
             });
         assert_eq!(done, Ok(ControlFlow::Continue(())));
 
-        let read = |rig: &Rig, raw| rig.receiver.channel(channel(0)).last_told(number(raw));
+        let read = |rig: &Rig, raw| rig.receiver.channel(channel(0)).last_received(number(raw));
         assert_eq!(read(&source, 7), Some(seven(100)));
         assert_eq!(read(&source, 11), Some(seven(127)));
         for raw in [7, 39, 10, 11, 43] {

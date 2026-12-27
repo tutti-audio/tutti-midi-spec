@@ -303,7 +303,7 @@ impl<L: Layout> channel_voice::ChaseRecord for Checkpoint<L> {
 
 /// The record as General MIDI 2's walk sees it: the Member Channels, or every other channel.
 struct Pass<'a, R, L> {
-    told: &'a mut R,
+    record: &'a mut R,
     members: bool,
     to_start: bool,
     /// Whether the walk is the lift of the pedals, which no other walk writes for a zone.
@@ -313,11 +313,11 @@ struct Pass<'a, R, L> {
 
 impl<R: ChaseRecord<L>, L: Layout> channel_voice::ChaseRecord for Pass<'_, R, L> {
     fn channel_voice(&self) -> &channel_voice::Receiver<u8> {
-        self.told.channel_voice()
+        self.record.channel_voice()
     }
 
     fn set_group(&mut self, group: Group) {
-        self.told.set_group(group);
+        self.record.set_group(group);
     }
 
     fn translate(
@@ -325,18 +325,18 @@ impl<R: ChaseRecord<L>, L: Layout> channel_voice::ChaseRecord for Pass<'_, R, L>
         channel: MidiChannel,
         message: midi1_voice::Message,
     ) -> Option<ChannelVoice> {
-        self.told.translate(channel, message)
+        self.record.translate(channel, message)
     }
 
     fn record_sent(&mut self, channel: MidiChannel, message: ChannelVoice) {
-        self.told.record_sent(channel, message);
+        self.record.record_sent(channel, message);
     }
 
     fn skips(&self, channel: MidiChannel, message: &ChannelVoice, protocol: Protocol) -> bool {
-        if self.told.skips(channel, message, protocol) {
+        if self.record.skips(channel, message, protocol) {
             return true;
         }
-        let zones = self.told.mpe();
+        let zones = self.record.mpe();
         let Some((layout, manager)) = zones
             .zones
             .and_then(|layout| Some((layout, layout.manager_of(channel)?)))
@@ -371,35 +371,35 @@ impl<R: ChaseRecord<L>, L: Layout> channel_voice::ChaseRecord for Pass<'_, R, L>
 
     fn skips_channel(&self, channel: MidiChannel) -> bool {
         let member = self
-            .told
+            .record
             .mpe()
             .zones
             .and_then(|layout| layout.manager_of(channel))
             .is_some_and(|manager| manager != channel);
-        member != self.members || self.told.skips_channel(channel)
+        member != self.members || self.record.skips_channel(channel)
     }
 }
 
 impl<R: ChaseRecord<L>, L: Layout> universal_receiver::ChaseRecord for Pass<'_, R, L> {
     fn universal_receiver(&self) -> &universal_receiver::Receiver<u8> {
-        self.told.universal_receiver()
+        self.record.universal_receiver()
     }
 
     fn record_sent_universal(&mut self, sent: &Addressed) {
-        self.told.record_sent_universal(sent);
+        self.record.record_sent_universal(sent);
     }
 
     // A zone's routings go with its pedals, in their own stage.
     fn skips_routing(&self, channel: MidiChannel) -> bool {
-        let zones = self.told.mpe().zones;
+        let zones = self.record.mpe().zones;
         zones.is_some_and(|layout| layout.manager_of(channel).is_some())
-            || self.told.skips_routing(channel)
+            || self.record.skips_routing(channel)
     }
 }
 
 impl<R: ChaseRecord<L>, L: Layout> general_midi::ChaseRecord for Pass<'_, R, L> {
     fn general_midi(&self) -> &general_midi::Checkpoint {
-        self.told.general_midi()
+        self.record.general_midi()
     }
 
     // The walk over this one returns the target and begins the record anew, zones and all.
@@ -553,13 +553,13 @@ fn lowest_member<L: Layout>(layout: L, manager: MidiChannel) -> Option<MidiChann
         .find(|&channel| channel != manager)
 }
 
-/// What gives `channel` the Pitch Bend Sensitivity `wanted`, where `told` has another.
+/// What gives `channel` the Pitch Bend Sensitivity `wanted`, where `record` has another.
 fn sensitivity_message<R: universal_receiver::ChaseRecord>(
     channel: MidiChannel,
     wanted: PitchBendSensitivity,
-    told: &R,
+    record: &R,
 ) -> Option<ChannelVoice> {
-    let has = told
+    let has = record
         .universal_receiver()
         .channel_voice_receiver()
         .channel(channel);
@@ -627,9 +627,9 @@ impl<Id: Copy + Eq + core::hash::Hash, L: Layout> Receiver<Id, L> {
     /// [`receive_universal`](Self::receive_universal). It makes that record, so it allocates: it
     /// is for the control side. There are at most [`chase_messages`](Self::chase_messages).
     pub fn chase(&self, emit: impl FnMut(Ump)) {
-        let mut told = Checkpoint::new(self.general_midi.config())
+        let mut record = Checkpoint::new(self.general_midi.config())
             .with_initialized_layout(self.initialized_layout);
-        self.write_all(&mut told, false, emit);
+        self.write_all(&mut record, false, emit);
     }
 
     /// Writes the messages that bring this receiver back to the start of its configuration:
@@ -639,20 +639,20 @@ impl<Id: Copy + Eq + core::hash::Hash, L: Layout> Receiver<Id, L> {
     ///
     /// It makes that checkpoint, so it allocates: it is for the control side.
     pub fn chase_to_start(&self, emit: impl FnMut(Ump)) {
-        let mut told = self.checkpoint();
-        self.write_all(&mut told, true, emit);
+        let mut record = self.checkpoint();
+        self.write_all(&mut record, true, emit);
     }
 
-    fn write_all(&self, told: &mut Checkpoint<L>, to_start: bool, mut emit: impl FnMut(Ump)) {
+    fn write_all(&self, record: &mut Checkpoint<L>, to_start: bool, mut emit: impl FnMut(Ump)) {
         let mut cursor = ChaseCursor::default();
         // The record has this receiver's room, and the visitor breaks nowhere.
-        let _ = self.pace(told, &mut cursor, to_start, &mut |packet| {
+        let _ = self.pace(record, &mut cursor, to_start, &mut |packet| {
             emit(packet);
             ControlFlow::Continue(())
         });
     }
 
-    /// Writes what a target lacks of where this receiver is, from what it was told as `told`
+    /// Writes what a target lacks of where this receiver is, from what it was told as `record`
     /// has it, a packet at a time: `emit` takes each and breaks to stop, and the next call with
     /// the same `cursor` goes on. It allocates nothing and locks nothing.
     ///
@@ -665,15 +665,15 @@ impl<Id: Copy + Eq + core::hash::Hash, L: Layout> Receiver<Id, L> {
     ///
     /// # Errors
     ///
-    /// [`CapacityMismatch`](universal_receiver::CapacityMismatch) if `told` has other room than
+    /// [`CapacityMismatch`](universal_receiver::CapacityMismatch) if `record` has other room than
     /// this receiver. Nothing is written.
     pub fn chase_paced<R: ChaseRecord<L>>(
         &self,
-        told: &mut R,
+        record: &mut R,
         cursor: &mut ChaseCursor,
         mut emit: impl FnMut(Ump) -> ControlFlow<()>,
     ) -> Result<ControlFlow<()>, universal_receiver::CapacityMismatch> {
-        self.pace(told, cursor, false, &mut emit)
+        self.pace(record, cursor, false, &mut emit)
     }
 
     /// Writes the rest of the message `cursor` is part way through, and nothing more: see
@@ -683,11 +683,11 @@ impl<Id: Copy + Eq + core::hash::Hash, L: Layout> Receiver<Id, L> {
     ///
     /// # Errors
     ///
-    /// [`CapacityMismatch`](universal_receiver::CapacityMismatch) if `told` has other room than
+    /// [`CapacityMismatch`](universal_receiver::CapacityMismatch) if `record` has other room than
     /// this receiver. Nothing is written.
     pub fn finish_message<R: ChaseRecord<L>>(
         &self,
-        told: &mut R,
+        record: &mut R,
         cursor: &mut ChaseCursor,
         emit: impl FnMut(Ump) -> ControlFlow<()>,
     ) -> Result<ControlFlow<()>, universal_receiver::CapacityMismatch> {
@@ -695,38 +695,38 @@ impl<Id: Copy + Eq + core::hash::Hash, L: Layout> Receiver<Id, L> {
         let group = cursor.group.unwrap_or(self.group);
         cursor.walk = cursor.walk.with_group(group);
         self.general_midi
-            .finish_message(told, &mut cursor.walk, emit)
+            .finish_message(record, &mut cursor.walk, emit)
     }
 
-    /// Writes what brings a target, from what it was told as `told` has it, back to the start
+    /// Writes what brings a target, from what it was told as `record` has it, back to the start
     /// of this receiver's configuration and initialized layout. It is paced as
     /// [`chase_paced`](Self::chase_paced) is.
     ///
     /// # Errors
     ///
-    /// [`CapacityMismatch`](universal_receiver::CapacityMismatch) if `told` has other room than
+    /// [`CapacityMismatch`](universal_receiver::CapacityMismatch) if `record` has other room than
     /// this receiver. Nothing is written.
     pub fn chase_to_start_paced<R: ChaseRecord<L>>(
         &self,
-        told: &mut R,
+        record: &mut R,
         cursor: &mut ChaseCursor,
         mut emit: impl FnMut(Ump) -> ControlFlow<()>,
     ) -> Result<ControlFlow<()>, universal_receiver::CapacityMismatch> {
-        self.pace(told, cursor, true, &mut emit)
+        self.pace(record, cursor, true, &mut emit)
     }
 
-    /// Lifts each pedal and switch the target of `told` has down
+    /// Lifts each pedal and switch the target of `record` has down
     /// ([`general_midi::Receiver::lift_switches`]), in the protocol of `cursor` and on its
     /// Group. A zone's are written on its Manager Channel: a Member Channel takes none of its
     /// own (M1-100 section 2.3.1).
     ///
     /// # Errors
     ///
-    /// [`CapacityMismatch`](universal_receiver::CapacityMismatch) if `told` has other room than
+    /// [`CapacityMismatch`](universal_receiver::CapacityMismatch) if `record` has other room than
     /// this receiver. Nothing is written.
     pub fn lift_switches<R: ChaseRecord<L>>(
         &self,
-        told: &mut R,
+        record: &mut R,
         cursor: &ChaseCursor,
         emit: impl FnMut(Ump) -> ControlFlow<()>,
     ) -> Result<ControlFlow<()>, universal_receiver::CapacityMismatch> {
@@ -735,7 +735,7 @@ impl<Id: Copy + Eq + core::hash::Hash, L: Layout> Receiver<Id, L> {
             walk = walk.with_group(group);
         }
         let mut pass = Pass {
-            told,
+            record,
             members: false,
             to_start: false,
             lifting: true,
@@ -746,14 +746,16 @@ impl<Id: Copy + Eq + core::hash::Hash, L: Layout> Receiver<Id, L> {
 
     fn pace<R: ChaseRecord<L>>(
         &self,
-        told: &mut R,
+        record: &mut R,
         cursor: &mut ChaseCursor,
         to_start: bool,
         emit: &mut dyn FnMut(Ump) -> ControlFlow<()>,
     ) -> Result<ControlFlow<()>, universal_receiver::CapacityMismatch> {
-        self.general_midi.universal_receiver().check_record(told)?;
+        self.general_midi
+            .universal_receiver()
+            .check_record(record)?;
         let group = cursor.group.unwrap_or(self.group);
-        told.set_group(group);
+        record.set_group(group);
         let source = layout_of(
             self.zones,
             self.general_midi
@@ -762,7 +764,7 @@ impl<Id: Copy + Eq + core::hash::Hash, L: Layout> Receiver<Id, L> {
         );
         loop {
             if cursor.walk.sending.is_some() {
-                if write_packet(group, told, &mut cursor.walk, emit).is_break() {
+                if write_packet(group, record, &mut cursor.walk, emit).is_break() {
                     return Ok(ControlFlow::Break(()));
                 }
                 continue;
@@ -777,7 +779,7 @@ impl<Id: Copy + Eq + core::hash::Hash, L: Layout> Receiver<Id, L> {
             match cursor.stage {
                 Stage::Return => {
                     // As General MIDI 2's walk returns first: see there.
-                    if !to_start && self.general_midi.returns_first(told) {
+                    if !to_start && self.general_midi.returns_first(record) {
                         cursor.returning = true;
                         continue;
                     }
@@ -788,7 +790,7 @@ impl<Id: Copy + Eq + core::hash::Hash, L: Layout> Receiver<Id, L> {
                         continue;
                     };
                     let wanted = configuration(target, kind);
-                    let has = configuration(told.mpe().zones, kind);
+                    let has = configuration(record.mpe().zones, kind);
                     // Each deactivation before the first configuration.
                     let message = match cursor.place {
                         0 | 1 => (wanted.is_none() && has.is_some())
@@ -819,7 +821,7 @@ impl<Id: Copy + Eq + core::hash::Hash, L: Layout> Receiver<Id, L> {
                     }
                     let members = cursor.stage == Stage::Members;
                     let mut pass = Pass {
-                        told: &mut *told,
+                        record: &mut *record,
                         members,
                         to_start,
                         lifting: false,
@@ -871,9 +873,9 @@ impl<Id: Copy + Eq + core::hash::Hash, L: Layout> Receiver<Id, L> {
                         // Channels are walked.
                         None => {
                             let apart =
-                                members().any(|channel| self.apart(channel, to_start, told));
+                                members().any(|channel| self.apart(channel, to_start, record));
                             let wanted = !to_start && self.monophonic[manager.index()];
-                            let poly = !told.mpe().monophonic[manager.index()];
+                            let poly = !record.mpe().monophonic[manager.index()];
                             lowest_member(zones, manager)
                                 .filter(|_| poly && (apart || wanted))
                                 .map(|lowest| (lowest, mode_message(true)))
@@ -883,10 +885,10 @@ impl<Id: Copy + Eq + core::hash::Hash, L: Layout> Receiver<Id, L> {
                             .and_then(MidiChannel::new)
                             .filter(|&channel| {
                                 members().any(|member| member == channel)
-                                    && self.apart(channel, to_start, told)
+                                    && self.apart(channel, to_start, record)
                             })
                             .map(|channel| {
-                                let (program, lsb) = self.wanted_program(channel, to_start, told);
+                                let (program, lsb) = self.wanted_program(channel, to_start, record);
                                 let msb = self.general_midi.program(channel).bank.msb;
                                 let bank = Some(Bank { msb, lsb });
                                 (channel, ChannelVoice::ProgramChange { program, bank })
@@ -909,10 +911,10 @@ impl<Id: Copy + Eq + core::hash::Hash, L: Layout> Receiver<Id, L> {
                     };
                     cursor.place += 1;
                     let channels = channels_of(zones, manager);
-                    if !self.unlike(channels, to_start, cursor.protocol, told) {
+                    if !self.unlike(channels, to_start, cursor.protocol, record) {
                         continue;
                     }
-                    cursor.walk.sending = self.lift(manager, channels, step, to_start, told);
+                    cursor.walk.sending = self.lift(manager, channels, step, to_start, record);
                 }
                 Stage::Sensitivities => {
                     let Some(channel) = u8::try_from(cursor.place).ok().and_then(MidiChannel::new)
@@ -923,7 +925,7 @@ impl<Id: Copy + Eq + core::hash::Hash, L: Layout> Receiver<Id, L> {
                     cursor.place += 1;
                     cursor.walk.sending = target
                         .and_then(|zones| zones.pitch_bend_sensitivity(channel))
-                        .and_then(|wanted| sensitivity_message(channel, wanted, told))
+                        .and_then(|wanted| sensitivity_message(channel, wanted, record))
                         .map(|voice| Sending::voice(channel, voice));
                 }
                 Stage::Routings => {
@@ -941,7 +943,7 @@ impl<Id: Copy + Eq + core::hash::Hash, L: Layout> Receiver<Id, L> {
                     };
                     // Asked once: the zone's messages are then written to their end.
                     if step == 0
-                        && !self.unlike(channels_of(zones, manager), false, cursor.protocol, told)
+                        && !self.unlike(channels_of(zones, manager), false, cursor.protocol, record)
                     {
                         cursor.place = next_zone;
                         continue;
@@ -979,14 +981,14 @@ impl<Id: Copy + Eq + core::hash::Hash, L: Layout> Receiver<Id, L> {
                     } else {
                         self.monophonic[manager.index()]
                     };
-                    if wanted != told.mpe().monophonic[manager.index()] {
+                    if wanted != record.mpe().monophonic[manager.index()] {
                         cursor.walk.sending = lowest_member(zones, manager)
                             .map(|lowest| Sending::voice(lowest, mode_message(wanted)));
                     }
                 }
                 Stage::End => {
-                    if to_start && told.return_due() {
-                        told.start_anew();
+                    if to_start && record.return_due() {
+                        record.start_anew();
                     }
                     if !cursor.returning {
                         return Ok(ControlFlow::Continue(()));
@@ -1010,9 +1012,9 @@ impl<Id: Copy + Eq + core::hash::Hash, L: Layout> Receiver<Id, L> {
         channels: Set<MidiChannel>,
         step: usize,
         to_start: bool,
-        told: &R,
+        record: &R,
     ) -> Option<Sending> {
-        let record = told.universal_receiver();
+        let record = record.universal_receiver();
         if let Some(&pedal) = step
             .checked_sub(2 * ROUTE_STEPS)
             .and_then(|at| PEDALS.get(at))
@@ -1065,33 +1067,34 @@ impl<Id: Copy + Eq + core::hash::Hash, L: Layout> Receiver<Id, L> {
         &self,
         channel: MidiChannel,
         to_start: bool,
-        told: &R,
+        record: &R,
     ) -> (U7, U7) {
         if to_start {
-            let record = told.universal_receiver().channel_voice_receiver();
+            let record = record.universal_receiver().channel_voice_receiver();
             numbers(record.start(channel).program())
         } else {
             selected(self.general_midi.universal_receiver(), channel)
         }
     }
 
-    /// Whether `told` has another program on `channel`.
-    fn apart<R: ChaseRecord<L>>(&self, channel: MidiChannel, to_start: bool, told: &R) -> bool {
-        self.wanted_program(channel, to_start, told) != selected(told.universal_receiver(), channel)
+    /// Whether `record` has another program on `channel`.
+    fn apart<R: ChaseRecord<L>>(&self, channel: MidiChannel, to_start: bool, record: &R) -> bool {
+        self.wanted_program(channel, to_start, record)
+            != selected(record.universal_receiver(), channel)
     }
 
-    /// Whether `told` has a pedal or a routing of one of `channels` otherwise than this
+    /// Whether `record` has a pedal or a routing of one of `channels` otherwise than this
     /// receiver does, or than at the start: what the walk cannot set without the pedals lifted.
     fn unlike<R: ChaseRecord<L>>(
         &self,
         channels: Set<MidiChannel>,
         to_start: bool,
         protocol: Protocol,
-        told: &R,
+        record: &R,
     ) -> bool {
         let universal = self.general_midi.universal_receiver();
         let state = universal.channel_voice_receiver();
-        let record = told.universal_receiver();
+        let record = record.universal_receiver();
         let has = record.channel_voice_receiver();
         // A MIDI 1.0 target has a value only to the 7 bits it is sent.
         let as_sent = |value: ControlValue| match protocol {
@@ -1164,7 +1167,7 @@ impl<Id: Copy + Eq + core::hash::Hash, L: Layout> Receiver<Id, L> {
             let voice = match state.routed_timbre(channel) {
                 Some(routed) => Some(routed.position),
                 None => (value != initial.controller(controller)
-                    || state.channel(channel).last_told(controller).is_some())
+                    || state.channel(channel).last_received(controller).is_some())
                 .then_some(value),
             };
             if let Some(value) = voice {
@@ -1233,7 +1236,7 @@ impl<Id: Copy + Eq + core::hash::Hash, L: Layout> Receiver<Id, L> {
             .into_iter()
             .flatten()
             .any(|number| {
-                state.last_told(number).is_some()
+                state.last_received(number).is_some()
                     || state.controller(number) != initial.controller(number)
             })
     }
@@ -1266,7 +1269,7 @@ impl<Id: Copy + Eq + core::hash::Hash, L: Layout> Receiver<Id, L> {
                     .channel_voice_receiver()
                     .channel(channel);
                 let initial = self.general_midi.initial_values();
-                let written = state.last_told(controller).is_some()
+                let written = state.last_received(controller).is_some()
                     || value != initial.controller(controller)
                     || self.moved_from_start(manager, controller);
                 // The pedals are where the walk left them. A lifted switch of the Manager

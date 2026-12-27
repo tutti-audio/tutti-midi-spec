@@ -278,7 +278,7 @@ impl Default for ChaseCursor {
 /// through, if it has one, and has the record read it.
 fn write_packet<R: ChaseRecord>(
     group: Group,
-    told: &mut R,
+    record: &mut R,
     cursor: &mut ChaseCursor,
     emit: &mut dyn FnMut(Ump) -> ControlFlow<()>,
 ) -> ControlFlow<()> {
@@ -289,13 +289,13 @@ fn write_packet<R: ChaseRecord>(
         cursor.sending = None;
         return ControlFlow::Continue(());
     };
-    record(told, cursor, sending, packet, last);
+    keep_sent(record, cursor, sending, packet, last);
     emit(packet)
 }
 
 /// Has the record read `packet`, and the whole message with its last.
-fn record<R: ChaseRecord>(
-    told: &mut R,
+fn keep_sent<R: ChaseRecord>(
+    record: &mut R,
     cursor: &mut ChaseCursor,
     sending: Sending,
     packet: Ump,
@@ -305,7 +305,7 @@ fn record<R: ChaseRecord>(
         Sending::Payload(index) => {
             cursor.sending = (!last).then_some(Sending::Payload(index.saturating_add(1)));
             if last && let Read::Universal(sent) = universal::read(cursor.payload.as_slice()) {
-                told.record_sent_universal(&sent);
+                record.record_sent_universal(&sent);
             }
         }
         Sending::Voice {
@@ -315,12 +315,12 @@ fn record<R: ChaseRecord>(
         } => {
             // The record of a MIDI 1.0 target reads each packet as the target does.
             if let Ok(Message::Midi1ChannelVoice(_, sent)) = packet.decode()
-                && let Some(read) = told.translate(channel, sent)
+                && let Some(read) = record.translate(channel, sent)
             {
-                told.record_sent(channel, read);
+                record.record_sent(channel, read);
             }
             if last {
-                told.record_sent(channel, voice);
+                record.record_sent(channel, voice);
             }
             cursor.sending = (!last).then_some(Sending::Voice {
                 channel,
@@ -421,11 +421,11 @@ fn non_real_time(message: NonRealTime) -> Next {
 
 fn next_dls<Id: Copy + Eq + core::hash::Hash>(
     source: Source<'_, Id>,
-    told: &Receiver<u8>,
+    record: &Receiver<u8>,
     place: u32,
 ) -> Option<Next> {
     let dls = source.0.map_or(Dls::Off, |source| source.dls);
-    let message = match (place, dls, told.dls) {
+    let message = match (place, dls, record.dls) {
         (0, Dls::On { .. }, Dls::Off) => dls::Message::On,
         (0, Dls::Off, Dls::On { .. }) => dls::Message::Off,
         (
@@ -459,13 +459,13 @@ fn played(table: &KeyTable, key: NoteNumber) -> FrequencyData {
 
 fn next_tuning<Id: Copy + Eq + core::hash::Hash>(
     source: Source<'_, Id>,
-    told: &Receiver<u8>,
+    record: &Receiver<u8>,
     bank: U7,
     program: U7,
 ) -> Option<Next> {
     let equal = KeyTable::equal_temperament();
     let stored = |of: &Store| of.is_stored(bank, program);
-    if !source.0.is_some_and(|source| stored(&source.store)) && !stored(&told.store) {
+    if !source.0.is_some_and(|source| stored(&source.store)) && !stored(&record.store) {
         return None;
     }
     let (table, name) = match source.0 {
@@ -475,8 +475,8 @@ fn next_tuning<Id: Copy + Eq + core::hash::Hash>(
         ),
         None => (&equal, Name::BLANK),
     };
-    let kept = told.store.table(bank, program)?;
-    let named = told.store.name(bank, program)? != name;
+    let kept = record.store.table(bank, program)?;
+    let named = record.store.name(bank, program)? != name;
     if !named && table == kept {
         return None;
     }
@@ -520,7 +520,7 @@ fn next_tuning<Id: Copy + Eq + core::hash::Hash>(
 
 fn next_scale_octave<Id: Copy + Eq + core::hash::Hash>(
     source: Source<'_, Id>,
-    told: &Receiver<u8>,
+    record: &Receiver<u8>,
     place: u32,
 ) -> Option<Next> {
     let channel = u8::try_from(place).ok().and_then(MidiChannel::new)?;
@@ -530,12 +530,12 @@ fn next_scale_octave<Id: Copy + Eq + core::hash::Hash>(
         })
     };
     let tuning = wanted(channel);
-    if scale_octave(&told.store, channel) == tuning {
+    if scale_octave(&record.store, channel) == tuning {
         return None;
     }
     // One message for every channel that is to have this tuning and does not.
     let channels: Set<MidiChannel> = MidiChannel::all()
-        .filter(|&other| wanted(other) == tuning && scale_octave(&told.store, other) != tuning)
+        .filter(|&other| wanted(other) == tuning && scale_octave(&record.store, other) != tuning)
         .collect();
     Some(non_real_time(scale_octave_message(channels, tuning)))
 }
@@ -562,13 +562,13 @@ fn scale_octave_message(channels: Set<MidiChannel>, tuning: [Semitones; 12]) -> 
 
 fn next_position<Id: Copy + Eq + core::hash::Hash>(
     source: Source<'_, Id>,
-    told: &Receiver<u8>,
+    record: &Receiver<u8>,
     midi1: bool,
     place: u32,
 ) -> Option<Next> {
     let channel = u8::try_from(place / 2).ok().and_then(MidiChannel::new)?;
     let wanted = source.routing(channel).control_change?;
-    let kept = told.controller_destinations(channel).control_change;
+    let kept = record.controller_destinations(channel).control_change;
     if place.is_multiple_of(2) {
         // A route that waited for the channel voice state.
         let waits = midi1 && waits(wanted.controller);
@@ -620,7 +620,7 @@ const UNDEFINED: [u8; 21] = [
 
 fn next_keys<Id: Copy + Eq + core::hash::Hash>(
     source: Source<'_, Id>,
-    told: &Receiver<u8>,
+    record: &Receiver<u8>,
     place: u32,
 ) -> Option<Next> {
     let channel = u8::try_from(place / 128).ok().and_then(MidiChannel::new)?;
@@ -636,11 +636,11 @@ fn next_keys<Id: Copy + Eq + core::hash::Hash>(
             .flat_map(|s| s.key_values(channel, key))
     };
     for control in wanted() {
-        if told.key_value(channel, key, control.controller) != Some(control.value) {
+        if record.key_value(channel, key, control.controller) != Some(control.value) {
             add(control);
         }
     }
-    for control in told.key_values(channel, key) {
+    for control in record.key_values(channel, key) {
         let value = const { U7::new(0x40).unwrap() };
         if relative(control.controller)
             && control.value != value
@@ -667,9 +667,9 @@ fn relative(controller: key_based::ControllerNumber) -> bool {
 
 fn next_mip<Id: Copy + Eq + core::hash::Hash>(
     source: Source<'_, Id>,
-    told: &Receiver<u8>,
+    record: &Receiver<u8>,
 ) -> Option<Next> {
-    let table = match (source.0.and_then(|source| source.mip), told.mip) {
+    let table = match (source.0.and_then(|source| source.mip), record.mip) {
         (Some(wanted), kept) if kept != Some(wanted) => wanted,
         (None, Some(kept)) if kept != mutes_none() => mutes_none(),
         _ => return None,
@@ -719,8 +719,8 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
     /// assert_eq!(packets, 1);
     /// ```
     pub fn chase(&self, emit: impl FnMut(Ump)) {
-        let mut told = Checkpoint::new(self.config);
-        self.write_all(&mut told, false, emit);
+        let mut record = Checkpoint::new(self.config);
+        self.write_all(&mut record, false, emit);
     }
 
     /// Writes the messages that bring this receiver back to the start of its configuration:
@@ -749,20 +749,20 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
     /// assert_eq!(packets, 0);
     /// ```
     pub fn chase_to_start(&self, emit: impl FnMut(Ump)) {
-        let mut told = self.checkpoint();
-        self.write_all(&mut told, true, emit);
+        let mut record = self.checkpoint();
+        self.write_all(&mut record, true, emit);
     }
 
-    fn write_all(&self, told: &mut Checkpoint, to_start: bool, mut emit: impl FnMut(Ump)) {
+    fn write_all(&self, record: &mut Checkpoint, to_start: bool, mut emit: impl FnMut(Ump)) {
         let mut cursor = ChaseCursor::default();
         // The record has this receiver's room, and the visitor breaks nowhere.
-        let _ = self.pace(told, &mut cursor, to_start, &mut |packet| {
+        let _ = self.pace(record, &mut cursor, to_start, &mut |packet| {
             emit(packet);
             ControlFlow::Continue(())
         });
     }
 
-    /// Writes what a target lacks of where this receiver is, from what it was told as `told`
+    /// Writes what a target lacks of where this receiver is, from what it was told as `record`
     /// has it, a packet at a time: `emit` takes each and breaks to stop, and the next call with
     /// the same `cursor` goes on. It allocates nothing and locks nothing.
     ///
@@ -805,11 +805,11 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
     ///   chase.
     /// - **Equal temperament after a reset** is said by no message here.
     ///
-    /// `told` is any [record](ChaseRecord): a [`Checkpoint`], or a layer's own.
+    /// `record` is any [record](ChaseRecord): a [`Checkpoint`], or a layer's own.
     ///
     /// # Errors
     ///
-    /// [`CapacityMismatch`] if `told` has other room than this receiver. Nothing is written.
+    /// [`CapacityMismatch`] if `record` has other room than this receiver. Nothing is written.
     ///
     /// # Examples
     ///
@@ -843,12 +843,12 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
     /// ```
     pub fn chase_paced<R: ChaseRecord>(
         &self,
-        told: &mut R,
+        record: &mut R,
         cursor: &mut ChaseCursor,
         mut emit: impl FnMut(Ump) -> ControlFlow<()>,
     ) -> Result<ControlFlow<()>, CapacityMismatch> {
-        self.check_record(told)?;
-        self.pace(told, cursor, false, &mut emit)
+        self.check_record(record)?;
+        self.pace(record, cursor, false, &mut emit)
     }
 
     /// Writes the rest of the message `cursor` is part way through, a System Exclusive one
@@ -860,39 +860,39 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
     ///
     /// # Errors
     ///
-    /// [`CapacityMismatch`] if `told` has other room than this receiver. Nothing is written.
+    /// [`CapacityMismatch`] if `record` has other room than this receiver. Nothing is written.
     pub fn finish_message<R: ChaseRecord>(
         &self,
-        told: &mut R,
+        record: &mut R,
         cursor: &mut ChaseCursor,
         mut emit: impl FnMut(Ump) -> ControlFlow<()>,
     ) -> Result<ControlFlow<()>, CapacityMismatch> {
-        self.check_record(told)?;
+        self.check_record(record)?;
         let group = cursor.group.unwrap_or_else(|| self.channel_voice.group());
-        told.set_group(group);
+        record.set_group(group);
         while cursor.sending.is_some() {
-            if write_packet(group, told, cursor, &mut emit).is_break() {
+            if write_packet(group, record, cursor, &mut emit).is_break() {
                 return Ok(ControlFlow::Break(()));
             }
         }
         // The channel voice walk keeps its own.
         Ok(self
             .channel_voice
-            .finish_message(told, &mut cursor.base, emit)?)
+            .finish_message(record, &mut cursor.base, emit)?)
     }
 
-    /// Writes what brings a target, from what it was told as `told` has it, back to the start
+    /// Writes what brings a target, from what it was told as `record` has it, back to the start
     /// of this receiver's configuration: equal temperament with no names, the default Master
     /// settings, no route, no key value, DLS off and no table, and the channel voice start
     /// ([`channel_voice::Receiver::chase_to_start_paced`](tutti_midi_receiver::Receiver::chase_to_start_paced)).
     /// It is paced as [`chase_paced`](Self::chase_paced) is, and what stays is what stays
     /// there, the source being one that was told nothing.
     ///
-    /// `told` is any [record](ChaseRecord): a [`Checkpoint`], or a layer's own.
+    /// `record` is any [record](ChaseRecord): a [`Checkpoint`], or a layer's own.
     ///
     /// # Errors
     ///
-    /// [`CapacityMismatch`] if `told` has other room than this receiver. Nothing is written.
+    /// [`CapacityMismatch`] if `record` has other room than this receiver. Nothing is written.
     ///
     /// # Examples
     ///
@@ -919,22 +919,22 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
     /// ```
     pub fn chase_to_start_paced<R: ChaseRecord>(
         &self,
-        told: &mut R,
+        record: &mut R,
         cursor: &mut ChaseCursor,
         mut emit: impl FnMut(Ump) -> ControlFlow<()>,
     ) -> Result<ControlFlow<()>, CapacityMismatch> {
-        self.check_record(told)?;
-        self.pace(told, cursor, true, &mut emit)
+        self.check_record(record)?;
+        self.pace(record, cursor, true, &mut emit)
     }
 
-    /// Lifts each pedal and switch the target of `told` has down
+    /// Lifts each pedal and switch the target of `record` has down
     /// ([`channel_voice::Receiver::lift_switches`](tutti_midi_receiver::Receiver::lift_switches)).
     ///
-    /// `told` is any [record](ChaseRecord): a [`Checkpoint`], or a layer's own.
+    /// `record` is any [record](ChaseRecord): a [`Checkpoint`], or a layer's own.
     ///
     /// # Errors
     ///
-    /// [`CapacityMismatch`] if `told` has other room than this receiver. Nothing is written.
+    /// [`CapacityMismatch`] if `record` has other room than this receiver. Nothing is written.
     ///
     /// # Examples
     ///
@@ -959,21 +959,23 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
     /// ```
     pub fn lift_switches<R: ChaseRecord>(
         &self,
-        told: &mut R,
+        record: &mut R,
         cursor: &ChaseCursor,
         emit: impl FnMut(Ump) -> ControlFlow<()>,
     ) -> Result<ControlFlow<()>, CapacityMismatch> {
-        self.check_record(told)?;
-        Ok(self.channel_voice.lift_switches(told, &cursor.base, emit)?)
+        self.check_record(record)?;
+        Ok(self
+            .channel_voice
+            .lift_switches(record, &cursor.base, emit)?)
     }
 
-    /// Whether `told` has this receiver's room, which each paced call asks before it writes.
+    /// Whether `record` has this receiver's room, which each paced call asks before it writes.
     ///
     /// # Errors
     ///
     /// [`CapacityMismatch`] with the first room that differs.
-    pub fn check_record<R: ChaseRecord>(&self, told: &R) -> Result<(), CapacityMismatch> {
-        let record = told.universal_receiver();
+    pub fn check_record<R: ChaseRecord>(&self, record: &R) -> Result<(), CapacityMismatch> {
+        let record = record.universal_receiver();
         self.channel_voice.check_record(&record.channel_voice)?;
         if self.store.capacity() != record.store.capacity() {
             return Err(CapacityMismatch::Tuning {
@@ -992,16 +994,16 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
 
     fn pace<R: ChaseRecord>(
         &self,
-        told: &mut R,
+        record: &mut R,
         cursor: &mut ChaseCursor,
         to_start: bool,
         emit: &mut dyn FnMut(Ump) -> ControlFlow<()>,
     ) -> Result<ControlFlow<()>, CapacityMismatch> {
         let group = cursor.group.unwrap_or_else(|| self.channel_voice.group());
-        told.set_group(group);
+        record.set_group(group);
         loop {
             if cursor.sending.is_some() {
-                if write_packet(group, told, cursor, emit).is_break() {
+                if write_packet(group, record, cursor, emit).is_break() {
                     return Ok(ControlFlow::Break(()));
                 }
                 continue;
@@ -1010,9 +1012,9 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
                 let base = &mut cursor.base;
                 let flow = if to_start {
                     self.channel_voice
-                        .chase_to_start_paced(told, base, &mut *emit)?
+                        .chase_to_start_paced(record, base, &mut *emit)?
                 } else {
-                    self.channel_voice.chase_paced(told, base, &mut *emit)?
+                    self.channel_voice.chase_paced(record, base, &mut *emit)?
                 };
                 if flow.is_break() {
                     return Ok(flow);
@@ -1022,9 +1024,9 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
             }
             let source = Source((!to_start).then_some(self));
             let unrouted = MidiChannel::all()
-                .filter(|&channel| told.skips_routing(channel))
+                .filter(|&channel| record.skips_routing(channel))
                 .collect();
-            match self.next(source, told.universal_receiver(), unrouted, cursor) {
+            match self.next(source, record.universal_receiver(), unrouted, cursor) {
                 Some(Next::Universal(message)) => {
                     let addressed = Addressed {
                         device_id: Recipient::AllCall,
@@ -1033,7 +1035,7 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
                     cursor.keep(&addressed);
                 }
                 Some(Next::Addressed(addressed)) => cursor.keep(&addressed),
-                Some(Next::Voice(channel, _)) if told.skips_channel(channel) => {}
+                Some(Next::Voice(channel, _)) if record.skips_channel(channel) => {}
                 Some(Next::Voice(channel, voice)) => {
                     cursor.sending = Some(Sending::Voice {
                         channel,
@@ -1053,8 +1055,8 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
     }
 
     /// The bank and program of a tuning stage's `place`.
-    fn tuning_at(&self, told: &Receiver<u8>, place: u32) -> Option<(U7, U7)> {
-        let programs = u32::from(told.store.capacity().programs().get());
+    fn tuning_at(&self, record: &Receiver<u8>, place: u32) -> Option<(U7, U7)> {
+        let programs = u32::from(record.store.capacity().programs().get());
         let bank = u8::try_from(place / programs).ok().and_then(U7::new)?;
         let program = u8::try_from(place % programs).ok().and_then(U7::new)?;
         Some((bank, program))
@@ -1075,7 +1077,7 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
     fn next(
         &self,
         source: Source<'_, Id>,
-        told: &Receiver<u8>,
+        record: &Receiver<u8>,
         unrouted: Set<MidiChannel>,
         cursor: &mut ChaseCursor,
     ) -> Option<Next> {
@@ -1102,39 +1104,40 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
             if cursor.stage == Stage::Keys && place.is_multiple_of(128) {
                 let channel = place as usize..place as usize + 128;
                 let none = |of: &ValuePool| of.is_empty_in(channel.clone());
-                if source.0.is_none_or(|source| none(&source.keys)) && none(&told.keys) {
+                if source.0.is_none_or(|source| none(&source.keys)) && none(&record.keys) {
                     cursor.place = place + 128;
                     continue;
                 }
             }
             let found = match cursor.stage {
-                Stage::Dls => next_dls(source, told, place),
+                Stage::Dls => next_dls(source, record, place),
                 Stage::Tuning => u8::try_from(place)
                     .ok()
                     .and_then(MidiChannel::new)
                     .map(|channel| self.selection(channel, source.0.is_none()))
-                    .and_then(|(bank, program)| next_tuning(source, told, bank, program)),
+                    .and_then(|(bank, program)| next_tuning(source, record, bank, program)),
                 Stage::UnselectedTuning => self
-                    .tuning_at(told, place)
+                    .tuning_at(record, place)
                     // Whether it is stored is asked first: most places hold nothing.
                     .filter(|&(bank, program)| {
                         let stored = |of: &Store| of.is_stored(bank, program);
-                        source.0.is_some_and(|source| stored(&source.store)) || stored(&told.store)
+                        source.0.is_some_and(|source| stored(&source.store))
+                            || stored(&record.store)
                     })
                     .filter(|&at| {
                         let to_start = source.0.is_none();
                         MidiChannel::all().all(|channel| self.selection(channel, to_start) != at)
                     })
-                    .and_then(|(bank, program)| next_tuning(source, told, bank, program)),
-                Stage::Master => self.next_master(source, told, place),
-                Stage::ScaleOctave => next_scale_octave(source, told, place),
+                    .and_then(|(bank, program)| next_tuning(source, record, bank, program)),
+                Stage::Master => self.next_master(source, record, place),
+                Stage::ScaleOctave => next_scale_octave(source, record, place),
                 // The poly pressure routing, `place % 3 == 1`, is every channel's.
                 Stage::Routes if place % 3 != 1 && skipped(unrouted, place / 3) => None,
                 Stage::Positions if skipped(unrouted, place / 2) => None,
-                Stage::Routes => self.next_route(source, told, midi1, place),
-                Stage::Positions => next_position(source, told, midi1, place),
-                Stage::Keys => next_keys(source, told, place),
-                Stage::Mip => next_mip(source, told),
+                Stage::Routes => self.next_route(source, record, midi1, place),
+                Stage::Positions => next_position(source, record, midi1, place),
+                Stage::Keys => next_keys(source, record, place),
+                Stage::Mip => next_mip(source, record),
                 Stage::Channels | Stage::End => None,
             };
             if found.is_some() {
@@ -1301,9 +1304,14 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
         self.chase_universal(Universal::NonRealTime(message), emit);
     }
 
-    fn next_master(&self, source: Source<'_, Id>, told: &Receiver<u8>, place: u32) -> Option<Next> {
+    fn next_master(
+        &self,
+        source: Source<'_, Id>,
+        record: &Receiver<u8>,
+        place: u32,
+    ) -> Option<Next> {
         let wanted = source.0.map_or_else(Master::new, |source| source.master);
-        let kept = told.master;
+        let kept = record.master;
         let mut one = MasterSettings::default();
         let (differs, setting) = match place {
             0 | 1 => {
@@ -1337,13 +1345,13 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
     fn next_route(
         &self,
         source: Source<'_, Id>,
-        told: &Receiver<u8>,
+        record: &Receiver<u8>,
         midi1: bool,
         place: u32,
     ) -> Option<Next> {
         let channel = u8::try_from(place / 3).ok().and_then(MidiChannel::new)?;
         let wanted = source.routing(channel);
-        let kept = told.controller_destinations(channel);
+        let kept = record.controller_destinations(channel);
         let control = wanted.control_change;
         match place % 3 {
             0 => (wanted.channel_pressure != kept.channel_pressure).then(|| {

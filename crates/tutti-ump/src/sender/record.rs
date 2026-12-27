@@ -99,7 +99,7 @@ impl Record {
     }
 
     /// Returns how many messages [`for_each_release`](Self::for_each_release) gives now: a
-    /// Note Off for each note sounding and a lift for each pedal left down that keeps one.
+    /// Note Off for each note sounding and a lift for each pedal left down that may keep one.
     ///
     /// After a [`release`](Self::release) that the output refused some of, those are still in
     /// the record, and are counted.
@@ -201,7 +201,7 @@ impl Record {
 
     /// Gives `emit` what ends every note sounding, and changes nothing: a Note Off for each,
     /// in the protocol of its Note On, oldest first, then what lifts each pedal left down
-    /// that keeps a note sounding. What `emit` does not take is not sent again.
+    /// that may keep a note sounding. What `emit` does not take is not sent again.
     ///
     /// # Examples
     ///

@@ -1351,9 +1351,15 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
         self.take_events();
     }
 
-    /// [`tutti_midi_receiver::Receiver::set_last_told`].
-    pub fn set_last_told(&mut self, channel: MidiChannel, controller: ControllerNumber, value: U7) {
-        self.channel_voice.set_last_told(channel, controller, value);
+    /// [`tutti_midi_receiver::Receiver::set_last_received`].
+    pub fn set_last_received(
+        &mut self,
+        channel: MidiChannel,
+        controller: ControllerNumber,
+        value: U7,
+    ) {
+        self.channel_voice
+            .set_last_received(channel, controller, value);
     }
 
     /// Gives `channel` a Pitch Bend Sensitivity that no RPN 0 of its own set, as

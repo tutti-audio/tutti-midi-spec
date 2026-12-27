@@ -703,7 +703,7 @@ impl<Id: Copy + Eq + core::hash::Hash, L: Layout> Receiver<Id, L> {
         {
             for each in MidiChannel::all() {
                 if each != channel && self.manager_of(each) == Some(channel) {
-                    self.general_midi.set_last_told(each, controller, value);
+                    self.general_midi.set_last_received(each, controller, value);
                 }
             }
         }

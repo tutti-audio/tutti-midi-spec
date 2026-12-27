@@ -113,7 +113,7 @@ fn a_number_sent_to_a_manager_channel_is_told_to_the_zone() {
     let told = |rig: &Rig, on, number| {
         let number = ControllerNumber::new(number).unwrap();
         rig.state(on)
-            .last_told(number)
+            .last_received(number)
             .map(|value| value.to_u7().get())
     };
     for number in [0, 32, 99, 98, 38, 88, 96, 97] {

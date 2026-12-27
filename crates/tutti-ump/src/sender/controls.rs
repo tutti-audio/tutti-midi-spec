@@ -21,7 +21,9 @@ const BEND: usize = reset::SET.len();
 const PRESSURE: usize = BEND + 1;
 const EVERY_CONTROL: u32 = (1 << CONTROLS) - 1;
 
-/// The pedals that keep a note sounding past its Note Off.
+/// The pedals lifted where sounds must end: the damper and the sostenuto, which keep a note
+/// sounding past its Note Off, and Hold 2, which MIDI 1.0 gives no fixed function and some
+/// instruments keep notes by.
 const SUSTAINING: u32 = bits(&[
     ControllerNumber::DAMPER_PEDAL,
     ControllerNumber::SOSTENUTO,
