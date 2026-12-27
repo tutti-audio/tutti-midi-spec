@@ -217,6 +217,17 @@ fn a_reset_all_controllers_returns_the_routed_position() {
     assert_eq!(pitch(&receiver, 1), 60.0);
 }
 
+/// Returning a channel's controllers without its pedals leaves a routed damper down.
+#[test]
+fn a_controller_reset_without_pedals_leaves_a_routed_pedal() {
+    let mut receiver = receiver();
+    set(&mut receiver, routing(control(64), 0, 12));
+    read(&mut receiver, full(64, true), 1);
+    receiver.reset_controllers(channel(0));
+    receiver.events();
+    assert_eq!(position(&receiver), ControlValue::MAX);
+}
+
 /// A channel that is not routed ignores the message, and one that stops being routed loses the
 /// pitch and keeps what it was given.
 #[test]

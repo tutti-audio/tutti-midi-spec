@@ -119,6 +119,7 @@ use tutti_midi1::channel_voice::{self as midi1_voice, NoteNumber};
 use tutti_midi1::control_change::ControllerNumber;
 use tutti_midi1::parameter_number::{DataEntry, Rpn};
 use tutti_midi1::receiver as midi1;
+use tutti_midi1::receiver::SWITCH_CONTROLLERS;
 use tutti_midi1::system::Common;
 use tutti_midi1::{MidiChannel, U7};
 use tutti_ump::Group;
@@ -1301,7 +1302,13 @@ impl<Id: Copy + Eq> Receiver<Id> {
         self.begin();
         self.channel_voice.reset_controllers(channel);
         self.take_events();
-        self.reset_position(channel, ControlValue::MIN);
+        // A routed pedal stays where it is, as its own value does.
+        let pedal = self.routes[channel.index()]
+            .controller()
+            .is_some_and(|routed| SWITCH_CONTROLLERS.contains(&routed));
+        if !pedal {
+            self.reset_position(channel, ControlValue::MIN);
+        }
         self.apply_routing(channel);
     }
 

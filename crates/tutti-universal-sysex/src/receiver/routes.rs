@@ -37,7 +37,7 @@ struct Control {
 }
 
 impl Route {
-    fn controller(self) -> Option<ControllerNumber> {
+    pub(super) fn controller(self) -> Option<ControllerNumber> {
         ControllerNumber::new(self.control?.number.get())
     }
 }
