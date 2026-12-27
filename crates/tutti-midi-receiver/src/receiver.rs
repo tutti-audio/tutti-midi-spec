@@ -2973,12 +2973,41 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
     /// does for one.
     ///
     /// Call it when a port's Active Sensing (a heartbeat message) stops.
+    ///
+    /// The damper and sostenuto pedals that come up do so in the channel's settings too: CC 64
+    /// and 66 read off where they read on, and [`take_changes`](Self::take_changes) names them,
+    /// so that nothing above has to lift them by hand. The other switches stay.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_midi1::{MidiChannel, receiver as midi1};
+    /// # use tutti_midi1::control_change::ControllerNumber;
+    /// # use tutti_midi_receiver::{ChannelSettings, Config, Receiver};
+    /// # use tutti_ump::Group;
+    /// # use tutti_ump::midi2::{ChannelVoice, ControlValue};
+    /// # let notes = midi1::Config::new(NonZeroUsize::new(16).unwrap());
+    /// # let config = Config::new(notes, ChannelSettings::DEFAULT);
+    /// # let mut receiver = Receiver::<u32>::new(Group::MIN, config);
+    /// let damper = ControllerNumber::DAMPER_PEDAL;
+    /// let down = ChannelVoice::control_change(damper, ControlValue::MAX);
+    /// receiver.receive(MidiChannel::MIN, down, 1, |_| None);
+    /// receiver.turn_voices_off();
+    /// assert_eq!(receiver.channel(MidiChannel::MIN).controller(damper), ControlValue::MIN);
+    /// ```
     pub fn turn_voices_off(&mut self) {
         self.output.begin();
         for channel in MidiChannel::all() {
             self.apply_notes(channel, &|_, _| Semitones::new(0.0), |notes| {
                 (None, notes.turn_voices_off(channel))
             });
+            for pedal in [ControllerNumber::DAMPER_PEDAL, ControllerNumber::SOSTENUTO] {
+                let settings = &self.channels[channel.index()];
+                if settings.controller(pedal).to_u7().is_on() {
+                    self.set_controller(channel, pedal, ControlValue::MIN);
+                }
+            }
         }
     }
 

@@ -2,5 +2,11 @@
 
 ## Unreleased
 
+### Changes
+
+- `Receiver::turn_voices_off` sets CC 64 and 66 to off where they were on, as it lifts the pedals, and names them in its changes. The layers above do the same.
+
+### Additions
+
 - `ChannelSettings::copy_controller` takes a controller's value from other settings, with the other half of its pair.
 - `ChannelSettings::pressure_value` and `pitch_bend_value` give channel pressure and the Pitch Bend as the values of their messages.
