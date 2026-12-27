@@ -126,7 +126,7 @@
 //! # Controller Destination Setting
 //!
 //! A message routes a channel's Channel Pressure, or one of its Control Changes, to the effects of
-//! section 4.6 ([`controller_destination_setting`](crate::controller_destination_setting)).
+//! section 4.6 ([`controller_destination_setting`](mod@controller_destination_setting)).
 //!
 //! Each message replaces what its input did before. A message for a Control Change also replaces
 //! that of any other controller. A message for Polyphonic Key Pressure is ignored, since General
@@ -218,11 +218,11 @@ use tutti_universal_sysex::tuning::{Capacity, KeyTable, Name, NoSuchTuning};
 use tutti_universal_sysex::{Addressed, DeviceId, Recipient, Universal, universal};
 
 use crate::channel::{PERCUSSION_BANK, Role, SOUND_SET_BANK};
-use crate::controller_destination_setting::{ControlChange, Ranges, Routing};
 use crate::key_based_instrument_control::Controls;
 use crate::percussion::ExclusiveGroup;
 use crate::system_message::Status;
 use crate::{INITIAL_VALUES, POLYPHONY, chorus, master, percussion, reverb, slot_path};
+use tutti_universal_sysex::controller_destination_setting::{ControlChange, Ranges, Routing};
 
 mod pieces;
 mod touched;
@@ -1358,7 +1358,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// # Examples
     ///
     /// ```
-    /// use tutti_general_midi::controller_destination_setting::Routing;
+    /// use tutti_universal_sysex::controller_destination_setting::Routing;
     /// # use core::num::NonZeroUsize;
     /// # use tutti_general_midi::receiver::{Config, Receiver};
     /// # use tutti_ump::Group;

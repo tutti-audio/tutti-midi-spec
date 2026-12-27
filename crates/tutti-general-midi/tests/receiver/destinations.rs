@@ -1,6 +1,6 @@
 //! What Controller Destination Setting routes a Channel's controllers to.
 
-use tutti_general_midi::controller_destination_setting::Ranges;
+use tutti_universal_sysex::controller_destination_setting::Ranges;
 use tutti_universal_sysex::controller_destination_setting::{
     ControlSource, ControllerNumber as Routed, Destination, Message as Setting,
 };

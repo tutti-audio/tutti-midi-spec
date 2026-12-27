@@ -59,7 +59,8 @@
 //!
 //! - [`percussion`]: which drum notes end early, and which cut each other off.
 //! - [`key_based_instrument_control`]: volume, pan and effects of a single drum.
-//! - [`controller_destination_setting`]: what pressing harder on a key changes.
+//! - [`controller_destination_setting`](tutti_universal_sysex::controller_destination_setting):
+//!   what pressing harder on a key changes.
 //!
 //! **A device that reads messages**
 //!
@@ -95,7 +96,6 @@ use tutti_units::Normalized;
 pub mod channel;
 pub mod channel_volume;
 pub mod chorus;
-pub mod controller_destination_setting;
 pub mod effect_send;
 pub mod expression;
 pub mod key_based_instrument_control;

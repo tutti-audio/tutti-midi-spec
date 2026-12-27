@@ -171,9 +171,9 @@ use tutti_universal_sysex::tuning::{Capacity, KeyTable, Name, NoSuchTuning};
 use tutti_universal_sysex::{Addressed, Recipient, Universal, universal};
 
 use crate::channel::{PERCUSSION_BANK, Role};
-use crate::controller_destination_setting::{ControlChange, Ranges};
 use crate::receiver::{self as general_midi, Config};
 use crate::system_message::Status;
+use tutti_universal_sysex::controller_destination_setting::{ControlChange, Ranges};
 
 /// The notes that a message reaches, as the zones decide.
 pub use tutti_mpe::receiver::Scope;
