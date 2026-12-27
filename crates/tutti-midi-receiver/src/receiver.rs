@@ -34,7 +34,7 @@ mod chase;
 mod report;
 mod wire;
 
-pub use chase::ChaseCursor;
+pub use chase::{ChaseCursor, ChaseRecord};
 pub use report::{
     ChannelKind, NoteKind, ReportAmount, ReportCursor, ReportKinds, ReportRequest, ReportState,
     SystemKind,
@@ -433,13 +433,6 @@ impl PartialEq for Checkpoint {
 }
 
 impl Checkpoint {
-    /// Makes the record read MIDI 1.0 as `group`'s, with what it has read so far.
-    pub(super) fn move_to(&mut self, group: Group) {
-        let read = self.record.parser_state();
-        self.record.group = group;
-        self.record.restore_parser_state(&read);
-    }
-
     /// Reads a MIDI 1.0 message the way the target's [`Receiver::translate`] does, and returns
     /// the MIDI 2.0 message to give [`record_sent`](Self::record_sent).
     ///
@@ -565,6 +558,26 @@ impl Checkpoint {
     /// [`Receiver::set_reset_lists`] for the lists.
     pub fn set_reset_lists(&mut self, channel: MidiChannel, lists: ResetLists) {
         self.record.set_reset_lists(channel, lists);
+    }
+
+    /// Returns the receiver the record is kept in: one that keeps no note. A layer that keeps
+    /// more state than a [`Receiver`] has it as its own record's ([`ChaseRecord`]).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_midi_receiver::ChannelSettings;
+    /// # use tutti_midi_receiver::midi1::receiver as midi1;
+    /// # use tutti_midi_receiver::{Checkpoint, Config};
+    /// # let notes = midi1::Config::new(NonZeroUsize::new(16).unwrap());
+    /// # let config = Config::new(notes, ChannelSettings::DEFAULT);
+    /// let record = Checkpoint::new(config).into_record();
+    /// assert_eq!(record.config().channel_notes.notes.get(), 1);
+    /// ```
+    #[must_use]
+    pub fn into_record(self) -> Box<Receiver<u8>> {
+        self.record
     }
 
     /// Returns the values [`record_sent`](Self::record_sent) and a chase found no room for.
@@ -723,6 +736,31 @@ impl<Id: Copy + Eq> Clone for Receiver<Id> {
                 changes: self.output.changes,
             },
         }
+    }
+}
+
+impl Receiver<u8> {
+    /// Has a [record](ChaseRecord) read MIDI 1.0 as `group`'s from now, with what it has read
+    /// so far: a chase writes on one Group, which may be another than the source's.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_midi_receiver::ChannelSettings;
+    /// # use tutti_midi_receiver::midi1::receiver as midi1;
+    /// # use tutti_midi_receiver::{Config, Receiver};
+    /// # use tutti_ump::Group;
+    /// # let notes = midi1::Config::new(NonZeroUsize::new(16).unwrap());
+    /// # let config = Config::new(notes, ChannelSettings::DEFAULT);
+    /// let mut record = Receiver::<u8>::new(Group::MIN, config);
+    /// record.set_group(Group::MAX);
+    /// assert_eq!(record.group(), Group::MAX);
+    /// ```
+    pub fn set_group(&mut self, group: Group) {
+        let read = self.parser_state();
+        self.group = group;
+        self.restore_parser_state(&read);
     }
 }
 
@@ -2391,12 +2429,12 @@ impl<Id: Copy + Eq> Receiver<Id> {
     #[must_use]
     pub fn checkpoint(&self) -> Checkpoint {
         let mut checkpoint = Checkpoint::new(self.config);
-        self.write_checkpoint(&mut checkpoint);
+        self.write_checkpoint(&mut checkpoint.record);
         checkpoint
     }
 
     /// Writes what a checkpoint keeps into `checkpoint`, which has this receiver's room.
-    fn write_checkpoint(&self, checkpoint: &mut Checkpoint) {
+    fn write_checkpoint(&self, record: &mut Receiver<u8>) {
         let Self {
             group,
             config: _,
@@ -2415,7 +2453,6 @@ impl<Id: Copy + Eq> Receiver<Id> {
             system,
             output,
         } = self;
-        let record = &mut *checkpoint.record;
         record.group = *group;
         // The capacities are equal, so both copies are taken.
         record.parameters.copy_from(parameters);
@@ -2448,7 +2485,21 @@ impl<Id: Copy + Eq> Receiver<Id> {
     ///
     /// [`CapacityMismatch`], naming the room that differs.
     pub fn check_capacity(&self, checkpoint: &Checkpoint) -> Result<(), CapacityMismatch> {
-        let room = &checkpoint.record.config;
+        self.check_record(&checkpoint.record)
+    }
+
+    /// [`check_capacity`](Self::check_capacity) of a receiver a layer keeps as its
+    /// [record](ChaseRecord).
+    ///
+    /// # Errors
+    ///
+    /// [`CapacityMismatch`] if `record` has other room.
+    ///
+    /// # Examples
+    ///
+    /// See the example on [`copy_to_record`](Self::copy_to_record).
+    pub fn check_record(&self, record: &Receiver<u8>) -> Result<(), CapacityMismatch> {
+        let room = &record.config;
         if room.parameters != self.config.parameters {
             return Err(CapacityMismatch::Parameters {
                 checkpoint: room.parameters,
@@ -2474,7 +2525,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// [`CapacityMismatch`] if `checkpoint` has other room. It is then as it was.
     pub fn checkpoint_into(&self, checkpoint: &mut Checkpoint) -> Result<(), CapacityMismatch> {
         self.check_capacity(checkpoint)?;
-        self.write_checkpoint(checkpoint);
+        self.write_checkpoint(&mut checkpoint.record);
         Ok(())
     }
 
@@ -2525,8 +2576,54 @@ impl<Id: Copy + Eq> Receiver<Id> {
     ///
     /// [`CapacityMismatch`] if `checkpoint` has other room. Nothing is then changed.
     pub fn restore(&mut self, checkpoint: &Checkpoint) -> Result<(), CapacityMismatch> {
-        self.check_capacity(checkpoint)?;
-        let record = &*checkpoint.record;
+        self.restore_record(&checkpoint.record)
+    }
+
+    /// Writes what a [`checkpoint`](Self::checkpoint) keeps into `record`, a receiver a layer
+    /// keeps as its [record](ChaseRecord). It allocates nothing but what the note rules'
+    /// checkpoint does.
+    ///
+    /// # Errors
+    ///
+    /// [`CapacityMismatch`] if `record` has other room than this receiver. Nothing is written.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_midi_receiver::ChannelSettings;
+    /// # use tutti_midi_receiver::midi1::{MidiChannel, receiver as midi1};
+    /// # use tutti_midi_receiver::{Config, Receiver};
+    /// # use tutti_ump::Group;
+    /// # use tutti_ump::midi2::{BendValue, ChannelVoice};
+    /// # let notes = midi1::Config::new(NonZeroUsize::new(16).unwrap());
+    /// # let config = Config::new(notes, ChannelSettings::DEFAULT);
+    /// let mut source = Receiver::<u32>::new(Group::MIN, config);
+    /// source.receive(MidiChannel::MIN, ChannelVoice::PitchBend(BendValue::MAX), 1, |_| None);
+    /// let mut record = Receiver::<u8>::new(Group::MIN, config);
+    /// source.copy_to_record(&mut record)?;
+    /// let mut back = Receiver::<u32>::new(Group::MIN, config);
+    /// back.restore_record(&record)?;
+    /// assert_eq!(back.checkpoint(), source.checkpoint());
+    /// # Ok::<(), tutti_midi_receiver::CapacityMismatch>(())
+    /// ```
+    pub fn copy_to_record(&self, record: &mut Receiver<u8>) -> Result<(), CapacityMismatch> {
+        self.check_record(record)?;
+        self.write_checkpoint(record);
+        Ok(())
+    }
+
+    /// [`restore`](Self::restore) from a receiver a layer keeps as its [record](ChaseRecord).
+    ///
+    /// # Errors
+    ///
+    /// [`CapacityMismatch`] if `record` has other room than this receiver. Nothing changes.
+    ///
+    /// # Examples
+    ///
+    /// See the example on [`copy_to_record`](Self::copy_to_record).
+    pub fn restore_record(&mut self, record: &Receiver<u8>) -> Result<(), CapacityMismatch> {
+        self.check_record(record)?;
         self.parameters.copy_from(&record.parameters);
         self.output.begin();
         let stops = self.notes.restore(&record.notes.checkpoint());

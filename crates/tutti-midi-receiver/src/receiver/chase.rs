@@ -9,7 +9,7 @@ use core::ops::ControlFlow;
 use tutti_midi_set::Set;
 use tutti_midi1::MidiChannel;
 use tutti_midi1::channel_mode::{Mode, NumberOfChannels};
-use tutti_midi1::channel_voice::NoteNumber;
+use tutti_midi1::channel_voice::{self as midi1_voice, NoteNumber};
 use tutti_midi1::control_change::ControllerNumber;
 use tutti_midi1::parameter_number::{Nrpn, Rpn};
 use tutti_midi1::receiver as midi1;
@@ -17,7 +17,7 @@ use tutti_midi1::receiver::{ModeSettings, SWITCH_CONTROLLERS};
 use tutti_ump::midi2::{BendValue, ChannelVoice, ControlValue, PerNoteManagement};
 use tutti_ump::reserved::MaybeReserved;
 use tutti_ump::stream::Protocol;
-use tutti_ump::{Address, Message, Ump};
+use tutti_ump::{Address, Group, Message, Ump};
 
 use super::wire::Wire;
 use super::{CapacityMismatch, Checkpoint, Receiver};
@@ -66,6 +66,7 @@ const END: u32 = CHANNELS + 16 * CHANNEL;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct ChaseCursor {
     place: u32,
+    group: Option<Group>,
     protocol: Protocol,
     /// The message some of whose packets are out, and how many.
     current: Option<(MidiChannel, Wire)>,
@@ -97,11 +98,86 @@ impl ChaseCursor {
     pub const fn new(protocol: Protocol) -> Self {
         Self {
             place: 0,
+            group: None,
             protocol,
             current: None,
             part: 0,
             pending: None,
         }
+    }
+}
+
+impl ChaseCursor {
+    /// Returns this cursor writing its packets on `group`, for a target that listens on another
+    /// Group than this receiver. The record then reads by that Group too.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_receiver::ChaseCursor;
+    /// use tutti_ump::Group;
+    ///
+    /// let cursor = ChaseCursor::default();
+    /// assert_ne!(cursor.with_group(Group::MIN), cursor);
+    /// ```
+    #[must_use]
+    pub const fn with_group(mut self, group: Group) -> Self {
+        self.group = Some(group);
+        self
+    }
+}
+
+/// What a chase's target was told: what [`Receiver::chase_record`] reads and keeps.
+///
+/// A [`Checkpoint`] is one. A layer that keeps more state than a [`Receiver`] implements it for
+/// its own record, so that the channel voice walk runs against it.
+///
+/// # Examples
+///
+/// See the example on [`Receiver::chase_record`].
+pub trait ChaseRecord {
+    /// Returns what the target has of the channels.
+    fn channel_voice(&self) -> &Receiver<u8>;
+
+    /// Makes the record read MIDI 1.0 as `group`'s, with what it has read so far.
+    fn set_group(&mut self, group: Group);
+
+    /// Reads a MIDI 1.0 message as the target does, as [`Checkpoint::translate`] does.
+    fn translate(
+        &mut self,
+        channel: MidiChannel,
+        message: midi1_voice::Message,
+    ) -> Option<ChannelVoice>;
+
+    /// Takes a message sent to the target, as [`Checkpoint::record_sent`] does.
+    fn record_sent(&mut self, channel: MidiChannel, message: ChannelVoice);
+
+    /// Whether the walk skips `message` on `channel`, written as `protocol`: the target
+    /// would take it for something else, or not at all.
+    fn skips(&self, _channel: MidiChannel, _message: &ChannelVoice, _protocol: Protocol) -> bool {
+        false
+    }
+}
+
+impl ChaseRecord for Checkpoint {
+    fn channel_voice(&self) -> &Receiver<u8> {
+        &self.record
+    }
+
+    fn set_group(&mut self, group: Group) {
+        self.record.set_group(group);
+    }
+
+    fn translate(
+        &mut self,
+        channel: MidiChannel,
+        message: midi1_voice::Message,
+    ) -> Option<ChannelVoice> {
+        Checkpoint::translate(self, channel, message)
+    }
+
+    fn record_sent(&mut self, channel: MidiChannel, message: ChannelVoice) {
+        Checkpoint::record_sent(self, channel, message);
     }
 }
 
@@ -642,12 +718,53 @@ impl<Id: Copy + Eq> Receiver<Id> {
         cursor: &mut ChaseCursor,
         emit: impl FnMut(Ump) -> ControlFlow<()>,
     ) -> Result<ControlFlow<()>, CapacityMismatch> {
-        self.check_capacity(told)?;
+        self.chase_record(told, cursor, emit)
+    }
+
+    /// [`chase_paced`](Self::chase_paced) against any [record](ChaseRecord), for a layer that
+    /// keeps its own.
+    ///
+    /// # Errors
+    ///
+    /// [`CapacityMismatch`] if the record has other room than this receiver. Nothing is
+    /// written.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_midi_receiver::ChannelSettings;
+    /// # use tutti_midi_receiver::midi1::{MidiChannel, receiver as midi1};
+    /// # use tutti_midi_receiver::{ChaseCursor, Checkpoint, Config, Receiver};
+    /// # use tutti_ump::Group;
+    /// # use tutti_ump::midi2::{BendValue, ChannelVoice};
+    /// # let notes = midi1::Config::new(NonZeroUsize::new(16).unwrap());
+    /// # let config = Config::new(notes, ChannelSettings::DEFAULT);
+    /// use core::ops::ControlFlow;
+    ///
+    /// let mut source = Receiver::<u32>::new(Group::MIN, config);
+    /// source.receive(MidiChannel::MIN, ChannelVoice::PitchBend(BendValue::MAX), 1, |_| None);
+    /// let mut record = Checkpoint::new(config);
+    /// let mut sent = 0;
+    /// let done = source.chase_record(&mut record, &mut ChaseCursor::default(), |_| {
+    ///     sent += 1;
+    ///     ControlFlow::Continue(())
+    /// })?;
+    /// assert_eq!((done, sent), (ControlFlow::Continue(()), 1));
+    /// # Ok::<(), tutti_midi_receiver::CapacityMismatch>(())
+    /// ```
+    pub fn chase_record<R: ChaseRecord>(
+        &self,
+        told: &mut R,
+        cursor: &mut ChaseCursor,
+        emit: impl FnMut(Ump) -> ControlFlow<()>,
+    ) -> Result<ControlFlow<()>, CapacityMismatch> {
+        self.check_record(told.channel_voice())?;
         let protocol = cursor.protocol;
         Ok(self.pace(told, cursor, emit, |told, from| {
             first(
                 &End::Of(self),
-                &End::Of(&told.record),
+                &End::Of(told.channel_voice()),
                 &|channel| self.is_basic(channel),
                 protocol,
                 from,
@@ -699,7 +816,43 @@ impl<Id: Copy + Eq> Receiver<Id> {
         cursor: &mut ChaseCursor,
         emit: impl FnMut(Ump) -> ControlFlow<()>,
     ) -> Result<ControlFlow<()>, CapacityMismatch> {
-        self.check_capacity(told)?;
+        self.chase_record_to_start(told, cursor, emit)
+    }
+
+    /// [`chase_to_start_paced`](Self::chase_to_start_paced) against any
+    /// [record](ChaseRecord).
+    ///
+    /// # Errors
+    ///
+    /// [`CapacityMismatch`] if the record has other room than this receiver. Nothing is
+    /// written.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_midi_receiver::ChannelSettings;
+    /// # use tutti_midi_receiver::midi1::{MidiChannel, receiver as midi1};
+    /// # use tutti_midi_receiver::{ChaseCursor, Checkpoint, Config, Receiver};
+    /// # use tutti_ump::Group;
+    /// # let notes = midi1::Config::new(NonZeroUsize::new(16).unwrap());
+    /// # let config = Config::new(notes, ChannelSettings::DEFAULT);
+    /// use core::ops::ControlFlow;
+    ///
+    /// let receiver = Receiver::<u32>::new(Group::MIN, config);
+    /// let mut record = Checkpoint::new(config);
+    /// receiver.chase_record_to_start(&mut record, &mut ChaseCursor::default(), |_| {
+    ///     ControlFlow::Continue(())
+    /// })?;
+    /// # Ok::<(), tutti_midi_receiver::CapacityMismatch>(())
+    /// ```
+    pub fn chase_record_to_start<R: ChaseRecord>(
+        &self,
+        told: &mut R,
+        cursor: &mut ChaseCursor,
+        emit: impl FnMut(Ump) -> ControlFlow<()>,
+    ) -> Result<ControlFlow<()>, CapacityMismatch> {
+        self.check_record(told.channel_voice())?;
         let modes = |channel: MidiChannel| self.start_modes[channel.index()];
         let protocol = cursor.protocol;
         Ok(self.pace(told, cursor, emit, |told, from| {
@@ -709,7 +862,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
             };
             first(
                 &source,
-                &End::Of(&told.record),
+                &End::Of(told.channel_voice()),
                 &|channel| self.is_basic(channel),
                 protocol,
                 from,
@@ -762,13 +915,46 @@ impl<Id: Copy + Eq> Receiver<Id> {
     pub fn lift_switches(
         &self,
         told: &mut Checkpoint,
+        emit: impl FnMut(Ump) -> ControlFlow<()>,
+    ) -> Result<ControlFlow<()>, CapacityMismatch> {
+        self.lift_switches_record(told, emit)
+    }
+
+    /// [`lift_switches`](Self::lift_switches) against any [record](ChaseRecord).
+    ///
+    /// # Errors
+    ///
+    /// [`CapacityMismatch`] if the record has other room than this receiver. Nothing is
+    /// written.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_midi_receiver::ChannelSettings;
+    /// # use tutti_midi_receiver::midi1::{MidiChannel, receiver as midi1};
+    /// # use tutti_midi_receiver::{Checkpoint, Config, Receiver};
+    /// # use tutti_ump::Group;
+    /// # let notes = midi1::Config::new(NonZeroUsize::new(16).unwrap());
+    /// # let config = Config::new(notes, ChannelSettings::DEFAULT);
+    /// use core::ops::ControlFlow;
+    ///
+    /// let receiver = Receiver::<u32>::new(Group::MIN, config);
+    /// let mut record = Checkpoint::new(config);
+    /// receiver.lift_switches_record(&mut record, |_| ControlFlow::Continue(()))?;
+    /// # Ok::<(), tutti_midi_receiver::CapacityMismatch>(())
+    /// ```
+    pub fn lift_switches_record<R: ChaseRecord>(
+        &self,
+        told: &mut R,
         mut emit: impl FnMut(Ump) -> ControlFlow<()>,
     ) -> Result<ControlFlow<()>, CapacityMismatch> {
-        self.check_capacity(told)?;
+        self.check_record(told.channel_voice())?;
         for channel in MidiChannel::all() {
             for (index, controller) in SWITCH_CONTROLLERS.into_iter().enumerate() {
-                let down = told.record.switches(channel)[index];
-                let value = told.record.channels[channel.index()].controller(controller);
+                let record = told.channel_voice();
+                let down = record.switches(channel)[index];
+                let value = record.channels[channel.index()].controller(controller);
                 if !down && !value.is_on() {
                     continue;
                 }
@@ -782,15 +968,16 @@ impl<Id: Copy + Eq> Receiver<Id> {
         Ok(ControlFlow::Continue(()))
     }
 
-    fn pace(
+    fn pace<R: ChaseRecord>(
         &self,
-        told: &mut Checkpoint,
+        told: &mut R,
         cursor: &mut ChaseCursor,
         mut emit: impl FnMut(Ump) -> ControlFlow<()>,
-        step: impl Fn(&Checkpoint, u32) -> Option<Found>,
+        step: impl Fn(&R, u32) -> Option<Found>,
     ) -> ControlFlow<()> {
-        // The record reads and keeps a parameter selection by this receiver's Group.
-        told.move_to(self.group);
+        let group = cursor.group.unwrap_or(self.group);
+        // The record reads and keeps a parameter selection by the Group written on.
+        told.set_group(group);
         loop {
             let (channel, message) = match cursor.current.or_else(|| cursor.pending.take()) {
                 Some(current) => current,
@@ -800,11 +987,16 @@ impl<Id: Copy + Eq> Receiver<Id> {
                         return ControlFlow::Continue(());
                     };
                     cursor.place = found.next;
+                    if let Wire::Voice(voice) = found.message
+                        && told.skips(found.channel, &voice, cursor.protocol)
+                    {
+                        continue;
+                    }
                     cursor.pending = found.then.map(|message| (found.channel, message));
                     (found.channel, found.message)
                 }
             };
-            let packet = message.packet(self.group, channel, cursor.protocol, cursor.part);
+            let packet = message.packet(group, channel, cursor.protocol, cursor.part);
             let Some((packet, last)) = packet else {
                 cursor.current = None;
                 cursor.part = 0;
