@@ -339,3 +339,81 @@ fn a_reset_record_is_a_new_one() {
     record(&mut sent);
     assert!(sent == as_new);
 }
+
+/// The tuning programs a channel selects are written before the channels, and the others last:
+/// the channels the notes play on are right before the first packet of a program no channel
+/// selects.
+#[test]
+fn a_chase_writes_the_programs_no_channel_selects_last() {
+    let mut source = told();
+    let mut changes = KeyChanges::new();
+    let change = KeyChange {
+        key: key(64),
+        frequency: FrequencyData::equal_tempered(key(67)),
+    };
+    changes.push_within_capacity(change).unwrap();
+    let stored = SingleNoteTuningChangeBank {
+        bank: U7::MIN,
+        program: u7(1),
+        changes,
+    };
+    let stored = NonRealTime::SingleNoteTuningChangeWithBank(stored);
+    non_real_time(
+        &mut source,
+        universal::NonRealTime::MidiTuningStandard(stored),
+    );
+    let select = registered(Rpn::TUNING_PROGRAM_SELECT, 3 << 25);
+    source.receive(channel(2), select, 1, |_| None);
+
+    let mut packets = Vec::new();
+    source.chase(|packet| packets.push(packet));
+    let mut target = Receiver::<u32>::new(Group::MIN, config(poly(16)));
+    let mut reader = universal::Reader::new(Group::MIN, DeviceId::DEFAULT);
+    let program = |of: &Receiver<u32>, number: u8, at: u8| {
+        of.tuning().program_offset(U7::MIN, u7(number), key(at))
+    };
+    let channels = |of: &Receiver<u32>| -> Vec<_> {
+        MidiChannel::all()
+            .map(|on| *of.channel_voice_receiver().channel(on))
+            .collect()
+    };
+    // The target's channels and selected programs as each Universal message started.
+    let mut started = None;
+    let mut before_the_other = None;
+    let mut selected_before_the_channels = None;
+    for packet in packets {
+        match packet.decode() {
+            Ok(Message::Midi2ChannelVoice(address, message)) => {
+                selected_before_the_channels
+                    .get_or_insert_with(|| [program(&target, 0, 60), program(&target, 3, 62)]);
+                target.receive(address.channel, message, 9, |_| None);
+            }
+            _ => {
+                let start = started.take().unwrap_or_else(|| channels(&target));
+                let Some(universal::Received::Message(addressed)) = reader.push(packet) else {
+                    started = Some(start);
+                    continue;
+                };
+                let without = program(&target, 1, 64);
+                target.receive_universal(addressed);
+                if program(&target, 1, 64) != without {
+                    before_the_other = Some(start);
+                }
+            }
+        }
+    }
+    let semitone = |of: u8, to: u8| Semitones::new(f64::from(to) - f64::from(of));
+    assert_eq!(
+        selected_before_the_channels,
+        Some([semitone(60, 61), semitone(62, 65)])
+    );
+    assert_eq!(program(&target, 1, 64), semitone(64, 67));
+    assert_eq!(before_the_other, Some(channels(&target)));
+    assert_eq!(
+        target
+            .channel_voice_receiver()
+            .channel(channel(2))
+            .tuning_program(),
+        u7(3)
+    );
+}

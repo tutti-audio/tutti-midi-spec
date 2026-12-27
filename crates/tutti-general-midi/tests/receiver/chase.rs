@@ -8,7 +8,10 @@ use tutti_midi1::channel_voice::Message as Midi1;
 use tutti_ump::{Message, Ump};
 use tutti_universal_sysex::controller_destination_setting::ControlSource;
 use tutti_universal_sysex::receiver as universal_receiver;
-use tutti_universal_sysex::tuning::Count;
+use tutti_universal_sysex::tuning::{
+    Count, FrequencyData, KeyChange, KeyChanges, NonRealTime, SingleNoteTuningChangeBank,
+};
+use tutti_universal_sysex::universal;
 
 use super::destinations::{routed, setting};
 use super::effects::global_parameters;
@@ -781,4 +784,54 @@ fn the_walk_runs_on_a_layers_record() {
     told.skipped = channel(15);
     let due = walk(&mut told);
     assert!(!due.is_empty() && due.iter().all(|&on| on == 10), "{due:?}");
+}
+
+/// The tuning programs no channel selects are the last of the chase, after the channels, their
+/// Drum Sets and the effects: no note waits for one.
+#[test]
+fn a_chase_writes_the_programs_no_channel_selects_last() {
+    let mut rig = Rig::new(config());
+    let change = KeyChange {
+        key: key(64),
+        frequency: FrequencyData::equal_tempered(key(67)),
+    };
+    let mut changes = KeyChanges::new();
+    changes.push_within_capacity(change).unwrap();
+    let stored = NonRealTime::SingleNoteTuningChangeWithBank(SingleNoteTuningChangeBank {
+        bank: U7::MIN,
+        program: U7::new(1).unwrap(),
+        changes,
+    });
+    rig.universal(
+        Recipient::AllCall,
+        Universal::NonRealTime(universal::NonRealTime::MidiTuningStandard(stored)),
+    );
+    rig.drum_set(10, 48);
+    rig.universal(
+        Recipient::AllCall,
+        global_parameters(slot_path::reverb(), &[(1, 7)]),
+    );
+    rig.send(9, control_change(7, 33));
+
+    let packets = packets(&rig);
+    let mut successor = Rig::new(config());
+    let mut reader = universal::Reader::new(Group::MIN, DeviceId::DEFAULT);
+    let program = |of: &Rig| {
+        let tuning = of.receiver.universal_receiver().tuning();
+        tuning.program_offset(U7::MIN, U7::new(1).unwrap(), key(64))
+    };
+    let mut stored_at = None;
+    for (at, &ump) in packets.iter().enumerate() {
+        if let Ok(Message::Midi2ChannelVoice(address, voice)) = ump.decode() {
+            successor.send(address.channel.get(), voice);
+        } else if let Some(universal::Received::Message(heard)) = reader.push(ump) {
+            successor.receiver.receive_universal(heard);
+        }
+        if stored_at.is_none() && program(&successor) != Semitones::new(0.0) {
+            stored_at = Some(at);
+        }
+    }
+    assert_eq!(program(&successor), Semitones::new(3.0));
+    assert_eq!(stored_at, Some(packets.len() - 1), "{packets:?}");
+    assert_same_channels(&successor, &rig, &|| "the whole chase".into());
 }

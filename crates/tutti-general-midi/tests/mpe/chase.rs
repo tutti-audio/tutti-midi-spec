@@ -5,7 +5,9 @@ use core::ops::ControlFlow;
 use tutti_general_midi::channel::Role;
 use tutti_general_midi::mpe::{ChaseCursor, Receiver};
 use tutti_midi_receiver::ItemSet;
+use tutti_midi1::U7;
 use tutti_midi1::channel_voice;
+use tutti_midi1::channel_voice::NoteNumber;
 use tutti_ump::midi2::ChannelVoice;
 use tutti_ump::reserved::MaybeReserved;
 use tutti_ump::stream::Protocol;
@@ -13,7 +15,10 @@ use tutti_ump::{Address, Group, Message, Ump};
 use tutti_universal_sysex::controller_destination_setting::{
     self as setting, ControlSource, ControlledParameter, Destination,
 };
-use tutti_universal_sysex::{Universal, device_control, gm, universal};
+use tutti_universal_sysex::tuning::{
+    FrequencyData, KeyChange, KeyChanges, NonRealTime, SingleNoteTuningChangeBank,
+};
+use tutti_universal_sysex::{DeviceId, Universal, device_control, gm, universal};
 
 use crate::support::*;
 
@@ -61,6 +66,87 @@ fn a_full_zones_chase_is_within_its_bound() {
     let bound = Receiver::<u32>::chase_messages(&config());
     assert!(chased > 16 * 100, "{chased}");
     assert!(chased <= bound, "{chased} of {bound}");
+}
+
+/// A tuning program no channel selects is the last of the chase: the zone, a Member Channel's
+/// own bend and routing among it, is where the original has it before the first packet of it.
+#[test]
+fn an_unselected_tuning_program_comes_after_the_zone() {
+    let mut original = Rig::lower_zone(5);
+    original.send(2, bend(0x3000));
+    let pitch = Destination {
+        parameter: MaybeReserved::Value(ControlledParameter::Pitch),
+        range: u7(0x4C),
+    };
+    let routing = setting::Message::new(ControlSource::ChannelPressure, channel(2))
+        .with_destination(pitch)
+        .unwrap();
+    original.universal(Universal::RealTime(
+        universal::RealTime::ControllerDestinationSetting(routing),
+    ));
+    let mut changes = KeyChanges::new();
+    let change = KeyChange {
+        key: NoteNumber::new(64).unwrap(),
+        frequency: FrequencyData::equal_tempered(NoteNumber::new(67).unwrap()),
+    };
+    changes.push_within_capacity(change).unwrap();
+    let program = u7(1);
+    let stored = NonRealTime::SingleNoteTuningChangeWithBank(SingleNoteTuningChangeBank {
+        bank: U7::MIN,
+        program,
+        changes,
+    });
+    original.universal(Universal::NonRealTime(
+        universal::NonRealTime::MidiTuningStandard(stored),
+    ));
+
+    let offset = |of: &Rig| {
+        let general_midi = of.receiver.general_midi();
+        let tuning = general_midi.universal_receiver().tuning();
+        let key = NoteNumber::new(64).unwrap();
+        tuning.program_offset(U7::MIN, program, key).get()
+    };
+    let chased = packets(&original);
+    let mut successor = Rig::new(config());
+    let mut reader = universal::Reader::new(Group::MIN, DeviceId::DEFAULT);
+    let mut first = 0;
+    let mut stored_from = None;
+    for (at, &ump) in chased.iter().enumerate() {
+        if let Ok(Message::Midi2ChannelVoice(address, voice)) = ump.decode() {
+            successor
+                .receiver
+                .receive(address.channel, voice, 0, |_| None);
+            first = at + 1;
+        } else if let Some(universal::Received::Message(heard)) = reader.push(ump) {
+            successor.receiver.receive_universal(heard);
+            if stored_from.is_none() && offset(&successor) != 0.0 {
+                stored_from = Some(first);
+            }
+            first = at + 1;
+        }
+    }
+    assert_eq!(offset(&successor), 3.0);
+    let stored_from = stored_from.unwrap();
+
+    let mut before = Rig::new(config());
+    let mut reader = universal::Reader::new(Group::MIN, DeviceId::DEFAULT);
+    for &ump in &chased[..stored_from] {
+        if let Ok(Message::Midi2ChannelVoice(address, voice)) = ump.decode() {
+            before.receiver.receive(address.channel, voice, 0, |_| None);
+        } else if let Some(universal::Received::Message(heard)) = reader.push(ump) {
+            before.receiver.receive_universal(heard);
+        }
+    }
+    assert_eq!(before.receiver.layout(), original.receiver.layout());
+    for on in 0..16 {
+        assert_eq!(before.differs(on, &original, on), ItemSet::EMPTY, "{on}");
+        let routes = |of: &Rig| {
+            let general_midi = of.receiver.general_midi();
+            let universal = general_midi.universal_receiver();
+            universal.controller_destinations(channel(on))
+        };
+        assert_eq!(routes(&before), routes(&original), "{on}");
+    }
 }
 
 /// A fresh receiver fed the chase has the zones, the mode, the sensitivities, what the Manager

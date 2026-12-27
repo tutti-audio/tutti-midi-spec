@@ -20,6 +20,8 @@
 //! 7. For each zone of stage 2, its routings with its pedals ([`routing`]):
 //!    last, since a routing changes what a value or a pedal sent after it does.
 //! 8. The Mono or Poly Mode of each zone, which the stages above may have changed.
+//! 9. General MIDI 2's walk once more, for the tuning programs no channel selects, which the
+//!    walks of stages 3 and 5 leave out: no note waits for one, so they are the last of all.
 
 use core::ops::ControlFlow;
 
@@ -378,6 +380,7 @@ enum Stage {
     Sensitivities,
     Routings,
     Modes,
+    Stored,
     End,
 }
 
@@ -431,6 +434,7 @@ impl ChaseCursor {
         self.stage = stage;
         self.place = 0;
         self.walk = general_midi::ChaseCursor::new(self.protocol).with_group(group);
+        self.walk.unselected = matches!(stage, Stage::Stored);
     }
 }
 
@@ -697,7 +701,8 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
                         Sending::voice(channel, voice)
                     });
                 }
-                Stage::Managers | Stage::Members => {
+                Stage::Managers | Stage::Members | Stage::Stored => {
+                    let stored = cursor.stage == Stage::Stored;
                     let members = cursor.stage == Stage::Members;
                     let mut pass = Pass {
                         told: &mut *told,
@@ -716,8 +721,12 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
                     if flow.is_break() {
                         return Ok(flow);
                     }
+                    if stored {
+                        cursor.go(Stage::End, group);
+                        continue;
+                    }
                     let next = match (members, target.is_some()) {
-                        (false, false) => Stage::End,
+                        (false, false) => Stage::Stored,
                         (false, true) => Stage::Programs,
                         (true, _) if to_start => Stage::Sensitivities,
                         (true, _) => Stage::Routings,
@@ -842,7 +851,7 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
                 Stage::Modes => {
                     let Some(manager) = u8::try_from(cursor.place).ok().and_then(MidiChannel::new)
                     else {
-                        cursor.go(Stage::End, group);
+                        cursor.go(Stage::Stored, group);
                         continue;
                     };
                     cursor.place += 1;

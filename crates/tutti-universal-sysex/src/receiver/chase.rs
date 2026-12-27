@@ -167,6 +167,8 @@ pub struct ChaseCursor {
     sending: Option<Sending>,
     /// The Universal message being sent, encoded once.
     payload: Payload,
+    /// Whether the walk ends with the tuning programs no channel selects.
+    unselected: bool,
 }
 
 impl ChaseCursor {
@@ -185,6 +187,7 @@ impl ChaseCursor {
             base: channel_voice::ChaseCursor::new(protocol),
             sending: None,
             payload: Payload::new(),
+            unselected: true,
         }
     }
 
@@ -204,6 +207,24 @@ impl ChaseCursor {
     pub const fn with_group(mut self, group: Group) -> Self {
         self.group = Some(group);
         self.base = self.base.with_group(group);
+        self
+    }
+
+    /// Returns this cursor leaving out the tuning programs no channel selects, which the walk
+    /// writes last: for a layer that writes more after this walk, and ends with a walk that
+    /// has them.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_universal_sysex::receiver::ChaseCursor;
+    ///
+    /// let cursor = ChaseCursor::default();
+    /// assert_ne!(cursor.without_unselected_tuning(), cursor);
+    /// ```
+    #[must_use]
+    pub const fn without_unselected_tuning(mut self) -> Self {
+        self.unselected = false;
         self
     }
 
@@ -297,7 +318,7 @@ fn record<R: ChaseRecord>(
 enum Stage {
     /// DLS On writes the values of DLS 2.2 section 1.11 into every channel.
     Dls,
-    /// Before any selection of a program.
+    /// The tuning programs a channel selects, before any selection of them.
     Tuning,
     Master,
     ScaleOctave,
@@ -308,6 +329,8 @@ enum Stage {
     /// A Program Change ends a channel's key values.
     Keys,
     Mip,
+    /// The other tuning programs, which no note waits for.
+    UnselectedTuning,
     End,
 }
 
@@ -322,7 +345,8 @@ impl Stage {
             Self::Channels => Self::Positions,
             Self::Positions => Self::Keys,
             Self::Keys => Self::Mip,
-            Self::Mip | Self::End => Self::End,
+            Self::Mip => Self::UnselectedTuning,
+            Self::UnselectedTuning | Self::End => Self::End,
         }
     }
 }
@@ -417,11 +441,9 @@ fn played(table: &KeyTable, key: NoteNumber) -> FrequencyData {
 fn next_tuning<Id: Copy + Eq>(
     source: Source<'_, Id>,
     told: &Receiver<u8>,
-    place: u32,
+    bank: U7,
+    program: U7,
 ) -> Option<Next> {
-    let programs = u32::from(told.store.capacity().programs().get());
-    let bank = u8::try_from(place / programs).ok().and_then(U7::new)?;
-    let program = u8::try_from(place % programs).ok().and_then(U7::new)?;
     let equal = KeyTable::equal_temperament();
     let stored = |of: &Store| of.is_stored(bank, program);
     if !source.0.is_some_and(|source| stored(&source.store)) && !stored(&told.store) {
@@ -723,9 +745,10 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// the same `cursor` goes on. It allocates nothing and locks nothing.
     ///
     /// In this order, since each may move what comes after: the Downloadable Sounds mode, the
-    /// tuning programs, the Master settings, Scale/Octave Tuning, the controller routes, the
+    /// tuning programs a channel selects, the Master settings, Scale/Octave Tuning, the controller routes, the
     /// channel voice state ([`channel_voice::Receiver::chase_paced`](tutti_midi_receiver::Receiver::chase_paced)),
-    /// the routed positions, the key values, the MIP table. A Universal message of many packets
+    /// the routed positions, the key values, the MIP table, and the other tuning programs, which
+    /// no note waits for. A Universal message of many packets
     /// is kept in the cursor, so send no System Exclusive of your own on that Group between its
     /// packets. The record has a message with its last packet; a new cursor writes a half-sent
     /// one whole. Notes that sound at the target are yours: only the Non-Real Time tuning
@@ -976,6 +999,32 @@ impl<Id: Copy + Eq> Receiver<Id> {
         }
     }
 
+    fn tuning_places(&self) -> u32 {
+        let capacity = self.store.capacity();
+        u32::from(capacity.banks().get()) * u32::from(capacity.programs().get())
+    }
+
+    /// The bank and program of a tuning stage's `place`.
+    fn tuning_at(&self, told: &Receiver<u8>, place: u32) -> Option<(U7, U7)> {
+        let programs = u32::from(told.store.capacity().programs().get());
+        let bank = u8::try_from(place / programs).ok().and_then(U7::new)?;
+        let program = u8::try_from(place % programs).ok().and_then(U7::new)?;
+        Some((bank, program))
+    }
+
+    /// Whether a channel selects the tuning program where the walk ends: as this receiver has
+    /// it, or at its start.
+    fn selects(&self, at: (U7, U7), to_start: bool) -> bool {
+        MidiChannel::all().any(|channel| {
+            let settings = if to_start {
+                self.channel_voice.start(channel)
+            } else {
+                self.channel_voice.channel(channel)
+            };
+            (settings.tuning_bank(), settings.tuning_program()) == at
+        })
+    }
+
     /// The next message of the cursor's stage, at its place or after.
     fn next(
         &self,
@@ -987,10 +1036,9 @@ impl<Id: Copy + Eq> Receiver<Id> {
         let midi1 = cursor.protocol == Protocol::Midi1;
         let places = match cursor.stage {
             Stage::Dls => 2,
-            Stage::Tuning => {
-                let capacity = self.store.capacity();
-                u32::from(capacity.banks().get()) * u32::from(capacity.programs().get())
-            }
+            Stage::Tuning => self.tuning_places(),
+            Stage::UnselectedTuning if cursor.unselected => self.tuning_places(),
+            Stage::UnselectedTuning => 0,
             Stage::Master => 6,
             Stage::ScaleOctave => 16,
             Stage::Routes => 16 * 3,
@@ -1013,7 +1061,12 @@ impl<Id: Copy + Eq> Receiver<Id> {
             }
             let found = match cursor.stage {
                 Stage::Dls => next_dls(source, told, place),
-                Stage::Tuning => next_tuning(source, told, place),
+                Stage::Tuning | Stage::UnselectedTuning => {
+                    let selected = cursor.stage == Stage::Tuning;
+                    self.tuning_at(told, place)
+                        .filter(|&at| self.selects(at, source.0.is_none()) == selected)
+                        .and_then(|(bank, program)| next_tuning(source, told, bank, program))
+                }
                 Stage::Master => self.next_master(source, told, place),
                 Stage::ScaleOctave => next_scale_octave(source, told, place),
                 // The poly pressure routing, `place % 3 == 1`, is every channel's.

@@ -200,8 +200,11 @@ pub struct ChaseCursor {
     pub(crate) sending: Option<Sending>,
     /// Whether a System message was written again, for equal temperament.
     again: bool,
-    /// Whether something was written after the universal walk that it has to follow.
-    rewalk: bool,
+    /// Whether the universal walk was gone through again, at the end.
+    rewalked: bool,
+    /// Whether that walk has the tuning programs no channel selects: not where a layer writes
+    /// more after this walk, and has them in a walk of its own.
+    pub(crate) unselected: bool,
 }
 
 impl ChaseCursor {
@@ -213,10 +216,11 @@ impl ChaseCursor {
             place: 0,
             protocol,
             group: None,
-            universal: universal_receiver::ChaseCursor::new(protocol),
+            universal: universal_receiver::ChaseCursor::new(protocol).without_unselected_tuning(),
             sending: None,
             again: false,
-            rewalk: false,
+            rewalked: false,
+            unselected: true,
         }
     }
 
@@ -742,7 +746,6 @@ impl<Id: Copy + Eq> Receiver<Id> {
                         }
                         let role = self.wanted_role(channel, to_start);
                         let message = self.role_message(channel, role, to_start, told);
-                        cursor.rewalk |= message.is_some();
                         cursor.sending = message.map(|voice| Sending::voice(channel, voice));
                     }
                     None => cursor.go(Stage::Effects),
@@ -780,8 +783,9 @@ impl<Id: Copy + Eq> Receiver<Id> {
                         // A System message gives it, and what the walk wrote before is written
                         // again.
                         cursor.again = true;
-                        cursor.universal =
-                            universal_receiver::ChaseCursor::new(cursor.protocol).with_group(group);
+                        cursor.universal = universal_receiver::ChaseCursor::new(cursor.protocol)
+                            .without_unselected_tuning()
+                            .with_group(group);
                         cursor.go(Stage::Roles);
                         cursor.sending = Some(Sending::system(mode));
                         continue;
@@ -803,15 +807,20 @@ impl<Id: Copy + Eq> Receiver<Id> {
                             value: ControlValue::MIN,
                         };
                         cursor.sending = Some(Sending::voice(channel, select));
-                        cursor.rewalk = true;
                     }
                 }
-                // The walk again, for the key values a change of role took and to close the
-                // parameter a tuning selection left open. It writes only what still differs.
-                Stage::End if cursor.rewalk => {
-                    cursor.rewalk = false;
-                    cursor.universal =
+                // The walk again, whole: for the tuning programs no channel selects, which go
+                // last, for the key values a change of role took and to close the parameter a
+                // tuning selection left open. It writes only what still differs.
+                Stage::End if !cursor.rewalked => {
+                    cursor.rewalked = true;
+                    let whole =
                         universal_receiver::ChaseCursor::new(cursor.protocol).with_group(group);
+                    cursor.universal = if cursor.unselected {
+                        whole
+                    } else {
+                        whole.without_unselected_tuning()
+                    };
                     cursor.go(Stage::Universal);
                 }
                 Stage::End => return Ok(ControlFlow::Continue(())),
