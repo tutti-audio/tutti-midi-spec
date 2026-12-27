@@ -192,6 +192,65 @@ pub struct ReportCursor {
     message: u8,
     /// Which packet of the message.
     part: u8,
+    /// The place after that of the last Note On returned: the Note Offs go up to here.
+    ons: u32,
+}
+
+impl ReportCursor {
+    /// Ends the report early: after this [`ReportState::next_report`] returns only the Note
+    /// Offs of the Note Ons it has returned that had none yet, and nothing where it returned no
+    /// Note On (M2-101 9.7.2). Keep passing it the same channel and request.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_midi_receiver::{ChannelSettings, Config, Receiver};
+    /// # use tutti_midi_receiver::midi1::{MidiChannel, receiver as midi1, channel_voice::NoteNumber};
+    /// # use tutti_ump::{Group, midi2::{ChannelVoice, Velocity}};
+    /// # let notes = midi1::Config::new(NonZeroUsize::new(16).unwrap());
+    /// # let config = Config::new(notes, ChannelSettings::DEFAULT);
+    /// use tutti_midi_receiver::{
+    ///     NoteKind, ReportAmount, ReportCursor, ReportKinds, ReportRequest, ReportState,
+    /// };
+    /// use tutti_midi_set::Set;
+    /// use tutti_ump::stream::Protocol;
+    ///
+    /// let mut receiver = Receiver::<u32>::new(Group::MIN, config);
+    /// let channel = MidiChannel::MIN;
+    /// for (id, key) in [(1, 60), (2, 64)] {
+    ///     let key = NoteNumber::new(key).unwrap();
+    ///     let on = ChannelVoice::note_on(key, Velocity::new(0x8000));
+    ///     receiver.receive(channel, on, id, |_| None);
+    /// }
+    /// let mut state = ReportState::new(config);
+    /// receiver.report_state_into(&mut state)?;
+    /// let request = ReportRequest {
+    ///     amount: ReportAmount::NonDefault,
+    ///     kinds: ReportKinds {
+    ///         note: Set::from([NoteKind::Notes]),
+    ///         ..ReportKinds::default()
+    ///     },
+    ///     protocol: Protocol::Midi2,
+    ///     defaults: &ChannelSettings::DEFAULT,
+    /// };
+    /// let mut cursor = ReportCursor::default();
+    /// // The Note On of the first note has gone out, and no other.
+    /// state.next_report(channel, &request, &mut cursor);
+    /// cursor.skip_to_note_offs();
+    /// assert!(state.next_report(channel, &request, &mut cursor).is_some());
+    /// assert!(state.next_report(channel, &request, &mut cursor).is_none());
+    /// # Ok::<(), tutti_midi_receiver::CapacityMismatch>(())
+    /// ```
+    pub fn skip_to_note_offs(&mut self) {
+        // Among the Note Offs, or past the end, it goes on where it is.
+        if self.section < NOTE_OFFS {
+            self.section = NOTE_OFFS;
+            self.at = 0;
+            self.message = 0;
+            self.part = 0;
+        }
+    }
 }
 
 /// The parts of a channel's report, in their order.
@@ -235,6 +294,13 @@ const SECTIONS: [Section; 16] = [
     Section::AssignablePerNote,
     Section::NoteOffs,
 ];
+
+/// The place of [`Section::NoteOffs`] in [`SECTIONS`], the last.
+const NOTE_OFFS: u8 = 15;
+const _: () = assert!(
+    SECTIONS.len() == NOTE_OFFS as usize + 1
+        && matches!(SECTIONS[NOTE_OFFS as usize], Section::NoteOffs)
+);
 
 /// The messages of one place.
 enum Messages {
@@ -381,10 +447,11 @@ impl ReportState {
     /// at its end. Pass the same `request` until then.
     ///
     /// The order is that of the bitmaps (M2-101 9.5): the system messages; Pitch Bend, Control
-    /// Change with each paired MSB before its LSB, RPN, NRPN, Program Change and Channel
-    /// Pressure; then a Note On for each active note, Poly Pressure and the per-note values,
-    /// and last the Note Off of each Note On. A full report has a Note Off for each other key
-    /// after the Note Ons. On MIDI 1.0 the Null Function follows a channel's RPN and its NRPN.
+    /// Change with each paired MSB before its LSB (a controller told as a 32-bit word goes as
+    /// that word alone), RPN, NRPN, Program Change and Channel Pressure; then a Note On for each
+    /// active note, Poly Pressure and the per-note values, and last the Note Off of each Note On.
+    /// A full report has a Note Off for each other key after the Note Ons. On MIDI 1.0 the Null
+    /// Function follows a channel's RPN and its NRPN.
     ///
     /// # Examples
     ///
@@ -399,7 +466,11 @@ impl ReportState {
         // Each turn goes on to a later packet, message, place or section.
         loop {
             let section = *SECTIONS.get(usize::from(cursor.section))?;
-            let Some((next, found)) = self.find(section, channel, request, cursor.at) else {
+            let found = self.find(section, channel, request, cursor.at);
+            // A Note Off is for a Note On that went out.
+            let found = found
+                .filter(|&(next, _)| !matches!(section, Section::NoteOffs) || next <= cursor.ons);
+            let Some((next, found)) = found else {
                 cursor.section = cursor.section.saturating_add(1);
                 cursor.at = 0;
                 continue;
@@ -429,6 +500,9 @@ impl ReportState {
                 cursor.part = 0;
             } else {
                 cursor.part = cursor.part.saturating_add(1);
+            }
+            if matches!(section, Section::NoteOns) {
+                cursor.ons = next;
             }
             return Some(packet);
         }
@@ -600,8 +674,8 @@ impl ReportState {
             .map(|message| (1, voice(message)))
     }
 
-    /// The Control Changes: a place for each number, each paired MSB (0 to 31) just before its
-    /// LSB, and the rest by number.
+    /// The Control Changes: a place for each number, each MSB (0 to 31) just before that of its
+    /// LSB, and the rest by number. The place of an MSB writes its LSB too.
     fn find_controller(
         &self,
         channel: MidiChannel,
@@ -666,13 +740,7 @@ impl ReportState {
                         let message = modes.then(|| of_mode(ChannelValue::Mono, mode));
                         [message.flatten(), None]
                     }
-                    _ => {
-                        let item = ChannelItem::Controller(DataController::new(controller)?);
-                        if !items.contains(item) {
-                            return None;
-                        }
-                        settings.messages_of(items, item)
-                    }
+                    _ => controller_messages(settings, items, DataController::new(controller)?),
                 }
             };
             let messages = messages.map(|message| message.map(Wire::Voice));
@@ -775,6 +843,30 @@ impl ReportState {
                 })
             })
         })
+    }
+}
+
+/// The messages of the place of `controller`, of which `items` are reported (M2-101 9.7.2).
+///
+/// A controller read as a pair is its MSB, then its LSB. One told as a 32-bit word is that word
+/// alone: an LSB after it would change it.
+fn controller_messages(
+    settings: &ChannelSettings,
+    items: ItemSet,
+    controller: DataController,
+) -> [Option<ChannelVoice>; 2] {
+    let item = ChannelItem::Controller(controller);
+    let own = items
+        .contains(item)
+        .then(|| settings.message(item))
+        .flatten();
+    match controller.get().lsb().and_then(DataController::new) {
+        Some(lsb) if own.is_some() && settings.pair_of(controller).1 => {
+            [own, settings.message(ChannelItem::Controller(lsb))]
+        }
+        // An LSB goes in its MSB's place, or nowhere.
+        None if controller.paired_msb().is_some() => [None, None],
+        _ => [own, None],
     }
 }
 
