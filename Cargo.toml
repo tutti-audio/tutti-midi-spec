@@ -16,6 +16,7 @@ members = [
     "crates/tutti-midi-ci-pe",
     "crates/tutti-network-midi",
     "crates/tutti-midi-file",
+    "crates/tutti-smf-player",
     "testing",
     "xtask",
 ]
@@ -58,6 +59,7 @@ tutti-ump = { path = "crates/tutti-ump", version = "0.1.0", default-features = f
 tutti-midi-receiver = { path = "crates/tutti-midi-receiver", version = "0.1.0" }
 tutti-midi-derive = { path = "crates/tutti-midi-derive", version = "0.1.0" }
 tutti-midi-set = { path = "crates/tutti-midi-set", version = "0.1.0" }
+tutti-midi-file = { path = "crates/tutti-midi-file", version = "0.1.0" }
 tutti-universal-sysex = { path = "crates/tutti-universal-sysex", version = "0.1.0" }
 tutti-midi-ci = { path = "crates/tutti-midi-ci", version = "0.1.0" }
 tutti-mpe = { path = "crates/tutti-mpe", version = "0.1.0", default-features = false }

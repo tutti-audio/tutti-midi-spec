@@ -33,6 +33,7 @@ Dependencies go one way: a crate depends only on crates at a lower level, never 
 | 5 | [`tutti-show-control`](crates/tutti-show-control) | RP-002 (MIDI Show Control) | The controlled device: it keeps cue lists and works out what each command asks. `no_std`. |
 | 5 | [`tutti-midi-file`](crates/tutti-midi-file) | Standard MIDI Files, M2-116 (MIDI Clip File) | Reads and writes Standard MIDI Files and MIDI 2.0 Clip Files. `no_std`. |
 | 6 | [`tutti-midi-ci-profiles`](crates/tutti-midi-ci-profiles) | M2-113, M2-118 to M2-123 and M2-125 (Profile specifications) | The individual MIDI-CI Profiles: Default Control Change Mapping, GM2, Drawbar Organ, Rotary Speaker, Default Drum Note Map, Orchestral Articulation and MPE. `no_std`. |
+| 6 | [`tutti-smf-player`](crates/tutti-smf-player) | Standard MIDI Files, RP-033 (General MIDI Lite), SP-MIDI (RP-034, RP-035) | Plays a Standard MIDI File to a MIDI output by the clock, without I/O. `no_std`. |
 
 `tutti-midi-testing` (in `testing/`) holds the test helpers the crates share and is not published.
 

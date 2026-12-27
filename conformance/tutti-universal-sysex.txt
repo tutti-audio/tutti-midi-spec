@@ -734,9 +734,9 @@ spmidi-1.0b/2.2#4 | sender | required | SP-MIDI §2.2 and §2.2.1 | na-app | A c
 spmidi-1.0b/2.2.2#1 | sender | permitted | SP-MIDI §2.2.2 | na-app | The composer chooses MIP values by hand in place of the counted ones, to suit target devices | the values are the composer choice (§2.2.2); MipTable takes any rising values
 spmidi-1.0b/2.3#1 | receiver | recommended | SP-MIDI §2.3 Figure 5 | instrument | in the signal path Channel Masking comes after the sequencer and before the sound module | SP-MIDI §2.3: where masking sits inside a product; the masking itself is rows 2.2#2 and 3.1.3#2
 spmidi-1.0b/2.3.1#1 | receiver | required | SP-MIDI §2.3.1 p.7 | instrument | A sound module that other sources can send to does the masking itself, whatever the player does | SP-MIDI §2.3.1: which part of a product masks; a library receiver that masks (rows 2.2#2, 3.1.3#2) is that part
-spmidi-1.0b/2.3.1#2 | sender | recommended | SP-MIDI §2.3.1 p.7 | missing | A separate player also masks, and sends no message of a muted channel |
-spmidi-1.0b/2.3.1#3 | sender | recommended | SP-MIDI §2.3.1 p.8 | missing | Among messages due at the same time the player sends those of percussion channels (10 and 11) first |
-spmidi-1.0b/2.3.1#4 | sender | required | SP-MIDI §2.3.1 p.8 | missing | a player that is a unit of its own passes MIP messages on to the sound module, masking or not |
+spmidi-1.0b/2.3.1#2 | sender | recommended | SP-MIDI §2.3.1 p.7 | covered | A separate player also masks, and sends no message of a muted channel |
+spmidi-1.0b/2.3.1#3 | sender | recommended | SP-MIDI §2.3.1 p.8 | covered | Among messages due at the same time the player sends those of percussion channels (10 and 11) first |
+spmidi-1.0b/2.3.1#4 | sender | required | SP-MIDI §2.3.1 p.8 | covered | a player that is a unit of its own passes MIP messages on to the sound module, masking or not |
 spmidi-1.0b/2.3.2#1 | receiver | recommended | SP-MIDI §2.3.2 p.8 | covered | A device keeps updating the controller values of muted channels |
 spmidi-1.0b/2.3.2#2 | receiver | recommended | SP-MIDI §2.3.2 p.8 | missing | A channel that is unmuted while playing gets its current controller values sent to the sound module |
 spmidi-1.0b/2.3.2#3 | sender | recommended | SP-MIDI §2.3.2 p.8 | covered | A player that chases sends only the last message of each type and channel |

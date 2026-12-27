@@ -50,6 +50,7 @@ fn main() {
 | Looking for | Use |
 |---|---|
 | Reading and writing `.mid` and `.midi2` files | [`tutti-midi-file`](crates/tutti-midi-file) |
+| Playing a MIDI file to a synth or a sound module by the clock | [`tutti-smf-player`](crates/tutti-smf-player) |
 
 ### Two devices talking
 
