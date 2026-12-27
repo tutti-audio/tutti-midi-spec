@@ -2221,6 +2221,28 @@ impl<Id: Copy + Eq> Receiver<Id> {
         }
     }
 
+    /// Returns the group given to [`new`](Self::new), which the packets a chase writes carry.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_ump::Group;
+    /// # use tutti_midi_receiver::ChannelSettings;
+    /// # use tutti_midi_receiver::midi1::receiver as midi1;
+    /// # use tutti_midi_receiver::{Config, Receiver};
+    /// # let config = Config::new(
+    /// #     midi1::Config::new(NonZeroUsize::new(16).unwrap()),
+    /// #     ChannelSettings::DEFAULT,
+    /// # );
+    /// let receiver = Receiver::<u32>::new(Group::new(3).unwrap(), config);
+    /// assert_eq!(receiver.group(), Group::new(3).unwrap());
+    /// ```
+    #[must_use]
+    pub fn group(&self) -> Group {
+        self.group
+    }
+
     /// Returns the registered parameter that the MIDI 1.0 input of `channel` has selected.
     ///
     /// It is for a layer that keeps a parameter's value itself, and so works out a Data Increment

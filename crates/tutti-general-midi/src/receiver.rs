@@ -210,7 +210,7 @@ use tutti_universal_sysex::device_control;
 use tutti_universal_sysex::device_control::global_parameter_control::{
     self, Parameter, ParameterIdWidth, ValueWidth,
 };
-use tutti_universal_sysex::device_control::master::Master;
+use tutti_universal_sysex::device_control::master::{Master, MasterSettings};
 use tutti_universal_sysex::gm;
 use tutti_universal_sysex::key_based_instrument_control;
 use tutti_universal_sysex::receiver as universal_receiver;
@@ -229,7 +229,6 @@ mod touched;
 mod tuning;
 
 pub use pieces::{Piece, Pieces};
-use touched::MasterSettings;
 pub use touched::Touched;
 
 /// The number of MIDI Channels (section 2.3).
@@ -888,8 +887,8 @@ impl<Id: Copy + Eq> Receiver<Id> {
     pub const fn chase_messages(tuning: Capacity) -> usize {
         let notes = midi1::Config::new(NonZeroUsize::MIN);
         channel_voice::Config::new(notes, ChannelSettings::DEFAULT).chase_messages()
-            + tuning::programs(tuning) * tuning::DUMP_PACKETS
-            + CHANNELS * tuning::OCTAVE_PACKETS
+            + tuning::programs(tuning) * universal_receiver::TUNING_DUMP_PACKETS
+            + CHANNELS * universal_receiver::SCALE_OCTAVE_PACKETS
             + 2 * CHANNELS
             + 1
             + EFFECT_PACKETS
@@ -2261,7 +2260,9 @@ impl<Id: Copy + Eq> Receiver<Id> {
     fn chase_piece_routed(&self, piece: Piece, routes: bool, emit: &mut impl FnMut(Ump)) {
         match piece {
             Piece::System => self.chase_status(emit),
-            Piece::Tuning { bank, program } => self.chase_program_tuning(bank, program, emit),
+            Piece::Tuning { bank, program } => {
+                self.universal.chase_tuning_program(bank, program, emit);
+            }
             Piece::Settings => self.chase_settings(routes, emit),
         }
     }
@@ -2282,7 +2283,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
         self.chase_effects(emit);
         let master = self.universal.master();
         self.chase_master(master, MasterSettings::changed(master), emit);
-        self.chase_octaves(emit);
+        self.universal.chase_scale_octaves(&mut *emit);
         let start = self.mode_of(self.status);
         let mono = if start.mono {
             MidiChannel::all()
@@ -2399,35 +2400,8 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// The Device Control messages that set each setting of `settings` to its value in
     /// `master`.
     fn chase_master(&self, master: &Master, settings: MasterSettings, emit: &mut impl FnMut(Ump)) {
-        let ids = [Recipient::AllCall, Recipient::Device(self.config.device)];
-        let mut send = |to, message| {
-            let message = universal::RealTime::DeviceControl(message);
-            self.chase_to(to, Universal::RealTime(message), emit);
-        };
-        for (slot, to) in ids.into_iter().enumerate() {
-            if settings.volume[slot] {
-                let value = master.volumes()[slot];
-                send(to, device_control::Message::MasterVolume(value));
-            }
-            if settings.balance[slot] {
-                let value = master.balances()[slot];
-                send(to, device_control::Message::MasterBalance(value));
-            }
-        }
-        // One tuning, whichever ID set it.
-        if settings.fine {
-            let value = master.fine_tuning();
-            send(
-                Recipient::AllCall,
-                device_control::Message::MasterFineTuning(value),
-            );
-        }
-        if settings.coarse {
-            let value = master.coarse_tuning();
-            send(
-                Recipient::AllCall,
-                device_control::Message::MasterCoarseTuning(value),
-            );
+        for addressed in master.messages(settings, self.config.device) {
+            self.chase_to(addressed.device_id, addressed.message, emit);
         }
     }
 

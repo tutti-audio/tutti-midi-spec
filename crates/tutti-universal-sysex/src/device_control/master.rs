@@ -3,10 +3,55 @@
 use tutti_midi1::{U7, U14};
 use tutti_units::Semitones;
 
-use crate::Recipient;
+use super::Message;
+use crate::{Addressed, DeviceId, Recipient, Universal, universal};
 
 /// The centre of Master Coarse Tuning's MSB (`0x40`).
 const COARSE_CENTRE: U7 = U7::new(0x40).unwrap();
+
+/// Which of the Master settings: the volume and balance of each ID, `[all-call, own]`, and the
+/// two tunings.
+///
+/// # Examples
+///
+/// See the example on [`Master::messages`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct MasterSettings {
+    /// The volume sent to all devices, and to this one.
+    pub volume: [bool; 2],
+    /// The balance sent to all devices, and to this one.
+    pub balance: [bool; 2],
+    /// Master Fine Tuning.
+    pub fine: bool,
+    /// Master Coarse Tuning.
+    pub coarse: bool,
+}
+
+impl MasterSettings {
+    /// Returns those of `master` that are not at their defaults.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi1::U7;
+    /// use tutti_universal_sysex::device_control::master::{Master, MasterSettings};
+    ///
+    /// let mut master = Master::new();
+    /// assert_eq!(MasterSettings::changed(&master), MasterSettings::default());
+    /// master.set_coarse_tuning(U7::new(65).unwrap());
+    /// assert!(MasterSettings::changed(&master).coarse);
+    /// ```
+    #[must_use]
+    pub fn changed(master: &Master) -> Self {
+        let start = Master::new();
+        Self {
+            volume: [0, 1].map(|slot| master.volumes()[slot] != start.volumes()[slot]),
+            balance: [0, 1].map(|slot| master.balances()[slot] != start.balances()[slot]),
+            fine: master.fine_tuning() != start.fine_tuning(),
+            coarse: master.coarse_tuning() != start.coarse_tuning(),
+        }
+    }
+}
 
 /// The master volume, balance and tuning of a device, apart from every channel's.
 ///
@@ -141,6 +186,56 @@ impl Master {
     #[must_use]
     pub fn coarse_tuning(&self) -> U7 {
         self.coarse
+    }
+
+    /// Returns the Device Control messages that set each of `settings` to its value here, on
+    /// the device `own`. The tunings are one for both IDs, so they go to all devices.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi1::U14;
+    /// use tutti_universal_sysex::{DeviceId, Recipient};
+    /// use tutti_universal_sysex::device_control::master::{Master, MasterSettings};
+    ///
+    /// let mut master = Master::new();
+    /// master.set_volume(Recipient::Device(DeviceId::DEFAULT), U14::CENTER);
+    /// let changed = MasterSettings::changed(&master);
+    /// let messages: Vec<_> = master.messages(changed, DeviceId::DEFAULT).collect();
+    /// assert_eq!(messages.len(), 1);
+    /// assert_eq!(messages[0].device_id, Recipient::Device(DeviceId::DEFAULT));
+    /// ```
+    pub fn messages(
+        &self,
+        settings: MasterSettings,
+        own: DeviceId,
+    ) -> impl Iterator<Item = Addressed> + use<> {
+        let ids = [Recipient::AllCall, Recipient::Device(own)];
+        let levels = [0, 1].map(|slot| {
+            [
+                settings.volume[slot]
+                    .then(|| (ids[slot], Message::MasterVolume(self.volume[slot]))),
+                settings.balance[slot]
+                    .then(|| (ids[slot], Message::MasterBalance(self.balance[slot]))),
+            ]
+        });
+        let tunings = [
+            settings
+                .fine
+                .then_some((Recipient::AllCall, Message::MasterFineTuning(self.fine))),
+            settings
+                .coarse
+                .then_some((Recipient::AllCall, Message::MasterCoarseTuning(self.coarse))),
+        ];
+        levels
+            .into_iter()
+            .flatten()
+            .chain(tunings)
+            .flatten()
+            .map(|(device_id, message)| Addressed {
+                device_id,
+                message: Universal::RealTime(universal::RealTime::DeviceControl(message)),
+            })
     }
 
     /// Returns how far the device is from standard pitch: the coarse and fine tuning together.

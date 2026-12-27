@@ -129,10 +129,12 @@ use crate::tuning::{
 };
 use crate::{Addressed, DeviceId, Recipient, Universal, universal};
 
+mod chase;
 mod device;
 mod keys;
 mod routes;
 
+pub use chase::{SCALE_OCTAVE_PACKETS, TUNING_DUMP_PACKETS};
 pub use device::{DLS_CHANNEL_PRIORITY, Dls};
 pub use keys::KeyValueCapacity;
 use routes::{Route, RoutedPitch};
@@ -184,6 +186,27 @@ impl Config {
             polyphony: MipValue::MAX,
             device: DeviceId::DEFAULT,
         }
+    }
+
+    /// Returns the most packets [`Receiver::chase`] writes: the channel voice receiver's
+    /// [`chase_messages`](channel_voice::Config::chase_messages), a dump for each tuning program
+    /// there is room for, two packets for each key-based value there is room for, and what the
+    /// sixteen channels and the device take besides.
+    ///
+    /// See the example on [`Receiver::chase`].
+    #[must_use]
+    pub const fn chase_messages(&self) -> usize {
+        // Per channel, three Controller Destination Settings of at most 3 packets, the routed
+        // controller's position and a Scale/Octave Tuning.
+        const CHANNEL: usize = 3 * 3 + 1 + SCALE_OCTAVE_PACKETS;
+        // Two DLS messages, six Master messages and a Scalable Polyphony table of 16 channels.
+        const DEVICE: usize = 2 + 6 + 6;
+        let programs = self.tuning.banks().get() as usize * self.tuning.programs().get() as usize;
+        self.channel_voice.chase_messages()
+            + programs * TUNING_DUMP_PACKETS
+            + 2 * self.key_values.get() as usize
+            + 16 * CHANNEL
+            + DEVICE
     }
 
     /// Returns the configuration for device `device`, the ID its [`universal::Reader`] reads for.

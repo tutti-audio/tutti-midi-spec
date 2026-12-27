@@ -73,29 +73,6 @@ struct Channel {
     control_route: bool,
 }
 
-/// Which of the Master settings: the volume and balance of each ID, `[all-call, own]`, and the
-/// two tunings.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub(super) struct MasterSettings {
-    pub(super) volume: [bool; 2],
-    pub(super) balance: [bool; 2],
-    pub(super) fine: bool,
-    pub(super) coarse: bool,
-}
-
-impl MasterSettings {
-    /// Those of `master` that are not at their defaults.
-    pub(super) fn changed(master: &Master) -> Self {
-        let start = Master::new();
-        Self {
-            volume: [0, 1].map(|slot| master.volumes()[slot] != start.volumes()[slot]),
-            balance: [0, 1].map(|slot| master.balances()[slot] != start.balances()[slot]),
-            fine: master.fine_tuning() != start.fine_tuning(),
-            coarse: master.coarse_tuning() != start.coarse_tuning(),
-        }
-    }
-}
-
 /// The tuning programs, keys and Scale/Octave offsets that messages set.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 struct Tunings {
@@ -527,7 +504,8 @@ impl<Id: Copy + Eq + core::fmt::Debug> Receiver<Id> {
         let table = KeyTable::equal_temperament();
         let name = told.dumped.then_some(Name::BLANK);
         let keys = told.keys.iter().filter_map(|key| NoteNumber::new(key.0));
-        self.chase_keys_of_program(bank, program, name, keys, &table, emit);
+        self.universal
+            .chase_tuning_keys(bank, program, name, keys, &table, emit);
     }
 
     fn return_channel(&self, channel: MidiChannel, told: &Channel, emit: &mut impl FnMut(Ump)) {
