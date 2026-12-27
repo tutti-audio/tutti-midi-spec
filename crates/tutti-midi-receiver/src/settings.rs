@@ -178,9 +178,12 @@ pub struct ChannelSettings {
     /// Local Control (CC 122).
     local_control: bool,
     /// The items written since the settings were a start a chase knows, but for the
-    /// controllers `told` has: each other item has the value that start gives it. It is no
-    /// setting, and no part of equality.
+    /// controllers a setter gave a value, which `moved_controllers` says and `told` names: each
+    /// other item has the value the start gives it. It is no setting, and no part of equality.
     written: ItemSet,
+    /// Whether a setter has given a controller a value since that start. What the start itself
+    /// was given by [`with_midi1`](Self::with_midi1) is no write. No part of equality.
+    moved_controllers: bool,
 }
 
 impl PartialEq for ChannelSettings {
@@ -202,8 +205,9 @@ impl PartialEq for ChannelSettings {
             told,
             local_control,
             written: _,
+            moved_controllers: _,
         } = self;
-        *controllers == other.controllers
+        same_values(controllers, &other.controllers)
             && *pairs == other.pairs
             && *pressure == other.pressure
             && *modulation_depth_range == other.modulation_depth_range
@@ -219,6 +223,17 @@ impl PartialEq for ChannelSettings {
             && *told == other.told
             && *local_control == other.local_control
     }
+}
+
+/// Whether `one` and `other` are equal, comparing every value: a chase compares the starts of
+/// all sixteen channels at each call, which are equal as a rule, so stopping at the first
+/// difference saves nothing and keeps the loop from being vectorized.
+fn same_values(one: &[ControlValue; 128], other: &[ControlValue; 128]) -> bool {
+    let differences = one
+        .iter()
+        .zip(other)
+        .fold(0, |bits, (one, other)| bits | (one.get() ^ other.get()));
+    differences == 0
 }
 
 /// The MSBs, controllers 0 to 31.
@@ -266,6 +281,7 @@ impl ChannelSettings {
             told: Set::EMPTY,
             local_control: true,
             written: ItemSet::EMPTY,
+            moved_controllers: false,
         };
         let mut number = *SOUND_CONTROLLERS.start();
         while number <= *SOUND_CONTROLLERS.end() {
@@ -475,6 +491,7 @@ impl ChannelSettings {
     pub fn set_controller(&mut self, controller: ControllerNumber, value: ControlValue) {
         let number = controller.get();
         self.told.insert(controller);
+        self.moved_controllers = true;
         self.controllers[usize::from(number)] = value;
         if controller == ControllerNumber::LOCAL_CONTROL {
             self.local_control = value.to_u7().is_on();
@@ -524,6 +541,7 @@ impl ChannelSettings {
         if controller.lsb().is_some() && has_value(controller) {
             // The MSB gives its LSB a value too: zero.
             self.told.insert(controller);
+            self.moved_controllers = true;
             if let Some(lsb) = controller.lsb() {
                 self.told.insert(lsb);
             }
@@ -1417,8 +1435,8 @@ impl ChannelSettings {
     pub(crate) fn unwritten_with(&self, other: &Self) -> bool {
         self.written == ItemSet::EMPTY
             && other.written == ItemSet::EMPTY
-            && self.told == Set::EMPTY
-            && other.told == Set::EMPTY
+            && !self.moved_controllers
+            && !other.moved_controllers
     }
 
     /// Whether so much was told that comparing every item costs less than gathering them.
@@ -1495,6 +1513,7 @@ impl ChannelSettings {
             told,
             local_control,
             written: _,
+            moved_controllers: _,
         } = self;
         let channel_values = [
             (ChannelValue::Program, *program != from.program),

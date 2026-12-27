@@ -224,3 +224,31 @@ fn a_skipped_program_change_leaves_the_bank_that_waits_to_be_written() {
         .unwrap();
     assert_eq!(banks, [121]);
 }
+
+/// A number the channel's start was already given a value, written again, is chased: what the
+/// start gave is passed over, the write is not.
+#[test]
+fn a_number_the_start_gave_a_value_is_chased_once_written() {
+    let start = other();
+    for message in [control_change(7, 3), control_change(39, 3)] {
+        let mut source = Receiver::<u32>::new(Group::MIN, POLY);
+        source.set_start(channel(0), &start);
+        source.reset_channel(channel(0));
+        let mut told = source.checkpoint();
+        let mut target = Receiver::<u32>::new(Group::MIN, POLY);
+        target.restore(&told).unwrap();
+        source.receive(channel(0), message, 1, |_| None);
+        let mut packets = Vec::new();
+        source
+            .chase_paced(&mut told, &mut ChaseCursor::default(), |packet| {
+                packets.push(packet);
+                core::ops::ControlFlow::Continue(())
+            })
+            .unwrap()
+            .continue_value()
+            .unwrap();
+        feed(&mut target, &packets);
+        let volume = |receiver: &Receiver<u32>| receiver.channel(channel(0)).controller(VOLUME);
+        assert_eq!(volume(&target), volume(&source), "{message:?}");
+    }
+}
