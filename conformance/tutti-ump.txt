@@ -156,7 +156,7 @@ m2-104/7.4.7.1#5 | receiver | required | M2-104 §7.4.7.1 | covered | the low 25
 m2-104/7.4.9#1 | sender | required | M2-104 §7.4.9 | covered | with the bank-valid bit clear, the bank MSB and LSB fields are written as zero |
 m2-104/7.4.9#2 | sender | required | M2-104 §7.4.9 | covered | undefined Program Change option flags are written as zero |
 m2-104/7.4.13.1#1 | receiver | recommended | M2-104 §7.4.13.1 | covered | notes after the sensitivity message respond to per-note bend within that range |
-m2-104/7.4.13.2#1 | receiver | required | M2-104 §7.4.13.2 | missing | a receiver that knows this controller handles all 7 integer bits within its supported range |
+m2-104/7.4.13.2#1 | receiver | required | M2-104 §7.4.13.2 | covered | a receiver that knows this controller handles all 7 integer bits within its supported range |
 m2-104/7.4.13.2#2 | receiver | permitted | M2-104 §7.4.13.2 | informative | it can use as many fractional bits as it supports | permitted; the code takes the whole word and no test sets a fractional per-note sensitivity (M2-104 §7.4.13.2)
 m2-104/7.4.13.3#1 | receiver | permitted | M2-104 §7.4.13.3 | informative | a device can support a subset of the sensitivity range | permitted subset; we take the whole range (M2-104 §7.4.13.3)
 m2-104/7.4.13.4#1 | sender | permitted | M2-104 §7.4.13.4 | informative | a sender can give each note its own bend amount | the section says it defines no rules and is informational only (M2-104 l.2640-2651 p.58)
@@ -473,7 +473,7 @@ m2-104/rx/per-note-bend-sensitivity | receiver | required | M2-104 §7.4.13 | co
 m2-104/rx/assignable-controllers | receiver | permitted | M2-104 §7.4.7 | na-other-side | assignable controllers of a channel carry no function for a receiver to act on | M2-104 §7.4.7: what an Assignable Controller does is for the device or application to decide
 m2-104/rx/relative-registered | receiver | required | M2-104 §7.4.8 | covered | a relative registered controller adds a signed amount to the value |
 m2-104/rx/relative-assignable | receiver | required | M2-104 §7.4.8 | covered | a relative assignable controller adds a signed amount to the value |
-m2-104/rx/program-change-bank | receiver | required | M2-104 §7.4.9 | missing | a Program Change with Bank Valid selects the bank and the program | the instrument ignores it
+m2-104/rx/program-change-bank | receiver | required | M2-104 §7.4.9 | covered | a Program Change with Bank Valid selects the bank and the program |
 m2-104/rx/channel-pressure | receiver | required | M2-104 §7.4.10 | covered | Channel Pressure applies per channel |
 m2-104/rx/pitch-bend | receiver | required | M2-104 §7.4.11 | covered | Pitch Bend is 32 bits and per channel |
 m2-104/rx/per-note-pitch-bend | receiver | required | M2-104 §7.4.12 | covered | each note number has its own Per-Note Pitch Bend |

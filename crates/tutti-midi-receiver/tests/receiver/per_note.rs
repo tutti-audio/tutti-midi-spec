@@ -1,7 +1,7 @@
 //! The per-note messages of the notes a receiver keeps.
 
 use tutti_midi_receiver::{
-    LIVE_NOTES, PerNoteCapacity, ResetList, ResetLists, ResetValues, Unlisted,
+    LIVE_NOTES, PerNote, PerNoteCapacity, ResetList, ResetLists, ResetValues, Unlisted,
 };
 use tutti_midi1::parameter_number::Rpn;
 use tutti_ump::midi2::{PerNoteManagement, Pitch, RegisteredPerNoteController};
@@ -626,4 +626,75 @@ fn a_restore_and_a_chase_bring_the_share_back() {
     rig.receiver.restore(&saved).unwrap();
     rig.send(0, note_on(60));
     assert!((own_part(&rig, 1) - 27.0).abs() < 1e-6);
+}
+
+/// M2-125 section 6.1: a Registered Per-Note Controller value is kept for every later note of
+/// its number, not only the one that sounds when it comes.
+///
+/// Spec: m2-125/6.1#2
+#[test]
+fn a_per_note_controller_is_kept_for_all_later_notes() {
+    let volume = RegisteredPerNoteController::Volume;
+    let value = 0x4000_0001;
+    let mut rig = Rig::new(POLY);
+    rig.send(0, controller(60, volume, value));
+    for _ in 0..3 {
+        rig.send(0, note_on(60));
+        let kept: Vec<_> = rig.receiver.per_note_values(channel(0), key(60)).collect();
+        assert_eq!(
+            kept,
+            [(PerNote::Registered(volume), ControlValue::new(value))]
+        );
+        rig.send(0, ChannelVoice::note_off(key(60), Velocity::CENTER));
+    }
+}
+
+/// M2-104 section 7.4.13.2: all seven integer bits of the Sensitivity of Per-Note Pitch Bend
+/// count, so a full bend reaches as far as 127 semitones.
+///
+/// Spec: m2-104/7.4.13.2#1
+#[test]
+fn per_note_bend_sensitivity_takes_every_whole_semitone() {
+    let mut rig = Rig::new(POLY);
+    rig.send(0, note_on(60));
+    for semitones in [1, 64, 127] {
+        rig.send(
+            0,
+            ChannelVoice::RegisteredController {
+                controller: Rpn::SENSITIVITY_OF_PER_NOTE_PITCH_BEND,
+                value: ControlValue::new(semitones << 25),
+            },
+        );
+        rig.send(0, per_note_bend(60, u32::MAX));
+        let bent = rig.pitch(1).unwrap() - 60.0;
+        assert!(
+            (bent - f64::from(semitones)).abs() < 1e-6,
+            "{semitones}: {bent}"
+        );
+    }
+}
+
+/// M2-102 section 3.6: Attribute Type 02H is a Profile's own, and a device that knows no active
+/// Profile takes nothing from its data.
+///
+/// Spec: m2-102/3.6#3
+#[test]
+fn a_profile_specific_attribute_changes_neither_pitch_nor_velocity() {
+    let mut rig = Rig::new(POLY);
+    for attribute in [
+        Attribute::NoAttributeData,
+        Attribute::ProfileSpecific(0xFFFF),
+    ] {
+        let message = ChannelVoice::NoteOn {
+            note: key(60),
+            velocity: Velocity::CENTER,
+            attribute,
+        };
+        let events = rig.send(0, message);
+        let [Event::Note(midi1::Event::Start(note))] = events[..] else {
+            panic!("{events:?}");
+        };
+        assert_eq!((note.key, note.data.velocity), (key(60), Velocity::CENTER));
+        assert_eq!(rig.pitch(note.id), Some(60.0));
+    }
 }

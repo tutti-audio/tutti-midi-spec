@@ -351,7 +351,7 @@ m2-102/3.5#1 | both | recommended | M2-102 §3.5 | na-other-side | Profiles reus
 m2-102/3.5#2 | both | permitted | M2-102 §3.5 | informative | reuse is not always possible for every parameter | a caveat on the reuse guideline, with no requirement (M2-102 l.1189-1197 p.25)
 m2-102/3.6#1 | both | permitted | M2-102 §3.6 | na-other-side | a Profile can give Note On and Note Off attribute types and their data a meaning | the subject is a Profile specification (M2-102 l.1196-1197 p.25)
 m2-102/3.6#2 | both | required | M2-102 §3.6 | na-other-side | for Attribute Type 0x02 the Profile spec defines the Attribute Data format | M2-102 §3.6: rule on Profile specification authors
-m2-102/3.6#3 | responder | recommended | M2-102 §3.6 | missing | a device that does not know the active Profile ignores Attribute Data under type 0x02 |
+m2-102/3.6#3 | responder | recommended | M2-102 §3.6 | covered | a device that does not know the active Profile ignores Attribute Data under type 0x02 |
 m2-102/3.6.1#1 | both | required | M2-102 §3.6.1 | na-other-side | Profiles keep the legacy Control Change assignments | binds the authors of Profile specifications (M2-102 3.6.1)
 m2-102/3.6.1#3 | responder | required | M2-102 §3.6.1 | covered | turning a Profile on sets these Control Change destinations back |
 m2-102/3.6.1#4 | responder | permitted | M2-102 §3.6.1 | na-other-side | a Profile specification can also require certain parameters to reset to default values | the subject is a Profile specification (M2-102 §3.6.1 p.26)

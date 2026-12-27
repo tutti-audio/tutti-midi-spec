@@ -525,3 +525,26 @@ fn a_copied_channel_is_sent_what_the_other_was() {
     assert_eq!(events.first(), Some(&release(struck)), "{events:?}");
     assert!(!rig.receiver.channel_notes().is_damper_down(channel(1)));
 }
+
+/// M2-104 section 7.4.9: a Program Change with Bank Valid selects the bank and the program.
+///
+/// Spec: m2-104/rx/program-change-bank
+#[test]
+fn a_program_change_with_a_bank_selects_both() {
+    let mut rig = Rig::new(POLY);
+    let bank = tutti_ump::midi2::Bank {
+        msb: U7::new(8).unwrap(),
+        lsb: U7::new(3).unwrap(),
+    };
+    let program = U7::new(9).unwrap();
+    let message = ChannelVoice::ProgramChange {
+        program,
+        bank: Some(bank),
+    };
+    rig.send(0, message);
+    let wanted = tutti_midi_receiver::Program {
+        bank: Some(bank),
+        number: program,
+    };
+    assert_eq!(rig.receiver.channel(channel(0)).program(), Some(wanted));
+}
