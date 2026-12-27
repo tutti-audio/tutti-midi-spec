@@ -682,6 +682,41 @@ impl Follower {
         if now < deadline {
             return;
         }
+        self.give_up(deadline, out);
+    }
+
+    /// Gives up a source known at `at` to be gone, as when its input is closed, without waiting
+    /// for its silence. What [`on_timeout`](Self::on_timeout) does at the
+    /// [`deadline`](Self::deadline), now: a running source gives [`Event::Lost`], at the deadline
+    /// if that had passed already.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_ump::Instant;
+    /// use tutti_universal_sysex::mtc::{Event, Follower, Rate, TimeCode};
+    ///
+    /// let mut follower = Follower::new();
+    /// let mut events = Vec::new();
+    /// for piece in 0..16u64 {
+    ///     let set = TimeCode::from_frame_count(2 * (piece / 8), Rate::Fps25);
+    ///     let frame = set.quarter_frames().frames()[piece as usize % 8];
+    ///     follower.receive_quarter_frame(frame, Instant::from_micros(piece * 10_000), &mut events);
+    /// }
+    /// events.clear();
+    /// let at = Instant::from_micros(160_000);
+    /// follower.mark_lost(at, &mut events);
+    /// assert_eq!(events, [Event::Lost { at }]);
+    /// assert_eq!(follower.deadline(), None);
+    /// ```
+    pub fn mark_lost(&mut self, at: Instant, out: &mut impl Extend<Event>) {
+        let at = self
+            .silence_deadline()
+            .map_or(at, |deadline| at.min(deadline));
+        self.give_up(at, out);
+    }
+
+    fn give_up(&mut self, at: Instant, out: &mut impl Extend<Event>) {
         self.pieces = Pieces::EMPTY;
         self.arrivals = RecentPoints::EMPTY;
         self.last_piece = None;
@@ -690,7 +725,7 @@ impl Follower {
         match self.mode {
             Mode::Running => {
                 self.mode = Mode::Lost;
-                out.extend([Event::Lost { at: deadline }]);
+                out.extend([Event::Lost { at }]);
             }
             Mode::Standing => {
                 self.mode = Mode::Stopped;

@@ -413,6 +413,38 @@ fn silence_loses_a_running_source() {
     assert_eq!(fed.take(), [Event::Lost { at: deadline }]);
 }
 
+/// A source known to be gone is given up at once, and at the end of its silence when that came
+/// first: the 50 ms floor of this follower.
+#[test]
+fn a_source_marked_lost_is_given_up_at_once() {
+    let last = instant_of_quarter(15);
+    for (after, lost) in [(10, 10), (80, 50)] {
+        let mut fed = FedFollower::new();
+        fed.feed_set(example(), 0);
+        fed.feed_set(example(), 1);
+        fed.take();
+        let millis = std::time::Duration::from_millis;
+        fed.follower
+            .mark_lost(last + millis(after), &mut fed.events);
+        assert_eq!(
+            fed.take(),
+            [Event::Lost {
+                at: last + millis(lost)
+            }]
+        );
+        assert_eq!(fed.follower.deadline(), None);
+        fed.follower.mark_lost(last + millis(90), &mut fed.events);
+        assert_eq!(fed.take(), []);
+    }
+
+    // One set does not yet say that the source runs, so nothing is lost.
+    let mut fed = FedFollower::new();
+    fed.feed_set(example(), 0);
+    fed.follower
+        .mark_lost(instant_of_quarter(8), &mut fed.events);
+    assert_eq!(fed.take(), []);
+}
+
 #[test]
 fn a_late_arrival_does_not_move_the_speed() {
     let mut fed = FedFollower::new();
