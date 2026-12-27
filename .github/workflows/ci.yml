@@ -165,8 +165,13 @@ jobs:
       - run: rustup toolchain install nightly --profile minimal --component miri
       # criterion's `alloca` compiles a C file for the target in its build script.
       - run: sudo apt-get install -y gcc-s390x-linux-gnu libc6-dev-s390x-cross
-      # The exhaustive round trip over every MIDI 1.0 message is too slow to interpret, and holds no byte order.
-      - run: cargo miri test -p tutti-ump --target s390x-unknown-linux-gnu --lib --all-features --locked -- --skip bytes_round_trip_through_the_parser_for_every_value
+      # Two tests are too slow to interpret, and say nothing of the byte order; `check` runs both. One
+      # is the round trip over every MIDI 1.0 message, the other refuses a sender's output at every
+      # place of 120 scripts.
+      - run: >-
+          cargo miri test -p tutti-ump --target s390x-unknown-linux-gnu --lib --all-features --locked --
+          --skip bytes_round_trip_through_the_parser_for_every_value
+          --skip an_output_that_refuses_anywhere_is_left_at_rest_by_a_flush
         env:
           CC_s390x_unknown_linux_gnu: s390x-linux-gnu-gcc
 
