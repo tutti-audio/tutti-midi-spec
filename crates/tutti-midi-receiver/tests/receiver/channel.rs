@@ -59,8 +59,8 @@ fn a_relative_registered_controller_adds_to_the_stored_value() {
     let mut rig = Rig::new(POLY);
     rig.send(1, relative(0, 3 << 25));
     assert_eq!(channel_pitches(&rig.send(1, bend(u32::MAX))), [(1, 5.0)]);
-    rig.send(1, relative(0, -(1 << 25)));
-    assert_eq!(channel_pitches(&rig.send(1, bend(u32::MAX))), [(1, 4.0)]);
+    let events = rig.send(1, relative(0, -(1 << 25)));
+    assert_eq!(channel_pitches(&events), [(1, 4.0)]);
     assert_eq!(channel_pitches(&rig.send(2, bend(u32::MAX))), [(2, 2.0)]);
 }
 
@@ -115,8 +115,9 @@ fn a_bend_and_its_range_move_only_their_own_channel() {
     assert_eq!(channel_pitches(&events), [(2, -1.0)]);
     let events = rig.send(0, registered(0, 12 << 25));
     assert_eq!(channel_pitches(&events), [(0, 12.0)]);
+    // Channel 1 was never bent, so its reset moves nothing.
     let events = rig.send(1, control_change(121, 0));
-    assert_eq!(channel_pitches(&events), [(1, 0.0)]);
+    assert_eq!(channel_pitches(&events), []);
     assert_eq!(rig.channel_pitch(2), -1.0);
 }
 
@@ -298,6 +299,7 @@ fn random_bend_streams_match_the_model() {
         for _ in 0..40 {
             let on = random.below(16) as u8;
             let i = usize::from(on);
+            let before = pitch_bend[i] * range[i];
             let events = match random.below(4) {
                 0 | 1 => {
                     let raw = random.below(1 << 32) as u32;
@@ -315,8 +317,12 @@ fn random_bend_streams_match_the_model() {
                 }
             };
             let moved = channel_pitches(&events);
-            assert_eq!(moved.len(), 1, "stream {stream}: {events:?}");
             let expected = pitch_bend[i] * range[i];
+            // A report says that the value changed, so a message that leaves it has none.
+            if (expected - before).abs() < 1e-3 {
+                continue;
+            }
+            assert_eq!(moved.len(), 1, "stream {stream}: {events:?}");
             assert_eq!(moved[0].0, on);
             assert!(
                 (moved[0].1 - expected).abs() < 1e-3,

@@ -1721,14 +1721,12 @@ impl<Id: Copy + Eq> Receiver<Id> {
                 self.channels[index].copy_item(&start, item);
             }
             ChannelItem::Value(channel_value) => {
-                let pitch = self.channels[index].pitch();
+                let pitch = self.channel_parts(read);
                 self.channels[index].copy_item(&start, item);
                 if channel_value == ChannelValue::PerNotePitchBendSensitivity {
                     self.send_per_note_sensitivity(read);
                 }
-                if self.channels[index].pitch() != pitch {
-                    self.report_channel_pitch(read);
-                }
+                self.report_if_moved(read, pitch);
             }
             ChannelItem::Generator(_) => self.channels[index].copy_item(&start, item),
         }
@@ -1856,14 +1854,14 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// ```
     pub fn set_master_tuning(&mut self, tuning: Semitones, channels: Set<MidiChannel>) {
         self.output.begin();
-        let (before, tuned) = (self.master_tuning, self.master_tuned);
+        let mut before = [(Semitones::new(0.0), Semitones::new(0.0)); 16];
+        for channel in MidiChannel::all() {
+            before[channel.index()] = self.channel_parts(channel);
+        }
         self.master_tuning = tuning;
         self.master_tuned = channels;
         for channel in MidiChannel::all() {
-            let left = tuned.contains(channel) && before != Semitones::new(0.0);
-            if channels.contains(channel) || left {
-                self.report_channel_pitch(channel);
-            }
+            self.report_if_moved(channel, before[channel.index()]);
         }
     }
 
@@ -1899,8 +1897,9 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// ```
     pub fn set_pitch_control(&mut self, channel: MidiChannel, pitch: Semitones) {
         self.output.begin();
+        let before = self.channel_parts(channel);
         self.pitch_control[channel.index()] = pitch;
-        self.report_channel_pitch(channel);
+        self.report_if_moved(channel, before);
     }
 
     /// Returns what [`set_pitch_control`](Self::set_pitch_control) last gave `channel`, 0 until
@@ -2028,9 +2027,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
             .set_manager(channel, manager, readings, |event| {
                 out.push(Event::PerNote(event));
             });
-        if self.channel_parts(channel) != pitch {
-            self.report_channel_pitch(channel);
-        }
+        self.report_if_moved(channel, pitch);
     }
 
     /// Returns the Manager Channel [`set_manager`](Self::set_manager) gave `channel`, itself
@@ -2066,8 +2063,9 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// ```
     pub fn set_channel_pressure_pitch_control(&mut self, channel: MidiChannel, at_full: Semitones) {
         self.output.begin();
+        let before = self.channel_parts(channel);
         self.pressure_at_full[channel.index()] = at_full;
-        self.report_channel_pitch(channel);
+        self.report_if_moved(channel, before);
         self.follow_channel(channel);
     }
 
@@ -2109,8 +2107,9 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// ```
     pub fn set_routed_timbre(&mut self, channel: MidiChannel, timbre: Option<RoutedTimbre>) {
         self.output.begin();
+        let before = self.channel_parts(channel);
         self.routed_timbre[channel.index()] = timbre;
-        self.report_channel_pitch(channel);
+        self.report_if_moved(channel, before);
         self.follow_channel(channel);
     }
 
@@ -2525,9 +2524,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
         self.own_starts.insert(channel);
         self.channels[index] = now;
         self.send_per_note_sensitivity(channel);
-        if self.channel_parts(channel) != pitch {
-            self.report_channel_pitch(channel);
-        }
+        self.report_if_moved(channel, pitch);
         self.follow_channel(channel);
     }
 
@@ -2607,9 +2604,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
             self.parameters.clear(owner);
         }
         self.send_per_note_sensitivity(channel);
-        if self.channel_parts(channel) != pitch {
-            self.report_channel_pitch(channel);
-        }
+        self.report_if_moved(channel, pitch);
         self.follow_channel(channel);
     }
 
@@ -2706,6 +2701,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// ```
     pub fn clear_channel(&mut self, channel: MidiChannel) {
         self.output.begin();
+        let before = self.channel_parts(channel);
         let address = Address::from(channel);
         self.apply_notes(channel, &|_, _| Semitones::new(0.0), |notes| {
             (None, notes.clear_channel(channel))
@@ -2716,7 +2712,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
         self.pitch_control[channel.index()] = Semitones::new(0.0);
         self.pressure_at_full[channel.index()] = Semitones::new(0.0);
         self.routed_timbre[channel.index()] = None;
-        self.report_channel_pitch(channel);
+        self.report_if_moved(channel, before);
         self.follow_channel(channel);
     }
 
@@ -2776,6 +2772,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
             && let Some(read) = self.notes.voice_channel(to)
             && source != read
         {
+            let before = self.channel_parts(read);
             self.apply_notes(read, &tuning, |notes| (None, notes.copy_channel(from, to)));
             self.channels[read.index()] = self.channels[source.index()];
             self.config
@@ -2789,7 +2786,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
                 self.refused += Losses::lost(refused);
             }
             self.send_per_note_sensitivity(read);
-            self.report_channel_pitch(read);
+            self.report_if_moved(read, before);
             self.follow_channel(read);
         }
     }
@@ -3602,6 +3599,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// notes'.
     fn reset_values(&mut self, channel: MidiChannel, value: ControlValue) {
         let lists = self.reset_lists[channel.index()];
+        let pitch = self.channel_parts(channel);
         let before = self.channels[channel.index()];
         self.channels[channel.index()].reset_by(&lists, value, &self.starts[channel.index()]);
         self.config
@@ -3635,7 +3633,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
                 changes.items.insert(kind.item());
             }
         }
-        self.report_channel_pitch(channel);
+        self.report_if_moved(channel, pitch);
         if lists.setting(SettingKind::ChannelPressure, value) != SettingRule::Keep {
             self.output
                 .push_per_note(|state| state.reset_pressure(Address::from(channel)));
@@ -3712,14 +3710,13 @@ impl<Id: Copy + Eq> Receiver<Id> {
                 let pitch = self.channel_parts(read);
                 self.channels[index].set_pressure(Normalized::round_from(value));
                 self.mark_moved(read, ChannelItem::Value(ChannelValue::Pressure));
-                if self.channel_parts(read) != pitch {
-                    self.report_channel_pitch(read);
-                }
+                self.report_if_moved(read, pitch);
             }
             ChannelVoice::PitchBend(value) => {
+                let pitch = self.channel_parts(read);
                 self.channels[index].set_pitch_bend(Bipolar::round_from(value));
                 self.mark_moved(read, ChannelItem::Value(ChannelValue::PitchBend));
-                self.report_channel_pitch(read);
+                self.report_if_moved(read, pitch);
             }
             // RPN 00/07 is the per-note state's.
             ChannelVoice::RegisteredController { controller, .. }
@@ -3789,6 +3786,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
             return;
         }
         let data = DataEntry::from(value);
+        let before = self.channel_parts(channel);
         let state = &mut self.channels[channel.index()];
         let channel_value = match rpn {
             // The number is the top 7 bits (section 7.4.7.1).
@@ -3805,7 +3803,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
                     return;
                 };
                 if changed == Changed::Pitch {
-                    self.report_channel_pitch(channel);
+                    self.report_if_moved(channel, before);
                 }
                 match rpn {
                     Rpn::PITCH_BEND_SENSITIVITY => ChannelValue::PitchBendSensitivity,
@@ -3963,6 +3961,14 @@ impl<Id: Copy + Eq> Receiver<Id> {
     fn sound_off_every_channel(&mut self) {
         let every = MidiChannel::all().map(|channel| Event::SoundOff { channel });
         self.output.out.extend(every);
+    }
+
+    /// Reports the pitch of `channel` if it is not `before`, its [parts](Self::channel_parts)
+    /// before the call changed anything.
+    fn report_if_moved(&mut self, channel: MidiChannel, before: (Semitones, Semitones)) {
+        if self.channel_parts(channel) != before {
+            self.report_channel_pitch(channel);
+        }
     }
 
     fn report_channel_pitch(&mut self, channel: MidiChannel) {

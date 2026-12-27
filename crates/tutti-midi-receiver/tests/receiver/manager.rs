@@ -372,3 +372,30 @@ fn a_note_without_a_place_is_counted() {
     lost += Losses::refused(1);
     assert_eq!(rig.receiver.losses(), lost);
 }
+
+/// A channel's pitch is reported when it changes. A Member Channel's bend, pressure and routed
+/// Control Change 74 are each note's own and change no channel's, and a bend told twice changes
+/// one once, with a Manager Channel or without.
+#[test]
+fn a_channel_pitch_that_has_not_changed_is_not_reported() {
+    let reports = |events: Vec<Event<u32>>| {
+        events
+            .into_iter()
+            .filter(|event| matches!(event, Event::ChannelPitch { .. }))
+            .count()
+    };
+    let mut rig = zone();
+    let routed = RoutedTimbre {
+        pitch_at_full: Semitones::new(12.0),
+        position: ControlValue::MAX,
+    };
+    rig.receiver
+        .set_routed_timbre(channel(MEMBER), Some(routed));
+    rig.send(MEMBER, note_on(60));
+    for voice in [bend(u32::MAX), pressure(u32::MAX), timbre(0)] {
+        assert_eq!(reports(rig.send(MEMBER, voice)), 0, "{voice:?}");
+    }
+    let mut rig = Rig::new(POLY);
+    assert_eq!(reports(rig.send(MEMBER, bend(u32::MAX))), 1);
+    assert_eq!(reports(rig.send(MEMBER, bend(u32::MAX))), 0);
+}

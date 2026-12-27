@@ -37,6 +37,8 @@ fn no_call_reports_more_than_max_events() {
         let value = ControlValue::MAX;
         rig.send(0, ChannelVoice::PolyPressure { note, value });
     }
+    // So that the reset moves the channel's pitch too.
+    rig.send(0, ChannelVoice::PitchBend(BendValue::MAX));
     let events = rig.send(0, control_change(121, 0));
     assert_eq!(events.len(), 512 + 1 + 512);
     assert!(

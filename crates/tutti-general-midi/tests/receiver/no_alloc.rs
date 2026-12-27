@@ -20,7 +20,7 @@ fn scale_octave(cents: u8) -> Universal {
 }
 
 /// The longest calls: a tuning message that retunes every note whose tuning is kept, and a
-/// role change under a Master Tuning, which tells every channel its pitch.
+/// Master Tuning, which tells every channel it tunes its pitch.
 #[test]
 fn no_call_reports_more_than_max_events() {
     let config = config();
@@ -42,7 +42,9 @@ fn no_call_reports_more_than_max_events() {
     rig.call(|receiver| receiver.set_role(channel(9), Role::Melody));
     rig.universal(ALL, coarse_tuning(0x42));
     let events = rig.drum_set(10, 0);
-    assert_eq!(events.len(), 17, "a role and 16 pitches");
+    assert_eq!(events.len(), 2, "a role and the one pitch that moved");
+    let events = rig.universal(ALL, coarse_tuning(0x43));
+    assert_eq!(events.len(), 15, "the pitch of each tuned channel");
     assert!(events.len() <= max, "{max}");
 }
 
