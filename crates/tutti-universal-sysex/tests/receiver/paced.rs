@@ -35,10 +35,10 @@ const UNDEFINED: [u8; 21] = [
 ];
 
 /// A seeded generator of the random streams.
-struct SplitMix64(u64);
+pub(super) struct SplitMix64(pub(super) u64);
 
 impl SplitMix64 {
-    fn below(&mut self, bound: u64) -> u64 {
+    pub(super) fn below(&mut self, bound: u64) -> u64 {
         self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
         let mut bits = self.0;
         bits = (bits ^ (bits >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
@@ -46,19 +46,15 @@ impl SplitMix64 {
         (bits ^ (bits >> 31)) % bound
     }
 
-    fn pick<T: Copy>(&mut self, of: &[T]) -> T {
+    pub(super) fn pick<T: Copy>(&mut self, of: &[T]) -> T {
         of[self.below(of.len() as u64) as usize]
     }
 
     /// Mostly `00H`, `40H` and `7FH`, so that values come back to where they started.
-    fn seven(&mut self) -> u8 {
+    pub(super) fn seven(&mut self) -> u8 {
         let any = self.below(128) as u8;
         self.pick(&[0x00, 0x40, 0x7F, any])
     }
-}
-
-fn u7(value: u8) -> U7 {
-    U7::new(value).unwrap()
 }
 
 fn sent(to: Recipient, message: Universal) -> Sent {
@@ -68,13 +64,13 @@ fn sent(to: Recipient, message: Universal) -> Sent {
     }))
 }
 
-enum Sent {
+pub(super) enum Sent {
     Voice(MidiChannel, ChannelVoice),
     Universal(Box<Addressed>),
 }
 
 /// A message of either kind, with values MIDI 1.0 can carry.
-fn any(random: &mut SplitMix64) -> Sent {
+pub(super) fn any(random: &mut SplitMix64) -> Sent {
     let on = channel(random.below(3) as u8);
     let kind = random.below(20);
     let value = random.seven();
@@ -214,7 +210,7 @@ fn any(random: &mut SplitMix64) -> Sent {
     }
 }
 
-fn hear(receiver: &mut Receiver<u32>, message: Sent) {
+pub(super) fn hear(receiver: &mut Receiver<u32>, message: Sent) {
     match message {
         Sent::Voice(on, message) => {
             receiver.receive(on, message, 0, |_| None);

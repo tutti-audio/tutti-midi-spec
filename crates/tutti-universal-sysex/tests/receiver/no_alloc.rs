@@ -219,6 +219,8 @@ fn play(receiver: &mut Receiver<u32>, messages: &[Universal], table: KeyTable) -
     }
     let _ = receiver.set_table(U7::MIN, U7::MIN, table);
     receiver.forget_notes();
+    receiver.receive(channel(0), note_on(60), 9_000, |_| None);
+    receiver.clear_tunings();
     receiver.reset();
     retuned
 }

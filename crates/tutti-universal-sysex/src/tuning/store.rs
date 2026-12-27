@@ -246,14 +246,24 @@ impl Store {
     /// what was [refused](Self::losses). It does not allocate.
     #[cfg(feature = "receiver")]
     pub(crate) fn clear(&mut self) {
+        self.clear_tunings();
+        self.clear_offsets();
+    }
+
+    /// Puts every program that was stored to back to equal temperament and [`Name::BLANK`],
+    /// writing no other. Says whether there was one.
+    #[cfg(feature = "receiver")]
+    pub(crate) fn clear_tunings(&mut self) -> bool {
+        let mut cleared = false;
         let tables = self.tables.iter_mut().zip(self.names.iter_mut());
         for ((table, name), stored) in tables.zip(self.stored.iter_mut()) {
             if core::mem::take(stored) {
                 *table = KeyTable::equal_temperament();
                 *name = Name::BLANK;
+                cleared = true;
             }
         }
-        self.clear_offsets();
+        cleared
     }
 
     /// Returns `true` if `other` has the same tables, names and channel offsets.
@@ -378,9 +388,32 @@ impl Store {
         }
     }
 
-    /// Whether the table or the name of `bank` and `program` was ever stored to.
-    #[cfg(feature = "receiver")]
-    pub(crate) fn is_stored(&self, bank: U7, program: U7) -> bool {
+    /// Whether a table or a name was put into `program` of `bank`, by a message or by
+    /// [`set_table`](Self::set_table) or [`set_name`](Self::set_name), since the store was new
+    /// or a receiver last
+    #[cfg_attr(
+        feature = "receiver",
+        doc = "[cleared its tunings](crate::receiver::Receiver::clear_tunings)."
+    )]
+    #[cfg_attr(not(feature = "receiver"), doc = "cleared its tunings.")]
+    ///
+    /// A program that was not is in equal temperament and has no name. `false` for a program
+    /// there is no room for.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi1::U7;
+    /// use tutti_universal_sysex::tuning::{Capacity, KeyTable, Store};
+    ///
+    /// let mut store = Store::new(Capacity::DEFAULT);
+    /// assert!(!store.is_stored(U7::MIN, U7::MIN));
+    /// store.set_table(U7::MIN, U7::MIN, KeyTable::equal_temperament())?;
+    /// assert!(store.is_stored(U7::MIN, U7::MIN));
+    /// # Ok::<(), tutti_universal_sysex::tuning::NoSuchTuning>(())
+    /// ```
+    #[must_use]
+    pub fn is_stored(&self, bank: U7, program: U7) -> bool {
         self.index(bank, program)
             .is_some_and(|i| self.stored.get(i) == Some(&true))
     }

@@ -17,6 +17,7 @@ mod mono_return;
 mod no_alloc;
 mod paced;
 mod pitch;
+mod rebuild;
 mod reset;
 mod routes;
 mod scalable;
@@ -68,6 +69,10 @@ fn with_room(banks: u8, programs: u8) -> Config {
         tuning: Capacity::new(Count::new(banks).unwrap(), Count::new(programs).unwrap()),
         ..config(poly(16))
     }
+}
+
+fn u7(value: u8) -> U7 {
+    U7::new(value).unwrap()
 }
 
 fn channel(number: u8) -> MidiChannel {

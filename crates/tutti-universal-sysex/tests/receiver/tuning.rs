@@ -771,3 +771,30 @@ fn every_key_takes_any_frequency_of_the_range() {
         }
     }
 }
+
+#[test]
+fn a_tuning_message_names_the_program_it_stores_into() {
+    let non_real = |m| Universal::NonRealTime(universal::NonRealTime::MidiTuningStandard(m));
+    let real = |m| Universal::RealTime(universal::RealTime::MidiTuningStandard(m));
+    // `08 01` has no bank byte: bank 0.
+    let dump = NonRealTime::BulkDumpReply {
+        program: u7(2),
+        name: Name::BLANK,
+        table: KeyTable::equal_temperament(),
+    };
+    assert_eq!(non_real(dump).stored_tuning(), Some((u7(0), u7(2))));
+    // `08 07` names both.
+    let change = note_change(Timing::RealTime, Some(1), 2, &[]);
+    assert_eq!(change.stored_tuning(), Some((u7(1), u7(2))));
+    // `08 02` has no bank byte.
+    let change = RealTime::NoteChange {
+        program: u7(2),
+        changes: KeyChanges::new(),
+    };
+    assert_eq!(real(change).stored_tuning(), Some((u7(0), u7(2))));
+    // A request and a Scale/Octave Tuning of channels store into no program.
+    let request = NonRealTime::BulkTuningDumpRequest { program: u7(2) };
+    assert_eq!(non_real(request).stored_tuning(), None);
+    let octave = scale_octave(Timing::RealTime, 1, cents(&[(0, 5)]));
+    assert_eq!(octave.stored_tuning(), None);
+}

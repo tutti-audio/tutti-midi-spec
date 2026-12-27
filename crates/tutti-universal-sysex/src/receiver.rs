@@ -275,7 +275,7 @@ pub struct Changes {
     pub base: channel_voice::Changes,
     /// A [`master`](Receiver::master) setting was given.
     pub master: bool,
-    /// A tuning was stored or selected.
+    /// A tuning was stored, selected or cleared.
     pub tuning: bool,
     /// The channels whose [`controller_destinations`](Receiver::controller_destinations) a
     /// message gave, or whose routed controller it moved.
@@ -927,7 +927,8 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// In it is what a message gave or changed: one [`receive`](Self::receive),
     /// [`receive_universal`](Self::receive_universal) read or
     /// [`translate`](Self::translate) kept, a Reset All Controllers among them, and a
-    /// [`set_master`](Self::set_master) that changed a setting. Not in it is what your other
+    /// [`set_master`](Self::set_master) that changed a setting, and a
+    /// [`clear_tunings`](Self::clear_tunings) that cleared one. Not in it is what your other
     /// calls did: after [`restore`](Self::restore), [`reset`](Self::reset),
     /// [`reset_channel`](Self::reset_channel), [`clear_channel`](Self::clear_channel) or
     /// [`return_item`](Self::return_item), read again what you keep.
@@ -1684,7 +1685,8 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// See [the module docs](self#system-on). The notes, pedals and controllers are reset
     /// ([`channel_voice::Receiver::reset`](tutti_midi_receiver::Receiver::reset)), the Master
     /// settings go to their defaults for every ID, Scale/Octave offsets are removed and every
-    /// channel plays equal temperament. The tuning programs and names, the
+    /// channel plays equal temperament. The tuning programs and names
+    /// ([`clear_tunings`](Self::clear_tunings) returns those), the
     /// [tuned channels](Self::tuned_channels) and [`losses`](Self::losses) stay.
     pub fn reset(&mut self) {
         self.begin();
@@ -1713,6 +1715,56 @@ impl<Id: Copy + Eq> Receiver<Id> {
     #[must_use]
     pub fn tuning(&self) -> &Store {
         &self.store
+    }
+
+    /// Puts every tuning program and name back to what [`new`](Self::new) gives: equal
+    /// temperament and no name, tables your app [set](Self::set_table) or
+    /// [named](Self::set_name) among them. Set those again after it.
+    ///
+    /// Use it with [`reset`](Self::reset), which keeps them, to rebuild a receiver from a
+    /// [chase](Self::chase). The Scale/Octave offsets and the Master settings are `reset`'s.
+    ///
+    /// A sounding note of a channel on a program that was stored moves to equal temperament
+    /// and is a [`Retune`](Event::Retune) event, and
+    /// [`Changes::tuning`] says a tuning changed. It writes only the
+    /// programs that were [stored](Store::is_stored), so it is cheap when few were, and does
+    /// not allocate. With the default one bank all stored it takes about 3 µs on a desktop
+    /// CPU. At worst, with all of 128 banks of 128 programs stored, it writes 8 MiB and
+    /// takes about 100 µs.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_midi_receiver::ChannelSettings;
+    /// # use tutti_midi1::{U7, receiver as midi1};
+    /// # use tutti_ump::Group;
+    /// # use tutti_universal_sysex::receiver::{Config, Receiver};
+    /// # use tutti_universal_sysex::tuning::{Capacity, KeyTable};
+    /// # let notes = midi1::Config::new(NonZeroUsize::new(16).unwrap());
+    /// # let channel_voice = tutti_midi_receiver::Config::new(notes, ChannelSettings::DEFAULT);
+    /// # let config = Config::new(channel_voice, Capacity::DEFAULT);
+    /// # let mut receiver = Receiver::<u32>::new(Group::MIN, config);
+    /// receiver.set_table(U7::MIN, U7::MIN, KeyTable::equal_temperament())?;
+    /// receiver.reset();
+    /// assert!(receiver.tuning().is_stored(U7::MIN, U7::MIN));
+    /// receiver.clear_tunings();
+    /// assert!(!receiver.tuning().is_stored(U7::MIN, U7::MIN));
+    /// # Ok::<(), tutti_universal_sysex::tuning::NoSuchTuning>(())
+    /// ```
+    pub fn clear_tunings(&mut self) {
+        self.begin();
+        let selected = selections(&self.channel_voice);
+        let moving: Set<MidiChannel> = MidiChannel::all()
+            .filter(|channel| {
+                let (bank, program) = selected[channel.index()];
+                self.store.is_stored(bank, program)
+            })
+            .collect();
+        if self.store.clear_tunings() {
+            self.changes.tuning = true;
+            self.retune(TuningPart::Program, |channel, _| moving.contains(channel));
+        }
     }
 
     /// Stores `table` as program `program` of `bank`, moving no sounding note

@@ -195,6 +195,58 @@ pub enum Universal {
     RealTime(RealTime),
 }
 
+impl Universal {
+    /// The tuning bank and program a MIDI Tuning Standard message stores into, or `None` for
+    /// a message that stores into no tuning program: a request, a Scale/Octave Tuning of
+    /// channels, or anything else. A message without a bank is for bank 0.
+    ///
+    /// It says where the message is for. A receiver with no room there stores nothing.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi1::U7;
+    /// use tutti_universal_sysex::tuning::{KeyChanges, RealTime};
+    /// use tutti_universal_sysex::{Universal, universal};
+    ///
+    /// let change = RealTime::NoteChange {
+    ///     program: U7::MAX,
+    ///     changes: KeyChanges::new(),
+    /// };
+    /// let message = Universal::RealTime(universal::RealTime::MidiTuningStandard(change));
+    /// assert_eq!(message.stored_tuning(), Some((U7::MIN, U7::MAX)));
+    /// ```
+    #[must_use]
+    pub fn stored_tuning(&self) -> Option<(U7, U7)> {
+        match self {
+            Self::NonRealTime(NonRealTime::MidiTuningStandard(message)) => match message {
+                tuning::NonRealTime::BulkDumpReply { program, .. } => Some((U7::MIN, *program)),
+                tuning::NonRealTime::KeyBasedTuningDump { bank, program, .. }
+                | tuning::NonRealTime::ScaleOctaveTuningDump1Byte { bank, program, .. }
+                | tuning::NonRealTime::ScaleOctaveTuningDump2Byte { bank, program, .. } => {
+                    Some((*bank, *program))
+                }
+                tuning::NonRealTime::SingleNoteTuningChangeWithBank(change) => {
+                    Some((change.bank, change.program))
+                }
+                tuning::NonRealTime::BulkTuningDumpRequest { .. }
+                | tuning::NonRealTime::BulkTuningDumpRequestBank { .. }
+                | tuning::NonRealTime::ScaleOctaveTuning1Byte(_)
+                | tuning::NonRealTime::ScaleOctaveTuning2Byte(_) => None,
+            },
+            Self::RealTime(RealTime::MidiTuningStandard(message)) => match message {
+                tuning::RealTime::NoteChange { program, .. } => Some((U7::MIN, *program)),
+                tuning::RealTime::SingleNoteTuningChangeWithBank(change) => {
+                    Some((change.bank, change.program))
+                }
+                tuning::RealTime::ScaleOctaveTuning1Byte(_)
+                | tuning::RealTime::ScaleOctaveTuning2Byte(_) => None,
+            },
+            _ => None,
+        }
+    }
+}
+
 /// A Universal message together with who it is for.
 ///
 /// This is what you write with [`payload`](Self::payload) and what [`read()`](fn@read) returns in
