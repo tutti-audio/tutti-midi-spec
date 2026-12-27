@@ -266,7 +266,7 @@ enum End<'a, Id> {
     },
 }
 
-impl<Id: Copy + Eq> End<'_, Id> {
+impl<Id: Copy + Eq + core::hash::Hash> End<'_, Id> {
     /// The parameters and the per-note values, where it has any.
     fn pools(&self) -> Option<(&ValuePool, &ValuePool)> {
         match *self {
@@ -321,7 +321,7 @@ struct Found {
 /// parameter selection.
 ///
 /// A visitor that does not break is given a target that stays as it was.
-fn walk<S: Copy + Eq, T: Copy + Eq>(
+fn walk<S: Copy + Eq + core::hash::Hash, T: Copy + Eq + core::hash::Hash>(
     source: &End<'_, S>,
     target: &End<'_, T>,
     basic: &dyn Fn(MidiChannel) -> bool,
@@ -664,7 +664,7 @@ fn notes_of(channel: MidiChannel) -> Range<usize> {
 }
 
 /// The first step of the walk from `from` on.
-fn first<S: Copy + Eq, T: Copy + Eq>(
+fn first<S: Copy + Eq + core::hash::Hash, T: Copy + Eq + core::hash::Hash>(
     source: &End<'_, S>,
     target: &End<'_, T>,
     basic: &dyn Fn(MidiChannel) -> bool,
@@ -689,7 +689,7 @@ fn first<S: Copy + Eq, T: Copy + Eq>(
     first
 }
 
-impl<Id: Copy + Eq> Receiver<Id> {
+impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
     /// Writes the messages that bring a fresh receiver of the same configuration to where the
     /// channels are.
     ///
@@ -1248,7 +1248,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
     }
 
     /// Hands every message of the walk from `source` to `target` to `emit`.
-    fn write_all<S: Copy + Eq, T: Copy + Eq>(
+    fn write_all<S: Copy + Eq + core::hash::Hash, T: Copy + Eq + core::hash::Hash>(
         &self,
         source: &End<'_, S>,
         target: &End<'_, T>,

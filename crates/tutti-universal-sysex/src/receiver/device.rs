@@ -102,7 +102,7 @@ pub static DLS_RESET: ResetList = ResetList {
 /// How many [`ResetList`]s a channel can have of its own: DLS mode takes the other places.
 const OWN_LISTS: usize = 2;
 
-impl<Id: Copy + Eq> Receiver<Id> {
+impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
     /// Returns what the Downloadable Sounds messages told.
     ///
     /// DLS On also gives every channel the values of [`DLS_POWER_ON`] and a null registered

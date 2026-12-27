@@ -351,7 +351,7 @@ struct Live<'a, Id> {
     reset_channels: &'a mut Set<MidiChannel>,
 }
 
-impl<Id: Copy + Eq> Live<'_, Id> {
+impl<Id: Copy + Eq + core::hash::Hash> Live<'_, Id> {
     fn drain(&mut self) {
         while let Some(event) = self.general_midi.next_event() {
             self.push(event);
@@ -367,7 +367,7 @@ impl<Id: Copy + Eq> Live<'_, Id> {
     }
 }
 
-impl<Id: Copy + Eq> Device for Live<'_, Id> {
+impl<Id: Copy + Eq + core::hash::Hash> Device for Live<'_, Id> {
     type Id = Id;
 
     fn report_zones(&mut self) {
@@ -480,7 +480,7 @@ fn ignores_bank_select<L: Layout>(
             .is_none()
 }
 
-impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
+impl<Id: Copy + Eq + core::hash::Hash, L: Layout> Receiver<Id, L> {
     /// Returns the most packets [`chase`](Self::chase) writes for a receiver built with
     /// `config`.
     ///
@@ -971,7 +971,7 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
     }
 }
 
-impl<Id: Copy + Eq, L: Layout> Clone for Receiver<Id, L> {
+impl<Id: Copy + Eq + core::hash::Hash, L: Layout> Clone for Receiver<Id, L> {
     /// A copy with the original's room: a derived clone would shrink it, and a message would
     /// then allocate.
     fn clone(&self) -> Self {

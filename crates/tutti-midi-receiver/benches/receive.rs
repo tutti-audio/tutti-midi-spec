@@ -353,5 +353,26 @@ fn zone(criterion: &mut Criterion) {
     run("zone/manager_bend_15_members", &each, manager);
 }
 
-criterion_group!(benches, receive, chase, song, checkpoint, zone);
+/// The pitch of one note by its id, among 16, 64 and 256 notes sounding, each in turn.
+fn lookup(criterion: &mut Criterion) {
+    for notes in [16_u32, 64, 256] {
+        let config = midi1::Config::new(core::num::NonZeroUsize::new(512).unwrap());
+        let mut receiver = Receiver::<u32>::new(Group::MIN, Config::new(config, INITIAL));
+        for id in 0..notes {
+            let channel = MidiChannel::new(u8::try_from(id / 64).unwrap()).unwrap();
+            let key = tutti_midi1::U7::new(u8::try_from(id % 64).unwrap() + 30).unwrap();
+            let on = ChannelVoice::note_on(NoteNumber::from(key), Velocity::CENTER);
+            receiver.receive(channel, on, id, |_| None);
+        }
+        let mut id = 0;
+        criterion.bench_function(&format!("note pitch by id, {notes} notes"), |bencher| {
+            bencher.iter(|| {
+                id = (id + 7) % notes;
+                black_box(receiver.note_pitch(black_box(id)))
+            })
+        });
+    }
+}
+
+criterion_group!(benches, receive, chase, song, checkpoint, zone, lookup);
 criterion_main!(benches);

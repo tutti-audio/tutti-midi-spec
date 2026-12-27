@@ -769,7 +769,7 @@ const fn sounding_capacity(notes: usize) -> usize {
     notes * 2
 }
 
-impl<Id: Copy + Eq> Clone for Receiver<Id> {
+impl<Id: Copy + Eq + core::hash::Hash> Clone for Receiver<Id> {
     /// The copy has the same room as the original, so it does not allocate later.
     // A derived clone would shrink the vectors, and a message would then allocate.
     fn clone(&self) -> Self {
@@ -801,7 +801,7 @@ impl<Id: Copy + Eq> Clone for Receiver<Id> {
     }
 }
 
-impl<Id: Copy + Eq> Receiver<Id> {
+impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
     /// The most payload bytes of a reply: a Key-Based Tuning Dump, which names a bank.
     ///
     /// # Examples
@@ -2238,7 +2238,9 @@ fn key_changes(message: &RealTime) -> Option<&KeyChanges> {
 }
 
 /// The tuning bank and program each channel has selected.
-fn selections<Id: Copy + Eq>(channel_voice: &channel_voice::Receiver<Id>) -> [(U7, U7); 16] {
+fn selections<Id: Copy + Eq + core::hash::Hash>(
+    channel_voice: &channel_voice::Receiver<Id>,
+) -> [(U7, U7); 16] {
     let mut selected = [(U7::MIN, U7::MIN); 16];
     for channel in MidiChannel::all() {
         let state = channel_voice.channel(channel);
@@ -2248,7 +2250,7 @@ fn selections<Id: Copy + Eq>(channel_voice: &channel_voice::Receiver<Id>) -> [(U
 }
 
 /// Keeps the tuning of the notes a note event leaves with a sound.
-fn track<Id: Copy + Eq, V: Copy, R: Copy>(
+fn track<Id: Copy + Eq + core::hash::Hash, V: Copy, R: Copy>(
     sounding: &mut Vec<Sounding<Id>>,
     tunings: Tunings<'_>,
     event: midi1::Event<Id, V, R>,

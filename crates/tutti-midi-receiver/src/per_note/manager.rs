@@ -309,7 +309,7 @@ fn offset_from_center(value: ControlValue, offset: ControlValue) -> ControlValue
     value.saturating_add_signed(i32::try_from(offset).unwrap_or(i32::MAX))
 }
 
-impl<Id: Copy + Eq> PerNoteState<Id> {
+impl<Id: Copy + Eq + core::hash::Hash> PerNoteState<Id> {
     /// What the Note Number of slot `at` was told of what its channels give too.
     pub(super) fn stored_own(&self, at: usize) -> OwnValues {
         let pressure = self.values.get(at, PRESSURE_ID);

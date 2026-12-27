@@ -56,7 +56,7 @@ impl RoutedPitch {
     };
 }
 
-impl<Id: Copy + Eq> Receiver<Id> {
+impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
     /// Returns what Channel Pressure, Poly Pressure and the routed Control Change of `channel`
     /// do, as the latest Controller Destination Setting messages said. It is the default for a
     /// channel [not routed](Self::set_routed_channels).

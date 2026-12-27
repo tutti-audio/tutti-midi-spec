@@ -202,7 +202,7 @@ struct Walk<'a, Id, L, F> {
     emit: &'a mut F,
 }
 
-impl<Id: Copy + Eq, L: Layout, F: FnMut(Sending)> Walk<'_, Id, L, F> {
+impl<Id: Copy + Eq + core::hash::Hash, L: Layout, F: FnMut(Sending)> Walk<'_, Id, L, F> {
     /// Routes `controller` of the Member Channel `channel` to nothing.
     fn route(&mut self, channel: MidiChannel, controller: ControllerNumber) {
         if self.zone.now_routes[channel.index()] != Some(controller) {
@@ -420,7 +420,7 @@ impl Order {
     }
 }
 
-impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
+impl<Id: Copy + Eq + core::hash::Hash, L: Layout> Receiver<Id, L> {
     /// Writes the Control Change each Channel of the zone of `manager` routes, with no
     /// destinations yet but the Manager Channel's, and the pedals as the routings leave them.
     /// Returns the controller it routed to return others.

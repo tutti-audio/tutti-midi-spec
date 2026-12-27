@@ -50,7 +50,7 @@ fn read(id: u16, value: ControlValue) -> Option<Control> {
     })
 }
 
-impl<Id: Copy + Eq> Receiver<Id> {
+impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
     /// Returns what a Key-Based Instrument Control message last gave `controller` of `key` on
     /// `channel`: `None` while it has the instrument's own, and on a channel
     /// [not keyed](Self::set_keyed_channels).

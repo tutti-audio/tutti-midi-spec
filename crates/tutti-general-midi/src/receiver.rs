@@ -962,7 +962,7 @@ const fn bank_msb(role: Role) -> U7 {
 
 /// The program number and Bank Select LSB `channel` of `receiver` has: 0 before a Program
 /// Change.
-pub(crate) fn selected<Id: Copy + Eq>(
+pub(crate) fn selected<Id: Copy + Eq + core::hash::Hash>(
     receiver: &universal_receiver::Receiver<Id>,
     channel: MidiChannel,
 ) -> (U7, U7) {
@@ -1000,7 +1000,7 @@ fn recommended_ignore(message: &ChannelVoice) -> bool {
     }
 }
 
-fn drain<Id: Copy + Eq>(
+fn drain<Id: Copy + Eq + core::hash::Hash>(
     receiver: &mut universal_receiver::Receiver<Id>,
     out: &mut impl FnMut(Event<Id>),
 ) {
@@ -1062,7 +1062,7 @@ impl State {
     }
 
     /// Tells `receiver` which channels tunings, routes and key values reach.
-    fn apply_roles<Id: Copy + Eq>(
+    fn apply_roles<Id: Copy + Eq + core::hash::Hash>(
         &self,
         config: &Config,
         receiver: &mut universal_receiver::Receiver<Id>,
@@ -1089,7 +1089,7 @@ impl State {
         receiver.set_keyed_channels(keyed);
     }
 
-    fn switch_role<Id: Copy + Eq>(
+    fn switch_role<Id: Copy + Eq + core::hash::Hash>(
         &mut self,
         config: &Config,
         receiver: &mut universal_receiver::Receiver<Id>,
@@ -1114,7 +1114,7 @@ impl State {
 
     /// Gives `channel` what it starts with in this status and role: in General MIDI, program 0
     /// of the role's bank.
-    fn set_start<Id: Copy + Eq>(
+    fn set_start<Id: Copy + Eq + core::hash::Hash>(
         &self,
         config: &Config,
         receiver: &mut universal_receiver::Receiver<Id>,
@@ -1136,7 +1136,7 @@ impl State {
         drain(receiver, out);
     }
 
-    fn set_mono<Id: Copy + Eq>(
+    fn set_mono<Id: Copy + Eq + core::hash::Hash>(
         &self,
         receiver: &mut universal_receiver::Receiver<Id>,
         channel: MidiChannel,
@@ -1148,7 +1148,7 @@ impl State {
     }
 
     /// Resets `receiver` as a message or a System Reset puts the device in `status`.
-    fn reset_to<Id: Copy + Eq>(
+    fn reset_to<Id: Copy + Eq + core::hash::Hash>(
         &mut self,
         config: &Config,
         receiver: &mut universal_receiver::Receiver<Id>,
@@ -1173,7 +1173,7 @@ impl State {
     }
 
     /// Gives `receiver`, just made or reset, `status`'s starting roles and channels.
-    fn enter<Id: Copy + Eq>(
+    fn enter<Id: Copy + Eq + core::hash::Hash>(
         &mut self,
         config: &Config,
         receiver: &mut universal_receiver::Receiver<Id>,
@@ -1249,7 +1249,7 @@ impl State {
     }
 
     #[expect(clippy::too_many_arguments, reason = "the message and where it goes")]
-    fn receive<Id: Copy + Eq>(
+    fn receive<Id: Copy + Eq + core::hash::Hash>(
         &mut self,
         config: &Config,
         receiver: &mut universal_receiver::Receiver<Id>,
@@ -1309,7 +1309,7 @@ impl State {
         note
     }
 
-    fn receive_universal<Id: Copy + Eq>(
+    fn receive_universal<Id: Copy + Eq + core::hash::Hash>(
         &mut self,
         config: &Config,
         receiver: &mut universal_receiver::Receiver<Id>,
@@ -1602,7 +1602,7 @@ pub struct Receiver<Id> {
     refused_events: Losses,
 }
 
-impl<Id: Copy + Eq> Clone for Receiver<Id> {
+impl<Id: Copy + Eq + core::hash::Hash> Clone for Receiver<Id> {
     fn clone(&self) -> Self {
         let mut grouped = Vec::with_capacity(self.grouped.capacity());
         grouped.extend_from_slice(&self.grouped);
@@ -1636,7 +1636,7 @@ fn sink<'a, Id>(
     }
 }
 
-impl<Id: Copy + Eq> Receiver<Id> {
+impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
     /// Creates a receiver of `group`'s channels, in its starting settings.
     ///
     /// # Examples

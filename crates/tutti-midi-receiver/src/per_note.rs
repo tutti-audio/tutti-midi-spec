@@ -1,5 +1,6 @@
 use alloc::vec;
 use alloc::vec::Vec;
+use tutti_midi1::MidiChannel;
 use tutti_midi1::channel_voice::NoteNumber;
 use tutti_midi1::parameter_number::Rpn;
 use tutti_units::{Bipolar, Losses, Normalized, RoundFrom, Semitones, Unit};
@@ -13,6 +14,10 @@ use tutti_ump::midi2::{
 use tutti_ump::reserved::MaybeReserved;
 
 use crate::pool::ValuePool;
+
+use ids::Ids;
+
+mod ids;
 
 const CHANNELS: usize = 16;
 const KEYS: usize = 128;
@@ -383,7 +388,7 @@ struct Live<Id> {
     notes: [Option<Entry<Id>>; LIVE_NOTES],
 }
 
-impl<Id: Copy + Eq> Live<Id> {
+impl<Id: Copy + Eq + core::hash::Hash> Live<Id> {
     const NONE: Self = Live {
         notes: [None; LIVE_NOTES],
     };
@@ -435,7 +440,9 @@ impl<Id: Copy + Eq> Live<Id> {
         dropped
     }
 
-    fn remove(&mut self, id: Id, places: &mut manager::KeptPlaces) {
+    /// Removes every note `id`, and returns how many there were.
+    fn remove(&mut self, id: Id, places: &mut manager::KeptPlaces) -> usize {
+        let mut removed = 0;
         while let Some(at) = self
             .notes
             .iter()
@@ -445,7 +452,9 @@ impl<Id: Copy + Eq> Live<Id> {
                 places.free(gone.kept_at);
             }
             self.remove_at(at);
+            removed += 1;
         }
+        removed
     }
 
     /// The oldest note without a Note Off takes one.
@@ -632,6 +641,9 @@ fn pitch_control(
 /// [`new`](Self::new) allocates a few hundred KiB for each Group (128 notes on 16 channels) and
 /// eight bytes for each value it has room for. Nothing allocates after it.
 ///
+/// A note is found by its id in a table with room for every note there can be, so finding one
+/// costs the same however many there are. That is what `Id` is [`Hash`](core::hash::Hash) for.
+///
 /// It makes no sound and owns no voice (one sounding copy of a note). So an instrument and a
 /// plugin host share one copy of the rules.
 #[derive(Debug)]
@@ -643,6 +655,8 @@ pub struct PerNoteState<Id> {
     values: ValuePool,
     /// The notes of each that respond, numbered as the lists of `values`.
     live: Vec<Live<Id>>,
+    /// The number each live note is one of, by its id: the notes of `live`, one node each.
+    ids: Ids<Id>,
     /// Each channel's Per-Note Pitch Bend sensitivity, `group * 16 + channel`.
     ranges: Vec<Semitones>,
     /// For each channel, the Pitch Control of a note at full Poly Pressure (CA-022).
@@ -659,7 +673,7 @@ pub struct PerNoteState<Id> {
     out: Vec<NoteEvent<Id>>,
 }
 
-impl<Id: Copy + Eq> Clone for PerNoteState<Id> {
+impl<Id: Copy + Eq + core::hash::Hash> Clone for PerNoteState<Id> {
     /// A copy with its event buffer as roomy as the original's: a derived
     /// clone would shrink it, and receiving must never grow it.
     fn clone(&self) -> Self {
@@ -668,6 +682,7 @@ impl<Id: Copy + Eq> Clone for PerNoteState<Id> {
             default_range: self.default_range,
             values: self.values.clone(),
             live: self.live.clone(),
+            ids: self.ids.clone(),
             ranges: self.ranges.clone(),
             pressure_ranges: self.pressure_ranges.clone(),
             managers: self.managers,
@@ -679,7 +694,7 @@ impl<Id: Copy + Eq> Clone for PerNoteState<Id> {
     }
 }
 
-impl<Id: Copy + Eq> PerNoteState<Id> {
+impl<Id: Copy + Eq + core::hash::Hash> PerNoteState<Id> {
     /// Creates the state for `groups` Groups, with room for `capacity` values between them.
     ///
     /// Every channel's Per-Note Pitch Bend Sensitivity starts at `default_range` (section 7.4.13
@@ -719,6 +734,7 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
             default_range,
             values: ValuePool::new(groups * CHANNELS * KEYS, capacity.get()),
             live: vec![Live::NONE; groups * CHANNELS * KEYS],
+            ids: Ids::new(groups * CHANNELS * KEYS * LIVE_NOTES),
             ranges: vec![default_range; groups * CHANNELS],
             pressure_ranges: vec![Semitones::new(0.0); groups * CHANNELS],
             managers: manager::Managers::NONE,
@@ -775,6 +791,7 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
             default_range,
             values: ValuePool::new(CHANNELS * KEYS, capacity.get()),
             live: Vec::new(),
+            ids: Ids::new(0),
             ranges: vec![default_range; CHANNELS],
             pressure_ranges: vec![Semitones::new(0.0); CHANNELS],
             managers: manager::Managers::NONE,
@@ -996,9 +1013,14 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
             kept_at,
         }) = dropped
         {
+            self.ids.remove(id, at);
             self.places.free(kept_at);
             self.losses += Losses::evicted(u64::from(!released));
             self.out.push(NoteEvent::Dropped { id, note, released });
+        }
+        // A record of what was sent tracks no note.
+        if at < self.live.len() {
+            self.ids.insert(id, at);
         }
         self.out.push(NoteEvent::Started { id, address, note });
         // A note told nothing sounds at its tuned key, which is the
@@ -1498,7 +1520,9 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
         if let Some(at) = self.slot(address, note)
             && let Some(live) = self.live.get_mut(at)
         {
-            live.remove(id, &mut self.places);
+            for _ in 0..live.remove(id, &mut self.places) {
+                self.ids.remove(id, at);
+            }
             if live.notes[0].is_none()
                 && let Some(keys) = self.sounding.get_mut(at / KEYS)
             {
@@ -1511,7 +1535,7 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
 /// What the channel note receiver (the `receiver` feature) asks of the state by a note's id:
 /// its receiver knows a strike by its id where a caller of the public functions knows its
 /// number too.
-impl<Id: Copy + Eq> PerNoteState<Id> {
+impl<Id: Copy + Eq + core::hash::Hash> PerNoteState<Id> {
     /// The Per-Note Pitch Bend sensitivity of each channel of the first Group.
     pub(crate) fn sensitivities(&self) -> [Semitones; CHANNELS] {
         core::array::from_fn(|channel| self.ranges[channel])
@@ -1594,13 +1618,15 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
     /// The Note Number note `id` of `address` was started on.
     pub(crate) fn note_number(&self, address: Address, id: Id) -> Option<NoteNumber> {
         let channel = self.channel_index(address)?;
-        (channel * KEYS..(channel + 1) * KEYS)
-            .find(|&at| {
-                self.live
-                    .get(at)
-                    .is_some_and(|live| live.notes.iter().flatten().any(|stored| stored.id == id))
-            })
-            .map(Self::key)
+        self.ids.find(id, |at| at / KEYS == channel).map(Self::key)
+    }
+
+    /// The channel of the first Group and the Note Number of note `id`, however many notes
+    /// there are.
+    pub(crate) fn place_of(&self, id: Id) -> Option<(MidiChannel, NoteNumber)> {
+        let at = self.ids.find(id, |at| at < CHANNELS * KEYS)?;
+        let channel = u8::try_from(at / KEYS).ok().and_then(MidiChannel::new)?;
+        Some((channel, Self::key(at)))
     }
 
     /// The two parts of the pitch of note `id` that are its own, its [`key_pitch`] and its
@@ -1692,9 +1718,11 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
         let Some(channel) = self.channel_index(address) else {
             return;
         };
-        let slots = self.live.get_mut(channel * KEYS..(channel + 1) * KEYS);
-        for live in slots.into_iter().flatten() {
+        let first = channel * KEYS;
+        let slots = self.live.get_mut(first..first + KEYS);
+        for (at, live) in (first..).zip(slots.into_iter().flatten()) {
             for entry in live.notes.iter().flatten() {
+                self.ids.remove(entry.id, at);
                 self.places.free(entry.kept_at);
             }
             *live = Live::NONE;
@@ -1707,6 +1735,7 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
     /// Every note has ended. The values and the sensitivities stay.
     pub(crate) fn end_all(&mut self) {
         self.live.fill(Live::NONE);
+        self.ids.clear();
         self.sounding = [0; CHANNELS];
         self.places.free_all();
     }
@@ -1714,4 +1743,4 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
 
 pub(crate) mod manager;
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

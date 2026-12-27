@@ -15,7 +15,7 @@ use crate::channel::Role;
 
 /// A General MIDI 2 receiver, or a record of one.
 pub(super) trait Device {
-    type Id: Copy + Eq;
+    type Id: Copy + Eq + core::hash::Hash;
 
     /// The receiver of channel messages, which has what each channel was told.
     fn settings(&self) -> &channel_voice::Receiver<Self::Id>;
@@ -284,7 +284,7 @@ impl<D: Device, L: Layout> Zoning<'_, D, L> {
 }
 
 /// `zones` with the sensitivities that `state`'s channels have.
-pub(super) fn layout_of<Id: Copy + Eq, L: Layout>(
+pub(super) fn layout_of<Id: Copy + Eq + core::hash::Hash, L: Layout>(
     zones: Option<L>,
     state: &channel_voice::Receiver<Id>,
 ) -> Option<L> {

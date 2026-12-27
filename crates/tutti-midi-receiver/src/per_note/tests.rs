@@ -1,7 +1,7 @@
 use core::sync::atomic::{AtomicU32, Ordering};
 
-use tutti_midi1::MidiChannel;
 use tutti_midi1::control_change::ControllerNumber;
+use tutti_midi1::{MidiChannel, U7};
 
 use super::*;
 use tutti_ump::Group;
@@ -1145,4 +1145,57 @@ fn a_release_of_a_channel_releases_its_notes_that_are_down() {
     assert_eq!(bend(&mut notes, target, 5, 0xC000_0000).len(), 3);
     assert_eq!(notes.receive_note_off(other, key(5)), Some(elsewhere));
     assert!(!notes.has_notes_down());
+}
+
+/// The walk the lookup by id is compared with: every number of every channel of the first
+/// Group, for the note.
+pub(crate) fn walked(notes: &PerNoteState<u32>, id: u32) -> Option<(MidiChannel, NoteNumber)> {
+    (0..CHANNELS * KEYS)
+        .find(|&at| {
+            notes
+                .live
+                .get(at)
+                .is_some_and(|live| live.notes.iter().flatten().any(|stored| stored.id == id))
+        })
+        .and_then(|at| {
+            let channel = u8::try_from(at / KEYS).ok().and_then(MidiChannel::new)?;
+            let number = u8::try_from(at % KEYS).ok().and_then(U7::new)?;
+            Some((channel, NoteNumber::from(number)))
+        })
+}
+
+/// The lookup by id forgets a note wherever the walk over the notes does: at the end of its
+/// channel, at a clear, and at the note's own end.
+#[test]
+fn a_note_ended_with_its_channel_is_no_longer_found() {
+    let mut notes = state();
+    let (first, second) = (address(0, 0), address(0, 1));
+    let start = |notes: &mut PerNoteState<u32>, on: Address, id: u32| {
+        notes.start(on, key(60), Attribute::NoAttributeData, id);
+    };
+    let places = |notes: &PerNoteState<u32>| [1, 2].map(|id| notes.place_of(id));
+    let walks = |notes: &PerNoteState<u32>| [1, 2].map(|id| walked(notes, id));
+
+    start(&mut notes, first, 1);
+    start(&mut notes, second, 2);
+    notes.end_channel(first);
+    assert_eq!(places(&notes), [None, Some((second.channel, key(60)))]);
+    assert_eq!(places(&notes), walks(&notes));
+
+    start(&mut notes, first, 1);
+    notes.clear_channel(second);
+    assert_eq!(places(&notes), [Some((first.channel, key(60))), None]);
+    assert_eq!(places(&notes), walks(&notes));
+
+    notes.clear();
+    assert_eq!(places(&notes), [None, None]);
+
+    // Every node is free again: the state takes as many notes as it did at first.
+    for round in 0..3 {
+        for id in 0..4 {
+            start(&mut notes, first, id);
+        }
+        notes.end_channel(first);
+        assert_eq!(notes.place_of(3), None, "round {round}");
+    }
 }

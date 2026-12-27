@@ -580,7 +580,7 @@ fn mode_message(monophonic: bool) -> ChannelVoice {
     ChannelVoice::control_change(controller, count.into())
 }
 
-impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
+impl<Id: Copy + Eq + core::hash::Hash, L: Layout> Receiver<Id, L> {
     /// A record of this receiver as it is.
     #[must_use]
     pub fn checkpoint(&self) -> Checkpoint<L> {
@@ -1146,7 +1146,7 @@ fn routed(
     })
 }
 
-impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
+impl<Id: Copy + Eq + core::hash::Hash, L: Layout> Receiver<Id, L> {
     /// Writes where the third dimension of each of `channels` is, after the routings, which
     /// return a controller routed before to its default, and after the value a routing keeps.
     fn chase_third_dimension(&self, channels: Set<MidiChannel>, emit: &mut impl FnMut(Sending)) {

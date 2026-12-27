@@ -451,7 +451,7 @@ impl Config {
     }
 }
 
-impl<Id: Copy + Eq> Receiver<Id> {
+impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
     /// Writes the messages that bring a fresh receiver with the same configuration to where this
     /// one is: [`chase_paced`](Self::chase_paced) against [`Checkpoint::new`], all at once, on
     /// MIDI 2.0.

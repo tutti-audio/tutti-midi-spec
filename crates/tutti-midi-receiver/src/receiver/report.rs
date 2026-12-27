@@ -909,7 +909,7 @@ impl ReportState {
     }
 }
 
-impl<Id: Copy + Eq> Receiver<Id> {
+impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
     /// Writes into `state` what a MIDI Message Report of this moment reads: what a
     /// [`checkpoint`](Self::checkpoint) has and the active notes. It allocates nothing.
     ///

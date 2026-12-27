@@ -326,7 +326,7 @@ struct Output<Id> {
     changes: Changes,
 }
 
-impl<Id: Copy + Eq> Output<Id> {
+impl<Id: Copy + Eq + core::hash::Hash> Output<Id> {
     /// Starts a new list of events.
     fn begin(&mut self) {
         self.out.clear();
@@ -875,7 +875,7 @@ pub struct Receiver<Id> {
     output: Output<Id>,
 }
 
-impl<Id: Copy + Eq> Clone for Receiver<Id> {
+impl<Id: Copy + Eq + core::hash::Hash> Clone for Receiver<Id> {
     /// A copy with the original's room: a derived clone would shrink it, and a message would
     /// then allocate.
     fn clone(&self) -> Self {
@@ -939,7 +939,7 @@ impl Receiver<u8> {
     }
 }
 
-impl<Id: Copy + Eq> Receiver<Id> {
+impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
     /// Creates a receiver for the channels of `group`.
     ///
     /// This is the only call that allocates. See the [type's example](Self#examples).
@@ -2629,7 +2629,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
     }
 
     /// Takes the channel starts of `from`, which has this receiver's configuration.
-    fn take_starts<T: Copy + Eq>(&mut self, from: &Receiver<T>) {
+    fn take_starts<T: Copy + Eq + core::hash::Hash>(&mut self, from: &Receiver<T>) {
         for channel in self.own_starts.union(from.own_starts) {
             self.starts[channel.index()] = from.starts[channel.index()];
         }
@@ -2644,7 +2644,10 @@ impl<Id: Copy + Eq> Receiver<Id> {
     }
 
     /// The channels that this receiver and `other` start alike.
-    fn starts_alike<T: Copy + Eq>(&self, other: &Receiver<T>) -> Set<MidiChannel> {
+    fn starts_alike<T: Copy + Eq + core::hash::Hash>(
+        &self,
+        other: &Receiver<T>,
+    ) -> Set<MidiChannel> {
         let same_config = self.config.start == other.config.start
             && self.config.coarse_tuning_channels == other.config.coarse_tuning_channels;
         let own = self.own_starts.union(other.own_starts);
@@ -3634,18 +3637,12 @@ impl<Id: Copy + Eq> Receiver<Id> {
         }
     }
 
-    /// The address and Note Number of the note `id`: of a note that sounds from the channel
-    /// note receiver, else from the per-note state, which keeps the tail of a note the
-    /// receiver has made room by forgetting.
+    /// The address and Note Number of the note `id`, from the per-note state, which has every
+    /// note until its end, the released ones among them, and finds it however many there are.
+    /// `None` for one it dropped for a newer note of its number: it keeps nothing of that one.
     fn locate(&self, id: Id) -> Option<(Address, NoteNumber)> {
-        if let Some((_, channel, number)) = self.notes.sounding_notes().find(|note| note.0 == id) {
-            return Some((Address::from(channel), number));
-        }
-        MidiChannel::all().find_map(|channel| {
-            let address = Address::from(channel);
-            let number = self.output.per_note.note_number(address, id)?;
-            Some((address, number))
-        })
+        let (channel, number) = self.output.per_note.place_of(id)?;
+        Some((Address::from(channel), number))
     }
 
     /// A Channel Mode message (Control Changes 120 to 127) on the Basic Channel `channel`.
@@ -4213,3 +4210,6 @@ impl<Id: Copy + Eq> Receiver<Id> {
             .follow_channels(readings, |event| out.push(Event::PerNote(event)));
     }
 }
+
+#[cfg(test)]
+mod tests;

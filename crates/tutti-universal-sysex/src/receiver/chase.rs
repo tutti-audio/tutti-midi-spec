@@ -399,7 +399,7 @@ impl<Id> Clone for Source<'_, Id> {
 
 impl<Id> Copy for Source<'_, Id> {}
 
-impl<Id: Copy + Eq> Source<'_, Id> {
+impl<Id: Copy + Eq + core::hash::Hash> Source<'_, Id> {
     fn routing(self, channel: MidiChannel) -> Routing {
         self.0.map_or_else(Routing::default, |source| {
             source.controller_destinations(channel)
@@ -419,7 +419,7 @@ fn non_real_time(message: NonRealTime) -> Next {
     Next::Universal(Universal::NonRealTime(message))
 }
 
-fn next_dls<Id: Copy + Eq>(
+fn next_dls<Id: Copy + Eq + core::hash::Hash>(
     source: Source<'_, Id>,
     told: &Receiver<u8>,
     place: u32,
@@ -457,7 +457,7 @@ fn played(table: &KeyTable, key: NoteNumber) -> FrequencyData {
     }
 }
 
-fn next_tuning<Id: Copy + Eq>(
+fn next_tuning<Id: Copy + Eq + core::hash::Hash>(
     source: Source<'_, Id>,
     told: &Receiver<u8>,
     bank: U7,
@@ -518,7 +518,7 @@ fn next_tuning<Id: Copy + Eq>(
     Some(non_real_time(message))
 }
 
-fn next_scale_octave<Id: Copy + Eq>(
+fn next_scale_octave<Id: Copy + Eq + core::hash::Hash>(
     source: Source<'_, Id>,
     told: &Receiver<u8>,
     place: u32,
@@ -560,7 +560,7 @@ fn scale_octave_message(channels: Set<MidiChannel>, tuning: [Semitones; 12]) -> 
     }
 }
 
-fn next_position<Id: Copy + Eq>(
+fn next_position<Id: Copy + Eq + core::hash::Hash>(
     source: Source<'_, Id>,
     told: &Receiver<u8>,
     midi1: bool,
@@ -618,7 +618,7 @@ const UNDEFINED: [u8; 21] = [
     3, 9, 14, 15, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 85, 86, 87, 89, 90,
 ];
 
-fn next_keys<Id: Copy + Eq>(
+fn next_keys<Id: Copy + Eq + core::hash::Hash>(
     source: Source<'_, Id>,
     told: &Receiver<u8>,
     place: u32,
@@ -665,7 +665,10 @@ fn relative(controller: key_based::ControllerNumber) -> bool {
         && !(0x21..=0x3F).contains(&controller.get())
 }
 
-fn next_mip<Id: Copy + Eq>(source: Source<'_, Id>, told: &Receiver<u8>) -> Option<Next> {
+fn next_mip<Id: Copy + Eq + core::hash::Hash>(
+    source: Source<'_, Id>,
+    told: &Receiver<u8>,
+) -> Option<Next> {
     let table = match (source.0.and_then(|source| source.mip), told.mip) {
         (Some(wanted), kept) if kept != Some(wanted) => wanted,
         (None, Some(kept)) if kept != mutes_none() => mutes_none(),
@@ -687,7 +690,7 @@ fn mutes_none() -> MipTable {
     })
 }
 
-impl<Id: Copy + Eq> Receiver<Id> {
+impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
     /// Writes the messages that bring a fresh receiver of the same configuration to where this
     /// one is: [`chase_paced`](Self::chase_paced) against [`Checkpoint::new`], all at once, on
     /// MIDI 2.0.
