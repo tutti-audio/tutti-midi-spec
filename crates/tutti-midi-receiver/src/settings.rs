@@ -590,8 +590,23 @@ impl ChannelSettings {
         self.copy_controller(start, controller);
     }
 
-    /// Takes `controller`'s value from `from`, with the other half of its pair.
-    pub(crate) fn copy_controller(&mut self, from: &Self, controller: ControllerNumber) {
+    /// Takes `controller`'s value from `from`, with the other half of its pair and what was told
+    /// of both: what one of the two halves says is never read apart from the other.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_receiver::ChannelSettings;
+    /// use tutti_midi_receiver::midi1::{U7, control_change::ControllerNumber};
+    ///
+    /// let volume = ControllerNumber::CHANNEL_VOLUME;
+    /// let mut played = ChannelSettings::DEFAULT;
+    /// played.set_controller_midi1(volume, U7::MIN);
+    /// let mut other = ChannelSettings::DEFAULT;
+    /// other.copy_controller(&played, volume);
+    /// assert_eq!(other.last_told(volume), played.last_told(volume));
+    /// ```
+    pub fn copy_controller(&mut self, from: &Self, controller: ControllerNumber) {
         let number = controller.get();
         let number = if (LSB_OFFSET..2 * LSB_OFFSET).contains(&number) {
             number - LSB_OFFSET
