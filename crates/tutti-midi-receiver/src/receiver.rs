@@ -213,12 +213,13 @@ pub enum Event<Id> {
 
 /// What changed, taken by [`Receiver::take_changes`].
 ///
-/// It builds up over every message since the last take, so [`channels`](Self::channels) and
+/// It builds up over every message and call since the last take, so [`channels`](Self::channels) and
 /// [`controllers`](Self::controllers) together do not say which controller was told on which
 /// channel. Take the changes after each message where you need the pair.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Changes {
-    /// The channels whose values a message was read for.
+    /// The channels whose values a message was read for, and each whose setting a message or a
+    /// call moved.
     pub channels: Set<MidiChannel>,
     /// The items of those channels whose value was set or changed. Read the new values from
     /// [`Receiver::items`], and recompute only what these feed.
@@ -1088,6 +1089,7 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
             && read.is_some()
         {
             self.output.changes.controllers.insert(controller);
+            self.output.changes.channels.extend(read);
         }
         let mut selects = false;
         let mut generator = None;
@@ -1445,7 +1447,10 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
     /// In it is what a message gave or changed, one [`receive`](Self::receive),
     /// [`receive_note_on`](Self::receive_note_on) or
     /// [`receive_note_off`](Self::receive_note_off) read and one
-    /// [`translate`](Self::translate) kept, a Reset All Controllers among them. Not in it is
+    /// [`translate`](Self::translate) kept, a Reset All Controllers among them, and what
+    /// [`turn_voices_off`](Self::turn_voices_off),
+    /// [`reset_controllers`](Self::reset_controllers) and
+    /// [`set_pitch_bend_sensitivity`](Self::set_pitch_bend_sensitivity) change. Not in it is
     /// what your other calls did: after [`restore`](Self::restore), [`reset`](Self::reset),
     /// [`reset_channel`](Self::reset_channel), [`clear_channel`](Self::clear_channel) or
     /// [`return_item`](Self::return_item), read again what you keep.
@@ -3007,7 +3012,8 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
     /// Call it when a port's Active Sensing (a heartbeat message) stops.
     ///
     /// The damper and sostenuto pedals that come up do so in the channel's settings too: CC 64
-    /// and 66 read off where they read on, and [`take_changes`](Self::take_changes) names them,
+    /// and 66 read off where they read on, and [`take_changes`](Self::take_changes) names them
+    /// and their channels,
     /// so that nothing above has to lift them by hand. The other switches stay.
     ///
     /// # Examples
@@ -3715,6 +3721,7 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
     ) {
         self.channels[channel.index()].set_controller(controller, value);
         self.output.changes.controllers.insert(controller);
+        self.output.changes.channels.insert(channel);
         // The one Channel Mode message whose value the channel keeps.
         if controller == ControllerNumber::LOCAL_CONTROL {
             self.mark_moved(channel, ChannelItem::Value(ChannelValue::LocalControl));
@@ -3829,6 +3836,7 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
             self.set_parameter(channel, parameter, value);
         }
         let changes = &mut self.output.changes;
+        changes.channels.insert(channel);
         self.channels[channel.index()].differences(&before, &mut changes.items);
         for controller in ChannelSettings::reset_names(&lists, value) {
             changes.controllers.insert(controller);
@@ -4042,6 +4050,7 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
         let (owner, id) = parameter.place(channel.index());
         if self.parameters.insert(owner, id, value) {
             self.output.changes.parameters.insert(channel);
+            self.output.changes.channels.insert(channel);
         } else {
             self.refused += Losses::lost(1);
         }
@@ -4051,6 +4060,7 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
     fn mark_moved(&mut self, channel: MidiChannel, item: ChannelItem) {
         self.moved[channel.index()].insert(item);
         self.output.changes.items.insert(item);
+        self.output.changes.channels.insert(channel);
     }
 
     fn set_controller(
@@ -4060,6 +4070,7 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
         value: ControlValue,
     ) {
         self.output.changes.controllers.insert(controller);
+        self.output.changes.channels.insert(channel);
         let index = channel.index();
         let data = DataController::new(controller);
         // An LSB is part of the value of its MSB, so it can change that item too. No other item

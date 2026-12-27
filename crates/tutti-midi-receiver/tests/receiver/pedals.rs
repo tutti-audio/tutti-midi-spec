@@ -3,6 +3,7 @@
 use core::ops::ControlFlow;
 
 use tutti_midi_receiver::{ChaseCursor, Checkpoint};
+use tutti_midi_set::Set;
 use tutti_midi1::receiver::PedalsAndModes;
 use tutti_ump::Message;
 use tutti_ump::stream::Protocol;
@@ -146,4 +147,19 @@ fn a_silent_input_leaves_the_pedals_settings_up() {
     assert!(!changes.controllers.contains(ControllerNumber::SOFT_PEDAL));
     receiver.turn_voices_off();
     assert!(receiver.take_changes().controllers.is_empty());
+}
+
+/// The changes name the channels whose pedals a silent input lifted, and no other.
+#[test]
+fn a_silent_input_names_the_channels_whose_pedals_it_lifted() {
+    let mut receiver = Receiver::<u32>::new(Group::MIN, POLY);
+    receiver.receive(channel(0), control_change(64, 127), 1, |_| None);
+    receiver.receive(channel(9), control_change(66, 127), 2, |_| None);
+    let _ = receiver.take_changes();
+
+    receiver.turn_voices_off();
+    assert_eq!(
+        receiver.take_changes().channels,
+        Set::from([channel(0), channel(9)])
+    );
 }

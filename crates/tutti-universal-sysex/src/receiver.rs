@@ -928,8 +928,11 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
     /// [`receive_universal`](Self::receive_universal) read or
     /// [`translate`](Self::translate) kept, a Reset All Controllers among them, and a
     /// [`set_master`](Self::set_master) that changed a setting, and a
-    /// [`clear_tunings`](Self::clear_tunings) that cleared one. Not in it is what your other
-    /// calls did: after [`restore`](Self::restore), [`reset`](Self::reset),
+    /// [`clear_tunings`](Self::clear_tunings) that cleared one, and what
+    /// [`turn_voices_off`](Self::turn_voices_off),
+    /// [`reset_controllers`](Self::reset_controllers) and
+    /// [`set_pitch_bend_sensitivity`](Self::set_pitch_bend_sensitivity) change. Not in it is
+    /// what your other calls did: after [`restore`](Self::restore), [`reset`](Self::reset),
     /// [`reset_channel`](Self::reset_channel), [`clear_channel`](Self::clear_channel) or
     /// [`return_item`](Self::return_item), read again what you keep.
     ///

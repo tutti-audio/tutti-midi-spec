@@ -3,6 +3,7 @@
 use tutti_midi_receiver::Changes;
 use tutti_midi_receiver::midi1::control_change::ControllerNumber;
 use tutti_midi_set::Set;
+use tutti_midi1::parameter_number::PitchBendSensitivity;
 
 use super::*;
 
@@ -181,4 +182,27 @@ fn a_clone_keeps_what_is_not_taken() {
             .contains(ControllerNumber::CHANNEL_VOLUME)
     );
     assert_eq!(copy.take_changes(), changes);
+}
+
+/// A call that moves a channel's setting without a message names that channel, and so does a
+/// Control Change [`Receiver::translate`] takes up into a later message.
+#[test]
+fn a_call_that_changes_a_setting_names_its_channel() {
+    let mut receiver = Receiver::<u32>::new(Group::MIN, POLY);
+
+    receiver.reset_controllers(channel(3));
+    assert_eq!(receiver.take_changes().channels, Set::from([channel(3)]));
+
+    receiver.set_pitch_bend_sensitivity(
+        channel(5),
+        PitchBendSensitivity::from_semitones(U7::new(12).unwrap()),
+    );
+    assert_eq!(receiver.take_changes().channels, Set::from([channel(5)]));
+
+    let bank = tutti_midi1::channel_voice::Message::ControlChange {
+        controller: ControllerNumber::BANK_SELECT,
+        value: U7::MIN,
+    };
+    assert_eq!(receiver.translate(channel(7), bank), None);
+    assert_eq!(receiver.take_changes().channels, Set::from([channel(7)]));
 }

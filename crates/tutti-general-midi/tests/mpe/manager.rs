@@ -308,3 +308,12 @@ fn a_caller_that_cuts_by_sound_off_alone_has_nothing_left() {
     let all: Vec<u8> = (0..16).collect();
     assert_eq!(cuts(&events), all);
 }
+
+/// A System Reset clears every channel, those of no zone too, and the changes name them all.
+#[test]
+fn a_system_reset_names_every_channel() {
+    let mut rig = Rig::lower_zone(7);
+    let _ = rig.receiver.take_changes();
+    rig.receiver.system_reset();
+    assert_eq!(rig.receiver.take_changes().reset.len(), 16);
+}

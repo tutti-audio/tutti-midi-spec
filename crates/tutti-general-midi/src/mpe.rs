@@ -215,8 +215,9 @@ pub struct Changes {
     /// The zones were set, or a Pitch Bend Sensitivity of a zone was:
     /// read [`Receiver::layout`] again.
     pub zones: bool,
-    /// The channels that entered or left MPE control, or moved to another zone, and were cleared:
-    /// read everything of them again.
+    /// The channels that entered or left MPE control, or moved to another zone, and were cleared,
+    /// and every channel after a [System Reset](Receiver::system_reset): read everything of them
+    /// again.
     pub reset: Set<MidiChannel>,
 }
 
@@ -820,7 +821,7 @@ impl<Id: Copy + Eq + core::hash::Hash, L: Layout> Receiver<Id, L> {
     /// [`general_midi::Receiver::reset`](crate::receiver::Receiver::reset) keeps.
     ///
     /// The events are a Stop for every sounding note and a SoundOff for each channel, then what
-    /// the returned zones do to their channels.
+    /// the returned zones do to their channels. [`Changes::reset`] names every channel.
     ///
     /// # Examples
     ///
@@ -858,6 +859,7 @@ impl<Id: Copy + Eq + core::hash::Hash, L: Layout> Receiver<Id, L> {
         self.drain();
         self.monophonic = [false; CHANNELS];
         self.apply(self.initialized_layout);
+        self.reset_channels = MidiChannel::all().collect();
     }
 
     /// Does [`system_reset`](Self::system_reset) and drops the events, for when you start your own
