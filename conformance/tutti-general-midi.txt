@@ -144,17 +144,12 @@ rp-033/4.3#4 | writer | recommended | RP-033 §4.3 | na-app | drum parts have Ch
 rp-033/4.3#5 | writer | recommended | RP-033 §4.3 | na-app | bass drum and snare notes have velocity 127 | RP-033 4.3: authoring advice and content rule.
 rp-033/4.3#6 | writer | required | RP-033 §4.3 | na-app | every Note On has its Note Off, so that no note is sounding at End of Track | RP-033 4.3: authoring advice and content rule.
 rp-033/4.3#7 | writer | recommended | RP-033 §4.3 | na-app | enough time follows the last Note Off before End of Track for its release to finish | RP-033 4.3: authoring advice and content rule.
-rp-033/5.1.1#1 | reader | recommended | RP-033 §5.1.1 | missing | a player finds the header and track chunks by their lengths despite other data before, between or after them |
-rp-033/5.1.2#1 | reader | required | RP-033 §5.1.2 | missing | a player refuses a header chunk whose type, length of 6, format of 0 or track count of 1 is not as given |
-rp-033/5.1.2#2 | reader | required | RP-033 §5.1.2.1 | missing | a player takes metrical time only and does not support time-code division |
 rp-033/5.1.2#3 | reader | recommended | RP-033 §5.1.2.2 | na-app | a player times events at the highest precision it can, such as 480 ticks a quarter note | RP-033 5.1.2: timer precision of the application that schedules playback.
-rp-033/5.1.3#1 | reader | required | RP-033 §5.1.3 and §5.1.3.1 | missing | a player treats track data after End of Track as invalid | tutti-midi-file refuses such a track (ParseError::EndOfTrackNotLast)
 rp-033/5.1.3#2 | reader | required | RP-033 §5.1.3.1 | missing | a player finishes a track with All Notes Off and All Sound Off on each channel it used |
 rp-033/5.2#1 | reader | required | RP-033 §5.2 | missing | a player ignores events and messages it does not support |
 rp-033/5.2.2.1#1 | sender | recommended | RP-033 §5.2.1 and §5.2.2.1 | na-adapter | a player passes messages to the tone generator at about 3125 bytes a second, neither much faster, adding delay as needed, nor much slower | RP-033 5.2.2.1: byte pacing toward the tone generator is the port driver's.
 rp-033/5.2.2.1#2 | receiver | recommended | RP-033 §5.2.2.1 Note | instrument | a volume change just before a Note On applies to that note at once, with no de-click ramp | §5.2.2.1: how the sound engine ramps volume
 rp-033/5.2.2.1#3 | writer | recommended | RP-033 §5.2.2.1 Note | na-app | a Channel Volume meant for a note comes a few ticks before its Note On | RP-033 5.2.2.1: authoring advice.
-rp-033/5.3.1#1 | reader | recommended | RP-033 §5.3.1 | missing | a player detects a Set-Up Bar by the 1/4 signature, tempo 240 and GM1 System On at the first tick, in any order, and else takes the file as having none |
 rp-033/5.3.2#1 | sender | required | RP-033 §5.3.2 and §5.3.3 | missing | just ahead of a performance a player sends GM1 System On |
 rp-033/5.3.3#1 | sender | recommended | RP-033 §5.3.3 | missing | the first time through, a player sends the whole Set-Up Bar, starting with GM1 System On |
 rp-033/5.3.3#2 | sender | recommended | RP-033 §5.3.3 | missing | a player leaves at least 125 ms between GM1 System On and the next message |

@@ -81,6 +81,13 @@ doc = false
 bench = false
 
 [[bin]]
+name = "gm_lite_file_from_bytes"
+path = "fuzz_targets/gm_lite_file_from_bytes.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "clip_file_from_bytes"
 path = "fuzz_targets/clip_file_from_bytes.rs"
 test = false

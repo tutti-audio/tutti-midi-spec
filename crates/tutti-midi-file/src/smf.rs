@@ -19,6 +19,7 @@ mod division;
 mod error;
 mod fault;
 mod format;
+pub mod gm_lite;
 pub mod header;
 mod kind;
 pub mod meta;
@@ -72,5 +73,5 @@ pub(crate) const META_STATUS: u8 = 0xFF;
 /// The widest value a variable-length quantity holds: 28 bits (SMF 1.0 section 1.1).
 pub(crate) const VLQ_MAX: u64 = 0x0FFF_FFFF;
 
-pub(crate) use read::read;
+pub(crate) use read::{read, read_gm_lite};
 pub(crate) use write::{Measured, measure, write};

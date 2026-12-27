@@ -52,7 +52,7 @@ The specifications are the oracle. `conformance/<crate>.txt` lists the clauses e
 - `sysex7_assembler`, `sysex8_assembler`, `mixed_data_assembler`, `flex_text_assembler`, `stream_text_assembler`: arbitrary packets through the assembler over a small buffer never panic, what it completes fits its bound, and `losses` never decreases.
 - `midi1_parser`: arbitrary bytes through `tutti_midi1::data_format::Parser` never panic, and every message it yields reads back from its packet unchanged.
 - `packets`: arbitrary words are cut into the packets their message types give, in order, with no panic, and what is left is the words of a truncated packet.
-- `smf_from_bytes`, `clip_file_from_bytes`, `midi_file_from_bytes`: any bytes read without a panic, and a file that reads writes bytes that read back as the same file.
+- `smf_from_bytes`, `gm_lite_file_from_bytes`, `clip_file_from_bytes`, `midi_file_from_bytes`: any bytes read without a panic, and a file that reads writes bytes that read back as the same file.
 - `midi_ci_message_decode`, `universal_sysex_read`: any 7-bit payload reads without a panic, and a message that reads writes a payload that reads back as it.
 - `pe_header_data`, `pe_mcoded7_decode`, `pe_property_data_decode`: the Property Exchange codecs do not panic, and what they decode encodes back to the same. A decoded body stays within its limit.
 - `pe_chunk_reassembly`: chunks from any bytes never panic the reassembler or grow its buffer past its limits.

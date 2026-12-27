@@ -60,6 +60,7 @@ use tutti_midi1::data_format::parse_exact;
 
 pub use super::error::{BuildError, ReadError};
 pub use super::fault::ParseError;
+use super::gm_lite;
 pub use super::opening::{Change, Placement};
 use super::{ESCAPE_STATUS, META_STATUS, MetaType, RunningStatus, SYSEX_STATUS, SmfParts, Source};
 use crate::smf::header::Division;
@@ -398,8 +399,17 @@ struct Failure {
     error: ParseError,
 }
 
+/// What a reader makes of the bytes of a track's chunk past an End of Track.
+#[derive(Clone, Copy, PartialEq)]
+enum AfterEnd {
+    /// The file is refused (SMF 1.0 section 3.3).
+    Refused,
+    /// They are not read: General MIDI Lite takes them as invalid data (RP-033 section 5.1.3.1).
+    Ignored,
+}
+
 /// The events of a track body at their ticks, each with where it starts.
-fn items(body: &[u8]) -> Result<Vec<(Tick, Item, usize)>, Failure> {
+fn items(body: &[u8], after_end: AfterEnd) -> Result<Vec<(Tick, Item, usize)>, Failure> {
     let mut input = body;
     let mut running = RunningStatus::default();
     let mut tick = 0u64;
@@ -410,7 +420,11 @@ fn items(body: &[u8]) -> Result<Vec<(Tick, Item, usize)>, Failure> {
             event(&mut input, running).map_err(|error| Failure { at, error })?;
         running = next;
         tick += u64::from(delta);
+        let ends = matches!(item, Item::EndOfTrack);
         items.push((Tick::new(tick), item, at));
+        if ends && after_end == AfterEnd::Ignored {
+            break;
+        }
     }
     Ok(items)
 }
@@ -499,8 +513,12 @@ fn close_sysex(
 /// A track body: its events at absolute ticks, its end, and what was changed
 /// to make it writable (`index` is the track's). The last event, if it is an
 /// End of Track (`FF 2F 00`), is the track's end and not an event.
-fn track(index: usize, body: &[u8]) -> Result<(Track, TrackOpenings, Vec<Change>), Failure> {
-    let items = items(body)?;
+fn track(
+    index: usize,
+    body: &[u8],
+    after_end: AfterEnd,
+) -> Result<(Track, TrackOpenings, Vec<Change>), Failure> {
+    let items = items(body, after_end)?;
     // SMF 1.0 section 3.3: an end-of-track event is the last
     // event in the track. One before the last is refused, not read as the
     // track's end: what follows it would be dropped, and the model is lossless.
@@ -577,6 +595,61 @@ fn track(index: usize, body: &[u8]) -> Result<(Track, TrackOpenings, Vec<Change>
 /// - [`ReadError::Parse`] for anything malformed or cut off, with where.
 pub(crate) fn read(bytes: &[u8]) -> Result<SmfParts, ReadError> {
     let (header, chunks) = smf(bytes)?;
+    parts(header, &chunks, bytes.len(), AfterEnd::Refused)
+}
+
+/// Parses the bytes of a General MIDI Lite file (RP-033 section 5.1): the header chunk and the
+/// track chunk, each found by its type whatever is around them, as long as its length says.
+pub(crate) fn read_gm_lite(bytes: &[u8]) -> Result<SmfParts, gm_lite::ReadError> {
+    let refused = |offset, error| ReadError::Parse {
+        track: None,
+        offset,
+        error,
+    };
+    let find = |from: usize, kind: &[u8; 4]| {
+        let rest = bytes.get(from..)?;
+        let at = rest.windows(kind.len()).position(|window| window == kind)?;
+        Some(from + at)
+    };
+    let at = find(0, b"MThd").ok_or_else(|| refused(0, ParseError::MissingHeaderChunk))?;
+    let mut input = &bytes[at + 4..];
+    let body = chunk_body(&mut input).map_err(|error| refused(at, error))?;
+    let &[f0, f1, t0, t1, d0, d1] = body else {
+        return Err(gm_lite::ReadError::HeaderLength { length: body.len() });
+    };
+    let format = u16::from_be_bytes([f0, f1]);
+    if format != 0 {
+        return Err(gm_lite::ReadError::Format { format });
+    }
+    let tracks = u16::from_be_bytes([t0, t1]);
+    if tracks != 1 {
+        return Err(gm_lite::ReadError::TrackCount { tracks });
+    }
+    let division = division(&mut &[d0, d1][..]).map_err(|error| refused(at, error))?;
+    if !matches!(division, Division::Metrical(_)) {
+        return Err(gm_lite::ReadError::SmpteDivision);
+    }
+    let header = Header {
+        kind: Kind::Format0,
+        tracks,
+        division,
+    };
+    let after_header = bytes.len() - input.len();
+    let track = find(after_header, b"MTrk")
+        .ok_or_else(|| refused(bytes.len(), ParseError::TracksTruncated))?;
+    let mut input = &bytes[track + 4..];
+    let body = chunk_body(&mut input).map_err(|error| refused(track, error))?;
+    let chunks = [(track, body)];
+    Ok(parts(header, &chunks, bytes.len(), AfterEnd::Ignored)?)
+}
+
+/// What the header chunk and the track chunks make, each chunk with where it starts.
+fn parts(
+    header: Header,
+    chunks: &[(usize, &[u8])],
+    len: usize,
+    after_end: AfterEnd,
+) -> Result<SmfParts, ReadError> {
     let declared_tracks = usize::from(header.tracks);
     // Fewer than declared is a cut file; more, or a format 0 with other
     // than one, disagrees with its own header.
@@ -586,7 +659,7 @@ pub(crate) fn read(bytes: &[u8]) -> Result<SmfParts, ReadError> {
         error,
     };
     if chunks.len() < declared_tracks {
-        return Err(smf_error(bytes.len(), ParseError::TracksTruncated));
+        return Err(smf_error(len, ParseError::TracksTruncated));
     }
     if chunks.len() > declared_tracks {
         return Err(smf_error(
@@ -600,11 +673,12 @@ pub(crate) fn read(bytes: &[u8]) -> Result<SmfParts, ReadError> {
     let (mut tracks, mut found, mut read_changes) = (Vec::new(), Vec::new(), Vec::new());
     for (index, &(at, body)) in chunks.iter().enumerate() {
         // The body starts after the chunk's type and length.
-        let (read, kept, changes) = track(index, body).map_err(|f| ReadError::Parse {
-            track: Some(index),
-            offset: at + 8 + f.at,
-            error: f.error,
-        })?;
+        let (read, kept, changes) =
+            track(index, body, after_end).map_err(|f| ReadError::Parse {
+                track: Some(index),
+                offset: at + 8 + f.at,
+                error: f.error,
+            })?;
         tracks.push(read);
         found.push(kept);
         read_changes.extend(changes);

@@ -1,4 +1,4 @@
-# Standard MIDI Files, M2-116, RP-017 and RP-026: the clauses of the `tutti-midi-file` list. Nothing of a specification is quoted here.
+# Standard MIDI Files, M2-116, RP-017, RP-026 and the files of RP-033: the clauses of the `tutti-midi-file` list. Nothing of a specification is quoted here.
 # id | side | kind | section | status | paraphrase | note
 # The columns and statuses are in xtask/src/conformance/mod.rs; `cargo xtask check-conformance` checks them.
 m2-116/1.2#1 | both | permitted | M2-116 §1.2 | na-other-side | background: SMF type 2 lets each track have its own tempo; no Clip File behaviour | M2-116 §1.2: subject is SMF Type 2 files, another format (a tempo per track)
@@ -274,3 +274,8 @@ rp-026/5#13 | reader | permitted | RP-026 §5 | covered | the start of another i
 rp-026/5#14 | writer | recommended | RP-026 §5 | na-other-side | song information is at the start of the Lyric events, after the code set tag | RP-026 §5: a rule on where a writer puts it; a reader here reads a tag wherever it is
 rp-026/5#15 | reader | permitted | RP-026 §5 | informative | each item has one state variable | RP-026 §5: describes how a parser models the items; the rules on it are 5#12 and 5#13
 rp-026/6#1 | both | permitted | RP-026 §6 | informative | characters, syllables and Ruby in Kanji-based languages | RP-026 §6: explanation; its Ruby grammar is 4#1 and 4#2
+rp-033/5.1.1#1 | reader | recommended | RP-033 §5.1.1 | covered | a player finds the header and track chunks by their lengths despite other data before, between or after them |
+rp-033/5.1.2#1 | reader | required | RP-033 §5.1.2 | covered | a player refuses a header chunk whose type, length of 6, format of 0 or track count of 1 is not as given |
+rp-033/5.1.2#2 | reader | required | RP-033 §5.1.2.1 | covered | a player takes metrical time only and does not support time-code division |
+rp-033/5.1.3#1 | reader | required | RP-033 §5.1.3 and §5.1.3.1 | covered | a player treats track data after End of Track as invalid |
+rp-033/5.3.1#1 | reader | recommended | RP-033 §5.3.1 | covered | a player detects a Set-Up Bar by the 1/4 signature, tempo 240 and GM1 System On at the first tick, in any order, and else takes the file as having none |

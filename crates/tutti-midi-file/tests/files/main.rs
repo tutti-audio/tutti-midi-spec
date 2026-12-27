@@ -5,6 +5,7 @@ mod authoring;
 mod clip_model;
 mod common;
 mod division;
+mod gm_lite;
 mod meter;
 mod rules;
 mod smf_model;

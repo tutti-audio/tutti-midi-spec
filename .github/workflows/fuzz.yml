@@ -33,6 +33,7 @@ jobs:
           - midi1_parser
           - universal_sysex_read
           - smf_from_bytes
+          - gm_lite_file_from_bytes
           - clip_file_from_bytes
           - midi_file_from_bytes
           - midi_ci_message_decode

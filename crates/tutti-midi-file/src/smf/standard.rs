@@ -134,7 +134,7 @@ impl Smf {
     /// The file of `tracks`, bound by the format's rules. A file `source`d from
     /// authoring is bound by the rules a writer keeps ([`check_smf`]) too: a read
     /// keeps a file that breaks them, and lists what it repaired.
-    fn build(parts: SmfParts) -> Result<Self, BuildError> {
+    pub(crate) fn build(parts: SmfParts) -> Result<Self, BuildError> {
         let SmfParts {
             kind,
             division,
@@ -314,19 +314,24 @@ impl Smf {
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
     pub fn sequences(&self) -> impl ExactSizeIterator<Item = Sequence<'_>> {
-        let shared = self.kind.shares_timeline();
-        self.times
-            .iter()
-            .enumerate()
-            .map(move |(index, time)| Sequence {
-                time,
-                tracks: if shared {
-                    &self.tracks
-                } else {
-                    &self.tracks[index..=index]
-                },
-                number: self.openings[index].number_at(index),
-            })
+        (0..self.times.len()).map(move |index| self.sequence_at(index))
+    }
+
+    /// The first sequence, which every file has: a file has a track, and so a time.
+    pub(crate) fn first_sequence(&self) -> Sequence<'_> {
+        self.sequence_at(0)
+    }
+
+    fn sequence_at(&self, index: usize) -> Sequence<'_> {
+        Sequence {
+            time: &self.times[index],
+            tracks: if self.kind.shares_timeline() {
+                &self.tracks
+            } else {
+                &self.tracks[index..=index]
+            },
+            number: self.openings[index].number_at(index),
+        }
     }
 
     /// Returns the tracks in file order.
