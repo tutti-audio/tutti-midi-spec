@@ -167,7 +167,7 @@ m1/p.12#10 | sender | permitted | M1 p.12 Global Controllers | informative | a s
 m1/p.12#11 | both | required | M1 p.12 General Purpose Controllers | covered | controllers 16 to 19 are General Purpose with LSBs 48 to 51, and 80 to 83 are single byte General Purpose |
 m1/p.13#1 | sender | recommended | M1 p.13 Controller Effect | covered | a transmitter sends 0 for minimum and 127 for maximum |
 m1/p.13#2 | receiver | recommended | M1 p.13 Controller Effect | covered | on a continuous controller with no centre detent, 0 is the minimum effect and 127 the maximum |
-m1/p.13#3 | receiver | required | M1 p.13 Balance | missing | Balance 0 is full volume of the left or lower source, 64 equal balance and 127 full volume of the right or upper one |
+m1/p.13#3 | receiver | required | M1 p.13 Balance | instrument | Balance 0 is full volume of the left or lower source, 64 equal balance and 127 full volume of the right or upper one | M1 p.13: how loud each of a sound's two sources is at a value; the receiver keeps the value, which starts at 64
 m1/p.13#4 | receiver | required | M1 p.13 Pan | covered | Pan 0 is hard left, 64 centre and 127 hard right |
 m1/p.13#5 | receiver | required | M1 p.13 Expression | covered | Expression is a volume accent on top of the channel volume |
 m1/p.13#6 | both | required | M1 p.13 Bank Select | covered | Bank Select is Control Change 0 (MSB) and 32 (LSB), 14 bits for 16384 banks |
@@ -183,7 +183,7 @@ m1/p.14#3 | receiver | recommended | M1 p.14 Effects Controller Redefinition | i
 m1/p.14#4 | both | permitted | M1 p.14-15 Sound Controllers | informative | makers and users can map any function to Sound Controllers 70 to 79, though later defaults may differ | M1 pp.14-15: permission with no effect on messages
 m1/p.15#1 | receiver | required | M1 p.15 Sound Variation | instrument | the Sound Variation of a note is fixed at its Note On, so a later value changes new notes only | M1 p.15: which variation a sounding voice plays
 m1/p.15#2 | sender | recommended | M1 p.15 Sound Variation | covered | variation levels are spread over 0 to 127, two levels being sent as 0 and 127 and four as 0, 32, 64 and 127 |
-m1/p.15#3 | receiver | recommended | M1 p.15 Timbre Controllers | missing | Harmonic Content is an absolute value | gm2/rx/sound-controllers reads it relative to 64 for GM2
+m1/p.15#3 | receiver | recommended | M1 p.15 Timbre Controllers | instrument | Harmonic Content is an absolute value | M1 p.15: how a sound reads the value, which the receiver keeps as sent; GM2 reads it relative to 64 (gm2/rx/sound-controllers)
 m1/p.15#4 | receiver | recommended | M1 p.15 Timbre Controllers | instrument | Harmonic Content is a modulation input, applied as the receiver's voice design chooses | M1 p.15: a property of the sound
 m1/p.15#5 | receiver | recommended | M1 p.15 Timbre Controllers | covered | Brightness is relative: 64 is no change, lower less bright and higher brighter |
 m1/p.15#6 | receiver | recommended | M1 p.15-16 Sound Controllers | instrument | the timbre and envelope time controllers are for performance and do not change a preset's stored data | M1 pp.15-16: the product's stored sounds
