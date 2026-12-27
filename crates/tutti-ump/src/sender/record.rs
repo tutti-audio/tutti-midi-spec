@@ -98,6 +98,31 @@ impl Record {
         self.capacity + Controls::max_releases(true)
     }
 
+    /// Returns how many messages [`for_each_release`](Self::for_each_release) gives now: a
+    /// Note Off for each note sounding and a lift for each pedal left down that keeps one.
+    ///
+    /// After a [`release`](Self::release) that the output refused some of, those are still in
+    /// the record, and are counted.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_ump::midi1::{MidiChannel, U7, channel_voice};
+    /// use tutti_ump::sender::Record;
+    /// use tutti_ump::{Message, Ump};
+    ///
+    /// let note = channel_voice::NoteNumber::new(60).unwrap();
+    /// let on = channel_voice::Message::note_on(note, U7::MAX);
+    /// let mut record = Record::new(16);
+    /// assert_eq!(record.release_count(), 0);
+    /// assert!(record.send(Message::midi1(MidiChannel::MIN, on).into(), |_| true));
+    /// assert_eq!(record.release_count(), 1);
+    /// ```
+    #[must_use]
+    pub fn release_count(&self) -> usize {
+        self.notes.len() + self.controls.lifts(true)
+    }
+
     /// Offers `packet` to `emit`, which returns whether it took it, and keeps what it starts
     /// or ends. Returns `false` for a packet that did not go out.
     ///
@@ -147,6 +172,31 @@ impl Record {
             self.track_message(message);
         }
         taken
+    }
+
+    /// Ends every note sounding: offers `emit` what [`for_each_release`](Self::for_each_release)
+    /// gives, forgets what it takes and keeps what it refuses for the next call, so
+    /// [`release_count`](Self::release_count) is not 0 after a refusal.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_ump::midi1::{MidiChannel, U7, channel_voice};
+    /// use tutti_ump::sender::Record;
+    /// use tutti_ump::{Message, Ump};
+    ///
+    /// let note = channel_voice::NoteNumber::new(60).unwrap();
+    /// let on = channel_voice::Message::note_on(note, U7::MAX);
+    /// let mut record = Record::new(16);
+    /// assert!(record.send(Message::midi1(MidiChannel::MIN, on).into(), |_| true));
+    /// record.release(|_| false);
+    /// assert_eq!(record.release_count(), 1);
+    /// record.release(|_| true);
+    /// assert_eq!(record.release_count(), 0);
+    /// ```
+    pub fn release(&mut self, mut emit: impl FnMut(Ump) -> bool) {
+        self.notes.retain(|sounding| !emit(sounding.off));
+        self.controls.restore(|_| true, true, &mut emit);
     }
 
     /// Gives `emit` what ends every note sounding, and changes nothing: a Note Off for each,

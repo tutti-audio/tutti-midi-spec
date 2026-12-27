@@ -665,3 +665,31 @@ fn an_output_that_refuses_anywhere_is_left_at_rest_by_a_flush() {
         }
     }
 }
+
+/// What a record releases it forgets, and only that: a Note Off the output refused and a damper
+/// left down (CC 64) are given again, and counted until they go out.
+#[test]
+fn a_record_keeps_what_a_release_could_not_send() {
+    let mut record = Record::new(4);
+    for packet in [note_on(0, 60), note_on(0, 62), control_change(0, 64, 127)] {
+        assert!(record.send(packet, |_| true));
+    }
+    assert_eq!(record.release_count(), 3);
+
+    // The output takes one message: the first Note Off.
+    let mut room = 1;
+    record.release(|_| {
+        let taken = room > 0;
+        room -= usize::from(taken);
+        taken
+    });
+    assert_eq!(record.release_count(), 2);
+    let mut rest = Vec::new();
+    record.release(|packet| {
+        rest.push(packet.words()[0]);
+        true
+    });
+    assert_eq!(rest, [0x2080_3E40, 0x20B0_4000]);
+    assert_eq!(record.release_count(), 0);
+    record.for_each_release(|packet| unreachable!("{packet:?} is over"));
+}

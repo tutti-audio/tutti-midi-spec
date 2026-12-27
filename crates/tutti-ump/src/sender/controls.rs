@@ -76,6 +76,13 @@ impl Controls {
         self.waits
     }
 
+    /// How many messages [`for_each_lift`](Self::for_each_lift) gives now.
+    pub(super) fn lifts(&self, sustaining_only: bool) -> usize {
+        let lifted = Self::lifted(sustaining_only);
+        let away = self.bits.iter().map(|&bits| (bits & lifted).count_ones());
+        away.sum::<u32>() as usize
+    }
+
     /// The most messages that put controls back.
     pub(super) const fn max_releases(sustaining_only: bool) -> usize {
         let each = if sustaining_only {
