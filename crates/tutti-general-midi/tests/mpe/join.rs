@@ -123,7 +123,7 @@ fn a_channel_that_joins_is_routed_as_the_manager_is() {
             .unwrap();
         Universal::RealTime(universal::RealTime::ControllerDestinationSetting(message))
     };
-    let mut rig = Rig::lower_zone(3);
+    let mut rig = Rig::routing_zone(3);
     rig.universal(to_pitch(1));
     rig.send(0, control_change(1, 127));
     rig.configure(0, 7);
@@ -136,7 +136,7 @@ fn a_channel_that_joins_is_routed_as_the_manager_is() {
     let pitch = rig.pitch(id).unwrap();
     assert!((pitch - 72.0).abs() < 0.001, "{pitch}");
 
-    let mut rig = Rig::lower_zone(3);
+    let mut rig = Rig::routing_zone(3);
     rig.universal(to_pitch(74));
     rig.configure(0, 7);
     let id = rig.strike(5, 60);

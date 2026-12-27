@@ -567,6 +567,9 @@ fn next_position<Id: Copy + Eq + core::hash::Hash>(
     place: u32,
 ) -> Option<Next> {
     let channel = u8::try_from(place / 2).ok().and_then(MidiChannel::new)?;
+    if !record.routed_channels().contains(channel) {
+        return None;
+    }
     let wanted = source.routing(channel).control_change?;
     let kept = record.controller_destinations(channel).control_change;
     if place.is_multiple_of(2) {
@@ -1350,6 +1353,9 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
         place: u32,
     ) -> Option<Next> {
         let channel = u8::try_from(place / 3).ok().and_then(MidiChannel::new)?;
+        if !record.routed_channels().contains(channel) {
+            return None;
+        }
         let wanted = source.routing(channel);
         let kept = record.controller_destinations(channel);
         let control = wanted.control_change;

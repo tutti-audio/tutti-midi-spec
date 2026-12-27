@@ -69,10 +69,12 @@
 //!
 //! A device of [`Modes::OwnAndGeneralMidi`] or [`Modes::Own`] that was told no GM System On is
 //! a universal receiver: no Program Change switches a role, the damper catches nothing again and
-//! every channel takes Key-Based Instrument Control. With [`InitializedMode::PLAIN`] it gives the
-//! events and the values of a universal receiver for any stream. GM System On puts it in General
-//! MIDI's state, and GM System Off takes it back to the state of a new one. A device that has
-//! no General MIDI ([`Modes::Own`]) ignores all three, so it is such a receiver always.
+//! every channel takes Key-Based Instrument Control. With [`InitializedMode::PLAIN`] a device
+//! of [`Modes::OwnAndGeneralMidi`] gives the events and the values of a universal receiver for
+//! any stream. GM System On puts it in General MIDI's state, and GM System Off takes it back to
+//! the state of a new one. A device that has no General MIDI ([`Modes::Own`]) ignores all three,
+//! so it is such a receiver always, one that routes nothing: it ignores a Controller Destination
+//! Setting too (see [below](#controller-destination-setting)).
 //!
 //! A device of [`Modes::GeneralMidiWithOwnStart`] is the other kind: General MIDI's rules act
 //! from power-up, and only the settings it starts with are its own.
@@ -151,6 +153,10 @@
 //! a channel has, with where its controller is, and Pitch Control is applied to the notes. A
 //! drum channel is routed nothing while [`Level2::recommended_ignores`] is on (section 4.6).
 //! System On returns all channels to no routing.
+//!
+//! A device with no General MIDI ([`Modes::Own`]) ignores the message. CA-022 leaves the
+//! response and the ranges to a recommended practice, and General MIDI 2 section 4.6 is the
+//! only one. Every controller of such a device does its own job.
 //!
 //! # Key-Based Instrument Control
 //!
@@ -292,9 +298,10 @@ pub enum Modes {
     /// assert_eq!(receiver.role(channel_10), Role::Rhythm);
     /// ```
     GeneralMidiWithOwnStart(InitializedMode, GeneralMidi),
-    /// A mode of its own and no General MIDI: the device ignores GM System On, GM2 System On
-    /// and GM System Off. With [`InitializedMode::PLAIN`] and [`PedalsAndModes::Apply`] it is a
-    /// universal receiver.
+    /// A mode of its own and no General MIDI: the device ignores GM System On, GM2 System On,
+    /// GM System Off and Controller Destination Setting, whose response only General MIDI 2
+    /// defines (CA-022, section 4.6). With [`InitializedMode::PLAIN`] and
+    /// [`PedalsAndModes::Apply`] it is a universal receiver that routes nothing.
     ///
     /// Only here can the pedals and mode messages be [kept](PedalsAndModes::Keep) without
     /// acting on the notes, for an instrument with rules of its own: General MIDI's rules need
@@ -1075,7 +1082,11 @@ impl State {
             .collect();
         receiver.set_tuned_channels(melody);
         drain(receiver, out);
-        let routed = if config.recommended_ignores() {
+        // CA-022 leaves the response to a recommended practice, and General MIDI 2 section 4.6
+        // is the only one: a device without General MIDI takes no setting.
+        let routed = if config.modes.general_midi().is_none() {
+            Set::EMPTY
+        } else if config.recommended_ignores() {
             melody
         } else {
             all

@@ -65,7 +65,7 @@ fn tells_timbre(events: &[Event<u32>]) -> bool {
 /// Spec: gm2/rx/routed-controller, m1-100/rx/routed-third-dimension
 #[test]
 fn a_routed_cc_74_is_not_the_third_dimension() {
-    let mut rig = Rig::lower_zone(3);
+    let mut rig = Rig::routing_zone(3);
     rig.send(1, control_change(74, 90));
     let id = rig.strike(1, 60);
     assert_eq!(rig.pressure_and_timbre(id), Some((0, 90)));
@@ -84,7 +84,7 @@ fn a_routed_cc_74_is_not_the_third_dimension() {
     let plain = rig.strike(5, 60);
     assert_eq!(rig.receiver.routed_control(plain), None);
 
-    let mut unrouted = Rig::lower_zone(3);
+    let mut unrouted = Rig::routing_zone(3);
     let id = unrouted.strike(1, 60);
     let events = unrouted.send(1, control_change(74, 30));
     assert!(tells_timbre(&events), "{events:?}");
@@ -96,7 +96,7 @@ fn a_routed_cc_74_is_not_the_third_dimension() {
 /// Spec: m1-100/rx/routed-third-dimension
 #[test]
 fn a_member_channels_setting_routes_that_channel_alone() {
-    let mut rig = Rig::lower_zone(3);
+    let mut rig = Rig::routing_zone(3);
     rig.universal(to_pitch(1, cc(74)));
     let routed = rig.strike(1, 60);
     let free = rig.strike(2, 62);
@@ -114,7 +114,7 @@ fn a_member_channels_setting_routes_that_channel_alone() {
 /// Spec: m1-100/rx/routed-third-dimension, m1-100/rx/released-note
 #[test]
 fn a_routed_cc_74_bends_each_note_by_its_own_channels() {
-    let mut rig = Rig::lower_zone(3);
+    let mut rig = Rig::routing_zone(3);
     rig.universal(to_pitch(0, cc(74)));
     let first = rig.strike(1, 60);
     let second = rig.strike(2, 62);
@@ -142,7 +142,7 @@ fn a_routed_cc_74_bends_each_note_by_its_own_channels() {
 /// Spec: gm2/rx/controller-destinations, m1-100/rx/manager-destination-setting
 #[test]
 fn the_managers_routed_pressure_bends_every_note() {
-    let mut rig = Rig::lower_zone(3);
+    let mut rig = Rig::routing_zone(3);
     rig.universal(to_pitch(0, ControlSource::ChannelPressure));
     let member = rig.strike(1, 60);
     let manager = rig.strike(0, 62);
@@ -165,7 +165,7 @@ fn the_managers_routed_pressure_bends_every_note() {
 /// Spec: gm2/rx/routed-controller, m1-100/rx/manager-destination-setting
 #[test]
 fn a_controller_the_manager_routes_does_only_that_on_every_channel() {
-    let mut rig = Rig::lower_zone(3);
+    let mut rig = Rig::routing_zone(3);
     rig.universal(to_pitch(0, cc(7)));
     let id = rig.strike(1, 60);
     let before: Vec<_> = (0..=3).map(|on| rig.state(on).volume()).collect();
@@ -193,7 +193,7 @@ fn a_controller_the_manager_routes_does_only_that_on_every_channel() {
 /// Spec: m1-100/rx/manager-destination-setting
 #[test]
 fn a_released_note_follows_the_managers_routed_controller() {
-    let mut rig = Rig::lower_zone(3);
+    let mut rig = Rig::routing_zone(3);
     rig.universal(to_pitch(0, cc(16)));
     rig.send(0, control_change(64, 127));
     let id = rig.strike(1, 60);
@@ -210,7 +210,7 @@ fn a_released_note_follows_the_managers_routed_controller() {
 /// Spec: gm2/rx/routed-controller-replaced, m1-100/rx/routed-third-dimension
 #[test]
 fn a_replaced_cc_74_is_the_third_dimension_again() {
-    let mut rig = Rig::lower_zone(3);
+    let mut rig = Rig::routing_zone(3);
     rig.send(1, control_change(74, 90));
     let id = rig.strike(1, 60);
     rig.universal(to_pitch(0, cc(74)));
@@ -243,7 +243,7 @@ fn a_system_on_returns_cc_74_to_the_third_dimension() {
 /// Member Channel has in place of its Manager Channel's.
 #[test]
 fn a_fresh_receiver_fed_the_chase_routes_as_the_original() {
-    let mut original = Rig::lower_zone(3);
+    let mut original = Rig::routing_zone(3);
     original.send(1, control_change(74, 90));
     original.universal(to_pitch(0, ControlSource::ChannelPressure));
     original.universal(to_pitch(0, cc(74)));
@@ -258,7 +258,7 @@ fn a_fresh_receiver_fed_the_chase_routes_as_the_original() {
     original.send(3, control_change(16, 127));
     original.send(3, control_change(74, 10));
     original.send(2, pressure(127));
-    let mut successor = original.successor(config());
+    let mut successor = original.successor(routing_config());
     let strike = |rig: &mut Rig| {
         [1, 2, 3, 0].map(|on| {
             let id = rig.strike(on, 60);
@@ -289,7 +289,7 @@ fn small() -> Config {
     let one = Count::new(1).unwrap();
     Config {
         tuning: Capacity::new(one, one),
-        ..config()
+        ..routing_config()
     }
 }
 

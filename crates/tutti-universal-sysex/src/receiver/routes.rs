@@ -302,7 +302,10 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
         self.routed = channels;
         for channel in MidiChannel::all() {
             if before.contains(channel) != channels.contains(channel) {
-                self.changes.routes.insert(channel);
+                // One with no routing reads the same either way.
+                if self.routes[channel.index()] != Route::default() {
+                    self.changes.routes.insert(channel);
+                }
                 self.return_routed_pedal(channel);
                 self.apply_routing(channel);
             }

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Breaking:** a device with no General MIDI (`receiver::Modes::Own`) ignores a Controller Destination Setting: its controllers do their own jobs and no routing moves its notes.
 - `receiver::Receiver::turn_voices_off` and `mpe::Receiver::turn_voices_off` return the pedals they lifted.
 - After `mpe::Receiver::system_reset`, `mpe::Changes::reset` names every channel.
 - `pan::stereo_position_from_msb` takes a 7-bit pan, and `mpe::Receiver::chase_in` chases to a given Group.

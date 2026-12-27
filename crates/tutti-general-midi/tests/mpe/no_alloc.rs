@@ -123,7 +123,7 @@ fn a_full_receiver_and_its_copy_allocate_nothing() {
 /// A paced chase, its lift and its walk back to the start allocate nothing.
 #[test]
 fn a_paced_chase_allocates_nothing() {
-    let mut source = Rig::lower_zone(7);
+    let mut source = Rig::routing_zone(7);
     for message in [control_change(64, 127), control_change(7, 20), bend(0x3000)] {
         source.send(0, message);
         source.send(2, message);
@@ -139,7 +139,7 @@ fn a_paced_chase_allocates_nothing() {
         ),
     ));
     let source = source.receiver;
-    let mut told = Checkpoint::new(config());
+    let mut told = Checkpoint::new(routing_config());
     let mut packets = 0;
     let mut emit = |_| {
         packets += 1;

@@ -34,7 +34,7 @@ gm2/rx/all-off-messages | receiver | required | GM2 §3.5.1 to 3.5.3 | covered |
 gm2/rx/omni-messages | receiver | required | GM2 §3.5.4, §3.5.5 | covered | an Omni message turns all notes off and leaves the mode |
 gm2/rx/mono-poly-messages | receiver | required | GM2 §3.5.6, §3.5.7 | covered | a Mono or Poly message turns notes off and switches the mode |
 gm2/rx/default-bend | receiver | required | GM2 §3.6 | covered | bend is 2 semitones either way by default |
-gm2/rx/controller-destinations | receiver | required | GM2 §3.7 | covered | channel pressure and controllers reach the destinations the Controller Destination Setting gives | also section 4.6: the routing is kept and Pitch Control applied to note pitch; the filter, amplitude and LFO are the instrument part
+gm2/rx/controller-destinations | receiver | required | GM2 §3.7 | covered | channel pressure and controllers reach the destinations the Controller Destination Setting gives | also section 4.6: the routing is kept and Pitch Control applied to note pitch; the filter, amplitude and LFO are the instrument part. A device without General MIDI takes no setting, since CA-022 leaves the response to a recommended practice and this section is the only one
 gm2/rx/routed-controller | receiver | required | GM2 §4.6.2 | covered | a routed Control Change does only what its Controller Destination Setting says |
 gm2/rx/routed-controller-replaced | receiver | required | GM2 §4.6.2 | covered | routing another Control Change returns the one before to its default, and leaves Channel Pressure |
 gm2/rx/routing-reset | receiver | required | GM2 §4.9 | covered | System On, System Off and a System Reset end the routings, and Reset All Controllers keeps them | sections 3.5.2 and 4.9

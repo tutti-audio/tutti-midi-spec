@@ -5,6 +5,7 @@ use core::ops::ControlFlow;
 
 use tutti_general_midi::receiver::{ChaseCursor, Checkpoint, Config, GeneralMidi};
 use tutti_general_midi::receiver::{InitializedMode, Modes, Receiver};
+use tutti_midi_set::Set;
 use tutti_midi1::channel_voice::{Message as Midi1, NoteNumber};
 use tutti_midi1::control_change::ControllerNumber;
 use tutti_midi1::parameter_number::Rpn;
@@ -257,8 +258,9 @@ fn midi1_chase<R>(mut chase: impl FnMut(&mut dyn FnMut(Ump) -> ControlFlow<()>) 
 }
 
 /// The same stream to both: the same notes, events, changes, reads and chases, at every step.
-/// A device without General MIDI reads GM System messages in the stream and takes no notice; one
-/// that has General MIDI is told none.
+/// A device without General MIDI reads GM System messages in the stream and takes no notice, and
+/// is compared with a universal receiver that routes nothing; one that has General MIDI is told
+/// none.
 #[test]
 fn a_plain_device_never_told_general_midi_on_is_a_universal_receiver() {
     let own = Modes::Own(InitializedMode::PLAIN, PedalsAndModes::Apply);
@@ -276,6 +278,10 @@ fn a_plain_device_never_told_general_midi_on_is_a_universal_receiver() {
         let mut general = Receiver::<u32>::new(Group::MIN, config(modes));
         let under = general.universal_receiver().config();
         let mut plain = universal_receiver::Receiver::<u32>::new(Group::MIN, under);
+        // A device without General MIDI takes no Controller Destination Setting.
+        if modes == own {
+            plain.set_routed_channels(Set::from_iter([]));
+        }
         assert_eq!(reads(general.universal_receiver(), 0), reads(&plain, 0));
         for id in 0..400_u32 {
             let step = match random.below(32) {

@@ -4,7 +4,7 @@ use core::num::NonZeroUsize;
 
 use tutti_general_midi::mpe::Receiver;
 use tutti_general_midi::receiver::Config;
-use tutti_general_midi::receiver::{InitializedMode, Modes};
+use tutti_general_midi::receiver::{GeneralMidi, InitializedMode, Modes};
 use tutti_midi_receiver as plain_channel_voice;
 use tutti_midi_receiver::{Channel, ChannelSettings, ItemSet};
 use tutti_midi_receiver::{Event, NoteControl, NoteEvent};
@@ -25,6 +25,14 @@ use tutti_universal_sysex::{Addressed, DeviceId, Recipient, Universal, universal
 /// An instrument that takes MPE and is not a General MIDI device.
 pub(crate) fn config() -> Config {
     general_midi().with_modes(Modes::Own(InitializedMode::PLAIN, PedalsAndModes::Apply))
+}
+
+/// [`config`] for a device that routes: one with General MIDI that was told no GM System On.
+pub(crate) fn routing_config() -> Config {
+    general_midi().with_modes(Modes::OwnAndGeneralMidi(
+        InitializedMode::PLAIN,
+        GeneralMidi::default(),
+    ))
 }
 
 /// A General MIDI 2 device that takes MPE.
@@ -274,6 +282,11 @@ impl Rig {
     /// With the Lower Zone of Member Channels 1 to `members`, configured as a wire would.
     pub(crate) fn lower_zone(members: u8) -> Self {
         Self::zoned(config(), members)
+    }
+
+    /// [`lower_zone`](Self::lower_zone) of a device that routes.
+    pub(crate) fn routing_zone(members: u8) -> Self {
+        Self::zoned(routing_config(), members)
     }
 
     /// [`lower_zone`](Self::lower_zone) of a General MIDI 2 device.

@@ -55,7 +55,8 @@
 //! # MPE without General MIDI
 //!
 //! An instrument that takes MPE and is not a General MIDI device has a mode of its own and no
-//! other ([`Modes::Own`](crate::receiver::Modes::Own)), so it reads no GM System message:
+//! other ([`Modes::Own`](crate::receiver::Modes::Own)), so it reads no GM System message and
+//! takes no Controller Destination Setting:
 //!
 //! ```
 //! # use core::num::NonZeroUsize;
@@ -128,6 +129,9 @@
 //! Channel: MPE's expression is by channel.
 //!
 //! # Controller Destination Setting
+//!
+//! A device without General MIDI ([`Modes::Own`](crate::receiver::Modes::Own)) ignores it, in a
+//! zone and out of one, so what follows is a device that has General MIDI.
 //!
 //! Neither M1-100 nor M2-120 speaks of it, and it names a channel. One that names a Manager Channel
 //! is read on every channel of the zone, and one that names a Member Channel on that channel alone.

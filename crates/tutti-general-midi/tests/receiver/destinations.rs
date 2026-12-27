@@ -380,3 +380,63 @@ fn only_the_system_messages_and_a_reset_end_a_routing() {
     assert_eq!(control_route(&rig, 0), None);
     assert!(volume_moves(&mut rig), "System Reset");
 }
+
+/// CA-022 leaves the response and the ranges to a recommended practice, and General MIDI 2
+/// section 4.6 is the only one: a device without General MIDI takes no Controller Destination
+/// Setting. Its controller stays where it was sent, nothing moves a note, and a chase writes it
+/// no routing and writes none from it.
+#[test]
+fn a_device_without_general_midi_routes_nothing() {
+    let own = Modes::Own(
+        InitializedMode::PLAIN,
+        tutti_midi1::receiver::PedalsAndModes::Apply,
+    );
+    let own = config().with_modes(own);
+    let mut rig = Rig::new(own);
+    let id = rig.strike(0, 60);
+    rig.send(0, pressure(u32::MAX));
+    rig.receiver.take_changes();
+    let pitch_control = [(0, 0x42)];
+    for source in [ControlSource::ChannelPressure, routed(16)] {
+        rig.universal(ALL, setting(source, 0, &pitch_control));
+    }
+    rig.send(0, control_change(16, 127));
+    assert_eq!(rig.pitch(id), Some(60.0));
+    assert!(rig.receiver.take_changes().universal.routes.is_empty());
+    let controller = ControllerNumber::new(16).unwrap();
+    let universal = rig.receiver.universal_receiver();
+    assert_eq!(rig.state(0).controller(controller).to_u7(), u7(127));
+    assert_eq!(
+        universal.acting_controller(channel(0), controller).to_u7(),
+        u7(127)
+    );
+
+    // A device that routes, chased from and to.
+    let mut routing = Rig::new(config());
+    routing.universal(ALL, setting(routed(16), 0, &pitch_control));
+    let routes = |packets: &[tutti_ump::Ump]| {
+        // A Universal Real Time message with sub-ID 09H.
+        let setting =
+            |ump: &&tutti_ump::Ump| ump.words()[0] >> 28 == 3 && ump.words()[1] >> 24 == 0x09;
+        packets.iter().filter(setting).count()
+    };
+    let chased = |from: &Rig, to: Config| {
+        let mut record = tutti_general_midi::receiver::Checkpoint::new(to);
+        returns::paced(
+            &from.receiver,
+            &mut record,
+            tutti_ump::stream::Protocol::Midi2,
+            false,
+        )
+    };
+    assert_ne!(routes(&chased(&routing, config())), 0);
+    assert_eq!(routes(&chased(&routing, own)), 0);
+    assert_eq!(routes(&chased(&rig, config())), 0);
+    let mut whole = Vec::new();
+    rig.receiver.chase(|ump| whole.push(ump));
+    assert_eq!(routes(&whole), 0);
+
+    // A reset leaves no routing to read again either.
+    rig.receiver.reset();
+    assert!(rig.receiver.take_changes().universal.routes.is_empty());
+}
