@@ -9,11 +9,10 @@ use core::ops::{ControlFlow, Range};
 
 use tutti_midi_set::Set;
 use tutti_midi1::MidiChannel;
-use tutti_midi1::channel_mode::{Mode, NumberOfChannels};
+use tutti_midi1::channel_mode::NumberOfChannels;
 use tutti_midi1::channel_voice::{self as midi1_voice, NoteNumber};
 use tutti_midi1::control_change::ControllerNumber;
 use tutti_midi1::parameter_number::{Nrpn, Rpn};
-use tutti_midi1::receiver as midi1;
 use tutti_midi1::receiver::{ModeSettings, SWITCH_CONTROLLERS};
 use tutti_ump::midi2::{BendValue, ChannelVoice, ControlValue, PerNoteManagement};
 use tutti_ump::reserved::MaybeReserved;
@@ -576,15 +575,10 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// assert_eq!(late.channel_pitch(channel), Semitones::new(2.0));
     /// ```
     pub fn chase(&self, emit: impl FnMut(Ump)) {
-        let mono = match self.config.channel_notes.basic_channels {
-            midi1::BasicChannels::Each { mono: true } => MidiChannel::all().collect(),
-            midi1::BasicChannels::One(midi1::Instrument {
-                channel,
-                mode: Mode::OmniOnMono | Mode::OmniOffMono,
-                ..
-            }) => Set::from([channel]),
-            midi1::BasicChannels::Each { mono: false } | midi1::BasicChannels::One(_) => Set::EMPTY,
-        };
+        // What `new` leaves in Mono: an instrument without the mode asked for starts in Poly.
+        let mono = MidiChannel::all()
+            .filter(|channel| self.start_modes[channel.index()].mono.is_some())
+            .collect();
         self.chase_from(&self.config.start, mono, emit);
     }
 
@@ -592,7 +586,8 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// [`new`](Self::new) leaves them.
     ///
     /// There each channel starts with `start`, what differs from it is written, and the Basic
-    /// Channels in `mono` are in Mono, the others in Poly. Omni is as configured. It is for a
+    /// Channels in `mono` are in Mono, the others in Poly. Omni is as configured, and a Mono
+    /// channel has the number of channels [`new`](Self::new) gives it, or 1. It is for a
     /// layer that puts a device in a status of its own with
     /// [`reset_channel`](Self::reset_channel) and [`set_mono`](Self::set_mono).
     pub fn chase_from(
@@ -601,18 +596,18 @@ impl<Id: Copy + Eq> Receiver<Id> {
         mono: Set<MidiChannel>,
         emit: impl FnMut(Ump),
     ) {
-        let omni = match self.config.channel_notes.basic_channels {
-            midi1::BasicChannels::Each { .. } => false,
-            midi1::BasicChannels::One(one) => one.mode.is_omni_on(),
-        };
-        let modes = |channel| ModeSettings {
-            omni,
-            // The channel count of a Mono channel is what the source has, where it is Mono.
-            mono: mono.contains(channel).then(|| {
-                let current = self.notes.mode_settings(channel).mono;
-                current.unwrap_or(const { NumberOfChannels::new(1).unwrap() })
-            }),
-            source: None,
+        let modes = |channel: MidiChannel| {
+            let started = self.start_modes[channel.index()];
+            ModeSettings {
+                // The number of channels the start has, and 1 for a channel it has in Poly.
+                mono: mono.contains(channel).then(|| {
+                    started
+                        .mono
+                        .unwrap_or(const { NumberOfChannels::new(1).unwrap() })
+                }),
+                source: None,
+                ..started
+            }
         };
         let target = End::<u8>::Start {
             start,

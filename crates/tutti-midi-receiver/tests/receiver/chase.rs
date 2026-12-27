@@ -4,7 +4,7 @@ use core::ops::ControlFlow;
 use tutti_midi_receiver::{ChaseCursor, Checkpoint, System};
 use tutti_midi_set::Set;
 use tutti_midi1::U14;
-use tutti_midi1::channel_mode::Mode;
+use tutti_midi1::channel_mode::{Mode, NumberOfChannels};
 use tutti_midi1::data_types::U4;
 use tutti_midi1::parameter_number::Nrpn;
 use tutti_midi1::system::{Common, MessageType, QuarterFrame};
@@ -572,4 +572,32 @@ fn a_chase_writes_nothing_of_the_system() {
     assert_eq!(source.receiver.system(), System::default());
     assert_eq!(source.receiver.restore(&saved), Ok(()));
     assert_eq!(source.receiver.system(), saved.system());
+}
+
+/// Mono Mode On says on how many channels an instrument plays (MIDI 1.0 p. 22), so a count that
+/// alone differs from the one it started with is a mode to chase. One that has no Mode 4 and
+/// ignores the request starts in Poly, and a fresh one chases nothing.
+///
+/// Spec: m2-101/9.7.2#6
+#[test]
+fn a_count_of_channels_that_alone_differs_from_the_start_is_chased() {
+    let four = NumberOfChannels::new(4).unwrap();
+    let config = |mode_4| {
+        let instrument = midi1::Instrument::new(channel(0))
+            .with_mode(Mode::OmniOffMono)
+            .with_mode_4(mode_4);
+        Config {
+            channel_notes: POLY
+                .channel_notes
+                .with_basic_channels(midi1::BasicChannels::One(instrument)),
+            ..POLY
+        }
+    };
+    let ignored = Rig::new(config(midi1::Mode4::Ignored));
+    assert_eq!(chase(&ignored), []);
+
+    let mut rig = Rig::new(config(midi1::Mode4::Voices(four)));
+    assert_eq!(chase(&rig), []);
+    rig.send(0, control_change(126, 3));
+    assert_eq!(chase(&rig), [(0, control_change(126, 3))]);
 }
