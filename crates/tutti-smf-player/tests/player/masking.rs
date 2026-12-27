@@ -20,7 +20,7 @@ fn pairs() -> Vec<u8> {
     mip(&[(0, 8), (1, 16)])
 }
 
-/// Spec: spmidi-1.0b/2.3.1#2, spmidi-1.0b/2.3.1#4
+/// Spec: spmidi-1.0b/2.3.1#2, spmidi-1.0b/2.3.1#4, spmidi-1.0b/2.3.2#2
 #[test]
 fn a_muted_channel_is_sent_nothing_and_is_brought_up_to_date_when_unmuted() {
     let both = mip(&[(0, 4), (1, 8)]);
@@ -149,4 +149,29 @@ fn under_a_polyphony_percussion_goes_first_among_what_is_due_together() {
     let [one, two, percussion, three, four] = in_file_order;
     // The table takes two packets.
     assert_eq!(sent[2..7], [percussion, three, four, one, two]);
+}
+
+/// A muted channel's controllers are all kept: whatever a Device Profile requires of them is
+/// there when the channel is unmuted.
+///
+/// Spec: spmidi-1.0b/2.3.2#4
+#[test]
+fn every_controller_of_a_muted_channel_is_sent_when_it_is_unmuted() {
+    // Every controller that keeps a value: not the Data Entry, the parameter numbers or the
+    // Channel Mode messages, and not Bank Select, which waits for a Program Change.
+    let kept: Vec<u8> = (1..96)
+        .filter(|number| ![6, 32, 38, 88].contains(number))
+        .collect();
+    let events = [(0, sys(&pairs()))]
+        .into_iter()
+        .chain(kept.iter().map(|&number| (0, midi(1, cc(number, 77)))));
+    let smf = file(events, 4 * BEAT);
+    let mut player = player(&smf, Config::new().with_polyphony(polyphony(8)));
+    player.start(micros(0));
+    assert_eq!(packets(&play_until(&mut player, 0)), exclusive(&pairs()));
+    let mut out = Vec::new();
+    player.set_polyphony(None, &mut out);
+    for number in kept {
+        assert!(out.contains(&packet(1, cc(number, 77))), "CC {number}");
+    }
 }
