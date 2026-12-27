@@ -45,32 +45,13 @@ impl Status {
     }
 }
 
-/// How strongly a clause binds. `Ungraded` is an empty column.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Kind {
-    Ungraded,
-    Required,
-    Recommended,
-    Permitted,
-}
-
-impl Kind {
-    fn parse(text: &str) -> Option<Self> {
-        match text {
-            "" => Some(Self::Ungraded),
-            "required" => Some(Self::Required),
-            "recommended" => Some(Self::Recommended),
-            "permitted" => Some(Self::Permitted),
-            _ => None,
-        }
-    }
-}
+/// How strongly a clause can bind; empty where the specification does not say.
+const KINDS: [&str; 4] = ["", "required", "recommended", "permitted"];
 
 /// The columns of a row the check reads.
 #[derive(Debug, PartialEq, Eq)]
 pub(super) struct Row {
     pub(super) id: String,
-    pub(super) kind: Kind,
     pub(super) status: Status,
 }
 
@@ -96,9 +77,11 @@ pub(super) fn parse(line: &str) -> Result<Row, String> {
     if side.is_empty() || !side.bytes().all(|b| b.is_ascii_lowercase() || b == b'-') {
         return Err(format!("`{id}`: side `{side}` is not a lowercase token"));
     }
-    let kind = Kind::parse(kind).ok_or_else(|| {
-        format!("`{id}`: kind `{kind}` is not required, recommended, permitted or empty")
-    })?;
+    if !KINDS.contains(&kind) {
+        return Err(format!(
+            "`{id}`: kind `{kind}` is not required, recommended, permitted or empty"
+        ));
+    }
     if section.is_empty() {
         return Err(format!("`{id}`: the section column cites nothing"));
     }
@@ -134,7 +117,6 @@ pub(super) fn parse(line: &str) -> Result<Row, String> {
     }
     Ok(Row {
         id: id.to_owned(),
-        kind,
         status,
     })
 }

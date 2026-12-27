@@ -16,7 +16,7 @@
 //! - `covered`: a test tagged with the id covers it.
 //! - `unverified`: a test is tagged with the id, and nobody has checked the citation against the
 //!   specification; `note` says why. It is not counted as covered.
-//! - `missing`: work to do. No test names it.
+//! - `missing`: no code or no test yet. No test names it, and the check fails while a row says so.
 //! - `informative`: the clause states no requirement: it explains, gives an example, or
 //!   recommends with no testable effect. `note` cites the line that shows it. No test names it.
 //! - `instrument`: the requirement is only on what the sound does or on the product, so nothing

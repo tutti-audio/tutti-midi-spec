@@ -37,28 +37,37 @@ fn every_status_in_its_place_passes_and_is_counted() {
     let list = [
         "# a comment\n\n".to_owned(),
         row("m9/1#1", "covered", ""),
-        row("m9/1#2", "missing", ""),
         row("m9/1#3", "na-other-side", "M9 §1: about the sender"),
         row("m9/1#4", "unverified", "text not on disk"),
         row("m9/1#5", "informative", "M9 §1: an example"),
         row("m9/1#6", "instrument", "M9 §1: about the sound"),
         row("m9/1#7", "na-app", "M9 §1: the application chooses"),
         row("m9/1#8", "na-adapter", "M9 §1: about the socket"),
-        "m9/1#9 | receiver | permitted | M9 §1 | missing | a clause |\n".to_owned(),
-        "m9/1#10 | receiver |  | M9 §1 | missing | a clause |\n".to_owned(),
+        "m9/1#9 | receiver | permitted | M9 §1 | covered | a clause |\n".to_owned(),
+        "m9/1#10 | receiver |  | M9 §1 | covered | a clause |\n".to_owned(),
     ]
     .concat();
-    let report = check_lists(&list, &test("m9/1#1, m9/1#4"));
+    let report = check_lists(&list, &test("m9/1#1, m9/1#4, m9/1#9, m9/1#10"));
     assert_eq!(report.findings, Vec::<String>::new());
     assert_eq!(
         report.summary,
         [
-            "a: 1 covered, 1 unverified, 3 missing (2 not permitted), 1 informative, \
+            "a: 3 covered, 1 unverified, 0 missing, 1 informative, 1 instrument, \
+             3 not applicable",
+            "check-conformance: 3 covered, 1 unverified, 0 missing, 1 informative, \
              1 instrument, 3 not applicable",
-            "check-conformance: 1 covered, 1 unverified, 3 missing (2 not permitted), \
-             1 informative, 1 instrument, 3 not applicable",
         ]
     );
+}
+
+/// The lists are complete, so a clause still to be written fails, however strongly it binds.
+#[test]
+fn a_missing_clause_fails() {
+    for kind in ["required", "recommended", "permitted", ""] {
+        let list = format!("m9/1#1 | receiver | {kind} | M9 §1 | missing | a clause |\n");
+        let report = check_lists(&list, "");
+        one_finding(&report, "conformance/a.txt:1: `m9/1#1` is missing");
+    }
 }
 
 #[test]
@@ -78,7 +87,6 @@ fn a_tested_status_with_no_test_fails() {
 #[test]
 fn a_test_of_an_untested_status_fails() {
     for status in [
-        "missing",
         "informative",
         "instrument",
         "na-deprecated",
@@ -148,7 +156,7 @@ fn a_malformed_row_names_its_line() {
 
 #[test]
 fn an_id_is_a_row_once() {
-    let list = row("m9/1#1", "missing", "").repeat(2);
+    let list = row("m9/1#1", "informative", "M9 §1").repeat(2);
     one_finding(
         &check_lists(&list, ""),
         "already a row at conformance/a.txt:1",
@@ -159,7 +167,7 @@ fn an_id_is_a_row_once() {
 fn a_list_belongs_to_a_crate_and_there_is_one() {
     let tree = |path: &str| {
         check(&Memory(
-            [(path.to_owned(), row("m9/1#1", "missing", ""))].into(),
+            [(path.to_owned(), row("m9/1#1", "informative", "M9 §1"))].into(),
         ))
     };
     one_finding(&tree("conformance/b.txt"), "no crate `crates/b`");
