@@ -221,10 +221,10 @@ pub struct Changes {
 /// The number of MIDI Channels.
 const CHANNELS: usize = 16;
 
-/// The most packets the zones' own messages take in a chase: the two configurations, and for
-/// each channel its sensitivity, mode, Pitch Bend, Channel Pressure and CC 74, the CC 74 it
-/// keeps while routed before them.
-const ZONE_MESSAGES: usize = 2 + CHANNELS * 6;
+/// The most packets the zones' own messages take in a chase, past what the two walks and the
+/// routings write: the two configurations, for each channel a routing put away, its program,
+/// its sensitivity and its third dimension, and for each zone its pedals and its mode twice.
+const ZONE_MESSAGES: usize = 2 + CHANNELS * 5 + 2 * (PEDALS.len() + 2);
 
 /// A General MIDI 2 receiver with MPE zones.
 ///

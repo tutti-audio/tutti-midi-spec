@@ -1,10 +1,16 @@
 //! A fresh receiver fed the chase.
 
 use tutti_general_midi::channel::Role;
+use tutti_general_midi::mpe::Receiver;
 use tutti_midi_receiver::ItemSet;
+use tutti_midi1::channel_voice;
 use tutti_ump::midi2::ChannelVoice;
+use tutti_ump::reserved::MaybeReserved;
 use tutti_ump::{Message, Ump};
-use tutti_universal_sysex::{Universal, gm, universal};
+use tutti_universal_sysex::controller_destination_setting::{
+    self as setting, ControlSource, ControlledParameter, Destination,
+};
+use tutti_universal_sysex::{Universal, device_control, gm, universal};
 
 use crate::support::*;
 
@@ -12,6 +18,46 @@ fn packets(rig: &Rig) -> Vec<Ump> {
     let mut packets = Vec::new();
     rig.receiver.chase(|ump| packets.push(ump));
     packets
+}
+
+/// The chase of a zone of 15 Member Channels with every controller, value, routing and tuning
+/// set, and of the channel outside it, is within what
+/// [`Receiver::chase_messages`] allows.
+#[test]
+fn a_full_zones_chase_is_within_its_bound() {
+    let mut rig = Rig::lower_zone(14);
+    for on in 0..16 {
+        for number in 0..120 {
+            rig.send(on, control_change(number, 100));
+        }
+        rig.send(on, channel_voice::Message::ProgramChange(u7(5)));
+        rig.send(on, bend(0x3000));
+        rig.send(on, pressure(90));
+    }
+    for on in 0..16 {
+        for source in [
+            ControlSource::ChannelPressure,
+            ControlSource::PolyKeyPressure,
+            ControlSource::ControlChange(setting::ControllerNumber::new(16).unwrap()),
+        ] {
+            let pitch = Destination {
+                parameter: MaybeReserved::Value(ControlledParameter::Pitch),
+                range: u7(0x4C),
+            };
+            let message = setting::Message::new(source, channel(on))
+                .with_destination(pitch)
+                .unwrap();
+            let message = universal::RealTime::ControllerDestinationSetting(message);
+            rig.universal(Universal::RealTime(message));
+        }
+    }
+    rig.universal(real_time(device_control::Message::MasterCoarseTuning(u7(
+        0x42,
+    ))));
+    let chased = packets(&rig).len();
+    let bound = Receiver::<u32>::chase_messages(&config());
+    assert!(chased > 16 * 100, "{chased}");
+    assert!(chased <= bound, "{chased} of {bound}");
 }
 
 /// A fresh receiver fed the chase has the zones, the mode, the sensitivities, what the Manager
