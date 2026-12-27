@@ -304,7 +304,7 @@ impl Default for ChaseCursor {
 /// if it has one, and has the record read it.
 pub(crate) fn write_packet<R: ChaseRecord>(
     group: Group,
-    told: &mut R,
+    record: &mut R,
     cursor: &mut ChaseCursor,
     emit: &mut dyn FnMut(Ump) -> ControlFlow<()>,
 ) -> ControlFlow<()> {
@@ -315,14 +315,14 @@ pub(crate) fn write_packet<R: ChaseRecord>(
         cursor.sending = None;
         return ControlFlow::Continue(());
     };
-    cursor.sending = record(told, sending, packet, last);
+    cursor.sending = keep_sent(record, sending, packet, last);
     emit(packet)
 }
 
 /// Has the record read `packet`, and the whole message with its last. Returns what is left
 /// to write of it.
-fn record<R: ChaseRecord>(
-    told: &mut R,
+fn keep_sent<R: ChaseRecord>(
+    record: &mut R,
     sending: Sending,
     packet: Ump,
     last: bool,
@@ -330,7 +330,7 @@ fn record<R: ChaseRecord>(
     match sending {
         Sending::Universal { message, index } => {
             if last {
-                told.record_sent_universal(&message);
+                record.record_sent_universal(&message);
             }
             (!last).then_some(Sending::Universal {
                 message,
@@ -344,12 +344,12 @@ fn record<R: ChaseRecord>(
         } => {
             // The record of a MIDI 1.0 target reads each packet as the target does.
             if let Ok(Message::Midi1ChannelVoice(_, sent)) = packet.decode()
-                && let Some(read) = told.translate(channel, sent)
+                && let Some(read) = record.translate(channel, sent)
             {
-                told.record_sent(channel, read);
+                record.record_sent(channel, read);
             }
             if last {
-                told.record_sent(channel, voice);
+                record.record_sent(channel, voice);
             }
             (!last).then_some(Sending::Voice {
                 channel,
@@ -480,8 +480,8 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
     /// assert_eq!(packets, 1);
     /// ```
     pub fn chase(&self, emit: impl FnMut(Ump)) {
-        let mut told = Checkpoint::new(self.config);
-        self.write_all(&mut told, false, emit);
+        let mut record = Checkpoint::new(self.config);
+        self.write_all(&mut record, false, emit);
     }
 
     /// Writes the messages that bring this receiver back to the start of its configuration:
@@ -491,20 +491,20 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
     ///
     /// It makes that checkpoint, so it allocates: it is for the control side.
     pub fn chase_to_start(&self, emit: impl FnMut(Ump)) {
-        let mut told = self.checkpoint();
-        self.write_all(&mut told, true, emit);
+        let mut record = self.checkpoint();
+        self.write_all(&mut record, true, emit);
     }
 
-    fn write_all(&self, told: &mut Checkpoint, to_start: bool, mut emit: impl FnMut(Ump)) {
+    fn write_all(&self, record: &mut Checkpoint, to_start: bool, mut emit: impl FnMut(Ump)) {
         let mut cursor = ChaseCursor::default();
         // The record has this receiver's room, and the visitor breaks nowhere.
-        let _ = self.pace(told, &mut cursor, to_start, &mut |packet| {
+        let _ = self.pace(record, &mut cursor, to_start, &mut |packet| {
             emit(packet);
             ControlFlow::Continue(())
         });
     }
 
-    /// Writes what a target lacks of where this receiver is, from what it was told as `told`
+    /// Writes what a target lacks of where this receiver is, from what it was told as `record`
     /// has it, a packet at a time: `emit` takes each and breaks to stop, and the next call with
     /// the same `cursor` goes on. It allocates nothing and locks nothing.
     ///
@@ -520,7 +520,7 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
     ///
     /// # Errors
     ///
-    /// [`CapacityMismatch`](universal_receiver::CapacityMismatch) if `told` has other room than
+    /// [`CapacityMismatch`](universal_receiver::CapacityMismatch) if `record` has other room than
     /// this receiver. Nothing is written.
     ///
     /// # Examples
@@ -550,11 +550,11 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
     /// ```
     pub fn chase_paced<R: ChaseRecord>(
         &self,
-        told: &mut R,
+        record: &mut R,
         cursor: &mut ChaseCursor,
         mut emit: impl FnMut(Ump) -> ControlFlow<()>,
     ) -> Result<ControlFlow<()>, universal_receiver::CapacityMismatch> {
-        self.pace(told, cursor, false, &mut emit)
+        self.pace(record, cursor, false, &mut emit)
     }
 
     /// Writes the rest of the message `cursor` is part way through, and nothing more: see
@@ -564,80 +564,81 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
     ///
     /// # Errors
     ///
-    /// [`CapacityMismatch`](universal_receiver::CapacityMismatch) if `told` has other room than
+    /// [`CapacityMismatch`](universal_receiver::CapacityMismatch) if `record` has other room than
     /// this receiver. Nothing is written.
     pub fn finish_message<R: ChaseRecord>(
         &self,
-        told: &mut R,
+        record: &mut R,
         cursor: &mut ChaseCursor,
         mut emit: impl FnMut(Ump) -> ControlFlow<()>,
     ) -> Result<ControlFlow<()>, universal_receiver::CapacityMismatch> {
-        self.universal.check_record(told)?;
+        self.universal.check_record(record)?;
         let group = cursor
             .group
             .unwrap_or_else(|| self.universal.channel_voice_receiver().group());
-        channel_voice::ChaseRecord::set_group(told, group);
+        channel_voice::ChaseRecord::set_group(record, group);
         while cursor.sending.is_some() {
-            if write_packet(group, told, cursor, &mut emit).is_break() {
+            if write_packet(group, record, cursor, &mut emit).is_break() {
                 return Ok(ControlFlow::Break(()));
             }
         }
         // The universal walk keeps its own.
         self.universal
-            .finish_message(told, &mut cursor.universal, emit)
+            .finish_message(record, &mut cursor.universal, emit)
     }
 
-    /// Writes what brings a target, from what it was told as `told` has it, back to the start
+    /// Writes what brings a target, from what it was told as `record` has it, back to the start
     /// of this receiver's configuration. It is paced as [`chase_paced`](Self::chase_paced) is.
     ///
     /// # Errors
     ///
-    /// [`CapacityMismatch`](universal_receiver::CapacityMismatch) if `told` has other room than
+    /// [`CapacityMismatch`](universal_receiver::CapacityMismatch) if `record` has other room than
     /// this receiver. Nothing is written.
     pub fn chase_to_start_paced<R: ChaseRecord>(
         &self,
-        told: &mut R,
+        record: &mut R,
         cursor: &mut ChaseCursor,
         mut emit: impl FnMut(Ump) -> ControlFlow<()>,
     ) -> Result<ControlFlow<()>, universal_receiver::CapacityMismatch> {
-        self.pace(told, cursor, true, &mut emit)
+        self.pace(record, cursor, true, &mut emit)
     }
 
-    /// Lifts each pedal and switch the target of `told` has down
+    /// Lifts each pedal and switch the target of `record` has down
     /// ([`universal_receiver::Receiver::lift_switches`]).
     ///
     /// # Errors
     ///
-    /// [`CapacityMismatch`](universal_receiver::CapacityMismatch) if `told` has other room than
+    /// [`CapacityMismatch`](universal_receiver::CapacityMismatch) if `record` has other room than
     /// this receiver. Nothing is written.
     pub fn lift_switches<R: ChaseRecord>(
         &self,
-        told: &mut R,
+        record: &mut R,
         cursor: &ChaseCursor,
         emit: impl FnMut(Ump) -> ControlFlow<()>,
     ) -> Result<ControlFlow<()>, universal_receiver::CapacityMismatch> {
-        self.universal.lift_switches(told, &cursor.universal, emit)
+        self.universal
+            .lift_switches(record, &cursor.universal, emit)
     }
 
-    /// Whether a walk to this receiver returns the target of `told` to the start first: an
+    /// Whether a walk to this receiver returns the target of `record` to the start first: an
     /// exclusively General MIDI device that was told no System On, and a target that was, or
     /// that may have taken a System Off. A System Off leaves such a target's values as they are
     /// or returns them, as it takes it; returned first, they are the start's either way.
-    pub(crate) fn returns_first<R: ChaseRecord>(&self, told: &R) -> bool {
+    pub(crate) fn returns_first<R: ChaseRecord>(&self, record: &R) -> bool {
         self.config.modes.is_exclusive()
             && self.state.status == Status::Initialized
-            && told.return_due()
+            && record.return_due()
     }
 
     /// The System message for a target whose status is not the one wanted: this receiver's, or
     /// on the way to the start a fresh one's.
-    fn system_message<R: ChaseRecord>(&self, to_start: bool, told: &R) -> Option<Sending> {
+    fn system_message<R: ChaseRecord>(&self, to_start: bool, record: &R) -> Option<Sending> {
         let wanted = if to_start {
             Status::Initialized
         } else {
             self.state.status
         };
-        if wanted == told.general_midi().state.status {
+        if wanted == record.general_midi().state.status {
             return None;
         }
         // A device without General MIDI is told none, and so has the status of every source.
@@ -669,10 +670,10 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
         &self,
         channel: MidiChannel,
         to_start: bool,
-        told: &R,
+        record: &R,
     ) -> bool {
-        let record = universal_receiver::ChaseRecord::universal_receiver(told);
-        let record = record.channel_voice_receiver();
+        let universal = universal_receiver::ChaseRecord::universal_receiver(record);
+        let record = universal.channel_voice_receiver();
         let has = record.channel(channel);
         let start = self.config.mode_of(Status::Initialized);
         let source = self.universal.channel_voice_receiver();
@@ -712,14 +713,14 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
         channel: MidiChannel,
         role: Role,
         to_start: bool,
-        told: &R,
+        record: &R,
     ) -> Option<ChannelVoice> {
-        let record = universal_receiver::ChaseRecord::universal_receiver(told);
+        let universal = universal_receiver::ChaseRecord::universal_receiver(record);
         let source = (!to_start).then_some(&self.universal);
         // A return to the start goes to what the target started with.
         let wanted = source.map_or_else(
             || {
-                let start = record.channel_voice_receiver().start(channel).program();
+                let start = universal.channel_voice_receiver().start(channel).program();
                 numbers(start)
             },
             |source| selected(source, channel),
@@ -730,13 +731,13 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
             .is_some_and(|bank| Role::from_bank_msb(bank.msb).is_some_and(|of| of != role));
         // In a mode of its own a bank gives no role and nothing is added.
         let program = against_role
-            && told
+            && record
                 .general_midi()
                 .state
-                .in_general_midi(&told.general_midi().config)
-            && selected(record, channel) != wanted;
+                .in_general_midi(&record.general_midi().config)
+            && selected(universal, channel) != wanted;
         let switched = self.config.switchable_channels().contains(channel)
-            && told.general_midi().state.role(channel) != role;
+            && record.general_midi().state.role(channel) != role;
         (switched || program).then(|| ChannelVoice::ProgramChange {
             program: wanted.0,
             bank: Some(Bank {
@@ -753,14 +754,14 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
         &self,
         channel: MidiChannel,
         to_start: bool,
-        told: &R,
+        record: &R,
     ) -> Option<ChannelVoice> {
-        let record = universal_receiver::ChaseRecord::universal_receiver(told);
+        let universal = universal_receiver::ChaseRecord::universal_receiver(record);
         // Level 1 and Lite have one Drum Set, so no Program Change returns a key to its presets.
-        let told_of = told.general_midi();
+        let told_of = record.general_midi();
         if told_of.state.is_level_1(&told_of.config)
             || told_of.state.role(channel) != Role::Rhythm
-            || !record.has_key_values(channel)
+            || !universal.has_key_values(channel)
         {
             return None;
         }
@@ -768,7 +769,7 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
         // Pan, Reverb and Chorus Send and the low parts have no value that says "as preset".
         let absolute = |number: u8| matches!(number, 10 | 91 | 93 | 0x21..=0x3F);
         let stays = (0..128).filter_map(NoteNumber::new).any(|key| {
-            record.key_values(channel, key).any(|has| {
+            universal.key_values(channel, key).any(|has| {
                 absolute(has.controller.get())
                     && source.is_none_or(|source| {
                         !source
@@ -777,7 +778,7 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
                     })
             })
         });
-        let has = selected(record, channel).0;
+        let has = selected(universal, channel).0;
         let other = if has.get() == 8 { 16 } else { 8 };
         stays.then(|| ChannelVoice::ProgramChange {
             program: U7::masked(other),
@@ -798,19 +799,19 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
 
     fn pace<R: ChaseRecord>(
         &self,
-        told: &mut R,
+        record: &mut R,
         cursor: &mut ChaseCursor,
         to_start: bool,
         emit: &mut dyn FnMut(Ump) -> ControlFlow<()>,
     ) -> Result<ControlFlow<()>, universal_receiver::CapacityMismatch> {
-        self.universal.check_record(told)?;
+        self.universal.check_record(record)?;
         let group = cursor
             .group
             .unwrap_or_else(|| self.universal.channel_voice_receiver().group());
-        channel_voice::ChaseRecord::set_group(told, group);
+        channel_voice::ChaseRecord::set_group(record, group);
         loop {
             if cursor.sending.is_some() {
-                if write_packet(group, told, cursor, emit).is_break() {
+                if write_packet(group, record, cursor, emit).is_break() {
                     return Ok(ControlFlow::Break(()));
                 }
                 continue;
@@ -827,29 +828,29 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
                     // A System Off leaves an exclusively General MIDI target's values as they
                     // are, or returns them, as the target takes it: return them first, and
                     // they are the start's either way.
-                    if !to_start && self.returns_first(told) {
+                    if !to_start && self.returns_first(record) {
                         cursor.returning = true;
                         continue;
                     }
                     cursor.go(Stage::Roles);
-                    cursor.sending = self.system_message(to_start, told);
+                    cursor.sending = self.system_message(to_start, record);
                 }
                 Stage::Roles => match MidiChannel::new(place) {
                     Some(channel) => {
                         cursor.place += 1;
-                        if told.skips_channel(channel) {
+                        if record.skips_channel(channel) {
                             continue;
                         }
                         let mut role = self.wanted_role(channel, to_start);
                         if role == Role::Rhythm
                             && self.config.switchable_channels().contains(channel)
-                            && self.lacks_what_drums_drop(channel, to_start, told)
+                            && self.lacks_what_drums_drop(channel, to_start, record)
                         {
                             role = Role::Melody;
                         }
                         let message = self
-                            .role_message(channel, role, to_start, told)
-                            .or_else(|| self.presets_message(channel, to_start, told));
+                            .role_message(channel, role, to_start, record)
+                            .or_else(|| self.presets_message(channel, to_start, record));
                         cursor.sending = message.map(|voice| Sending::voice(channel, voice));
                     }
                     None => cursor.go(Stage::Universal),
@@ -858,9 +859,9 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
                     let universal = &mut cursor.universal;
                     let flow = if to_start {
                         self.universal
-                            .chase_to_start_paced(told, universal, &mut *emit)?
+                            .chase_to_start_paced(record, universal, &mut *emit)?
                     } else {
-                        self.universal.chase_paced(told, universal, &mut *emit)?
+                        self.universal.chase_paced(record, universal, &mut *emit)?
                     };
                     if flow.is_break() {
                         return Ok(flow);
@@ -870,11 +871,11 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
                 Stage::Drums => match MidiChannel::new(place) {
                     Some(channel) => {
                         cursor.place += 1;
-                        if told.skips_channel(channel) {
+                        if record.skips_channel(channel) {
                             continue;
                         }
                         let role = self.wanted_role(channel, to_start);
-                        let message = self.role_message(channel, role, to_start, told);
+                        let message = self.role_message(channel, role, to_start, record);
                         cursor.sending = message.map(|voice| Sending::voice(channel, voice));
                     }
                     None => cursor.go(Stage::Effects),
@@ -886,8 +887,8 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
                         (self.state.reverb, self.state.chorus)
                     };
                     let message = match place {
-                        0 => reverb_message(reverb, told.general_midi().state.reverb),
-                        1 => chorus_message(chorus, told.general_midi().state.chorus),
+                        0 => reverb_message(reverb, record.general_midi().state.reverb),
+                        1 => chorus_message(chorus, record.general_midi().state.chorus),
                         _ => {
                             cursor.go(Stage::Tempering);
                             continue;
@@ -898,8 +899,8 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
                 }
                 Stage::Tempering => {
                     let equal = self.universal.equal_tempered();
-                    let has =
-                        universal_receiver::ChaseRecord::universal_receiver(told).equal_tempered();
+                    let has = universal_receiver::ChaseRecord::universal_receiver(record)
+                        .equal_tempered();
                     // The store is read only where the two differ, since that reads every key.
                     if to_start || equal == has || !self.retunes() {
                         cursor.go(Stage::End);
@@ -924,7 +925,7 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
                         continue;
                     };
                     cursor.place += 1;
-                    if told.skips_channel(channel) {
+                    if record.skips_channel(channel) {
                         continue;
                     }
                     let state = self.universal.channel_voice_receiver().channel(channel);
@@ -954,8 +955,8 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
                     cursor.go(Stage::Universal);
                 }
                 Stage::End => {
-                    if to_start && told.return_due() {
-                        told.start_anew();
+                    if to_start && record.return_due() {
+                        record.start_anew();
                     }
                     if !cursor.returning {
                         return Ok(ControlFlow::Continue(()));

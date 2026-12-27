@@ -590,8 +590,23 @@ impl ChannelSettings {
         self.copy_controller(start, controller);
     }
 
-    /// Takes `controller`'s value from `from`, with the other half of its pair.
-    pub(crate) fn copy_controller(&mut self, from: &Self, controller: ControllerNumber) {
+    /// Takes `controller`'s value from `from`, with the other half of its pair and what was told
+    /// of both: what one of the two halves says is never read apart from the other.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_receiver::ChannelSettings;
+    /// use tutti_midi_receiver::midi1::{U7, control_change::ControllerNumber};
+    ///
+    /// let volume = ControllerNumber::CHANNEL_VOLUME;
+    /// let mut played = ChannelSettings::DEFAULT;
+    /// played.set_controller_midi1(volume, U7::MIN);
+    /// let mut other = ChannelSettings::DEFAULT;
+    /// other.copy_controller(&played, volume);
+    /// assert_eq!(other.last_received(volume), played.last_received(volume));
+    /// ```
+    pub fn copy_controller(&mut self, from: &Self, controller: ControllerNumber) {
         let number = controller.get();
         let number = if (LSB_OFFSET..2 * LSB_OFFSET).contains(&number) {
             number - LSB_OFFSET
@@ -692,14 +707,14 @@ impl ChannelSettings {
     ///
     /// let mut channel = ChannelSettings::DEFAULT;
     /// let entry = ControllerNumber::DATA_ENTRY_MSB;
-    /// assert_eq!(channel.last_told(entry), None);
+    /// assert_eq!(channel.last_received(entry), None);
     /// channel.set_controller_midi1(entry, U7::new(12).unwrap());
-    /// assert_eq!(channel.last_told(entry), Some(ControlValue::from(U7::new(12).unwrap())));
+    /// assert_eq!(channel.last_received(entry), Some(ControlValue::from(U7::new(12).unwrap())));
     /// // Volume starts at 100, which nobody told the channel.
-    /// assert_eq!(channel.last_told(ControllerNumber::CHANNEL_VOLUME), None);
+    /// assert_eq!(channel.last_received(ControllerNumber::CHANNEL_VOLUME), None);
     /// ```
     #[must_use]
-    pub fn last_told(&self, number: ControllerNumber) -> Option<ControlValue> {
+    pub fn last_received(&self, number: ControllerNumber) -> Option<ControlValue> {
         self.told.contains(number).then(|| {
             let value = self.controllers[usize::from(number.get())];
             // The numbers with no value are never paired, whatever `pairs` starts with.
@@ -712,7 +727,7 @@ impl ChannelSettings {
     }
 
     /// Whether `controller` was told here and not in `from`.
-    pub(crate) fn newly_told(&self, from: &Self, controller: ControllerNumber) -> bool {
+    pub(crate) fn newly_received(&self, from: &Self, controller: ControllerNumber) -> bool {
         self.told.difference(from.told).contains(controller)
     }
 
@@ -1363,7 +1378,7 @@ impl ChannelSettings {
     /// both were told is written only if the values differ. There is one difference a chase
     /// cannot close: no message makes a number untold, so where `fresh` was told a number that
     /// was not told here, it is written only if the values differ, and the two stay apart in
-    /// [`last_told`](Self::last_told) and in equality. The numbers with no value of their own
+    /// [`last_received`](Self::last_received) and in equality. The numbers with no value of their own
     /// and the events are never written.
     ///
     /// # Examples
@@ -1799,6 +1814,27 @@ impl ChannelSettings {
         self.position(EXPRESSION)
     }
 
+    /// Returns channel pressure as the value of its message, for a target that takes it on the
+    /// wire: a MIDI 1.0 one has its 7 bits from [`to_u7`](ControlValue::to_u7).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_receiver::ChannelSettings;
+    /// use tutti_midi_receiver::midi1::U7;
+    /// use tutti_ump::midi2::ControlValue;
+    /// use tutti_ump::tutti_units::Normalized;
+    ///
+    /// let mut channel = ChannelSettings::DEFAULT;
+    /// channel.set_pressure(Normalized::MAX);
+    /// assert_eq!(channel.pressure_value(), ControlValue::MAX);
+    /// assert_eq!(channel.pressure_value().to_u7(), U7::MAX);
+    /// ```
+    #[must_use]
+    pub fn pressure_value(&self) -> ControlValue {
+        ControlValue::round_from(self.pressure)
+    }
+
     /// Returns channel pressure. See [`set_pressure`](Self::set_pressure).
     #[must_use]
     pub fn pressure(&self) -> Normalized {
@@ -1822,6 +1858,23 @@ impl ChannelSettings {
     #[must_use]
     pub fn pan_steps(&self) -> f64 {
         self.steps(PAN)
+    }
+
+    /// Returns the Pitch Bend as the value of its message, for a target that takes it on the
+    /// wire: a MIDI 1.0 one has its 14 bits from [`to_u14`](BendValue::to_u14).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_receiver::ChannelSettings;
+    /// use tutti_ump::midi2::BendValue;
+    ///
+    /// assert_eq!(ChannelSettings::DEFAULT.pitch_bend_value(), BendValue::CENTER);
+    /// assert_eq!(ChannelSettings::DEFAULT.pitch_bend_value().to_u14().get(), 8192);
+    /// ```
+    #[must_use]
+    pub fn pitch_bend_value(&self) -> BendValue {
+        BendValue::round_from(self.pitch_bend)
     }
 
     /// Returns the Pitch Bend, `-1..=1`.
@@ -1907,7 +1960,7 @@ impl ChannelSettings {
 }
 
 /// Whether `controller` has no value here: CC 0, 6, 32, 38, 98 to 101 and 120 to 127. What
-/// last arrived under it is read with [`ChannelSettings::last_told`] alone.
+/// last arrived under it is read with [`ChannelSettings::last_received`] alone.
 pub(crate) const fn keeps_no_value(controller: ControllerNumber) -> bool {
     matches!(controller.get(), 0 | 6 | 32 | 38 | 98..=101 | 120..)
 }

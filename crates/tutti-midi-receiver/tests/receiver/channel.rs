@@ -561,7 +561,7 @@ fn a_program_change_with_a_bank_selects_both() {
 }
 
 /// CC 88, 96 and 97 are taken up by translation, and what last arrived under each is read with
-/// [`ChannelSettings::last_told`], with a parameter selected and without one.
+/// [`ChannelSettings::last_received`], with a parameter selected and without one.
 #[test]
 fn what_translation_takes_up_is_still_told_to_the_channel() {
     let mut rig = Rig::new(POLY);
@@ -571,7 +571,7 @@ fn what_translation_takes_up_is_still_told_to_the_channel() {
     };
     let told = |rig: &Rig, on, controller| {
         let settings = rig.receiver.channel(channel(on));
-        settings.last_told(controller).map(ControlValue::to_u7)
+        settings.last_received(controller).map(ControlValue::to_u7)
     };
     for controller in [ControllerNumber::RPN_MSB, ControllerNumber::RPN_LSB] {
         rig.receiver.translate(channel(3), change(controller, 0));

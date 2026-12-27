@@ -2211,13 +2211,13 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
     }
 
     #[cfg(feature = "mpe")]
-    pub(crate) fn set_last_told(
+    pub(crate) fn set_last_received(
         &mut self,
         channel: MidiChannel,
         controller: ControllerNumber,
         value: U7,
     ) {
-        self.universal.set_last_told(channel, controller, value);
+        self.universal.set_last_received(channel, controller, value);
     }
 
     /// Returns how far the MIDI 1.0 input has got with a multi-message setting.

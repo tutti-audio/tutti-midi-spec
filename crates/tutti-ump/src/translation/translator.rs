@@ -80,7 +80,7 @@ enum Entry {
 ///
 /// ```
 /// use tutti_ump::midi1::{MidiChannel, U7, channel_voice, control_change::ControllerNumber};
-/// use tutti_ump::translation::{Translator, TranslatorChannel};
+/// use tutti_ump::translation::{Pushed, Translator, TranslatorChannel};
 /// use tutti_ump::tutti_units::Losses;
 /// use tutti_ump::{Address, Group, Message};
 ///
@@ -92,7 +92,7 @@ enum Entry {
 ///     (ControllerNumber::DATA_ENTRY_MSB, 12),
 /// ] {
 ///     let change = channel_voice::Message::control_change(controller, U7::new(value).unwrap());
-///     assert_eq!(translator.push(Message::Midi1ChannelVoice(address, change).into()), None);
+///     assert_eq!(translator.push(Message::Midi1ChannelVoice(address, change).into()), Pushed::Kept);
 /// }
 /// let channels = translator.group_channels(Group::MIN);
 /// assert_eq!(channels[0].waiting(), Losses::lost(1));
@@ -307,6 +307,74 @@ impl TranslatorChannel {
     }
 }
 
+/// What [`Translator::push`] made of a packet.
+///
+/// Where only the packet matters, take it with [`packet`](Self::packet), or extend a collection
+/// with this, which adds the packet if there is one.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_ump::midi1::{MidiChannel, U7, channel_voice, control_change::ControllerNumber};
+/// use tutti_ump::translation::{Pushed, Translator};
+/// use tutti_ump::{Message, Ump};
+///
+/// let change = |controller, value| {
+///     let change = channel_voice::Message::control_change(controller, U7::new(value).unwrap());
+///     Ump::from(Message::midi1(MidiChannel::MIN, change))
+/// };
+/// let mut translator = Translator::new();
+/// // No parameter is selected, so there is nothing for a Data Entry to set.
+/// let entry = change(ControllerNumber::DATA_ENTRY_MSB, 2);
+/// assert_eq!(translator.push(entry), Pushed::Discarded);
+/// // A select waits for its Data Entry.
+/// assert_eq!(translator.push(change(ControllerNumber::RPN_MSB, 0)), Pushed::Kept);
+/// let volume = change(ControllerNumber::CHANNEL_VOLUME, 100);
+/// assert!(translator.push(volume).packet().is_some());
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[must_use = "the translation is the packet in it"]
+pub enum Pushed {
+    /// The converted packet. A select or a CC 6 that completes a sequence gives that
+    /// sequence's message, and is itself part of it.
+    Packet(Ump),
+    /// A part of a message that a later packet completes or takes along: a select, a Data
+    /// Entry that waits, a Bank Select or a High Resolution Velocity Prefix.
+    Kept,
+    /// Nothing comes of the packet, now or later: a Data Entry with no parameter selected, or
+    /// a MIDI 2.0 Control Change that the Protocol ignores. The specification says these do
+    /// nothing, so this is no loss by itself and [`Translator::losses`] does not count it.
+    Discarded,
+}
+
+impl Pushed {
+    /// Returns the converted packet, or `None` where there is none.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_ump::translation::Pushed;
+    ///
+    /// assert_eq!(Pushed::Kept.packet(), None);
+    /// ```
+    #[must_use]
+    pub const fn packet(self) -> Option<Ump> {
+        match self {
+            Self::Packet(packet) => Some(packet),
+            Self::Kept | Self::Discarded => None,
+        }
+    }
+}
+
+impl IntoIterator for Pushed {
+    type Item = Ump;
+    type IntoIter = core::option::IntoIter<Ump>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        self.packet().into_iter()
+    }
+}
+
 /// Converts a stream of MIDI 1.0 packets to MIDI 2.0, joining messages that belong together.
 ///
 /// MIDI 1.0 sends some things in several messages: a bank before a program, or a setting as a
@@ -431,10 +499,10 @@ impl translation::Translator {
     ///     let change = channel_voice::Message::control_change(controller, U7::new(value).unwrap());
     ///     translator.push(Ump::from(Message::Midi1ChannelVoice(address, change)))
     /// };
-    /// assert_eq!(sent(ControllerNumber::RPN_MSB, 0), None);
-    /// assert_eq!(sent(ControllerNumber::RPN_LSB, 0), None);
-    /// assert!(sent(ControllerNumber::DATA_ENTRY_MSB, 12).is_some());
-    /// assert!(sent(ControllerNumber::DATA_ENTRY_LSB, 50).is_some());
+    /// assert_eq!(sent(ControllerNumber::RPN_MSB, 0).packet(), None);
+    /// assert_eq!(sent(ControllerNumber::RPN_LSB, 0).packet(), None);
+    /// assert!(sent(ControllerNumber::DATA_ENTRY_MSB, 12).packet().is_some());
+    /// assert!(sent(ControllerNumber::DATA_ENTRY_LSB, 50).packet().is_some());
     /// ```
     #[must_use]
     pub fn with_msb_at_once(mut self) -> Self {
@@ -466,7 +534,7 @@ impl translation::Translator {
     ///
     /// ```
     /// use tutti_ump::midi1::{MidiChannel, U7, channel_voice, control_change::ControllerNumber};
-    /// use tutti_ump::translation::Translator;
+    /// use tutti_ump::translation::{Pushed, Translator};
     /// use tutti_ump::{Address, Group, Message, Ump};
     ///
     /// let address = Address { group: Group::MIN, channel: MidiChannel::MIN };
@@ -478,7 +546,7 @@ impl translation::Translator {
     ///         ControllerNumber::BANK_SELECT,
     ///         bank,
     ///     ))),
-    ///     None
+    ///     Pushed::Kept
     /// );
     ///
     /// let mut second = Translator::new();
@@ -526,7 +594,7 @@ impl translation::Translator {
     /// }
     /// translator.set_data_msb(address, U7::new(64).unwrap());
     ///
-    /// let sent = translator.push(change(ControllerNumber::DATA_ENTRY_LSB, 0)).unwrap();
+    /// let sent = translator.push(change(ControllerNumber::DATA_ENTRY_LSB, 0)).packet().unwrap();
     /// let centre = ChannelVoice::RegisteredController {
     ///     controller: Rpn::CHANNEL_FINE_TUNING,
     ///     value: ControlValue::CENTER,
@@ -612,8 +680,8 @@ impl translation::Translator {
     /// };
     /// let mut translator = Translator::new();
     /// assert_eq!(translator.selected_registered(address), None);
-    /// assert_eq!(translator.push(select(ControllerNumber::RPN_MSB, 0)), None);
-    /// assert_eq!(translator.push(select(ControllerNumber::RPN_LSB, 0)), None);
+    /// assert_eq!(translator.push(select(ControllerNumber::RPN_MSB, 0)).packet(), None);
+    /// assert_eq!(translator.push(select(ControllerNumber::RPN_LSB, 0)).packet(), None);
     /// assert_eq!(translator.selected_registered(address), Some(Rpn::PITCH_BEND_SENSITIVITY));
     /// ```
     #[must_use]
@@ -786,7 +854,7 @@ impl translation::Translator {
     /// for (controller, value) in [(ControllerNumber::RPN_MSB, 0), (ControllerNumber::RPN_LSB, 0),
     ///                             (ControllerNumber::DATA_ENTRY_MSB, 12)] {
     ///     let change = channel_voice::Message::control_change(controller, U7::new(value).unwrap());
-    ///     assert_eq!(translator.push(Ump::from(Message::Midi1ChannelVoice(address, change))), None);
+    ///     assert_eq!(translator.push(Ump::from(Message::Midi1ChannelVoice(address, change))).packet(), None);
     /// }
     /// let mut out = Vec::new();
     /// translator.flush(&mut out);
@@ -838,9 +906,9 @@ impl translation::Translator {
 
     /// Converts one packet.
     ///
-    /// Returns `None` for a packet kept back as part of an unfinished sequence. That is a select,
-    /// Data Entry or Bank Select that completes none. It also returns `None` for a MIDI 2.0 Control
-    /// Change the Protocol ignores (CC 0, 6, 32, 38, 98 to 101).
+    /// Returns [`Pushed::Kept`] for a packet kept back as part of an unfinished sequence, and
+    /// [`Pushed::Discarded`] for one that nothing comes of: a Data Entry with no parameter selected, or a MIDI 2.0 Control Change the Protocol
+    /// ignores (CC 0, 6, 32, 38, 98 to 101).
     ///
     /// Otherwise it returns the converted packet. A select or CC 6 that completes a sequence
     /// returns that sequence's message, and is itself absorbed.
@@ -848,8 +916,7 @@ impl translation::Translator {
     /// # Examples
     ///
     /// See the example on [`Translator`].
-    #[must_use = "the translation is the returned packet"]
-    pub fn push(&mut self, ump: Ump) -> Option<Ump> {
+    pub fn push(&mut self, ump: Ump) -> Pushed {
         let (address, voice) = match ump.decode() {
             Ok(Message::Midi1ChannelVoice(address, voice)) => (address, voice),
             // The MIDI 2.0 Protocol has messages of its own for what these
@@ -858,16 +925,27 @@ impl translation::Translator {
                 _,
                 midi2::ChannelVoice::ControlChange { controller, .. },
             )) if crate::translation::is_ignored_by_midi2_receivers(controller) => {
-                return None;
+                return Pushed::Discarded;
             }
             // Every channel of the Group goes back to its power-up state.
             Ok(Message::System(group, system::Message::RealTime(RealTime::Reset))) => {
                 self.reset_group(group);
-                return Some(ump);
+                return Pushed::Packet(ump);
             }
-            _ => return Some(ump),
+            _ => return Pushed::Packet(ump),
         };
         let channel = &mut self.channels[address.group.index()][address.channel.index()];
+        // A Control Change that gives nothing is a part of a later message, but for a Data
+        // Entry with nothing for it to set; any other message gives its own.
+        let spent = match voice {
+            tutti_midi1::channel_voice::Message::ControlChange { controller, .. } => {
+                matches!(
+                    controller,
+                    ControllerNumber::DATA_ENTRY_MSB | ControllerNumber::DATA_ENTRY_LSB
+                ) && channel.selected == Selected::None
+            }
+            _ => true,
+        };
         let voice = match voice {
             tutti_midi1::channel_voice::Message::ControlChange {
                 controller: ControllerNumber::RESET_ALL_CONTROLLERS,
@@ -918,6 +996,10 @@ impl translation::Translator {
                 midi2::ChannelVoice::try_from(other).ok()
             }
         };
-        voice.map(|voice| Message::Midi2ChannelVoice(address, voice).into())
+        match voice {
+            Some(voice) => Pushed::Packet(Message::Midi2ChannelVoice(address, voice).into()),
+            None if spent => Pushed::Discarded,
+            None => Pushed::Kept,
+        }
     }
 }

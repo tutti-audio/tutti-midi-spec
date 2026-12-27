@@ -30,6 +30,7 @@ fn run(t: &mut translation::Translator, input: &[Ump]) -> Vec<Vec<Message>> {
         .iter()
         .map(|&ump| {
             t.push(ump)
+                .packet()
                 .map(|u| u.decode().expect("the translator sends defined packets"))
                 .into_iter()
                 .collect()
@@ -512,7 +513,7 @@ fn the_group_and_channel_are_kept() {
         cc_on(a, ControllerNumber::DATA_ENTRY_MSB, 2),
         cc_on(a, ControllerNumber::DATA_ENTRY_LSB, 0),
     ] {
-        out.extend(t.push(ump).map(|u| u.decode().unwrap()));
+        out.extend(t.push(ump).packet().map(|u| u.decode().unwrap()));
     }
     assert_eq!(
         out,
@@ -552,7 +553,7 @@ fn groups_keep_their_own_sequences() {
         cc_on(g0, ControllerNumber::DATA_ENTRY_LSB, 0),
         cc_on(g1, ControllerNumber::DATA_ENTRY_LSB, 0),
     ] {
-        out.extend(t.push(ump).map(|u| u.decode().unwrap()));
+        out.extend(t.push(ump).packet().map(|u| u.decode().unwrap()));
     }
     assert_eq!(
         out,
@@ -770,7 +771,7 @@ fn midi_2_packets_pass_through_unchanged() {
     // A reserved message type (0xE) no definition covers.
     let reserved = Ump::masked([0xE000_0000, 1, 2, 3]);
     for ump in [on0, reserved] {
-        assert_eq!(t.push(ump), Some(ump));
+        assert_eq!(t.push(ump).packet(), Some(ump));
     }
 }
 
@@ -798,7 +799,7 @@ fn a_midi_2_control_change_the_protocol_ignores_is_dropped() {
         let ump = native(controller);
         let ignored = matches!(controller, 0 | 6 | 32 | 38 | 98..=101);
         assert_eq!(
-            t.push(ump),
+            t.push(ump).packet(),
             (!ignored).then_some(ump),
             "controller {controller}"
         );
@@ -817,7 +818,7 @@ fn a_midi_2_control_change_the_protocol_ignores_is_dropped() {
                 ),
             )
             .into();
-            t.push(ump)
+            t.push(ump).packet()
         })
         .collect();
     assert_eq!(out, [None; 4]);
@@ -1124,6 +1125,7 @@ fn flush_channel_leaves_the_other_channels_waiting() {
     assert_eq!(t.flush_channel(ADDRESS), None);
     let completed = t
         .push(cc_on(other, ControllerNumber::DATA_ENTRY_LSB, 50))
+        .packet()
         .map(|ump| ump.decode().unwrap());
     let Some(Message::Midi2ChannelVoice(
         address,
@@ -1191,6 +1193,7 @@ fn reset_group_forgets_that_groups_selection_alone() {
     let entry = |t: &mut translation::Translator, a: Address| {
         let _ = t.push(cc_on(a, ControllerNumber::DATA_ENTRY_MSB, 12));
         t.push(cc_on(a, ControllerNumber::DATA_ENTRY_LSB, 0))
+            .packet()
     };
     let kept = entry(&mut t, g1).map(|u| u.decode());
     assert!(
@@ -1268,7 +1271,7 @@ fn near_extreme_midi_1_values_translate_off_the_extremes() {
                 U7::new(velocity).unwrap(),
             ),
         );
-        let out = t.push(on.into()).and_then(|u| u.decode().ok());
+        let out = t.push(on.into()).packet().and_then(|u| u.decode().ok());
         assert!(
             matches!(out, Some(Message::Midi2ChannelVoice(_, midi2::ChannelVoice::NoteOn { velocity, .. })) if velocity.get() == wide),
             "{velocity}: {out:?}"
@@ -1334,7 +1337,7 @@ fn reset_forgets_every_group_and_flush_sends_what_waits() {
             control_change(ControllerNumber::DATA_ENTRY_MSB, 12),
             cc_on(other, ControllerNumber::BANK_SELECT, 1),
         ] {
-            assert_eq!(t.push(ump), None);
+            assert_eq!(t.push(ump).packet(), None);
         }
     };
     let mut t = translation::Translator::new();
@@ -1350,7 +1353,7 @@ fn reset_forgets_every_group_and_flush_sends_what_waits() {
     )
     .into();
     assert_eq!(
-        t.push(program).unwrap().decode().unwrap(),
+        t.push(program).packet().unwrap().decode().unwrap(),
         Message::Midi2ChannelVoice(
             other,
             midi2::ChannelVoice::ProgramChange {
@@ -1410,7 +1413,7 @@ fn every_control_change_in_every_state_is_one_packet_at_most() {
                     let _ = t.push(control_change(c, v));
                 }
                 let controller = ControllerNumber::new(controller).unwrap();
-                let sent = t.push(control_change(controller, value));
+                let sent = t.push(control_change(controller, value)).packet();
                 // A controller no sequence, bank or prefix absorbs comes out as the Control Change
                 // of the same controller; an absorbed one is a Control Change in no state.
                 let absorbed = [0, 6, 32, 38, 88, 98, 99, 100, 101].contains(&controller.get());
@@ -1458,7 +1461,7 @@ fn a_waiting_data_entry_that_a_reset_discards_is_counted() {
             (ControllerNumber::RPN_MSB, 0),
             (ControllerNumber::RPN_LSB, 0),
         ] {
-            assert_eq!(t.push(cc_on(at, controller, value)), None);
+            assert_eq!(t.push(cc_on(at, controller, value)).packet(), None);
         }
     };
     let mut t = translation::Translator::new();
@@ -1470,10 +1473,11 @@ fn a_waiting_data_entry_that_a_reset_discards_is_counted() {
         (ControllerNumber::RPN_MSB, 127),
         (ControllerNumber::RPN_LSB, 127),
     ] {
-        assert_eq!(t.push(cc_on(ADDRESS, controller, value)), None);
+        assert_eq!(t.push(cc_on(ADDRESS, controller, value)).packet(), None);
     }
     assert_eq!(
-        t.push(control_change(ControllerNumber::DATA_ENTRY_MSB, 5)),
+        t.push(control_change(ControllerNumber::DATA_ENTRY_MSB, 5))
+            .packet(),
         None
     );
     t.reset();
@@ -1482,12 +1486,14 @@ fn a_waiting_data_entry_that_a_reset_discards_is_counted() {
     // A CC 6 waiting on one channel and a CC 38 waiting on another.
     select(&mut t, ADDRESS);
     assert_eq!(
-        t.push(control_change(ControllerNumber::DATA_ENTRY_MSB, 5)),
+        t.push(control_change(ControllerNumber::DATA_ENTRY_MSB, 5))
+            .packet(),
         None
     );
     select(&mut t, other);
     assert_eq!(
-        t.push(cc_on(other, ControllerNumber::DATA_ENTRY_LSB, 5)),
+        t.push(cc_on(other, ControllerNumber::DATA_ENTRY_LSB, 5))
+            .packet(),
         None
     );
     t.reset_group(other.group);
@@ -1498,11 +1504,13 @@ fn a_waiting_data_entry_that_a_reset_discards_is_counted() {
     // A sequence already sent is not waiting.
     select(&mut t, ADDRESS);
     assert_eq!(
-        t.push(control_change(ControllerNumber::DATA_ENTRY_MSB, 5)),
+        t.push(control_change(ControllerNumber::DATA_ENTRY_MSB, 5))
+            .packet(),
         None
     );
     assert!(
         t.push(control_change(ControllerNumber::DATA_ENTRY_LSB, 5))
+            .packet()
             .is_some()
     );
     t.reset();
@@ -1511,11 +1519,13 @@ fn a_waiting_data_entry_that_a_reset_discards_is_counted() {
     // Reset All Controllers discards the waiting CC 6 and passes on as a Control Change.
     select(&mut t, ADDRESS);
     assert_eq!(
-        t.push(control_change(ControllerNumber::DATA_ENTRY_MSB, 5)),
+        t.push(control_change(ControllerNumber::DATA_ENTRY_MSB, 5))
+            .packet(),
         None
     );
     let passed = t
         .push(control_change(ControllerNumber::RESET_ALL_CONTROLLERS, 0))
+        .packet()
         .unwrap();
     assert!(matches!(
         passed.decode(),
@@ -1625,10 +1635,14 @@ fn system_reset_forgets_its_groups_selection_data_entry_bank_and_prefix() {
         (ControllerNumber::NRPN_LSB, 2),
         (ControllerNumber::DATA_ENTRY_MSB, 5),
     ] {
-        assert_eq!(t.push(cc_on(waiting, controller, value)), None);
+        assert_eq!(t.push(cc_on(waiting, controller, value)).packet(), None);
     }
 
-    assert_eq!(t.push(reset), Some(reset), "the Reset passes through");
+    assert_eq!(
+        t.push(reset).packet(),
+        Some(reset),
+        "the Reset passes through"
+    );
     assert_eq!(t.losses(), Losses::lost(1), "the waiting CC 6");
     assert_eq!(t.selected_registered(here), None);
 
@@ -1873,4 +1887,47 @@ fn what_is_flushed_or_reset_is_no_longer_due() {
     assert_eq!(t.deadline(), Some(110));
     assert_eq!(drain(&mut t, 110), [(110, high, 1)]);
     assert_eq!(t.losses(), Losses::lost(2));
+}
+
+/// M2-104 appendix D.3.3 translates no Data Entry after the Null Function (RPN 127/127) or with
+/// nothing selected, and a MIDI 2.0 receiver ignores Control Change 6 (section 7.4.6): nothing
+/// comes of either, and neither is a loss. A select, a Data Entry that waits, a Bank Select and
+/// a High Resolution Velocity Prefix (CA-031) are part of a later message.
+#[test]
+fn a_packet_is_given_kept_or_discarded() {
+    let mut t = translation::Translator::new();
+    let entry = control_change(ControllerNumber::DATA_ENTRY_MSB, 2);
+    let fine = control_change(ControllerNumber::DATA_ENTRY_LSB, 5);
+    assert_eq!(t.push(entry), translation::Pushed::Discarded);
+    assert_eq!(t.push(fine), translation::Pushed::Discarded);
+    for number in [ControllerNumber::RPN_MSB, ControllerNumber::RPN_LSB] {
+        assert_eq!(
+            t.push(control_change(number, 127)),
+            translation::Pushed::Kept
+        );
+    }
+    assert_eq!(t.push(entry), translation::Pushed::Discarded);
+    assert_eq!(t.losses(), Losses::ZERO);
+
+    for number in [
+        ControllerNumber::RPN_MSB,
+        ControllerNumber::RPN_LSB,
+        ControllerNumber::DATA_ENTRY_MSB,
+        ControllerNumber::BANK_SELECT,
+        ControllerNumber::HIGH_RESOLUTION_VELOCITY_PREFIX,
+    ] {
+        assert_eq!(
+            t.push(control_change(number, 0)),
+            translation::Pushed::Kept,
+            "{number:?}"
+        );
+    }
+    assert!(matches!(t.push(fine), translation::Pushed::Packet(_)));
+    assert_eq!(t.losses(), Losses::ZERO);
+
+    let ignored =
+        midi2::ChannelVoice::control_change(ControllerNumber::DATA_ENTRY_MSB, ControlValue::MAX);
+    let ignored = Message::Midi2ChannelVoice(ADDRESS, ignored).into();
+    assert_eq!(t.push(ignored), translation::Pushed::Discarded);
+    assert_eq!(t.losses(), Losses::ZERO);
 }

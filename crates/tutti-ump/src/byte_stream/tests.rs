@@ -340,6 +340,28 @@ mod writer {
     const END: u32 = 0x3036_0102;
     const COMPLETE: u32 = 0x3002_7E09;
 
+    /// A port that refuses a System Exclusive message of three packets has lost the three, and
+    /// one that takes it has lost none. A message the writer breaks off is lost either way.
+    #[test]
+    fn what_is_not_sent_counts_the_packets() {
+        let mut writer = Writer::new(64);
+        for first in [START, CONTINUE] {
+            assert_eq!(
+                writer.push(ump(first, 0x0102_0304)).not_sent(true),
+                tutti_units::Losses::ZERO
+            );
+        }
+        let whole = writer.push(ump(END, 0x0102_0304));
+        assert_eq!(whole.not_sent(true), tutti_units::Losses::lost(3));
+        assert_eq!(whole.not_sent(false), tutti_units::Losses::ZERO);
+
+        let _ = writer.push(ump(START, 0x0102_0304));
+        // A new message of the Group ends the one of one packet that is open.
+        let broken = writer.push(ump(COMPLETE, 0));
+        assert_eq!(broken.not_sent(false), tutti_units::Losses::lost(1));
+        assert_eq!(broken.not_sent(true), tutti_units::Losses::lost(2));
+    }
+
     /// A System Exclusive message counts every packet it was made from, and a message of one
     /// packet or a note counts one.
     #[test]

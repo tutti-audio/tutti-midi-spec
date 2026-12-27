@@ -702,3 +702,40 @@ fn a_notes_routed_control_change_74_is_what_the_controller_acts_at() {
     );
     assert_eq!(value(&receiver, 3), Some(start));
 }
+
+/// General MIDI 2 section 4.6.2: a routed Channel Volume does not also set the volume. The
+/// settings as they act have it, and its LSB (CC 39), at their start, and every other value as
+/// the channel has it; each controller reads as [`Receiver::acting_controller`] reads it.
+#[test]
+fn a_channel_acts_with_its_routed_controller_at_the_start() {
+    let mut receiver = receiver();
+    read(&mut receiver, full(7, false), 1);
+    read(&mut receiver, full(39, false), 2);
+    read(&mut receiver, full(10, true), 3);
+    let start = ChannelSettings::DEFAULT;
+    let settings = |receiver: &Receiver<u32>| {
+        let has = *receiver.channel_voice_receiver().channel(channel(0));
+        (has, receiver.acting_channel(channel(0)))
+    };
+    let (has, acts) = settings(&receiver);
+    assert_eq!(acts, has, "nothing is routed");
+
+    set(&mut receiver, routing(control(7), 0, 12));
+    let (has, acts) = settings(&receiver);
+    assert_eq!(
+        has.controller(number(7)),
+        ControlValue::MIN,
+        "the value stays"
+    );
+    for moved in [7, 39] {
+        let moved = number(moved);
+        assert_eq!(acts.controller(moved), start.controller(moved), "{moved:?}");
+    }
+    assert_eq!(acts.controller(number(10)), ControlValue::MAX);
+    assert_eq!(acts.pan_steps(), has.pan_steps());
+    for every in 0..128 {
+        let every = number(every);
+        let alone = receiver.acting_controller(channel(0), every);
+        assert_eq!(acts.controller(every), alone, "{every:?}");
+    }
+}

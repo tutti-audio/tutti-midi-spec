@@ -99,7 +99,7 @@ impl Kept {
                 .map(|on| {
                     (0..128)
                         .filter_map(ControllerNumber::new)
-                        .map(|number| base.channel(on).last_told(number))
+                        .map(|number| base.channel(on).last_received(number))
                         .collect()
                 })
                 .collect(),

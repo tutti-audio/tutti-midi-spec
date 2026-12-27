@@ -194,6 +194,41 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
         settings.controller(controller)
     }
 
+    /// Returns the settings of `channel` as they act: the ones it has, but for a routed
+    /// controller and its LSB, which are at the channel's start for their own, as
+    /// [`acting_controller`](Self::acting_controller) reads them one at a time (General MIDI 2
+    /// section 4.6.2).
+    ///
+    /// An instrument that reads a channel's volume, pan or sends reads them here, so that a
+    /// controller which now does other work does not also do its old one.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_midi1::{MidiChannel, receiver as midi1};
+    /// # use tutti_midi_receiver::ChannelSettings;
+    /// # use tutti_midi_receiver as channel_voice;
+    /// # use tutti_ump::Group;
+    /// # use tutti_universal_sysex::receiver::{Config, Receiver};
+    /// # use tutti_universal_sysex::tuning::Capacity;
+    /// # let notes = midi1::Config::new(NonZeroUsize::new(16).unwrap());
+    /// # let channel_voice = channel_voice::Config::new(notes, ChannelSettings::DEFAULT);
+    /// # let config = Config::new(channel_voice, Capacity::DEFAULT);
+    /// # let receiver = Receiver::<u32>::new(Group::MIN, config);
+    /// // Nothing is routed, so the settings act as they are.
+    /// let acting = receiver.acting_channel(MidiChannel::MIN);
+    /// assert_eq!(acting, *receiver.channel_voice_receiver().channel(MidiChannel::MIN));
+    /// ```
+    #[must_use]
+    pub fn acting_channel(&self, channel: MidiChannel) -> ChannelSettings {
+        let mut settings = *self.channel_voice.channel(channel);
+        if let Some(routed) = self.routed_controller(channel) {
+            settings.copy_controller(self.channel_voice.start(channel), routed);
+        }
+        settings
+    }
+
     /// Takes away what Controller Destination Setting messages gave `channel`: its pressures
     /// do nothing, and the routed Control Change does its own job again, from its start value.
     ///
@@ -353,10 +388,16 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
         channel: MidiChannel,
         controller: ControllerNumber,
     ) -> bool {
-        self.routed.contains(channel)
-            && self.routes[channel.index()]
-                .controller()
-                .is_some_and(|routed| controller == routed || routed.lsb() == Some(controller))
+        self.routed_controller(channel)
+            .is_some_and(|routed| controller == routed || routed.lsb() == Some(controller))
+    }
+
+    /// The Control Change that does its destinations' work alone on `channel`.
+    fn routed_controller(&self, channel: MidiChannel) -> Option<ControllerNumber> {
+        let routes = self.routed.contains(channel);
+        routes
+            .then(|| self.routes[channel.index()].controller())
+            .flatten()
     }
 
     /// Takes a Control Change the channel routes, which does its destinations' work alone

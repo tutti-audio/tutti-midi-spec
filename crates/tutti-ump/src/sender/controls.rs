@@ -21,7 +21,9 @@ const BEND: usize = reset::SET.len();
 const PRESSURE: usize = BEND + 1;
 const EVERY_CONTROL: u32 = (1 << CONTROLS) - 1;
 
-/// The pedals that keep a note sounding past its Note Off.
+/// The pedals lifted where sounds must end: the damper and the sostenuto, which keep a note
+/// sounding past its Note Off, and Hold 2, which MIDI 1.0 gives no fixed function and some
+/// instruments keep notes by.
 const SUSTAINING: u32 = bits(&[
     ControllerNumber::DAMPER_PEDAL,
     ControllerNumber::SOSTENUTO,
@@ -74,6 +76,13 @@ impl Controls {
     /// How many controls wait to be put back.
     pub(super) const fn waits(&self) -> usize {
         self.waits
+    }
+
+    /// How many messages [`for_each_lift`](Self::for_each_lift) gives now.
+    pub(super) fn lifts(&self, sustaining_only: bool) -> usize {
+        let lifted = Self::lifted(sustaining_only);
+        let away = self.bits.iter().map(|&bits| (bits & lifted).count_ones());
+        away.sum::<u32>() as usize
     }
 
     /// The most messages that put controls back.

@@ -454,7 +454,7 @@ impl<L: Layout, C: MemberChoice> Sender<L, C> {
     /// not yet complete. An MPE Configuration Message is complete at its Data Entry MSB, since
     /// the LSB has no function (M1-100 section 2.2.1).
     fn midi2_meaning(&mut self, packet: Ump, address: Address) -> Option<ChannelVoice> {
-        let mut meant = self.translator.push(packet);
+        let mut meant = self.translator.push(packet).packet();
         let data_entry = matches!(
             packet.decode(),
             Ok(Message::Midi1ChannelVoice(

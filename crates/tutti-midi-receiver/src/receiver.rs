@@ -993,7 +993,7 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
 
     /// Records that `channel` was sent `value` under `controller`, for a layer that gives one
     /// channel's message to others. It is what
-    /// [`ChannelSettings::last_told`] then reads, for a number that
+    /// [`ChannelSettings::last_received`] then reads, for a number that
     /// [`translate`](Self::translate) takes up into another message or that keeps no value here
     /// (see [`ChannelSettings`]): a layer has no other way to give one. Nothing else changes,
     /// and any other number is ignored.
@@ -1011,11 +1011,16 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
     /// let config = Config::new(notes, ChannelSettings::DEFAULT);
     /// let mut receiver = Receiver::<u32>::new(Group::MIN, config);
     /// let entry = ControllerNumber::DATA_ENTRY_MSB;
-    /// receiver.set_last_told(MidiChannel::MIN, entry, U7::new(12).unwrap());
-    /// let told = receiver.items(MidiChannel::MIN).settings.last_told(entry);
+    /// receiver.set_last_received(MidiChannel::MIN, entry, U7::new(12).unwrap());
+    /// let told = receiver.items(MidiChannel::MIN).settings.last_received(entry);
     /// assert_eq!(told.map(|value| value.to_u7().get()), Some(12));
     /// ```
-    pub fn set_last_told(&mut self, channel: MidiChannel, controller: ControllerNumber, value: U7) {
+    pub fn set_last_received(
+        &mut self,
+        channel: MidiChannel,
+        controller: ControllerNumber,
+        value: U7,
+    ) {
         if read_back_by_number(controller) {
             self.channels[channel.index()].set_controller_midi1(controller, value);
         }
@@ -1102,7 +1107,7 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
             }
         }
         let packet = Ump::from(Message::Midi1ChannelVoice(address, message));
-        let packet = self.translator.push(packet);
+        let packet = self.translator.push(packet).packet();
         let translated = packet.and_then(|packet| match packet.decode() {
             Ok(Message::Midi2ChannelVoice(_, voice)) => Some(voice),
             _ => None,
@@ -2130,6 +2135,33 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
         self.report_if_moved(channel, pitch);
     }
 
+    /// Returns the channels `manager` manages, itself among them: what a message sent to a
+    /// Manager Channel is for. Empty for a channel that manages none.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_midi1::{MidiChannel, receiver as midi1};
+    /// # use tutti_midi_receiver::{ChannelSettings, Config, Receiver};
+    /// # use tutti_ump::Group;
+    /// # let notes = midi1::Config::new(NonZeroUsize::new(16).unwrap());
+    /// # let config = Config::new(notes, ChannelSettings::DEFAULT);
+    /// # let mut receiver = Receiver::<u32>::new(Group::MIN, config);
+    /// let manager = MidiChannel::MIN;
+    /// let member = MidiChannel::new(1).unwrap();
+    /// receiver.set_manager(manager, Some(manager));
+    /// receiver.set_manager(member, Some(manager));
+    /// assert!(receiver.managed_by(manager).into_iter().eq([manager, member]));
+    /// assert!(receiver.managed_by(member).is_empty());
+    /// ```
+    #[must_use]
+    pub fn managed_by(&self, manager: MidiChannel) -> Set<MidiChannel> {
+        MidiChannel::all()
+            .filter(|&channel| self.manager(channel) == Some(manager))
+            .collect()
+    }
+
     /// Returns the Manager Channel [`set_manager`](Self::set_manager) gave `channel`, itself
     /// for a Manager Channel.
     #[must_use]
@@ -2973,12 +3005,41 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
     /// does for one.
     ///
     /// Call it when a port's Active Sensing (a heartbeat message) stops.
+    ///
+    /// The damper and sostenuto pedals that come up do so in the channel's settings too: CC 64
+    /// and 66 read off where they read on, and [`take_changes`](Self::take_changes) names them,
+    /// so that nothing above has to lift them by hand. The other switches stay.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_midi1::{MidiChannel, receiver as midi1};
+    /// # use tutti_midi1::control_change::ControllerNumber;
+    /// # use tutti_midi_receiver::{ChannelSettings, Config, Receiver};
+    /// # use tutti_ump::Group;
+    /// # use tutti_ump::midi2::{ChannelVoice, ControlValue};
+    /// # let notes = midi1::Config::new(NonZeroUsize::new(16).unwrap());
+    /// # let config = Config::new(notes, ChannelSettings::DEFAULT);
+    /// # let mut receiver = Receiver::<u32>::new(Group::MIN, config);
+    /// let damper = ControllerNumber::DAMPER_PEDAL;
+    /// let down = ChannelVoice::control_change(damper, ControlValue::MAX);
+    /// receiver.receive(MidiChannel::MIN, down, 1, |_| None);
+    /// receiver.turn_voices_off();
+    /// assert_eq!(receiver.channel(MidiChannel::MIN).controller(damper), ControlValue::MIN);
+    /// ```
     pub fn turn_voices_off(&mut self) {
         self.output.begin();
         for channel in MidiChannel::all() {
             self.apply_notes(channel, &|_, _| Semitones::new(0.0), |notes| {
                 (None, notes.turn_voices_off(channel))
             });
+            for pedal in [ControllerNumber::DAMPER_PEDAL, ControllerNumber::SOSTENUTO] {
+                let settings = &self.channels[channel.index()];
+                if settings.controller(pedal).to_u7().is_on() {
+                    self.set_controller(channel, pedal, ControlValue::MIN);
+                }
+            }
         }
     }
 
@@ -3585,8 +3646,7 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
         let per_note = &self.output.per_note;
         let (poly_pressure, managed) = per_note.note_pressures(address, number, id)?;
         let settings = &self.channels[address.channel.index()];
-        let channel_pressure =
-            managed.unwrap_or_else(|| ControlValue::round_from(settings.pressure()));
+        let channel_pressure = managed.unwrap_or_else(|| settings.pressure_value());
         Some(NotePressureParts {
             channel: address.channel,
             channel_pressure,
@@ -4154,7 +4214,7 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
         ChannelReading {
             values: ChannelValues {
                 bend: settings.pitch_bend_sensitivity() * settings.pitch_bend().get(),
-                pressure: ControlValue::round_from(settings.pressure()),
+                pressure: settings.pressure_value(),
                 // Once routed, a controller controls only what its routing says (General MIDI
                 // 2 section 4.6.2), and what nothing controls is at its start. The clause
                 // names no value: the start is this receiver's reading of it.

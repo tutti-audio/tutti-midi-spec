@@ -351,7 +351,7 @@ fn the_round_trip_returns_the_controller_sequence() {
             let mut t = translation::Translator::new();
             let mut back = Vec::new();
             for ump in sent {
-                if let Some(u) = t.push(ump) {
+                if let Some(u) = t.push(ump).packet() {
                     back.extend(bytes_of(Translation::Default, u.decode().unwrap()));
                 }
             }
@@ -509,7 +509,9 @@ fn round_trip(translator: &mut Translator, stream: &[[u8; 3]]) -> Vec<Vec<u8>> {
             let tutti_midi1::Message::ChannelVoice(channel, voice) = message else {
                 panic!("{message:?}");
             };
-            translator.push(Message::midi1(channel, voice).into())
+            translator
+                .push(Message::midi1(channel, voice).into())
+                .packet()
         })
         .flat_map(|ump| bytes_of(Translation::Default, ump.decode().unwrap()))
         .collect()

@@ -75,7 +75,7 @@ fn the_midi_2_translator_allocates_nothing() {
     let mut flushed = Count(0);
     assert_no_alloc(|| {
         for ump in input {
-            translated += usize::from(translator.push(ump).is_some());
+            translated += usize::from(translator.push(ump).packet().is_some());
         }
         translator.flush(&mut flushed);
         translator.reset_group(Group::MIN);

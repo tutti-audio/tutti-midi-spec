@@ -308,7 +308,7 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
         let mut named = !moved.is_empty();
         // A number the channel is no longer told of, or is now, whatever its value.
         for number in (0..128).filter_map(ControllerNumber::new) {
-            let told = |of: &ChannelSettings| (of.last_told(number), of.controller(number));
+            let told = |of: &ChannelSettings| (of.last_received(number), of.controller(number));
             if told(&before.settings) != told(&after.settings) {
                 self.changes.base.controllers.insert(number);
                 named = true;

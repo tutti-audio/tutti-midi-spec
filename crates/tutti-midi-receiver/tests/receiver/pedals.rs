@@ -110,3 +110,40 @@ fn a_chase_carries_kept_pedals() {
         }
     }
 }
+
+/// MIDI 1.0 Detailed Specification 4.2.1 p.32: an input that had Active Sensing and falls
+/// silent turns off every voice and returns to normal operation. The damper (CC 64) and the
+/// sostenuto (CC 66) come up, in the settings as for the notes, in either protocol; soft pedal
+/// (CC 67), which keeps no note, stays.
+#[test]
+fn a_silent_input_leaves_the_pedals_settings_up() {
+    let mut receiver = Receiver::<u32>::new(Group::MIN, POLY);
+    let settings = |receiver: &Receiver<u32>, on: u8| {
+        [64, 66, 67].map(|number| {
+            let number = ControllerNumber::new(number).unwrap();
+            receiver
+                .channel(channel(on))
+                .controller(number)
+                .to_u7()
+                .is_on()
+        })
+    };
+    for number in [64, 66, 67] {
+        receiver.receive(channel(0), control_change(number, 127), 1, |_| None);
+    }
+    let down = ChannelVoice::control_change(ControllerNumber::DAMPER_PEDAL, ControlValue::MAX);
+    receiver.receive(channel(9), down, 2, |_| None);
+    let _ = receiver.take_changes();
+
+    receiver.turn_voices_off();
+    assert_eq!(settings(&receiver, 0), [false, false, true]);
+    assert_eq!(settings(&receiver, 9), [false, false, false]);
+    let changes = receiver.take_changes();
+    for number in [64, 66] {
+        let number = ControllerNumber::new(number).unwrap();
+        assert!(changes.controllers.contains(number), "{number:?}");
+    }
+    assert!(!changes.controllers.contains(ControllerNumber::SOFT_PEDAL));
+    receiver.turn_voices_off();
+    assert!(receiver.take_changes().controllers.is_empty());
+}

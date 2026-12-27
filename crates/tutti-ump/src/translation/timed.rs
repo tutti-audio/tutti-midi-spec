@@ -167,7 +167,7 @@ where
             let packet = self.translator.flush_channel(address)?;
             Some((at, packet))
         });
-        let sent = self.translator.push(ump);
+        let sent = self.translator.push(ump).packet();
         match decoded {
             Ok(Message::Midi1ChannelVoice(address, voice)) => {
                 let place = place(address);
