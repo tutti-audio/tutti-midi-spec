@@ -5,6 +5,13 @@
 //! at the other end sounding a note or holding a pedal down. Give [`Sender`] each message
 //! instead of the output, and it keeps to MIDI 1.0's rules for a transmitter.
 //!
+//! What the sender owes the output waits until the output takes it: the Note Off of a note that
+//! ended, and the controls that a Stop, a Reset All Controllers, a System Reset or
+//! [`release`](NoteSender::release) puts back. The next [`send`](NoteSender::send) and
+//! [`flush`](NoteSender::flush) offer them again, the notes first.
+//! [`pending`](NoteSender::pending) says how many wait. A control the source moves again waits
+//! no longer.
+//!
 //! # Examples
 //!
 //! A stop ends the note and lifts the pedal:
@@ -113,8 +120,8 @@ pub enum SendError {
     /// The [`NoteMap`] gave the message nowhere to go.
     #[error("the note map drops this message")]
     Dropped,
-    /// The output took no message. A refused Note Off is kept and sent again; anything else is
-    /// lost.
+    /// The output took no message. What the sender owes the output, a Note Off or a control to
+    /// put back, is kept and sent again; anything else is lost.
     #[error("the output refused the message")]
     Refused,
 }
@@ -321,14 +328,29 @@ impl<R: Role> NoteSender<R> {
         self.capacity + Controls::max_releases(R::PASSES_ON)
     }
 
-    /// Returns how many Note Offs wait to be sent because the output refused them.
+    /// Returns how many messages wait to be sent because the output refused them: Note Offs,
+    /// and controls to put back.
     ///
     /// # Examples
     ///
-    /// See [`flush`](Self::flush).
+    /// A pedal the output refused to lift:
+    ///
+    /// ```
+    /// use tutti_ump::midi1::{MidiChannel, U7, channel_voice, control_change::ControllerNumber};
+    /// use tutti_ump::sender::Sender;
+    /// use tutti_ump::{Message, Ump};
+    ///
+    /// let pedal = channel_voice::Message::control_change(ControllerNumber::DAMPER_PEDAL, U7::MAX);
+    /// let mut sender = Sender::new(4);
+    /// sender.send(Ump::from(Message::midi1(MidiChannel::MIN, pedal)), |_| true).unwrap();
+    /// sender.release(|_| false);
+    /// assert_eq!(sender.pending(), 1);
+    /// sender.flush(|_| true);
+    /// assert_eq!(sender.pending(), 0);
+    /// ```
     #[must_use]
-    pub fn pending_offs(&self) -> usize {
-        self.notes.iter().filter(|entry| entry.is_due()).count()
+    pub fn pending(&self) -> usize {
+        self.notes.iter().filter(|entry| entry.is_due()).count() + self.controls.waits()
     }
 
     /// Returns what was refused, dropped or sent late so far.
@@ -460,7 +482,7 @@ impl<R: Role> NoteSender<R> {
         let _ = self.handle(packet, &(), false, &mut emit);
     }
 
-    /// Sends the Note Offs that wait.
+    /// Offers what waits again: the Note Offs, then the controls to put back.
     ///
     /// # Examples
     ///
@@ -477,12 +499,12 @@ impl<R: Role> NoteSender<R> {
     /// // The output is full.
     /// let off = Ump::from(Message::midi2(MidiChannel::MIN, ChannelVoice::note_off(note, Velocity::MIN)));
     /// sender.send(off, |_| false).unwrap();
-    /// assert_eq!(sender.pending_offs(), 1);
+    /// assert_eq!(sender.pending(), 1);
     /// sender.flush(|_| true);
-    /// assert_eq!(sender.pending_offs(), 0);
+    /// assert_eq!(sender.pending(), 0);
     /// ```
     pub fn flush(&mut self, mut emit: impl FnMut(Ump) -> bool) {
-        self.send_offs(&mut emit);
+        self.send_waiting(&mut emit);
     }
 
     /// Ends every note, with its Note Off, and leaves every control where it is: before a
@@ -500,7 +522,8 @@ impl<R: Role> NoteSender<R> {
 
     /// Ends every note, then puts back the controls: all of them for a source, the pedals that
     /// keep a note sounding for a relay. Use it when the output is closed or the route to it
-    /// changes. What it refuses is kept, for another call.
+    /// changes. What it refuses is kept: [`flush`](Self::flush) offers it again, and
+    /// [`pending`](Self::pending) says how much it is.
     ///
     /// # Examples
     ///
@@ -577,7 +600,7 @@ impl<R: Role> NoteSender<R> {
         forward: bool,
         emit: &mut Emit<'_>,
     ) -> Result<(), SendError> {
-        self.send_offs(emit);
+        self.send_waiting(emit);
         let Ok(message) = packet.decode() else {
             return self.pass_on(packet, forward, emit);
         };
@@ -615,6 +638,10 @@ impl<R: Role> NoteSender<R> {
                 self.end_where(|from| from.address.group == group, emit);
                 if sent.is_ok() {
                     self.controls.forget(group);
+                } else if !R::PASSES_ON {
+                    // The receiver reset nothing: what it has away from rest is put back.
+                    self.controls.owe(group);
+                    self.controls.flush(emit);
                 }
                 sent
             }
@@ -890,6 +917,12 @@ impl<R: Role> NoteSender<R> {
                 self.notes[index].state = State::Due;
             }
         }
+    }
+
+    /// Offers the Note Offs that are due, then the controls that wait.
+    fn send_waiting(&mut self, emit: &mut Emit<'_>) {
+        self.send_offs(emit);
+        self.controls.flush(emit);
     }
 
     fn send_offs(&mut self, emit: &mut Emit<'_>) {

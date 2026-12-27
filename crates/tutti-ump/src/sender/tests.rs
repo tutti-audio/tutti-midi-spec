@@ -1,3 +1,4 @@
+use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::vec;
 use alloc::vec::Vec;
 
@@ -166,7 +167,7 @@ fn a_refused_note_off_waits_and_a_reset_ends_the_notes_of_its_group() {
     sent(&mut sender, note_on(0, 60));
     assert_eq!(sender.send(note_off(0, 60), |_| false), Ok(()));
     assert_eq!(
-        (sender.pending_offs(), sender.counts().late_note_offs),
+        (sender.pending(), sender.counts().late_note_offs),
         (1, Losses::late(1))
     );
     // It goes before the next note of the key.
@@ -174,7 +175,7 @@ fn a_refused_note_off_waits_and_a_reset_ends_the_notes_of_its_group() {
         sent(&mut sender, note_on(0, 60)),
         [0x2080_3C40, 0x2090_3C64]
     );
-    assert_eq!(sender.pending_offs(), 0);
+    assert_eq!(sender.pending(), 0);
     sent(&mut sender, control_change(0, 64, 127));
     assert_eq!(
         sent(&mut sender, system(RealTime::Reset)),
@@ -411,4 +412,256 @@ fn what_is_not_sent_is_counted_by_kind() {
         ),
         (1, Losses::refused(1), 1, Losses::refused(1))
     );
+}
+
+/// What the sender owes is offered again by `flush` and by the next `send`, the Note Offs
+/// before the controls, and `pending` counts both.
+#[test]
+fn what_an_output_refuses_waits_notes_first() {
+    for stop in [system(RealTime::Stop), system(RealTime::Reset)] {
+        let mut sender = Sender::new(4);
+        sent(&mut sender, note_on(0, 60));
+        sent(&mut sender, control_change(0, 64, 127));
+        let _ = sender.send(stop, |_| false);
+        assert_eq!(sender.pending(), 2);
+        let mut wire = Vec::new();
+        sender.flush(|ump| {
+            wire.push(ump.words()[0]);
+            true
+        });
+        assert_eq!(wire, [0x2080_3C40, 0x20B0_4000]);
+        assert_eq!(sender.pending(), 0);
+    }
+    let mut sender = Sender::new(4);
+    sent(&mut sender, control_change(0, 64, 127));
+    sender.release(|_| false);
+    assert_eq!(
+        sent(&mut sender, note_on(0, 60)),
+        [0x20B0_4000, 0x2090_3C64],
+        "the next send offers it first"
+    );
+}
+
+/// MIDI 1.0 p. 25: a Reset All Controllers that goes out resets the pedal by itself, and leaves
+/// Hold 2, which RP-015 does not name, for the sender to put back.
+#[test]
+fn a_reset_all_controllers_that_goes_out_leaves_only_what_it_does_not_reset() {
+    let mut sender = Sender::new(4);
+    sent(&mut sender, control_change(0, 64, 127));
+    sent(&mut sender, control_change(0, 69, 127));
+    let reset = control_change(0, 121, 0);
+    sender.send(reset, |ump| ump == reset).unwrap();
+    assert_eq!(sender.pending(), 1);
+}
+
+/// A System Reset that goes out puts the controls of its Group at rest by itself.
+#[test]
+fn a_reset_that_goes_out_ends_the_wait_of_its_group() {
+    let mut sender = Sender::new(4);
+    sent(&mut sender, control_change(0, 64, 127));
+    let _ = sender.send(system(RealTime::Stop), |_| false);
+    let reset = system(RealTime::Reset);
+    sender.send(reset, |ump| ump == reset).unwrap();
+    assert_eq!(sender.pending(), 0);
+    sender.flush(|_| unreachable!("nothing waits"));
+}
+
+/// A control the source moves again, or that a packet sent around the sender moves, waits no
+/// longer: putting it back would undo the source.
+#[test]
+fn a_control_moved_again_waits_no_longer() {
+    let around: [fn(&mut Sender, Ump); 2] = [
+        |sender, packet| {
+            sender.send(packet, |ump| ump == packet).unwrap();
+        },
+        Sender::track,
+    ];
+    for moved in around {
+        let mut sender = Sender::new(4);
+        sent(&mut sender, control_change(0, 64, 127));
+        let _ = sender.send(system(RealTime::Stop), |_| false);
+        assert_eq!(sender.pending(), 1);
+        moved(&mut sender, control_change(0, 64, 100));
+        assert_eq!(sender.pending(), 0);
+        sender.flush(|_| unreachable!("nothing waits"));
+        let mut lifts = 0;
+        sender.for_each_release(|_| {
+            lifts += 1;
+            true
+        });
+        assert_eq!(lifts, 1, "the pedal is down again");
+    }
+}
+
+/// What a receiver of MIDI 1.0 packets has sounding and away from rest. The rest values are
+/// MIDI 1.0's and RP-015's.
+#[derive(Default)]
+struct Receiver {
+    /// Note Ons without their Note Off, by Group, channel and key.
+    notes: BTreeMap<(usize, usize, u8), u32>,
+    /// Controls away from rest, by Group, channel and number; 128 is the wheel, 129 pressure.
+    away: BTreeSet<(usize, usize, u8)>,
+}
+
+impl Receiver {
+    fn take(&mut self, packet: Ump) {
+        match packet.decode().expect("a message") {
+            Message::Midi1ChannelVoice(to, voice) => {
+                let (group, channel) = (to.group.index(), to.channel.index());
+                let mut set = |number: u8, away: bool| {
+                    if away {
+                        self.away.insert((group, channel, number));
+                    } else {
+                        self.away.remove(&(group, channel, number));
+                    }
+                };
+                match voice {
+                    channel_voice::Message::NoteOn { note, .. } => {
+                        *self.notes.entry((group, channel, note.get())).or_default() += 1;
+                    }
+                    channel_voice::Message::NoteOff { note, .. } => {
+                        let key = (group, channel, note.get());
+                        if let Some(on) = self.notes.get_mut(&key) {
+                            *on -= 1;
+                            if *on == 0 {
+                                self.notes.remove(&key);
+                            }
+                        }
+                    }
+                    channel_voice::Message::ControlChange { controller, value } => {
+                        match controller.get() {
+                            121 => {
+                                for number in [1, 11, 64, 66, 128, 129] {
+                                    set(number, false);
+                                }
+                            }
+                            number @ (64..=69) => set(number, value.get() >= 64),
+                            11 => set(11, value.get() != 127),
+                            number @ 1 => set(number, value.get() != 0),
+                            _ => {}
+                        }
+                    }
+                    channel_voice::Message::PitchBend(bend) => set(128, bend.get() != 0x2000),
+                    channel_voice::Message::ChannelPressure(value) => set(129, value.get() != 0),
+                    _ => {}
+                }
+            }
+            Message::System(group, system::Message::RealTime(RealTime::Reset)) => {
+                self.notes.retain(|key, _| key.0 != group.index());
+                self.away.retain(|key| key.0 != group.index());
+            }
+            _ => {}
+        }
+    }
+}
+
+/// xorshift64.
+struct Random(u64);
+
+impl Random {
+    fn below(&mut self, bound: u8) -> u8 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        (self.0 % u64::from(bound)) as u8
+    }
+
+    fn packet(&mut self) -> Ump {
+        let group = Group::new(self.below(2)).unwrap();
+        let to = Address {
+            group,
+            channel: MidiChannel::new(self.below(2)).unwrap(),
+        };
+        let key = note(60 + self.below(3));
+        let value = U7::new([0, 40, 127][usize::from(self.below(3))]).unwrap();
+        let change = |number| {
+            channel_voice::Message::control_change(ControllerNumber::new(number).unwrap(), value)
+        };
+        let voice = match self.below(14) {
+            0..=3 => channel_voice::Message::note_on(key, U7::MAX),
+            4..=5 => channel_voice::Message::note_off(key, U7::MIN),
+            6..=8 => change([1, 11, 64, 66, 69][usize::from(self.below(5))]),
+            9 => channel_voice::Message::PitchBend(tutti_midi1::U14::MAX),
+            10 => channel_voice::Message::ChannelPressure(value),
+            11 => change([121, 123][usize::from(self.below(2))]),
+            12 => return Message::System(group, system_message(RealTime::Stop)).into(),
+            _ => return Message::System(group, system_message(RealTime::Reset)).into(),
+        };
+        Message::midi1(to, voice).into()
+    }
+}
+
+fn system_message(message: RealTime) -> system::Message {
+    system::Message::RealTime(message)
+}
+
+/// An output that refuses the offers numbered `from..to`.
+struct Queue {
+    offered: usize,
+    from: usize,
+    to: usize,
+    receiver: Receiver,
+}
+
+impl Queue {
+    fn offer(&mut self, packet: Ump) -> bool {
+        let taken = !(self.from..self.to).contains(&self.offered);
+        self.offered += 1;
+        if taken {
+            self.receiver.take(packet);
+        }
+        taken
+    }
+}
+
+/// Whatever an output refuses, once it takes everything again no note sounds and no control is
+/// away from rest. Each script ends with a Stop, a System Reset or `release`, and the output
+/// refuses at each place in turn: once, three times, or for the rest of the script.
+#[test]
+fn an_output_that_refuses_anywhere_is_left_at_rest_by_a_flush() {
+    let mut random = Random(0x9E37_79B9_7F4A_7C15);
+    for _ in 0..40 {
+        let script: Vec<Ump> = (0..30).map(|_| random.packet()).collect();
+        for ending in [Some(RealTime::Stop), Some(RealTime::Reset), None] {
+            let run = |from: usize, window: usize| {
+                let mut sender = Sender::new(64);
+                let mut queue = Queue {
+                    offered: 0,
+                    from,
+                    to: from.saturating_add(window),
+                    receiver: Receiver::default(),
+                };
+                for &packet in &script {
+                    let _ = sender.send(packet, |ump| queue.offer(ump));
+                }
+                match ending {
+                    Some(message) => {
+                        for group in 0..2 {
+                            let group = Group::new(group).unwrap();
+                            let end = Message::System(group, system_message(message));
+                            let _ = sender.send(end.into(), |ump| queue.offer(ump));
+                        }
+                    }
+                    None => sender.release(|ump| queue.offer(ump)),
+                }
+                let offered = queue.offered;
+                queue.to = queue.from;
+                sender.flush(|ump| queue.offer(ump));
+                assert_eq!(sender.pending(), 0);
+                assert!(
+                    queue.receiver.notes.is_empty() && queue.receiver.away.is_empty(),
+                    "{ending:?} from {from} for {window}: {:?} {:?}",
+                    queue.receiver.notes,
+                    queue.receiver.away
+                );
+                offered
+            };
+            let offers = run(usize::MAX, 0);
+            for from in 0..offers {
+                for window in [1, 3, usize::MAX] {
+                    run(from, window);
+                }
+            }
+        }
+    }
 }

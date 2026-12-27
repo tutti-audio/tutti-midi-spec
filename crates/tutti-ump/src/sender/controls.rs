@@ -55,13 +55,25 @@ const fn bits(numbers: &[ControllerNumber]) -> u32 {
 #[derive(Clone, Debug)]
 pub(super) struct Controls {
     bits: Box<[u32]>,
+    /// For each channel, a bit for each control the output is to be sent at rest, having
+    /// refused it: a control away from rest that nothing has moved since.
+    waiting: Box<[u16]>,
+    /// How many bits of `waiting` are set.
+    waits: usize,
 }
 
 impl Controls {
     pub(super) fn new() -> Self {
         Self {
             bits: vec![0; GROUPS * CHANNELS].into_boxed_slice(),
+            waiting: vec![0; GROUPS * CHANNELS].into_boxed_slice(),
+            waits: 0,
         }
+    }
+
+    /// How many controls wait to be put back.
+    pub(super) const fn waits(&self) -> usize {
+        self.waits
     }
 
     /// The most messages that put controls back.
@@ -94,25 +106,76 @@ impl Controls {
     }
 
     /// Puts back the controls of the channels `of` names. Each one `emit` takes is moved no
-    /// longer.
+    /// longer, and each one it refuses waits.
     pub(super) fn restore(
         &mut self,
         selected: impl Fn(Address) -> bool,
         sustaining_only: bool,
         emit: &mut dyn FnMut(Ump) -> bool,
     ) {
-        for (index, bits) in self.bits.iter_mut().enumerate() {
-            if *bits == 0 || !selected(address_from_index(index)) {
+        for index in 0..self.bits.len() {
+            if self.bits[index] == 0 || !selected(address_from_index(index)) {
                 continue;
             }
             for control in 0..CONTROLS {
-                if *bits & Self::lifted(sustaining_only) & (1 << control) != 0
-                    && emit(rest_message(index, control, *bits))
-                {
-                    *bits &= !(1 << control);
+                if self.bits[index] & Self::lifted(sustaining_only) & (1 << control) != 0 {
+                    self.put_back(index, control, emit);
                 }
             }
         }
+    }
+
+    /// Offers each control that waits.
+    #[inline]
+    pub(super) fn flush(&mut self, emit: &mut dyn FnMut(Ump) -> bool) {
+        // As a rule none does, and each packet sent asks.
+        if self.waits != 0 {
+            self.flush_waiting(emit);
+        }
+    }
+
+    #[cold]
+    fn flush_waiting(&mut self, emit: &mut dyn FnMut(Ump) -> bool) {
+        for index in 0..self.waiting.len() {
+            if self.waiting[index] == 0 {
+                continue;
+            }
+            for control in 0..CONTROLS {
+                if self.waiting[index] & (1 << control) != 0 {
+                    self.put_back(index, control, emit);
+                }
+            }
+        }
+    }
+
+    /// Offers the message that puts one control back, and keeps it waiting if `emit` refuses.
+    fn put_back(&mut self, index: usize, control: usize, emit: &mut dyn FnMut(Ump) -> bool) {
+        if emit(rest_message(index, control, self.bits[index])) {
+            self.bits[index] &= !(1 << control);
+            self.stop_waiting(index, 1 << control);
+        } else {
+            self.wait(index, 1 << control);
+        }
+    }
+
+    /// Makes every control of `group` that is away from rest wait, for an output that refused
+    /// the message that would have put them back.
+    pub(super) fn owe(&mut self, group: Group) {
+        let start = group.index() * CHANNELS;
+        for index in start..start + CHANNELS {
+            // The low 16 bits are the controls away from rest.
+            self.wait(index, self.bits[index] as u16);
+        }
+    }
+
+    fn wait(&mut self, index: usize, controls: u16) {
+        self.waits += (controls & !self.waiting[index]).count_ones() as usize;
+        self.waiting[index] |= controls;
+    }
+
+    fn stop_waiting(&mut self, index: usize, controls: u16) {
+        self.waits -= (controls & self.waiting[index]).count_ones() as usize;
+        self.waiting[index] &= !controls;
     }
 
     /// Notes what `packet`, which the output took, moved.
@@ -164,19 +227,29 @@ impl Controls {
 
     pub(super) fn forget(&mut self, group: Group) {
         let start = group.index() * CHANNELS;
-        self.bits[start..start + CHANNELS].fill(0);
+        for index in start..start + CHANNELS {
+            self.bits[index] = 0;
+            self.stop_waiting(index, u16::MAX);
+        }
     }
 
     fn track_controller(&mut self, to: Address, number: ControllerNumber, away: bool, midi2: bool) {
         if number == ControllerNumber::RESET_ALL_CONTROLLERS {
-            self.bits[index_from_address(to)] &= !RESET_BY_121;
+            let index = index_from_address(to);
+            self.bits[index] &= !RESET_BY_121;
+            self.stop_waiting(index, RESET_BY_121 as u16);
         } else if let Some(control) = reset::SET.iter().position(|&set| set == number) {
             self.set_control(to, control, away, midi2);
         }
     }
 
+    /// Notes a control the source moved: it is no longer waiting to be put back.
     fn set_control(&mut self, to: Address, control: usize, away: bool, midi2: bool) {
-        let bits = &mut self.bits[index_from_address(to)];
+        let index = index_from_address(to);
+        if self.waits != 0 {
+            self.stop_waiting(index, 1 << control);
+        }
+        let bits = &mut self.bits[index];
         *bits &= !((1 << control) | (1 << (control + 16)));
         if away {
             *bits |= (1 << control) | (u32::from(midi2) << (control + 16));
