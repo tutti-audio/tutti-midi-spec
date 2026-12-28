@@ -9,6 +9,7 @@ use tutti_midi1::system::{self, RealTime};
 use tutti_midi1::{MidiChannel, U7, channel_voice};
 
 use crate::midi2::{BendValue, ChannelVoice, ControlValue};
+use crate::note_message::SUSTAINING_PEDALS;
 use crate::{Address, Group, Message, Ump};
 
 const GROUPS: usize = 16;
@@ -21,14 +22,8 @@ const BEND: usize = reset::SET.len();
 const PRESSURE: usize = BEND + 1;
 const EVERY_CONTROL: u32 = (1 << CONTROLS) - 1;
 
-/// The pedals lifted where sounds must end: the damper and the sostenuto, which keep a note
-/// sounding past its Note Off, and Hold 2, which MIDI 1.0 gives no fixed function and some
-/// instruments keep notes by.
-const SUSTAINING: u32 = bits(&[
-    ControllerNumber::DAMPER_PEDAL,
-    ControllerNumber::SOSTENUTO,
-    ControllerNumber::HOLD_2,
-]);
+/// The pedals lifted where sounds must end.
+const SUSTAINING: u32 = bits(&SUSTAINING_PEDALS);
 
 /// What a sender counts on a receiver to put back on a Reset All Controllers: the wheel, the
 /// pressure and the controllers RP-015 names ([`reset::NAMED`]). Hold 2 is only under its rule

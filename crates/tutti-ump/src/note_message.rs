@@ -7,6 +7,16 @@ use crate::midi2::{Attribute, ChannelVoice, ControlValue, RegisteredPerNoteContr
 use crate::reserved::MaybeReserved;
 use crate::stream::Protocol;
 use crate::{Address, Group, Message};
+use tutti_midi1::system::{self, RealTime};
+
+/// The pedals that keep sounds going: the damper and the sostenuto, which keep a note sounding
+/// past its Note Off, and Hold 2, which MIDI 1.0 gives no fixed function and some instruments
+/// keep notes by.
+pub(crate) const SUSTAINING_PEDALS: [ControllerNumber; 3] = [
+    ControllerNumber::DAMPER_PEDAL,
+    ControllerNumber::SOSTENUTO,
+    ControllerNumber::HOLD_2,
+];
 
 impl Message {
     /// Returns the Group this message is for, or `None` for one that has none.
@@ -175,6 +185,56 @@ impl Message {
             | Self::Midi2ChannelVoice(_, ChannelVoice::ControlChange { controller, .. })
                 if controller.ends_notes()
         )
+    }
+
+    /// Returns whether this can end a note that sounds, or lift a pedal that keeps one: a
+    /// message a sender must not simply lose.
+    ///
+    /// These are a Note Off, a MIDI 1.0 Note On of velocity 0 among them; a lift of the damper,
+    /// the sostenuto or Hold 2, a value in the lower half of the range; the Channel Mode
+    /// messages that [end notes](Self::ends_notes), and Reset All Controllers, which lifts the
+    /// pedals (MIDI 1.0 Detailed Specification, Channel Mode Messages); and System Reset.
+    ///
+    /// Local Control, the other Channel Mode message, does neither. System Exclusive is not
+    /// read, so a message that resets a receiver by it, such as GM System On, answers `false`.
+    ///
+    /// The answer is about the message alone, not about what is sounding.
+    /// [`Record`](crate::sender::Record) keeps what an output refused of these.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_ump::midi1::{MidiChannel, U7, channel_voice, control_change::ControllerNumber};
+    /// use tutti_ump::Message;
+    ///
+    /// let damper = |value| {
+    ///     let pedal = ControllerNumber::DAMPER_PEDAL;
+    ///     let voice = channel_voice::Message::control_change(pedal, U7::new(value).unwrap());
+    ///     Message::midi1(MidiChannel::MIN, voice)
+    /// };
+    /// assert!(damper(0).can_release());
+    /// assert!(!damper(127).can_release());
+    /// ```
+    #[must_use]
+    pub fn can_release(&self) -> bool {
+        if self.ended_note().is_some() || self.ends_notes() {
+            return true;
+        }
+        let lifts = |controller: ControllerNumber, off: bool| {
+            controller == ControllerNumber::RESET_ALL_CONTROLLERS
+                || (off && SUSTAINING_PEDALS.contains(&controller))
+        };
+        match *self {
+            Self::Midi1ChannelVoice(
+                _,
+                channel_voice::Message::ControlChange { controller, value },
+            ) => lifts(controller, value.get() < 64),
+            Self::Midi2ChannelVoice(_, ChannelVoice::ControlChange { controller, value }) => {
+                lifts(controller, value.get() < 1 << 31)
+            }
+            Self::System(_, system::Message::RealTime(RealTime::Reset)) => true,
+            _ => false,
+        }
     }
 
     /// Returns the [default Note Off](Self::default_note_off) for the note this message

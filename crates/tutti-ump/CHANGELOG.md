@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `Message::can_release` says whether a message can end a note or lift a pedal: a Note Off, a lift of the damper, the sostenuto or Hold 2, a Channel Mode message that ends notes or Reset All Controllers, and System Reset.
 - `sender::Record::release_pending` offers only what is pending, where `release` offers all, so one refused Note Off ends one note.
 - `sender::Record::remaining_capacity` says how many Note Ons `send` takes before it refuses one, the places of silenced notes counted.
 - `sender::Record::pending` says how many Note Offs and pedal lifts wait because the output refused them, or refused a message that would have ended the same: a Note Off, All Notes Off, All Sound Off, a mode message, a System Reset, a pedal lift or a Reset All Controllers.

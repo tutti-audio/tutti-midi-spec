@@ -259,7 +259,7 @@ impl Record {
         if taken {
             self.controls.track(packet);
             self.track_message(message);
-        } else {
+        } else if message.can_release() {
             self.track_refused(message);
         }
         taken

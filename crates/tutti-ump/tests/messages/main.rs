@@ -45,6 +45,7 @@ mod flex_setup;
 mod channel_effect;
 mod mono_mode;
 mod note_start_end;
+mod release;
 
 // Appendix C: when a Sender owes Per-Note Management.
 mod per_note_management;
