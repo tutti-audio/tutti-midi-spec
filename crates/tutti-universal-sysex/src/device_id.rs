@@ -34,6 +34,7 @@ impl DeviceId {
 ///
 /// Specification: M1 p.40, the "all call" device ID `7F`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum Recipient {
     /// Every device (the "all call", `7F`, M1 p.40).
     AllCall,

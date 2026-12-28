@@ -8,6 +8,7 @@ use tutti_music::SmpteFrameRate;
 use tutti_universal_sysex::mtc;
 use tutti_universal_sysex::tuning;
 use tutti_universal_sysex::tuning::{KeyChange, KeyChanges, KeyTable, Offsets};
+use tutti_universal_sysex::{DeviceId, Recipient};
 
 fn round_trip<T>(value: &T) -> T
 where
@@ -59,6 +60,23 @@ fn the_labels_of_a_position_read_back_by_name() {
     assert_eq!(serde_json::to_string(&labels).unwrap(), json);
     assert_eq!(round_trip(&labels), labels);
     assert!(serde_json::from_str::<mtc::Labels>(r#"{"hours":1}"#).is_err());
+}
+
+/// **Who a message is for** saves as every device or one number, and `7F`, which is no device's
+/// number, does not read back as one.
+///
+/// Spec: rp-002/2.2#1
+#[test]
+fn a_recipient_reads_back_as_every_device_or_one() {
+    let one = Recipient::Device(DeviceId::new(0x7E).unwrap());
+    for (recipient, json) in [
+        (Recipient::AllCall, r#""AllCall""#),
+        (one, r#"{"Device":126}"#),
+    ] {
+        assert_eq!(serde_json::to_string(&recipient).unwrap(), json);
+        assert_eq!(round_trip(&recipient), recipient);
+    }
+    assert!(serde_json::from_str::<Recipient>(r#"{"Device":127}"#).is_err());
 }
 
 /// **A key table is exactly 128 words and a change list at most 127 (MTS)**: a

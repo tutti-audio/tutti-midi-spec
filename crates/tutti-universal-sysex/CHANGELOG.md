@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `Recipient` is `Serialize` and `Deserialize` with the `serde` feature.
 - `receiver::Receiver::set_routed_channels` names in `Changes::routes` only a channel that has a routing, and a chase writes a routing only to a channel the record routes.
 - `universal::Reader::read_packet` says what one whole UMP packet is (`universal::Packet`): a channel voice message with its channel, a Universal message, or a System Reset, which resets the reader.
 - `receiver::Receiver::turn_voices_off` returns the pedals it lifted.

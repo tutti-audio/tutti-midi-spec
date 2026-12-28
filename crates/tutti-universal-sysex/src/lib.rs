@@ -90,7 +90,7 @@
 //!
 //! - `receiver` (off by default): `receiver::Receiver`.
 //! - `serde` (off by default): `Serialize` and `Deserialize` for the values a project saves: time
-//!   codes, frame rates, tuning values and the capacity of a tuning store.
+//!   codes, frame rates, tuning values, the capacity of a tuning store and who a message is for.
 //!
 //! The other crates whose types appear here are re-exported, such as [`tutti_units`], so your
 //! `Cargo.toml` does not have to list them.
