@@ -441,3 +441,48 @@ fn a_frame_rate_is_the_twos_complement_of_its_negated_rate() {
     }
     assert_eq!(FrameRate::new(0xE4), None);
 }
+
+/// The meta events of a tempo of 90 and of 3/4, on tick 0.
+fn tempo_90_in_three_four() -> Vec<RawEvent> {
+    vec![
+        RawEvent::tempo(0, 666_667),
+        RawEvent::time_signature(0, 3, 2),
+        RawEvent::note_on(0, 0, 60, 100),
+    ]
+}
+
+/// SMF 1.0 section 2.2: 120 beats a minute in 4/4 is what a reader assumes of a file that says
+/// nothing; a file in frame time has no beat grid for its events to say more about.
+#[test]
+fn frame_time_is_placed_on_beats_at_120_in_four_four() {
+    let division = Division::Smpte {
+        fps: -25,
+        ticks_per_frame: 40,
+    };
+    let file = read(&smf_bytes(0, division, &[tempo_90_in_three_four()]));
+    let sequence = smpte(&file);
+    let tempo = sequence.tempo_map();
+    assert_eq!(tempo.tempo_at(Beat::ZERO).get(), 120.0);
+    assert_eq!(tempo.tempo_at(Beat::new(1_000.0)).get(), 120.0);
+    let signature = sequence.meter_map().signature_at(Beat::ZERO);
+    assert_eq!(signature.beats_per_bar().get(), 4);
+    // A tick is a millisecond: 1500 of them are 3 beats at 120, and 1.5 at 60.
+    assert_eq!(sequence.beat_at(Tick::new(1_500), &tempo), Beat::new(3.0));
+    let slow = TempoMap::constant(Bpm::new(60.0).unwrap());
+    assert_eq!(sequence.beat_at(Tick::new(1_500), &slow), Beat::new(1.5));
+}
+
+#[test]
+fn beat_time_gives_the_tempo_and_meter_of_the_file() {
+    let division = Division::Metrical(480);
+    let file = read(&smf_bytes(0, division, &[tempo_90_in_three_four()]));
+    let sequence = sequence(&file);
+    let tempo = sequence.tempo_map();
+    // 666 667 microseconds a quarter note.
+    assert!((tempo.tempo_at(Beat::ZERO).get() - 90.0).abs() < 1e-3);
+    let signature = sequence.meter_map().signature_at(Beat::ZERO);
+    assert_eq!(signature.beats_per_bar().get(), 3);
+    // Ticks alone say the beat, whatever tempo map is given.
+    let slow = TempoMap::constant(Bpm::new(60.0).unwrap());
+    assert_eq!(sequence.beat_at(Tick::new(720), &slow), Beat::new(1.5));
+}

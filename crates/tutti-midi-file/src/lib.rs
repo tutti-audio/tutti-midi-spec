@@ -105,7 +105,7 @@
 //! A reader assumes 120 beats per minute in 4/4 for a file that says nothing (SMF 1.0 section 2.2).
 //! [`Smf::new`] and a read add those two events where a timeline lacks them.
 //!
-//! [`Metrical::tempo_map`] turns the tempo events into a map between ticks, beats and seconds.
+//! [`smf::Sequence::tempo_map`] turns the tempo events into a map between ticks, beats and seconds.
 //! Reading a file changes no tempo in your program: apply the map yourself.
 //!
 //! A file stores a tempo as whole microseconds per quarter note. So 174 BPM reads back as about
@@ -118,7 +118,8 @@
 //!
 //! Such a file has no beats, tempo map or time signature of its own ([`Time::Smpte`]).
 //! [`smf::Sequence::events_in_seconds`] gives its times. To place it on beats, pass your own tempo
-//! map to [`timelines`](smf::Sequence::timelines). It cannot become a clip.
+//! map to [`timelines`](smf::Sequence::timelines), or the 120 beats per minute that
+//! [`tempo_map`](smf::Sequence::tempo_map) answers for it. It cannot become a clip.
 //!
 //! ## Format 2
 //!

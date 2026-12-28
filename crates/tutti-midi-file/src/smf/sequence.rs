@@ -5,6 +5,7 @@ use tutti_music::{MeterMap, SmpteFrameRate};
 use tutti_tempo::{TempoError, TempoMap};
 use tutti_units::{Beat, Seconds};
 
+use super::defaults::DEFAULT_TEMPO;
 use super::{Tick, meter_of, stated_of, tempo_map};
 #[cfg(doc)]
 use crate::Smf;
@@ -541,6 +542,94 @@ impl<'a> Sequence<'a> {
             .unwrap_or_default()
     }
 
+    /// Returns the tempo map that places the sequence on beats, for
+    /// [`timeline`](Self::timeline) and [`beat_at`](Self::beat_at).
+    ///
+    /// In beat time it is the file's own ([`Metrical::tempo_map`]). A sequence in frame time has
+    /// none, so it is 120 beats per minute throughout, what a reader assumes of a file that sets
+    /// no tempo (SMF 1.0 section 2.2).
+    ///
+    /// In frame time this allocates.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use tutti_midi_file::{Smf, Tick};
+    /// # use tutti_midi_file::smf::header::{Division, FirstTrack, Format};
+    /// # use tutti_midi_file::smf::track::Track;
+    /// use tutti_units::Beat;
+    ///
+    /// # let file = Smf::new(Division::per_quarter_note(480), Format::Format0(FirstTrack::new(Track::new())))?;
+    /// let sequence = file.sequences().next().expect("a file has a sequence");
+    /// assert_eq!(sequence.tempo_map().tempo_at(Beat::ZERO).get(), 120.0);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    #[must_use]
+    pub fn tempo_map(self) -> Arc<TempoMap> {
+        match self.time {
+            Time::Metrical(metrical) => Arc::clone(&metrical.tempo_map),
+            Time::Smpte(_) => Arc::new(TempoMap::constant(DEFAULT_TEMPO)),
+        }
+    }
+
+    /// Returns the meter of the sequence: how many beats make a bar, from where.
+    ///
+    /// In beat time it is the file's own ([`Metrical::meter_map`]). A sequence in frame time has
+    /// none, so it is 4/4 throughout, as for a file that sets no time signature (SMF 1.0
+    /// section 2.2).
+    ///
+    /// This allocates.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use tutti_midi_file::{Smf, Tick};
+    /// # use tutti_midi_file::smf::header::{Division, FirstTrack, Format};
+    /// # use tutti_midi_file::smf::track::Track;
+    /// use tutti_units::Beat;
+    ///
+    /// # let file = Smf::new(Division::per_quarter_note(480), Format::Format0(FirstTrack::new(Track::new())))?;
+    /// let sequence = file.sequences().next().expect("a file has a sequence");
+    /// assert_eq!(sequence.meter_map().signature_at(Beat::ZERO).beats_per_bar().get(), 4);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    #[must_use]
+    pub fn meter_map(self) -> MeterMap {
+        match self.time {
+            Time::Metrical(metrical) => metrical.meter.clone(),
+            Time::Smpte(_) => MeterMap::default(),
+        }
+    }
+
+    /// Returns where `tick` falls, in quarter notes (beats), as [`events`](Self::events) places
+    /// it. `tempo` matters only for frame time, where it turns seconds into beats.
+    ///
+    /// The beat where the file ends is that of [`end_of_track`](Self::end_of_track).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use tutti_midi_file::{Smf, Tick};
+    /// # use tutti_midi_file::smf::header::{Division, FirstTrack, Format};
+    /// # use tutti_midi_file::smf::track::Track;
+    /// # use tutti_midi1::{MidiChannel, U7, channel_voice::NoteNumber};
+    /// # // One quarter note of middle C at 480 ticks per quarter note.
+    /// # let track = Track::new().note(Tick::new(0), Tick::new(480), MidiChannel::MIN, NoteNumber::new(60).unwrap(), U7::new(100).unwrap());
+    /// # let file = Smf::new(Division::per_quarter_note(480), Format::Format0(FirstTrack::new(track)))?;
+    /// let sequence = file.sequences().next().expect("a file has a sequence");
+    /// let tempo = sequence.tempo_map();
+    /// let end = sequence.beat_at(sequence.end_of_track(), &tempo);
+    /// assert_eq!(end.get(), 1.0);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    #[must_use]
+    pub fn beat_at(self, tick: Tick, tempo: &TempoMap) -> Beat {
+        match self.time {
+            Time::Metrical(metrical) => metrical.beat_at(tick),
+            Time::Smpte(smpte) => tempo.beat_at_seconds(smpte.seconds_at(tick)),
+        }
+    }
+
     /// Returns every event with its time in seconds, in time order.
     ///
     /// Events at one tick come out in track order, then in their order within the track.
@@ -574,7 +663,6 @@ impl<'a> Sequence<'a> {
     /// # Examples
     ///
     /// ```
-    /// # use tutti_midi_file::smf::Time;
     /// # use tutti_midi_file::{Smf, Tick};
     /// # use tutti_midi_file::smf::header::{Division, FirstTrack, Format};
     /// # use tutti_midi_file::smf::track::Track;
@@ -583,8 +671,7 @@ impl<'a> Sequence<'a> {
     /// # let track = Track::new().note(Tick::new(0), Tick::new(480), MidiChannel::MIN, NoteNumber::new(60).unwrap(), U7::new(100).unwrap());
     /// # let file = Smf::new(Division::per_quarter_note(480), Format::Format0(FirstTrack::new(track)))?;
     /// # let sequence = file.sequences().next().unwrap();
-    /// # let Time::Metrical(metrical) = sequence.time() else { panic!() };
-    /// let (beat, _release) = sequence.events(metrical.tempo_map()).last().unwrap();
+    /// let (beat, _release) = sequence.events(&sequence.tempo_map()).last().unwrap();
     /// assert_eq!(beat.get(), 1.0);
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
@@ -594,15 +681,7 @@ impl<'a> Sequence<'a> {
     ) -> impl Iterator<Item = (Beat, &'a Event)> + use<'a, 't> {
         merged(self.tracks)
             .into_iter()
-            .map(move |(tick, event)| (self.beat_over(tick, tempo), event))
-    }
-
-    /// `tick` in quarter notes over `tempo`, as [`events`](Self::events) places it.
-    fn beat_over(self, tick: Tick, tempo: &TempoMap) -> Beat {
-        match self.time {
-            Time::Metrical(metrical) => metrical.beat_at(tick),
-            Time::Smpte(smpte) => tempo.beat_at_seconds(smpte.seconds_at(tick)),
-        }
+            .map(move |(tick, event)| (self.beat_at(tick, tempo), event))
     }
 
     /// Returns the sequence as UMP packets with their positions in beats.
@@ -631,7 +710,6 @@ impl<'a> Sequence<'a> {
     /// ```
     /// use tutti_midi_file::Tick;
     /// use tutti_midi_file::Smf;
-    /// use tutti_midi_file::smf::Time;
     /// use tutti_midi_file::smf::header::{Division, FirstTrack, Format};
     /// use tutti_midi_file::smf::track::Track;
     /// use tutti_units::Beat;
@@ -641,8 +719,7 @@ impl<'a> Sequence<'a> {
     /// let track = Track::new().note(Tick::new(480), Tick::new(960), MidiChannel::MIN, NoteNumber::new(60).unwrap(), U7::new(100).unwrap());
     /// let file = Smf::new(Division::per_quarter_note(480), Format::Format0(FirstTrack::new(track)))?;
     /// let sequence = file.sequences().next().expect("a file has a sequence");
-    /// let Time::Metrical(metrical) = sequence.time() else { panic!("metrical time") };
-    /// let clip = sequence.timeline(metrical.tempo_map());
+    /// let clip = sequence.timeline(&sequence.tempo_map());
     /// assert_eq!(clip.packets.len(), 2);
     /// assert_eq!(clip.packets[0].0, Beat::new(1.0));
     /// assert_eq!(clip.packets[1].0, Beat::new(2.0));
@@ -660,7 +737,6 @@ impl<'a> Sequence<'a> {
     /// # Examples
     ///
     /// ```
-    /// # use tutti_midi_file::smf::Time;
     /// # use tutti_midi_file::{Smf, Tick};
     /// # use tutti_midi_file::smf::header::{Division, FirstTrack, Format};
     /// # use tutti_midi_file::smf::track::Track;
@@ -669,8 +745,7 @@ impl<'a> Sequence<'a> {
     /// # let track = Track::new().note(Tick::new(0), Tick::new(480), MidiChannel::MIN, NoteNumber::new(60).unwrap(), U7::new(100).unwrap());
     /// # let file = Smf::new(Division::per_quarter_note(480), Format::Format0(FirstTrack::new(track)))?;
     /// # let sequence = file.sequences().next().unwrap();
-    /// # let Time::Metrical(metrical) = sequence.time() else { panic!() };
-    /// let per_track: Vec<_> = sequence.timelines(metrical.tempo_map()).collect();
+    /// let per_track: Vec<_> = sequence.timelines(&sequence.tempo_map()).collect();
     /// assert_eq!(per_track.len(), 1);
     /// assert_eq!(per_track[0].packets.len(), 2);
     /// # Ok::<(), Box<dyn std::error::Error>>(())
@@ -681,6 +756,6 @@ impl<'a> Sequence<'a> {
     ) -> impl ExactSizeIterator<Item = Timeline> + use<'a, 't> {
         self.tracks
             .iter()
-            .map(move |track| track.timeline_by(|tick| self.beat_over(tick, tempo)))
+            .map(move |track| track.timeline_by(|tick| self.beat_at(tick, tempo)))
     }
 }

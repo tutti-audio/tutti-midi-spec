@@ -9,7 +9,7 @@ use tutti_midi_file::smf::track::Event;
 use tutti_midi_file::smf::{Sequence, Time};
 use tutti_midi_file::tutti_tempo::TempoMap;
 use tutti_ump::{Address, Form, Group, Message, Ump, sysex7};
-use tutti_units::{Beat, Bpm, Seconds};
+use tutti_units::{Beat, Seconds};
 use tutti_universal_sysex::universal::NonRealTime;
 use tutti_universal_sysex::{Addressed, Recipient, Universal, gm};
 
@@ -34,11 +34,7 @@ pub(crate) struct Score {
 
 impl Score {
     pub(crate) fn new(sequence: Sequence<'_>, group: Group) -> Self {
-        let tempo = match sequence.time() {
-            Time::Metrical(metrical) => metrical.tempo_map().clone(),
-            // Frames have no tempo; SMF's own default gives them a beat.
-            _ => Arc::new(TempoMap::constant(const { Bpm::new(120.0).unwrap() })),
-        };
+        let tempo = sequence.tempo_map();
         let timeline = sequence.timeline(&tempo);
         let events = timeline
             .packets
@@ -52,8 +48,7 @@ impl Score {
             })
             .collect::<Vec<_>>()
             .into_boxed_slice();
-        let end_at = sequence.time().seconds_at(sequence.end_of_track());
-        let end = tempo.beat_at_seconds(end_at);
+        let end = sequence.beat_at(sequence.end_of_track(), &tempo);
         Self {
             events,
             not_sent: timeline.dropped.into_boxed_slice(),
