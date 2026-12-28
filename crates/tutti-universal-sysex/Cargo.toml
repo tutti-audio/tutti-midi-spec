@@ -19,7 +19,16 @@ default = []
 # serde for the values a project saves: the time codes and frame rates, the tuning
 # values, and the device a message is for. `Universal` and the messages in it are wire data (a SysEx message is read from
 # and written to bytes, never stored as a value), so they have no serde.
-serde = ["dep:serde", "tutti-ump/serde", "tutti-midi-set/serde"]
+# It turns on that of each crate re-exported here.
+serde = [
+    "dep:serde",
+    "tutti-ump/serde",
+    "tutti-midi-set/serde",
+    "tutti-midi-receiver?/serde",
+    "tutti-midi1/serde",
+    "tutti-music/serde",
+    "tutti-units/serde",
+]
 # The receiver that applies the MIDI Tuning Standard and the Master Tuning to the notes of a
 # Group's channels (`receiver::Receiver`), over tutti-midi-receiver's.
 receiver = ["dep:tutti-midi-receiver"]

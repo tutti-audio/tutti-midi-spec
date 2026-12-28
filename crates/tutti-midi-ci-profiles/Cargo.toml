@@ -18,7 +18,18 @@ workspace = true
 default = []
 # serde for the MPE Profile's zones and features, which a project saves, each checked as it is
 # read back.
-serde = ["dep:serde", "tutti-ump/serde", "tutti-mpe/serde", "tutti-general-midi/serde"]
+# It turns on that of each crate re-exported here.
+serde = [
+    "dep:serde",
+    "tutti-ump/serde",
+    "tutti-mpe/serde",
+    "tutti-general-midi/serde",
+    "tutti-midi-receiver/serde",
+    "tutti-midi-set/serde",
+    "tutti-midi1/serde",
+    "tutti-units/serde",
+    "tutti-universal-sysex/serde",
+]
 
 [dependencies]
 thiserror = { workspace = true }

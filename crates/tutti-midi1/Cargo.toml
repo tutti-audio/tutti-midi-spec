@@ -18,7 +18,8 @@ workspace = true
 default = []
 # `Serialize`/`Deserialize` on every public value type: a range-checked one reads back
 # through its own check.
-serde = ["dep:serde", "tutti-music/serde"]
+# It turns on that of each crate re-exported here.
+serde = ["dep:serde", "tutti-music/serde", "tutti-midi-set/serde", "tutti-units/serde"]
 # The receiver of the channel notes (`receiver::Receiver`), which needs `alloc`.
 receiver = []
 

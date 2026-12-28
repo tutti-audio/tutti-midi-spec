@@ -17,7 +17,17 @@ workspace = true
 [features]
 default = []
 # `Serialize`/`Deserialize` on the values a project saves.
-serde = ["dep:serde", "tutti-midi1/serde", "tutti-ump/serde", "tutti-universal-sysex/serde"]
+# It turns on that of each crate re-exported here.
+serde = [
+    "dep:serde",
+    "tutti-midi1/serde",
+    "tutti-ump/serde",
+    "tutti-universal-sysex/serde",
+    "tutti-midi-receiver?/serde",
+    "tutti-midi-set/serde",
+    "tutti-mpe?/serde",
+    "tutti-units/serde",
+]
 # The General MIDI 2 receiver (`receiver::Receiver`), over tutti-universal-sysex's.
 receiver = [
     "tutti-midi1/receiver",

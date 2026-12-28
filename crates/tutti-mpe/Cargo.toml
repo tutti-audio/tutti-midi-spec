@@ -17,7 +17,8 @@ workspace = true
 [features]
 default = []
 # serde for the values a project saves: the MPE zones, their layout and Pitch Bend Sensitivities.
-serde = ["dep:serde", "tutti-midi1/serde"]
+# It turns on that of each crate re-exported here.
+serde = ["dep:serde", "tutti-midi1/serde", "tutti-ump?/serde", "tutti-units/serde"]
 # The rules a receiver or a sender of MPE works with (`Layout`), over the Channel Voice messages
 # of `tutti-ump`.
 layout = ["dep:tutti-ump"]

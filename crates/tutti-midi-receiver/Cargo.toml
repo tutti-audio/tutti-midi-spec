@@ -16,7 +16,14 @@ workspace = true
 
 [features]
 # `Serialize`/`Deserialize` on the range-checked types, which read back through their own check.
-serde = ["dep:serde"]
+# It turns on that of each crate re-exported here.
+serde = [
+    "dep:serde",
+    "tutti-midi-set/serde",
+    "tutti-midi1/serde",
+    "tutti-ump/serde",
+    "tutti-units/serde",
+]
 
 [dependencies]
 tutti-midi1 = { workspace = true, features = ["receiver"] }
