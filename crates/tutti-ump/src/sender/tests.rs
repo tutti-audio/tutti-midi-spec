@@ -5,6 +5,7 @@ use alloc::vec::Vec;
 use super::*;
 use crate::Group;
 use crate::midi2::{BendValue, ChannelVoice, Velocity};
+use crate::translation::Translation;
 use tutti_midi1::{MidiChannel, U7};
 use tutti_units::Losses;
 
@@ -763,4 +764,227 @@ fn a_record_stops_counting_what_goes_out_later() {
     assert_eq!(record.pending(), 0);
     record.release(|_| false);
     assert_eq!(record.pending(), 2);
+}
+
+/// The packets `release_pending` offers, all taken.
+fn pending_ends(record: &mut Record) -> Vec<u32> {
+    let mut ends = Vec::new();
+    record.release_pending(|packet| {
+        ends.push(packet.words()[0]);
+        true
+    });
+    ends
+}
+
+fn record_of(packets: &[Ump]) -> Record {
+    let mut record = Record::new(4);
+    for &packet in packets {
+        assert!(record.send(packet, |_| true));
+    }
+    record
+}
+
+/// MIDI 1.0 p. A-4: one Note Off for each Note On. One refused Note Off of a key struck twice
+/// leaves one end pending, and the other note is kept.
+///
+/// Spec: m1/tx/redundant-note-off
+#[test]
+fn one_refused_note_off_of_a_key_struck_twice_is_one_pending_end() {
+    let mut record = record_of(&[note_on(0, 60), note_on(0, 60)]);
+    assert!(!record.send(note_off(0, 60), |_| false));
+    assert_eq!(pending_ends(&mut record), [0x2080_3C40]);
+    assert_eq!((record.pending(), record.release_count()), (0, 1));
+    assert!(pending_ends(&mut record).is_empty());
+}
+
+/// A key struck again after its refused Note Off keeps its new note.
+#[test]
+fn a_key_struck_after_a_refused_note_off_keeps_one_note() {
+    let mut record = record_of(&[note_on(0, 60)]);
+    assert!(!record.send(note_off(0, 60), |_| false));
+    assert!(record.send(note_on(0, 60), |_| true));
+    assert_eq!((record.pending(), record.release_count()), (1, 2));
+    assert_eq!(pending_ends(&mut record), [0x2080_3C40]);
+    assert_eq!((record.pending(), record.release_count()), (0, 1));
+}
+
+/// A refused All Notes Off (CC 123) leaves pending the notes started before it, not one started
+/// after it, and lifts no pedal.
+#[test]
+fn a_note_after_a_refused_all_notes_off_sounds_on() {
+    let mut record = record_of(&[note_on(0, 60), note_on(0, 62), control_change(0, 64, 127)]);
+    assert!(!record.send(control_change(0, 123, 0), |_| false));
+    assert!(record.send(note_on(0, 64), |_| true));
+    assert_eq!(pending_ends(&mut record), [0x2080_3C40, 0x2080_3E40]);
+    assert_eq!((record.pending(), record.release_count()), (0, 2));
+}
+
+/// A refused Reset All Controllers (CC 121) leaves pending the pedals it would have lifted,
+/// which are those RP-015 names: the damper and the sostenuto, not Hold 2 (CC 69). The note
+/// sounds on.
+#[test]
+fn the_pedals_of_a_refused_reset_all_controllers_are_lifted_alone() {
+    let mut record = record_of(&[
+        note_on(0, 60),
+        control_change(0, 64, 127),
+        control_change(0, 66, 127),
+        control_change(0, 69, 127),
+    ]);
+    assert!(!record.send(control_change(0, 121, 0), |_| false));
+    assert_eq!(record.pending(), 2);
+    assert_eq!(pending_ends(&mut record), [0x20B0_4000, 0x20B0_4200]);
+    assert_eq!((record.pending(), record.release_count()), (0, 2));
+}
+
+/// What `release_pending` cannot send stays pending, a Note Off among it even if an All Notes
+/// Off goes out afterwards, and the order is the Note Offs, then the pedals.
+#[test]
+fn what_release_pending_cannot_send_stays_pending() {
+    let mut record = record_of(&[note_on(0, 60), note_on(0, 62), control_change(0, 64, 127)]);
+    let reset = system(RealTime::Reset);
+    assert!(!record.send(reset, |_| false));
+    assert_eq!(record.pending(), 3);
+
+    // The output takes one message: the oldest Note Off.
+    let mut offered = Vec::new();
+    record.release_pending(|packet| {
+        offered.push(packet.words()[0]);
+        offered.len() == 1
+    });
+    assert_eq!(offered, [0x2080_3C40, 0x2080_3E40, 0x20B0_4000]);
+    assert_eq!(record.pending(), 2);
+
+    // All Notes Off does not replace the Note Off that was refused.
+    assert!(record.send(control_change(0, 123, 0), |_| true));
+    assert_eq!(pending_ends(&mut record), [0x2080_3E40, 0x20B0_4000]);
+    assert_eq!((record.pending(), record.release_count()), (0, 0));
+}
+
+/// Every message a record gives, for either protocol of the message that started it, is one
+/// message of the other protocol: a Note Off of every number and each pedal's lift.
+#[test]
+fn every_end_translates_to_one_message_of_the_other_protocol() {
+    for key in 0..128 {
+        let midi1 = Message::midi1(
+            address(0),
+            channel_voice::Message::note_on(note(key), U7::MAX),
+        );
+        let midi2 = Message::midi2(address(0), ChannelVoice::note_on(note(key), Velocity::MAX));
+        for pedal in [64, 66, 69] {
+            let number = ControllerNumber::new(pedal).unwrap();
+            let down = Ump::from(midi1.to_midi2().unwrap());
+            let midi1_pedal = control_change(0, pedal, 127);
+            let midi2_pedal = Message::midi2(
+                address(0),
+                ChannelVoice::control_change(number, crate::midi2::ControlValue::MAX),
+            );
+            for (packets, to_midi2) in [
+                ([Ump::from(midi1), midi1_pedal], true),
+                ([down, Ump::from(midi2_pedal)], false),
+                ([Ump::from(midi2), Ump::from(midi2_pedal)], false),
+            ] {
+                let record = record_of(&packets);
+                let mut count = 0;
+                record.for_each_release(|end| {
+                    let end = end.decode().unwrap();
+                    if to_midi2 {
+                        assert!(matches!(end.to_midi2(), Ok(Message::Midi2ChannelVoice(..))));
+                    } else {
+                        let messages = end.to_midi1_messages(Translation::Default).unwrap();
+                        assert_eq!(messages.len(), 1, "{end:?}");
+                    }
+                    count += 1;
+                    true
+                });
+                assert_eq!(count, 2);
+            }
+        }
+    }
+}
+
+/// `remaining_capacity` is the number of Note Ons `send` then takes, in every state a random
+/// stream reaches, with an output that refuses some of it. `release_pending` with an output
+/// that takes all leaves nothing pending and everything else.
+#[test]
+fn remaining_capacity_is_the_note_ons_send_takes() {
+    /// One call on a record, which a fresh record is brought to the same state by.
+    #[derive(Clone, Copy)]
+    enum Call {
+        Send(Ump, bool),
+        Release(u64),
+        ReleasePending(u64),
+    }
+
+    /// An xorshift generator.
+    fn next(state: &mut u64) -> u64 {
+        *state ^= *state << 13;
+        *state ^= *state >> 7;
+        *state ^= *state << 17;
+        *state
+    }
+
+    fn apply(record: &mut Record, call: Call) {
+        match call {
+            Call::Send(packet, taken) => {
+                let _ = record.send(packet, |_| taken);
+            }
+            Call::Release(mut answers) => record.release(|_| {
+                answers = answers.rotate_right(1);
+                answers >> 63 != 0
+            }),
+            Call::ReleasePending(mut answers) => record.release_pending(|_| {
+                answers = answers.rotate_right(1);
+                answers >> 63 != 0
+            }),
+        }
+    }
+
+    let mut state = 0x9E37_79B9_7F4A_7C15;
+    let mut seen = BTreeSet::new();
+    for capacity in [0, 1, 3, 6] {
+        for _ in 0..20 {
+            let mut calls = Vec::new();
+            let mut record = Record::new(capacity);
+            for _ in 0..80 {
+                let channel = (next(&mut state) % 2) as u8;
+                let key = (next(&mut state) % 3) as u8;
+                let taken = !next(&mut state).is_multiple_of(4);
+                let call = match next(&mut state) % 16 {
+                    0..=5 => Call::Send(note_on(channel, key), taken),
+                    6..=7 => Call::Send(note_off(channel, key), taken),
+                    8 => Call::Send(control_change(channel, 123, 0), taken),
+                    9 => Call::Send(control_change(channel, 120, 0), taken),
+                    10 => Call::Send(control_change(channel, 121, 0), taken),
+                    11 => Call::Send(control_change(channel, 64, 127), taken),
+                    12 => Call::Send(control_change(channel, 64, 0), taken),
+                    13 => Call::Send(system(RealTime::Reset), taken),
+                    14 => Call::Release(next(&mut state)),
+                    _ => Call::ReleasePending(next(&mut state)),
+                };
+                calls.push(call);
+                apply(&mut record, call);
+
+                let mut probe = Record::new(capacity);
+                for &call in &calls {
+                    apply(&mut probe, call);
+                }
+                let mut took = 0;
+                while took <= capacity && probe.send(note_on(3, 100), |_| true) {
+                    took += 1;
+                }
+                assert_eq!(record.remaining_capacity(), took);
+                seen.insert((capacity, took));
+
+                let mut probe = Record::new(capacity);
+                for &call in &calls {
+                    apply(&mut probe, call);
+                }
+                let rest = probe.release_count() - probe.pending();
+                probe.release_pending(|_| true);
+                assert_eq!((probe.pending(), probe.release_count()), (0, rest));
+            }
+        }
+    }
+    // The stream reaches every value the capacities allow.
+    assert_eq!(seen.len(), 1 + 2 + 4 + 7);
 }
