@@ -6,6 +6,6 @@ played.
 
 It does no input or output and reads no clock. Ask it when its next packets are due, call it at
 that time and send what it gives you. It is for a control or a MIDI thread. To play a file on the
-audio thread under a transport, use `ClipPlayer` of tutti-nodes instead.
+audio thread under a transport, use `MidiClip` of tutti-nodes instead.
 
 Licensed under either of MIT or Apache-2.0, at your option.

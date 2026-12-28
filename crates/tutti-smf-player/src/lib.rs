@@ -1,7 +1,7 @@
 //! Plays a Standard MIDI File to a MIDI output by the clock.
 //!
 //! A [`Player`] is for a control or a MIDI thread, never the audio thread. A host that has a
-//! transport and plays on the audio thread wants `ClipPlayer` of tutti-nodes instead, fed a
+//! transport and plays on the audio thread wants `MidiClip` of tutti-nodes instead, fed a
 //! `ClipTimeline` made from the file: a `Player` keeps its own time and has no pause, locate or
 //! loop region.
 //!
