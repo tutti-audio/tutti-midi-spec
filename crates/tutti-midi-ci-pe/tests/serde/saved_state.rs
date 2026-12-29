@@ -49,6 +49,51 @@ fn a_json_state_reads_back_as_json() {
     assert_eq!(back.state().to_wire().0, None);
 }
 
+/// "foobar" is "Zm9vYmFy" in base64 (RFC 4648 section 10).
+#[test]
+fn the_data_is_text_in_json_and_bytes_in_cbor() {
+    let saved = saved(state::Body::octet_stream(b"foobar".to_vec()));
+    let json = serde_json::to_value(&saved).unwrap();
+    assert_eq!(json["bytes"], "Zm9vYmFy");
+    let cbor = ciborium::Value::serialized(&saved).unwrap();
+    let is_bytes = |(name, value): &(ciborium::Value, ciborium::Value)| {
+        name.as_text() == Some("bytes") && value.as_bytes().is_some_and(|b| b == b"foobar")
+    };
+    assert!(cbor.as_map().unwrap().iter().any(is_bytes), "{cbor:?}");
+}
+
+/// postcard does not say what its values are, so each is read as what it was written as.
+#[test]
+fn a_state_reads_back_from_postcard() {
+    let saved = saved(state::Body::octet_stream(vec![0, 127, 128, 255]));
+    let bytes = postcard::to_allocvec(&saved).unwrap();
+    assert_eq!(postcard::from_bytes::<SavedState>(&bytes).unwrap(), saved);
+}
+
+/// An app may keep a saved state as a flattened part of its own type, in a binary format too.
+#[test]
+fn a_flattened_state_reads_back_from_cbor() {
+    #[derive(serde::Serialize, serde::Deserialize)]
+    struct Preset {
+        name: String,
+        #[serde(flatten)]
+        saved: SavedState,
+    }
+    let saved = saved(state::Body::octet_stream(vec![0, 127, 128, 255]));
+    let name = "Bass".to_owned();
+    let mut cbor = Vec::new();
+    ciborium::into_writer(
+        &Preset {
+            name,
+            saved: saved.clone(),
+        },
+        &mut cbor,
+    )
+    .unwrap();
+    let back: Preset = ciborium::from_reader(&cbor[..]).unwrap();
+    assert_eq!((back.name.as_str(), back.saved), ("Bass", saved));
+}
+
 #[test]
 fn the_document_names_each_part() {
     let state = state::Body::binary(MediaType::new("audio/wav").unwrap(), vec![9])
@@ -56,7 +101,7 @@ fn the_document_names_each_part() {
         .with_timestamp(UnixSeconds::new(5).unwrap());
     assert_eq!(
         serde_json::to_string(&saved(state)).unwrap(),
-        r#"{"device":{"manufacturer":[66,0,0],"family_code":1,"family_member_code":7,"software_revision_level":[1,2,3,4]},"state_id":"fullState","rev":null,"timestamp":5,"media_type":"audio/wav","bytes":[9]}"#
+        r#"{"device":{"manufacturer":[66,0,0],"family_code":1,"family_member_code":7,"software_revision_level":[1,2,3,4]},"state_id":"fullState","rev":null,"timestamp":5,"media_type":"audio/wav","bytes":"CQ=="}"#
     );
 }
 
@@ -75,6 +120,7 @@ fn a_document_that_breaks_a_rule_of_its_parts_is_refused() {
             "not a media type",
         ),
         (r#""timestamp":null"#, r#""timestamp":-1"#, "invalid value"),
+        (r#""bytes":"AQ==""#, r#""bytes":"?""#, "not base64 text"),
     ] {
         assert!(good.contains(from), "{good}");
         let bad = good.replace(from, to);
@@ -93,7 +139,7 @@ fn bytes_that_are_not_the_state_name_their_cause() {
             r#""media_type":"application/octet-stream""#,
             r#""media_type":null"#,
         )
-        .replace(r#""bytes":[1]"#, r#""bytes":[123]"#);
+        .replace(r#""bytes":"AQ==""#, r#""bytes":"ew==""#);
     assert_ne!(bad, good);
     let error = serde_json::from_str::<SavedState>(&bad).unwrap_err();
     assert!(error.to_string().contains("do not read back"), "{error}");

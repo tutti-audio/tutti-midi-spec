@@ -18,7 +18,7 @@ workspace = true
 default = []
 # `Serialize`/`Deserialize` on `SavedState`, the state an app stores, read back through its check.
 # It turns on that of each crate re-exported here.
-serde = ["dep:serde", "tutti-ump/serde", "tutti-midi1/serde", "tutti-units/serde"]
+serde = ["dep:base64", "dep:serde", "tutti-ump/serde", "tutti-midi1/serde", "tutti-units/serde"]
 
 [dependencies]
 thiserror = { workspace = true }
@@ -28,10 +28,13 @@ tutti-units = { workspace = true, default-features = false }
 tutti-midi-derive = { workspace = true }
 tutti-midi1 = { workspace = true }
 tutti-ump = { workspace = true, default-features = false }
+base64 = { workspace = true, optional = true }
 serde = { workspace = true, optional = true }
 
 [dev-dependencies]
+ciborium = "0.2.2"
 criterion = { workspace = true }
+postcard = { version = "1", default-features = false, features = ["alloc"] }
 tutti-midi-ci = { workspace = true, features = ["testing"] }
 serde_json = "1.0.100"
 tutti-midi-ci-pe = { path = ".", features = ["serde"] }

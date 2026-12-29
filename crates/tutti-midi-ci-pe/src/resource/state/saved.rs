@@ -13,7 +13,10 @@ use alloc::string::String;
 ///
 /// It keeps the device's identity, the state's id, and the data with its revision and time. Only
 /// the same model and version can use the data, so [`restore`](Self::restore) refuses a different
-/// identity. With the `serde` feature your app can store it in any format.
+/// identity.
+///
+/// With the `serde` feature your app can store it in any format. The data is base64 text in a text
+/// format, such as JSON, and plain bytes in a binary one.
 ///
 /// # Examples
 ///
@@ -173,7 +176,65 @@ mod wire {
         pub(crate) rev: Option<String>,
         pub(crate) timestamp: Option<UnixSeconds>,
         pub(crate) media_type: Option<String>,
+        #[serde(with = "text_or_bytes")]
         pub(crate) bytes: Vec<u8>,
+    }
+
+    /// Base64 text in a format for people, and bytes in any other.
+    mod text_or_bytes {
+        use alloc::vec::Vec;
+        use base64::Engine;
+        use base64::engine::general_purpose::STANDARD;
+        use core::fmt;
+        use serde::de::{Error, Visitor};
+        use serde::{Deserializer, Serializer};
+
+        /// Reads either: what `serde` buffers for `flatten` and untagged enums says that it is for
+        /// people also when a binary format filled it.
+        struct TextOrBytes;
+
+        impl Visitor<'_> for TextOrBytes {
+            type Value = Vec<u8>;
+
+            fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                f.write_str("the state's data as base64 text or bytes")
+            }
+
+            fn visit_str<E: Error>(self, text: &str) -> Result<Vec<u8>, E> {
+                STANDARD.decode(text).map_err(|e| {
+                    E::custom(format_args!("the state's data is not base64 text: {e}"))
+                })
+            }
+
+            fn visit_bytes<E: Error>(self, bytes: &[u8]) -> Result<Vec<u8>, E> {
+                Ok(bytes.to_vec())
+            }
+
+            fn visit_byte_buf<E: Error>(self, bytes: Vec<u8>) -> Result<Vec<u8>, E> {
+                Ok(bytes)
+            }
+        }
+
+        pub(super) fn serialize<S: Serializer>(
+            bytes: &[u8],
+            serializer: S,
+        ) -> Result<S::Ok, S::Error> {
+            if serializer.is_human_readable() {
+                serializer.serialize_str(&STANDARD.encode(bytes))
+            } else {
+                serializer.serialize_bytes(bytes)
+            }
+        }
+
+        pub(super) fn deserialize<'de, D: Deserializer<'de>>(
+            deserializer: D,
+        ) -> Result<Vec<u8>, D::Error> {
+            if deserializer.is_human_readable() {
+                deserializer.deserialize_str(TextOrBytes)
+            } else {
+                deserializer.deserialize_byte_buf(TextOrBytes)
+            }
+        }
     }
 
     impl From<SavedState> for Wire {
