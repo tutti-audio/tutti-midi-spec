@@ -4,20 +4,22 @@ use alloc::boxed::Box;
 use alloc::vec;
 use core::hash::Hash;
 
-use super::{Dropped, Entry, LIVE_NOTES, Live};
+use super::{Dropped, Entry, Key, LIVE_NOTES, Live};
 
-/// The index that says no place.
-const NO_PLACE: u16 = u16::MAX;
+/// The index that says no slot.
+const NO_SLOT: u16 = u16::MAX;
 
-/// The notes of one Note Number, or a free place.
+/// Added to the rank of a number with a key down or a note a pedal keeps. It is more than
+/// [`LiveNotes::changes`] ever counts, so every such number ranks above every other.
+const SUSTAINED_OR_DOWN: u64 = u64::MAX / 2;
+
+/// The notes of one Note Number, or a free slot.
 #[derive(Clone, Debug)]
-struct Place<Id> {
+struct NoteSlot<Id> {
     live: Live<Id>,
     /// The number these are notes of, numbered as in [`LiveNotes::index`].
-    at: usize,
-    /// The count of [`LiveNotes::changes`] at the last start or Note Off here.
-    changed: u64,
-    /// The free place after this one, while this one is free.
+    at: u16,
+    /// The free slot after this one, while this one is free.
     next_free: u16,
 }
 
@@ -26,15 +28,16 @@ struct Place<Id> {
 /// A number is `(group * 16 + channel) * 128 + note`.
 #[derive(Clone, Debug)]
 pub(super) struct LiveNotes<Id> {
-    /// The place of each number, or [`NO_PLACE`].
+    /// The slot of each number, or [`NO_SLOT`].
     index: Box<[u16]>,
-    places: Box<[Place<Id>]>,
-    /// For each place with notes, where it stands in the order of dropping, the lowest first:
-    /// whether a note is down, then when it last had a start or a Note Off. Apart from
-    /// `places`, so that the search reads eight bytes for each.
+    slots: Box<[NoteSlot<Id>]>,
+    /// For each slot with notes, where it stands in the order of dropping, the lowest first:
+    /// the count of [`changes`](Self::changes) when it last had a start or a note let go, plus
+    /// [`SUSTAINED_OR_DOWN`]. Apart from `slots`, so that the search reads eight bytes for
+    /// each. Empty where every number has a slot: none is ever dropped then.
     ranks: Box<[u64]>,
     first_free: u16,
-    /// How many starts and Note Offs there have been.
+    /// How many starts and notes let go there have been.
     changes: u64,
 }
 
@@ -42,157 +45,173 @@ impl<Id: Copy + Eq + Hash> LiveNotes<Id> {
     /// Room for `notes` notes at once among `numbers` Note Numbers, wherever they fall.
     /// Allocates.
     pub(super) fn new(numbers: usize, notes: usize) -> Self {
-        // Each note is on one number, so this many places hold them all.
-        let count = notes.min(numbers).min(usize::from(NO_PLACE));
-        let place = Place {
+        // Each note is on one number, so this many slots hold them all.
+        let count = notes.min(numbers).min(usize::from(NO_SLOT));
+        let slot = NoteSlot {
             live: Live::NONE,
             at: 0,
-            changed: 0,
-            next_free: NO_PLACE,
+            next_free: NO_SLOT,
         };
+        let ranked = if count < numbers { count } else { 0 };
         let mut new = Self {
-            index: vec![NO_PLACE; numbers].into_boxed_slice(),
-            places: vec![place; count].into_boxed_slice(),
-            ranks: vec![0; count].into_boxed_slice(),
-            first_free: NO_PLACE,
+            index: vec![NO_SLOT; numbers].into_boxed_slice(),
+            slots: vec![slot; count].into_boxed_slice(),
+            ranks: vec![0; ranked].into_boxed_slice(),
+            first_free: NO_SLOT,
             changes: 0,
         };
         new.clear();
         new
     }
 
-    /// The most notes there can be: [`LIVE_NOTES`] in each place.
+    /// The most notes there can be: [`LIVE_NOTES`] in each slot.
     pub(super) fn note_capacity(&self) -> usize {
-        self.places.len() * LIVE_NOTES
+        self.slots.len() * LIVE_NOTES
     }
 
-    fn place(&self, at: usize) -> Option<&Place<Id>> {
-        self.places.get(usize::from(*self.index.get(at)?))
+    fn slot(&self, at: usize) -> Option<&NoteSlot<Id>> {
+        self.slots.get(usize::from(*self.index.get(at)?))
     }
 
-    fn place_mut(&mut self, at: usize) -> Option<&mut Place<Id>> {
-        self.places.get_mut(usize::from(*self.index.get(at)?))
+    fn slot_mut(&mut self, at: usize) -> Option<&mut NoteSlot<Id>> {
+        self.slots.get_mut(usize::from(*self.index.get(at)?))
     }
 
-    /// Puts the place `index` where its notes stand now.
-    fn rank(&mut self, index: u16) {
+    /// Ranks the slot `index` by its notes as they are; with `renewed`, as the latest to
+    /// change.
+    fn rank(&mut self, index: u16, renewed: bool) {
         let index = usize::from(index);
-        if let (Some(place), Some(rank)) = (self.places.get(index), self.ranks.get_mut(index)) {
-            *rank = u64::from(place.live.has_notes_down()) << 63 | place.changed;
+        if let (Some(slot), Some(rank)) = (self.slots.get(index), self.ranks.get_mut(index)) {
+            let changed = if renewed {
+                self.changes
+            } else {
+                *rank % SUSTAINED_OR_DOWN
+            };
+            *rank = if slot.live.has_notes_sustained_or_down() {
+                SUSTAINED_OR_DOWN + changed
+            } else {
+                changed
+            };
         }
     }
 
     /// The notes of `at`, `None` where it has none.
     pub(super) fn get(&self, at: usize) -> Option<&Live<Id>> {
-        self.place(at).map(|place| &place.live)
+        self.slot(at).map(|slot| &slot.live)
     }
 
     /// The notes of `at`, `None` where it has none.
     pub(super) fn get_mut(&mut self, at: usize) -> Option<&mut Live<Id>> {
-        self.place_mut(at).map(|place| &mut place.live)
+        self.slot_mut(at).map(|slot| &mut slot.live)
     }
 
     /// The number whose notes must be dropped before a note of `at` can start, where `at` has no
-    /// place and every place is taken.
+    /// slot and every slot is taken.
     ///
-    /// It is one with no note down, if there is one. Among those, and else among all, it is the
-    /// one whose last start or Note Off is longest ago. This reads the rank of every place once.
+    /// It is one whose notes are all let go, if there is one. Among those, and else among all, it
+    /// is the one whose last start or note let go is longest ago. This reads the rank of every
+    /// slot once.
     pub(super) fn number_to_drop(&self, at: usize) -> Option<usize> {
-        if at >= self.index.len() || self.get(at).is_some() || self.first_free != NO_PLACE {
+        if at >= self.index.len() || self.get(at).is_some() || self.first_free != NO_SLOT {
             return None;
         }
-        let (place, _) = self
-            .places
+        let (slot, _) = self
+            .slots
             .iter()
             .zip(&self.ranks)
             .min_by_key(|&(_, &rank)| rank)?;
-        Some(place.at)
+        Some(usize::from(slot.at))
     }
 
     /// Makes `entry` the newest note of `at`, and returns the note that made room for it among
-    /// those of `at`. Where `at` has no place and none is free, nothing is kept.
+    /// those of `at`. Where `at` has no slot and none is free, nothing is kept.
     pub(super) fn push(&mut self, at: usize, entry: Entry<Id>) -> Option<Dropped<Id>> {
+        let number = u16::try_from(at).ok()?;
         let index = self.index.get_mut(at)?;
-        if *index == NO_PLACE {
-            let free = self.places.get(usize::from(self.first_free))?;
+        if *index == NO_SLOT {
+            let free = self.slots.get(usize::from(self.first_free))?;
             *index = self.first_free;
             self.first_free = free.next_free;
         }
         let index = *index;
-        let place = self.places.get_mut(usize::from(index))?;
+        let slot = self.slots.get_mut(usize::from(index))?;
+        slot.at = number;
+        let dropped = slot.live.push(entry);
         self.changes += 1;
-        place.at = at;
-        place.changed = self.changes;
-        let dropped = place.live.push(entry);
-        self.rank(index);
+        self.rank(index, true);
         dropped
     }
 
-    /// Gives a Note Off to each note of `at` that is down and that `which` accepts, and tells
-    /// `tell` of each.
-    pub(super) fn release(
+    /// Gives the key `to` to each note of `at` that `which` accepts, and tells `tell` of each.
+    pub(super) fn set_key(
         &mut self,
         at: usize,
-        which: impl Fn(Id) -> bool,
+        which: impl Fn(&Entry<Id>) -> bool,
+        to: Key,
         mut tell: impl FnMut(Id),
     ) {
         let Some(&index) = self.index.get(at) else {
             return;
         };
-        let Some(place) = self.places.get_mut(usize::from(index)) else {
+        let Some(slot) = self.slots.get_mut(usize::from(index)) else {
             return;
         };
-        for entry in place.live.notes.iter_mut().flatten() {
-            if !entry.released && which(entry.id) {
-                entry.released = true;
-                self.changes += 1;
-                place.changed = self.changes;
+        let mut moved = false;
+        for entry in slot.live.notes.iter_mut().flatten() {
+            if which(entry) {
+                entry.key = to;
+                moved = true;
                 tell(entry.id);
             }
         }
-        self.rank(index);
+        if moved {
+            let let_go = to == Key::LetGo;
+            self.changes += u64::from(let_go);
+            self.rank(index, let_go);
+        }
     }
 
-    /// Gives a Note Off to the oldest note of `at` that has had none, and returns its id.
-    pub(super) fn take_note_off(&mut self, at: usize) -> Option<Id> {
+    /// Gives a Note Off to the oldest note of `at` that has had none, whose key becomes `to`, and
+    /// returns its id.
+    pub(super) fn take_note_off(&mut self, at: usize, to: Key) -> Option<Id> {
         let index = *self.index.get(at)?;
-        let place = self.places.get_mut(usize::from(index))?;
-        let id = place.live.take_note_off()?;
-        self.changes += 1;
-        place.changed = self.changes;
-        self.rank(index);
+        let slot = self.slots.get_mut(usize::from(index))?;
+        let id = slot.live.take_note_off(to)?;
+        let let_go = to == Key::LetGo;
+        self.changes += u64::from(let_go);
+        self.rank(index, let_go);
         Some(id)
     }
 
-    /// To call after notes of `at` were taken out: gives back its place if none is left.
+    /// To call after notes of `at` were taken out: gives back its slot if none is left.
     pub(super) fn notes_removed(&mut self, at: usize) {
         let Some(&index) = self.index.get(at) else {
             return;
         };
-        let Some(place) = self.places.get_mut(usize::from(index)) else {
+        let Some(slot) = self.slots.get_mut(usize::from(index)) else {
             return;
         };
-        if place.live.notes[0].is_none() {
-            place.next_free = self.first_free;
+        if slot.live.notes[0].is_none() {
+            slot.next_free = self.first_free;
             self.first_free = index;
-            self.index[at] = NO_PLACE;
+            self.index[at] = NO_SLOT;
         } else {
-            self.rank(index);
+            self.rank(index, false);
         }
     }
 
-    /// The notes of each number that has some, in no particular order, and the empty places.
+    /// The notes of each number that has some, in no particular order, and the empty slots.
     pub(super) fn iter(&self) -> impl Iterator<Item = &Live<Id>> {
-        self.places.iter().map(|place| &place.live)
+        self.slots.iter().map(|slot| &slot.live)
     }
 
     /// Takes out every note. Allocates nothing.
     pub(super) fn clear(&mut self) {
-        self.index.fill(NO_PLACE);
-        self.first_free = NO_PLACE;
-        for (index, place) in (0..NO_PLACE).zip(&mut self.places) {
-            place.live = Live::NONE;
-            place.next_free = self.first_free;
+        self.index.fill(NO_SLOT);
+        self.first_free = NO_SLOT;
+        for (index, slot) in (0..NO_SLOT).zip(&mut self.slots) {
+            slot.live = Live::NONE;
+            slot.next_free = self.first_free;
             self.first_free = index;
         }
     }
