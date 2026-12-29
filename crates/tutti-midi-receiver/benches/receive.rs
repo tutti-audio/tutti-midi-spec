@@ -1,7 +1,9 @@
 //! The time one call of `Receiver::receive` takes, and of a paced chase.
 
 use core::ops::ControlFlow;
+use core::time::Duration;
 use std::hint::black_box;
+use std::time::Instant;
 
 use criterion::{BatchSize, Criterion, criterion_group, criterion_main};
 use tutti_midi_receiver::ChannelSettings;
@@ -374,5 +376,75 @@ fn lookup(criterion: &mut Criterion) {
     }
 }
 
-criterion_group!(benches, receive, chase, song, checkpoint, zone, lookup);
+/// One Note Off with `notes` keys down, and one Note On of a note number the receiver has no room
+/// for, with room for `notes` notes and four notes on every number it has room for. The Note Off and the drain around each are not timed, and
+/// the timer's own cost is in every figure.
+fn room(criterion: &mut Criterion) {
+    let velocity = Velocity::new(0x8000);
+    // Numbers 30 to 93 of every Channel: more than any room here holds.
+    let place = |n: u32| {
+        let channel = MidiChannel::new(u8::try_from(n / 64 % 16).unwrap()).unwrap();
+        let key = tutti_midi1::U7::new(u8::try_from(n % 64).unwrap() + 30).unwrap();
+        (channel, NoteNumber::from(key))
+    };
+    for notes in [16_u32, 128] {
+        let config = midi1::Config::new(core::num::NonZeroUsize::new(notes as usize).unwrap());
+        let mut receiver = Receiver::<u32>::new(Group::MIN, Config::new(config, INITIAL));
+        for id in 0..notes {
+            let (channel, key) = place(id);
+            let on = ChannelVoice::note_on(key, velocity);
+            receiver.receive(channel, on, id, |_| None);
+        }
+        let mut id = 0;
+        criterion.bench_function(&format!("room/note_off, {notes} notes"), |bencher| {
+            bencher.iter_custom(|iterations| {
+                let mut time = Duration::ZERO;
+                for _ in 0..iterations {
+                    id = (id + 7) % notes;
+                    let (channel, key) = place(id);
+                    let off = ChannelVoice::note_off(key, velocity);
+                    let start = Instant::now();
+                    receiver.receive(channel, black_box(off), id, |_| None);
+                    time += start.elapsed();
+                    receiver.end(id);
+                    let on = ChannelVoice::note_on(key, velocity);
+                    receiver.receive(channel, on, id, |_| None);
+                }
+                time
+            })
+        });
+        // Each number is struck four times, and every note is let go and left fading: the room
+        // stays full, and the next number drops four notes.
+        let mut receiver = Receiver::<u32>::new(Group::MIN, Config::new(config, INITIAL));
+        let (mut numbers, mut struck) = (0, 0);
+        let mut strike = |receiver: &mut Receiver<u32>| {
+            let (channel, key) = place(numbers);
+            numbers += 1;
+            let on = ChannelVoice::note_on(key, velocity);
+            let off = ChannelVoice::note_off(key, velocity);
+            let mut first = Duration::ZERO;
+            for strike in 0..4 {
+                struck += 1;
+                let start = Instant::now();
+                receiver.receive(channel, black_box(on), struck, |_| None);
+                if strike == 0 {
+                    first = start.elapsed();
+                }
+                black_box(core::iter::from_fn(|| receiver.next_event()).count());
+                receiver.receive(channel, off, struck, |_| None);
+            }
+            first
+        };
+        for _ in 0..2048 {
+            strike(&mut receiver);
+        }
+        criterion.bench_function(&format!("room/note_on_full, {notes} notes"), |bencher| {
+            bencher.iter_custom(|iterations| (0..iterations).map(|_| strike(&mut receiver)).sum())
+        });
+    }
+}
+
+criterion_group!(
+    benches, receive, chase, song, checkpoint, zone, lookup, room
+);
 criterion_main!(benches);

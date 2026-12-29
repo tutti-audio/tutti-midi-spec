@@ -355,20 +355,41 @@ fn a_note_that_is_over_gives_its_place_back() {
     close(rig.pitch(19), 60.0);
 }
 
-/// A fading sound the channel notes have forgotten still has its place, so a fifth value to
-/// keep finds none: it is counted, and that note goes on following its Member Channel.
+/// A receiver follows the per-note messages of twice as many note numbers as it has notes, and
+/// keeps that many notes' Member Channel values. A fifth number drops the note released longest
+/// ago, which frees what it kept for the fifth. A fifth note to keep values where there are four
+/// is counted, and goes on following its Member Channel.
 #[test]
 fn a_note_without_a_place_is_counted() {
     let mut rig = narrow();
-    for id in 0..5 {
-        let number = 60 + id as u8;
-        leave(&mut rig, number, id);
+    for id in 0..4 {
+        leave(&mut rig, 60 + id as u8, id);
         rig.receiver.stop_fading(id);
     }
+    assert_eq!(rig.pitch(0), Some(60.0));
+
+    rig.receiver
+        .receive(channel(MEMBER), note_on(64), 4, |_| None);
+    let dropped = NoteEvent::Dropped {
+        id: 0,
+        note: key(60),
+        released: true,
+    };
+    let events = rig.receiver.events();
+    assert!(events.contains(&Event::PerNote(dropped)), "{events:?}");
+    assert_eq!(rig.pitch(0), None);
+    rig.receiver
+        .receive(channel(MEMBER), note_off(64), 4, |_| None);
+    rig.send(MEMBER, bend(u32::MAX));
+    rig.send(MEMBER, bend(0x8000_0000));
+    // A second note of number 64 needs no room of its own, but one for what it keeps.
+    leave(&mut rig, 64, 5);
+
     rig.send(MEMBER, bend(u32::MAX));
     close(rig.pitch(3), 63.0);
-    close(rig.pitch(4), 66.0);
-    let mut lost = Losses::evicted(3);
+    close(rig.pitch(4), 64.0);
+    close(rig.pitch(5), 66.0);
+    let mut lost = Losses::evicted(2);
     lost += Losses::refused(1);
     assert_eq!(rig.receiver.losses(), lost);
 }

@@ -154,9 +154,15 @@
 //! # Memory
 //!
 //! [`Receiver::new`] sizes it, and nothing allocates after that. It keeps
-//! [`Config::channel_notes`]'s count of notes. The per-note state, a few hundred KiB and eight
-//! bytes for each per-note value there is room for, keeps [`LIVE_NOTES`] of each note number: an
-//! older one stops following its number's controllers, and [`pitch`](Receiver::pitch) is `None` for it.
+//! [`Config::channel_notes`]'s count of notes, and follows per-note messages for the notes of
+//! twice as many note numbers, for those that sound and those left fading. Each number keeps
+//! [`LIVE_NOTES`] notes: an older one stops following its number's controllers. So do the notes
+//! of the number released longest ago when a note starts on one more number than there is room
+//! for ([`NoteEvent::Dropped`]). [`pitch`](Receiver::pitch) is `None` for a note that stopped
+//! following. A note that has had no Note Off is never dropped for a note of another number.
+//!
+//! Besides the notes, the per-note state takes two bytes for each note number and eight for each
+//! per-note value there is room for.
 //!
 //! # Feature flags
 //!

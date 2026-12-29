@@ -1,5 +1,7 @@
 //! The per-note state allocates nothing once it is made.
 
+use core::num::NonZeroUsize;
+
 use assert_no_alloc::assert_no_alloc;
 use tutti_midi_receiver::{LIVE_NOTES, MAX_PER_NOTE_EVENTS, PerNoteCapacity, PerNoteState};
 use tutti_midi1::MidiChannel;
@@ -168,4 +170,64 @@ fn the_longest_report_of_each_call_allocates_nothing() {
         assert_eq!(state.reset_pressure(address).len(), 2 * all);
         assert_eq!(state.release_channel(address).len(), all);
     });
+}
+
+/// With room for a few notes, all of it taken: the drop of a whole number, the longest report,
+/// the end of a channel and a clear allocate nothing, on the state or on its clone, whatever
+/// the two bounds are.
+#[test]
+fn a_full_room_allocates_nothing() {
+    for (notes, values) in [(1, 1), (1, 16_384), (3, 4), (40, 8), (200, 16_384)] {
+        let mut state = PerNoteState::<u32>::with_notes(
+            GroupsSpanned::MIN,
+            Semitones::new(48.0),
+            PerNoteCapacity::new(values).unwrap(),
+            NonZeroUsize::new(notes).unwrap(),
+        );
+        // Taken before the copy, so that the copy has room to give back.
+        state.start(
+            Address::from(MidiChannel::MIN),
+            NoteNumber::new(0).unwrap(),
+            Attribute::NoAttributeData,
+            0,
+        );
+        let mut twin = state.clone();
+        assert_no_alloc(|| {
+            for state in [&mut state, &mut twin] {
+                let address = Address::from(MidiChannel::MIN);
+                for round in 0..4 {
+                    // Four notes on each of more numbers than there is room for.
+                    for id in 0..1024_u32 {
+                        let note = NoteNumber::new((id / 4 % 128) as u8).unwrap();
+                        let value = ControlValue::new(1);
+                        state.receive(
+                            address,
+                            ChannelVoice::AssignablePerNoteController {
+                                note,
+                                controller: (id % 256) as u8,
+                                value,
+                            },
+                        );
+                        state.receive(address, ChannelVoice::PolyPressure { note, value });
+                        state.start(address, note, Attribute::NoAttributeData, round * 1024 + id);
+                    }
+                    for key in 0..128 {
+                        let note = NoteNumber::new(key).unwrap();
+                        state.receive(address, PerNoteManagement::Reset.voice(note));
+                    }
+                    let range = Semitones::new(2.0);
+                    state.set_poly_key_pressure_pitch_control(address, range);
+                    state.reset_pressure(address);
+                    state.release_channel(address);
+                    for id in 0..1024_u32 {
+                        let note = NoteNumber::new((id / 4 % 128) as u8).unwrap();
+                        state.end(address, note, round * 1024 + id);
+                    }
+                    if round % 2 == 1 {
+                        state.clear();
+                    }
+                }
+            }
+        });
+    }
 }

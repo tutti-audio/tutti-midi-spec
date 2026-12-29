@@ -698,3 +698,55 @@ fn a_profile_specific_attribute_changes_neither_pitch_nor_velocity() {
         assert_eq!(rig.pitch(note.id), Some(60.0));
     }
 }
+
+/// A receiver follows per-note messages on twice as many numbers as it has notes, so it never
+/// drops a note that has had no Note Off, whatever is left fading.
+#[test]
+fn a_receiver_never_drops_a_note_that_is_down() {
+    const DAMPER: u8 = 64;
+    const SOSTENUTO: u8 = 66;
+    let mut released = 0;
+    for seed in 0..200 {
+        let mut random = SplitMix64(seed);
+        let notes = 1 + random.below(3) as usize;
+        let notes = midi1::Config::new(NonZeroUsize::new(notes).unwrap());
+        let mut rig = Rig::new(Config::new(notes, INITIAL));
+        for _ in 0..600 {
+            let on = random.below(3) as u8;
+            let number = 60 + random.below(8) as u8;
+            let id = 1 + random.below(u64::from(rig.next)) as u32;
+            let message = match random.below(16) {
+                0..5 => Some(note_on(number)),
+                5..8 => Some(note_off(number)),
+                8 => Some(control_change(DAMPER, if number < 64 { 127 } else { 0 })),
+                9 => Some(control_change(SOSTENUTO, if number < 64 { 127 } else { 0 })),
+                // All Notes Off, All Sound Off, Mono and Poly.
+                10 if number < 62 => Some(control_change(120 + 3 * (number - 60), 0)),
+                10 if number < 64 => Some(control_change(124 + 2 * (number - 62), 1)),
+                _ => None,
+            };
+            let events = if let Some(message) = message {
+                rig.send(on, message)
+            } else {
+                match random.below(5) {
+                    0 => rig.receiver.release(id),
+                    1 => rig.receiver.stop_fading(id),
+                    2 => rig.receiver.end(id),
+                    3 => rig.receiver.stop(id),
+                    _ => rig
+                        .receiver
+                        .receive_ignored_note_off(channel(on), key(number)),
+                }
+                Vec::new()
+            };
+            for event in events {
+                if let Event::PerNote(NoteEvent::Dropped { released: was, .. }) = event {
+                    assert!(was, "seed {seed}");
+                    released += 1;
+                }
+            }
+        }
+    }
+    // The room did run out.
+    assert!(released > 1000, "{released}");
+}

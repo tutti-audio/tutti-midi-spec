@@ -983,11 +983,16 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
             refused: Losses::ZERO,
             system: System::default(),
             output: Output {
-                // A note that sounds, and one that fades, may each keep values.
-                per_note: PerNoteState::new(
+                // A note that sounds, and one that fades, may each follow per-note messages
+                // and keep values.
+                per_note: PerNoteState::with_notes(
                     GroupsSpanned::MIN,
                     config.start.per_note_pitch_bend_sensitivity(),
                     config.per_note_values,
+                    config
+                        .channel_notes
+                        .notes
+                        .saturating_add(config.channel_notes.notes.get()),
                 )
                 .with_kept_room(2 * config.channel_notes.notes.get()),
                 out: Vec::with_capacity(config.max_events()),
