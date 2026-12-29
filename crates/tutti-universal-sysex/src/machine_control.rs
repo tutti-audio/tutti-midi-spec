@@ -636,6 +636,9 @@ impl Sequence<Command> {
     /// `destination` is one device, a group, or all devices. WAIT, RESUME and ASSIGN SYSTEM
     /// MASTER always go to all devices, whatever `destination` says (RP-013 pp.2 and 31).
     ///
+    /// Each of these is alone in its message. A list that was read can break that rule: it keeps
+    /// `destination`, since its other commands are not for every device.
+    ///
     /// The bytes are `7F`, the device ID, `06` and the commands. Send them as SysEx7 with
     /// [`sysex7::Packets::from_payload`](tutti_ump::sysex7::Packets::from_payload).
     ///
@@ -652,8 +655,9 @@ impl Sequence<Command> {
     /// ```
     #[must_use]
     pub fn payload(&self, destination: Recipient) -> Payload {
-        let destination = match self.iter().next() {
-            Some(Command::Wait | Command::Resume | Command::AssignSystemMaster(_)) => {
+        let mut commands = self.iter();
+        let destination = match (commands.next(), commands.next()) {
+            (Some(Command::Wait | Command::Resume | Command::AssignSystemMaster(_)), None) => {
                 Recipient::AllCall
             }
             _ => destination,

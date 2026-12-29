@@ -519,3 +519,32 @@ fn a_video_line_is_in_its_range() {
         invalid: &others(&second),
     });
 }
+
+/// WAIT, RESUME and ASSIGN SYSTEM MASTER go to all devices, each as the only command of its message (RP-013 pp.2, 31
+/// and the descriptions of `7C` and `7F`). A message that breaks that rule is written to the device it was read for:
+/// its other command, such as STOP, is not for all of them.
+#[test]
+fn only_a_lone_handshake_is_written_to_all_devices() {
+    use tutti_universal_sysex::{Read, read};
+    let written = |bytes: &[u8]| {
+        let payload = tutti_ump::sysex7::Payload::try_from(bytes).unwrap();
+        let Read::Universal(message) = read(payload) else {
+            panic!("{bytes:02X?} is a message");
+        };
+        let payload = message.payload();
+        payload
+            .as_slice()
+            .iter()
+            .map(|b| b.get())
+            .collect::<Vec<u8>>()
+    };
+    const STOP: u8 = 0x01;
+    for alone in [&[0x7C][..], &[0x7F], &[0x49, 0x01, 0x05]] {
+        let to = |device| [&[0x7F, device, 0x06], alone].concat();
+        assert_eq!(written(&to(5)), to(0x7F));
+        for mixed in [[alone, &[STOP]].concat(), [&[STOP], alone].concat()] {
+            let mixed = [&[0x7F, 5, 0x06], &mixed[..]].concat();
+            assert_eq!(written(&mixed), mixed);
+        }
+    }
+}
