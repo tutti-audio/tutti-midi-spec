@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `modulation_depth_range::to_data_entry` writes every range the data carries: it clamped at 127 semitones, and a range of 127.99 came back as 127.00.
 - **Breaking:** `SWITCH_CONTROLLERS` is `control_change::SWITCH_CONTROLLERS`, and no longer in `receiver`, so that it is there without the `receiver` feature.
 - **Breaking:** `receiver::Note` has a new field, `portamento_source`: the key a Portamento Control named for the strike.
 - `sysex::FRAMING_BYTES` is the two bytes around a System Exclusive message.
