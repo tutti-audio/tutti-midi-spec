@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `receiver::Checkpoint::for_unknown_instrument` and `mpe::Checkpoint::for_unknown_instrument` make the record of an instrument that another song may have left anywhere. `new` in their place gives no error and no count. The reverb and chorus parameters are compared by value alone.
 - **Breaking:** a device with no General MIDI (`receiver::Modes::Own`) ignores a Controller Destination Setting: its controllers do their own jobs and no routing moves its notes.
 - `receiver::Receiver::turn_voices_off` and `mpe::Receiver::turn_voices_off` return the pedals they lifted.
 - After `mpe::Receiver::system_reset`, `mpe::Changes::reset` names every channel.

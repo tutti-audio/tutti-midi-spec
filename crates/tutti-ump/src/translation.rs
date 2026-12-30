@@ -31,7 +31,7 @@ mod timed;
 mod translator;
 
 pub use timed::TimedTranslator;
-pub use translator::{Pushed, Translator, TranslatorChannel};
+pub use translator::{ParameterSelection, Pushed, Translator, TranslatorChannel};
 
 use crate::midi2;
 use crate::scale;

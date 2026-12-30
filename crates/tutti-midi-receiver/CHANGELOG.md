@@ -11,6 +11,8 @@
 
 ### Additions
 
+- `Checkpoint::for_unknown_instrument` makes the record of an instrument that another song may have left anywhere: a chase to it writes all the source was told, also at the value a receiver starts with. `Checkpoint::new` records an instrument at its start, so a player that is connected to one and takes `new` can leave those out (the Pitch Bend at its centre, no channel pressure, the mode the channel is in, what a Reset All Controllers put back), with no error and no count. `Receiver::has_unknown_start` says which of the two a record is.
+- A chase writes both halves of an RPN and of an NRPN, the kind that came last after the other, where it wrote the number selected. A half the target has and the source lacks is written as 127.
 - `PerNoteState::with_notes` makes a per-note state with room for a number of notes, where `new` has room on every note number.
 - `Receiver::turn_voices_off` returns the pedals it lifted, as `LiftedPedals`: the damper and the sostenuto, each with its channels.
 - `Receiver::managed_by` gives the channels a Manager Channel manages.

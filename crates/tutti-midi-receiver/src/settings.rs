@@ -175,6 +175,8 @@ pub struct ChannelSettings {
     per_note_pitch_bend_sensitivity: Semitones,
     /// The numbers a message, a reset or a setter has given a value.
     told: Set<ControllerNumber>,
+    /// Whether a message named the bank of the program.
+    bank_named: bool,
     /// Local Control (CC 122).
     local_control: bool,
     /// The items written since the settings were a start a chase knows, but for the
@@ -203,6 +205,7 @@ impl PartialEq for ChannelSettings {
             program,
             per_note_pitch_bend_sensitivity,
             told,
+            bank_named: _,
             local_control,
             written: _,
             moved_controllers: _,
@@ -279,6 +282,7 @@ impl ChannelSettings {
             program: None,
             per_note_pitch_bend_sensitivity: Semitones::new(48.0),
             told: Set::EMPTY,
+            bank_named: false,
             local_control: true,
             written: ItemSet::EMPTY,
             moved_controllers: false,
@@ -426,6 +430,8 @@ impl ChannelSettings {
         start: &Self,
         had_bank: Bank,
         waiting: Bank,
+        is_unknown_start: bool,
+        is_untold: bool,
     ) -> Option<ChannelVoice> {
         if self.program.is_none() && had.program.is_none() {
             return None;
@@ -435,11 +441,19 @@ impl ChannelSettings {
             .or(start.program)
             .map_or(U7::MIN, |program| program.number);
         let bank = self.bank_or(start.start_bank());
-        if had.program.is_some_and(|had| had.number == number) && bank == had_bank {
+        // A bank no message named goes unnamed while the channel is on it anyway.
+        let named = if is_unknown_start {
+            self.bank_named
+        } else {
+            self.program.is_some_and(|program| program.bank.is_some())
+        };
+        if !is_untold
+            && (!is_unknown_start || had.bank_named || !named)
+            && had.program.is_some_and(|had| had.number == number)
+            && bank == had_bank
+        {
             return None;
         }
-        // A bank no message named goes unnamed while the channel is on it anyway.
-        let named = self.program.is_some_and(|program| program.bank.is_some());
         Some(ChannelVoice::ProgramChange {
             program: number,
             bank: (named || had_bank != bank || waiting != bank).then_some(bank),
@@ -466,6 +480,7 @@ impl ChannelSettings {
     /// Takes a Program Change. One that names no bank keeps the bank (M2-104 section 7.4.9).
     pub(crate) fn set_program(&mut self, number: U7, bank: Option<Bank>) {
         self.write_value(ChannelValue::Program);
+        self.bank_named |= bank.is_some();
         let bank = bank.or_else(|| self.program.and_then(|program| program.bank));
         self.program = Some(Program { bank, number });
     }
@@ -1546,6 +1561,7 @@ impl ChannelSettings {
             program,
             per_note_pitch_bend_sensitivity,
             told,
+            bank_named: _,
             local_control,
             written: _,
             moved_controllers: _,

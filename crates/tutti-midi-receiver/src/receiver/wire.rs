@@ -7,7 +7,7 @@ use tutti_midi1::control_change::ControllerNumber;
 use tutti_midi1::{MidiChannel, U7, channel_voice};
 use tutti_ump::midi2::ChannelVoice;
 use tutti_ump::stream::Protocol;
-use tutti_ump::translation::Translation;
+use tutti_ump::translation::{ParameterSelection, Translation};
 use tutti_ump::{Address, Group, Message, Ump};
 
 /// One message of a chase or a report.
@@ -29,6 +29,62 @@ impl Wire {
             Some(Self::Control(msb_number, msb)),
             Some(Self::Control(lsb_number, lsb)),
         ]
+    }
+
+    /// The Control Changes that bring one kind of a target's parameter number from `had` to
+    /// `wanted`: none for a half it has. No message takes a half back, so one the target has and
+    /// `wanted` lacks becomes 127, as in the Null Function.
+    pub(super) fn halves(
+        is_registered: bool,
+        wanted: [Option<U7>; 2],
+        had: [Option<U7>; 2],
+    ) -> [Option<Self>; 2] {
+        let numbers = if is_registered {
+            [ControllerNumber::RPN_MSB, ControllerNumber::RPN_LSB]
+        } else {
+            [ControllerNumber::NRPN_MSB, ControllerNumber::NRPN_LSB]
+        };
+        let half = |at: usize| {
+            let half = wanted[at].or(had[at].map(|_| U7::MAX))?;
+            (had[at] != Some(half)).then_some(Self::Control(numbers[at], half))
+        };
+        let (msb, lsb) = (half(0), half(1));
+        if msb.is_some() {
+            [msb, lsb]
+        } else {
+            [lsb, None]
+        }
+    }
+
+    /// The kind of number the target selects by last, as [`halves`](Self::halves): where it has
+    /// both halves and another number came after them, one is said again.
+    pub(super) fn last_halves(
+        selection: ParameterSelection,
+        had: ParameterSelection,
+    ) -> [Option<Self>; 2] {
+        let (wanted, kept) = if selection.is_registered {
+            (selection.registered, had.registered)
+        } else {
+            (selection.assignable, had.assignable)
+        };
+        let messages = Self::halves(selection.is_registered, wanted, kept);
+        if messages == [None, None] && selection.is_registered != had.is_registered {
+            let [first, _] = Self::halves(selection.is_registered, wanted, [None; 2]);
+            return [first, None];
+        }
+        messages
+    }
+
+    /// The other kind of number, which goes before [`last_halves`](Self::last_halves).
+    pub(super) fn earlier_halves(
+        selection: ParameterSelection,
+        had: ParameterSelection,
+    ) -> [Option<Self>; 2] {
+        if selection.is_registered {
+            Self::halves(false, selection.assignable, had.assignable)
+        } else {
+            Self::halves(true, selection.registered, had.registered)
+        }
     }
 
     /// The Null Function by RPN, after which Data Entry reaches no parameter.

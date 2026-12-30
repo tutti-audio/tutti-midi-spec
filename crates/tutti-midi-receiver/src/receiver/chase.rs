@@ -13,12 +13,12 @@ use tutti_midi1::U7;
 use tutti_midi1::channel_mode::NumberOfChannels;
 use tutti_midi1::channel_voice::{self as midi1_voice, NoteNumber};
 use tutti_midi1::control_change::ControllerNumber;
-use tutti_midi1::parameter_number::{Nrpn, Rpn};
 use tutti_midi1::receiver::PedalsAndModes;
 use tutti_midi1::receiver::{ModeSettings, SWITCH_CONTROLLERS};
 use tutti_ump::midi2::{Bank, BendValue, ChannelVoice, ControlValue, PerNoteManagement};
 use tutti_ump::reserved::MaybeReserved;
 use tutti_ump::stream::Protocol;
+use tutti_ump::translation::ParameterSelection;
 use tutti_ump::{Address, Group, Message, Ump};
 
 use super::wire::Wire;
@@ -45,8 +45,10 @@ const NOTES: u32 = PARAMETERS + 2 * OWNER;
 const NOTE: u32 = 1024;
 /// The parameter selection, after all that selects one.
 const SELECTION: u32 = NOTES + KEYS * NOTE;
+/// The kind of number that came last, which Data Entry belongs to.
+const LAST_SELECTION: u32 = SELECTION + 1;
 /// The Data Entry LSB the next MSB takes, after the selection it belongs to.
-const DATA_LSB: u32 = SELECTION + 1;
+const DATA_LSB: u32 = LAST_SELECTION + 1;
 /// The bank that waits for a Program Change, after all that sends one.
 const BANK: u32 = DATA_LSB + 1;
 const CHANNEL: u32 = BANK + 1;
@@ -243,8 +245,10 @@ struct View<'a> {
     mode: ModeSettings,
     /// Whether the note rules have each of [`SWITCH_CONTROLLERS`] down.
     down: [bool; 6],
-    /// The parameter MIDI 1.0 input has selected.
-    selection: (Option<Rpn>, Option<Nrpn>),
+    /// The items the channel was told, also at the value it starts with.
+    told: ItemSet,
+    /// What MIDI 1.0 input has selected, or said half of.
+    selection: ParameterSelection,
     /// The Data Entry LSB the next MSB takes, where it takes one that came by MIDI 1.0.
     data_lsb: Option<U7>,
     /// Whether a Data Entry LSB sent now changes no value.
@@ -275,6 +279,10 @@ impl<Id: Copy + Eq + core::hash::Hash> End<'_, Id> {
         }
     }
 
+    fn is_start_unknown(&self) -> bool {
+        matches!(self, End::Of(receiver) if receiver.is_start_unknown)
+    }
+
     fn view(&self, channel: MidiChannel) -> View<'_> {
         match *self {
             End::Of(receiver) => View {
@@ -287,6 +295,7 @@ impl<Id: Copy + Eq + core::hash::Hash> End<'_, Id> {
                 }),
                 start: &receiver.starts[channel.index()],
                 settings: &receiver.channels[channel.index()],
+                told: receiver.stated[channel.index()],
                 mode: receiver.notes.mode_settings(channel),
                 down: receiver.switches(channel),
             },
@@ -294,7 +303,8 @@ impl<Id: Copy + Eq + core::hash::Hash> End<'_, Id> {
                 settings: &starts[channel.index()],
                 mode: modes(channel),
                 down: [false; 6],
-                selection: (None, None),
+                told: ItemSet::EMPTY,
+                selection: ParameterSelection::NONE,
                 data_lsb: None,
                 takes_data_lsb: false,
                 waiting: None,
@@ -374,7 +384,14 @@ fn walk<S: Copy + Eq + core::hash::Hash, T: Copy + Eq + core::hash::Hash>(
         let base = u32::from(channel.get()) * CHANNEL;
         let at = from.saturating_sub(base);
         let place = |slot: u32| CHANNELS + base + slot;
+        let is_unknown_start = target.is_start_unknown();
         let (source, target) = (source.view(channel), target.view(channel));
+        // What the source was told and the target never was, at whatever value.
+        let untold = if is_unknown_start {
+            source.told.difference(target.told)
+        } else {
+            ItemSet::EMPTY
+        };
         // Worked out where the walk asks, which for most places it does not: the bank an end's
         // next Program Change picks from, where a Bank Select that waits says another than the
         // one the channel is on, and the Program Change the target lacks.
@@ -383,9 +400,14 @@ fn walk<S: Copy + Eq + core::hash::Hash, T: Copy + Eq + core::hash::Hash>(
         let program_change = || {
             let had = bank(&target);
             let waiting = if midi1 { waits(&target) } else { had };
-            source
-                .settings
-                .program_change(target.settings, source.start, had, waiting)
+            source.settings.program_change(
+                target.settings,
+                source.start,
+                had,
+                waiting,
+                is_unknown_start,
+                untold.contains(ChannelItem::Value(ChannelValue::Program)),
+            )
         };
         // What a write may have moved from the start both ends descend from. Where neither
         // end was written and nothing else of the channel differs, there is nothing to
@@ -402,6 +424,7 @@ fn walk<S: Copy + Eq + core::hash::Hash, T: Copy + Eq + core::hash::Hash>(
         if skip
             && unwritten
             && no_values
+            && untold.is_empty()
             && source.mode == target.mode
             && source.down == target.down
             && (!midi1
@@ -422,7 +445,8 @@ fn walk<S: Copy + Eq + core::hash::Hash, T: Copy + Eq + core::hash::Hash>(
             let modes = [
                 (source.mode.omni != target.mode.omni, ChannelValue::Omni),
                 (source.mode.mono != target.mode.mono, ChannelValue::Mono),
-            ];
+            ]
+            .map(|(differs, value)| (differs || untold.contains(ChannelItem::Value(value)), value));
             for (slot, (differs, value)) in (0..).zip(modes) {
                 if at <= slot
                     && differs
@@ -441,6 +465,14 @@ fn walk<S: Copy + Eq + core::hash::Hash, T: Copy + Eq + core::hash::Hash>(
                 source
                     .settings
                     .differences_of(target.settings, of, &mut items);
+            }
+            items |= untold;
+            for of_mode in [
+                ChannelValue::Omni,
+                ChannelValue::Mono,
+                ChannelValue::PortamentoSource,
+            ] {
+                items.remove(ChannelItem::Value(of_mode));
             }
             // By the bank it plays, not by whether a message named it.
             let program = ChannelItem::Value(ChannelValue::Program);
@@ -523,9 +555,14 @@ fn walk<S: Copy + Eq + core::hash::Hash, T: Copy + Eq + core::hash::Hash>(
         }
         for (first, owner) in (0..).zip(Parameter::owners(channel.index())) {
             let owner_at = PARAMETERS + first * OWNER;
+            // The numbers of the places before `at` are passed, and all of them where it is later.
+            let from_id = at.saturating_sub(owner_at);
+            if from_id >= OWNER {
+                continue;
+            }
             let mut parameter = |id: u16, value: ControlValue, had: Option<ControlValue>| {
                 let slot = owner_at + u32::from(id);
-                if slot < at || had == Some(value) {
+                if had == Some(value) {
                     return ControlFlow::Continue(());
                 }
                 let Some(parameter) = Parameter::from_place(owner, id) else {
@@ -546,8 +583,8 @@ fn walk<S: Copy + Eq + core::hash::Hash, T: Copy + Eq + core::hash::Hash>(
             // and are merged as they are, so that a chase that stops at a place passes none.
             // What the target was told and the source never goes back to the default, where the
             // parameter has one.
-            let mut wanted = parameters_of(wanted_pools, owner).peekable();
-            let mut kept = parameters_of(kept_pools, owner).peekable();
+            let mut wanted = parameters_of(wanted_pools, owner, from_id).peekable();
+            let mut kept = parameters_of(kept_pools, owner, from_id).peekable();
             loop {
                 let id = match (wanted.peek(), kept.peek()) {
                     (Some(&(wanted, _)), Some(&(kept, _))) => wanted.min(kept),
@@ -593,20 +630,15 @@ fn walk<S: Copy + Eq + core::hash::Hash, T: Copy + Eq + core::hash::Hash>(
         }
         // Where the target's selection is not the source's, which the parameters above leave.
         if midi1 && at <= SELECTION {
-            let had = target.selection;
-            if had != source.selection {
-                let messages = match source.selection {
-                    (Some(rpn), _) => Wire::selection(
-                        (ControllerNumber::RPN_MSB, rpn.bank()),
-                        (ControllerNumber::RPN_LSB, rpn.index()),
-                    ),
-                    (None, Some(nrpn)) => Wire::selection(
-                        (ControllerNumber::NRPN_MSB, nrpn.bank()),
-                        (ControllerNumber::NRPN_LSB, nrpn.index()),
-                    ),
-                    (None, None) => Wire::null_registered(),
-                };
+            let messages = Wire::earlier_halves(source.selection, target.selection);
+            if messages != [None, None] {
                 wire(place(SELECTION + 1), channel, messages)?;
+            }
+        }
+        if midi1 && at <= LAST_SELECTION {
+            let messages = Wire::last_halves(source.selection, target.selection);
+            if messages != [None, None] {
+                wire(place(LAST_SELECTION + 1), channel, messages)?;
             }
         }
         // A Data Entry MSB by itself takes the LSB read last, so the target reads the
@@ -642,14 +674,16 @@ fn walk<S: Copy + Eq + core::hash::Hash, T: Copy + Eq + core::hash::Hash>(
     ControlFlow::Continue(())
 }
 
-/// The parameters an end keeps for `owner`, by number.
+/// The parameters an end keeps for `owner`, by number, from `from_id` on.
 fn parameters_of<'a>(
     pools: Option<(&'a ValuePool, &'a ValuePool)>,
     owner: usize,
+    from_id: u32,
 ) -> impl Iterator<Item = (u16, ControlValue)> + 'a {
     pools
         .into_iter()
         .flat_map(move |(parameters, _)| parameters.iter(owner))
+        .skip_while(move |&(id, _)| u32::from(id) < from_id)
 }
 
 /// Messages of channel voice, as the walk hands them out.
@@ -1281,15 +1315,11 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
     }
 
     /// The parameter MIDI 1.0 input has selected on `channel`.
-    fn selection(&self, channel: MidiChannel) -> (Option<Rpn>, Option<Nrpn>) {
-        let address = Address {
+    fn selection(&self, channel: MidiChannel) -> ParameterSelection {
+        self.translator.selection(Address {
             group: self.group,
             channel,
-        };
-        (
-            self.translator.selected_registered(address),
-            self.translator.selected_assignable(address),
-        )
+        })
     }
 
     /// The Data Entry LSB the next MSB on `channel` takes: a selected generator's last one, or

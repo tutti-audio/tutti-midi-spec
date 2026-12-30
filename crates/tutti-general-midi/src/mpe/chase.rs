@@ -93,10 +93,28 @@ pub struct Checkpoint<L = Zones> {
 
 impl<L: Layout> Checkpoint<L> {
     /// A record of a fresh receiver built with `config`, in no zone.
+    ///
+    /// For an instrument that another song may have left anywhere, use
+    /// [`for_unknown_instrument`](Self::for_unknown_instrument). `new` there gives no error and no
+    /// count: the chase can only leave out what the source was told at a start value.
     #[must_use]
     pub fn new(config: Config) -> Self {
+        Self::with(general_midi::Checkpoint::new(config))
+    }
+
+    /// Returns the record of an instrument that may stand anywhere, as
+    /// [`general_midi::Checkpoint::for_unknown_instrument`] does.
+    ///
+    /// A player that takes [`new`](Self::new) in its place gets no error and no count: its chase
+    /// can leave out what was told at a start value.
+    #[must_use]
+    pub fn for_unknown_instrument(config: Config) -> Self {
+        Self::with(general_midi::Checkpoint::for_unknown_instrument(config))
+    }
+
+    fn with(record: general_midi::Checkpoint) -> Self {
         Self {
-            record: general_midi::Checkpoint::new(config),
+            record,
             initialized: None,
             zones: None,
             monophonic: [false; CHANNELS],

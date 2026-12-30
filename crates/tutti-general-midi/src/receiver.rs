@@ -1418,6 +1418,10 @@ pub struct Checkpoint {
 impl Checkpoint {
     /// Returns a record of a fresh receiver built with `config`. It allocates.
     ///
+    /// For an instrument that another song may have left anywhere, use
+    /// [`for_unknown_instrument`](Self::for_unknown_instrument). `new` there gives no error and no
+    /// count: the chase can only leave out what the source was told at a start value.
+    ///
     /// # Examples
     ///
     /// ```
@@ -1432,7 +1436,26 @@ impl Checkpoint {
     /// ```
     #[must_use]
     pub fn new(config: Config) -> Self {
-        let mut universal = universal_receiver::Checkpoint::new(config.own_universal_config());
+        let universal = universal_receiver::Checkpoint::new(config.own_universal_config());
+        Self::with(config, universal)
+    }
+
+    /// Returns the record of an instrument that may stand anywhere, as
+    /// [`universal_receiver::Checkpoint::for_unknown_instrument`] does.
+    ///
+    /// The reverb and chorus parameters are compared by value alone, so one that a message put at
+    /// its start is not written.
+    ///
+    /// A player that takes [`new`](Self::new) in its place gets no error and no count: its chase
+    /// can leave out what was told at a start value.
+    #[must_use]
+    pub fn for_unknown_instrument(config: Config) -> Self {
+        let universal = config.own_universal_config();
+        let universal = universal_receiver::Checkpoint::for_unknown_instrument(universal);
+        Self::with(config, universal)
+    }
+
+    fn with(config: Config, mut universal: universal_receiver::Checkpoint) -> Self {
         let mut state = State::new();
         let record = universal.record_mut();
         state.enter(&config, record, Status::Initialized, &mut |_| {});

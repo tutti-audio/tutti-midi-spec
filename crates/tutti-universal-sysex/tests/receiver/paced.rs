@@ -797,3 +797,37 @@ fn a_record_that_skips_a_routing_is_left_it() {
     );
     assert_ne!(left.poly_pressure, Ranges::default());
 }
+
+/// A Master Volume at full and a tuning at its centre say something to an instrument an earlier
+/// song left elsewhere, and are sent once.
+#[test]
+fn master_settings_stated_at_their_start_are_chased_to_an_unknown_instrument() {
+    let mut source = Receiver::<u32>::new(Group::MIN, nrpn_config());
+    for message in [
+        device_control::Message::MasterVolume(U14::MAX),
+        device_control::Message::MasterFineTuning(U14::CENTER),
+    ] {
+        hear(
+            &mut source,
+            sent(Recipient::AllCall, device_control(message)),
+        );
+    }
+    let messages = |told: &mut Checkpoint| {
+        let mut count = 0;
+        let flow = source.chase_paced(told, &mut ChaseCursor::default(), |packet| {
+            // Each is a payload of six bytes, so one packet.
+            assert!(
+                matches!(packet.decode(), Ok(Message::SysEx7(..))),
+                "{packet:?}"
+            );
+            count += 1;
+            ControlFlow::Continue(())
+        });
+        assert_eq!(flow, Ok(ControlFlow::Continue(())));
+        count
+    };
+    let mut unknown = Checkpoint::for_unknown_instrument(nrpn_config());
+    assert_eq!(messages(&mut unknown), 2);
+    assert_eq!(messages(&mut unknown), 0);
+    assert_eq!(messages(&mut Checkpoint::new(nrpn_config())), 0);
+}

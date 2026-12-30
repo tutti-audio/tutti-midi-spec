@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `translation::Translator::selection` returns the halves of the RPN and of the NRPN a channel was given, and which kind came last, as a `ParameterSelection`.
 - `Message::can_release` says whether a message can end a note or lift a pedal: a Note Off, a lift of the damper, the sostenuto or Hold 2, a Channel Mode message that ends notes or Reset All Controllers, and System Reset.
 - `sender::Record::release_pending` offers only what is pending, where `release` offers all, so one refused Note Off ends one note.
 - `sender::Record::remaining_capacity` says how many Note Ons `send` takes before it refuses one, the places of silenced notes counted.

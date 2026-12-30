@@ -1316,24 +1316,43 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
         let wanted = source.0.map_or_else(Master::new, |source| source.master);
         let kept = record.master;
         let mut one = MasterSettings::default();
+        // What the source was told and a target that may stand anywhere never was.
+        let untold = |of: fn(&MasterSettings) -> bool| {
+            record.channel_voice.has_unknown_start()
+                && source.0.is_some_and(|source| of(&source.master_stated))
+                && !of(&record.master_stated)
+        };
         let (differs, setting) = match place {
             0 | 1 => {
                 let slot = usize::from(place == 1);
+                let untold = untold(if slot == 0 {
+                    |of| of.volume[0]
+                } else {
+                    |of| of.volume[1]
+                });
                 (
-                    wanted.volumes()[slot] != kept.volumes()[slot],
+                    untold || wanted.volumes()[slot] != kept.volumes()[slot],
                     &mut one.volume[slot],
                 )
             }
             2 | 3 => {
                 let slot = usize::from(place == 3);
+                let untold = untold(if slot == 0 {
+                    |of| of.balance[0]
+                } else {
+                    |of| of.balance[1]
+                });
                 (
-                    wanted.balances()[slot] != kept.balances()[slot],
+                    untold || wanted.balances()[slot] != kept.balances()[slot],
                     &mut one.balance[slot],
                 )
             }
-            4 => (wanted.fine_tuning() != kept.fine_tuning(), &mut one.fine),
+            4 => (
+                untold(|of| of.fine) || wanted.fine_tuning() != kept.fine_tuning(),
+                &mut one.fine,
+            ),
             _ => (
-                wanted.coarse_tuning() != kept.coarse_tuning(),
+                untold(|of| of.coarse) || wanted.coarse_tuning() != kept.coarse_tuning(),
                 &mut one.coarse,
             ),
         };
