@@ -221,3 +221,44 @@ fn no_message_allocates() {
     assert_eq!(copied, events);
     assert_ne!(receiver.losses(), Losses::ZERO, "and fills the receiver");
 }
+
+/// With every number it has room for taken by a note left fading, further notes drop the oldest,
+/// with no allocation, on the receiver and on its clone.
+#[test]
+fn a_full_per_note_room_allocates_nothing() {
+    let notes = midi1::Config::new(NonZeroUsize::new(2).unwrap());
+    let config = Config::new(notes, INITIAL);
+    let mut receiver = Receiver::<u32>::new(Group::MIN, config);
+    let mut copy = receiver.clone();
+    assert_no_alloc(|| {
+        for receiver in [&mut receiver, &mut copy] {
+            let mut dropped = 0;
+            for id in 0..200 {
+                let on = channel((id % 3) as u8);
+                let number = 40 + (id % 7) as u8;
+                for message in [
+                    note_on(number),
+                    ChannelVoice::PolyPressure {
+                        note: key(number),
+                        value: ControlValue::MAX,
+                    },
+                    note_off(number),
+                    PerNoteManagement::Reset.voice(key(number)),
+                ] {
+                    receiver.receive(on, message, id, |_| None);
+                    let mut count = 0;
+                    while let Some(event) = receiver.next_event() {
+                        count += 1;
+                        dropped +=
+                            usize::from(matches!(event, Event::PerNote(NoteEvent::Dropped { .. })));
+                    }
+                    assert!(count <= config.max_events());
+                }
+                if id % 50 == 49 {
+                    receiver.reset();
+                }
+            }
+            assert!(dropped > 100);
+        }
+    });
+}

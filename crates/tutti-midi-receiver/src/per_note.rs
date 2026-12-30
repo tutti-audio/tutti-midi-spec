@@ -1,5 +1,6 @@
 use alloc::vec;
 use alloc::vec::Vec;
+use core::num::NonZeroUsize;
 use tutti_midi1::MidiChannel;
 use tutti_midi1::channel_voice::NoteNumber;
 use tutti_midi1::parameter_number::Rpn;
@@ -94,11 +95,23 @@ const NOTE_VALUES: usize = 2 + OTHER_REGISTERED + 256;
 /// It is the larger of a Per-Note Management Reset of [`LIVE_NOTES`] notes that had every value,
 /// and two events for each note of a channel, as a pressure taken away and the pitch that goes
 /// with it.
-pub const MAX_EVENTS: usize = {
-    let reset = LIVE_NOTES * NOTE_VALUES;
-    let channel = 2 * KEYS * LIVE_NOTES;
+pub const MAX_EVENTS: usize = event_capacity(KEYS, NOTE_VALUES);
+
+/// The most events one call can return from a state with room for `notes` notes at once
+/// ([`PerNoteState::with_notes`]) and `values` values.
+const fn event_capacity(notes: usize, values: usize) -> usize {
+    // A note can have the pitch of its Note On beside the values its number stores.
+    let told = if values < NOTE_VALUES {
+        values + 1
+    } else {
+        NOTE_VALUES
+    };
+    // The notes of a channel are on at most this many numbers.
+    let numbers = if notes < KEYS { notes } else { KEYS };
+    let reset = LIVE_NOTES * told;
+    let channel = 2 * numbers * LIVE_NOTES;
     if reset > channel { reset } else { channel }
-};
+}
 
 /// A per-note knob and its value, as a note reads it (M2-104 section 7.4).
 ///
@@ -237,10 +250,15 @@ pub enum NoteEvent<Id> {
         /// Its note number.
         note: NoteNumber,
     },
-    /// A note was put out to make room for a new note of its number, whose
-    /// [`Started`](Self::Started) follows.
+    /// A note was put out to make room for a new note, whose [`Started`](Self::Started)
+    /// follows.
     ///
-    /// Nothing the state is told reaches it any more.
+    /// The new note has its number: a number keeps [`LIVE_NOTES`]. Or, in a state made by
+    /// [`with_notes`](PerNoteState::with_notes) with no room left, it has another number and
+    /// every note of this one is put out.
+    ///
+    /// Nothing the state is told reaches it any more. A receiver drops no
+    /// sounding note for another number's while its key is down or a pedal keeps it.
     Dropped {
         /// Your name for the note.
         id: Id,
@@ -365,13 +383,24 @@ struct Entry<Id> {
     /// Its [`per_note_bend`](crate::NotePitch::per_note_bend): everything that bends it alone
     /// (`None`: nothing does). A detached note keeps what it had.
     bend: Option<Semitones>,
-    /// It has had its Note Off.
-    released: bool,
+    hold: Hold,
     /// A Detach: it takes no more per-note values, and has what it had of its own then.
     detached: bool,
     /// Where its [`manager::KeptValues`] are, once it has any, or
     /// [`manager::NO_PLACE`]: an entry stays small for a receiver without Manager Channels.
     kept_at: Option<manager::PlaceIndex>,
+}
+
+/// What holds a note.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Hold {
+    /// It has had no Note Off.
+    Down,
+    /// It has had its Note Off, or its key was lifted by a message, and it has not been let go:
+    /// mostly as a pedal keeps it.
+    Sustained,
+    /// It has had its Note Off, or was released without one, and nothing keeps it.
+    LetGo,
 }
 
 /// What is left of a note that a newer one of its number took the place of.
@@ -389,6 +418,26 @@ struct Live<Id> {
 }
 
 impl<Id: Copy + Eq + core::hash::Hash> Live<Id> {
+    fn has_notes_down(&self) -> bool {
+        self.notes
+            .iter()
+            .flatten()
+            .any(|entry| entry.hold == Hold::Down)
+    }
+
+    /// Whether some note's key is down or a pedal keeps it.
+    fn has_notes_sustained_or_down(&self) -> bool {
+        self.notes
+            .iter()
+            .flatten()
+            .any(|entry| entry.hold != Hold::LetGo)
+    }
+
+    fn has(&self, id: Id, hold: impl Fn(Hold) -> bool) -> bool {
+        let mut notes = self.notes.iter().flatten();
+        notes.any(|entry| entry.id == id && hold(entry.hold))
+    }
+
     const NONE: Self = Live {
         notes: [None; LIVE_NOTES],
     };
@@ -429,7 +478,7 @@ impl<Id: Copy + Eq + core::hash::Hash> Live<Id> {
         if self.notes.iter().all(Option::is_some) {
             dropped = self.notes[0].map(|stored| Dropped {
                 id: stored.id,
-                released: stored.released,
+                released: stored.hold != Hold::Down,
                 kept_at: stored.kept_at,
             });
             self.remove_at(0);
@@ -457,14 +506,14 @@ impl<Id: Copy + Eq + core::hash::Hash> Live<Id> {
         removed
     }
 
-    /// The oldest note without a Note Off takes one.
-    fn take_note_off(&mut self) -> Option<Id> {
+    /// The oldest note without a Note Off takes one, which leaves its key `key`.
+    fn take_note_off(&mut self, hold: Hold) -> Option<Id> {
         let entry = self
             .notes
             .iter_mut()
             .flatten()
-            .find(|stored| !stored.released)?;
-        entry.released = true;
+            .find(|stored| stored.hold == Hold::Down)?;
+        entry.hold = hold;
         Some(entry.id)
     }
 
@@ -639,7 +688,10 @@ fn pitch_control(
 /// # Memory
 ///
 /// [`new`](Self::new) allocates a few hundred KiB for each Group (128 notes on 16 channels) and
-/// eight bytes for each value it has room for. Nothing allocates after it.
+/// eight bytes for each value it has room for. Most of that is for the notes themselves, up to
+/// [`LIVE_NOTES`] on every Note Number. [`with_notes`](Self::with_notes) makes room for the number
+/// of notes you name, and takes two bytes for each Note Number without one. Nothing allocates
+/// after either.
 ///
 /// A note is found by its id in a table with room for every note there can be, so finding one
 /// costs the same however many there are. That is what `Id` is [`Hash`](core::hash::Hash) for.
@@ -654,7 +706,7 @@ pub struct PerNoteState<Id> {
     /// `(group * 16 + channel) * 128 + note`.
     values: ValuePool,
     /// The notes of each that respond, numbered as the lists of `values`.
-    live: Vec<Live<Id>>,
+    live: live::LiveNotes<Id>,
     /// The number each live note is one of, by its id: the notes of `live`, one node each.
     ids: Ids<Id>,
     /// Each channel's Per-Note Pitch Bend sensitivity, `group * 16 + channel`.
@@ -698,7 +750,10 @@ impl<Id: Copy + Eq + core::hash::Hash> PerNoteState<Id> {
     /// Creates the state for `groups` Groups, with room for `capacity` values between them.
     ///
     /// Every channel's Per-Note Pitch Bend Sensitivity starts at `default_range` (section 7.4.13
-    /// gives no default). This is the only call that allocates.
+    /// gives no default). Nothing allocates after this call.
+    ///
+    /// Every Note Number has room for [`LIVE_NOTES`] notes, so the notes of one number never
+    /// drop those of another. [`with_notes`](Self::with_notes) takes less memory.
     ///
     /// A message or note for a Group past `groups` is ignored: the calls return no events, and
     /// [`receive_note_off`](Self::receive_note_off) returns `None`.
@@ -728,20 +783,91 @@ impl<Id: Copy + Eq + core::hash::Hash> PerNoteState<Id> {
     /// ```
     #[must_use]
     pub fn new(groups: GroupsSpanned, default_range: Semitones, capacity: PerNoteCapacity) -> Self {
+        let numbers = usize::from(groups.get()) * CHANNELS * KEYS;
+        Self::sized(groups, default_range, capacity, numbers)
+    }
+
+    /// Creates the state as [`new`](Self::new) does, with room for `notes` notes at once.
+    ///
+    /// The notes may be on any Note Numbers, so as many numbers as `notes` can have notes at a
+    /// time. A number still keeps at most [`LIVE_NOTES`]. A number gives up its room when its
+    /// last note has [ended](Self::end). Count the notes that are still fading too: a note keeps
+    /// its room from its start to its end.
+    ///
+    /// When there is no room for a note of another number, [`start`](Self::start) drops every
+    /// note of one number and reports each as [`NoteEvent::Dropped`], before the new note's
+    /// [`NoteEvent::Started`]. It takes a number whose notes have all had their Note Off, the one
+    /// whose last start or Note Off is longest ago. Only where every number has a note that has
+    /// had none does it take one of those, again the longest ago, and each such note is counted
+    /// in [`Losses::evicted`].
+    ///
+    /// Values are not notes: a number with no note takes and keeps them as before.
+    ///
+    /// Finding the number to drop reads each of the `notes` places once, and only a start that
+    /// needs one does it.
+    ///
+    /// # Examples
+    ///
+    /// Room for two notes, and a third key:
+    ///
+    /// ```
+    /// use core::num::NonZeroUsize;
+    /// use tutti_midi_receiver::midi1::{MidiChannel, channel_voice::NoteNumber};
+    /// use tutti_midi_receiver::{NoteEvent, PerNoteCapacity, PerNoteState};
+    /// use tutti_ump::Address;
+    /// use tutti_ump::function_block::GroupsSpanned;
+    /// use tutti_ump::midi2::Attribute;
+    /// use tutti_ump::tutti_units::Semitones;
+    ///
+    /// let mut notes = PerNoteState::<u32>::with_notes(
+    ///     GroupsSpanned::MIN,
+    ///     Semitones::new(48.0),
+    ///     PerNoteCapacity::DEFAULT,
+    ///     NonZeroUsize::new(2).unwrap(),
+    /// );
+    /// let address = Address::from(MidiChannel::MIN);
+    /// let key = |number| NoteNumber::new(number).unwrap();
+    /// notes.start(address, key(60), Attribute::NoAttributeData, 1);
+    /// notes.start(address, key(62), Attribute::NoAttributeData, 2);
+    /// notes.receive_note_off(address, key(62));
+    ///
+    /// let events = notes.start(address, key(64), Attribute::NoAttributeData, 3);
+    /// let dropped = NoteEvent::Dropped { id: 2, note: key(62), released: true };
+    /// assert_eq!(events[0], dropped);
+    /// ```
+    #[must_use]
+    pub fn with_notes(
+        groups: GroupsSpanned,
+        default_range: Semitones,
+        capacity: PerNoteCapacity,
+        notes: NonZeroUsize,
+    ) -> Self {
+        Self::sized(groups, default_range, capacity, notes.get())
+    }
+
+    fn sized(
+        groups: GroupsSpanned,
+        default_range: Semitones,
+        capacity: PerNoteCapacity,
+        notes: usize,
+    ) -> Self {
         let groups = usize::from(groups.get());
+        let live = live::LiveNotes::new(groups * CHANNELS * KEYS, notes);
+        let ids = Ids::new(live.note_capacity());
+        let events = event_capacity(notes, usize::from(capacity.get()));
         Self {
             groups,
             default_range,
             values: ValuePool::new(groups * CHANNELS * KEYS, capacity.get()),
-            live: vec![Live::NONE; groups * CHANNELS * KEYS],
-            ids: Ids::new(groups * CHANNELS * KEYS * LIVE_NOTES),
+            live,
+            ids,
             ranges: vec![default_range; groups * CHANNELS],
             pressure_ranges: vec![Semitones::new(0.0); groups * CHANNELS],
             managers: manager::Managers::NONE,
             sounding: [0; CHANNELS],
             places: manager::KeptPlaces::NONE,
             losses: Losses::ZERO,
-            out: Vec::with_capacity(MAX_EVENTS),
+            out: Vec::with_capacity(events),
         }
     }
 
@@ -790,7 +916,7 @@ impl<Id: Copy + Eq + core::hash::Hash> PerNoteState<Id> {
             groups: 1,
             default_range,
             values: ValuePool::new(CHANNELS * KEYS, capacity.get()),
-            live: Vec::new(),
+            live: live::LiveNotes::new(0, 0),
             ids: Ids::new(0),
             ranges: vec![default_range; CHANNELS],
             pressure_ranges: vec![Semitones::new(0.0); CHANNELS],
@@ -996,17 +1122,21 @@ impl<Id: Copy + Eq + core::hash::Hash> PerNoteState<Id> {
         if let Some(keys) = self.sounding.get_mut(at / KEYS) {
             *keys |= 1 << (at % KEYS);
         }
-        let dropped = self.live.get_mut(at).and_then(|live| {
-            live.push(Entry {
+        if let Some(other) = self.live.number_to_drop(at) {
+            self.drop_number(other);
+        }
+        let dropped = self.live.push(
+            at,
+            Entry {
                 id,
                 own_pitch,
                 tuning,
                 bend,
-                released: false,
+                hold: Hold::Down,
                 detached: false,
                 kept_at: None,
-            })
-        });
+            },
+        );
         if let Some(Dropped {
             id,
             released,
@@ -1019,7 +1149,7 @@ impl<Id: Copy + Eq + core::hash::Hash> PerNoteState<Id> {
             self.out.push(NoteEvent::Dropped { id, note, released });
         }
         // A record of what was sent tracks no note.
-        if at < self.live.len() {
+        if self.live.note_capacity() != 0 {
             self.ids.insert(id, at);
         }
         self.out.push(NoteEvent::Started { id, address, note });
@@ -1037,6 +1167,26 @@ impl<Id: Copy + Eq + core::hash::Hash> PerNoteState<Id> {
             self.out.push(NoteEvent::Control { id, note, control });
         }
         &self.out
+    }
+
+    /// Drops every note of number `at`, and reports each.
+    fn drop_number(&mut self, at: usize) {
+        let Some(live) = self.live.get_mut(at) else {
+            return;
+        };
+        let gone = core::mem::replace(live, Live::NONE);
+        self.live.notes_removed(at);
+        let note = Self::key(at);
+        for entry in gone.notes.iter().flatten() {
+            self.ids.remove(entry.id, at);
+            self.places.free(entry.kept_at);
+            let (id, released) = (entry.id, entry.hold != Hold::Down);
+            self.losses += Losses::evicted(u64::from(!released));
+            self.out.push(NoteEvent::Dropped { id, note, released });
+        }
+        if let Some(keys) = self.sounding.get_mut(at / KEYS) {
+            *keys &= !(1 << (at % KEYS));
+        }
     }
 
     /// Changes the tuning of note `id`, and returns its new pitch if you need to be told.
@@ -1123,7 +1273,15 @@ impl<Id: Copy + Eq + core::hash::Hash> PerNoteState<Id> {
     /// ```
     pub fn receive_note_off(&mut self, address: Address, note: NoteNumber) -> Option<Id> {
         let at = self.slot(address, note)?;
-        self.live.get_mut(at)?.take_note_off()
+        self.live.take_note_off(at, Hold::LetGo)
+    }
+
+    /// As [`receive_note_off`](Self::receive_note_off) for a Note Off that ends no sound: the
+    /// note is not let go.
+    pub(crate) fn receive_ignored_note_off(&mut self, address: Address, note: NoteNumber) {
+        if let Some(at) = self.slot(address, note) {
+            self.live.take_note_off(at, Hold::Sustained);
+        }
     }
 
     /// The number's stored Per-Note Pitch Bend over the channel's sensitivity.
@@ -1471,14 +1629,14 @@ impl<Id: Copy + Eq + core::hash::Hash> PerNoteState<Id> {
             return &self.out;
         };
         for at in channel * KEYS..(channel + 1) * KEYS {
-            let notes = self.live.get_mut(at).into_iter();
-            for entry in notes.flat_map(|live| live.notes.iter_mut().flatten()) {
-                if !entry.released {
-                    entry.released = true;
-                    let (id, note) = (entry.id, Self::key(at));
-                    self.out.push(NoteEvent::Released { id, note });
-                }
-            }
+            let note = Self::key(at);
+            let out = &mut self.out;
+            self.live.set_hold(
+                at,
+                |entry| entry.hold == Hold::Down,
+                Hold::LetGo,
+                |id| out.push(NoteEvent::Released { id, note }),
+            );
         }
         &self.out
     }
@@ -1488,9 +1646,7 @@ impl<Id: Copy + Eq + core::hash::Hash> PerNoteState<Id> {
     /// See the example on [`release_channel`](Self::release_channel).
     #[must_use]
     pub fn has_notes_down(&self) -> bool {
-        self.live
-            .iter()
-            .any(|live| live.notes.iter().flatten().any(|entry| !entry.released))
+        self.live.iter().any(Live::has_notes_down)
     }
 
     /// Says note `id` has fully ended, so that nothing reaches it any more.
@@ -1528,6 +1684,7 @@ impl<Id: Copy + Eq + core::hash::Hash> PerNoteState<Id> {
             {
                 *keys &= !(1 << (at % KEYS));
             }
+            self.live.notes_removed(at);
         }
     }
 }
@@ -1602,17 +1759,6 @@ impl<Id: Copy + Eq + core::hash::Hash> PerNoteState<Id> {
         }
         self.ranges[channel] = self.default_range;
         self.pressure_ranges[channel] = Semitones::new(0.0);
-    }
-
-    /// The numbers of `address`'s channel, or none for a Group the state is not sized for.
-    fn channel_slots_mut(&mut self, address: Address) -> &mut [Live<Id>] {
-        match self.channel_index(address) {
-            Some(channel) => self
-                .live
-                .get_mut(channel * KEYS..(channel + 1) * KEYS)
-                .unwrap_or_default(),
-            None => &mut [],
-        }
     }
 
     /// The Note Number note `id` of `address` was started on.
@@ -1696,20 +1842,47 @@ impl<Id: Copy + Eq + core::hash::Hash> PerNoteState<Id> {
 
     /// Every note of `address`'s channel that `is_down` does not answer for has had its Note
     /// Off.
-    pub(crate) fn release_unless(&mut self, address: Address, is_down: impl Fn(Id) -> bool) {
-        for live in self.channel_slots_mut(address) {
-            for entry in live.notes.iter_mut().flatten() {
-                entry.released |= !is_down(entry.id);
-            }
+    pub(crate) fn note_off_unless(&mut self, address: Address, is_down: impl Fn(Id) -> bool) {
+        let Some(channel) = self.channel_index(address) else {
+            return;
+        };
+        for at in channel * KEYS..(channel + 1) * KEYS {
+            let ended = |entry: &Entry<Id>| entry.hold == Hold::Down && !is_down(entry.id);
+            self.live.set_hold(at, ended, Hold::Sustained, |_| {});
         }
     }
 
-    /// Note `id` of `address` has had its Note Off.
-    pub(crate) fn release(&mut self, address: Address, id: Id) {
-        for live in self.channel_slots_mut(address) {
-            if let Some(entry) = live.note_mut(id) {
-                entry.released = true;
-            }
+    /// Note `id` of `address` has had its Note Off. A pedal may keep it: [`let_go`] says when
+    /// nothing does.
+    ///
+    /// [`let_go`]: Self::let_go
+    pub(crate) fn note_off(&mut self, address: Address, id: Id) {
+        self.move_hold(address, id, |hold| hold == Hold::Down, Hold::Sustained);
+    }
+
+    /// Note `id` of `address` is let go: neither its key nor a pedal keeps it.
+    pub(crate) fn let_go(&mut self, address: Address, id: Id) {
+        self.move_hold(address, id, |hold| hold != Hold::LetGo, Hold::LetGo);
+    }
+
+    /// A pedal has caught note `id` of `address` again.
+    pub(crate) fn recapture(&mut self, address: Address, id: Id) {
+        self.move_hold(address, id, |hold| hold == Hold::LetGo, Hold::Sustained);
+    }
+
+    /// Gives `to` to the notes `id` of `address`'s channel whose hold `from` accepts, which `to`
+    /// must not be.
+    fn move_hold(&mut self, address: Address, id: Id, from: impl Fn(Hold) -> bool, to: Hold) {
+        let Some(channel) = self.channel_index(address) else {
+            return;
+        };
+        // An id is found by itself, so the channel's numbers are not walked. A caller may have
+        // given it to notes of several numbers.
+        while let Some(at) = self.ids.find(id, |at| {
+            at / KEYS == channel && self.live.get(at).is_some_and(|live| live.has(id, &from))
+        }) {
+            let moved = |entry: &Entry<Id>| entry.id == id && from(entry.hold);
+            self.live.set_hold(at, moved, to, |_| {});
         }
     }
 
@@ -1719,13 +1892,16 @@ impl<Id: Copy + Eq + core::hash::Hash> PerNoteState<Id> {
             return;
         };
         let first = channel * KEYS;
-        let slots = self.live.get_mut(first..first + KEYS);
-        for (at, live) in (first..).zip(slots.into_iter().flatten()) {
+        for at in first..first + KEYS {
+            let Some(live) = self.live.get_mut(at) else {
+                continue;
+            };
             for entry in live.notes.iter().flatten() {
                 self.ids.remove(entry.id, at);
                 self.places.free(entry.kept_at);
             }
             *live = Live::NONE;
+            self.live.notes_removed(at);
         }
         if let Some(keys) = self.sounding.get_mut(channel) {
             *keys = 0;
@@ -1734,13 +1910,14 @@ impl<Id: Copy + Eq + core::hash::Hash> PerNoteState<Id> {
 
     /// Every note has ended. The values and the sensitivities stay.
     pub(crate) fn end_all(&mut self) {
-        self.live.fill(Live::NONE);
+        self.live.clear();
         self.ids.clear();
         self.sounding = [0; CHANNELS];
         self.places.free_all();
     }
 }
 
+mod live;
 pub(crate) mod manager;
 #[cfg(test)]
 pub(crate) mod tests;

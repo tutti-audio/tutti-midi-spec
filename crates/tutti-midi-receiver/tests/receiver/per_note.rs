@@ -3,6 +3,7 @@
 use tutti_midi_receiver::{
     LIVE_NOTES, PerNote, PerNoteCapacity, ResetList, ResetLists, ResetValues, Unlisted,
 };
+use tutti_midi1::channel_mode::Mode;
 use tutti_midi1::parameter_number::Rpn;
 use tutti_ump::midi2::{PerNoteManagement, Pitch, RegisteredPerNoteController};
 use tutti_ump::reserved::MaybeReserved;
@@ -10,6 +11,7 @@ use tutti_ump::{Message, Ump};
 use tutti_units::Losses;
 
 use super::*;
+use core::num::NonZeroUsize;
 
 /// 60.0 as a Registered Per-Note Controller #3 word (Q7.25).
 const PITCH_60: u32 = 60 << 25;
@@ -697,4 +699,244 @@ fn a_profile_specific_attribute_changes_neither_pitch_nor_velocity() {
         assert_eq!((note.key, note.data.velocity), (key(60), Velocity::CENTER));
         assert_eq!(rig.pitch(note.id), Some(60.0));
     }
+}
+
+const DAMPER: u8 = 64;
+const SOSTENUTO: u8 = 66;
+
+/// A receiver with room for `notes` notes, so for the notes of twice as many numbers.
+fn few(notes: usize) -> Rig {
+    let notes = midi1::Config::new(NonZeroUsize::new(notes).unwrap());
+    Rig::new(Config::new(notes, INITIAL))
+}
+
+/// The ids of the notes `events` report dropped.
+fn dropped(events: &[Event<u32>]) -> Vec<u32> {
+    events
+        .iter()
+        .filter_map(|event| match *event {
+            Event::PerNote(NoteEvent::Dropped { id, .. }) => Some(id),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Strikes and lifts `numbers` in turn on `on`, and returns the ids dropped meanwhile.
+fn run(rig: &mut Rig, on: u8, numbers: core::ops::Range<u8>) -> Vec<u32> {
+    let mut gone = Vec::new();
+    for number in numbers {
+        gone.extend(dropped(&rig.send(on, note_on(number))));
+        gone.extend(dropped(&rig.send(on, note_off(number))));
+    }
+    gone
+}
+
+#[test]
+fn a_bass_on_the_sostenuto_pedal_stays_under_a_run() {
+    let mut rig = few(16);
+    rig.send(0, note_on(36));
+    rig.send(0, control_change(SOSTENUTO, 127));
+    rig.send(0, note_off(36));
+    let gone = run(&mut rig, 0, 48..96);
+    assert!(!gone.is_empty() && !gone.contains(&1), "{gone:?}");
+    assert_eq!(rig.pitch(1), Some(36.0));
+}
+
+#[test]
+fn a_note_on_the_damper_pedal_stays_under_a_run_on_another_channel() {
+    let mut rig = few(16);
+    rig.send(0, control_change(DAMPER, 127));
+    rig.send(0, note_on(36));
+    rig.send(0, note_off(36));
+    let gone = run(&mut rig, 1, 48..96);
+    assert!(!gone.is_empty() && !gone.contains(&1), "{gone:?}");
+    assert_eq!(rig.pitch(1), Some(36.0));
+}
+
+/// Its age counts from when the pedal let it go, not from its Note Off.
+#[test]
+fn a_note_just_let_go_by_a_pedal_is_dropped_after_those_long_fading() {
+    let lifts: [fn(&mut Rig); 4] = [
+        |rig| {
+            rig.send(0, control_change(DAMPER, 0));
+        },
+        // Reset All Controllers.
+        |rig| {
+            rig.send(0, control_change(121, 0));
+        },
+        |rig| rig.receiver.release(1),
+        |rig| rig.receiver.stop_fading(1),
+    ];
+    for (nth, lift) in lifts.iter().enumerate() {
+        let mut rig = few(2);
+        rig.send(0, control_change(DAMPER, 127));
+        rig.send(0, note_on(36));
+        rig.send(0, note_off(36));
+        // Three notes on another channel, without a pedal: they fade from here on.
+        assert!(run(&mut rig, 1, 48..51).is_empty());
+        lift(&mut rig);
+        assert_eq!(run(&mut rig, 1, 51..55), [2, 3, 4, 1], "lift {nth}");
+    }
+}
+
+/// A mode message can let go of notes of other channels than the one it is read on.
+#[test]
+fn a_mode_change_lets_go_of_the_notes_of_every_channel_it_releases() {
+    let basic = midi1::Instrument::new(channel(0)).with_mode(Mode::OmniOffPoly);
+    let notes = midi1::Config::new(NonZeroUsize::new(2).unwrap())
+        .with_basic_channels(midi1::BasicChannels::One(basic));
+    let mut rig = Rig::new(Config::new(notes, INITIAL));
+    // Mono on Channels 1 and 2, and a note on the second.
+    rig.send(0, control_change(126, 2));
+    rig.send(1, note_on(36));
+    // Poly, said on the Basic Channel.
+    rig.send(0, control_change(127, 0));
+    let gone = run(&mut rig, 0, 48..52);
+    assert_eq!(gone, [1]);
+}
+
+#[test]
+fn a_note_a_pedal_catches_again_stays() {
+    let mut rig = few(2);
+    rig.send(0, note_on(36));
+    rig.send(0, note_off(36));
+    rig.send(0, control_change(DAMPER, 127));
+    rig.receiver.recapture(channel(0));
+    let gone = run(&mut rig, 1, 48..56);
+    assert!(!gone.is_empty() && !gone.contains(&1), "{gone:?}");
+}
+
+/// A drum's Note Off ends no sound, so it lets nothing go.
+#[test]
+fn a_note_whose_note_off_is_ignored_stays() {
+    let mut rig = few(2);
+    rig.send(0, note_on(36));
+    rig.receiver.receive_ignored_note_off(channel(0), key(36));
+    let gone = run(&mut rig, 1, 48..56);
+    assert!(!gone.is_empty() && !gone.contains(&1), "{gone:?}");
+}
+
+/// A receiver follows per-note messages on twice as many numbers as it has notes, so it drops no
+/// note for another number's while a key or a pedal keeps it, whatever is left fading. A note
+/// is let go once an event or a call of its own says so.
+#[test]
+fn a_receiver_drops_no_note_that_a_key_or_a_pedal_keeps() {
+    let mut released = 0;
+    for seed in 0..300 {
+        let mut random = SplitMix64(seed);
+        let notes = 1 + random.below(3) as usize;
+        let mut rig = few(notes);
+        // The notes started and not let go, each with its channel and number.
+        let mut kept = std::collections::BTreeMap::new();
+        // Where each note that started is.
+        let mut started = std::collections::BTreeMap::new();
+        // The keys struck and not yet lifted.
+        let mut down = Vec::new();
+        for _ in 0..600 {
+            let mut on = random.below(3) as u8;
+            // Few enough numbers for the pedals to keep, many enough to run out of room.
+            let mut number = 60 + random.below(12) as u8;
+            let id = 1 + random.below(u64::from(rig.next)) as u32;
+            let pedal = if random.below(2) == 0 { 127 } else { 0 };
+            let message = match random.below(16) {
+                0..5 => {
+                    down.push((on, number));
+                    Some(note_on(number))
+                }
+                // Most keys are lifted soon, as a player lifts them.
+                5..10 if !down.is_empty() => {
+                    let at = down.len() - 1 - random.below(down.len().min(2) as u64) as usize;
+                    (on, number) = down.remove(at);
+                    Some(note_off(number))
+                }
+                10 => Some(control_change(DAMPER, pedal)),
+                11 => Some(control_change(SOSTENUTO, pedal)),
+                // All Sound Off, Reset All Controllers, All Notes Off, Mono and Poly.
+                12 if number < 65 => {
+                    let controller = [120, 121, 123, 126, 127][usize::from(number - 60)];
+                    Some(control_change(controller, 0))
+                }
+                _ => None,
+            };
+            let mut caught = false;
+            let events = if let Some(message) = message {
+                rig.send(on, message)
+            } else {
+                match random.below(5) {
+                    0 => {
+                        rig.receiver.release(id);
+                        kept.remove(&id);
+                    }
+                    1 => {
+                        rig.receiver.stop_fading(id);
+                        kept.remove(&id);
+                    }
+                    2 => {
+                        rig.receiver.end(id);
+                        kept.remove(&id);
+                    }
+                    3 => {
+                        rig.receiver.stop(id);
+                        kept.remove(&id);
+                    }
+                    _ => {
+                        rig.receiver.recapture(channel(on));
+                        caught = true;
+                    }
+                }
+                // The other calls report nothing, and leave the last events to be read.
+                if caught {
+                    rig.receiver.events()
+                } else {
+                    Vec::new()
+                }
+            };
+            for event in events {
+                if let Event::Note(midi1::Event::Start(note)) = event {
+                    started.insert(note.id, (note.channel, note.key));
+                }
+                if let Event::Note(
+                    midi1::Event::Retarget { to, .. } | midi1::Event::Retrigger { to, .. },
+                ) = event
+                {
+                    started.insert(to.id, (to.channel, to.key));
+                }
+                match event {
+                    Event::Note(midi1::Event::Start(note)) => {
+                        kept.insert(note.id, (note.channel, note.key));
+                    }
+                    Event::Note(
+                        midi1::Event::Retarget { from, to } | midi1::Event::Retrigger { from, to },
+                    ) => {
+                        kept.remove(&from);
+                        kept.insert(to.id, (to.channel, to.key));
+                    }
+                    Event::Note(midi1::Event::Recapture(id)) => {
+                        if let Some(&of) = started.get(&id) {
+                            kept.insert(id, of);
+                        }
+                    }
+                    Event::Note(midi1::Event::Release { id, .. } | midi1::Event::Stop(id)) => {
+                        kept.remove(&id);
+                    }
+                    Event::PerNote(NoteEvent::Dropped {
+                        id,
+                        note,
+                        released: was,
+                    }) => {
+                        // A fifth note of a number puts out its first, whatever keeps it.
+                        let fifth = matches!(message, Some(ChannelVoice::NoteOn { .. }))
+                            && note == key(number)
+                            && started.get(&id) == Some(&(channel(on), note));
+                        assert!(kept.remove(&id).is_none() || fifth, "seed {seed}");
+                        assert!(was || fifth, "seed {seed}");
+                        released += 1;
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
+    // The room did run out.
+    assert!(released > 1000, "{released}");
 }

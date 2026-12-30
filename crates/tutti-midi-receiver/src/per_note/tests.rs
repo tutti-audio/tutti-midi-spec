@@ -1,3 +1,4 @@
+use core::num::NonZeroUsize;
 use core::sync::atomic::{AtomicU32, Ordering};
 
 use tutti_midi1::control_change::ControllerNumber;
@@ -1197,5 +1198,314 @@ fn a_note_ended_with_its_channel_is_no_longer_found() {
         }
         notes.end_channel(first);
         assert_eq!(notes.place_of(3), None, "round {round}");
+    }
+}
+
+/// A state of one Group with room for `notes` notes.
+fn narrow(notes: usize) -> PerNoteState<u32> {
+    PerNoteState::with_notes(
+        GroupsSpanned::MIN,
+        Semitones::new(48.0),
+        PerNoteCapacity::DEFAULT,
+        NonZeroUsize::new(notes).unwrap(),
+    )
+}
+
+fn strike(notes: &mut PerNoteState<u32>, on: u8, number: u8, id: u32) -> Vec<NoteEvent<u32>> {
+    let on = address(0, on);
+    notes
+        .start(on, key(number), Attribute::NoAttributeData, id)
+        .to_vec()
+}
+
+fn lift(notes: &mut PerNoteState<u32>, on: u8, number: u8) -> Option<u32> {
+    notes.receive_note_off(address(0, on), key(number))
+}
+
+/// The id and `released` of each note `events` report dropped.
+fn dropped(events: &[NoteEvent<u32>]) -> Vec<(u32, bool)> {
+    events
+        .iter()
+        .filter_map(|event| match *event {
+            NoteEvent::Dropped { id, released, .. } => Some((id, released)),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn the_number_released_longest_ago_is_dropped_first() {
+    let mut notes = narrow(3);
+    for (number, id) in [(60, 1), (62, 2), (64, 3)] {
+        strike(&mut notes, 0, number, id);
+    }
+    // Released in another order than they were struck.
+    for number in [62, 64, 60] {
+        lift(&mut notes, 0, number);
+    }
+    for (number, id, gone) in [(65, 4, 2), (67, 5, 3), (69, 6, 1)] {
+        let events = strike(&mut notes, 0, number, id);
+        assert_eq!(dropped(&events), [(gone, true)], "{number}");
+        assert!(matches!(events[1], NoteEvent::Started { .. }));
+    }
+    assert_eq!(notes.losses(), Losses::ZERO);
+    assert_eq!(notes.place_of(2), None);
+}
+
+#[test]
+fn a_number_with_a_note_down_stays_while_another_has_none() {
+    let mut notes = narrow(2);
+    strike(&mut notes, 0, 60, 1);
+    strike(&mut notes, 0, 62, 2);
+    lift(&mut notes, 0, 62);
+    assert_eq!(dropped(&strike(&mut notes, 0, 64, 3)), [(2, true)]);
+    assert_eq!(lift(&mut notes, 0, 60), Some(1));
+    assert_eq!(notes.losses(), Losses::ZERO);
+}
+
+#[test]
+fn a_number_whose_note_down_has_ended_is_dropped_before_one_still_down() {
+    let mut notes = narrow(2);
+    strike(&mut notes, 0, 60, 1);
+    strike(&mut notes, 0, 62, 2);
+    strike(&mut notes, 0, 62, 3);
+    // Note 2 has its Note Off, and note 3, the one down, ends without one.
+    lift(&mut notes, 0, 62);
+    notes.end(address(0, 0), key(62), 3);
+    assert_eq!(dropped(&strike(&mut notes, 0, 64, 4)), [(2, true)]);
+    assert_eq!(notes.losses(), Losses::ZERO);
+}
+
+#[test]
+fn where_every_number_has_a_note_down_one_of_them_is_dropped_and_counted() {
+    let mut notes = narrow(2);
+    strike(&mut notes, 0, 60, 1);
+    strike(&mut notes, 0, 62, 2);
+    assert_eq!(dropped(&strike(&mut notes, 0, 64, 3)), [(1, false)]);
+    assert_eq!(notes.losses(), Losses::evicted(1));
+    assert_eq!(lift(&mut notes, 0, 60), None);
+    assert_eq!(lift(&mut notes, 0, 62), Some(2));
+}
+
+#[test]
+fn numbers_of_many_channels_share_the_room() {
+    let mut notes = narrow(8);
+    for id in 0..400 {
+        let (on, number) = ((id % 16) as u8, (id * 7 % 128) as u8);
+        let events = strike(&mut notes, on, number, id);
+        // The first eight find room, and each later one takes that of the eighth before it.
+        let gone: Vec<_> = id.checked_sub(8).map(|id| (id, true)).into_iter().collect();
+        assert_eq!(dropped(&events), gone, "{id}");
+        assert_eq!(lift(&mut notes, on, number), Some(id));
+    }
+    for id in 392..400 {
+        let channel = MidiChannel::new((id % 16) as u8).unwrap();
+        assert_eq!(
+            notes.place_of(id),
+            Some((channel, key((id * 7 % 128) as u8)))
+        );
+    }
+    assert_eq!(notes.place_of(391), None);
+}
+
+#[test]
+fn a_value_sent_to_a_number_without_room_is_kept_for_its_note() {
+    let mut notes = narrow(1);
+    strike(&mut notes, 0, 60, 1);
+    let on = address(0, 0);
+    assert!(notes.receive(on, pressure(62, 1 << 30)).is_empty());
+    let events = strike(&mut notes, 0, 62, 2);
+    let value = ControlValue::new(1 << 30);
+    assert_eq!(controls(&events), [NoteControl::Pressure(value)]);
+}
+
+#[test]
+fn the_notes_of_a_dropped_number_go_together() {
+    let mut notes = narrow(2);
+    for id in 1..=4 {
+        strike(&mut notes, 0, 60, id);
+    }
+    strike(&mut notes, 0, 62, 5);
+    for _ in 1..=4 {
+        lift(&mut notes, 0, 60);
+    }
+    let events = strike(&mut notes, 0, 64, 6);
+    assert_eq!(
+        dropped(&events),
+        [(1, true), (2, true), (3, true), (4, true)]
+    );
+    assert_eq!([1, 2, 3, 4].map(|id| notes.place_of(id)), [None; 4]);
+}
+
+#[test]
+fn a_number_gives_up_its_room_when_its_last_note_ends() {
+    let mut notes = narrow(1);
+    strike(&mut notes, 0, 60, 1);
+    strike(&mut notes, 0, 60, 2);
+    notes.end(address(0, 0), key(60), 1);
+    // Note 2 is still there.
+    assert_eq!(dropped(&strike(&mut notes, 0, 62, 3)), [(2, false)]);
+    notes.end(address(0, 0), key(62), 3);
+    for id in 4..10 {
+        let number = 60 + id as u8;
+        assert_eq!(dropped(&strike(&mut notes, 0, number, id)), []);
+        notes.end(address(0, 0), key(number), id);
+    }
+    // And when its channel ends.
+    strike(&mut notes, 0, 60, 10);
+    notes.end_channel(address(0, 0));
+    assert_eq!(dropped(&strike(&mut notes, 1, 61, 11)), []);
+}
+
+#[test]
+fn a_repeated_note_takes_no_room_from_the_released_ones() {
+    let mut notes = narrow(3);
+    for (number, id) in [(60, 1), (62, 2), (64, 3)] {
+        strike(&mut notes, 0, number, id);
+        lift(&mut notes, 0, number);
+    }
+    // Its number has room already, so only its own fifth note drops one of its notes.
+    for id in 4..10 {
+        let events = strike(&mut notes, 0, 64, id);
+        let gone = (id >= 7).then(|| (id - 4, true));
+        assert_eq!(dropped(&events), Vec::from_iter(gone), "{id}");
+        lift(&mut notes, 0, 64);
+    }
+    assert!(notes.place_of(1).is_some() && notes.place_of(2).is_some());
+}
+
+/// One call on a [`PerNoteState`], for the comparison below.
+#[derive(Clone, Copy, Debug)]
+enum Call {
+    Start,
+    NoteOff,
+    End,
+    ReleaseChannel,
+    Bend(u32),
+    Pressure(u32),
+    Assignable(u32),
+    Pitch(u32),
+    Detach,
+    Reset,
+    Sensitivity(u32),
+    PressureRange(u8),
+    ResetPressure,
+    Clear,
+}
+
+fn call() -> impl proptest::strategy::Strategy<Value = (Call, u8, u8)> {
+    use proptest::prelude::*;
+    let call = prop_oneof![
+        8 => Just(Call::Start),
+        4 => Just(Call::NoteOff),
+        4 => Just(Call::End),
+        1 => Just(Call::ReleaseChannel),
+        1 => any::<u32>().prop_map(Call::Bend),
+        1 => any::<u32>().prop_map(Call::Pressure),
+        1 => any::<u32>().prop_map(Call::Assignable),
+        1 => any::<u32>().prop_map(Call::Pitch),
+        1 => Just(Call::Detach),
+        1 => Just(Call::Reset),
+        1 => (0..1_u32 << 31).prop_map(Call::Sensitivity),
+        1 => (0..3_u8).prop_map(Call::PressureRange),
+        1 => Just(Call::ResetPressure),
+        1 => Just(Call::Clear),
+    ];
+    (call, 0..3_u8, 0..6_u8)
+}
+
+proptest::proptest! {
+    /// While no more notes are kept than there is room for, a state with room for a few reports
+    /// what one with room on every number does.
+    #[test]
+    fn a_state_with_room_enough_reports_what_one_with_every_number_does(
+        calls in proptest::collection::vec(call(), 1..300),
+    ) {
+        const ROOM: usize = 5;
+        let mut few = narrow(ROOM);
+        let mut every = PerNoteState::<u32>::new(
+            GroupsSpanned::MIN,
+            Semitones::new(48.0),
+            PerNoteCapacity::DEFAULT,
+        );
+        // The notes started and not ended or dropped.
+        let mut notes: Vec<(u32, u8, u8)> = Vec::new();
+        for (id, &(call, channel, number)) in (0..).zip(&calls) {
+            let on = address(0, channel);
+            let note = key(number);
+            if matches!(call, Call::Start) && notes.len() == ROOM {
+                continue;
+            }
+            let mut both = |run: &dyn Fn(&mut PerNoteState<u32>) -> Vec<NoteEvent<u32>>| {
+                let events = run(&mut few);
+                proptest::prop_assert_eq!(&events, &run(&mut every), "{:?}", call);
+                Ok(events)
+            };
+            let message = |message: ChannelVoice| {
+                move |state: &mut PerNoteState<u32>| state.receive(on, message).to_vec()
+            };
+            let events = match call {
+                Call::Start => {
+                    notes.push((id, channel, number));
+                    both(&|state| {
+                        state
+                            .start(on, note, Attribute::NoAttributeData, id)
+                            .to_vec()
+                    })?
+                }
+                Call::NoteOff => {
+                    let lifted = few.receive_note_off(on, note);
+                    proptest::prop_assert_eq!(lifted, every.receive_note_off(on, note));
+                    Vec::new()
+                }
+                Call::End => {
+                    if !notes.is_empty() {
+                        let (id, channel, number) = notes.remove(usize::from(number) % notes.len());
+                        few.end(address(0, channel), key(number), id);
+                        every.end(address(0, channel), key(number), id);
+                    }
+                    Vec::new()
+                }
+                Call::ReleaseChannel => both(&|state| state.release_channel(on).to_vec())?,
+                Call::Bend(value) => both(&message(ChannelVoice::PerNotePitchBend {
+                    note,
+                    value: BendValue::new(value),
+                }))?,
+                Call::Pressure(value) => both(&message(pressure(number, value)))?,
+                Call::Assignable(value) => both(&message(assignable(number, 1, value)))?,
+                Call::Pitch(value) => both(&message(registered(
+                    number,
+                    RegisteredPerNoteController::Pitch7_25,
+                    value,
+                )))?,
+                Call::Detach => both(&message(PerNoteManagement::Detach.voice(note)))?,
+                Call::Reset => both(&message(PerNoteManagement::Reset.voice(note)))?,
+                Call::Sensitivity(value) => {
+                    both(&message(ChannelVoice::RegisteredController {
+                        controller: Rpn::SENSITIVITY_OF_PER_NOTE_PITCH_BEND,
+                        value: ControlValue::new(value),
+                    }))?
+                }
+                Call::PressureRange(semitones) => both(&|state| {
+                    let range = Semitones::new(f64::from(semitones));
+                    state
+                        .set_poly_key_pressure_pitch_control(on, range)
+                        .to_vec()
+                })?,
+                Call::ResetPressure => both(&|state| state.reset_pressure(on).to_vec())?,
+                Call::Clear => {
+                    few.clear();
+                    every.clear();
+                    notes.clear();
+                    Vec::new()
+                }
+            };
+            // A number's fifth note drops its oldest.
+            for (gone, _) in dropped(&events) {
+                notes.retain(|&(id, ..)| id != gone);
+            }
+            proptest::prop_assert_eq!(few.has_notes_down(), every.has_notes_down());
+            proptest::prop_assert_eq!(few.losses(), every.losses());
+        }
     }
 }

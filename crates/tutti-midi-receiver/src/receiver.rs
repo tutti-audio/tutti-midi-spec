@@ -359,6 +359,12 @@ impl<Id: Copy + Eq + core::hash::Hash> Output<Id> {
             .extend(events.iter().map(|&event| Event::PerNote(event)));
     }
 
+    /// The address of the note `id`, if the per-note state has it.
+    fn address(&self, id: Id) -> Option<Address> {
+        let (channel, _) = self.per_note.place_of(id)?;
+        Some(Address::from(channel))
+    }
+
     /// Reports the channel note receiver's `events` of a message read on `channel`, and keeps
     /// the per-note state to the notes they leave sounding.
     fn push_notes(
@@ -376,13 +382,16 @@ impl<Id: Copy + Eq + core::hash::Hash> Output<Id> {
                 // What `from` sounded may still be fading: it follows its number until the
                 // caller ends it (section 7.4.5). It has no sound to lose track of.
                 midi1::Event::Retarget { from, to } | midi1::Event::Retrigger { from, to } => {
-                    self.per_note.release(address, from);
+                    self.per_note.let_go(address, from);
                     to
                 }
                 midi1::Event::Release { id, data } => {
                     self.out
                         .push(Event::Note(midi1::Event::Release { id, data }));
-                    self.per_note.release(address, id);
+                    // A mode message lets go of notes of other channels than the one it is
+                    // read on.
+                    let at = self.address(id).unwrap_or(address);
+                    self.per_note.let_go(at, id);
                     continue;
                 }
                 midi1::Event::Stop(id) => {
@@ -395,6 +404,8 @@ impl<Id: Copy + Eq + core::hash::Hash> Output<Id> {
                 }
                 midi1::Event::Recapture(id) => {
                     self.out.push(Event::Note(midi1::Event::Recapture(id)));
+                    let at = self.address(id).unwrap_or(address);
+                    self.per_note.recapture(at, id);
                     continue;
                 }
             };
@@ -983,11 +994,16 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
             refused: Losses::ZERO,
             system: System::default(),
             output: Output {
-                // A note that sounds, and one that fades, may each keep values.
-                per_note: PerNoteState::new(
+                // A note that sounds, and one that fades, may each follow per-note messages
+                // and keep values.
+                per_note: PerNoteState::with_notes(
                     GroupsSpanned::MIN,
                     config.start.per_note_pitch_bend_sensitivity(),
                     config.per_note_values,
+                    config
+                        .channel_notes
+                        .notes
+                        .saturating_add(config.channel_notes.notes.get()),
                 )
                 .with_kept_room(2 * config.channel_notes.notes.get()),
                 out: Vec::with_capacity(config.max_events()),
@@ -2328,7 +2344,7 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
     pub fn release(&mut self, id: Id) {
         self.notes.release(id);
         if let Some((address, _)) = self.locate(id) {
-            self.output.per_note.release(address, id);
+            self.output.per_note.let_go(address, id);
         }
     }
 
@@ -2367,7 +2383,8 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
     ///
     /// The note rules then treat it as silent: no later note takes it over and no glide moves
     /// it. It still follows its number's per-note values until [`end`](Self::end) (M2-104
-    /// section 7.4.5), and All Sound Off still stops it.
+    /// section 7.4.5), unless it is dropped to make room for notes of other numbers
+    /// ([`NoteEvent::Dropped`]), and All Sound Off still stops it.
     ///
     /// You must call `end` when the sound ends. A note never ended is counted in
     /// [`losses`](Self::losses) when it is forgotten to make room.
@@ -2398,7 +2415,7 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
     /// ```
     pub fn stop_fading(&mut self, id: Id) {
         if let Some((address, _)) = self.locate(id) {
-            self.output.per_note.release(address, id);
+            self.output.per_note.let_go(address, id);
         }
         self.notes.stop_fading(id);
     }
@@ -2444,7 +2461,7 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
         if let Some(read) = self.notes.voice_channel(channel) {
             self.output
                 .per_note
-                .receive_note_off(Address::from(read), key);
+                .receive_ignored_note_off(Address::from(read), key);
         }
     }
 
@@ -3723,9 +3740,9 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
         }
     }
 
-    /// The address and Note Number of the note `id`, from the per-note state, which has every
-    /// note until its end, the released ones among them, and finds it however many there are.
-    /// `None` for one it dropped for a newer note of its number: it keeps nothing of that one.
+    /// The address and Note Number of the note `id`, from the per-note state, which finds it
+    /// however many there are. That has each note until its end, or until it is dropped for a
+    /// newer note, of its number or, once it is let go, of another; `None` from then.
     fn locate(&self, id: Id) -> Option<(Address, NoteNumber)> {
         let (channel, number) = self.output.per_note.place_of(id)?;
         Some((Address::from(channel), number))
@@ -3774,7 +3791,7 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
             // note.
             Some(Stop::Release) => {
                 let notes = &self.notes;
-                self.output.per_note.release_unless(address, |id| {
+                self.output.per_note.note_off_unless(address, |id| {
                     notes.keys_down(channel).any(|key| key.id == id)
                 });
             }
@@ -4167,7 +4184,7 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
         let from = self.output.out.len();
         let (ended, events) = call(&mut self.notes);
         if let Some(ended) = ended {
-            self.output.per_note.release(Address::from(read), ended);
+            self.output.per_note.note_off(Address::from(read), ended);
         }
         self.output.push_notes(read, events, tuning);
         // The channel's parts are worked out only where a start says them: most messages
