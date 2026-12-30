@@ -1514,15 +1514,18 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
         // The record of a MIDI 1.0 target reads each packet as the target does, as it reads
         // what the caller sends: the selection, and a Data Entry half that a new selection
         // ends. The message's own value is recorded whole below.
+        // What a walk sends is counted as put back by its mark alone, once all of it is out.
+        let had = *record.channel_voice().put_backs();
         if let Ok(Message::Midi1ChannelVoice(_, sent)) = packet.decode()
             && let Some(voice) = record.translate(channel, sent)
         {
             record.record_sent(channel, voice);
         }
+        if last && let Wire::Voice(voice) = message {
+            record.record_sent(channel, voice);
+        }
+        record.record_put_backs(had);
         if last {
-            if let Wire::Voice(voice) = message {
-                record.record_sent(channel, voice);
-            }
             cursor.current = None;
             cursor.part = 0;
             if let Some((kind, count)) = cursor.mark.take() {

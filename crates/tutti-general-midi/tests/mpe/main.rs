@@ -16,6 +16,7 @@ mod rebuild;
 mod replay;
 mod routed;
 mod rules;
+mod stopped;
 mod support;
 mod table;
 mod ump;

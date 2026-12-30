@@ -126,7 +126,8 @@
 //!
 //! Per-note messages (Poly Pressure and the MIDI 2.0 per-note controllers, bend and management) do
 //! not reach a zone's notes. The exception is the Poly Pressure that MPE allows on a Manager
-//! Channel: MPE's expression is by channel.
+//! Channel: MPE's expression is by channel. M2-120 section 4.11 defines no response to a MIDI 2.0
+//! Per-Note Controller, which this receiver ignores.
 //!
 //! # Controller Destination Setting
 //!

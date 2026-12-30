@@ -32,10 +32,10 @@ use tutti_universal_sysex::{
 
 use crate::support::*;
 
-struct Random(u64);
+pub(crate) struct Random(pub(crate) u64);
 
 impl Random {
-    fn below(&mut self, bound: u64) -> u64 {
+    pub(crate) fn below(&mut self, bound: u64) -> u64 {
         self.0 ^= self.0 << 13;
         self.0 ^= self.0 >> 7;
         self.0 ^= self.0 << 17;
@@ -48,9 +48,9 @@ impl Random {
 }
 
 /// The packets of one thing a song does, which a later song does not split.
-type Step = Vec<Ump>;
+pub(crate) type Step = Vec<Ump>;
 
-fn midi1(on: u8, message: channel_voice::Message) -> Ump {
+pub(crate) fn midi1(on: u8, message: channel_voice::Message) -> Ump {
     Message::midi1(channel(on), message).into()
 }
 
@@ -62,11 +62,11 @@ fn midi2(on: u8, message: ChannelVoice) -> Ump {
     Message::Midi2ChannelVoice(address, message).into()
 }
 
-fn cc(on: u8, controller: u8, value: u8) -> Ump {
+pub(crate) fn cc(on: u8, controller: u8, value: u8) -> Ump {
     midi1(on, control_change(controller, value))
 }
 
-fn sysex(message: Universal) -> Step {
+pub(crate) fn sysex(message: Universal) -> Step {
     let addressed = Addressed {
         device_id: Recipient::AllCall,
         message,
@@ -80,7 +80,7 @@ fn real_time(message: universal::RealTime) -> Step {
     sysex(Universal::RealTime(message))
 }
 
-fn non_real_time(message: universal::NonRealTime) -> Step {
+pub(crate) fn non_real_time(message: universal::NonRealTime) -> Step {
     sysex(Universal::NonRealTime(message))
 }
 
@@ -327,7 +327,7 @@ fn step(random: &mut Random) -> Step {
     }
 }
 
-fn song(random: &mut Random, longest: u64) -> Vec<Step> {
+pub(crate) fn song(random: &mut Random, longest: u64) -> Vec<Step> {
     (0..random.below(longest)).map(|_| step(random)).collect()
 }
 
@@ -377,7 +377,7 @@ fn kind(step: &Step) -> Kind {
 /// Leaves out what the two instruments would differ by whatever a chase sent: what the song
 /// never said but reads by (a mode, a zone, DLS), what the protocol cannot carry, and what the
 /// device has no message for.
-fn make_answerable(
+pub(crate) fn make_answerable(
     random: &mut Random,
     round: usize,
     protocol: Protocol,
@@ -455,20 +455,21 @@ fn answerable(lists: &[Vec<Step>; 3]) -> bool {
         && (!has(before, Kind::Zone) || song.starts_with(&no_zones()))
 }
 
-struct Instrument {
-    receiver: Receiver<u32>,
+#[derive(Clone)]
+pub(crate) struct Instrument {
+    pub(crate) receiver: Receiver<u32>,
     reader: Reader,
 }
 
 impl Instrument {
-    fn new(config: Config) -> Self {
+    pub(crate) fn new(config: Config) -> Self {
         Self {
             receiver: Receiver::new(Group::MIN, config),
             reader: Reader::new(Group::MIN, DeviceId::DEFAULT),
         }
     }
 
-    fn play<'a>(&mut self, packets: impl IntoIterator<Item = &'a Ump>) {
+    pub(crate) fn play<'a>(&mut self, packets: impl IntoIterator<Item = &'a Ump>) {
         for &packet in packets {
             let _ = self
                 .receiver
@@ -477,7 +478,7 @@ impl Instrument {
     }
 
     /// What the instrument is set to, one line a value.
-    fn state(&self, protocol: Protocol) -> Vec<String> {
+    pub(crate) fn state(&self, protocol: Protocol) -> Vec<String> {
         let mut state = Vec::new();
         let general_midi = self.receiver.general_midi();
         let universal = general_midi.universal_receiver();
@@ -747,7 +748,7 @@ impl Player {
     }
 }
 
-fn short(packet: &Ump) -> String {
+pub(crate) fn short(packet: &Ump) -> String {
     format!("{:?}", packet.decode())
         .replace("Address { group: Group(0), channel: MidiChannel", "(ch")
         .replace("ControllerNumber", "")
@@ -869,9 +870,9 @@ fn assert_the_jump_is_the_song(config: Config, protocol: Protocol, before: &[Ste
     assert_eq!(disagreement(config, protocol, before, song, &[]), None);
 }
 
-const PROTOCOLS: [Protocol; 2] = [Protocol::Midi1, Protocol::Midi2];
+pub(crate) const PROTOCOLS: [Protocol; 2] = [Protocol::Midi1, Protocol::Midi2];
 
-fn general(mode: gm::Mode) -> Step {
+pub(crate) fn general(mode: gm::Mode) -> Step {
     non_real_time(universal::NonRealTime::GeneralMidi(mode))
 }
 

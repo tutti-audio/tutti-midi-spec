@@ -312,6 +312,10 @@ impl<L: Layout> general_midi::ChaseRecord for Checkpoint<L> {
         &self.record
     }
 
+    fn walk_sent_off(&mut self) {
+        general_midi::ChaseRecord::walk_sent_off(&mut self.record);
+    }
+
     fn end_walk(&mut self) {
         general_midi::ChaseRecord::end_walk(&mut self.record);
     }
@@ -485,6 +489,10 @@ impl<R: ChaseRecord<L>, L: Layout> general_midi::ChaseRecord for Pass<'_, R, L> 
         false
     }
 
+    fn walk_sent_off(&mut self) {
+        self.record.walk_sent_off();
+    }
+
     fn end_walk(&mut self) {
         self.record.end_walk();
     }
@@ -497,6 +505,8 @@ impl<R: ChaseRecord<L>, L: Layout> general_midi::ChaseRecord for Pass<'_, R, L> 
 enum Stage {
     /// Whether the target has to be returned to the start before it is walked to the source.
     Return,
+    /// What put values back since the target last had it.
+    PutBacks,
     Zones,
     Lifts,
     Managers,
@@ -1036,9 +1046,11 @@ impl<Id: Copy + Eq + core::hash::Hash, L: Layout> Receiver<Id, L> {
                         cursor.returning = true;
                         continue;
                     }
-                    cursor.go(Stage::Zones, group);
-                    // Ahead of the zones, as what put values back since the target last
-                    // had it would undo what setting them up gives.
+                    cursor.go(Stage::PutBacks, group);
+                }
+                // Ahead of the zones, as what put values back since the target last had it
+                // would undo what setting them up gives.
+                Stage::PutBacks => {
                     if !to_start
                         && self
                             .chase_put_backs_paced(record, cursor, &mut *emit)?
@@ -1046,6 +1058,7 @@ impl<Id: Copy + Eq + core::hash::Hash, L: Layout> Receiver<Id, L> {
                     {
                         return Ok(ControlFlow::Break(()));
                     }
+                    cursor.go(Stage::Zones, group);
                 }
                 Stage::Zones => {
                     let Some(&kind) = KINDS.get(usize::from(cursor.place % 2)) else {

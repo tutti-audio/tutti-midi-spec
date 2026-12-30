@@ -757,6 +757,10 @@ impl ChaseRecord for Without {
         &self.kept
     }
 
+    fn walk_sent_off(&mut self) {
+        self.kept.walk_sent_off();
+    }
+
     fn end_walk(&mut self) {
         self.kept.end_walk();
     }

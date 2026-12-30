@@ -23,7 +23,7 @@ use tutti_universal_sysex::gm;
 use tutti_universal_sysex::receiver as universal_receiver;
 use tutti_universal_sysex::{Addressed, Recipient, Universal, universal};
 
-use super::{Checkpoint, Config, Receiver, Said, State, bank_msb, numbers, selected};
+use super::{Checkpoint, Config, OffTold, Receiver, Said, State, bank_msb, numbers, selected};
 use crate::channel::Role;
 use crate::system_message::Status;
 use crate::{INITIAL_VALUES, chorus, reverb, slot_path};
@@ -101,15 +101,19 @@ pub trait ChaseRecord: universal_receiver::ChaseRecord {
     /// a System Off that it may have taken, and has not been returned since.
     fn return_due(&self) -> bool {
         let record = self.general_midi();
-        record.state.status != Status::Initialized || record.off_told
+        record.state.status != Status::Initialized || record.off_told != OffTold::No
     }
 
     /// Makes the record that of a fresh target, in place, once a walk has returned the target
     /// to the start: [`Checkpoint::reset`].
     fn start_anew(&mut self);
 
-    /// Ends a walk that brought the target to its source. A System Off it sent has its values
-    /// after it, so the target has to be returned to the start for none of it.
+    /// Takes that the System Off just recorded was the walk's own.
+    fn walk_sent_off(&mut self);
+
+    /// Ends a walk that brought the target to its source. A System Off the walk itself sent has
+    /// its values after it, so the target has to be returned to the start for none of it. One
+    /// that was passed on to the target between two calls of the walk stays.
     fn end_walk(&mut self);
 }
 
@@ -118,8 +122,14 @@ impl ChaseRecord for Checkpoint {
         self
     }
 
+    fn walk_sent_off(&mut self) {
+        self.off_told = OffTold::ByWalk;
+    }
+
     fn end_walk(&mut self) {
-        self.off_told = false;
+        if self.off_told == OffTold::ByWalk {
+            self.off_told = OffTold::No;
+        }
     }
 
     fn start_anew(&mut self) {
@@ -135,6 +145,8 @@ impl ChaseRecord for Checkpoint {
 enum Stage {
     /// A GM System message resets the device, so it comes first.
     System,
+    /// What put values back since the target last had it.
+    PutBacks,
     /// A role before the programs and key values the universal walk writes.
     Roles,
     /// The universal receiver's walk.
@@ -334,7 +346,11 @@ pub(crate) fn write_packet<R: ChaseRecord>(
         cursor.sending = None;
         return ControlFlow::Continue(());
     };
+    // What a walk sends is counted by its mark, once all of it is out. The record would
+    // count it as it reads it, and a MIDI 1.0 message once for each packet that ends one.
+    let had = *channel_voice::ChaseRecord::channel_voice(record).put_backs();
     cursor.sending = keep_sent(record, sending, packet, last);
+    channel_voice::ChaseRecord::record_put_backs(record, had);
     if cursor.sending.is_none()
         && let Some((kind, count)) = cursor.mark.take()
     {
@@ -361,7 +377,11 @@ fn keep_sent<R: ChaseRecord>(
     match sending {
         Sending::Universal { message, index } => {
             if last {
+                let off_before = record.general_midi().off_told != OffTold::No;
                 record.record_sent_universal(&message);
+                if !off_before && record.general_midi().off_told != OffTold::No {
+                    record.walk_sent_off();
+                }
             }
             (!last).then_some(Sending::Universal {
                 message,
@@ -1069,6 +1089,11 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
                         cursor.returning = true;
                         continue;
                     }
+                    cursor.go(Stage::PutBacks);
+                }
+                // Apart from the stage above: what is sent here can change its answer, which
+                // was given once, before the walk.
+                Stage::PutBacks => {
                     if !to_start
                         && self
                             .chase_put_backs_paced(record, u32::MAX, cursor, &mut *emit)?

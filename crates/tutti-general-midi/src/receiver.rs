@@ -1457,10 +1457,19 @@ pub struct Checkpoint {
     config: Config,
     universal: universal_receiver::Checkpoint,
     state: State,
-    /// An exclusively General MIDI target was told a System Off after a System On, and has not
-    /// been returned to the start since. It may have taken the Off, so what it has of the
-    /// values is not known.
-    off_told: bool,
+    /// Whether an exclusively General MIDI target was told a System Off after a System On, and
+    /// has not been returned to the start since. It may have taken the Off, so what it has of
+    /// the values is not known.
+    off_told: OffTold,
+}
+
+/// Who told a [`Checkpoint`] a System Off that its target may have taken.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum OffTold {
+    No,
+    /// A walk alone, which writes the values after it.
+    ByWalk,
+    ByAnother,
 }
 
 impl Checkpoint {
@@ -1529,7 +1538,7 @@ impl Checkpoint {
             config,
             universal,
             state,
-            off_told: false,
+            off_told: OffTold::No,
         }
     }
 
@@ -1562,7 +1571,7 @@ impl Checkpoint {
         self.state
             .enter(&self.config, record, Status::Initialized, &mut |_| {});
         let _ = record.take_changes();
-        self.off_told = false;
+        self.off_told = OffTold::No;
     }
 
     /// Reads a MIDI 1.0 message of `channel` as the target does
@@ -1606,9 +1615,9 @@ impl Checkpoint {
             self.state
                 .receive_universal(&self.config, record, sent, &mut changes, &mut |_| {});
         if changes.status {
-            self.off_told = false;
+            self.off_told = OffTold::No;
         } else if before != Status::Initialized && self.state.status == Status::Initialized {
-            self.off_told = true;
+            self.off_told = OffTold::ByAnother;
         }
         (reply, changes.status)
     }
@@ -2024,7 +2033,7 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
             config: self.config,
             universal: self.universal.checkpoint(),
             state: self.state,
-            off_told: false,
+            off_told: OffTold::No,
         }
     }
 

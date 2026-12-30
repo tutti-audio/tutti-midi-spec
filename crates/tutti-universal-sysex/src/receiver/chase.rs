@@ -296,7 +296,17 @@ fn write_packet<R: ChaseRecord>(
         cursor.sending = None;
         return ControlFlow::Continue(());
     };
+    // What a walk sends is counted by its mark, once all of it is out: see `keep_sent`.
+    let had = *record.channel_voice().put_backs();
+    let mark = cursor.mark;
     keep_sent(record, cursor, sending, packet, last);
+    record.record_put_backs(had);
+    if last && let Some((kind, count)) = mark {
+        cursor.mark = None;
+        let mut had = *record.channel_voice().put_backs();
+        had.set_count(kind, count);
+        record.record_put_backs(had);
+    }
     emit(packet)
 }
 
@@ -313,11 +323,6 @@ fn keep_sent<R: ChaseRecord>(
             cursor.sending = (!last).then_some(Sending::Payload(index.saturating_add(1)));
             if last && let Read::Universal(sent) = universal::read(cursor.payload.as_slice()) {
                 record.record_sent_universal(&sent);
-                if let Some((kind, count)) = cursor.mark.take() {
-                    let mut had = *record.channel_voice().put_backs();
-                    had.set_count(kind, count);
-                    record.record_put_backs(had);
-                }
             }
         }
         Sending::Voice {
