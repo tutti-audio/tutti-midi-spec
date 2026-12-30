@@ -3,6 +3,8 @@
 ## Unreleased
 
 - `translation::Translator::selection` returns the halves of the RPN and of the NRPN a channel was given, and which kind came last, as a `ParameterSelection`.
+- **Breaking:** `sender::Record::release`, `release_count` and `for_each_release` lift every pedal and switch left down, CC 64 to 69, where they lifted the three that may keep a note sounding. `Record::max_releases` is the capacity and 6 × 256. A `sender::Relay` still lifts three; `Message::can_release` and what `pending` counts for a refused message are about those three.
+- **Breaking:** a `sender::Sender` follows the Legato Footswitch (CC 68) too: it puts it back at `release`, at a Stop and before a Reset All Controllers, and its `max_releases` is 256 more.
 - `Message::can_release` says whether a message can end a note or lift a pedal: a Note Off, a lift of the damper, the sostenuto or Hold 2, a Channel Mode message that ends notes or Reset All Controllers, and System Reset.
 - `sender::Record::release_pending` offers only what is pending, where `release` offers all, so one refused Note Off ends one note.
 - `sender::Record::remaining_capacity` says how many Note Ons `send` takes before it refuses one, the places of silenced notes counted.

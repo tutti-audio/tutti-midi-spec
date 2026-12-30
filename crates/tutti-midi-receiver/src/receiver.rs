@@ -7,12 +7,12 @@ use core::num::NonZeroUsize;
 use tutti_midi_set::Set;
 use tutti_midi1::channel_mode::NumberOfChannels;
 use tutti_midi1::channel_voice::{self, NoteNumber};
-use tutti_midi1::control_change::{ControllerNumber, Stop};
+use tutti_midi1::control_change::{ControllerNumber, SWITCH_CONTROLLERS, Stop};
 use tutti_midi1::parameter_number::{
     DataEntry, DataStep, Nrpn, PitchBendSensitivity, Rpn, three_dimensional_sound,
 };
 use tutti_midi1::receiver as midi1;
-use tutti_midi1::receiver::{ModeSettings, SWITCH_CONTROLLERS};
+use tutti_midi1::receiver::ModeSettings;
 use tutti_midi1::system::Common;
 use tutti_midi1::{MidiChannel, U7};
 use tutti_units::{Bipolar, Losses, Normalized, RoundFrom, Semitones};

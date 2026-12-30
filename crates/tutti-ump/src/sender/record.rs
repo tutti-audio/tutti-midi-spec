@@ -5,7 +5,7 @@ use alloc::vec::Vec;
 use tutti_midi1::channel_voice::NoteNumber;
 use tutti_midi1::system::{self, RealTime};
 
-use super::controls::Controls;
+use super::controls::{Controls, ControlsToRest};
 use crate::{Address, Message, Ump};
 
 /// One Note On that was sent and has had no Note Off.
@@ -34,6 +34,14 @@ struct Sounding {
 /// Group. After All Notes Off, All Sound Off or a mode message a note is still kept, since none of
 /// them replaces its Note Off (MIDI 1.0 Detailed Specification, Channel Mode Messages); its place
 /// goes to a new note when there is no other.
+///
+/// A [`release`](Self::release) is for a source that is gone, so it also lifts every pedal and
+/// switch left down (CC 64 to 69). A [`Relay`](super::Relay), which speaks for a stream that goes
+/// on, lifts only the three that may keep a note sounding.
+///
+/// A Reset All Controllers that the output takes is read as putting back what RP-015 names, the
+/// pedals 64 to 67 among them. It names neither the Legato Footswitch (68) nor Hold 2 (69), so
+/// the record keeps both down.
 ///
 /// What the output refuses of a message that would have ended a note or lifted a pedal is
 /// [pending](Self::pending) until [`release_pending`](Self::release_pending) or
@@ -131,15 +139,15 @@ impl Record {
     /// # Examples
     ///
     /// ```
-    /// assert_eq!(tutti_ump::sender::Record::new(4).max_releases(), 4 + 3 * 256);
+    /// assert_eq!(tutti_ump::sender::Record::new(4).max_releases(), 4 + 6 * 256);
     /// ```
     #[must_use]
     pub const fn max_releases(&self) -> usize {
-        self.capacity + Controls::max_releases(true)
+        self.capacity + Controls::max_releases(ControlsToRest::Switches)
     }
 
-    /// Returns how many messages [`for_each_release`](Self::for_each_release) gives now: a
-    /// Note Off for each note sounding and a lift for each pedal left down that may keep one.
+    /// Returns how many messages [`for_each_release`](Self::for_each_release) gives now: a Note Off
+    /// for each note sounding and a lift for each pedal and switch left down (CC 64 to 69).
     ///
     /// After a [`release`](Self::release) that the output refused some of, those are still in
     /// the record, and are counted.
@@ -160,11 +168,16 @@ impl Record {
     /// ```
     #[must_use]
     pub fn release_count(&self) -> usize {
-        self.notes.len() + self.controls.lifts(true)
+        self.notes.len() + self.controls.lifts(ControlsToRest::Switches)
     }
 
     /// Returns how many messages of a release wait to be sent because the output refused them,
     /// or refused a message that would have ended the same: Note Offs, and pedals to lift.
+    ///
+    /// The messages that count are those that [can release](Message::can_release), so of the
+    /// pedals the three that may keep a note sounding: the damper, the sostenuto and Hold 2. A
+    /// refused lift of another switch leaves nothing pending. A refused
+    /// [`release`](Self::release) does, for all six.
     ///
     /// A refused Note Off, All Notes Off, All Sound Off, mode message, System Reset, pedal
     /// lift or Reset All Controllers leaves what it would have ended pending. A refused Note
@@ -265,9 +278,10 @@ impl Record {
         taken
     }
 
-    /// Ends every note sounding: offers `emit` what [`for_each_release`](Self::for_each_release)
-    /// gives, forgets what it takes and keeps what it refuses for the next call, so
-    /// [`release_count`](Self::release_count) is not 0 after a refusal.
+    /// Ends every note sounding and lifts every pedal and switch left down (CC 64 to 69):
+    /// offers `emit` what [`for_each_release`](Self::for_each_release) gives, forgets what it takes
+    /// and keeps what it refuses for the next call, so [`release_count`](Self::release_count) is not
+    /// 0 after a refusal.
     ///
     /// # Examples
     ///
@@ -284,6 +298,26 @@ impl Record {
     /// assert_eq!(record.release_count(), 1);
     /// record.release(|_| true);
     /// assert_eq!(record.release_count(), 0);
+    /// ```
+    ///
+    /// The soft pedal keeps no note sounding, but nobody else will lift it:
+    ///
+    /// ```
+    /// use tutti_ump::midi1::control_change::ControllerNumber;
+    /// use tutti_ump::midi1::{MidiChannel, U7, channel_voice};
+    /// use tutti_ump::sender::Record;
+    /// use tutti_ump::{Message, Ump};
+    ///
+    /// let pedal = ControllerNumber::SOFT_PEDAL;
+    /// let down = channel_voice::Message::control_change(pedal, U7::MAX);
+    /// let mut record = Record::new(16);
+    /// assert!(record.send(Message::midi1(MidiChannel::MIN, down).into(), |_| true));
+    /// let mut sent = Vec::new();
+    /// record.release(|end| {
+    ///     sent.push(end.words()[0]);
+    ///     true
+    /// });
+    /// assert_eq!(sent, [0x20B0_4300]);
     /// ```
     ///
     /// # An output that changed protocol
@@ -331,7 +365,8 @@ impl Record {
             sounding.off_refused |= !taken;
             !taken
         });
-        self.controls.restore(|_| true, true, &mut emit);
+        self.controls
+            .restore(|_| true, ControlsToRest::Switches, &mut emit);
     }
 
     /// Ends what is [pending](Self::pending) and nothing else: offers `emit` the Note Off of
@@ -394,8 +429,8 @@ impl Record {
     }
 
     /// Gives `emit` what ends every note sounding, and changes nothing: a Note Off for each,
-    /// in the protocol of its Note On, oldest first, then what lifts each pedal left down
-    /// that may keep a note sounding. What `emit` does not take is not sent again.
+    /// in the protocol of its Note On, oldest first, then what lifts each pedal and switch left
+    /// down (CC 64 to 69). What `emit` does not take is not sent again.
     ///
     /// # Examples
     ///
@@ -404,7 +439,8 @@ impl Record {
         for sounding in &self.notes {
             emit(sounding.off);
         }
-        self.controls.for_each_lift(true, &mut emit);
+        self.controls
+            .for_each_lift(ControlsToRest::Switches, &mut emit);
     }
 
     /// What a message that names no note says of the notes sounding.

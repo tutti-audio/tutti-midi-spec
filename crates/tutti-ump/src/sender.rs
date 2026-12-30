@@ -55,7 +55,7 @@ mod controls;
 mod counts;
 mod record;
 
-use controls::Controls;
+use controls::{Controls, ControlsToRest};
 pub use counts::Counts;
 use counts::count;
 pub use record::Record;
@@ -257,8 +257,8 @@ pub type Relay = NoteSender<PassOn>;
 ///
 /// - A [`Sender`] is for the source of the messages, a sequencer or a keyboard. It ends
 ///   the notes before it sends the All Notes Off, ends them at a Stop, and puts the pedals,
-///   wheel, pressure and the other controllers of Reset All Controllers back to rest at a
-///   Stop and before a Reset All Controllers.
+///   wheel, pressure and the other controllers of Reset All Controllers, and the Legato
+///   Footswitch, back to rest at a Stop and before a Reset All Controllers.
 /// - A [`Relay`] is for a part between a source and an output, such as a
 ///   transposer. It adds only what its own notes need: it passes each message on and then
 ///   ends what the message ends, and leaves Stop and the controls to the source. When it goes
@@ -284,6 +284,13 @@ pub struct NoteSender<R: Role> {
 type Emit<'a> = dyn FnMut(Ump) -> bool + 'a;
 
 impl<R: Role> NoteSender<R> {
+    /// What [`release`](Self::release) puts back: a relay leaves the source its controls.
+    const CONTROLS_AT_RELEASE: ControlsToRest = if R::PASSES_ON {
+        ControlsToRest::SustainingPedals
+    } else {
+        ControlsToRest::All
+    };
+
     /// Creates one with room for `capacity` notes.
     ///
     /// # Examples
@@ -325,7 +332,7 @@ impl<R: Role> NoteSender<R> {
     /// ```
     #[must_use]
     pub const fn max_releases(&self) -> usize {
-        self.capacity + Controls::max_releases(R::PASSES_ON)
+        self.capacity + Controls::max_releases(Self::CONTROLS_AT_RELEASE)
     }
 
     /// Returns how many messages wait to be sent because the output refused them: Note Offs,
@@ -546,7 +553,8 @@ impl<R: Role> NoteSender<R> {
     /// ```
     pub fn release(&mut self, mut emit: impl FnMut(Ump) -> bool) {
         self.end_where(|_| true, &mut emit);
-        self.controls.restore(|_| true, R::PASSES_ON, &mut emit);
+        self.controls
+            .restore(|_| true, Self::CONTROLS_AT_RELEASE, &mut emit);
     }
 
     /// Gives `emit` what [`release`](Self::release) would send, and changes nothing: for a
@@ -566,7 +574,8 @@ impl<R: Role> NoteSender<R> {
         for sent in self.notes.iter().filter_map(|entry| entry.sent) {
             emit(sent.off);
         }
-        self.controls.for_each_lift(R::PASSES_ON, &mut emit);
+        self.controls
+            .for_each_lift(Self::CONTROLS_AT_RELEASE, &mut emit);
     }
 
     /// Reads a packet that went to the output without going through the sender, so that what
@@ -629,7 +638,8 @@ impl<R: Role> NoteSender<R> {
             Message::System(group, system::Message::RealTime(RealTime::Stop)) if !R::PASSES_ON => {
                 let sent = self.pass_on(packet, forward, emit);
                 self.end_where(|from| from.address.group == group, emit);
-                self.controls.restore(|to| to.group == group, false, emit);
+                self.controls
+                    .restore(|to| to.group == group, ControlsToRest::All, emit);
                 sent
             }
             // The receiver ends its own notes; each Note On still gets its Note Off.
@@ -811,7 +821,8 @@ impl<R: Role> NoteSender<R> {
             self.end_where(|from| from.address == address, emit);
         }
         if controller(&message) == Some(ControllerNumber::RESET_ALL_CONTROLLERS) {
-            self.controls.restore(|at| at == to, false, emit);
+            self.controls
+                .restore(|at| at == to, ControlsToRest::All, emit);
         }
         self.pass_on(out, forward, emit)
     }
