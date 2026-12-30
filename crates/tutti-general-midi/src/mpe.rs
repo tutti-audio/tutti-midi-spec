@@ -894,6 +894,7 @@ impl<Id: Copy + Eq + core::hash::Hash, L: Layout> Receiver<Id, L> {
         self.out
             .retain(|event| matches!(event, Event::Note(midi1::Event::Stop(_))));
         self.general_midi.reset();
+        self.general_midi.said_system_reset();
         self.drain();
         self.monophonic = [false; CHANNELS];
         self.widest = [0; 2];
@@ -908,6 +909,9 @@ impl<Id: Copy + Eq + core::hash::Hash, L: Layout> Receiver<Id, L> {
     /// A GM System message leaves the zones; this returns them to the initial ones.
     pub fn reset(&mut self) {
         self.system_reset();
+        // No message asked for it, so nothing was said.
+        self.general_midi.forget_said();
+        self.zones_said = [false; 2];
         self.begin();
     }
 

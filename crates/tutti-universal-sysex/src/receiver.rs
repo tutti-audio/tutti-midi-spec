@@ -1514,9 +1514,9 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
         self.channel_voice.clear_channel(channel);
         self.take_events();
         self.routes[channel.index()] = Route::default();
-        // Put back, so said: the offsets, which stay, keep what was said of them.
-        self.told.channel_pressure.insert(channel);
-        self.told.poly_pressure.insert(channel);
+        // As a new channel: the offsets, which stay, keep what was said of them.
+        self.told.channel_pressure.remove(channel);
+        self.told.poly_pressure.remove(channel);
         self.routed_pitch[channel.index()] = RoutedPitch::NONE;
         self.clear_keys(channel);
     }

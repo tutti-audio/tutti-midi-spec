@@ -7,6 +7,8 @@ use tutti_midi1::control_change::ControllerNumber;
 use tutti_midi1::parameter_number::{Nrpn, Rpn};
 use tutti_midi1::{U7, U14};
 use tutti_midi1::{channel_voice, system};
+use tutti_mpe::Zones;
+use tutti_mpe::zone::{Configuration, Kind as ZoneKind, MemberCount};
 use tutti_ump::midi2::{
     Bank, ChannelVoice, ControlValue, PerNoteManagement, RegisteredPerNoteController,
 };
@@ -810,6 +812,34 @@ fn the_channels_of_a_wider_zone_before_are_put_back() {
     for song in &songs {
         for protocol in PROTOCOLS {
             assert_the_jump_is_the_song(config(), protocol, &other, song);
+        }
+    }
+}
+
+/// A reset no message asked for says nothing, so a player that reads anew has nothing to send
+/// of what it read before.
+#[test]
+fn a_receiver_that_was_reset_chases_as_a_new_one() {
+    let lower = Configuration::new(ZoneKind::Lower, MemberCount::new(7).unwrap());
+    for layout in [None, Some(Zones::from_zone(lower.into()))] {
+        for config in [routing_config(), config(), general_midi()] {
+            let new = || Receiver::<u32>::new(Group::MIN, config).with_initialized_layout(layout);
+            let chase = |receiver: &Receiver<u32>| {
+                let record = <Checkpoint>::for_unknown_instrument(config);
+                let mut record = record.with_initialized_layout(layout);
+                let mut packets = Vec::new();
+                let _ = receiver
+                    .chase_paced(&mut record, &mut ChaseCursor::default(), |packet| {
+                        packets.push(packet);
+                        core::ops::ControlFlow::Continue(())
+                    })
+                    .unwrap();
+                packets
+            };
+            let mut used = new();
+            used.system_reset();
+            used.reset();
+            assert_eq!(chase(&used), chase(&new()), "{layout:?}");
         }
     }
 }

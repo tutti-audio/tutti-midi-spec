@@ -1199,7 +1199,6 @@ impl State {
             drain(receiver, out);
         }
         self.enter(config, receiver, status, out);
-        self.said.reset = true;
     }
 
     /// Gives `receiver`, just made or reset, `status`'s starting roles and channels.
@@ -1365,6 +1364,7 @@ impl State {
             };
             if !ignored {
                 self.reset_to(config, receiver, status, out);
+                self.said.reset = true;
                 changes.status = true;
             }
             return None;
@@ -2281,6 +2281,19 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
         );
         drop(out);
         self.grouped.clear();
+    }
+
+    /// Records that a message put the whole device back, where [`reset`](Self::reset) is what
+    /// reading it does.
+    #[cfg(feature = "mpe")]
+    pub(crate) fn said_system_reset(&mut self) {
+        self.state.said.reset = true;
+    }
+
+    /// Forgets what messages said, after a reset no message asked for.
+    #[cfg(feature = "mpe")]
+    pub(crate) fn forget_said(&mut self) {
+        self.state.said = Said::default();
     }
 
     /// Returns whether `channel` plays melody or drums now.
