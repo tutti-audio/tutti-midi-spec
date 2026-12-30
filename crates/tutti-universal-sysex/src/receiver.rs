@@ -213,8 +213,8 @@ impl Config {
         // Per channel, three Controller Destination Settings of at most 3 packets, the routed
         // controller's value and position of at most 2 each, and a Scale/Octave Tuning.
         const CHANNEL: usize = 3 * 3 + 2 * 2 + SCALE_OCTAVE_PACKETS;
-        // Two DLS messages, six Master messages and a Scalable Polyphony table of 16 channels.
-        const DEVICE: usize = 2 + 6 + 6;
+        // Three DLS messages, six Master messages and a Scalable Polyphony table of 16 channels.
+        const DEVICE: usize = 3 + 6 + 6;
         let programs = self.tuning.banks().get() as usize * self.tuning.programs().get() as usize;
         self.channel_voice.chase_messages()
             + programs * TUNING_DUMP_PACKETS
@@ -290,6 +290,25 @@ pub struct Changes {
     /// A Scalable Polyphony table was taken, so which channels are
     /// [muted](Receiver::is_muted) may differ.
     pub mip: bool,
+}
+
+/// What messages said of settings that are kept nowhere else as said: a value said can be the
+/// one a new receiver has, and a chase to an instrument with an unknown start writes it all the
+/// same.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+struct Told {
+    /// DLS On or Off.
+    dls: bool,
+    /// DLS On, which puts the channels back.
+    dls_on: bool,
+    /// DLS Voice Allocation On or Off.
+    voice_allocation: bool,
+    /// The channels a Scale/Octave Tuning named.
+    scale_octave: Set<MidiChannel>,
+    /// The channels whose routing of Channel Pressure was given.
+    channel_pressure: Set<MidiChannel>,
+    /// The channels whose routing of Polyphonic Key Pressure was given.
+    poly_pressure: Set<MidiChannel>,
 }
 
 /// How far a key sounds from equal temperament, in the parts the tuning messages move apart.
@@ -388,6 +407,7 @@ impl PartialEq for Checkpoint {
             store,
             master,
             master_stated,
+            told,
             tuned,
             equal_tempered,
             routes,
@@ -409,6 +429,7 @@ impl PartialEq for Checkpoint {
             && store.has_same_tunings(&that.store)
             && *master == that.master
             && *master_stated == that.master_stated
+            && *told == that.told
             && *tuned == that.tuned
             && *equal_tempered == that.equal_tempered
             && *routes == that.routes
@@ -454,6 +475,7 @@ impl Checkpoint {
             store,
             master,
             master_stated,
+            told,
             tuned,
             equal_tempered,
             routes,
@@ -474,6 +496,7 @@ impl Checkpoint {
         store.clear();
         *master = Master::new();
         *master_stated = MasterSettings::default();
+        *told = Told::default();
         *tuned = MidiChannel::all().collect();
         *equal_tempered = Set::masked(0);
         *routes = [Route::default(); 16];
@@ -511,11 +534,10 @@ impl Checkpoint {
 
     /// Creates the record of an instrument that may stand anywhere, as
     /// [`channel_voice::Checkpoint::for_unknown_instrument`] does for the channels: a chase to it
-    /// also writes the Master settings the source was told at the value they start with.
+    /// writes all the source was told, also at the value a receiver starts with. A DLS On,
+    /// which puts the channels back, is sent again, ahead of the values.
     ///
-    /// Tunings, routings and Key-Based Instrument Controllers are compared by value alone, so
-    /// one that a message put at its start is not written. So are the Scale/Octave Tunings, the
-    /// tuning program of a channel and a key's own controllers.
+    /// What the source never was told stays as the instrument has it.
     ///
     /// A player that takes [`new`](Self::new) in its place gets no error and no count: its chase
     /// can leave out what was told at a start value.
@@ -766,6 +788,7 @@ pub struct Receiver<Id> {
     master: Master,
     /// The Master settings a message gave, also at the value they start with.
     master_stated: MasterSettings,
+    told: Told,
     tuned: Set<MidiChannel>,
     /// The channels on program 0 of bank 0 by a [`reset`](Receiver::reset), which has not been
     /// stored into since: they play equal temperament.
@@ -814,6 +837,7 @@ impl<Id: Copy + Eq + core::hash::Hash> Clone for Receiver<Id> {
             store: self.store.clone(),
             master: self.master,
             master_stated: self.master_stated,
+            told: self.told,
             tuned: self.tuned,
             equal_tempered: self.equal_tempered,
             routes: self.routes,
@@ -860,6 +884,7 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
             store: Store::new(config.tuning),
             master: Master::new(),
             master_stated: MasterSettings::default(),
+            told: Told::default(),
             tuned: MidiChannel::all().collect(),
             equal_tempered: Set::masked(0),
             routes: [Route::default(); 16],
@@ -1487,6 +1512,9 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
         self.channel_voice.clear_channel(channel);
         self.take_events();
         self.routes[channel.index()] = Route::default();
+        // Put back, so said: the offsets, which stay, keep what was said of them.
+        self.told.channel_pressure.insert(channel);
+        self.told.poly_pressure.insert(channel);
         self.routed_pitch[channel.index()] = RoutedPitch::NONE;
         self.clear_keys(channel);
     }
@@ -1561,6 +1589,16 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
         self.take_events();
         self.retune(TuningPart::Program, |note, _| note == read);
         self.routes[read.index()] = self.routes[source.index()];
+        for told in [
+            &mut self.told.channel_pressure,
+            &mut self.told.poly_pressure,
+        ] {
+            if told.contains(source) {
+                told.insert(read);
+            } else {
+                told.remove(read);
+            }
+        }
         self.return_routed_pedal(read);
         self.copy_keys(source, read);
         self.apply_routing(read);
@@ -1665,6 +1703,7 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
             store,
             master,
             master_stated,
+            told,
             tuned,
             equal_tempered,
             routes,
@@ -1689,6 +1728,7 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
         record.store = store.clone();
         record.master = *master;
         record.master_stated = *master_stated;
+        record.told = *told;
         record.tuned = *tuned;
         record.equal_tempered = *equal_tempered;
         record.routes = *routes;
@@ -1743,6 +1783,7 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
             store,
             master,
             master_stated,
+            told,
             tuned,
             equal_tempered,
             routes,
@@ -1779,6 +1820,7 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
         self.channel_voice.restore_record(channel_voice)?;
         self.master = *master;
         self.master_stated = *master_stated;
+        self.told = *told;
         self.tuned = *tuned;
         self.equal_tempered = *equal_tempered;
         self.routes = *routes;
@@ -1815,6 +1857,7 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
         self.store.clear_offsets();
         self.master = Master::new();
         self.master_stated = MasterSettings::default();
+        self.told = Told::default();
         self.equal_tempered = MidiChannel::all().collect();
         self.routes = [Route::default(); 16];
         self.routed_pitch = [RoutedPitch::NONE; 16];
@@ -2226,6 +2269,9 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
         changed: Option<Changed>,
         changes: Option<&KeyChanges>,
     ) {
+        if let Some(Changed::Channels(channels)) = changed {
+            self.told.scale_octave = self.told.scale_octave.union(channels);
+        }
         let first = Changed::Program {
             bank: U7::MIN,
             program: U7::MIN,

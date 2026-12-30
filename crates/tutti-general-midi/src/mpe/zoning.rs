@@ -6,6 +6,7 @@ use tutti_midi1::MidiChannel;
 use tutti_midi1::control_change::ControllerNumber;
 use tutti_midi1::parameter_number::{DataEntry, PitchBendSensitivity, Rpn};
 use tutti_midi1::receiver as midi1;
+use tutti_mpe::zone::Kind;
 use tutti_mpe::{Layout, mcm};
 use tutti_ump::midi2::ChannelVoice;
 use tutti_universal_sysex::{Addressed, Universal, universal};
@@ -55,6 +56,8 @@ pub(super) struct Zoning<'a, D, L> {
     pub(super) device: D,
     pub(super) zones: &'a mut Option<L>,
     pub(super) monophonic: &'a mut [bool; CHANNELS],
+    /// Which zones, Lower and Upper, an MPE Configuration Message named.
+    pub(super) zones_said: &'a mut [bool; 2],
 }
 
 impl<D: Device, L: Layout> Zoning<'_, D, L> {
@@ -73,10 +76,13 @@ impl<D: Device, L: Layout> Zoning<'_, D, L> {
         if let ChannelVoice::RegisteredController { controller, value } = message
             && let Ok(configuration) =
                 mcm::Message::try_from((channel, controller, DataEntry::from(value)))
-            && let Some(layout) = L::apply_configuration(self.layout(), configuration)
         {
-            self.apply(layout);
-            return None;
+            // Also one that turns off a zone there is none of.
+            self.zones_said[usize::from(configuration.kind() == Kind::Upper)] = true;
+            if let Some(layout) = L::apply_configuration(self.layout(), configuration) {
+                self.apply(layout);
+                return None;
+            }
         }
         let Some((layout, manager)) = self
             .zones

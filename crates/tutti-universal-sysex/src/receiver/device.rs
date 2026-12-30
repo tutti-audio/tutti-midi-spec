@@ -194,6 +194,13 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
             }
         };
         self.dls = dls;
+        match message {
+            dls::Message::On => (self.told.dls, self.told.dls_on) = (true, true),
+            dls::Message::Off => self.told.dls = true,
+            dls::Message::VoiceAllocationOn | dls::Message::VoiceAllocationOff => {
+                self.told.voice_allocation = true;
+            }
+        }
         self.changes.dls = true;
         self.follow_dls_lists();
         if message == dls::Message::On {

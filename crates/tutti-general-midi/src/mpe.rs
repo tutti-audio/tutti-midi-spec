@@ -267,6 +267,9 @@ pub struct Receiver<Id, L = Zones> {
     initialized_layout: Option<L>,
     /// Whether each Manager Channel's zone plays one note on each Member Channel.
     monophonic: [bool; CHANNELS],
+    /// Which zones, Lower and Upper, a message named or a System Reset put back, also where
+    /// that left none.
+    zones_said: [bool; 2],
     /// The events of the last call, and how many have been taken.
     out: Vec<Event<Id>>,
     given: usize,
@@ -558,6 +561,7 @@ impl<Id: Copy + Eq + core::hash::Hash, L: Layout> Receiver<Id, L> {
             zones: None,
             initialized_layout: None,
             monophonic: [false; CHANNELS],
+            zones_said: [false; 2],
             given: 0,
             zones_changed: false,
             reset_channels: Set::EMPTY,
@@ -889,6 +893,7 @@ impl<Id: Copy + Eq + core::hash::Hash, L: Layout> Receiver<Id, L> {
         self.drain();
         self.monophonic = [false; CHANNELS];
         self.apply(self.initialized_layout);
+        self.zones_said = [true; 2];
         self.reset_channels = MidiChannel::all().collect();
     }
 
@@ -997,6 +1002,7 @@ impl<Id: Copy + Eq + core::hash::Hash, L: Layout> Receiver<Id, L> {
             },
             zones: &mut self.zones,
             monophonic: &mut self.monophonic,
+            zones_said: &mut self.zones_said,
         }
     }
 
@@ -1015,6 +1021,7 @@ impl<Id: Copy + Eq + core::hash::Hash, L: Layout> Clone for Receiver<Id, L> {
             zones: self.zones,
             initialized_layout: self.initialized_layout,
             monophonic: self.monophonic,
+            zones_said: self.zones_said,
             out: Vec::with_capacity(self.out.capacity()),
             given: 0,
             zones_changed: self.zones_changed,

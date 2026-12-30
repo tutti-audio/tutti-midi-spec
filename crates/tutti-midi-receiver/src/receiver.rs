@@ -141,12 +141,16 @@ impl Config {
     ///
     /// For each channel that is the [`ChannelSettings`]'s, which count the pedals and switches,
     /// plus two Mode messages, a Portamento Control and the Per-Note Pitch Bend Sensitivity, and
-    /// then one for each [`Parameter`] and each per-note value there is room for.
+    /// then one for each [`Parameter`] and each per-note value there is room for. A chase to
+    /// an instrument with an unknown start can send each channel a Reset All Controllers and
+    /// each of its 128 notes a Per-Note Management message besides.
     ///
     /// See the example on [`Receiver::chase`].
     #[must_use]
     pub const fn chase_messages(&self) -> usize {
-        16 * (ChannelSettings::CHASE_MESSAGES + 3)
+        // To an instrument with an unknown start, a Reset All Controllers for each channel and
+        // a Per-Note Management for each of its notes too.
+        16 * (ChannelSettings::CHASE_MESSAGES + 3 + 1 + 128)
             + self.parameters.get() as usize
             + self.per_note_values.get() as usize
     }
@@ -520,6 +524,8 @@ impl PartialEq for Checkpoint {
             own_starts: _,
             moved,
             stated,
+            controllers_reset,
+            notes_reset,
             start_modes: _,
             master_tuning,
             master_tuned,
@@ -547,6 +553,8 @@ impl PartialEq for Checkpoint {
             && self.record.starts_alike(that) == Set::from_iter(MidiChannel::all())
             && *moved == that.moved
             && *stated == that.stated
+            && *controllers_reset == that.controllers_reset
+            && *notes_reset == that.notes_reset
             && *is_start_unknown == that.is_start_unknown
             && *master_tuning == that.master_tuning
             && *master_tuned == that.master_tuned
@@ -646,6 +654,11 @@ impl Checkpoint {
     /// [`reset`](Self::reset) keeps it so, and no such record equals one of [`new`](Self::new).
     /// Steps that no value came before are read from this receiver's own start, and the value
     /// they lead to is written.
+    ///
+    /// A message that put several values back, a Reset All Controllers or a Per-Note Management
+    /// reset, is sent again, ahead of the values. What the source never was told, as a selected
+    /// parameter, half a parameter number or a Data Entry LSB that waits, stays as the
+    /// instrument has it.
     ///
     /// A player that takes [`new`](Self::new) in its place gets no error and no count: its chase
     /// can leave out what was told at a start value.
@@ -932,6 +945,11 @@ pub struct Receiver<Id> {
     /// The items a message gave a value since the start, also one a reset or a Mode message left
     /// where it was: what a chase to an unknown start writes.
     stated: [ItemSet; 16],
+    /// The channels that took a Reset All Controllers. It puts back more than any item can
+    /// name, so a chase to an unknown start sends it again, ahead of the values.
+    controllers_reset: Set<MidiChannel>,
+    /// The notes of each channel whose values a Per-Note Management message put back. A chase sends it as it sends `controllers_reset`.
+    notes_reset: [Set<NoteNumber>; 16],
     /// The mode each channel powers up in.
     start_modes: [ModeSettings; 16],
     /// The Master Tuning, and the channels it moves.
@@ -973,6 +991,8 @@ impl<Id: Copy + Eq + core::hash::Hash> Clone for Receiver<Id> {
             own_starts: self.own_starts,
             moved: self.moved,
             stated: self.stated,
+            controllers_reset: self.controllers_reset,
+            notes_reset: self.notes_reset,
             start_modes: self.start_modes,
             master_tuning: self.master_tuning,
             master_tuned: self.master_tuned,
@@ -1044,6 +1064,8 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
             own_starts: Set::EMPTY,
             moved: [ItemSet::EMPTY; 16],
             stated: [ItemSet::EMPTY; 16],
+            controllers_reset: Set::EMPTY,
+            notes_reset: [Set::EMPTY; 16],
             start_modes,
             master_tuning: Semitones::new(0.0),
             master_tuned: Set::from_iter(MidiChannel::all()),
@@ -2842,6 +2864,8 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
         self.channels[channel.index()] = self.starts[channel.index()];
         self.moved[channel.index()] = ItemSet::EMPTY;
         self.stated[channel.index()] = ItemSet::EMPTY;
+        self.controllers_reset.remove(channel);
+        self.notes_reset[channel.index()] = Set::EMPTY;
         for owner in Parameter::owners(channel.index()) {
             self.parameters.clear(owner);
         }
@@ -3023,6 +3047,12 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
             self.channels[read.index()].write_differences(&self.starts[read.index()]);
             self.moved[read.index()] = self.moved[source.index()];
             self.stated[read.index()] = self.stated[source.index()];
+            if self.controllers_reset.contains(source) {
+                self.controllers_reset.insert(read);
+            } else {
+                self.controllers_reset.remove(read);
+            }
+            self.notes_reset[read.index()] = self.notes_reset[source.index()];
             let owners = Parameter::owners(source.index());
             for (from, to) in owners.into_iter().zip(Parameter::owners(read.index())) {
                 let refused = self.parameters.copy_owner(from, to);
@@ -3245,6 +3275,8 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
             own_starts: _,
             moved,
             stated,
+            controllers_reset,
+            notes_reset,
             start_modes: _,
             master_tuning,
             master_tuned,
@@ -3273,6 +3305,8 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
         record.take_starts(self);
         record.moved = *moved;
         record.stated = *stated;
+        record.controllers_reset = *controllers_reset;
+        record.notes_reset = *notes_reset;
         record.master_tuning = *master_tuning;
         record.master_tuned = *master_tuned;
         record.pitch_control = *pitch_control;
@@ -3445,6 +3479,8 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
             own_starts: _,
             moved,
             stated,
+            controllers_reset,
+            notes_reset,
             start_modes: _,
             master_tuning,
             master_tuned,
@@ -3479,6 +3515,8 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
         self.take_starts(record);
         self.moved = *moved;
         self.stated = *stated;
+        self.controllers_reset = *controllers_reset;
+        self.notes_reset = *notes_reset;
         self.master_tuning = *master_tuning;
         self.master_tuned = *master_tuned;
         self.pitch_control = *pitch_control;
@@ -3517,6 +3555,8 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
             own_starts,
             moved,
             stated,
+            controllers_reset,
+            notes_reset,
             start_modes: _,
             master_tuning,
             master_tuned,
@@ -3541,6 +3581,8 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
         parameters.clear_all();
         *moved = [ItemSet::EMPTY; 16];
         *stated = [ItemSet::EMPTY; 16];
+        *controllers_reset = Set::EMPTY;
+        *notes_reset = [Set::EMPTY; 16];
         output.per_note.clear();
         translator.reset();
         *soundfont = [Selector::NONE; 16];
@@ -3956,6 +3998,7 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
         let pitch = self.channel_parts(channel);
         let before = self.channels[channel.index()];
         self.channels[channel.index()].reset_by(&lists, value, &self.starts[channel.index()]);
+        self.controllers_reset.insert(channel);
         self.config
             .leave_out_coarse_tuning(channel, &mut self.channels[channel.index()]);
         // RP-049 p.3: the 3D Sound Controllers go to their defaults, as anything no list names
@@ -4119,6 +4162,11 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
             | ChannelVoice::PerNotePitchBend { .. }
             | ChannelVoice::PolyPressure { .. }
             | ChannelVoice::PerNoteManagement { .. } => {
+                if let ChannelVoice::PerNoteManagement { note, management } = message
+                    && management.resets()
+                {
+                    self.notes_reset[index].insert(note);
+                }
                 self.output
                     .push_per_note(|state| state.receive(address, message));
             }

@@ -1025,6 +1025,22 @@ struct State {
     rhythm: Set<MidiChannel>,
     reverb: reverb::Parameters,
     chorus: chorus::Parameters,
+    said: Said,
+}
+
+/// What messages said that the values do not show: a value said can be the one a new device
+/// has, and a chase to an instrument with an unknown start writes it all the same.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct Said {
+    /// A System message put the whole device back.
+    reset: bool,
+    reverb_type: bool,
+    reverb_time: bool,
+    chorus_type: bool,
+    mod_rate: bool,
+    mod_depth: bool,
+    feedback: bool,
+    send_to_reverb: bool,
 }
 
 impl State {
@@ -1034,6 +1050,7 @@ impl State {
             rhythm: Set::EMPTY,
             reverb: reverb::Parameters::default(),
             chorus: chorus::Parameters::default(),
+            said: Said::default(),
         }
     }
 
@@ -1182,6 +1199,7 @@ impl State {
             drain(receiver, out);
         }
         self.enter(config, receiver, status, out);
+        self.said.reset = true;
     }
 
     /// Gives `receiver`, just made or reset, `status`'s starting roles and channels.
@@ -1197,6 +1215,7 @@ impl State {
         self.rhythm = mode.rhythm_channels;
         self.reverb = reverb::Parameters::default();
         self.chorus = chorus::Parameters::default();
+        self.said = Said::default();
         for channel in MidiChannel::all() {
             // The channel was told nothing since the receiver was made or reset, so it has its
             // start whole.
@@ -1367,10 +1386,37 @@ impl State {
             let value = u8::try_from(parameter.value.get()).ok().and_then(U7::new)?;
             Some((parameter.id.get(), value))
         });
+        let said = &mut self.said;
         if message.slot_path == slot_path::reverb() {
-            values.for_each(|(id, value)| self.reverb.set(id, value));
+            for (id, value) in values {
+                self.reverb.set(id, value);
+                match id {
+                    // A type puts its time back.
+                    reverb::TYPE if reverb::Type::from_number(value).is_some() => {
+                        (said.reverb_type, said.reverb_time) = (true, true);
+                    }
+                    reverb::TIME => said.reverb_time = true,
+                    _ => {}
+                }
+            }
         } else if message.slot_path == slot_path::chorus() {
-            values.for_each(|(id, value)| self.chorus.set(id, value));
+            for (id, value) in values {
+                self.chorus.set(id, value);
+                match id {
+                    chorus::TYPE if chorus::Type::from_number(value).is_some() => {
+                        said.chorus_type = true;
+                        said.mod_rate = true;
+                        said.mod_depth = true;
+                        said.feedback = true;
+                        said.send_to_reverb = true;
+                    }
+                    chorus::MOD_RATE => said.mod_rate = true,
+                    chorus::MOD_DEPTH => said.mod_depth = true,
+                    chorus::FEEDBACK => said.feedback = true,
+                    chorus::SEND_TO_REVERB => said.send_to_reverb = true,
+                    _ => {}
+                }
+            }
         }
         before != (self.reverb, self.chorus)
     }
@@ -1442,9 +1488,17 @@ impl Checkpoint {
 
     /// Returns the record of an instrument that may stand anywhere, as
     /// [`universal_receiver::Checkpoint::for_unknown_instrument`] does.
+    /// A chase to it writes all the source was told, also at the value a receiver starts with.
     ///
-    /// The reverb and chorus parameters are compared by value alone, so one that a message put at
-    /// its start is not written.
+    /// Where a System message put the source back (GM System Off, GM On, System Reset), the
+    /// chase sends a GM message first and what followed it after. A System Reset is stood for by
+    /// the message that returns the device to where it starts, and is never sent itself, as
+    /// MIDI 1.0 says of it (page 33): "This message should be used sparingly, and should
+    /// typically be sent by manual control only. It should not be sent automatically". A device
+    /// without General MIDI is sent nothing in its place.
+    ///
+    /// What the source never was told, as a selected parameter or a Data Entry LSB that waits,
+    /// stays as the instrument has it.
     ///
     /// A player that takes [`new`](Self::new) in its place gets no error and no count: its chase
     /// can leave out what was told at a start value.

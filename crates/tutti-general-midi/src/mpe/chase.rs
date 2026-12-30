@@ -89,6 +89,8 @@ pub struct Checkpoint<L = Zones> {
     initialized: Option<L>,
     zones: Option<L>,
     monophonic: [bool; CHANNELS],
+    /// Which zones, Lower and Upper, the target was told of.
+    zones_said: [bool; 2],
 }
 
 impl<L: Layout> Checkpoint<L> {
@@ -105,6 +107,11 @@ impl<L: Layout> Checkpoint<L> {
     /// Returns the record of an instrument that may stand anywhere, as
     /// [`general_midi::Checkpoint::for_unknown_instrument`] does.
     ///
+    /// A zone the source was told of is turned off and set up as the source has it, so a
+    /// Configuration Message with no Member Channels turns off what another song set up. A GM
+    /// message that stands for a System message goes ahead of the zones. A zone the source never
+    /// was told of, and all else it never was told, stays as the instrument has it.
+    ///
     /// A player that takes [`new`](Self::new) in its place gets no error and no count: its chase
     /// can leave out what was told at a start value.
     #[must_use]
@@ -118,6 +125,7 @@ impl<L: Layout> Checkpoint<L> {
             initialized: None,
             zones: None,
             monophonic: [false; CHANNELS],
+            zones_said: [false; 2],
         }
     }
 
@@ -154,6 +162,8 @@ impl<L: Layout> Checkpoint<L> {
         self.monophonic = [false; CHANNELS];
         let initialized = self.initialized;
         self.zoning().apply(initialized);
+        // A target just reset stands where it starts.
+        self.zones_said = [true; 2];
     }
 
     /// Records a message the target was sent.
@@ -195,6 +205,7 @@ impl<L: Layout> Checkpoint<L> {
             device: &mut self.record,
             zones: &mut self.zones,
             monophonic: &mut self.monophonic,
+            zones_said: &mut self.zones_said,
         }
     }
 }
@@ -598,6 +609,13 @@ fn mode_message(monophonic: bool) -> ChannelVoice {
     ChannelVoice::control_change(controller, count.into())
 }
 
+/// What a chase writes of MPE's own.
+struct Kept<L> {
+    zones: Option<L>,
+    monophonic: [bool; CHANNELS],
+    zones_said: [bool; 2],
+}
+
 impl<Id: Copy + Eq + core::hash::Hash, L: Layout> Receiver<Id, L> {
     /// A record of this receiver as it is.
     #[must_use]
@@ -607,6 +625,7 @@ impl<Id: Copy + Eq + core::hash::Hash, L: Layout> Receiver<Id, L> {
             initialized: self.initialized_layout,
             zones: self.layout(),
             monophonic: self.monophonic,
+            zones_said: self.zones_said,
         }
     }
 
@@ -626,6 +645,7 @@ impl<Id: Copy + Eq + core::hash::Hash, L: Layout> Receiver<Id, L> {
         self.drain();
         self.zones = checkpoint.zones;
         self.monophonic = checkpoint.monophonic;
+        self.zones_said = checkpoint.zones_said;
         self.zones_changed = true;
         // The receiver below keeps its own Manager Channels.
         for channel in MidiChannel::all() {
@@ -799,6 +819,33 @@ impl<Id: Copy + Eq + core::hash::Hash, L: Layout> Receiver<Id, L> {
         self.general_midi.lift_switches(&mut pass, &walk, emit)
     }
 
+    fn kept(&self) -> Kept<L> {
+        // Every field is named, so that one a chase is to write does not compile until it is
+        // read here, or said here to be none of a chase's.
+        let Self {
+            // Where the packets go.
+            group: _,
+            // Chased by its own walk.
+            general_midi: _,
+            zones,
+            // The configuration's.
+            initialized_layout: _,
+            monophonic,
+            zones_said,
+            // What was reported.
+            out: _,
+            given: _,
+            zones_changed: _,
+            reset_channels: _,
+            refused: _,
+        } = self;
+        Kept {
+            zones: *zones,
+            monophonic: *monophonic,
+            zones_said: *zones_said,
+        }
+    }
+
     fn pace<R: ChaseRecord<L>>(
         &self,
         record: &mut R,
@@ -811,8 +858,9 @@ impl<Id: Copy + Eq + core::hash::Hash, L: Layout> Receiver<Id, L> {
             .check_record(record)?;
         let group = cursor.group.unwrap_or(self.group);
         record.set_group(group);
+        let kept = self.kept();
         let source = layout_of(
-            self.zones,
+            kept.zones,
             self.general_midi
                 .universal_receiver()
                 .channel_voice_receiver(),
@@ -839,6 +887,10 @@ impl<Id: Copy + Eq + core::hash::Hash, L: Layout> Receiver<Id, L> {
                         continue;
                     }
                     cursor.go(Stage::Zones, group);
+                    // Ahead of the zones, as it would put back what setting them up gives.
+                    if !to_start {
+                        cursor.walk.sending = self.general_midi.system_said(record);
+                    }
                 }
                 Stage::Zones => {
                     let Some(&kind) = KINDS.get(usize::from(cursor.place % 2)) else {
@@ -846,9 +898,18 @@ impl<Id: Copy + Eq + core::hash::Hash, L: Layout> Receiver<Id, L> {
                     };
                     let wanted = configuration(target, kind);
                     let has = configuration(record.mpe().zones, kind);
+                    // Said by the source and never to a target that may stand anywhere.
+                    let index = usize::from(cursor.place % 2);
+                    let universal = universal_receiver::ChaseRecord::universal_receiver(record);
+                    let untold = !to_start
+                        && universal.channel_voice_receiver().has_unknown_start()
+                        && kept.zones_said[index]
+                        && !record.mpe().zones_said[index];
                     // Each deactivation before the first configuration.
                     let message = match cursor.place {
-                        0 | 1 => (wanted.is_none() && has.is_some())
+                        // A zone the source was told of is turned off first, so that its
+                        // channels are put back as setting it up put them back in the song.
+                        0 | 1 => (untold || wanted.is_none() && has.is_some())
                             .then_some(mcm::Message::Deactivate(kind)),
                         2 | 3 => wanted.filter(|&wanted| has != Some(wanted)),
                         _ => {
@@ -929,7 +990,7 @@ impl<Id: Copy + Eq + core::hash::Hash, L: Layout> Receiver<Id, L> {
                         None => {
                             let apart =
                                 members().any(|channel| self.apart(channel, to_start, record));
-                            let wanted = !to_start && self.monophonic[manager.index()];
+                            let wanted = !to_start && kept.monophonic[manager.index()];
                             let poly = !record.mpe().monophonic[manager.index()];
                             lowest_member(zones, manager)
                                 .filter(|_| poly && (apart || wanted))
@@ -1034,7 +1095,7 @@ impl<Id: Copy + Eq + core::hash::Hash, L: Layout> Receiver<Id, L> {
                     let wanted = if to_start {
                         zones.is_monophonic(manager)
                     } else {
-                        self.monophonic[manager.index()]
+                        kept.monophonic[manager.index()]
                     };
                     if wanted != record.mpe().monophonic[manager.index()] {
                         cursor.walk.sending = lowest_member(zones, manager)

@@ -52,9 +52,16 @@ const DATA_LSB: u32 = LAST_SELECTION + 1;
 /// The bank that waits for a Program Change, after all that sends one.
 const BANK: u32 = DATA_LSB + 1;
 const CHANNEL: u32 = BANK + 1;
+
+/// The places ahead of the values, which only a chase to an unknown start writes: each
+/// channel's Omni and Mono modes and then its Reset All Controllers, which a channel in the
+/// wrong mode can ignore.
+const PUT_BACK: u32 = 3;
+/// Where the places of the notes' Per-Note Management begin.
+const NOTE_RESETS: u32 = 16 * PUT_BACK;
 /// The Per-Note Managements of every channel come before all else: the values one frees make the
 /// room of another's.
-const CHANNELS: u32 = 16 * KEYS;
+const CHANNELS: u32 = NOTE_RESETS + 16 * KEYS;
 
 /// Past the last place: the walk is over.
 const END: u32 = CHANNELS + 16 * CHANNEL;
@@ -257,6 +264,10 @@ struct View<'a> {
     waiting: Option<Bank>,
     /// What the channel starts with.
     start: &'a ChannelSettings,
+    /// Whether the channel took a Reset All Controllers.
+    controllers_reset: bool,
+    /// The notes of the channel a Per-Note Management message put back.
+    notes_reset: Set<NoteNumber>,
 }
 
 /// An end of a chase.
@@ -285,20 +296,61 @@ impl<Id: Copy + Eq + core::hash::Hash> End<'_, Id> {
 
     fn view(&self, channel: MidiChannel) -> View<'_> {
         match *self {
-            End::Of(receiver) => View {
-                selection: receiver.selection(channel),
-                data_lsb: receiver.next_data_lsb(channel),
-                takes_data_lsb: receiver.takes_data_lsb(channel),
-                waiting: receiver.translator.bank(Address {
-                    group: receiver.group,
-                    channel,
-                }),
-                start: &receiver.starts[channel.index()],
-                settings: &receiver.channels[channel.index()],
-                told: receiver.stated[channel.index()],
-                mode: receiver.notes.mode_settings(channel),
-                down: receiver.switches(channel),
-            },
+            End::Of(receiver) => {
+                // Every field is named, so that one a chase is to write does not compile until
+                // it is read here, or said here to be none of a chase's.
+                let Receiver {
+                    group,
+                    // The caller's, as the reset lists below.
+                    config: _,
+                    // Its modes, switches and selections are read through it below.
+                    notes,
+                    channels,
+                    starts,
+                    own_starts: _,
+                    // What a note starts with, not what was said.
+                    moved: _,
+                    stated,
+                    controllers_reset,
+                    notes_reset,
+                    start_modes: _,
+                    // What a layer above sets, and chases by its own messages.
+                    master_tuning: _,
+                    master_tuned: _,
+                    pitch_control: _,
+                    pressure_at_full: _,
+                    routed_timbre: _,
+                    translator,
+                    // The generators are items of the settings.
+                    soundfont: _,
+                    reset_lists: _,
+                    // Read by `pools`, with the values of the notes.
+                    parameters: _,
+                    // Read by `is_start_unknown`.
+                    is_start_unknown: _,
+                    refused: _,
+                    // Where the sequence stands, which the player sends itself.
+                    system: _,
+                    output: _,
+                } = receiver;
+                let index = channel.index();
+                View {
+                    selection: receiver.selection(channel),
+                    data_lsb: receiver.next_data_lsb(channel),
+                    takes_data_lsb: receiver.takes_data_lsb(channel),
+                    waiting: translator.bank(Address {
+                        group: *group,
+                        channel,
+                    }),
+                    start: &starts[index],
+                    settings: &channels[index],
+                    told: stated[index],
+                    mode: notes.mode_settings(channel),
+                    down: receiver.switches(channel),
+                    controllers_reset: controllers_reset.contains(channel),
+                    notes_reset: notes_reset[index],
+                }
+            }
             End::Start { starts, modes } => View {
                 settings: &starts[channel.index()],
                 mode: modes(channel),
@@ -309,6 +361,8 @@ impl<Id: Copy + Eq + core::hash::Hash> End<'_, Id> {
                 takes_data_lsb: false,
                 waiting: None,
                 start: &starts[channel.index()],
+                controllers_reset: false,
+                notes_reset: Set::EMPTY,
             },
         }
     }
@@ -355,26 +409,76 @@ fn walk<S: Copy + Eq + core::hash::Hash, T: Copy + Eq + core::hash::Hash>(
     };
     let wanted_pools = source.pools();
     let kept_pools = target.pools();
-    if !midi1
-        && from < CHANNELS
-        && let Some((_, kept)) = kept_pools
-        && !kept.is_empty()
-    {
-        for channel in MidiChannel::all().skip((from / KEYS) as usize) {
-            if kept.is_empty_in(notes_of(channel)) {
+    let is_unknown_start = target.is_start_unknown();
+    // What puts values back goes ahead of them: a channel's Reset All Controllers, then the
+    // Per-Note Management of its notes.
+    if is_unknown_start && from < NOTE_RESETS {
+        for channel in MidiChannel::all().skip((from / PUT_BACK) as usize) {
+            let base = u32::from(channel.get()) * PUT_BACK;
+            let (source, target) = (source.view(channel), target.view(channel));
+            if !source.controllers_reset || target.controllers_reset {
+                continue;
+            }
+            let modes = [
+                (source.mode.omni != target.mode.omni, ChannelValue::Omni),
+                (source.mode.mono != target.mode.mono, ChannelValue::Mono),
+            ];
+            for (slot, (differs, value)) in (0..).zip(modes) {
+                let untold = source.told.contains(ChannelItem::Value(value))
+                    && !target.told.contains(ChannelItem::Value(value));
+                let wanted = Channel {
+                    settings: *source.settings,
+                    mode: source.mode,
+                };
+                if from <= base + slot
+                    && basic(channel)
+                    && (differs || untold)
+                    && let Some(message) = wanted.message(ChannelItem::Value(value))
+                {
+                    wire(base + slot + 1, channel, voices([Some(message), None]))?;
+                }
+            }
+            if from < base + PUT_BACK {
+                let reset = ChannelVoice::control_change(
+                    ControllerNumber::RESET_ALL_CONTROLLERS,
+                    ControlValue::MIN,
+                );
+                wire(base + PUT_BACK, channel, voices([Some(reset), None]))?;
+            }
+        }
+    }
+    let from_note = from.max(NOTE_RESETS) - NOTE_RESETS;
+    let has_values = kept_pools.is_some_and(|(_, kept)| !kept.is_empty());
+    if !midi1 && from < CHANNELS && (has_values || is_unknown_start) {
+        for channel in MidiChannel::all().skip((from_note / KEYS) as usize) {
+            let reset = if is_unknown_start {
+                let said = source.view(channel).notes_reset;
+                said.difference(target.view(channel).notes_reset)
+            } else {
+                Set::EMPTY
+            };
+            let kept = kept_pools.map(|(_, kept)| kept);
+            let kept = kept.filter(|kept| !kept.is_empty_in(notes_of(channel)));
+            if reset.is_empty() && kept.is_none() {
                 continue;
             }
             for (key, number) in (0..).zip((0..).map_while(NoteNumber::new)) {
                 let at = u32::from(channel.get()) * KEYS + key;
-                if at < from {
+                if at < from_note {
                     continue;
                 }
                 let owner = at as usize;
                 let lacks =
                     |id| wanted_pools.is_none_or(|(_, values)| values.get(owner, id).is_none());
-                if kept.iter(owner).any(|(id, _)| lacks(id)) {
+                if reset.contains(number)
+                    || kept.is_some_and(|kept| kept.iter(owner).any(|(id, _)| lacks(id)))
+                {
                     let reset = PerNoteManagement::Reset.voice(number);
-                    wire(at + 1, channel, [Some(Wire::Voice(reset)), None])?;
+                    wire(
+                        NOTE_RESETS + at + 1,
+                        channel,
+                        [Some(Wire::Voice(reset)), None],
+                    )?;
                 }
             }
         }
@@ -384,7 +488,6 @@ fn walk<S: Copy + Eq + core::hash::Hash, T: Copy + Eq + core::hash::Hash>(
         let base = u32::from(channel.get()) * CHANNEL;
         let at = from.saturating_sub(base);
         let place = |slot: u32| CHANNELS + base + slot;
-        let is_unknown_start = target.is_start_unknown();
         let (source, target) = (source.view(channel), target.view(channel));
         // What the source was told and the target never was, at whatever value.
         let untold = if is_unknown_start {
@@ -420,6 +523,8 @@ fn walk<S: Copy + Eq + core::hash::Hash, T: Copy + Eq + core::hash::Hash>(
             values.is_empty_in(notes_of(channel)) && parameters.is_empty_in(owners.clone())
         }) && kept_pools
             .is_none_or(|(parameters, _)| parameters.is_empty_in(owners));
+        // A Bank Select that waits for its Program Change was said, at whatever bank.
+        let unsaid_bank = is_unknown_start && source.waiting.is_some() && target.waiting.is_none();
         let skip = alike.contains(channel);
         if skip
             && unwritten
@@ -427,6 +532,7 @@ fn walk<S: Copy + Eq + core::hash::Hash, T: Copy + Eq + core::hash::Hash>(
             && untold.is_empty()
             && source.mode == target.mode
             && source.down == target.down
+            && !(midi1 && unsaid_bank)
             && (!midi1
                 || (source.selection, source.data_lsb, waits(&source))
                     == (target.selection, target.data_lsb, waits(&target)))
@@ -662,7 +768,13 @@ fn walk<S: Copy + Eq + core::hash::Hash, T: Copy + Eq + core::hash::Hash>(
                 }) => bank,
                 _ => waits(&target),
             };
-            if will_wait != waiting {
+            // A Program Change the walk has yet to write can bring it.
+            let brought = !taken
+                && matches!(
+                    program_change(),
+                    Some(ChannelVoice::ProgramChange { bank: Some(_), .. })
+                );
+            if will_wait != waiting || unsaid_bank && !brought {
                 let messages = Wire::selection(
                     (ControllerNumber::BANK_SELECT, waiting.msb),
                     (ControllerNumber::BANK_SELECT_LSB, waiting.lsb),
