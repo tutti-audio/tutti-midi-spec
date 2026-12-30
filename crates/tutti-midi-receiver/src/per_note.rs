@@ -257,8 +257,8 @@ pub enum NoteEvent<Id> {
     /// [`with_notes`](PerNoteState::with_notes) with no room left, it has another number and
     /// every note of this one is put out.
     ///
-    /// Nothing the state is told reaches it any more. A receiver drops no note for another
-    /// number's while its key is down or a pedal keeps it.
+    /// Nothing the state is told reaches it any more. A receiver drops no
+    /// sounding note for another number's while its key is down or a pedal keeps it.
     Dropped {
         /// Your name for the note.
         id: Id,
@@ -383,7 +383,7 @@ struct Entry<Id> {
     /// Its [`per_note_bend`](crate::NotePitch::per_note_bend): everything that bends it alone
     /// (`None`: nothing does). A detached note keeps what it had.
     bend: Option<Semitones>,
-    key: Key,
+    hold: Hold,
     /// A Detach: it takes no more per-note values, and has what it had of its own then.
     detached: bool,
     /// Where its [`manager::KeptValues`] are, once it has any, or
@@ -391,12 +391,13 @@ struct Entry<Id> {
     kept_at: Option<manager::PlaceIndex>,
 }
 
-/// Where a note's key and sound are.
+/// What holds a note.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Key {
+enum Hold {
     /// It has had no Note Off.
     Down,
-    /// It has had its Note Off, and a pedal keeps the note sounding.
+    /// It has had its Note Off, or its key was lifted by a message, and it has not been let go:
+    /// mostly as a pedal keeps it.
     Sustained,
     /// It has had its Note Off, or was released without one, and nothing keeps it.
     LetGo,
@@ -421,7 +422,7 @@ impl<Id: Copy + Eq + core::hash::Hash> Live<Id> {
         self.notes
             .iter()
             .flatten()
-            .any(|entry| entry.key == Key::Down)
+            .any(|entry| entry.hold == Hold::Down)
     }
 
     /// Whether some note's key is down or a pedal keeps it.
@@ -429,12 +430,12 @@ impl<Id: Copy + Eq + core::hash::Hash> Live<Id> {
         self.notes
             .iter()
             .flatten()
-            .any(|entry| entry.key != Key::LetGo)
+            .any(|entry| entry.hold != Hold::LetGo)
     }
 
-    fn has(&self, id: Id, key: impl Fn(Key) -> bool) -> bool {
+    fn has(&self, id: Id, hold: impl Fn(Hold) -> bool) -> bool {
         let mut notes = self.notes.iter().flatten();
-        notes.any(|entry| entry.id == id && key(entry.key))
+        notes.any(|entry| entry.id == id && hold(entry.hold))
     }
 
     const NONE: Self = Live {
@@ -477,7 +478,7 @@ impl<Id: Copy + Eq + core::hash::Hash> Live<Id> {
         if self.notes.iter().all(Option::is_some) {
             dropped = self.notes[0].map(|stored| Dropped {
                 id: stored.id,
-                released: stored.key != Key::Down,
+                released: stored.hold != Hold::Down,
                 kept_at: stored.kept_at,
             });
             self.remove_at(0);
@@ -506,13 +507,13 @@ impl<Id: Copy + Eq + core::hash::Hash> Live<Id> {
     }
 
     /// The oldest note without a Note Off takes one, which leaves its key `key`.
-    fn take_note_off(&mut self, key: Key) -> Option<Id> {
+    fn take_note_off(&mut self, hold: Hold) -> Option<Id> {
         let entry = self
             .notes
             .iter_mut()
             .flatten()
-            .find(|stored| stored.key == Key::Down)?;
-        entry.key = key;
+            .find(|stored| stored.hold == Hold::Down)?;
+        entry.hold = hold;
         Some(entry.id)
     }
 
@@ -1131,7 +1132,7 @@ impl<Id: Copy + Eq + core::hash::Hash> PerNoteState<Id> {
                 own_pitch,
                 tuning,
                 bend,
-                key: Key::Down,
+                hold: Hold::Down,
                 detached: false,
                 kept_at: None,
             },
@@ -1179,7 +1180,7 @@ impl<Id: Copy + Eq + core::hash::Hash> PerNoteState<Id> {
         for entry in gone.notes.iter().flatten() {
             self.ids.remove(entry.id, at);
             self.places.free(entry.kept_at);
-            let (id, released) = (entry.id, entry.key != Key::Down);
+            let (id, released) = (entry.id, entry.hold != Hold::Down);
             self.losses += Losses::evicted(u64::from(!released));
             self.out.push(NoteEvent::Dropped { id, note, released });
         }
@@ -1272,14 +1273,14 @@ impl<Id: Copy + Eq + core::hash::Hash> PerNoteState<Id> {
     /// ```
     pub fn receive_note_off(&mut self, address: Address, note: NoteNumber) -> Option<Id> {
         let at = self.slot(address, note)?;
-        self.live.take_note_off(at, Key::LetGo)
+        self.live.take_note_off(at, Hold::LetGo)
     }
 
     /// As [`receive_note_off`](Self::receive_note_off) for a Note Off that ends no sound: the
     /// note is not let go.
     pub(crate) fn receive_ignored_note_off(&mut self, address: Address, note: NoteNumber) {
         if let Some(at) = self.slot(address, note) {
-            self.live.take_note_off(at, Key::Sustained);
+            self.live.take_note_off(at, Hold::Sustained);
         }
     }
 
@@ -1630,10 +1631,10 @@ impl<Id: Copy + Eq + core::hash::Hash> PerNoteState<Id> {
         for at in channel * KEYS..(channel + 1) * KEYS {
             let note = Self::key(at);
             let out = &mut self.out;
-            self.live.set_key(
+            self.live.set_hold(
                 at,
-                |entry| entry.key == Key::Down,
-                Key::LetGo,
+                |entry| entry.hold == Hold::Down,
+                Hold::LetGo,
                 |id| out.push(NoteEvent::Released { id, note }),
             );
         }
@@ -1846,8 +1847,8 @@ impl<Id: Copy + Eq + core::hash::Hash> PerNoteState<Id> {
             return;
         };
         for at in channel * KEYS..(channel + 1) * KEYS {
-            let ended = |entry: &Entry<Id>| entry.key == Key::Down && !is_down(entry.id);
-            self.live.set_key(at, ended, Key::Sustained, |_| {});
+            let ended = |entry: &Entry<Id>| entry.hold == Hold::Down && !is_down(entry.id);
+            self.live.set_hold(at, ended, Hold::Sustained, |_| {});
         }
     }
 
@@ -1856,22 +1857,22 @@ impl<Id: Copy + Eq + core::hash::Hash> PerNoteState<Id> {
     ///
     /// [`let_go`]: Self::let_go
     pub(crate) fn note_off(&mut self, address: Address, id: Id) {
-        self.move_key(address, id, |key| key == Key::Down, Key::Sustained);
+        self.move_hold(address, id, |hold| hold == Hold::Down, Hold::Sustained);
     }
 
     /// Note `id` of `address` is let go: neither its key nor a pedal keeps it.
     pub(crate) fn let_go(&mut self, address: Address, id: Id) {
-        self.move_key(address, id, |key| key != Key::LetGo, Key::LetGo);
+        self.move_hold(address, id, |hold| hold != Hold::LetGo, Hold::LetGo);
     }
 
     /// A pedal has caught note `id` of `address` again.
     pub(crate) fn recapture(&mut self, address: Address, id: Id) {
-        self.move_key(address, id, |key| key == Key::LetGo, Key::Sustained);
+        self.move_hold(address, id, |hold| hold == Hold::LetGo, Hold::Sustained);
     }
 
-    /// Gives `to` to the notes `id` of `address`'s channel whose key `from` accepts, which `to`
+    /// Gives `to` to the notes `id` of `address`'s channel whose hold `from` accepts, which `to`
     /// must not be.
-    fn move_key(&mut self, address: Address, id: Id, from: impl Fn(Key) -> bool, to: Key) {
+    fn move_hold(&mut self, address: Address, id: Id, from: impl Fn(Hold) -> bool, to: Hold) {
         let Some(channel) = self.channel_index(address) else {
             return;
         };
@@ -1880,8 +1881,8 @@ impl<Id: Copy + Eq + core::hash::Hash> PerNoteState<Id> {
         while let Some(at) = self.ids.find(id, |at| {
             at / KEYS == channel && self.live.get(at).is_some_and(|live| live.has(id, &from))
         }) {
-            let moved = |entry: &Entry<Id>| entry.id == id && from(entry.key);
-            self.live.set_key(at, moved, to, |_| {});
+            let moved = |entry: &Entry<Id>| entry.id == id && from(entry.hold);
+            self.live.set_hold(at, moved, to, |_| {});
         }
     }
 

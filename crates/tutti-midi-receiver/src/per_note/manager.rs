@@ -16,7 +16,7 @@ use tutti_ump::midi2::{ControlValue, RegisteredPerNoteController};
 use tutti_units::{Losses, Normalized, RoundFrom, Semitones};
 
 use super::{
-    CHANNELS, Entry, KEYS, Key, NoteControl, NoteEvent, PRESSURE_ID, PerNote, PerNoteState,
+    CHANNELS, Entry, Hold, KEYS, NoteControl, NoteEvent, PRESSURE_ID, PerNote, PerNoteState,
     per_note_bend, pitch_control,
 };
 
@@ -450,7 +450,7 @@ impl<Id: Copy + Eq + core::hash::Hash> PerNoteState<Id> {
     fn keep_released(&mut self, channel: usize, values: ChannelValues) {
         let mut without = 0;
         self.for_each_entry_mut(channel, |entry, places| {
-            if entry.key != Key::Down && entry.kept_at != Some(NO_PLACE) {
+            if entry.hold != Hold::Down && entry.kept_at != Some(NO_PLACE) {
                 match places.find_or_take(&mut entry.kept_at) {
                     Some(kept) => {
                         kept.channel.get_or_insert(values);

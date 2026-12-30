@@ -4,7 +4,7 @@ use alloc::boxed::Box;
 use alloc::vec;
 use core::hash::Hash;
 
-use super::{Dropped, Entry, Key, LIVE_NOTES, Live};
+use super::{Dropped, Entry, Hold, LIVE_NOTES, Live};
 
 /// The index that says no slot.
 const NO_SLOT: u16 = u16::MAX;
@@ -142,12 +142,12 @@ impl<Id: Copy + Eq + Hash> LiveNotes<Id> {
         dropped
     }
 
-    /// Gives the key `to` to each note of `at` that `which` accepts, and tells `tell` of each.
-    pub(super) fn set_key(
+    /// Gives the hold `to` to each note of `at` that `which` accepts, and tells `tell` of each.
+    pub(super) fn set_hold(
         &mut self,
         at: usize,
         which: impl Fn(&Entry<Id>) -> bool,
-        to: Key,
+        to: Hold,
         mut tell: impl FnMut(Id),
     ) {
         let Some(&index) = self.index.get(at) else {
@@ -159,25 +159,25 @@ impl<Id: Copy + Eq + Hash> LiveNotes<Id> {
         let mut moved = false;
         for entry in slot.live.notes.iter_mut().flatten() {
             if which(entry) {
-                entry.key = to;
+                entry.hold = to;
                 moved = true;
                 tell(entry.id);
             }
         }
         if moved {
-            let let_go = to == Key::LetGo;
+            let let_go = to == Hold::LetGo;
             self.changes += u64::from(let_go);
             self.rank(index, let_go);
         }
     }
 
-    /// Gives a Note Off to the oldest note of `at` that has had none, whose key becomes `to`, and
+    /// Gives a Note Off to the oldest note of `at` that has had none, whose hold becomes `to`, and
     /// returns its id.
-    pub(super) fn take_note_off(&mut self, at: usize, to: Key) -> Option<Id> {
+    pub(super) fn take_note_off(&mut self, at: usize, to: Hold) -> Option<Id> {
         let index = *self.index.get(at)?;
         let slot = self.slots.get_mut(usize::from(index))?;
         let id = slot.live.take_note_off(to)?;
-        let let_go = to == Key::LetGo;
+        let let_go = to == Hold::LetGo;
         self.changes += u64::from(let_go);
         self.rank(index, let_go);
         Some(id)
