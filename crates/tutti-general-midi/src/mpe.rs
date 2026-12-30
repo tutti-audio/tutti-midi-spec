@@ -189,6 +189,7 @@ mod ump;
 mod zoning;
 
 use alloc::vec::Vec;
+use tutti_midi_receiver::PutBack;
 
 use tutti_midi_receiver::{ChannelItem, Event, LiftedPedals, NoteData, ParserState};
 use tutti_midi_set::Set;
@@ -229,10 +230,11 @@ pub struct Changes {
 const CHANNELS: usize = 16;
 
 /// The most packets the zones' own messages take in a chase, past what the two walks and the
-/// routings write: for each zone its deactivation, its widest configuration and its
-/// configuration, of four packets each; for each channel a routing put away, its program, its
+/// routings write: for each zone five Configuration Messages of four packets each (turned off,
+/// set up at its widest and as it is where values were put back, and turned off and set up
+/// again by the walk); for each channel a routing put away, its program, its
 /// sensitivity and its third dimension; and for each zone its pedals and its mode twice.
-const ZONE_MESSAGES: usize = 2 * 3 * 4 + CHANNELS * 5 + 2 * (PEDALS.len() + 2);
+const ZONE_MESSAGES: usize = 2 * 5 * 4 + CHANNELS * 5 + 2 * (PEDALS.len() + 2);
 
 /// A General MIDI 2 receiver with MPE zones.
 ///
@@ -268,9 +270,6 @@ pub struct Receiver<Id, L = Zones> {
     initialized_layout: Option<L>,
     /// Whether each Manager Channel's zone plays one note on each Member Channel.
     monophonic: [bool; CHANNELS],
-    /// Which zones, Lower and Upper, a message named or a System Reset put back, also where
-    /// that left none.
-    zones_said: [bool; 2],
     /// The most Member Channels each zone had since the last System Reset.
     widest: [u8; 2],
     /// The events of the last call, and how many have been taken.
@@ -455,6 +454,10 @@ impl<Id: Copy + Eq + core::hash::Hash> Device for Live<'_, Id> {
         self.drain();
     }
 
+    fn count_put_back(&mut self, kind: PutBack) {
+        self.general_midi.count_put_back(kind);
+    }
+
     fn stop_notes_of(&mut self, channel: MidiChannel) {
         loop {
             let mut sounding = self.settings().channel_notes().sounding_notes();
@@ -564,7 +567,6 @@ impl<Id: Copy + Eq + core::hash::Hash, L: Layout> Receiver<Id, L> {
             zones: None,
             initialized_layout: None,
             monophonic: [false; CHANNELS],
-            zones_said: [false; 2],
             widest: [0; 2],
             given: 0,
             zones_changed: false,
@@ -893,13 +895,16 @@ impl<Id: Copy + Eq + core::hash::Hash, L: Layout> Receiver<Id, L> {
         // The reset below reports the end of every Channel's sounds.
         self.out
             .retain(|event| matches!(event, Event::Note(midi1::Event::Stop(_))));
+        // It forgets what was to be sent again: the reset goes ahead of all that, and the
+        // zones it returns to the initial ones are told as a message would tell them.
         self.general_midi.reset();
-        self.general_midi.said_system_reset();
+        for kind in [PutBack::System, PutBack::LowerZone, PutBack::UpperZone] {
+            self.general_midi.count_put_back(kind);
+        }
         self.drain();
         self.monophonic = [false; CHANNELS];
         self.widest = [0; 2];
         self.apply(self.initialized_layout);
-        self.zones_said = [true; 2];
         self.reset_channels = MidiChannel::all().collect();
     }
 
@@ -911,7 +916,6 @@ impl<Id: Copy + Eq + core::hash::Hash, L: Layout> Receiver<Id, L> {
         self.system_reset();
         // No message asked for it, so nothing was said.
         self.general_midi.forget_said();
-        self.zones_said = [false; 2];
         self.begin();
     }
 
@@ -1011,7 +1015,6 @@ impl<Id: Copy + Eq + core::hash::Hash, L: Layout> Receiver<Id, L> {
             },
             zones: &mut self.zones,
             monophonic: &mut self.monophonic,
-            zones_said: &mut self.zones_said,
             widest: &mut self.widest,
         }
     }
@@ -1031,7 +1034,6 @@ impl<Id: Copy + Eq + core::hash::Hash, L: Layout> Clone for Receiver<Id, L> {
             zones: self.zones,
             initialized_layout: self.initialized_layout,
             monophonic: self.monophonic,
-            zones_said: self.zones_said,
             widest: self.widest,
             out: Vec::with_capacity(self.out.capacity()),
             given: 0,

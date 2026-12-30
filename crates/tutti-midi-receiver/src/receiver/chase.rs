@@ -27,6 +27,7 @@ use crate::items::{ChannelItem, ChannelValue, DataController, ItemSet, LAST_RANK
 use crate::parameter::Parameter;
 use crate::per_note::PerNote;
 use crate::pool::ValuePool;
+use crate::put_backs::{PutBack, PutBacks};
 use crate::settings::{Channel, ChannelSettings};
 
 /// The Note Numbers.
@@ -53,15 +54,9 @@ const DATA_LSB: u32 = LAST_SELECTION + 1;
 const BANK: u32 = DATA_LSB + 1;
 const CHANNEL: u32 = BANK + 1;
 
-/// The places ahead of the values, which only a chase to an unknown start writes: each
-/// channel's Omni and Mono modes and then its Reset All Controllers, which a channel in the
-/// wrong mode can ignore.
-const PUT_BACK: u32 = 3;
-/// Where the places of the notes' Per-Note Management begin.
-const NOTE_RESETS: u32 = 16 * PUT_BACK;
 /// The Per-Note Managements of every channel come before all else: the values one frees make the
 /// room of another's.
-const CHANNELS: u32 = NOTE_RESETS + 16 * KEYS;
+const CHANNELS: u32 = 16 * KEYS;
 
 /// Past the last place: the walk is over.
 const END: u32 = CHANNELS + 16 * CHANNEL;
@@ -90,6 +85,10 @@ pub struct ChaseCursor {
     part: u8,
     /// The second of two messages of one place, not yet started.
     pending: Option<(MidiChannel, Wire)>,
+    /// The put-back being sent, and the message or note of it that comes next.
+    putting: Option<(PutBack, u8)>,
+    /// What the record holds once the message out is all of it.
+    mark: Option<(PutBack, u32)>,
 }
 
 impl ChaseCursor {
@@ -131,6 +130,8 @@ impl ChaseCursor {
             current: None,
             part: 0,
             pending: None,
+            putting: None,
+            mark: None,
         }
     }
 }
@@ -186,6 +187,10 @@ pub trait ChaseRecord {
     /// Takes a message sent to the target, as [`Checkpoint::record_sent`] does.
     fn record_sent(&mut self, channel: MidiChannel, message: ChannelVoice);
 
+    /// Takes what [`Receiver::put_backs`] of this record is to return from now on: the walk
+    /// says so what the target has had of what put values back.
+    fn record_put_backs(&mut self, put_backs: PutBacks);
+
     /// Whether the walk skips `message` on `channel`, written as `protocol`: the target
     /// would take it for something else, or not at all.
     fn skips(&self, _channel: MidiChannel, _message: &ChannelVoice, _protocol: Protocol) -> bool {
@@ -217,6 +222,10 @@ impl ChaseRecord for Checkpoint {
 
     fn record_sent(&mut self, channel: MidiChannel, message: ChannelVoice) {
         Checkpoint::record_sent(self, channel, message);
+    }
+
+    fn record_put_backs(&mut self, put_backs: PutBacks) {
+        self.record.set_put_backs(put_backs);
     }
 }
 
@@ -264,10 +273,6 @@ struct View<'a> {
     waiting: Option<Bank>,
     /// What the channel starts with.
     start: &'a ChannelSettings,
-    /// Whether the channel took a Reset All Controllers.
-    controllers_reset: bool,
-    /// The notes of the channel a Per-Note Management message put back.
-    notes_reset: Set<NoteNumber>,
 }
 
 /// An end of a chase.
@@ -311,8 +316,9 @@ impl<Id: Copy + Eq + core::hash::Hash> End<'_, Id> {
                     // What a note starts with, not what was said.
                     moved: _,
                     stated,
-                    controllers_reset,
-                    notes_reset,
+                    // Chased ahead of the walk.
+                    put_backs: _,
+                    notes_reset: _,
                     start_modes: _,
                     // What a layer above sets, and chases by its own messages.
                     master_tuning: _,
@@ -347,8 +353,6 @@ impl<Id: Copy + Eq + core::hash::Hash> End<'_, Id> {
                     told: stated[index],
                     mode: notes.mode_settings(channel),
                     down: receiver.switches(channel),
-                    controllers_reset: controllers_reset.contains(channel),
-                    notes_reset: notes_reset[index],
                 }
             }
             End::Start { starts, modes } => View {
@@ -361,8 +365,6 @@ impl<Id: Copy + Eq + core::hash::Hash> End<'_, Id> {
                 takes_data_lsb: false,
                 waiting: None,
                 start: &starts[channel.index()],
-                controllers_reset: false,
-                notes_reset: Set::EMPTY,
             },
         }
     }
@@ -410,75 +412,25 @@ fn walk<S: Copy + Eq + core::hash::Hash, T: Copy + Eq + core::hash::Hash>(
     let wanted_pools = source.pools();
     let kept_pools = target.pools();
     let is_unknown_start = target.is_start_unknown();
-    // What puts values back goes ahead of them: a channel's Reset All Controllers, then the
-    // Per-Note Management of its notes.
-    if is_unknown_start && from < NOTE_RESETS {
-        for channel in MidiChannel::all().skip((from / PUT_BACK) as usize) {
-            let base = u32::from(channel.get()) * PUT_BACK;
-            let (source, target) = (source.view(channel), target.view(channel));
-            if !source.controllers_reset || target.controllers_reset {
-                continue;
-            }
-            let modes = [
-                (source.mode.omni != target.mode.omni, ChannelValue::Omni),
-                (source.mode.mono != target.mode.mono, ChannelValue::Mono),
-            ];
-            for (slot, (differs, value)) in (0..).zip(modes) {
-                let untold = source.told.contains(ChannelItem::Value(value))
-                    && !target.told.contains(ChannelItem::Value(value));
-                let wanted = Channel {
-                    settings: *source.settings,
-                    mode: source.mode,
-                };
-                if from <= base + slot
-                    && basic(channel)
-                    && (differs || untold)
-                    && let Some(message) = wanted.message(ChannelItem::Value(value))
-                {
-                    wire(base + slot + 1, channel, voices([Some(message), None]))?;
-                }
-            }
-            if from < base + PUT_BACK {
-                let reset = ChannelVoice::control_change(
-                    ControllerNumber::RESET_ALL_CONTROLLERS,
-                    ControlValue::MIN,
-                );
-                wire(base + PUT_BACK, channel, voices([Some(reset), None]))?;
-            }
-        }
-    }
-    let from_note = from.max(NOTE_RESETS) - NOTE_RESETS;
+    // What puts values back goes ahead of them: the Per-Note Management of the notes.
     let has_values = kept_pools.is_some_and(|(_, kept)| !kept.is_empty());
-    if !midi1 && from < CHANNELS && (has_values || is_unknown_start) {
-        for channel in MidiChannel::all().skip((from_note / KEYS) as usize) {
-            let reset = if is_unknown_start {
-                let said = source.view(channel).notes_reset;
-                said.difference(target.view(channel).notes_reset)
-            } else {
-                Set::EMPTY
-            };
+    if !midi1 && from < CHANNELS && has_values {
+        for channel in MidiChannel::all().skip((from / KEYS) as usize) {
             let kept = kept_pools.map(|(_, kept)| kept);
-            let kept = kept.filter(|kept| !kept.is_empty_in(notes_of(channel)));
-            if reset.is_empty() && kept.is_none() {
+            let Some(kept) = kept.filter(|kept| !kept.is_empty_in(notes_of(channel))) else {
                 continue;
-            }
+            };
             for (key, number) in (0..).zip((0..).map_while(NoteNumber::new)) {
                 let at = u32::from(channel.get()) * KEYS + key;
-                if at < from_note {
+                if at < from {
                     continue;
                 }
                 let owner = at as usize;
                 let lacks =
                     |id| wanted_pools.is_none_or(|(_, values)| values.get(owner, id).is_none());
-                if reset.contains(number)
-                    || kept.is_some_and(|kept| kept.iter(owner).any(|(id, _)| lacks(id)))
-                {
+                if kept.iter(owner).any(|(id, _)| lacks(id)) {
                     let reset = PerNoteManagement::Reset.voice(number);
-                    wire(
-                        NOTE_RESETS + at + 1,
-                        channel,
-                        [Some(Wire::Voice(reset)), None],
-                    )?;
+                    wire(at + 1, channel, [Some(Wire::Voice(reset)), None])?;
                 }
             }
         }
@@ -787,6 +739,13 @@ fn walk<S: Copy + Eq + core::hash::Hash, T: Copy + Eq + core::hash::Hash>(
 }
 
 /// The parameters an end keeps for `owner`, by number, from `from_id` on.
+/// Has `record` hold `count` of `kind`.
+fn take_put_back<R: ChaseRecord>(record: &mut R, kind: PutBack, count: u32) {
+    let mut had = *record.channel_voice().put_backs();
+    had.take(kind, count);
+    record.record_put_backs(had);
+}
+
 fn parameters_of<'a>(
     pools: Option<(&'a ValuePool, &'a ValuePool)>,
     owner: usize,
@@ -1100,9 +1059,16 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
         emit: impl FnMut(Ump) -> ControlFlow<()>,
     ) -> Result<ControlFlow<()>, CapacityMismatch> {
         self.check_record(record.channel_voice())?;
+        let mut emit = emit;
+        if self
+            .chase_put_backs_paced(record, u32::MAX, cursor, &mut emit)?
+            .is_break()
+        {
+            return Ok(ControlFlow::Break(()));
+        }
         let protocol = cursor.protocol;
         let alike = OnceCell::new();
-        Ok(self.pace(record, cursor, emit, |record, from| {
+        let flow = self.pace(record, cursor, emit, |record, from| {
             // A record of another start was written from that one.
             let alike = *alike.get_or_init(|| self.starts_alike(record.channel_voice()));
             first(
@@ -1113,7 +1079,176 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
                 from,
                 alike,
             )
-        }))
+        });
+        if flow.is_continue() {
+            let mut had = *record.channel_voice().put_backs();
+            had.take_all(&self.put_backs);
+            record.record_put_backs(had);
+        }
+        Ok(flow)
+    }
+
+    /// Writes what put values back since the record of the target last took it, of the kinds
+    /// that came before `before` ([`PutBacks::last`]): what [`chase_paced`](Self::chase_paced)
+    /// writes first. A layer above with kinds of its own calls it with the time of each, ahead
+    /// of that one, so that all go in the order they came.
+    ///
+    /// Only for a record of an instrument that may stand anywhere
+    /// ([`Checkpoint::for_unknown_instrument`](crate::Checkpoint::for_unknown_instrument)): a
+    /// new one has nothing to be put back. It keeps its place in `cursor`, as the walk does.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`CapacityMismatch`] where [`chase_paced`](Self::chase_paced) does.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// # use core::ops::ControlFlow;
+    /// # use tutti_midi_receiver::{Checkpoint, ChaseCursor, ChannelSettings, Config, Receiver};
+    /// # use tutti_midi1::{MidiChannel, receiver as midi1};
+    /// # use tutti_midi1::control_change::ControllerNumber;
+    /// # use tutti_ump::Group;
+    /// # use tutti_ump::midi2::{ChannelVoice, ControlValue};
+    /// # let notes = midi1::Config::new(NonZeroUsize::new(16).unwrap());
+    /// # let config = Config::new(notes, ChannelSettings::DEFAULT);
+    /// let mut source = Receiver::<u32>::new(Group::MIN, config);
+    /// let reset = ControllerNumber::RESET_ALL_CONTROLLERS;
+    /// let reset = ChannelVoice::control_change(reset, ControlValue::MIN);
+    /// source.receive(MidiChannel::MIN, reset, 1, |_| None);
+    /// let mut told = Checkpoint::for_unknown_instrument(config);
+    /// let mut packets = 0;
+    /// let flow = source.chase_put_backs_paced(
+    ///     &mut told,
+    ///     u32::MAX,
+    ///     &mut ChaseCursor::default(),
+    ///     |_| {
+    ///         packets += 1;
+    ///         ControlFlow::Continue(())
+    ///     },
+    /// )?;
+    /// assert_eq!((flow, packets), (ControlFlow::Continue(()), 1));
+    /// # Ok::<(), tutti_midi_receiver::CapacityMismatch>(())
+    /// ```
+    pub fn chase_put_backs_paced<R: ChaseRecord>(
+        &self,
+        record: &mut R,
+        before: u32,
+        cursor: &mut ChaseCursor,
+        mut emit: impl FnMut(Ump) -> ControlFlow<()>,
+    ) -> Result<ControlFlow<()>, CapacityMismatch> {
+        self.check_record(record.channel_voice())?;
+        let group = cursor.group.unwrap_or(self.group);
+        record.set_group(group);
+        loop {
+            if cursor.current.is_none() {
+                // The second message of a place of the walk is the walk's to start.
+                if cursor.pending.is_some() {
+                    break;
+                }
+                let Some(next) = self.next_put_back(record, before, cursor) else {
+                    break;
+                };
+                cursor.current = Some(next);
+            }
+            if self
+                .write_packet(group, record, cursor, &mut emit)
+                .is_break()
+            {
+                return Ok(ControlFlow::Break(()));
+            }
+        }
+        Ok(ControlFlow::Continue(()))
+    }
+
+    /// The next message of the put-backs `record` lacks. The record takes the count of a kind
+    /// with its last message, or here where that is not sent.
+    fn next_put_back<R: ChaseRecord>(
+        &self,
+        record: &mut R,
+        before: u32,
+        cursor: &mut ChaseCursor,
+    ) -> Option<(MidiChannel, Wire)> {
+        let is_mine = |kind| matches!(kind, PutBack::Controllers(_) | PutBack::Notes(_));
+        loop {
+            if !record.channel_voice().has_unknown_start() {
+                return None;
+            }
+            let (kind, step) = match cursor.putting {
+                Some(putting) => putting,
+                None => {
+                    let had = record.channel_voice().put_backs();
+                    (self.put_backs.next_due(had, before, is_mine)?.0, 0)
+                }
+            };
+            let count = self.put_backs.count(kind);
+            let (channel, message, then) = match kind {
+                PutBack::Controllers(channel) => {
+                    let (message, then) = self.controllers_put_back(record, channel, step);
+                    (channel, message, then)
+                }
+                PutBack::Notes(channel) => {
+                    let mut notes = (step..=127)
+                        .filter_map(NoteNumber::new)
+                        .filter(|&note| self.notes_reset[channel.index()].contains(note));
+                    // MIDI 1.0 has no such message.
+                    let note = notes.next().filter(|_| cursor.protocol == Protocol::Midi2);
+                    let message = note.map(|note| PerNoteManagement::Reset.voice(note));
+                    let then = notes.next().filter(|_| note.is_some()).map(NoteNumber::get);
+                    (channel, message, then)
+                }
+                _ => return None,
+            };
+            let message = message.filter(|voice| {
+                !record.skips_channel(channel) && !record.skips(channel, voice, cursor.protocol)
+            });
+            cursor.putting = then.map(|step| (kind, step));
+            match (message, then) {
+                (Some(voice), then) => {
+                    cursor.mark = then.is_none().then_some((kind, count));
+                    return Some((channel, Wire::Voice(voice)));
+                }
+                (None, None) => take_put_back(record, kind, count),
+                (None, Some(_)) => {}
+            }
+        }
+    }
+
+    /// The message `step` of a Reset All Controllers of `channel`, and the step after it: the
+    /// Mode messages the target lacks come ahead, as they say which channel takes it.
+    fn controllers_put_back<R: ChaseRecord>(
+        &self,
+        record: &R,
+        channel: MidiChannel,
+        step: u8,
+    ) -> (Option<ChannelVoice>, Option<u8>) {
+        let value = match step {
+            0 => ChannelValue::Omni,
+            1 => ChannelValue::Mono,
+            _ => {
+                let reset = ControllerNumber::RESET_ALL_CONTROLLERS;
+                let reset = ChannelVoice::control_change(reset, ControlValue::MIN);
+                return (Some(reset), None);
+            }
+        };
+        let source = End::<Id>::Of(self);
+        let target = End::<u8>::Of(record.channel_voice());
+        let (source, target) = (source.view(channel), target.view(channel));
+        let differs = if value == ChannelValue::Omni {
+            source.mode.omni != target.mode.omni
+        } else {
+            source.mode.mono != target.mode.mono
+        };
+        let item = ChannelItem::Value(value);
+        let untold = source.told.contains(item) && !target.told.contains(item);
+        let wanted = Channel {
+            settings: *source.settings,
+            mode: source.mode,
+        };
+        let message = wanted.message(item);
+        let message = message.filter(|_| self.is_basic(channel) && (differs || untold));
+        (message, Some(step + 1))
     }
 
     /// Writes the rest of the message `cursor` is part way through, and nothing more: `emit`
@@ -1390,6 +1525,9 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
             }
             cursor.current = None;
             cursor.part = 0;
+            if let Some((kind, count)) = cursor.mark.take() {
+                take_put_back(record, kind, count);
+            }
         } else {
             cursor.part = cursor.part.saturating_add(1);
         }

@@ -601,37 +601,9 @@ fn disagreement(
     let mut played = Instrument::new(config);
     played.play(before.iter().flatten());
     played.play(song.iter().flatten());
-    let reset = |step: &Step| format!("{:?}", step[0].decode()).contains("RealTime(Reset)");
-    let was_reset = song.iter().any(reset);
-    let any = |text: &str| {
-        song.iter()
-            .any(|step| step.iter().any(|packet| short(packet).contains(text)))
-    };
-    let selects = any("controller: (100), value: U7(3)") || any("controller: (100), value: U7(4)");
-    let selection_cleared = was_reset && selects && any("controller: (100), value: U7(6)");
-    // Three things stay apart, none made by the put-backs:
-    // - Controller 16 is the one a Controller Destination Setting here routes, and a chase that
-    //   writes the route ahead of the controller's value leaves the target without the value.
-    // - Which channels are marked as in equal temperament, where no key sounds different for it
-    //   (the `sounds` line).
-    // - A System Reset, a tuning selected, and an MPE Configuration Message that clears the
-    //   selection leave the channel playing program 0 of the other song's tunings in the song,
-    //   and in equal temperament after the System On that stands for the System Reset.
-    let stays_apart = move |wants: &str| {
-        wants.contains(" cc 16 ")
-            || wants.contains(" equal ")
-            || selection_cleared && wants.contains(" sounds ")
-    };
+    let apart = Apart::new(song);
     let differ = |jumped: &Instrument, played: &Instrument, when: &str| {
-        let (has, wants) = (jumped.state(protocol), played.state(protocol));
-        let lines: Vec<_> = wants
-            .iter()
-            .zip(&has)
-            .filter(|(wants, has)| wants != has && !stays_apart(wants))
-            .map(|(wants, has)| format!("played: {wants}\n jumped: {has}"))
-            .take(6)
-            .collect();
-        (!lines.is_empty()).then(|| format!("{when}\n {}", lines.join("\n ")))
+        apart.differ(protocol, jumped, played, when)
     };
     if let Some(found) = differ(&jumped, &played, "after the jump") {
         return Some(found);
@@ -654,6 +626,125 @@ fn disagreement(
         }
     }
     None
+}
+
+/// Where a target may stand apart from an instrument that played `song`.
+struct Apart {
+    /// Whether a System Reset, a tuning selected and an MPE Configuration Message that clears
+    /// the selection are in the song.
+    selection_cleared: bool,
+    /// Whether a Program Change follows a Key-Based Instrument Control in the song.
+    key_before_program: bool,
+}
+
+impl Apart {
+    fn new(song: &[Step]) -> Self {
+        let reset = |step: &Step| format!("{:?}", step[0].decode()).contains("RealTime(Reset)");
+        let was_reset = song.iter().any(reset);
+        let any = |text: &str| {
+            song.iter()
+                .any(|step| step.iter().any(|packet| short(packet).contains(text)))
+        };
+        let selects =
+            any("controller: (100), value: U7(3)") || any("controller: (100), value: U7(4)");
+        let selection_cleared = was_reset && selects && any("controller: (100), value: U7(6)");
+        let key_based = |step: &Step| short(&step[0]).contains("U7(127), U7(10), U7(1),");
+        let first_key = song.iter().position(key_based).unwrap_or(song.len());
+        let key_before_program = song[first_key..]
+            .iter()
+            .any(|step| short(&step[0]).contains("ProgramChange"));
+        Self {
+            selection_cleared,
+            key_before_program,
+        }
+    }
+
+    // Four things stay apart, none made by the put-backs:
+    // - Controller 16 is the one a Controller Destination Setting here routes, and a chase that
+    //   writes the route ahead of the controller's value leaves the target without the value.
+    // - Which channels are marked as in equal temperament, where no key sounds different for it
+    //   (the `sounds` line).
+    // - A System Reset, a tuning selected, and an MPE Configuration Message that clears the
+    //   selection leave the channel playing program 0 of the other song's tunings in the song,
+    //   and in equal temperament after the System On that stands for the System Reset.
+    // - A key's controller given before a Program Change does not reach the target.
+    fn differ(
+        &self,
+        protocol: Protocol,
+        jumped: &Instrument,
+        played: &Instrument,
+        when: &str,
+    ) -> Option<String> {
+        let stays_apart = |wants: &str| {
+            wants.contains(" cc 16 ")
+                || wants.contains(" equal ")
+                || self.selection_cleared && wants.contains(" sounds ")
+                || self.key_before_program && wants.contains(" key ")
+        };
+        let (has, wants) = (jumped.state(protocol), played.state(protocol));
+        let lines: Vec<_> = wants
+            .iter()
+            .zip(&has)
+            .filter(|(wants, has)| wants != has && !stays_apart(wants))
+            .map(|(wants, has)| format!("played: {wants}\n jumped: {has}"))
+            .take(6)
+            .collect();
+        (!lines.is_empty()).then(|| format!("{when}\n {}", lines.join("\n ")))
+    }
+}
+
+/// A player that keeps one record of its instrument and jumps about its song.
+struct Player {
+    source: Instrument,
+    record: Checkpoint,
+    reader: Reader,
+    target: Instrument,
+    protocol: Protocol,
+}
+
+impl Player {
+    /// The instrument has played `before`, and the song has not begun.
+    fn new(config: Config, protocol: Protocol, before: &[Step]) -> Self {
+        let mut target = Instrument::new(config);
+        target.play(before.iter().flatten());
+        Self {
+            source: Instrument::new(config),
+            record: Checkpoint::for_unknown_instrument(config),
+            reader: Reader::new(Group::MIN, DeviceId::DEFAULT),
+            target,
+            protocol,
+        }
+    }
+
+    /// Reads `steps` of the song without sending them.
+    fn read(&mut self, steps: &[Step]) {
+        self.source.play(steps.iter().flatten());
+    }
+
+    /// Plays `steps` of the song: they are read and sent.
+    fn play(&mut self, steps: &[Step]) {
+        for &packet in steps.iter().flatten() {
+            self.source.play([&packet]);
+            self.target.play([&packet]);
+            self.record.record_sent_ump(&mut self.reader, packet);
+        }
+    }
+
+    /// Brings the instrument to where the song is, and returns what it sent.
+    fn chase(&mut self) -> Vec<Ump> {
+        let mut chase = Vec::new();
+        let mut cursor = ChaseCursor::new(self.protocol);
+        let _ = self
+            .source
+            .receiver
+            .chase_paced(&mut self.record, &mut cursor, |packet| {
+                chase.push(packet);
+                core::ops::ControlFlow::Continue(())
+            })
+            .unwrap();
+        self.target.play(&chase);
+        chase
+    }
 }
 
 fn short(packet: &Ump) -> String {
@@ -779,6 +870,258 @@ fn assert_the_jump_is_the_song(config: Config, protocol: Protocol, before: &[Ste
 }
 
 const PROTOCOLS: [Protocol; 2] = [Protocol::Midi1, Protocol::Midi2];
+
+fn general(mode: gm::Mode) -> Step {
+    non_real_time(universal::NonRealTime::GeneralMidi(mode))
+}
+
+fn system_reset() -> Step {
+    let reset = system::Message::RealTime(system::RealTime::Reset);
+    vec![Message::System(Group::MIN, reset).into()]
+}
+
+fn general_midi_messages(packets: &[Ump]) -> usize {
+    let is_one = |packet: &&Ump| short(packet).contains("bytes: [U7(126), U7(127), U7(9),");
+    packets.iter().filter(is_one).count()
+}
+
+/// The record has what the song put back once it was sent it, so nothing is sent again.
+#[test]
+fn a_second_chase_to_the_same_place_sends_nothing() {
+    let songs = [
+        vec![system_reset()],
+        vec![general(gm::Mode::SystemOn), general(gm::Mode::SystemOff)],
+        vec![non_real_time(universal::NonRealTime::Dls(dls::Message::On))],
+        vec![vec![cc(0, 121, 0)]],
+    ];
+    for song in &songs {
+        for config in [routing_config(), config(), general_midi()] {
+            for protocol in PROTOCOLS {
+                let mut player = Player::new(config, protocol, &[]);
+                player.read(song);
+                let _ = player.chase();
+                for _ in 0..2 {
+                    assert_eq!(player.chase(), [], "{song:?} {protocol:?}");
+                }
+            }
+        }
+    }
+}
+
+/// A Reset All Controllers is read by the list of the mode it came in.
+#[test]
+fn what_put_values_back_is_sent_in_the_order_it_came() {
+    let dls = non_real_time(universal::NonRealTime::Dls(dls::Message::On));
+    let reset = vec![cc(0, 121, 0)];
+    let songs = [[reset.clone(), dls.clone()], [dls, reset]];
+    let other = [
+        vec![cc(0, 68, 127)],
+        vec![cc(0, 71, 10)],
+        vec![cc(0, 5, 90)],
+    ];
+    for song in &songs {
+        for config in [routing_config(), config(), general_midi()] {
+            for protocol in PROTOCOLS {
+                assert_the_jump_is_the_song(config, protocol, &other, song);
+            }
+        }
+    }
+}
+
+/// A System Reset passed on as it comes is one the instrument has had.
+#[test]
+fn a_system_reset_played_live_is_not_sent_again() {
+    for config in [routing_config(), config(), general_midi()] {
+        for protocol in PROTOCOLS {
+            let mut player = Player::new(config, protocol, &[]);
+            player.read(&[vec![cc(0, 7, 20)]]);
+            let _ = player.chase();
+            player.play(&[system_reset()]);
+            assert_eq!(general_midi_messages(&player.chase()), 0, "{protocol:?}");
+        }
+    }
+}
+
+#[test]
+fn a_second_put_back_is_sent_too() {
+    let mcm = |members| vec![cc(0, 101, 0), cc(0, 100, 6), cc(0, 6, members)];
+    let on = general(gm::Mode::SystemOn);
+    for protocol in PROTOCOLS {
+        let mut player = Player::new(general_midi(), protocol, &[]);
+        player.read(&[on.clone(), vec![cc(0, 7, 20)]]);
+        assert_eq!(general_midi_messages(&player.chase()), 1);
+        player.read(core::slice::from_ref(&on));
+        assert_eq!(general_midi_messages(&player.chase()), 1, "{protocol:?}");
+
+        let mut player = Player::new(config(), protocol, &[]);
+        player.read(&[mcm(7), vec![cc(3, 7, 20)]]);
+        let _ = player.chase();
+        player.read(&[mcm(0), mcm(7)]);
+        let _ = player.chase();
+        assert_eq!(
+            player.target.state(protocol),
+            player.source.state(protocol),
+            "{protocol:?}"
+        );
+    }
+}
+
+/// A zone gives a Reset All Controllers on its Manager Channel to the members, so the members
+/// are not sent one of their own, which a zone takes as something less.
+#[test]
+fn a_reset_of_a_zone_is_sent_on_its_manager_channel() {
+    let selection = [vec![cc(0, 101, 0), cc(0, 100, 2)]];
+    let zone = vec![cc(15, 101, 0), cc(15, 100, 6), cc(15, 6, 15)];
+    let reset = vec![cc(15, 121, 0)];
+    let mut player = Player::new(config(), Protocol::Midi1, &selection);
+    let mut played = Instrument::new(config());
+    played.play(selection.iter().flatten());
+    for part in [zone, reset] {
+        played.play(&part);
+        player.read(core::slice::from_ref(&part));
+        let _ = player.chase();
+    }
+    let protocol = Protocol::Midi1;
+    assert_eq!(player.target.state(protocol), played.state(protocol));
+}
+
+/// A System On, a routing, and a System On again: back to the routing and then to the end, the
+/// second System On takes it away.
+#[test]
+fn a_jump_past_a_put_back_sends_it_after_a_jump_back() {
+    let on = general(gm::Mode::SystemOn);
+    let message = setting::Message::new(ControlSource::ChannelPressure, channel(0))
+        .with_destination(setting::Destination {
+            parameter: MaybeReserved::Value(setting::ControlledParameter::Pitch),
+            range: u7(0x46),
+        })
+        .unwrap();
+    let route = real_time(universal::RealTime::ControllerDestinationSetting(message));
+    for protocol in PROTOCOLS {
+        let mut player = Player::new(general_midi(), protocol, &[]);
+        player.read(&[on.clone(), route.clone()]);
+        let middle = player.source.receiver.clone();
+        player.read(core::slice::from_ref(&on));
+        let end = player.source.receiver.clone();
+        for place in [&end, &middle, &end] {
+            player.source.receiver = place.clone();
+            let _ = player.chase();
+        }
+        assert_eq!(
+            player.target.state(protocol),
+            player.source.state(protocol),
+            "{protocol:?}"
+        );
+    }
+}
+
+/// A part of a song: whether it is played, or jumped over, and its steps.
+type Part = (bool, Vec<Step>);
+
+/// Where a player that keeps one record, playing some parts and jumping over others, ends up
+/// apart from an instrument that played them all.
+fn player_apart(
+    config: Config,
+    protocol: Protocol,
+    before: &[Step],
+    parts: &[Part],
+) -> Option<String> {
+    let mut player = Player::new(config, protocol, before);
+    let mut played = Instrument::new(config);
+    played.play(before.iter().flatten());
+    let mut song = Vec::new();
+    for (at, (live, part)) in parts.iter().enumerate() {
+        played.play(part.iter().flatten());
+        song.extend_from_slice(part);
+        if *live {
+            player.play(part);
+        } else {
+            player.read(part);
+            let _ = player.chase();
+        }
+        let so_far = [before.to_vec(), song.clone(), Vec::new()];
+        if answerable(&so_far) {
+            let when = format!("after part {at}");
+            let differs = Apart::new(&song).differ(protocol, &player.target, &played, &when);
+            if differs.is_some() {
+                return differs;
+            }
+        }
+    }
+    None
+}
+
+/// Takes steps out for as long as the player still ends up apart.
+fn shortest_parts(config: Config, protocol: Protocol, before: &mut Vec<Step>, parts: &mut [Part]) {
+    let mut shorter = true;
+    while shorter {
+        shorter = false;
+        for list in 0..=parts.len() {
+            let mut at = 0;
+            loop {
+                let steps = match list.checked_sub(1) {
+                    Some(part) => &mut parts[part].1,
+                    None => &mut *before,
+                };
+                if at >= steps.len() {
+                    break;
+                }
+                let taken = steps.remove(at);
+                if player_apart(config, protocol, before, parts).is_some() {
+                    shorter = true;
+                } else {
+                    let steps = match list.checked_sub(1) {
+                        Some(part) => &mut parts[part].1,
+                        None => &mut *before,
+                    };
+                    steps.insert(at, taken);
+                    at += 1;
+                }
+            }
+        }
+    }
+}
+
+/// [`a_chase_to_an_instrument_left_by_another_song_leaves_it_as_the_song_would`] for a player
+/// that keeps its record: it chases several times, with parts of the song played between.
+#[test]
+fn a_record_chased_to_again_and_again_stays_with_the_song() {
+    let mut random = Random(0x6A09_E667_F3BC_C909);
+    for round in 0..3_000 {
+        let config = [routing_config(), config(), general_midi()][round % 3];
+        let protocol = PROTOCOLS[random.below(2) as usize];
+        let mut lists = [
+            song(&mut random, 40),
+            song(&mut random, 30),
+            song(&mut random, 1),
+        ];
+        make_answerable(&mut random, round, protocol, &mut lists);
+        let [mut before, song, _] = lists;
+        let mut parts = Vec::new();
+        let (mut at, mut live) = (0, false);
+        while at < song.len() {
+            let end = (at + 1 + random.below(8) as usize).min(song.len());
+            parts.push((live, song[at..end].to_vec()));
+            (at, live) = (end, random.below(2) == 0);
+        }
+        if player_apart(config, protocol, &before, &parts).is_some() {
+            shortest_parts(config, protocol, &mut before, &mut parts);
+            let text = player_apart(config, protocol, &before, &parts).unwrap();
+            let shown = |steps: &[Step]| {
+                let steps = steps.iter();
+                let steps: Vec<Vec<String>> =
+                    steps.map(|s| s.iter().map(short).collect()).collect();
+                steps
+            };
+            let parts: Vec<_> = parts.iter().map(|(live, p)| (*live, shown(p))).collect();
+            panic!(
+                "round {round}, config {}, {protocol:?}: before {:#?}\nparts {parts:#?}\n{text}",
+                round % 3,
+                shown(&before)
+            );
+        }
+    }
+}
 
 #[test]
 fn a_bank_that_waits_at_its_default_is_written() {

@@ -24,6 +24,7 @@
 //!    walks of stages 3 and 5 leave out: no note waits for one, so they are the last of all.
 
 use core::ops::ControlFlow;
+use tutti_midi_receiver::{PutBack, PutBacks};
 
 use tutti_midi_receiver as channel_voice;
 use tutti_midi_set::Set;
@@ -89,8 +90,6 @@ pub struct Checkpoint<L = Zones> {
     initialized: Option<L>,
     zones: Option<L>,
     monophonic: [bool; CHANNELS],
-    /// Which zones, Lower and Upper, the target was told of.
-    zones_said: [bool; 2],
     /// The most Member Channels each zone of the target had, as far as it was told.
     widest: [u8; 2],
 }
@@ -110,10 +109,18 @@ impl<L: Layout> Checkpoint<L> {
     /// [`general_midi::Checkpoint::for_unknown_instrument`] does.
     ///
     /// A zone the source was told of is turned off and set up as the source has it, so a
-    /// Configuration Message with no Member Channels turns off what another song set up. A GM
-    /// message that stands for a System message goes ahead of the zones. A zone the source never
-    /// was told of, and all else it never was told, stays as the instrument has it. A zone that
-    /// was wider before is set up at its widest first, which puts back the channels it left.
+    /// Configuration Message with no Member Channels turns off what another song set up. A zone
+    /// the source never was told of, and all else it never was told, stays as the instrument has
+    /// it, except where the chase has to write there for another reason.
+    ///
+    /// Where the source was told a message that puts values back more often than this record was
+    /// sent one, the chase sends it again ahead of the values, as
+    /// [`general_midi::Checkpoint::for_unknown_instrument`] says. A System Reset is never sent
+    /// itself, as MIDI 1.0 says of it (page 33): "This message should be used sparingly, and
+    /// should typically be sent by manual control only. It should not be sent automatically". A
+    /// GM message stands for it, and each zone it turned off is turned off. A Configuration
+    /// Message goes as a deactivation, the zone at the most Member Channels it has had, and the
+    /// zone as it is, which puts back also the channels it has left.
     ///
     /// One thing is not brought over. Where a System Reset, then a tuning program selection, then
     /// a Configuration Message that cleared the selection leave a channel of the source on tuning
@@ -133,7 +140,6 @@ impl<L: Layout> Checkpoint<L> {
             initialized: None,
             zones: None,
             monophonic: [false; CHANNELS],
-            zones_said: [false; 2],
             widest: [0; 2],
         }
     }
@@ -167,13 +173,16 @@ impl<L: Layout> Checkpoint<L> {
     /// ```
     pub fn reset(&mut self) {
         self.record.reset();
+        // A System Reset turns the zones off.
+        let record = self.record.record_mut();
+        record.count_put_back(PutBack::LowerZone);
+        record.count_put_back(PutBack::UpperZone);
         self.zones = None;
         self.monophonic = [false; CHANNELS];
         let initialized = self.initialized;
         self.widest = [0; 2];
         self.zoning().apply(initialized);
         // A target just reset stands where it starts.
-        self.zones_said = [true; 2];
     }
 
     /// Records a message the target was sent.
@@ -215,7 +224,6 @@ impl<L: Layout> Checkpoint<L> {
             device: &mut self.record,
             zones: &mut self.zones,
             monophonic: &mut self.monophonic,
-            zones_said: &mut self.zones_said,
             widest: &mut self.widest,
         }
     }
@@ -275,6 +283,10 @@ impl Device for &mut general_midi::Checkpoint {
         self.record_mut().reset_controllers(channel);
     }
 
+    fn count_put_back(&mut self, kind: PutBack) {
+        self.record_mut().count_put_back(kind);
+    }
+
     // A record has no notes.
     fn stop_notes_of(&mut self, _: MidiChannel) {}
 }
@@ -301,7 +313,10 @@ impl<L: Layout> general_midi::ChaseRecord for Checkpoint<L> {
     }
 
     fn start_anew(&mut self) {
+        // What the target has had stays had.
+        let had = *channel_voice::ChaseRecord::channel_voice(self).put_backs();
         self.reset();
+        channel_voice::ChaseRecord::record_put_backs(self, had);
     }
 }
 
@@ -318,6 +333,10 @@ impl<L: Layout> universal_receiver::ChaseRecord for Checkpoint<L> {
 impl<L: Layout> channel_voice::ChaseRecord for Checkpoint<L> {
     fn channel_voice(&self) -> &channel_voice::Receiver<u8> {
         self.settings()
+    }
+
+    fn record_put_backs(&mut self, put_backs: PutBacks) {
+        channel_voice::ChaseRecord::record_put_backs(&mut self.record, put_backs);
     }
 
     fn set_group(&mut self, group: Group) {
@@ -354,6 +373,10 @@ struct Pass<'a, R, L> {
 impl<R: ChaseRecord<L>, L: Layout> channel_voice::ChaseRecord for Pass<'_, R, L> {
     fn channel_voice(&self) -> &channel_voice::Receiver<u8> {
         self.record.channel_voice()
+    }
+
+    fn record_put_backs(&mut self, put_backs: PutBacks) {
+        self.record.record_put_backs(put_backs);
     }
 
     fn set_group(&mut self, group: Group) {
@@ -480,6 +503,8 @@ pub struct ChaseCursor {
     protocol: Protocol,
     group: Option<Group>,
     walk: general_midi::ChaseCursor,
+    /// The zone's put-back being sent, and the message of it that comes next.
+    putting: Option<(PutBack, u8)>,
     /// Whether the walk ends with the tuning programs no channel selects.
     unselected: bool,
     /// Whether the walk is the return to the start that goes before the walk to a source that
@@ -497,6 +522,7 @@ impl ChaseCursor {
             protocol,
             group: None,
             walk: general_midi::ChaseCursor::new(protocol),
+            putting: None,
             unselected: true,
             returning: false,
         }
@@ -622,8 +648,6 @@ fn mode_message(monophonic: bool) -> ChannelVoice {
 struct Kept<L> {
     zones: Option<L>,
     monophonic: [bool; CHANNELS],
-    zones_said: [bool; 2],
-    widest: [u8; 2],
 }
 
 impl<Id: Copy + Eq + core::hash::Hash, L: Layout> Receiver<Id, L> {
@@ -635,7 +659,6 @@ impl<Id: Copy + Eq + core::hash::Hash, L: Layout> Receiver<Id, L> {
             initialized: self.initialized_layout,
             zones: self.layout(),
             monophonic: self.monophonic,
-            zones_said: self.zones_said,
             widest: self.widest,
         }
     }
@@ -656,7 +679,6 @@ impl<Id: Copy + Eq + core::hash::Hash, L: Layout> Receiver<Id, L> {
         self.drain();
         self.zones = checkpoint.zones;
         self.monophonic = checkpoint.monophonic;
-        self.zones_said = checkpoint.zones_said;
         self.widest = checkpoint.widest;
         self.zones_changed = true;
         // The receiver below keeps its own Manager Channels.
@@ -843,8 +865,8 @@ impl<Id: Copy + Eq + core::hash::Hash, L: Layout> Receiver<Id, L> {
             // The configuration's.
             initialized_layout: _,
             monophonic,
-            zones_said,
-            widest,
+            // Read by the put-backs.
+            widest: _,
             // What was reported.
             out: _,
             given: _,
@@ -855,8 +877,103 @@ impl<Id: Copy + Eq + core::hash::Hash, L: Layout> Receiver<Id, L> {
         Kept {
             zones: *zones,
             monophonic: *monophonic,
-            zones_said: *zones_said,
-            widest: *widest,
+        }
+    }
+
+    /// Writes what put values back since the record of the target last took it: each zone's
+    /// Configuration Message, and between them those of the layers below, in the order they
+    /// came.
+    fn chase_put_backs_paced<R: ChaseRecord<L>>(
+        &self,
+        record: &mut R,
+        cursor: &mut ChaseCursor,
+        emit: &mut dyn FnMut(Ump) -> ControlFlow<()>,
+    ) -> Result<ControlFlow<()>, universal_receiver::CapacityMismatch> {
+        let group = cursor.group.unwrap_or(self.group);
+        let channel_voice = self
+            .general_midi
+            .universal_receiver()
+            .channel_voice_receiver();
+        let ours = channel_voice.put_backs();
+        let source = layout_of(self.zones, channel_voice);
+        // A zone gives a member's Reset All Controllers to that member alone as something else,
+        // and counts none: what a member has was counted with its manager's, whose message
+        // puts the members back too.
+        let channels = channel_voice::ChaseRecord::channel_voice(record);
+        if channels.has_unknown_start() {
+            let mut had = *channels.put_backs();
+            for channel in MidiChannel::all() {
+                let manager = source.and_then(|layout| layout.manager_of(channel));
+                if manager.is_some_and(|manager| manager != channel) {
+                    let kind = PutBack::Controllers(channel);
+                    had.take(kind, ours.count(kind));
+                }
+            }
+            record.record_put_backs(had);
+        }
+        loop {
+            if cursor.walk.sending.is_some() {
+                if write_packet(group, record, &mut cursor.walk, emit).is_break() {
+                    return Ok(ControlFlow::Break(()));
+                }
+                continue;
+            }
+            let (kind, step) = match cursor.putting {
+                Some(putting) => putting,
+                None => {
+                    let channels = channel_voice::ChaseRecord::channel_voice(record);
+                    let own = if channels.has_unknown_start() {
+                        let is_mine =
+                            |kind| matches!(kind, PutBack::LowerZone | PutBack::UpperZone);
+                        ours.next_due(channels.put_backs(), u32::MAX, is_mine)
+                    } else {
+                        None
+                    };
+                    let bound = own.map_or(u32::MAX, |(_, last)| last);
+                    let flow = self.general_midi.chase_put_backs_paced(
+                        record,
+                        bound,
+                        &mut cursor.walk,
+                        &mut *emit,
+                    )?;
+                    if flow.is_break() {
+                        return Ok(flow);
+                    }
+                    let Some((kind, _)) = own else {
+                        return Ok(ControlFlow::Continue(()));
+                    };
+                    (kind, 0)
+                }
+            };
+            let zone = if kind == PutBack::LowerZone {
+                Kind::Lower
+            } else {
+                Kind::Upper
+            };
+            let index = usize::from(zone == Kind::Upper);
+            // Turned off, so that setting it up puts its channels back; set up at its widest,
+            // for those it has since left; and set up as it is.
+            let wider = self.widest[index] > member_counts(source)[index];
+            let messages = [
+                Some(mcm::Message::Deactivate(zone)),
+                MemberCount::new(self.widest[index])
+                    .filter(|_| wider)
+                    .map(|count| mcm::Message::Configure(Configuration::new(zone, count))),
+                configuration(source, zone),
+            ];
+            let mut rest = (step..)
+                .zip(messages.into_iter().skip(usize::from(step)))
+                .filter_map(|(step, message)| Some((step, message?)));
+            let Some((_, message)) = rest.next() else {
+                cursor.putting = None;
+                continue;
+            };
+            cursor.putting = rest.next().map(|(step, _)| (kind, step));
+            if cursor.putting.is_none() {
+                cursor.walk.mark = Some((kind, ours.count(kind)));
+            }
+            let (channel, voice) = message.to_channel_voice();
+            cursor.walk.sending = Some(Sending::voice(channel, voice));
         }
     }
 
@@ -901,9 +1018,14 @@ impl<Id: Copy + Eq + core::hash::Hash, L: Layout> Receiver<Id, L> {
                         continue;
                     }
                     cursor.go(Stage::Zones, group);
-                    // Ahead of the zones, as it would put back what setting them up gives.
-                    if !to_start {
-                        cursor.walk.sending = self.general_midi.system_said(record);
+                    // Ahead of the zones, as what put values back since the target last
+                    // had it would undo what setting them up gives.
+                    if !to_start
+                        && self
+                            .chase_put_backs_paced(record, cursor, &mut *emit)?
+                            .is_break()
+                    {
+                        return Ok(ControlFlow::Break(()));
                     }
                 }
                 Stage::Zones => {
@@ -912,33 +1034,11 @@ impl<Id: Copy + Eq + core::hash::Hash, L: Layout> Receiver<Id, L> {
                     };
                     let wanted = configuration(target, kind);
                     let has = configuration(record.mpe().zones, kind);
-                    // Said by the source and never to a target that may stand anywhere.
-                    let index = usize::from(cursor.place % 2);
-                    let universal = universal_receiver::ChaseRecord::universal_receiver(record);
-                    let untold = !to_start
-                        && universal.channel_voice_receiver().has_unknown_start()
-                        && kept.zones_said[index]
-                        && !record.mpe().zones_said[index];
-                    // A zone that was wider put back the channels it then left, so such a
-                    // target is told of it at its widest first.
-                    let widest = kept.widest[index];
-                    let was_wider = !to_start
-                        && universal.channel_voice_receiver().has_unknown_start()
-                        && widest > member_counts(target)[index]
-                        && (!record.mpe().zones_said[index] || widest > record.mpe().widest[index]);
                     // Each deactivation before the first configuration.
                     let message = match cursor.place {
-                        // A zone the source was told of is turned off first, so that its
-                        // channels are put back as setting it up put them back in the song.
-                        0 | 1 => (untold || was_wider || wanted.is_none() && has.is_some())
+                        0 | 1 => (wanted.is_none() && has.is_some())
                             .then_some(mcm::Message::Deactivate(kind)),
-                        2 | 3 => MemberCount::new(widest)
-                            .filter(|_| was_wider)
-                            .map(|count| mcm::Message::Configure(Configuration::new(kind, count))),
-                        4 | 5 => match wanted {
-                            Some(wanted) => (has != Some(wanted)).then_some(wanted),
-                            None => has.map(|_| mcm::Message::Deactivate(kind)),
-                        },
+                        2 | 3 => wanted.filter(|&wanted| has != Some(wanted)),
                         _ => {
                             let next = if target.is_some() {
                                 Stage::Lifts

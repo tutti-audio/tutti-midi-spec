@@ -1,5 +1,6 @@
 //! What each channel starts with: [`Receiver::set_start`], and what reads it.
 
+use tutti_midi_receiver::PutBacks;
 use tutti_midi_receiver::{
     ChaseCursor, ChaseRecord, Checkpoint, Program, Reset, ResetList, ResetLists, ResetValues,
     Unlisted,
@@ -172,6 +173,10 @@ struct NoProgramChange(Checkpoint);
 impl ChaseRecord for NoProgramChange {
     fn channel_voice(&self) -> &Receiver<u8> {
         self.0.channel_voice()
+    }
+
+    fn record_put_backs(&mut self, put_backs: PutBacks) {
+        self.0.record_put_backs(put_backs);
     }
 
     fn set_group(&mut self, group: Group) {

@@ -1,4 +1,5 @@
 use tutti_midi_receiver as channel_voice;
+use tutti_midi_receiver::PutBacks;
 use tutti_midi_set::Set;
 use tutti_midi1::MidiChannel;
 use tutti_midi1::channel_voice::Message;
@@ -30,6 +31,10 @@ impl Record {
 impl channel_voice::ChaseRecord for Record {
     fn channel_voice(&self) -> &channel_voice::Receiver<u8> {
         channel_voice::ChaseRecord::channel_voice(&self.sent)
+    }
+
+    fn record_put_backs(&mut self, put_backs: PutBacks) {
+        self.sent.record_put_backs(put_backs);
     }
 
     fn set_group(&mut self, group: Group) {

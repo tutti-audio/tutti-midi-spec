@@ -2,6 +2,7 @@
 //! receiver's walk, with General MIDI's messages around it.
 
 use core::ops::ControlFlow;
+use tutti_midi_receiver::{PutBack, PutBacks};
 
 use tutti_midi_receiver as channel_voice;
 use tutti_midi1::channel_voice::{self as midi1_voice, NoteNumber};
@@ -46,6 +47,18 @@ impl channel_voice::ChaseRecord for Checkpoint {
 
     fn record_sent(&mut self, channel: MidiChannel, message: ChannelVoice) {
         Checkpoint::record_sent(self, channel, message);
+    }
+
+    fn record_put_backs(&mut self, put_backs: PutBacks) {
+        let had = channel_voice::ChaseRecord::channel_voice(self).put_backs();
+        let system = had.count(PutBack::System);
+        channel_voice::ChaseRecord::record_put_backs(&mut self.universal, put_backs);
+        // The System Off that followed a put-back's System On asks for no return: the On had
+        // just put the values back, so they are the start's however the target takes the Off.
+        let voice = channel_voice::ChaseRecord::channel_voice(self);
+        if voice.has_unknown_start() && put_backs.count(PutBack::System) != system {
+            self.off_told = false;
+        }
     }
 
     // What a drum channel ignores is not sent to it, and neither is a Program Change whose bank
@@ -110,7 +123,10 @@ impl ChaseRecord for Checkpoint {
     }
 
     fn start_anew(&mut self) {
+        // What the target has had stays had.
+        let had = *channel_voice::ChaseRecord::channel_voice(self).put_backs();
         self.reset();
+        channel_voice::ChaseRecord::record_put_backs(self, had);
     }
 }
 
@@ -214,6 +230,8 @@ pub struct ChaseCursor {
     universal: universal_receiver::ChaseCursor,
     /// The message under way, the one field a layer around this walk writes.
     pub(crate) sending: Option<Sending>,
+    /// What the record holds once the message out is all of it.
+    pub(crate) mark: Option<(PutBack, u32)>,
     /// Whether a System message was written again, for equal temperament.
     again: bool,
     /// Whether the universal walk was gone through again, at the end.
@@ -236,6 +254,7 @@ impl ChaseCursor {
             group: None,
             universal: universal_receiver::ChaseCursor::new(protocol).without_unselected_tuning(),
             sending: None,
+            mark: None,
             again: false,
             rewalked: false,
             unselected: true,
@@ -316,7 +335,19 @@ pub(crate) fn write_packet<R: ChaseRecord>(
         return ControlFlow::Continue(());
     };
     cursor.sending = keep_sent(record, sending, packet, last);
+    if cursor.sending.is_none()
+        && let Some((kind, count)) = cursor.mark.take()
+    {
+        take_put_back(record, kind, count);
+    }
     emit(packet)
+}
+
+/// Has `record` hold `count` of `kind`.
+pub(crate) fn take_put_back<R: ChaseRecord>(record: &mut R, kind: PutBack, count: u32) {
+    let mut had = *channel_voice::ChaseRecord::channel_voice(record).put_backs();
+    had.take(kind, count);
+    channel_voice::ChaseRecord::record_put_backs(record, had);
 }
 
 /// Has the record read `packet`, and the whole message with its last. Returns what is left
@@ -495,7 +526,6 @@ impl Said {
         }
         // Every field is named, so that a new one does not compile until it is placed here.
         let Said {
-            reset,
             reverb_type,
             reverb_time,
             chorus_type,
@@ -505,7 +535,6 @@ impl Said {
             send_to_reverb,
         } = record.general_midi().state.said;
         Said {
-            reset: self.reset && !reset,
             reverb_type: self.reverb_type && !reverb_type,
             reverb_time: self.reverb_time && !reverb_time,
             chorus_type: self.chorus_type && !chorus_type,
@@ -628,6 +657,113 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
         self.pace(record, cursor, false, &mut emit)
     }
 
+    /// Writes what put values back since the record of the target last took it, of the kinds
+    /// that came before `before`: the GM or System message, and those of the
+    /// [universal receiver](universal_receiver::Receiver::chase_put_backs_paced), in the order
+    /// they came. [`chase_paced`](Self::chase_paced) writes them ahead of the values. A layer
+    /// above with kinds of its own calls it ahead of each of them.
+    ///
+    /// A System Reset is never written: it is for a person to send (MIDI 1.0 p. 33), so the
+    /// message that returns the device to the same place goes for it. A GM System message
+    /// silences all that sounds, and an instrument may take 100 ms to carry out a System On.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`CapacityMismatch`](universal_receiver::CapacityMismatch) where
+    /// [`chase_paced`](Self::chase_paced) does.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use core::ops::ControlFlow;
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_general_midi::receiver::{ChaseCursor, Checkpoint, Config, Receiver};
+    /// # use tutti_ump::Group;
+    /// # use tutti_units::Semitones;
+    /// # use tutti_universal_sysex::{Addressed, Recipient, Universal, gm, universal};
+    /// # use tutti_universal_sysex::tuning::Capacity;
+    /// # let config = Config::new(NonZeroUsize::new(16).unwrap(), Semitones::new(48.0), Capacity::DEFAULT);
+    /// let mut source = Receiver::<u32>::new(Group::MIN, config);
+    /// let on = universal::NonRealTime::GeneralMidi(gm::Mode::SystemOn);
+    /// source.receive_universal(Addressed {
+    ///     device_id: Recipient::AllCall,
+    ///     message: Universal::NonRealTime(on),
+    /// });
+    /// let mut told = Checkpoint::for_unknown_instrument(config);
+    /// let mut packets = 0;
+    /// let mut cursor = ChaseCursor::default();
+    /// let flow = source.chase_put_backs_paced(&mut told, u32::MAX, &mut cursor, |_| {
+    ///     packets += 1;
+    ///     ControlFlow::Continue(())
+    /// })?;
+    /// assert_eq!((flow, packets), (ControlFlow::Continue(()), 1));
+    /// # Ok::<(), tutti_universal_sysex::receiver::CapacityMismatch>(())
+    /// ```
+    pub fn chase_put_backs_paced<R: ChaseRecord>(
+        &self,
+        record: &mut R,
+        before: u32,
+        cursor: &mut ChaseCursor,
+        mut emit: impl FnMut(Ump) -> ControlFlow<()>,
+    ) -> Result<ControlFlow<()>, universal_receiver::CapacityMismatch> {
+        self.universal.check_record(record)?;
+        let group = cursor
+            .group
+            .unwrap_or_else(|| self.universal.channel_voice_receiver().group());
+        channel_voice::ChaseRecord::set_group(record, group);
+        let ours = self.universal.channel_voice_receiver().put_backs();
+        loop {
+            if cursor.sending.is_some() {
+                // A message of the walk is the walk's to finish.
+                if cursor.mark.is_none() {
+                    return Ok(ControlFlow::Continue(()));
+                }
+                if write_packet(group, record, cursor, &mut emit).is_break() {
+                    return Ok(ControlFlow::Break(()));
+                }
+                continue;
+            }
+            let channels = universal_receiver::ChaseRecord::universal_receiver(record)
+                .channel_voice_receiver();
+            let own = if channels.has_unknown_start() {
+                let is_mine = |kind| kind == PutBack::System;
+                ours.next_due(channels.put_backs(), before, is_mine)
+            } else {
+                None
+            };
+            let bound = own.map_or(before, |(_, last)| last);
+            let inner = &mut cursor.universal;
+            let flow = self
+                .universal
+                .chase_put_backs_paced(record, bound, inner, &mut emit)?;
+            if flow.is_break() {
+                return Ok(flow);
+            }
+            let Some((kind, _)) = own else {
+                return Ok(ControlFlow::Continue(()));
+            };
+            let count = ours.count(kind);
+            let message = self
+                .state
+                .status
+                .message()
+                .or(self.config.system_reset())
+                .or(self
+                    .config
+                    .modes
+                    .general_midi()
+                    .map(|_| gm::Mode::SystemOff));
+            match message {
+                Some(mode) => {
+                    cursor.mark = Some((kind, count));
+                    cursor.sending = Some(Sending::system(mode));
+                }
+                // A device without General MIDI is told none.
+                None => take_put_back(record, kind, count),
+            }
+        }
+    }
+
     /// Writes the rest of the message `cursor` is part way through, and nothing more: see
     /// [`universal_receiver::Receiver::finish_message`].
     ///
@@ -699,41 +835,21 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
         self.config.modes.is_exclusive()
             && self.state.status == Status::Initialized
             && record.return_due()
-            // A System On sent for a source that a System message put back is its start.
-            && !(self.state.said.reset
-                && record.general_midi().state.said.reset
-                && !record.general_midi().off_told)
-    }
-
-    /// The System message that put the source back, where the target of `record` was told
-    /// none. A walk that sets up something of its own ahead of this one writes it first.
-    #[cfg(feature = "mpe")]
-    pub(crate) fn system_said<R: ChaseRecord>(&self, record: &R) -> Option<Sending> {
-        let unsaid = self.kept().said.untold(record).reset;
-        unsaid.then(|| self.system_message(false, record))?
     }
 
     /// The System message for a target whose status is not the one wanted: this receiver's, or
     /// on the way to the start a fresh one's.
     fn system_message<R: ChaseRecord>(&self, to_start: bool, record: &R) -> Option<Sending> {
-        let kept = self.kept();
         let wanted = if to_start {
             Status::Initialized
         } else {
-            kept.status
+            self.kept().status
         };
-        // A System message that put the source back goes ahead of what followed it, to a
-        // target that may stand anywhere. A System Reset is for a person to send (MIDI 1.0
-        // p. 33), so the message that returns the device to the same place stands for it.
-        let unsaid = !to_start && kept.said.untold(record).reset;
-        if wanted == record.general_midi().state.status && !unsaid {
+        if wanted == record.general_midi().state.status {
             return None;
         }
-        // A device without General MIDI is told none, and so has the status of every source.
-        let reset = self.config.system_reset().filter(|_| unsaid);
         wanted
             .message()
-            .or(reset)
             .or(self
                 .config
                 .modes
@@ -742,7 +858,6 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
             .map(Sending::system)
     }
 
-    /// The role `channel` of the target ends with.
     fn kept(&self) -> Kept {
         // Every field is named, so that one a chase is to write does not compile until it is
         // read here, or said here to be none of a chase's.
@@ -954,6 +1069,13 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
                         cursor.returning = true;
                         continue;
                     }
+                    if !to_start
+                        && self
+                            .chase_put_backs_paced(record, u32::MAX, cursor, &mut *emit)?
+                            .is_break()
+                    {
+                        return Ok(ControlFlow::Break(()));
+                    }
                     cursor.go(Stage::Roles);
                     cursor.sending = self.system_message(to_start, record);
                 }
@@ -1087,6 +1209,12 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
                         record.start_anew();
                     }
                     if !cursor.returning {
+                        if !to_start {
+                            let mut had =
+                                *channel_voice::ChaseRecord::channel_voice(record).put_backs();
+                            had.take_all(self.universal.channel_voice_receiver().put_backs());
+                            channel_voice::ChaseRecord::record_put_backs(record, had);
+                        }
                         return Ok(ControlFlow::Continue(()));
                     }
                     let unselected = cursor.unselected;

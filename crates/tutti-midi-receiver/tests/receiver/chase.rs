@@ -2,6 +2,7 @@
 
 use core::ops::ControlFlow;
 use tutti_midi_receiver::ItemSet;
+use tutti_midi_receiver::PutBacks;
 use tutti_midi_receiver::{ChaseCursor, ChaseRecord, Checkpoint, Program, System};
 use tutti_midi_set::Set;
 use tutti_midi1::U14;
@@ -660,6 +661,10 @@ struct Skipping {
 impl ChaseRecord for Skipping {
     fn channel_voice(&self) -> &Receiver<u8> {
         self.sent.channel_voice()
+    }
+
+    fn record_put_backs(&mut self, put_backs: PutBacks) {
+        self.sent.record_put_backs(put_backs);
     }
 
     fn set_group(&mut self, group: Group) {

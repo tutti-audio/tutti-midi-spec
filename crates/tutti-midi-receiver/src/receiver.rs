@@ -24,6 +24,7 @@ use crate::per_note::{
     MAX_EVENTS, NoteControl, NoteEvent, PerNote, PerNoteCapacity, PerNoteState, sensitivity_data,
 };
 use crate::pool::ValuePool;
+use crate::put_backs::{PutBack, PutBacks};
 use crate::reset_list::{ResetLists, Rule};
 use crate::settings::{Changed, Channel, ChannelSettings, keeps_no_value};
 use crate::soundfont_selector::Selector;
@@ -524,7 +525,8 @@ impl PartialEq for Checkpoint {
             own_starts: _,
             moved,
             stated,
-            controllers_reset,
+            // How it came to be so, which no value of it shows.
+            put_backs: _,
             notes_reset,
             start_modes: _,
             master_tuning,
@@ -553,7 +555,6 @@ impl PartialEq for Checkpoint {
             && self.record.starts_alike(that) == Set::from_iter(MidiChannel::all())
             && *moved == that.moved
             && *stated == that.stated
-            && *controllers_reset == that.controllers_reset
             && *notes_reset == that.notes_reset
             && *is_start_unknown == that.is_start_unknown
             && *master_tuning == that.master_tuning
@@ -656,9 +657,17 @@ impl Checkpoint {
     /// they lead to is written.
     ///
     /// A message that put several values back, a Reset All Controllers or a Per-Note Management
-    /// reset, is sent again, ahead of the values. What the source never was told, as a selected
-    /// parameter, half a parameter number or a Data Entry LSB that waits, stays as the
-    /// instrument has it.
+    /// reset, is sent again, ahead of the values, where the source was told more of them than
+    /// the record was sent ([`PutBacks`]). The record then has it, so a chase
+    /// that follows sends none for it. What the source never was told, as a selected parameter,
+    /// half a parameter number or a Data Entry LSB that waits, stays as the instrument has it,
+    /// except where the chase has to write there for another reason: to write a parameter it
+    /// selects its number.
+    ///
+    /// Keep one record for one source: a chase compares how often each of the two was put back,
+    /// so take a new record for another source. A jump back to before such a message, to a
+    /// place where the source counts no more of them than the record, does not undo what only
+    /// the message can.
     ///
     /// A player that takes [`new`](Self::new) in its place gets no error and no count: its chase
     /// can leave out what was told at a start value.
@@ -945,10 +954,9 @@ pub struct Receiver<Id> {
     /// The items a message gave a value since the start, also one a reset or a Mode message left
     /// where it was: what a chase to an unknown start writes.
     stated: [ItemSet; 16],
-    /// The channels that took a Reset All Controllers. It puts back more than any item can
-    /// name, so a chase to an unknown start sends it again, ahead of the values.
-    controllers_reset: Set<MidiChannel>,
-    /// The notes of each channel whose values a Per-Note Management message put back. A chase sends it as it sends `controllers_reset`.
+    /// How often the channels were put back, and by what.
+    put_backs: PutBacks,
+    /// The notes of each channel whose values a Per-Note Management message put back. A chase sends it again to a target that has had fewer.
     notes_reset: [Set<NoteNumber>; 16],
     /// The mode each channel powers up in.
     start_modes: [ModeSettings; 16],
@@ -991,7 +999,7 @@ impl<Id: Copy + Eq + core::hash::Hash> Clone for Receiver<Id> {
             own_starts: self.own_starts,
             moved: self.moved,
             stated: self.stated,
-            controllers_reset: self.controllers_reset,
+            put_backs: self.put_backs,
             notes_reset: self.notes_reset,
             start_modes: self.start_modes,
             master_tuning: self.master_tuning,
@@ -1064,7 +1072,7 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
             own_starts: Set::EMPTY,
             moved: [ItemSet::EMPTY; 16],
             stated: [ItemSet::EMPTY; 16],
-            controllers_reset: Set::EMPTY,
+            put_backs: PutBacks::default(),
             notes_reset: [Set::EMPTY; 16],
             start_modes,
             master_tuning: Semitones::new(0.0),
@@ -2864,7 +2872,6 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
         self.channels[channel.index()] = self.starts[channel.index()];
         self.moved[channel.index()] = ItemSet::EMPTY;
         self.stated[channel.index()] = ItemSet::EMPTY;
-        self.controllers_reset.remove(channel);
         self.notes_reset[channel.index()] = Set::EMPTY;
         for owner in Parameter::owners(channel.index()) {
             self.parameters.clear(owner);
@@ -3047,11 +3054,6 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
             self.channels[read.index()].write_differences(&self.starts[read.index()]);
             self.moved[read.index()] = self.moved[source.index()];
             self.stated[read.index()] = self.stated[source.index()];
-            if self.controllers_reset.contains(source) {
-                self.controllers_reset.insert(read);
-            } else {
-                self.controllers_reset.remove(read);
-            }
             self.notes_reset[read.index()] = self.notes_reset[source.index()];
             let owners = Parameter::owners(source.index());
             for (from, to) in owners.into_iter().zip(Parameter::owners(read.index())) {
@@ -3275,7 +3277,7 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
             own_starts: _,
             moved,
             stated,
-            controllers_reset,
+            put_backs,
             notes_reset,
             start_modes: _,
             master_tuning,
@@ -3305,7 +3307,7 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
         record.take_starts(self);
         record.moved = *moved;
         record.stated = *stated;
-        record.controllers_reset = *controllers_reset;
+        record.put_backs = *put_backs;
         record.notes_reset = *notes_reset;
         record.master_tuning = *master_tuning;
         record.master_tuned = *master_tuned;
@@ -3479,7 +3481,7 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
             own_starts: _,
             moved,
             stated,
-            controllers_reset,
+            put_backs,
             notes_reset,
             start_modes: _,
             master_tuning,
@@ -3515,7 +3517,7 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
         self.take_starts(record);
         self.moved = *moved;
         self.stated = *stated;
-        self.controllers_reset = *controllers_reset;
+        self.put_backs = *put_backs;
         self.notes_reset = *notes_reset;
         self.master_tuning = *master_tuning;
         self.master_tuned = *master_tuned;
@@ -3543,6 +3545,24 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
         self.output.per_note.end_all();
     }
 
+    /// Returns how often the channels were put back, and by what, the kinds of the layers
+    /// above among them.
+    #[must_use]
+    pub fn put_backs(&self) -> &PutBacks {
+        &self.put_backs
+    }
+
+    /// Sets what [`put_backs`](Self::put_backs) returns: for a record, and for a layer above
+    /// that resets this receiver for a message and keeps them.
+    pub fn set_put_backs(&mut self, put_backs: PutBacks) {
+        self.put_backs = put_backs;
+    }
+
+    /// Counts one more of `kind`, as reading its message does, for a layer above.
+    pub fn count_put_back(&mut self, kind: PutBack) {
+        self.put_backs.count_one(kind);
+    }
+
     /// Returns to the state [`new`](Self::new) gave, keeping [`losses`](Self::losses).
     pub fn reset(&mut self) {
         // Every field is named, so that a new one does not compile until it is placed here.
@@ -3555,7 +3575,7 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
             own_starts,
             moved,
             stated,
-            controllers_reset,
+            put_backs,
             notes_reset,
             start_modes: _,
             master_tuning,
@@ -3581,7 +3601,7 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
         parameters.clear_all();
         *moved = [ItemSet::EMPTY; 16];
         *stated = [ItemSet::EMPTY; 16];
-        *controllers_reset = Set::EMPTY;
+        put_backs.forget();
         *notes_reset = [Set::EMPTY; 16];
         output.per_note.clear();
         translator.reset();
@@ -3942,6 +3962,7 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
             None => {}
         }
         if controller == ControllerNumber::RESET_ALL_CONTROLLERS && !omni {
+            self.put_backs.count_one(PutBack::Controllers(channel));
             self.reset_values(channel, value);
         }
     }
@@ -3998,7 +4019,6 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
         let pitch = self.channel_parts(channel);
         let before = self.channels[channel.index()];
         self.channels[channel.index()].reset_by(&lists, value, &self.starts[channel.index()]);
-        self.controllers_reset.insert(channel);
         self.config
             .leave_out_coarse_tuning(channel, &mut self.channels[channel.index()]);
         // RP-049 p.3: the 3D Sound Controllers go to their defaults, as anything no list names
@@ -4166,6 +4186,9 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
                     && management.resets()
                 {
                     self.notes_reset[index].insert(note);
+                    if let Some(channel) = MidiChannel::all().nth(index) {
+                        self.put_backs.count_one(PutBack::Notes(channel));
+                    }
                 }
                 self.output
                     .push_per_note(|state| state.receive(address, message));

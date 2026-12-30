@@ -1,6 +1,7 @@
 //! What a fresh receiver is told of this one.
 
 use core::ops::ControlFlow;
+use tutti_midi_receiver::PutBacks;
 
 use tutti_general_midi::receiver::{ChaseCursor, ChaseRecord, Checkpoint};
 use tutti_general_midi::slot_path;
@@ -718,6 +719,10 @@ struct Without {
 impl channel_voice::ChaseRecord for Without {
     fn channel_voice(&self) -> &channel_voice::Receiver<u8> {
         channel_voice::ChaseRecord::channel_voice(&self.kept)
+    }
+
+    fn record_put_backs(&mut self, put_backs: PutBacks) {
+        self.kept.record_put_backs(put_backs);
     }
 
     fn set_group(&mut self, group: Group) {

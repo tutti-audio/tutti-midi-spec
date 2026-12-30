@@ -1,6 +1,7 @@
 //! A chase written a packet at a time, from the record of what the target was told.
 
 use core::ops::ControlFlow;
+use tutti_midi_receiver::PutBacks;
 
 use tutti_midi_receiver::ChannelItem;
 use tutti_midi1::parameter_number::Nrpn;
@@ -711,6 +712,10 @@ struct Unrouted {
 impl tutti_midi_receiver::ChaseRecord for Unrouted {
     fn channel_voice(&self) -> &tutti_midi_receiver::Receiver<u8> {
         self.told.channel_voice()
+    }
+
+    fn record_put_backs(&mut self, put_backs: PutBacks) {
+        self.told.record_put_backs(put_backs);
     }
 
     fn set_group(&mut self, group: Group) {

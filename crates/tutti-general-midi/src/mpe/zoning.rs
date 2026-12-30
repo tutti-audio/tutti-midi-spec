@@ -1,6 +1,7 @@
 //! What the zones do with a message, for the receiver and for a chase's record of what a
 //! target was told: each is a [`Device`] under the same rules.
 
+use tutti_midi_receiver::PutBack;
 use tutti_midi_receiver::{self as channel_voice, ChannelItem, ChannelValue, DataController};
 use tutti_midi1::MidiChannel;
 use tutti_midi1::control_change::ControllerNumber;
@@ -40,6 +41,8 @@ pub(super) trait Device {
     fn set_role(&mut self, channel: MidiChannel, role: Role);
     fn set_mono(&mut self, channel: MidiChannel, mono: bool);
     fn reset_controllers(&mut self, channel: MidiChannel);
+    /// Counts an MPE Configuration Message among the put-backs.
+    fn count_put_back(&mut self, kind: PutBack);
 
     /// Ends the notes of `channel`, which a Mono Mode zone does before a new one.
     fn stop_notes_of(&mut self, channel: MidiChannel);
@@ -56,8 +59,6 @@ pub(super) struct Zoning<'a, D, L> {
     pub(super) device: D,
     pub(super) zones: &'a mut Option<L>,
     pub(super) monophonic: &'a mut [bool; CHANNELS],
-    /// Which zones, Lower and Upper, an MPE Configuration Message named.
-    pub(super) zones_said: &'a mut [bool; 2],
     /// The most Member Channels each zone had since the device was last put back: the
     /// channels a later, narrower zone left were put back to their start.
     pub(super) widest: &'a mut [u8; 2],
@@ -96,7 +97,10 @@ impl<D: Device, L: Layout> Zoning<'_, D, L> {
                 mcm::Message::try_from((channel, controller, DataEntry::from(value)))
         {
             // Also one that turns off a zone there is none of.
-            self.zones_said[usize::from(configuration.kind() == Kind::Upper)] = true;
+            self.device.count_put_back(match configuration.kind() {
+                Kind::Lower => PutBack::LowerZone,
+                Kind::Upper => PutBack::UpperZone,
+            });
             if let Some(layout) = L::apply_configuration(self.layout(), configuration) {
                 self.apply(layout);
                 return None;

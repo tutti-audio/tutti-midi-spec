@@ -114,7 +114,7 @@ use core::num::NonZeroUsize;
 use tutti_midi_receiver::{self as channel_voice, NoteData, ParserState};
 use tutti_midi_receiver::{ChannelItem, ChannelSettings, LiftedPedals};
 use tutti_midi_receiver::{Event, NotePitch, PerNote, ValuePool};
-use tutti_midi_receiver::{ReportState, ResetList, ResetLists};
+use tutti_midi_receiver::{PutBack, PutBacks, ReportState, ResetList, ResetLists};
 use tutti_midi_set::Set;
 use tutti_midi1::channel_voice::{self as midi1_voice, NoteNumber};
 use tutti_midi1::control_change::ControllerNumber;
@@ -299,8 +299,6 @@ pub struct Changes {
 struct Told {
     /// DLS On or Off.
     dls: bool,
-    /// DLS On, which puts the channels back.
-    dls_on: bool,
     /// DLS Voice Allocation On or Off.
     voice_allocation: bool,
     /// The channels a Scale/Octave Tuning named.
@@ -535,7 +533,8 @@ impl Checkpoint {
     /// Creates the record of an instrument that may stand anywhere, as
     /// [`channel_voice::Checkpoint::for_unknown_instrument`] does for the channels: a chase to it
     /// writes all the source was told, also at the value a receiver starts with. A DLS On,
-    /// which puts the channels back, is sent again, ahead of the values.
+    /// which puts the channels back, is sent again, ahead of the values, where the source was
+    /// told more of them than the record was sent. Keep one record for one source.
     ///
     /// What the source never was told stays as the instrument has it. So does the value a
     /// controller had on its own job before a Controller Destination Setting routed it: its
@@ -1841,6 +1840,19 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
     pub fn forget_notes(&mut self) {
         self.channel_voice.forget_notes();
         self.sounding.clear();
+    }
+
+    /// Counts one more of `kind` among the
+    /// [put-backs](channel_voice::Receiver::put_backs), for a layer above that reads its
+    /// message.
+    pub fn count_put_back(&mut self, kind: PutBack) {
+        self.channel_voice.count_put_back(kind);
+    }
+
+    /// Sets the [put-backs](channel_voice::Receiver::put_backs), for a layer above that resets
+    /// this receiver for a message and keeps them.
+    pub fn set_put_backs(&mut self, put_backs: PutBacks) {
+        self.channel_voice.set_put_backs(put_backs);
     }
 
     /// Puts the device back to its initial status, as General MIDI 2 asks of System On.

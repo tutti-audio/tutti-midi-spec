@@ -1,5 +1,6 @@
 //! What the device is told of itself: Downloadable Sounds and Scalable Polyphony.
 
+use tutti_midi_receiver::PutBack;
 use tutti_midi_receiver::{
     ChannelSettings, Reset, ResetList, ResetLists, ResetSetting, ResetValues, Unlisted,
 };
@@ -195,7 +196,11 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
         };
         self.dls = dls;
         match message {
-            dls::Message::On => (self.told.dls, self.told.dls_on) = (true, true),
+            dls::Message::On => {
+                self.told.dls = true;
+                self.channel_voice
+                    .count_put_back(PutBack::DownloadableSounds);
+            }
             dls::Message::Off => self.told.dls = true,
             dls::Message::VoiceAllocationOn | dls::Message::VoiceAllocationOff => {
                 self.told.voice_allocation = true;

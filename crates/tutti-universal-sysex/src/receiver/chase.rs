@@ -7,7 +7,7 @@
 use core::ops::ControlFlow;
 
 use tutti_midi_receiver as channel_voice;
-use tutti_midi_receiver::{ChannelItem, DataController, ValuePool};
+use tutti_midi_receiver::{ChannelItem, DataController, PutBack, PutBacks, ValuePool};
 use tutti_midi_set::Set;
 use tutti_midi1::channel_voice::{self as midi1_voice, NoteNumber};
 use tutti_midi1::control_change::ControllerNumber;
@@ -92,6 +92,10 @@ impl channel_voice::ChaseRecord for Checkpoint {
         Checkpoint::record_sent(self, channel, message);
     }
 
+    fn record_put_backs(&mut self, put_backs: PutBacks) {
+        self.record.channel_voice.set_put_backs(put_backs);
+    }
+
     // A value sent to a routed controller would be its position. Over MIDI 1.0 a parameter is
     // a Data Entry, which a target that routes it takes for the position.
     fn skips(&self, channel: MidiChannel, message: &ChannelVoice, protocol: Protocol) -> bool {
@@ -165,6 +169,8 @@ pub struct ChaseCursor {
     group: Option<Group>,
     base: channel_voice::ChaseCursor,
     sending: Option<Sending>,
+    /// What the record holds once the message out is all of it.
+    mark: Option<(PutBack, u32)>,
     /// The Universal message being sent, encoded once.
     payload: Payload,
     /// Whether the walk ends with the tuning programs no channel selects.
@@ -186,6 +192,7 @@ impl ChaseCursor {
             group: None,
             base: channel_voice::ChaseCursor::new(protocol),
             sending: None,
+            mark: None,
             payload: Payload::new(),
             unselected: true,
         }
@@ -306,6 +313,11 @@ fn keep_sent<R: ChaseRecord>(
             cursor.sending = (!last).then_some(Sending::Payload(index.saturating_add(1)));
             if last && let Read::Universal(sent) = universal::read(cursor.payload.as_slice()) {
                 record.record_sent_universal(&sent);
+                if let Some((kind, count)) = cursor.mark.take() {
+                    let mut had = *record.channel_voice().put_backs();
+                    had.take(kind, count);
+                    record.record_put_backs(had);
+                }
             }
         }
         Sending::Voice {
@@ -496,10 +508,7 @@ fn next_dls<Id: Copy + Eq + core::hash::Hash>(
             && source.0.is_some_and(|source| of(&source.told))
             && !of(&record.told)
     };
-    // Place 0 is the DLS On a source was told, which puts the channels back, ahead of where
-    // it stands since.
     let message = match (place, dls, record.dls) {
-        (0, _, _) if untold(|told| told.dls_on) => dls::Message::On,
         (1, Dls::On { .. }, Dls::Off) => dls::Message::On,
         (1, Dls::Off, Dls::On { .. }) => dls::Message::Off,
         (1, Dls::Off, Dls::Off) if untold(|told| told.dls) => dls::Message::Off,
@@ -940,7 +949,112 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
         mut emit: impl FnMut(Ump) -> ControlFlow<()>,
     ) -> Result<ControlFlow<()>, CapacityMismatch> {
         self.check_record(record)?;
+        if self
+            .chase_put_backs_paced(record, u32::MAX, cursor, &mut emit)?
+            .is_break()
+        {
+            return Ok(ControlFlow::Break(()));
+        }
         self.pace(record, cursor, false, &mut emit)
+    }
+
+    /// Writes what put values back since the record of the target last took it, of the kinds
+    /// that came before `before`: a DLS On, and the channel voice receiver's
+    /// ([`channel_voice::Receiver::chase_put_backs_paced`](tutti_midi_receiver::Receiver::chase_put_backs_paced)),
+    /// in the order they came. It is what [`chase_paced`](Self::chase_paced) writes first. A
+    /// layer above with kinds of its own calls it ahead of each of them.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`CapacityMismatch`] where [`chase_paced`](Self::chase_paced) does.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// # use core::ops::ControlFlow;
+    /// # use tutti_midi1::receiver as midi1;
+    /// # use tutti_midi_receiver as channel_voice;
+    /// # use tutti_midi_receiver::ChannelSettings;
+    /// # use tutti_ump::Group;
+    /// # use tutti_universal_sysex::dls;
+    /// # use tutti_universal_sysex::receiver::{ChaseCursor, Checkpoint, Config, Receiver};
+    /// # use tutti_universal_sysex::tuning::Capacity;
+    /// # use tutti_universal_sysex::universal::{NonRealTime, Universal};
+    /// # use tutti_universal_sysex::{Addressed, Recipient};
+    /// # let notes = midi1::Config::new(NonZeroUsize::new(16).unwrap());
+    /// # let channel_voice = channel_voice::Config::new(notes, ChannelSettings::DEFAULT);
+    /// # let config = Config::new(channel_voice, Capacity::DEFAULT);
+    /// let mut source = Receiver::<u32>::new(Group::MIN, config);
+    /// source.receive_universal(Addressed {
+    ///     device_id: Recipient::AllCall,
+    ///     message: Universal::NonRealTime(NonRealTime::Dls(dls::Message::On)),
+    /// });
+    /// let mut told = Checkpoint::for_unknown_instrument(config);
+    /// let mut packets = 0;
+    /// let flow = source.chase_put_backs_paced(
+    ///     &mut told,
+    ///     u32::MAX,
+    ///     &mut ChaseCursor::default(),
+    ///     |_| {
+    ///         packets += 1;
+    ///         ControlFlow::Continue(())
+    ///     },
+    /// )?;
+    /// assert_eq!((flow, packets), (ControlFlow::Continue(()), 1));
+    /// # Ok::<(), tutti_universal_sysex::receiver::CapacityMismatch>(())
+    /// ```
+    pub fn chase_put_backs_paced<R: ChaseRecord>(
+        &self,
+        record: &mut R,
+        before: u32,
+        cursor: &mut ChaseCursor,
+        mut emit: impl FnMut(Ump) -> ControlFlow<()>,
+    ) -> Result<ControlFlow<()>, CapacityMismatch> {
+        self.check_record(record)?;
+        let group = cursor.group.unwrap_or_else(|| self.channel_voice.group());
+        record.set_group(group);
+        loop {
+            if cursor.sending.is_some() {
+                // A message of the walk is the walk's to finish.
+                if cursor.mark.is_none() {
+                    return Ok(ControlFlow::Continue(()));
+                }
+                if write_packet(group, record, cursor, &mut emit).is_break() {
+                    return Ok(ControlFlow::Break(()));
+                }
+                continue;
+            }
+            let channels = record.universal_receiver().channel_voice_receiver();
+            let own = if channels.has_unknown_start() {
+                let is_mine = |kind| kind == PutBack::DownloadableSounds;
+                let had = channels.put_backs();
+                self.channel_voice
+                    .put_backs()
+                    .next_due(had, before, is_mine)
+            } else {
+                None
+            };
+            let bound = own.map_or(before, |(_, last)| last);
+            let flow = self.channel_voice.chase_put_backs_paced(
+                record,
+                bound,
+                &mut cursor.base,
+                &mut emit,
+            )?;
+            if flow.is_break() {
+                return Ok(flow);
+            }
+            let Some((kind, _)) = own else {
+                return Ok(ControlFlow::Continue(()));
+            };
+            let on = universal::NonRealTime::Dls(dls::Message::On);
+            cursor.mark = Some((kind, self.channel_voice.put_backs().count(kind)));
+            cursor.keep(&Addressed {
+                device_id: Recipient::AllCall,
+                message: Universal::NonRealTime(on),
+            });
+        }
     }
 
     /// Writes the rest of the message `cursor` is part way through, a System Exclusive one
@@ -1139,7 +1253,14 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
                         part: 0,
                     });
                 }
-                None if cursor.stage == Stage::End => return Ok(ControlFlow::Continue(())),
+                None if cursor.stage == Stage::End => {
+                    if !to_start {
+                        let mut had = *record.channel_voice().put_backs();
+                        had.take_all(self.channel_voice.put_backs());
+                        record.record_put_backs(had);
+                    }
+                    return Ok(ControlFlow::Continue(()));
+                }
                 None => cursor.advance(),
             }
         }

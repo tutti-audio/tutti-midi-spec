@@ -198,6 +198,7 @@
 
 use alloc::vec::Vec;
 use core::num::NonZeroUsize;
+use tutti_midi_receiver::PutBack;
 
 use tutti_midi_receiver::LiftedPedals;
 use tutti_midi_receiver::{self as channel_voice, ChannelItem, ChannelSettings, Event};
@@ -1032,8 +1033,6 @@ struct State {
 /// has, and a chase to an instrument with an unknown start writes it all the same.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 struct Said {
-    /// A System message put the whole device back.
-    reset: bool,
     reverb_type: bool,
     reverb_time: bool,
     chorus_type: bool,
@@ -1192,7 +1191,10 @@ impl State {
             master::reset_to_initial_status(&mut kept);
             kept
         });
+        // The reset says nothing of what put values back: who asked for it does.
+        let had = *receiver.channel_voice_receiver().put_backs();
         receiver.reset();
+        receiver.set_put_backs(had);
         drain(receiver, out);
         if let Some(kept) = kept {
             receiver.set_master(kept);
@@ -1364,7 +1366,7 @@ impl State {
             };
             if !ignored {
                 self.reset_to(config, receiver, status, out);
-                self.said.reset = true;
+                receiver.count_put_back(PutBack::System);
                 changes.status = true;
             }
             return None;
@@ -1490,15 +1492,22 @@ impl Checkpoint {
     /// [`universal_receiver::Checkpoint::for_unknown_instrument`] does.
     /// A chase to it writes all the source was told, also at the value a receiver starts with.
     ///
-    /// Where a System message put the source back (GM System Off, GM On, System Reset), the
-    /// chase sends a GM message first and what followed it after. A System Reset is stood for by
-    /// the message that returns the device to where it starts, and is never sent itself, as
-    /// MIDI 1.0 says of it (page 33): "This message should be used sparingly, and should
-    /// typically be sent by manual control only. It should not be sent automatically". A device
-    /// without General MIDI is sent nothing in its place.
+    /// Where the source was told a message that puts the device back (GM System On or Off) more
+    /// often than this record was sent one, the chase sends a GM message first and what followed
+    /// it after. It silences all that sounds, and General MIDI gives a device 100 ms after a
+    /// System On, which the chase does not wait: pace it with `chase_paced`. The record then has
+    /// it, so a chase that follows sends none for it. A device without General MIDI is sent
+    /// none. The same holds for the other messages that put values back, down to a Per-Note
+    /// Management reset.
     ///
-    /// What the source never was told, as a selected parameter or a Data Entry LSB that waits,
-    /// stays as the instrument has it.
+    /// What the source never was told stays as the instrument has it, except where the chase has
+    /// to write there for another reason: to write a parameter it selects its number.
+    ///
+    /// Keep one record for one source. A chase compares how often each of the two was put back,
+    /// so take a new record for another source. One thing is not brought over: a jump back to
+    /// before a message that put values back, to a place where the source counts no more of
+    /// them than the record, does not undo what only such a message can, as the route of a
+    /// Controller Destination Setting.
     ///
     /// A player that takes [`new`](Self::new) in its place gets no error and no count: its chase
     /// can leave out what was told at a start value.
@@ -1546,6 +1555,8 @@ impl Checkpoint {
         self.universal.reset();
         self.state = State::new();
         let record = self.universal.record_mut();
+        // The target has had one more reset, as the instrument that reads it has.
+        record.count_put_back(PutBack::System);
         self.state
             .enter(&self.config, record, Status::Initialized, &mut |_| {});
         let _ = record.take_changes();
@@ -2281,19 +2292,24 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
         );
         drop(out);
         self.grouped.clear();
+        let mut had = *self.universal.channel_voice_receiver().put_backs();
+        had.forget();
+        self.universal.set_put_backs(had);
     }
 
-    /// Records that a message put the whole device back, where [`reset`](Self::reset) is what
-    /// reading it does.
+    /// Counts a message of `kind` that a layer above read.
     #[cfg(feature = "mpe")]
-    pub(crate) fn said_system_reset(&mut self) {
-        self.state.said.reset = true;
+    pub(crate) fn count_put_back(&mut self, kind: PutBack) {
+        self.universal.count_put_back(kind);
     }
 
     /// Forgets what messages said, after a reset no message asked for.
     #[cfg(feature = "mpe")]
     pub(crate) fn forget_said(&mut self) {
         self.state.said = Said::default();
+        let mut had = *self.universal.channel_voice_receiver().put_backs();
+        had.forget();
+        self.universal.set_put_backs(had);
     }
 
     /// Returns whether `channel` plays melody or drums now.
