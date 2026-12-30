@@ -302,39 +302,6 @@ fn in_use(flags: &channel_mode::Receiver, mode_4: Mode4) -> Mode {
     }
 }
 
-/// The pedals and switches a [`Receiver`] keeps the position of, CC 64 to 69.
-///
-/// Where an instrument is stopped or silenced apart from a message, these are the positions to
-/// lift, each with a Control Change of 0: the damper pedal (64), the Portamento switch (65),
-/// Sostenuto (66), the soft pedal (67), the Legato Footswitch (68) and Hold 2 (69).
-///
-/// # Examples
-///
-/// ```
-/// # use core::num::NonZeroUsize;
-/// use tutti_midi1::receiver::{Config, Receiver, SWITCH_CONTROLLERS};
-/// use tutti_midi1::{MidiChannel, U7};
-///
-/// # let mut receiver = Receiver::<u32>::new(Config::new(NonZeroUsize::MIN));
-/// let channel = MidiChannel::MIN;
-/// for controller in SWITCH_CONTROLLERS {
-///     receiver.control_change(channel, controller, U7::MAX);
-/// }
-/// assert!(receiver.is_damper_down(channel) && receiver.is_legato_on(channel));
-/// for controller in SWITCH_CONTROLLERS {
-///     receiver.control_change(channel, controller, U7::MIN);
-/// }
-/// assert!(!receiver.is_damper_down(channel) && !receiver.is_legato_on(channel));
-/// ```
-pub const SWITCH_CONTROLLERS: [ControllerNumber; 6] = [
-    ControllerNumber::DAMPER_PEDAL,
-    ControllerNumber::PORTAMENTO_ON_OFF,
-    ControllerNumber::SOSTENUTO,
-    ControllerNumber::SOFT_PEDAL,
-    ControllerNumber::LEGATO_FOOTSWITCH,
-    ControllerNumber::HOLD_2,
-];
-
 /// What a Mono channel does with a Note On that comes while a key is down.
 ///
 /// # Examples

@@ -8,6 +8,7 @@
 mod chase;
 mod expression;
 mod join;
+mod left_elsewhere;
 mod manager;
 mod no_alloc;
 mod notes;
@@ -15,6 +16,7 @@ mod rebuild;
 mod replay;
 mod routed;
 mod rules;
+mod stopped;
 mod support;
 mod table;
 mod ump;

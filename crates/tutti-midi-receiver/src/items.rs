@@ -281,6 +281,17 @@ impl ItemSet {
     }
 }
 
+impl ItemSet {
+    /// Returns the items that are in this set and not in `other`.
+    #[must_use]
+    pub(crate) fn difference(mut self, other: Self) -> Self {
+        for (word, less) in self.0.iter_mut().zip(other.0) {
+            *word &= !less;
+        }
+        self
+    }
+}
+
 impl BitOr for ItemSet {
     type Output = Self;
 

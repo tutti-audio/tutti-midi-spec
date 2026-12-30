@@ -7,7 +7,9 @@
 //! It sets Modulation to 0, Expression to 127 and the pedals (64 to 67) to 0 ([`SET`]). Hold 2
 //! (69) is not among the pedals RP-015 names: [`SET`] has it under the rule that any other
 //! controller goes to 0 unless the device documents otherwise, so a sender must not count on
-//! a receiver to reset it. It also sets these:
+//! a receiver to reset it. RP-015 does not name the Legato Footswitch (68) either: it falls to the
+//! same rule, and the receivers of these crates keep it, as it keeps no note sounding. It also sets
+//! these:
 //!
 //! - channel pressure to 0 ([`CHANNEL_PRESSURE`]);
 //! - every note's polyphonic pressure to 0 ([`POLYPHONIC_PRESSURE`]);

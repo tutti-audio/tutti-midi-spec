@@ -988,3 +988,72 @@ fn remaining_capacity_is_the_note_ons_send_takes() {
     // The stream reaches every value the capacities allow.
     assert_eq!(seen.len(), 1 + 2 + 4 + 7);
 }
+
+/// A record lifts every pedal and switch, CC 64 to 69, for a source that is gone, and a relay,
+/// whose stream goes on, the three that may keep a note sounding.
+#[test]
+fn a_record_lifts_all_six_switches_and_a_relay_three() {
+    let mut record = Record::new(1);
+    let mut relay = Relay::new(1);
+    for number in 64..70 {
+        let down = control_change(0, number, 127);
+        assert!(record.send(down, |_| true));
+        relay.track(down);
+    }
+    let lifts = |numbers: &[u32]| -> Vec<u32> {
+        let lift = |number: &u32| 0x20B0_0000_u32 | *number << 8;
+        numbers.iter().map(lift).collect()
+    };
+
+    let mut of_relay = Vec::new();
+    relay.for_each_release(|packet| {
+        of_relay.push(packet.words()[0]);
+        true
+    });
+    of_relay.sort_unstable();
+    assert_eq!(of_relay, lifts(&[64, 66, 69]));
+
+    assert_eq!(record.release_count(), 6);
+    let mut listed = Vec::new();
+    record.for_each_release(|packet| {
+        listed.push(packet.words()[0]);
+        true
+    });
+    listed.sort_unstable();
+    assert_eq!(listed, lifts(&[64, 65, 66, 67, 68, 69]));
+
+    // A lift the output refuses waits, the soft pedal's too.
+    record.release(|_| false);
+    assert_eq!((record.pending(), record.release_count()), (6, 6));
+    let mut sent = Vec::new();
+    record.release_pending(|packet| {
+        sent.push(packet.words()[0]);
+        true
+    });
+    sent.sort_unstable();
+    assert_eq!(sent, lifts(&[64, 65, 66, 67, 68, 69]));
+    assert_eq!((record.pending(), record.release_count()), (0, 0));
+    assert_eq!(record.max_releases(), 1 + 6 * 256);
+}
+
+/// The Legato Footswitch (68) is followed as the other switches are: a source puts it back at a
+/// Stop, and a Reset All Controllers, which RP-015 does not have reset it, leaves it in a record.
+#[test]
+fn the_legato_footswitch_is_put_back_by_a_source_and_kept_over_a_reset_all_controllers() {
+    let down = control_change(0, 68, 127);
+    let lift = control_change(0, 68, 0).words()[0];
+
+    let mut sender = Sender::new(1);
+    sender.send(down, |_| true).unwrap();
+    let mut sent = Vec::new();
+    let _ = sender.send(system(RealTime::Stop), |packet| {
+        sent.push(packet.words()[0]);
+        true
+    });
+    assert!(sent.contains(&lift), "{sent:08X?}");
+
+    let mut record = Record::new(1);
+    assert!(record.send(down, |_| true));
+    assert!(record.send(control_change(0, 121, 0), |_| true));
+    assert_eq!(record.release_count(), 1);
+}

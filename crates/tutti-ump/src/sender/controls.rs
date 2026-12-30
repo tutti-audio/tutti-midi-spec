@@ -3,7 +3,7 @@
 use alloc::boxed::Box;
 use alloc::vec;
 
-use tutti_midi1::control_change::ControllerNumber;
+use tutti_midi1::control_change::{ControllerNumber, SWITCH_CONTROLLERS};
 use tutti_midi1::reset_all_controllers as reset;
 use tutti_midi1::system::{self, RealTime};
 use tutti_midi1::{MidiChannel, U7, channel_voice};
@@ -15,29 +15,70 @@ use crate::{Address, Group, Message, Ump};
 const GROUPS: usize = 16;
 pub(super) const CHANNELS: usize = 16;
 
-/// The controls followed: the controllers of Reset All Controllers, the wheel and the
-/// pressure.
-const CONTROLS: usize = reset::SET.len() + 2;
-const BEND: usize = reset::SET.len();
+/// The controllers followed: those of Reset All Controllers and the Legato Footswitch (68).
+///
+/// RP-015 names the pedals 64 to 67 and neither 68 nor Hold 2 (69): both fall to its rule for
+/// any other controller, which a device sets to 0 or documents what it does instead.
+/// [`reset::SET`] has Hold 2 under that rule, as a pedal that may keep a note sounding, and not
+/// the footswitch, which keeps none. A record follows it all the same, to lift it for a source
+/// that is gone.
+const FOLLOWED: [ControllerNumber; reset::SET.len() + 1] = {
+    let mut followed = [ControllerNumber::LEGATO_FOOTSWITCH; reset::SET.len() + 1];
+    let mut at = 0;
+    while at < reset::SET.len() {
+        followed[at] = reset::SET[at];
+        at += 1;
+    }
+    followed
+};
+
+/// The controls followed: those controllers, the wheel and the pressure.
+const CONTROLS: usize = FOLLOWED.len() + 2;
+const BEND: usize = FOLLOWED.len();
 const PRESSURE: usize = BEND + 1;
 const EVERY_CONTROL: u32 = (1 << CONTROLS) - 1;
 
-/// The pedals lifted where sounds must end.
+/// The pedals that keep sounds going.
 const SUSTAINING: u32 = bits(&SUSTAINING_PEDALS);
+
+/// Every pedal and switch.
+const SWITCHES: u32 = bits(&SWITCH_CONTROLLERS);
+
+/// Which controls are put back to rest.
+#[derive(Clone, Copy, Debug)]
+pub(super) enum ControlsToRest {
+    /// The pedals that may keep a note sounding: for a stream that goes on, where notes must end.
+    SustainingPedals,
+    /// Every pedal and switch: for a source that is gone.
+    Switches,
+    /// Every control followed.
+    All,
+}
+
+impl ControlsToRest {
+    /// The bit of each, as [`Controls`] keeps them.
+    const fn bits(self) -> u32 {
+        match self {
+            Self::SustainingPedals => SUSTAINING,
+            Self::Switches => SWITCHES,
+            Self::All => EVERY_CONTROL,
+        }
+    }
+}
 
 /// What a sender counts on a receiver to put back on a Reset All Controllers: the wheel, the
 /// pressure and the controllers RP-015 names ([`reset::NAMED`]). Hold 2 is only under its rule
 /// for any other controller, which a device may document otherwise.
 const RESET_BY_121: u32 = bits(&reset::NAMED) | 1 << BEND | 1 << PRESSURE;
 
-/// The bits of `numbers` in [`reset::SET`].
+/// The bits of `numbers` in [`FOLLOWED`].
 const fn bits(numbers: &[ControllerNumber]) -> u32 {
     let mut bits = 0;
     let mut i = 0;
-    while i < reset::SET.len() {
+    while i < FOLLOWED.len() {
         let mut named = 0;
         while named < numbers.len() {
-            if reset::SET[i].get() == numbers[named].get() {
+            if FOLLOWED[i].get() == numbers[named].get() {
                 bits |= 1 << i;
             }
             named += 1;
@@ -74,35 +115,22 @@ impl Controls {
     }
 
     /// How many messages [`for_each_lift`](Self::for_each_lift) gives now.
-    pub(super) fn lifts(&self, sustaining_only: bool) -> usize {
-        let lifted = Self::lifted(sustaining_only);
+    pub(super) fn lifts(&self, which: ControlsToRest) -> usize {
+        let lifted = which.bits();
         let away = self.bits.iter().map(|&bits| (bits & lifted).count_ones());
         away.sum::<u32>() as usize
     }
 
     /// The most messages that put controls back.
-    pub(super) const fn max_releases(sustaining_only: bool) -> usize {
-        let each = if sustaining_only {
-            SUSTAINING.count_ones() as usize
-        } else {
-            CONTROLS
-        };
-        GROUPS * CHANNELS * each
-    }
-
-    const fn lifted(sustaining_only: bool) -> u32 {
-        if sustaining_only {
-            SUSTAINING
-        } else {
-            EVERY_CONTROL
-        }
+    pub(super) const fn max_releases(which: ControlsToRest) -> usize {
+        GROUPS * CHANNELS * which.bits().count_ones() as usize
     }
 
     /// Gives `emit` what puts the controls back, and changes nothing.
-    pub(super) fn for_each_lift(&self, sustaining_only: bool, emit: &mut dyn FnMut(Ump) -> bool) {
+    pub(super) fn for_each_lift(&self, which: ControlsToRest, emit: &mut dyn FnMut(Ump) -> bool) {
         for (index, &bits) in self.bits.iter().enumerate() {
             for control in 0..CONTROLS {
-                if bits & Self::lifted(sustaining_only) & (1 << control) != 0 {
+                if bits & which.bits() & (1 << control) != 0 {
                     emit(rest_message(index, control, bits));
                 }
             }
@@ -114,7 +142,7 @@ impl Controls {
     pub(super) fn restore(
         &mut self,
         selected: impl Fn(Address) -> bool,
-        sustaining_only: bool,
+        which: ControlsToRest,
         emit: &mut dyn FnMut(Ump) -> bool,
     ) {
         for index in 0..self.bits.len() {
@@ -122,7 +150,7 @@ impl Controls {
                 continue;
             }
             for control in 0..CONTROLS {
-                if self.bits[index] & Self::lifted(sustaining_only) & (1 << control) != 0 {
+                if self.bits[index] & which.bits() & (1 << control) != 0 {
                     self.put_back(index, control, emit);
                 }
             }
@@ -266,7 +294,7 @@ impl Controls {
             let index = index_from_address(to);
             self.bits[index] &= !RESET_BY_121;
             self.stop_waiting(index, RESET_BY_121 as u16);
-        } else if let Some(control) = reset::SET.iter().position(|&set| set == number) {
+        } else if let Some(control) = FOLLOWED.iter().position(|&followed| followed == number) {
             self.set_control(to, control, away, midi2);
         }
     }
@@ -322,7 +350,7 @@ fn address_from_index(index: usize) -> Address {
 fn rest_message(index: usize, control: usize, bits: u32) -> Ump {
     let address = address_from_index(index);
     let midi2 = bits & (1 << (control + 16)) != 0;
-    let message = match reset::SET.get(control) {
+    let message = match FOLLOWED.get(control) {
         Some(&number) => {
             let value = resting_value(number);
             if midi2 {

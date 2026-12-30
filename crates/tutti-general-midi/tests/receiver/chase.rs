@@ -1,6 +1,7 @@
 //! What a fresh receiver is told of this one.
 
 use core::ops::ControlFlow;
+use tutti_midi_receiver::PutBacks;
 
 use tutti_general_midi::receiver::{ChaseCursor, ChaseRecord, Checkpoint};
 use tutti_general_midi::slot_path;
@@ -720,6 +721,10 @@ impl channel_voice::ChaseRecord for Without {
         channel_voice::ChaseRecord::channel_voice(&self.kept)
     }
 
+    fn record_put_backs(&mut self, put_backs: PutBacks) {
+        self.kept.record_put_backs(put_backs);
+    }
+
     fn set_group(&mut self, group: Group) {
         channel_voice::ChaseRecord::set_group(&mut self.kept, group);
     }
@@ -750,6 +755,14 @@ impl universal_receiver::ChaseRecord for Without {
 impl ChaseRecord for Without {
     fn general_midi(&self) -> &Checkpoint {
         &self.kept
+    }
+
+    fn walk_sent_off(&mut self) {
+        self.kept.walk_sent_off();
+    }
+
+    fn end_walk(&mut self) {
+        self.kept.end_walk();
     }
 
     fn start_anew(&mut self) {

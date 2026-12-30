@@ -201,7 +201,7 @@ fn releases(events: &[Event<u32>]) -> Vec<u32> {
 /// afterwards moves the position alone. A start that has one on keeps it on.
 #[test]
 fn routing_a_pedal_puts_it_where_it_acts() {
-    for controller in channel_voice::midi1::receiver::SWITCH_CONTROLLERS {
+    for controller in tutti_midi1::control_change::SWITCH_CONTROLLERS {
         for starts_on in [false, true] {
             let what = format!("CC {} from {starts_on}", controller.get());
             let mut receiver = receiver();

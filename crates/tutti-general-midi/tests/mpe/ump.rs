@@ -171,3 +171,28 @@ fn a_record_of_whole_packets_leaves_nothing_to_send() {
     let _ = take(&mut receiver, &mut input, reset, 2);
     assert_eq!(sent(&receiver, &mut record), []);
 }
+
+/// The rule of the channels reaches the record of an MPE player.
+#[test]
+fn a_record_of_an_unknown_instrument_takes_what_was_said_at_its_start() {
+    let config = general_midi();
+    let mut source = <Receiver<u32>>::new(Group::MIN, config);
+    // The reverb send, CC 91, at the 40 General MIDI starts it at.
+    let reverb = tutti_midi1::control_change::ControllerNumber::new(91).unwrap();
+    let start = ChannelVoice::control_change(reverb, tutti_midi1::U7::new(40).unwrap().into());
+    source.receive(tutti_midi1::MidiChannel::MIN, start, 0, |_| None);
+    let count = |mut told: Checkpoint| {
+        let mut count = 0;
+        let flow = source.chase_paced(&mut told, &mut Default::default(), |_| {
+            count += 1;
+            core::ops::ControlFlow::Continue(())
+        });
+        assert!(flow.is_ok());
+        count
+    };
+    let fresh = count(<Checkpoint>::new(config));
+    assert_eq!(
+        count(<Checkpoint>::for_unknown_instrument(config)),
+        fresh + 1
+    );
+}

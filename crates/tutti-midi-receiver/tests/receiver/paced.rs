@@ -554,3 +554,139 @@ fn a_value_taken_from_another_start_is_chased() {
         assert_eq!(had, range, "way {way}");
     }
 }
+
+/// Plays `before` to a source by MIDI 1.0, chases a new target, then plays `after` to both.
+fn after_a_jump(before: &[(u8, u8)], after: &[(u8, u8)]) -> (Receiver<u32>, Target, Vec<Ump>) {
+    let mut source = receiver();
+    for &(number, value) in before {
+        feed_midi1(&mut source, midi1_control(channel(0), number, value));
+    }
+    let mut target = Target::new();
+    target.told = Checkpoint::for_unknown_instrument(POLY);
+    let mut cursor = ChaseCursor::new(Protocol::Midi1);
+    let mut sent = Vec::new();
+    let flow = source.chase_paced(&mut target.told, &mut cursor, |packet| {
+        feed_midi1(&mut target.receiver, packet);
+        sent.push(packet);
+        ControlFlow::Continue(())
+    });
+    assert_eq!(flow, Ok(ControlFlow::Continue(())));
+    for &(number, value) in after {
+        let packet = midi1_control(channel(0), number, value);
+        feed_midi1(&mut source, packet);
+        feed_midi1(&mut target.receiver, packet);
+    }
+    (source, target, sent)
+}
+
+/// M1 4.2.1, the rules for parameter numbers, 4: a transmitter may send one half alone.
+#[test]
+fn half_a_parameter_number_is_chased() {
+    // The Coarse Tuning is RPN 0/2.
+    let (source, target, _) = after_a_jump(&[(101, 0)], &[(100, 2), (6, 65)]);
+    let coarse = |of: &Receiver<u32>| of.channel(channel(0)).channel_tuning();
+    assert_eq!(coarse(&source), Semitones::new(1.0));
+    assert_eq!(coarse(&target.receiver), Semitones::new(1.0));
+}
+
+/// A number the source was told and the target was not is written at its start's value too.
+#[test]
+fn a_value_stated_as_the_start_has_it_is_chased() {
+    for (before, last) in [
+        // The Fine Tuning at its centre, Omni Off, Poly.
+        (&[(101, 0), (100, 1), (6, 64), (38, 0)][..], (38, 0)),
+        (&[(124, 0)], (124, 0)),
+        (&[(127, 0)], (127, 0)),
+    ] {
+        let (_, _, sent) = after_a_jump(before, &[]);
+        let wanted = midi1_control(channel(0), last.0, last.1);
+        assert!(sent.contains(&wanted), "{sent:?}");
+    }
+    // This receiver has no Omni On, and does not say the opposite of what it heard.
+    assert_eq!(after_a_jump(&[(124, 0), (125, 0)], &[]).2, []);
+}
+
+/// RP-015: a Reset All Controllers states a value for each control it names, also where the
+/// source had it there before, so an instrument that stood elsewhere gets it.
+#[test]
+fn what_a_reset_all_controllers_puts_back_is_chased() {
+    let (_, _, sent) = after_a_jump(&[(121, 0)], &[]);
+    let mut heard = receiver();
+    for (number, value) in [(11, 5), (1, 90), (64, 127)] {
+        feed_midi1(&mut heard, midi1_control(channel(0), number, value));
+    }
+    let bend = ChannelVoice::PitchBend(BendValue::MAX);
+    heard.receive(channel(0), bend, 0, |_| None);
+    for &packet in &sent {
+        feed_midi1(&mut heard, packet);
+    }
+    let settings = heard.channel(channel(0));
+    let value = |number| {
+        settings
+            .controller(ControllerNumber::new(number).unwrap())
+            .to_u7()
+            .get()
+    };
+    assert_eq!([1, 11, 64].map(value), [0, 127, 0], "{sent:?}");
+    assert_eq!(settings.pitch_bend().get(), 0.0);
+}
+
+/// A device keeps the halves of an RPN and of an NRPN apart, so both are chased, the one that
+/// came last after the other.
+#[test]
+fn the_halves_of_both_kinds_of_number_are_chased() {
+    // Half of the Fine Tuning (RPN 0/1), then half of an NRPN, then the rest of the first.
+    let (source, target, _) = after_a_jump(&[(101, 0), (98, 2)], &[(100, 1), (6, 96), (38, 0)]);
+    let fine = |of: &Receiver<u32>| of.channel(channel(0)).channel_tuning();
+    assert_eq!(fine(&source), Semitones::new(0.5));
+    assert_eq!(fine(&target.receiver), Semitones::new(0.5));
+    // An RPN selected whole, with half an NRPN after it: Data Entry reaches nothing.
+    let before = [(101, 0), (100, 2), (99, 3)];
+    let (source, target, _) = after_a_jump(&before, &[(6, 70), (38, 0)]);
+    assert_eq!(fine(&source), Semitones::new(0.0));
+    assert_eq!(fine(&target.receiver), Semitones::new(0.0));
+}
+
+/// The kind of record it is counts, for two that were told the same.
+#[test]
+fn a_record_of_an_unknown_instrument_is_no_fresh_one() {
+    let mut unknown = Checkpoint::for_unknown_instrument(POLY);
+    assert_ne!(unknown, Checkpoint::new(POLY));
+    unknown.reset();
+    assert_eq!(unknown, Checkpoint::for_unknown_instrument(POLY));
+}
+
+/// A jump anywhere in a stream of parameter numbers and Data Entry leaves the tunings and the
+/// bend range where playing it through does, on an instrument at the start.
+#[test]
+fn a_jump_anywhere_leaves_the_registered_parameters_as_playing_through_does() {
+    let mut random = SplitMix64(0x5E1EC7);
+    let mut any = |most: u64| -> Vec<(u8, u8)> {
+        let count = random.below(most);
+        (0..count)
+            .flat_map(|_| match random.below(7) {
+                at @ 0..4 => vec![(98 + at as u8, random.below(3) as u8)],
+                // The MSB and the LSB together: an LSB alone after a step joins the last MSB
+                // entered, which no message carries.
+                4 => vec![
+                    (6, 60 + random.below(9) as u8),
+                    (38, random.below(128) as u8),
+                ],
+                at => vec![(91 + at as u8, 0)],
+            })
+            .collect()
+    };
+    for jump in 0..4_000 {
+        let (before, after) = (any(8), any(6));
+        let (source, target, sent) = after_a_jump(&before, &after);
+        let told = |of: &Receiver<u32>| {
+            let settings = of.channel(channel(0));
+            (settings.channel_tuning(), settings.pitch_bend_sensitivity())
+        };
+        assert_eq!(
+            told(&target.receiver),
+            told(&source),
+            "jump {jump}: {before:?}, then {after:?}: {sent:?}"
+        );
+    }
+}

@@ -31,8 +31,8 @@ fn sounding() -> Record {
     assert!(record.send(midi1(bend), |_| true));
     let pressure = channel_voice::Message::ChannelPressure(U7::MAX);
     assert!(record.send(midi1(pressure), |_| true));
-    // The two notes and the damper, the sostenuto and Hold 2.
-    assert_eq!(record.release_count(), 5);
+    // The two notes and the six pedals and switches.
+    assert_eq!(record.release_count(), 8);
     record
 }
 
@@ -68,6 +68,18 @@ fn every_packet() -> Vec<Ump> {
     packets
 }
 
+/// A record also lifts the three switches that keep no note sounding, so a message that lifts
+/// one of them takes from what it releases, though nothing is lost where it is refused.
+fn lifts_a_switch_that_keeps_nothing(packet: Ump) -> bool {
+    let word = packet.words()[0];
+    let is_off = match word >> 28 {
+        0x2 => word & 0x7F < 64,
+        _ => packet.words().get(1).is_some_and(|&value| value < 1 << 31),
+    };
+    let is_control_change = matches!(word >> 28, 0x2 | 0x4) && word >> 20 & 0xF == 0xB;
+    is_control_change && matches!(word >> 8 & 0x7F, 65 | 67 | 68) && is_off
+}
+
 #[test]
 fn whatever_leaves_a_record_with_less_to_release_can_release() {
     let mut shrank = 0;
@@ -77,12 +89,15 @@ fn whatever_leaves_a_record_with_less_to_release_can_release() {
         };
         let mut record = sounding();
         assert!(record.send(packet, |_| true));
-        if record.release_count() < 5 {
+        if record.release_count() < 8 {
             shrank += 1;
-            assert!(message.can_release(), "{message:?}");
+            assert!(
+                message.can_release() || lifts_a_switch_that_keeps_nothing(packet),
+                "{message:?}"
+            );
         }
     }
-    // Of each of the Note Offs, three pedal lifts, Reset All Controllers and System Reset.
+    // Of each of the Note Offs, six lifts, Reset All Controllers and System Reset.
     assert!(shrank > 20, "{shrank}");
 }
 

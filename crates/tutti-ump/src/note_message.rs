@@ -198,6 +198,11 @@ impl Message {
     /// Local Control, the other Channel Mode message, does neither. System Exclusive is not
     /// read, so a message that resets a receiver by it, such as GM System On, answers `false`.
     ///
+    /// Of the pedals and switches it answers for the three that may keep a note sounding.
+    /// [`Record::release`](crate::sender::Record::release) lifts all six (CC 64 to 69), so a lift
+    /// of the Portamento switch, the soft pedal or the Legato Footswitch takes from what a record
+    /// releases, and this still says `false`.
+    ///
     /// The answer is about the message alone, not about what is sounding.
     /// [`Record`](crate::sender::Record) keeps what an output refused of these.
     ///

@@ -340,8 +340,14 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
         let ranges = Ranges::from_destinations(message.destinations());
         let index = channel.index();
         match message.source {
-            setting::ControlSource::ChannelPressure => self.routes[index].channel_pressure = ranges,
-            setting::ControlSource::PolyKeyPressure => self.routes[index].poly_pressure = ranges,
+            setting::ControlSource::ChannelPressure => {
+                self.routes[index].channel_pressure = ranges;
+                self.told.channel_pressure.insert(channel);
+            }
+            setting::ControlSource::PolyKeyPressure => {
+                self.routes[index].poly_pressure = ranges;
+                self.told.poly_pressure.insert(channel);
+            }
             setting::ControlSource::ControlChange(number) => {
                 let before = self.routes[index];
                 let position = match before.control {

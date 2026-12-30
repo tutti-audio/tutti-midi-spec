@@ -194,6 +194,7 @@ mod items;
 mod parameter;
 mod per_note;
 mod pool;
+mod put_backs;
 mod receiver;
 mod reset_list;
 mod settings;
@@ -207,6 +208,7 @@ pub use per_note::{
     PerNoteCapacity, PerNoteState, sensitivity_data,
 };
 pub use pool::ValuePool;
+pub use put_backs::{PutBack, PutBacks};
 pub use receiver::{
     CapacityMismatch, Changes, ChannelKind, ChaseCursor, ChaseRecord, Checkpoint, Config, Event,
     LiftedPedals, NoteData, NoteKind, NotePitch, NotePressureParts, NoteStart, ParserState,

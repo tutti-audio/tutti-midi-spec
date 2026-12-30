@@ -198,6 +198,7 @@
 
 use alloc::vec::Vec;
 use core::num::NonZeroUsize;
+use tutti_midi_receiver::{PutBack, PutBacks};
 
 use tutti_midi_receiver::LiftedPedals;
 use tutti_midi_receiver::{self as channel_voice, ChannelItem, ChannelSettings, Event};
@@ -1025,6 +1026,20 @@ struct State {
     rhythm: Set<MidiChannel>,
     reverb: reverb::Parameters,
     chorus: chorus::Parameters,
+    said: Said,
+}
+
+/// What messages said that the values do not show: a value said can be the one a new device
+/// has, and a chase to an instrument with an unknown start writes it all the same.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct Said {
+    reverb_type: bool,
+    reverb_time: bool,
+    chorus_type: bool,
+    mod_rate: bool,
+    mod_depth: bool,
+    feedback: bool,
+    send_to_reverb: bool,
 }
 
 impl State {
@@ -1034,6 +1049,7 @@ impl State {
             rhythm: Set::EMPTY,
             reverb: reverb::Parameters::default(),
             chorus: chorus::Parameters::default(),
+            said: Said::default(),
         }
     }
 
@@ -1175,7 +1191,10 @@ impl State {
             master::reset_to_initial_status(&mut kept);
             kept
         });
+        // The reset says nothing of what put values back: who asked for it does.
+        let had = *receiver.channel_voice_receiver().put_backs();
         receiver.reset();
+        receiver.set_put_backs(had);
         drain(receiver, out);
         if let Some(kept) = kept {
             receiver.set_master(kept);
@@ -1197,6 +1216,7 @@ impl State {
         self.rhythm = mode.rhythm_channels;
         self.reverb = reverb::Parameters::default();
         self.chorus = chorus::Parameters::default();
+        self.said = Said::default();
         for channel in MidiChannel::all() {
             // The channel was told nothing since the receiver was made or reset, so it has its
             // start whole.
@@ -1346,6 +1366,7 @@ impl State {
             };
             if !ignored {
                 self.reset_to(config, receiver, status, out);
+                receiver.count_put_back(PutBack::System);
                 changes.status = true;
             }
             return None;
@@ -1367,10 +1388,37 @@ impl State {
             let value = u8::try_from(parameter.value.get()).ok().and_then(U7::new)?;
             Some((parameter.id.get(), value))
         });
+        let said = &mut self.said;
         if message.slot_path == slot_path::reverb() {
-            values.for_each(|(id, value)| self.reverb.set(id, value));
+            for (id, value) in values {
+                self.reverb.set(id, value);
+                match id {
+                    // A type puts its time back.
+                    reverb::TYPE if reverb::Type::from_number(value).is_some() => {
+                        (said.reverb_type, said.reverb_time) = (true, true);
+                    }
+                    reverb::TIME => said.reverb_time = true,
+                    _ => {}
+                }
+            }
         } else if message.slot_path == slot_path::chorus() {
-            values.for_each(|(id, value)| self.chorus.set(id, value));
+            for (id, value) in values {
+                self.chorus.set(id, value);
+                match id {
+                    chorus::TYPE if chorus::Type::from_number(value).is_some() => {
+                        said.chorus_type = true;
+                        said.mod_rate = true;
+                        said.mod_depth = true;
+                        said.feedback = true;
+                        said.send_to_reverb = true;
+                    }
+                    chorus::MOD_RATE => said.mod_rate = true,
+                    chorus::MOD_DEPTH => said.mod_depth = true,
+                    chorus::FEEDBACK => said.feedback = true,
+                    chorus::SEND_TO_REVERB => said.send_to_reverb = true,
+                    _ => {}
+                }
+            }
         }
         before != (self.reverb, self.chorus)
     }
@@ -1409,14 +1457,27 @@ pub struct Checkpoint {
     config: Config,
     universal: universal_receiver::Checkpoint,
     state: State,
-    /// An exclusively General MIDI target was told a System Off after a System On, and has not
-    /// been returned to the start since. It may have taken the Off, so what it has of the
-    /// values is not known.
-    off_told: bool,
+    /// Whether an exclusively General MIDI target was told a System Off after a System On, and
+    /// has not been returned to the start since. It may have taken the Off, so what it has of
+    /// the values is not known.
+    off_told: OffTold,
+}
+
+/// Who told a [`Checkpoint`] a System Off that its target may have taken.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum OffTold {
+    No,
+    /// A walk alone, which writes the values after it.
+    ByWalk,
+    ByAnother,
 }
 
 impl Checkpoint {
     /// Returns a record of a fresh receiver built with `config`. It allocates.
+    ///
+    /// For an instrument that another song may have left anywhere, use
+    /// [`for_unknown_instrument`](Self::for_unknown_instrument). `new` there gives no error and no
+    /// count: the chase can only leave out what the source was told at a start value.
     ///
     /// # Examples
     ///
@@ -1432,7 +1493,43 @@ impl Checkpoint {
     /// ```
     #[must_use]
     pub fn new(config: Config) -> Self {
-        let mut universal = universal_receiver::Checkpoint::new(config.own_universal_config());
+        let universal = universal_receiver::Checkpoint::new(config.own_universal_config());
+        Self::with(config, universal)
+    }
+
+    /// Returns the record of an instrument that may stand anywhere, as
+    /// [`universal_receiver::Checkpoint::for_unknown_instrument`] does.
+    /// A chase to it writes all the source was told, also at the value a receiver starts with.
+    ///
+    /// Where the source was told a message that puts the device back (GM System On or Off) more
+    /// often than this record was sent one, the chase sends a GM message first and what followed
+    /// it after. It silences all that sounds, and General MIDI gives a device 100 ms after a
+    /// System On, which the chase does not wait: pace it with `chase_paced`. A device without
+    /// General MIDI is sent no GM message.
+    ///
+    /// Each message that puts values back, down to a Per-Note Management reset, goes this way:
+    /// the record then has it, so a chase that follows sends nothing for it. A source built
+    /// again from the packets of a chase has counted only what the chase sent.
+    ///
+    /// What the source never was told stays as the instrument has it, except where the chase has
+    /// to write there for another reason: to write a parameter it selects its number.
+    ///
+    /// Keep one record for one source. A chase compares how often each of the two was put back,
+    /// so take a new record for another source. One thing is not brought over: a jump back to
+    /// before a message that put values back, to a place where the source counts no more of
+    /// them than the record, does not undo what only such a message can, as the route of a
+    /// Controller Destination Setting.
+    ///
+    /// A player that takes [`new`](Self::new) in its place gets no error and no count: its chase
+    /// can leave out what was told at a start value.
+    #[must_use]
+    pub fn for_unknown_instrument(config: Config) -> Self {
+        let universal = config.own_universal_config();
+        let universal = universal_receiver::Checkpoint::for_unknown_instrument(universal);
+        Self::with(config, universal)
+    }
+
+    fn with(config: Config, mut universal: universal_receiver::Checkpoint) -> Self {
         let mut state = State::new();
         let record = universal.record_mut();
         state.enter(&config, record, Status::Initialized, &mut |_| {});
@@ -1441,7 +1538,7 @@ impl Checkpoint {
             config,
             universal,
             state,
-            off_told: false,
+            off_told: OffTold::No,
         }
     }
 
@@ -1469,10 +1566,12 @@ impl Checkpoint {
         self.universal.reset();
         self.state = State::new();
         let record = self.universal.record_mut();
+        // The target has had one more reset, as the instrument that reads it has.
+        record.count_put_back(PutBack::System);
         self.state
             .enter(&self.config, record, Status::Initialized, &mut |_| {});
         let _ = record.take_changes();
-        self.off_told = false;
+        self.off_told = OffTold::No;
     }
 
     /// Reads a MIDI 1.0 message of `channel` as the target does
@@ -1516,9 +1615,9 @@ impl Checkpoint {
             self.state
                 .receive_universal(&self.config, record, sent, &mut changes, &mut |_| {});
         if changes.status {
-            self.off_told = false;
+            self.off_told = OffTold::No;
         } else if before != Status::Initialized && self.state.status == Status::Initialized {
-            self.off_told = true;
+            self.off_told = OffTold::ByAnother;
         }
         (reply, changes.status)
     }
@@ -1934,7 +2033,7 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
             config: self.config,
             universal: self.universal.checkpoint(),
             state: self.state,
-            off_told: false,
+            off_told: OffTold::No,
         }
     }
 
@@ -2204,6 +2303,26 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
         );
         drop(out);
         self.grouped.clear();
+        self.universal.set_put_backs(PutBacks::default());
+    }
+
+    /// Counts a message of `kind` that a layer above read.
+    #[cfg(feature = "mpe")]
+    pub(crate) fn count_put_back(&mut self, kind: PutBack) {
+        self.universal.count_put_back(kind);
+    }
+
+    /// Sets the put-backs, for a layer above that resets this receiver for a message.
+    #[cfg(feature = "mpe")]
+    pub(crate) fn set_put_backs(&mut self, put_backs: PutBacks) {
+        self.universal.set_put_backs(put_backs);
+    }
+
+    /// Forgets what messages said, after a reset no message asked for.
+    #[cfg(feature = "mpe")]
+    pub(crate) fn forget_said(&mut self) {
+        self.state.said = Said::default();
+        self.universal.set_put_backs(PutBacks::default());
     }
 
     /// Returns whether `channel` plays melody or drums now.

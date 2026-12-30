@@ -1,11 +1,13 @@
 //! What the zones do with a message, for the receiver and for a chase's record of what a
 //! target was told: each is a [`Device`] under the same rules.
 
+use tutti_midi_receiver::PutBack;
 use tutti_midi_receiver::{self as channel_voice, ChannelItem, ChannelValue, DataController};
 use tutti_midi1::MidiChannel;
 use tutti_midi1::control_change::ControllerNumber;
 use tutti_midi1::parameter_number::{DataEntry, PitchBendSensitivity, Rpn};
 use tutti_midi1::receiver as midi1;
+use tutti_mpe::zone::Kind;
 use tutti_mpe::{Layout, mcm};
 use tutti_ump::midi2::ChannelVoice;
 use tutti_universal_sysex::{Addressed, Universal, universal};
@@ -39,6 +41,8 @@ pub(super) trait Device {
     fn set_role(&mut self, channel: MidiChannel, role: Role);
     fn set_mono(&mut self, channel: MidiChannel, mono: bool);
     fn reset_controllers(&mut self, channel: MidiChannel);
+    /// Counts an MPE Configuration Message among the put-backs.
+    fn count_put_back(&mut self, kind: PutBack);
 
     /// Ends the notes of `channel`, which a Mono Mode zone does before a new one.
     fn stop_notes_of(&mut self, channel: MidiChannel);
@@ -55,7 +59,25 @@ pub(super) struct Zoning<'a, D, L> {
     pub(super) device: D,
     pub(super) zones: &'a mut Option<L>,
     pub(super) monophonic: &'a mut [bool; CHANNELS],
+    /// The most Member Channels each zone had since the device was last put back: the
+    /// channels a later, narrower zone left were put back to their start.
+    pub(super) widest: &'a mut [u8; 2],
 }
+
+/// The Member Channels of each zone of `layout`, Lower and Upper.
+pub(super) fn member_counts<L: Layout>(layout: Option<L>) -> [u8; 2] {
+    KINDS.map(|kind| {
+        let manager = kind.manager_channel();
+        let members = MidiChannel::all().filter(|&channel| {
+            channel != manager
+                && layout.and_then(|zones| zones.manager_of(channel)) == Some(manager)
+        });
+        members.fold(0, |count, _| count + 1)
+    })
+}
+
+/// Both kinds of zone, in the order of what is kept for each.
+pub(super) const KINDS: [Kind; 2] = [Kind::Lower, Kind::Upper];
 
 impl<D: Device, L: Layout> Zoning<'_, D, L> {
     /// The zones with the sensitivities their channels have now.
@@ -73,10 +95,16 @@ impl<D: Device, L: Layout> Zoning<'_, D, L> {
         if let ChannelVoice::RegisteredController { controller, value } = message
             && let Ok(configuration) =
                 mcm::Message::try_from((channel, controller, DataEntry::from(value)))
-            && let Some(layout) = L::apply_configuration(self.layout(), configuration)
         {
-            self.apply(layout);
-            return None;
+            // Also one that turns off a zone there is none of.
+            self.device.count_put_back(match configuration.kind() {
+                Kind::Lower => PutBack::LowerZone,
+                Kind::Upper => PutBack::UpperZone,
+            });
+            if let Some(layout) = L::apply_configuration(self.layout(), configuration) {
+                self.apply(layout);
+                return None;
+            }
         }
         let Some((layout, manager)) = self
             .zones
@@ -161,6 +189,10 @@ impl<D: Device, L: Layout> Zoning<'_, D, L> {
         }
         let zones = self.layout();
         let (reply, reset) = self.device.read_universal(heard);
+        if reset {
+            // Every channel was put back, those of the wider zones before among them.
+            *self.widest = member_counts(zones);
+        }
         if reset && let Some(zones) = zones {
             // A System message resets every channel. The zones stay, so their channels stay
             // Melody Channels in Poly or Mono Mode as the layout says.
@@ -180,6 +212,9 @@ impl<D: Device, L: Layout> Zoning<'_, D, L> {
     pub(super) fn apply(&mut self, layout: Option<L>) {
         let old = *self.zones;
         *self.zones = layout;
+        for (widest, members) in self.widest.iter_mut().zip(member_counts(layout)) {
+            *widest = (*widest).max(members);
+        }
         self.device.report_zones();
         let manager_in =
             |zones: Option<L>, channel| zones.and_then(|zones| zones.manager_of(channel));

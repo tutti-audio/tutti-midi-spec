@@ -114,14 +114,14 @@ use core::num::NonZeroUsize;
 use tutti_midi_receiver::{self as channel_voice, NoteData, ParserState};
 use tutti_midi_receiver::{ChannelItem, ChannelSettings, LiftedPedals};
 use tutti_midi_receiver::{Event, NotePitch, PerNote, ValuePool};
-use tutti_midi_receiver::{ReportState, ResetList, ResetLists};
+use tutti_midi_receiver::{PutBack, PutBacks, ReportState, ResetList, ResetLists};
 use tutti_midi_set::Set;
 use tutti_midi1::channel_voice::{self as midi1_voice, NoteNumber};
 use tutti_midi1::control_change::ControllerNumber;
+use tutti_midi1::control_change::SWITCH_CONTROLLERS;
 use tutti_midi1::device_inquiry::IdentityReply;
 use tutti_midi1::parameter_number::{DataEntry, PitchBendSensitivity, Rpn};
 use tutti_midi1::receiver as midi1;
-use tutti_midi1::receiver::SWITCH_CONTROLLERS;
 use tutti_midi1::system::Common;
 use tutti_midi1::{MidiChannel, U7};
 use tutti_ump::Group;
@@ -129,7 +129,10 @@ use tutti_ump::midi2::RegisteredPerNoteController;
 use tutti_ump::midi2::{ChannelVoice, ControlValue};
 use tutti_units::{Losses, Semitones};
 
-use crate::device_control::{self, master::Master};
+use crate::device_control::{
+    self,
+    master::{Master, MasterSettings},
+};
 use crate::scalable_polyphony::{MipTable, MipValue};
 use crate::tuning::{
     Capacity, Changed, KeyChanges, KeyTable, Name, NoSuchTuning, NonRealTime, RealTime, Store,
@@ -210,8 +213,8 @@ impl Config {
         // Per channel, three Controller Destination Settings of at most 3 packets, the routed
         // controller's value and position of at most 2 each, and a Scale/Octave Tuning.
         const CHANNEL: usize = 3 * 3 + 2 * 2 + SCALE_OCTAVE_PACKETS;
-        // Two DLS messages, six Master messages and a Scalable Polyphony table of 16 channels.
-        const DEVICE: usize = 2 + 6 + 6;
+        // Three DLS messages, six Master messages and a Scalable Polyphony table of 16 channels.
+        const DEVICE: usize = 3 + 6 + 6;
         let programs = self.tuning.banks().get() as usize * self.tuning.programs().get() as usize;
         self.channel_voice.chase_messages()
             + programs * TUNING_DUMP_PACKETS
@@ -287,6 +290,23 @@ pub struct Changes {
     /// A Scalable Polyphony table was taken, so which channels are
     /// [muted](Receiver::is_muted) may differ.
     pub mip: bool,
+}
+
+/// What messages said of settings that are kept nowhere else as said: a value said can be the
+/// one a new receiver has, and a chase to an instrument with an unknown start writes it all the
+/// same.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+struct Told {
+    /// DLS On or Off.
+    dls: bool,
+    /// DLS Voice Allocation On or Off.
+    voice_allocation: bool,
+    /// The channels a Scale/Octave Tuning named.
+    scale_octave: Set<MidiChannel>,
+    /// The channels whose routing of Channel Pressure was given.
+    channel_pressure: Set<MidiChannel>,
+    /// The channels whose routing of Polyphonic Key Pressure was given.
+    poly_pressure: Set<MidiChannel>,
 }
 
 /// How far a key sounds from equal temperament, in the parts the tuning messages move apart.
@@ -384,6 +404,8 @@ impl PartialEq for Checkpoint {
             channel_voice,
             store,
             master,
+            master_stated,
+            told,
             tuned,
             equal_tempered,
             routes,
@@ -404,6 +426,8 @@ impl PartialEq for Checkpoint {
         channel_voice.checkpoint() == that.channel_voice.checkpoint()
             && store.has_same_tunings(&that.store)
             && *master == that.master
+            && *master_stated == that.master_stated
+            && *told == that.told
             && *tuned == that.tuned
             && *equal_tempered == that.equal_tempered
             && *routes == that.routes
@@ -448,6 +472,8 @@ impl Checkpoint {
             channel_voice,
             store,
             master,
+            master_stated,
+            told,
             tuned,
             equal_tempered,
             routes,
@@ -464,9 +490,14 @@ impl Checkpoint {
             given,
             changes,
         } = &mut *self.record;
+        // What the target has had stays had.
+        let had = *channel_voice.put_backs();
         channel_voice.reset();
+        channel_voice.set_put_backs(had);
         store.clear();
         *master = Master::new();
+        *master_stated = MasterSettings::default();
+        *told = Told::default();
         *tuned = MidiChannel::all().collect();
         *equal_tempered = Set::masked(0);
         *routes = [Route::default(); 16];
@@ -486,6 +517,10 @@ impl Checkpoint {
     /// Makes the record of a target that was told nothing: a receiver of `config` with no
     /// notes. It allocates what one does.
     ///
+    /// For an instrument that another song may have left anywhere, use
+    /// [`for_unknown_instrument`](Self::for_unknown_instrument). `new` there gives no error and no
+    /// count: the chase can only leave out what the source was told at a start value.
+    ///
     /// # Examples
     ///
     /// See the example on [`record_sent`](Self::record_sent).
@@ -496,6 +531,26 @@ impl Checkpoint {
         let mut record = Box::new(Receiver::new(Group::MIN, notes));
         record.channel_voice = *channel_voice::Checkpoint::new(config.channel_voice).into_record();
         Self { record }
+    }
+
+    /// Creates the record of an instrument that may stand anywhere, as
+    /// [`channel_voice::Checkpoint::for_unknown_instrument`] does for the channels: a chase to it
+    /// writes all the source was told, also at the value a receiver starts with. A DLS On,
+    /// which puts the channels back, is sent again, ahead of the values, where the source was
+    /// told more of them than the record was sent. Keep one record for one source.
+    ///
+    /// What the source never was told stays as the instrument has it. So does the value a
+    /// controller had on its own job before a Controller Destination Setting routed it: its
+    /// routed position is written, after the route, which the target takes as the position alone.
+    ///
+    /// A player that takes [`new`](Self::new) in its place gets no error and no count: its chase
+    /// can leave out what was told at a start value.
+    #[must_use]
+    pub fn for_unknown_instrument(config: Config) -> Self {
+        let mut checkpoint = Self::new(config);
+        checkpoint.record.channel_voice =
+            *channel_voice::Checkpoint::for_unknown_instrument(config.channel_voice).into_record();
+        checkpoint
     }
 
     /// Reads a MIDI 1.0 message the way the target's [`Receiver::translate`] does, and returns
@@ -735,6 +790,9 @@ pub struct Receiver<Id> {
     channel_voice: channel_voice::Receiver<Id>,
     store: Store,
     master: Master,
+    /// The Master settings a message gave, also at the value they start with.
+    master_stated: MasterSettings,
+    told: Told,
     tuned: Set<MidiChannel>,
     /// The channels on program 0 of bank 0 by a [`reset`](Receiver::reset), which has not been
     /// stored into since: they play equal temperament.
@@ -782,6 +840,8 @@ impl<Id: Copy + Eq + core::hash::Hash> Clone for Receiver<Id> {
             channel_voice: self.channel_voice.clone(),
             store: self.store.clone(),
             master: self.master,
+            master_stated: self.master_stated,
+            told: self.told,
             tuned: self.tuned,
             equal_tempered: self.equal_tempered,
             routes: self.routes,
@@ -827,6 +887,8 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
             channel_voice: channel_voice::Receiver::new(group, config.channel_voice),
             store: Store::new(config.tuning),
             master: Master::new(),
+            master_stated: MasterSettings::default(),
+            told: Told::default(),
             tuned: MidiChannel::all().collect(),
             equal_tempered: Set::masked(0),
             routes: [Route::default(); 16],
@@ -1454,6 +1516,9 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
         self.channel_voice.clear_channel(channel);
         self.take_events();
         self.routes[channel.index()] = Route::default();
+        // As a new channel: the offsets, which stay, keep what was said of them.
+        self.told.channel_pressure.remove(channel);
+        self.told.poly_pressure.remove(channel);
         self.routed_pitch[channel.index()] = RoutedPitch::NONE;
         self.clear_keys(channel);
     }
@@ -1528,6 +1593,16 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
         self.take_events();
         self.retune(TuningPart::Program, |note, _| note == read);
         self.routes[read.index()] = self.routes[source.index()];
+        for told in [
+            &mut self.told.channel_pressure,
+            &mut self.told.poly_pressure,
+        ] {
+            if told.contains(source) {
+                told.insert(read);
+            } else {
+                told.remove(read);
+            }
+        }
         self.return_routed_pedal(read);
         self.copy_keys(source, read);
         self.apply_routing(read);
@@ -1631,6 +1706,8 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
             channel_voice,
             store,
             master,
+            master_stated,
+            told,
             tuned,
             equal_tempered,
             routes,
@@ -1654,6 +1731,8 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
         let _ = record.keys.copy_from(keys);
         record.store = store.clone();
         record.master = *master;
+        record.master_stated = *master_stated;
+        record.told = *told;
         record.tuned = *tuned;
         record.equal_tempered = *equal_tempered;
         record.routes = *routes;
@@ -1707,6 +1786,8 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
             channel_voice,
             store,
             master,
+            master_stated,
+            told,
             tuned,
             equal_tempered,
             routes,
@@ -1742,6 +1823,8 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
         self.begin();
         self.channel_voice.restore_record(channel_voice)?;
         self.master = *master;
+        self.master_stated = *master_stated;
+        self.told = *told;
         self.tuned = *tuned;
         self.equal_tempered = *equal_tempered;
         self.routes = *routes;
@@ -1762,6 +1845,19 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
         self.sounding.clear();
     }
 
+    /// Counts one more of `kind` among the
+    /// [put-backs](channel_voice::Receiver::put_backs), for a layer above that reads its
+    /// message.
+    pub fn count_put_back(&mut self, kind: PutBack) {
+        self.channel_voice.count_put_back(kind);
+    }
+
+    /// Sets the [put-backs](channel_voice::Receiver::put_backs), for a layer above that resets
+    /// this receiver for a message and keeps them.
+    pub fn set_put_backs(&mut self, put_backs: PutBacks) {
+        self.channel_voice.set_put_backs(put_backs);
+    }
+
     /// Puts the device back to its initial status, as General MIDI 2 asks of System On.
     ///
     /// See [the module docs](self#system-on). The notes, pedals and controllers are reset
@@ -1777,6 +1873,8 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
         self.sounding.clear();
         self.store.clear_offsets();
         self.master = Master::new();
+        self.master_stated = MasterSettings::default();
+        self.told = Told::default();
         self.equal_tempered = MidiChannel::all().collect();
         self.routes = [Route::default(); 16];
         self.routed_pitch = [RoutedPitch::NONE; 16];
@@ -2149,19 +2247,24 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
     fn apply_device_control(&mut self, recipient: Recipient, message: device_control::Message) {
         self.changes.master |=
             !matches!(message, device_control::Message::GlobalParameterControl(_));
+        let slot = usize::from(recipient != Recipient::AllCall);
         match message {
             device_control::Message::MasterVolume(volume) => {
                 self.master.set_volume(recipient, volume);
+                self.master_stated.volume[slot] = true;
             }
             device_control::Message::MasterBalance(balance) => {
                 self.master.set_balance(recipient, balance);
+                self.master_stated.balance[slot] = true;
             }
             device_control::Message::MasterFineTuning(fine) => {
                 self.master.set_fine_tuning(fine);
+                self.master_stated.fine = true;
                 self.master_tuning_moved();
             }
             device_control::Message::MasterCoarseTuning(coarse) => {
                 self.master.set_coarse_tuning(coarse);
+                self.master_stated.coarse = true;
                 self.master_tuning_moved();
             }
             // CA-024's effect parameters are the instrument's effects'.
@@ -2183,6 +2286,9 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
         changed: Option<Changed>,
         changes: Option<&KeyChanges>,
     ) {
+        if let Some(Changed::Channels(channels)) = changed {
+            self.told.scale_octave = self.told.scale_octave.union(channels);
+        }
         let first = Changed::Program {
             bank: U7::MIN,
             program: U7::MIN,

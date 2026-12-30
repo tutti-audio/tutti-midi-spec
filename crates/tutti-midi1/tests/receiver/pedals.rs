@@ -1,7 +1,8 @@
 //! Note Off, the pedals, the all-off messages and Reset All Controllers.
 
 use tutti_midi1::channel_voice;
-use tutti_midi1::receiver::{Event, Receiver, SWITCH_CONTROLLERS};
+use tutti_midi1::control_change::SWITCH_CONTROLLERS;
+use tutti_midi1::receiver::{Event, Receiver};
 
 use super::*;
 

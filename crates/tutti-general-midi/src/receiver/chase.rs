@@ -2,6 +2,7 @@
 //! receiver's walk, with General MIDI's messages around it.
 
 use core::ops::ControlFlow;
+use tutti_midi_receiver::{PutBack, PutBacks};
 
 use tutti_midi_receiver as channel_voice;
 use tutti_midi1::channel_voice::{self as midi1_voice, NoteNumber};
@@ -22,7 +23,7 @@ use tutti_universal_sysex::gm;
 use tutti_universal_sysex::receiver as universal_receiver;
 use tutti_universal_sysex::{Addressed, Recipient, Universal, universal};
 
-use super::{Checkpoint, Config, Receiver, bank_msb, numbers, selected};
+use super::{Checkpoint, Config, OffTold, Receiver, Said, State, bank_msb, numbers, selected};
 use crate::channel::Role;
 use crate::system_message::Status;
 use crate::{INITIAL_VALUES, chorus, reverb, slot_path};
@@ -46,6 +47,10 @@ impl channel_voice::ChaseRecord for Checkpoint {
 
     fn record_sent(&mut self, channel: MidiChannel, message: ChannelVoice) {
         Checkpoint::record_sent(self, channel, message);
+    }
+
+    fn record_put_backs(&mut self, put_backs: PutBacks) {
+        channel_voice::ChaseRecord::record_put_backs(&mut self.universal, put_backs);
     }
 
     // What a drum channel ignores is not sent to it, and neither is a Program Change whose bank
@@ -96,12 +101,20 @@ pub trait ChaseRecord: universal_receiver::ChaseRecord {
     /// a System Off that it may have taken, and has not been returned since.
     fn return_due(&self) -> bool {
         let record = self.general_midi();
-        record.state.status != Status::Initialized || record.off_told
+        record.state.status != Status::Initialized || record.off_told != OffTold::No
     }
 
     /// Makes the record that of a fresh target, in place, once a walk has returned the target
     /// to the start: [`Checkpoint::reset`].
     fn start_anew(&mut self);
+
+    /// Takes that the System Off just recorded was the walk's own.
+    fn walk_sent_off(&mut self);
+
+    /// Ends a walk that brought the target to its source. A System Off the walk itself sent has
+    /// its values after it, so the target has to be returned to the start for none of it. One
+    /// that was passed on to the target between two calls of the walk stays.
+    fn end_walk(&mut self);
 }
 
 impl ChaseRecord for Checkpoint {
@@ -109,8 +122,21 @@ impl ChaseRecord for Checkpoint {
         self
     }
 
+    fn walk_sent_off(&mut self) {
+        self.off_told = OffTold::ByWalk;
+    }
+
+    fn end_walk(&mut self) {
+        if self.off_told == OffTold::ByWalk {
+            self.off_told = OffTold::No;
+        }
+    }
+
     fn start_anew(&mut self) {
+        // What the target has had stays had.
+        let had = *channel_voice::ChaseRecord::channel_voice(self).put_backs();
         self.reset();
+        channel_voice::ChaseRecord::record_put_backs(self, had);
     }
 }
 
@@ -119,6 +145,8 @@ impl ChaseRecord for Checkpoint {
 enum Stage {
     /// A GM System message resets the device, so it comes first.
     System,
+    /// What put values back since the target last had it.
+    PutBacks,
     /// A role before the programs and key values the universal walk writes.
     Roles,
     /// The universal receiver's walk.
@@ -214,6 +242,8 @@ pub struct ChaseCursor {
     universal: universal_receiver::ChaseCursor,
     /// The message under way, the one field a layer around this walk writes.
     pub(crate) sending: Option<Sending>,
+    /// What the record holds once the message out is all of it.
+    pub(crate) mark: Option<(PutBack, u32)>,
     /// Whether a System message was written again, for equal temperament.
     again: bool,
     /// Whether the universal walk was gone through again, at the end.
@@ -236,6 +266,7 @@ impl ChaseCursor {
             group: None,
             universal: universal_receiver::ChaseCursor::new(protocol).without_unselected_tuning(),
             sending: None,
+            mark: None,
             again: false,
             rewalked: false,
             unselected: true,
@@ -315,8 +346,24 @@ pub(crate) fn write_packet<R: ChaseRecord>(
         cursor.sending = None;
         return ControlFlow::Continue(());
     };
+    // What a walk sends is counted by its mark, once all of it is out. The record would
+    // count it as it reads it, and a MIDI 1.0 message once for each packet that ends one.
+    let had = *channel_voice::ChaseRecord::channel_voice(record).put_backs();
     cursor.sending = keep_sent(record, sending, packet, last);
+    channel_voice::ChaseRecord::record_put_backs(record, had);
+    if cursor.sending.is_none()
+        && let Some((kind, count)) = cursor.mark.take()
+    {
+        take_put_back(record, kind, count);
+    }
     emit(packet)
+}
+
+/// Has `record` hold `count` of `kind`.
+pub(crate) fn take_put_back<R: ChaseRecord>(record: &mut R, kind: PutBack, count: u32) {
+    let mut had = *channel_voice::ChaseRecord::channel_voice(record).put_backs();
+    had.set_count(kind, count);
+    channel_voice::ChaseRecord::record_put_backs(record, had);
 }
 
 /// Has the record read `packet`, and the whole message with its last. Returns what is left
@@ -330,7 +377,11 @@ fn keep_sent<R: ChaseRecord>(
     match sending {
         Sending::Universal { message, index } => {
             if last {
+                let off_before = record.general_midi().off_told != OffTold::No;
                 record.record_sent_universal(&message);
+                if !off_before && record.general_midi().off_told != OffTold::No {
+                    record.walk_sent_off();
+                }
             }
             (!last).then_some(Sending::Universal {
                 message,
@@ -392,8 +443,12 @@ fn effects<const N: usize>(
 
 /// What gives a target with `has` the reverb `wants`. A type returns the other parameters to
 /// that type's own.
-fn reverb_message(wants: reverb::Parameters, has: reverb::Parameters) -> Option<Universal> {
-    let new_type = wants.reverb_type != has.reverb_type;
+fn reverb_message(
+    wants: reverb::Parameters,
+    has: reverb::Parameters,
+    untold: Said,
+) -> Option<Universal> {
+    let new_type = wants.reverb_type != has.reverb_type || untold.reverb_type;
     let from = if new_type {
         reverb::Parameters::new(wants.reverb_type)
     } else {
@@ -401,29 +456,52 @@ fn reverb_message(wants: reverb::Parameters, has: reverb::Parameters) -> Option<
     };
     let parameters = [
         new_type.then_some((reverb::TYPE, wants.reverb_type.number())),
-        (wants.time != from.time).then_some((reverb::TIME, wants.time)),
+        (wants.time != from.time || !new_type && untold.reverb_time)
+            .then_some((reverb::TIME, wants.time)),
     ];
     effects(slot_path::reverb(), parameters)
 }
 
 /// What gives a target with `has` the chorus `wants`, as [`reverb_message`] does.
-fn chorus_message(wants: chorus::Parameters, has: chorus::Parameters) -> Option<Universal> {
-    let new_type = wants.chorus_type != has.chorus_type;
+fn chorus_message(
+    wants: chorus::Parameters,
+    has: chorus::Parameters,
+    untold: Said,
+) -> Option<Universal> {
+    let new_type = wants.chorus_type != has.chorus_type || untold.chorus_type;
     let from = if new_type {
         chorus::Parameters::new(wants.chorus_type)
     } else {
         has
     };
-    let differs = |parameter, wants: U7, has| (wants != has).then_some((parameter, wants));
+    let differs = |parameter, wants: U7, has, untold| {
+        (wants != has || !new_type && untold).then_some((parameter, wants))
+    };
     let parameters = [
         new_type.then_some((chorus::TYPE, wants.chorus_type.number())),
-        differs(chorus::MOD_RATE, wants.mod_rate, from.mod_rate),
-        differs(chorus::MOD_DEPTH, wants.mod_depth, from.mod_depth),
-        differs(chorus::FEEDBACK, wants.feedback, from.feedback),
+        differs(
+            chorus::MOD_RATE,
+            wants.mod_rate,
+            from.mod_rate,
+            untold.mod_rate,
+        ),
+        differs(
+            chorus::MOD_DEPTH,
+            wants.mod_depth,
+            from.mod_depth,
+            untold.mod_depth,
+        ),
+        differs(
+            chorus::FEEDBACK,
+            wants.feedback,
+            from.feedback,
+            untold.feedback,
+        ),
         differs(
             chorus::SEND_TO_REVERB,
             wants.send_to_reverb,
             from.send_to_reverb,
+            untold.send_to_reverb,
         ),
     ];
     effects(slot_path::chorus(), parameters)
@@ -448,6 +526,43 @@ impl Config {
         // second System message. A channel that becomes a drum channel after the universal walk
         // takes another Program Change, and the walk then runs on for its keys.
         2 * (2 * universal + 1 + 6 * super::CHANNELS + 7 + 4 * super::CHANNELS)
+    }
+}
+
+/// What a chase writes of General MIDI's own.
+struct Kept {
+    status: Status,
+    reverb: reverb::Parameters,
+    chorus: chorus::Parameters,
+    said: Said,
+}
+
+impl Said {
+    /// What was said here and never to the target of `record`, where that may stand anywhere.
+    fn untold<R: ChaseRecord>(self, record: &R) -> Said {
+        let universal = universal_receiver::ChaseRecord::universal_receiver(record);
+        if !universal.channel_voice_receiver().has_unknown_start() {
+            return Said::default();
+        }
+        // Every field is named, so that a new one does not compile until it is placed here.
+        let Said {
+            reverb_type,
+            reverb_time,
+            chorus_type,
+            mod_rate,
+            mod_depth,
+            feedback,
+            send_to_reverb,
+        } = record.general_midi().state.said;
+        Said {
+            reverb_type: self.reverb_type && !reverb_type,
+            reverb_time: self.reverb_time && !reverb_time,
+            chorus_type: self.chorus_type && !chorus_type,
+            mod_rate: self.mod_rate && !mod_rate,
+            mod_depth: self.mod_depth && !mod_depth,
+            feedback: self.feedback && !feedback,
+            send_to_reverb: self.send_to_reverb && !send_to_reverb,
+        }
     }
 }
 
@@ -518,6 +633,11 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
     /// was told one, the walk writes System Off, returns the target to the start and only then
     /// brings it here: a target that takes the Off and one that ignores it end alike.
     ///
+    /// General MIDI gives an instrument 100 ms after a System On before it need take the next
+    /// message (General MIDI 1; General MIDI 2 section 4.9.1). The walk does not wait. To pace
+    /// it, stop after the System On with [`Break`](core::ops::ControlFlow::Break), and go on
+    /// with the same record and cursor once that time has passed.
+    ///
     /// # Errors
     ///
     /// [`CapacityMismatch`](universal_receiver::CapacityMismatch) if `record` has other room than
@@ -555,6 +675,113 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
         mut emit: impl FnMut(Ump) -> ControlFlow<()>,
     ) -> Result<ControlFlow<()>, universal_receiver::CapacityMismatch> {
         self.pace(record, cursor, false, &mut emit)
+    }
+
+    /// Writes what put values back since the record of the target last took it, of the kinds
+    /// that came before `before`: the GM or System message, and those of the
+    /// [universal receiver](universal_receiver::Receiver::chase_put_backs_paced), in the order
+    /// they came. [`chase_paced`](Self::chase_paced) writes them ahead of the values. A layer
+    /// above with kinds of its own calls it ahead of each of them.
+    ///
+    /// A System Reset is never written: it is for a person to send (MIDI 1.0 p. 33), so the
+    /// message that returns the device to the same place goes for it. A GM System message
+    /// silences all that sounds, and an instrument may take 100 ms to carry out a System On.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`CapacityMismatch`](universal_receiver::CapacityMismatch) where
+    /// [`chase_paced`](Self::chase_paced) does.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use core::ops::ControlFlow;
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_general_midi::receiver::{ChaseCursor, Checkpoint, Config, Receiver};
+    /// # use tutti_ump::Group;
+    /// # use tutti_units::Semitones;
+    /// # use tutti_universal_sysex::{Addressed, Recipient, Universal, gm, universal};
+    /// # use tutti_universal_sysex::tuning::Capacity;
+    /// # let config = Config::new(NonZeroUsize::new(16).unwrap(), Semitones::new(48.0), Capacity::DEFAULT);
+    /// let mut source = Receiver::<u32>::new(Group::MIN, config);
+    /// let on = universal::NonRealTime::GeneralMidi(gm::Mode::SystemOn);
+    /// source.receive_universal(Addressed {
+    ///     device_id: Recipient::AllCall,
+    ///     message: Universal::NonRealTime(on),
+    /// });
+    /// let mut told = Checkpoint::for_unknown_instrument(config);
+    /// let mut packets = 0;
+    /// let mut cursor = ChaseCursor::default();
+    /// let flow = source.chase_put_backs_paced(&mut told, u32::MAX, &mut cursor, |_| {
+    ///     packets += 1;
+    ///     ControlFlow::Continue(())
+    /// })?;
+    /// assert_eq!((flow, packets), (ControlFlow::Continue(()), 1));
+    /// # Ok::<(), tutti_universal_sysex::receiver::CapacityMismatch>(())
+    /// ```
+    pub fn chase_put_backs_paced<R: ChaseRecord>(
+        &self,
+        record: &mut R,
+        before: u32,
+        cursor: &mut ChaseCursor,
+        mut emit: impl FnMut(Ump) -> ControlFlow<()>,
+    ) -> Result<ControlFlow<()>, universal_receiver::CapacityMismatch> {
+        self.universal.check_record(record)?;
+        let group = cursor
+            .group
+            .unwrap_or_else(|| self.universal.channel_voice_receiver().group());
+        channel_voice::ChaseRecord::set_group(record, group);
+        let ours = self.universal.channel_voice_receiver().put_backs();
+        loop {
+            if cursor.sending.is_some() {
+                // A message of the walk is the walk's to finish.
+                if cursor.mark.is_none() {
+                    return Ok(ControlFlow::Continue(()));
+                }
+                if write_packet(group, record, cursor, &mut emit).is_break() {
+                    return Ok(ControlFlow::Break(()));
+                }
+                continue;
+            }
+            let channels = universal_receiver::ChaseRecord::universal_receiver(record)
+                .channel_voice_receiver();
+            let own = if channels.has_unknown_start() {
+                let is_mine = |kind| kind == PutBack::System;
+                ours.next_due(channels.put_backs(), before, is_mine)
+            } else {
+                None
+            };
+            let bound = own.map_or(before, |(_, last)| last);
+            let inner = &mut cursor.universal;
+            let flow = self
+                .universal
+                .chase_put_backs_paced(record, bound, inner, &mut emit)?;
+            if flow.is_break() {
+                return Ok(flow);
+            }
+            let Some((kind, _)) = own else {
+                return Ok(ControlFlow::Continue(()));
+            };
+            let count = ours.count(kind);
+            let message = self
+                .state
+                .status
+                .message()
+                .or(self.config.system_reset())
+                .or(self
+                    .config
+                    .modes
+                    .general_midi()
+                    .map(|_| gm::Mode::SystemOff));
+            match message {
+                Some(mode) => {
+                    cursor.mark = Some((kind, count));
+                    cursor.sending = Some(Sending::system(mode));
+                }
+                // A device without General MIDI is told none.
+                None => take_put_back(record, kind, count),
+            }
+        }
     }
 
     /// Writes the rest of the message `cursor` is part way through, and nothing more: see
@@ -636,12 +863,11 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
         let wanted = if to_start {
             Status::Initialized
         } else {
-            self.state.status
+            self.kept().status
         };
         if wanted == record.general_midi().state.status {
             return None;
         }
-        // A device without General MIDI is told none, and so has the status of every source.
         wanted
             .message()
             .or(self
@@ -652,7 +878,38 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
             .map(Sending::system)
     }
 
-    /// The role `channel` of the target ends with.
+    fn kept(&self) -> Kept {
+        // Every field is named, so that one a chase is to write does not compile until it is
+        // read here, or said here to be none of a chase's.
+        let Self {
+            config: _,
+            // Chased by its own walk.
+            universal: _,
+            state,
+            // Sounding notes and what was reported.
+            grouped: _,
+            out: _,
+            given: _,
+            changes: _,
+            all_changed: _,
+            refused_events: _,
+        } = self;
+        let State {
+            status,
+            // Each channel's role, which the Roles and Drums stages bring.
+            rhythm: _,
+            reverb,
+            chorus,
+            said,
+        } = *state;
+        Kept {
+            status,
+            reverb,
+            chorus,
+            said,
+        }
+    }
+
     fn wanted_role(&self, channel: MidiChannel, to_start: bool) -> Role {
         if !to_start {
             return self.state.role(channel);
@@ -832,6 +1089,18 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
                         cursor.returning = true;
                         continue;
                     }
+                    cursor.go(Stage::PutBacks);
+                }
+                // Apart from the stage above: what is sent here can change its answer, which
+                // was given once, before the walk.
+                Stage::PutBacks => {
+                    if !to_start
+                        && self
+                            .chase_put_backs_paced(record, u32::MAX, cursor, &mut *emit)?
+                            .is_break()
+                    {
+                        return Ok(ControlFlow::Break(()));
+                    }
                     cursor.go(Stage::Roles);
                     cursor.sending = self.system_message(to_start, record);
                 }
@@ -881,14 +1150,20 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
                     None => cursor.go(Stage::Effects),
                 },
                 Stage::Effects => {
+                    let kept = self.kept();
                     let (reverb, chorus) = if to_start {
                         Default::default()
                     } else {
-                        (self.state.reverb, self.state.chorus)
+                        (kept.reverb, kept.chorus)
+                    };
+                    let untold = if to_start {
+                        Said::default()
+                    } else {
+                        kept.said.untold(record)
                     };
                     let message = match place {
-                        0 => reverb_message(reverb, record.general_midi().state.reverb),
-                        1 => chorus_message(chorus, record.general_midi().state.chorus),
+                        0 => reverb_message(reverb, record.general_midi().state.reverb, untold),
+                        1 => chorus_message(chorus, record.general_midi().state.chorus, untold),
                         _ => {
                             cursor.go(Stage::Tempering);
                             continue;
@@ -959,6 +1234,13 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
                         record.start_anew();
                     }
                     if !cursor.returning {
+                        if !to_start {
+                            let mut had =
+                                *channel_voice::ChaseRecord::channel_voice(record).put_backs();
+                            had.set_counts(self.universal.channel_voice_receiver().put_backs());
+                            channel_voice::ChaseRecord::record_put_backs(record, had);
+                            record.end_walk();
+                        }
                         return Ok(ControlFlow::Continue(()));
                     }
                     let unselected = cursor.unselected;

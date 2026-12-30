@@ -33,6 +33,27 @@ struct Halves {
     lsb: Option<U7>,
 }
 
+/// The parameter numbers MIDI 1.0 input has given a channel, whole or in part: the last RPN and
+/// the last NRPN. The kind that came last is the one Data Entry belongs to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct ParameterSelection {
+    /// The bank and index of the RPN, of Control Changes 101 and 100, as far as each has arrived.
+    pub registered: [Option<U7>; 2],
+    /// The bank and index of the NRPN, of Control Changes 99 and 98, as far as each has arrived.
+    pub assignable: [Option<U7>; 2],
+    /// Whether the RPN came last.
+    pub is_registered: bool,
+}
+
+impl ParameterSelection {
+    /// Nothing selected yet.
+    pub const NONE: Self = Self {
+        registered: [None; 2],
+        assignable: [None; 2],
+        is_registered: true,
+    };
+}
+
 impl Halves {
     const NONE: Self = Self {
         msb: None,
@@ -105,6 +126,8 @@ pub struct TranslatorChannel {
     rpn: Halves,
     nrpn: Halves,
     selected: Selected,
+    /// Whether the half that came last is a registered number's.
+    is_registered: bool,
     entry: Entry,
     /// The Bank Select as last sent, once one has arrived: the bank is valid
     /// from then on (D.3.4).
@@ -125,6 +148,7 @@ impl TranslatorChannel {
         rpn: Halves::NONE,
         nrpn: Halves::NONE,
         selected: Selected::None,
+        is_registered: true,
         entry: Entry::Empty,
         bank: None,
         velocity_low: None,
@@ -175,6 +199,7 @@ impl TranslatorChannel {
                     controller,
                     ControllerNumber::RPN_MSB | ControllerNumber::RPN_LSB
                 );
+                self.is_registered = registered;
                 let halves = if registered {
                     &mut self.rpn
                 } else {
@@ -286,6 +311,7 @@ impl TranslatorChannel {
         self.rpn = Halves::NULL;
         self.nrpn = Halves::NULL;
         self.selected = Selected::None;
+        self.is_registered = true;
         self.entry = Entry::Empty;
         lost
     }
@@ -655,6 +681,17 @@ impl translation::Translator {
         for channel in &mut self.channels[group.index()] {
             self.losses += channel.waiting();
             *channel = TranslatorChannel::EMPTY;
+        }
+    }
+
+    /// Returns the parameter numbers the channel at `address` was given.
+    #[must_use]
+    pub fn selection(&self, address: Address) -> ParameterSelection {
+        let channel = &self.channels[address.group.index()][address.channel.index()];
+        ParameterSelection {
+            registered: [channel.rpn.msb, channel.rpn.lsb],
+            assignable: [channel.nrpn.msb, channel.nrpn.lsb],
+            is_registered: channel.is_registered,
         }
     }
 
