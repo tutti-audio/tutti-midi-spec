@@ -315,7 +315,7 @@ fn keep_sent<R: ChaseRecord>(
                 record.record_sent_universal(&sent);
                 if let Some((kind, count)) = cursor.mark.take() {
                     let mut had = *record.channel_voice().put_backs();
-                    had.take(kind, count);
+                    had.set_count(kind, count);
                     record.record_put_backs(had);
                 }
             }
@@ -1256,7 +1256,7 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
                 None if cursor.stage == Stage::End => {
                     if !to_start {
                         let mut had = *record.channel_voice().put_backs();
-                        had.take_all(self.channel_voice.put_backs());
+                        had.set_counts(self.channel_voice.put_backs());
                         record.record_put_backs(had);
                     }
                     return Ok(ControlFlow::Continue(()));

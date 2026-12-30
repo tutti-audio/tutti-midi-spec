@@ -895,9 +895,16 @@ impl<Id: Copy + Eq + core::hash::Hash, L: Layout> Receiver<Id, L> {
         // The reset below reports the end of every Channel's sounds.
         self.out
             .retain(|event| matches!(event, Event::Note(midi1::Event::Stop(_))));
-        // It forgets what was to be sent again: the reset goes ahead of all that, and the
-        // zones it returns to the initial ones are told as a message would tell them.
+        // A System Reset is one more thing that put values back, after those before it: the
+        // count of those stays, and the zones it returns to the initial ones are told as a
+        // message would tell them.
+        let had = *self
+            .general_midi
+            .universal_receiver()
+            .channel_voice_receiver()
+            .put_backs();
         self.general_midi.reset();
+        self.general_midi.set_put_backs(had);
         for kind in [PutBack::System, PutBack::LowerZone, PutBack::UpperZone] {
             self.general_midi.count_put_back(kind);
         }

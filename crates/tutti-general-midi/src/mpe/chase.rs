@@ -312,6 +312,10 @@ impl<L: Layout> general_midi::ChaseRecord for Checkpoint<L> {
         &self.record
     }
 
+    fn end_walk(&mut self) {
+        general_midi::ChaseRecord::end_walk(&mut self.record);
+    }
+
     fn start_anew(&mut self) {
         // What the target has had stays had.
         let had = *channel_voice::ChaseRecord::channel_voice(self).put_backs();
@@ -406,6 +410,17 @@ impl<R: ChaseRecord<L>, L: Layout> channel_voice::ChaseRecord for Pass<'_, R, L>
         else {
             return false;
         };
+        // A zone's channel ignores these (`general_midi_voice_under_zone`), so one that would
+        // put a note's values back puts none back.
+        if matches!(
+            message,
+            ChannelVoice::PerNoteManagement { .. }
+                | ChannelVoice::RegisteredPerNoteController { .. }
+                | ChannelVoice::AssignablePerNoteController { .. }
+                | ChannelVoice::PerNotePitchBend { .. }
+        ) {
+            return true;
+        }
         // The pedals go with the routings, the modes are the zone's, and a Member Channel's
         // program has its own stage.
         let of_another_stage = match *message {
@@ -468,6 +483,10 @@ impl<R: ChaseRecord<L>, L: Layout> general_midi::ChaseRecord for Pass<'_, R, L> 
     // The walk over this one returns the target and begins the record anew, zones and all.
     fn return_due(&self) -> bool {
         false
+    }
+
+    fn end_walk(&mut self) {
+        self.record.end_walk();
     }
 
     fn start_anew(&mut self) {}
@@ -906,7 +925,7 @@ impl<Id: Copy + Eq + core::hash::Hash, L: Layout> Receiver<Id, L> {
                 let manager = source.and_then(|layout| layout.manager_of(channel));
                 if manager.is_some_and(|manager| manager != channel) {
                     let kind = PutBack::Controllers(channel);
-                    had.take(kind, ours.count(kind));
+                    had.set_count(kind, ours.count(kind));
                 }
             }
             record.record_put_backs(had);
@@ -1320,10 +1339,21 @@ impl<Id: Copy + Eq + core::hash::Hash, L: Layout> Receiver<Id, L> {
         }
     }
 
-    /// Whether `record` has another program on `channel`.
+    /// Whether `record` has another program on `channel`, or, for an instrument with an unknown
+    /// start, has none it was told where this receiver was told one.
     fn apart<R: ChaseRecord<L>>(&self, channel: MidiChannel, to_start: bool, record: &R) -> bool {
-        self.wanted_program(channel, to_start, record)
-            != selected(record.universal_receiver(), channel)
+        let has = record.universal_receiver().channel_voice_receiver();
+        let untold = !to_start
+            && has.has_unknown_start()
+            && !has.was_told_program(channel)
+            && self
+                .general_midi
+                .universal_receiver()
+                .channel_voice_receiver()
+                .was_told_program(channel);
+        untold
+            || self.wanted_program(channel, to_start, record)
+                != selected(record.universal_receiver(), channel)
     }
 
     /// Whether `record` has a pedal or a routing of one of `channels` otherwise than this

@@ -599,7 +599,10 @@ impl Checkpoint {
     /// assert_eq!(sent, Checkpoint::new(config));
     /// ```
     pub fn reset(&mut self) {
+        // What the target has had stays had.
+        let had = self.record.put_backs;
         self.record.reset();
+        self.record.put_backs = had;
         self.record.output.begin();
     }
 
@@ -1113,6 +1116,32 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
     #[must_use]
     pub const fn has_unknown_start(&self) -> bool {
         self.is_start_unknown
+    }
+
+    /// Whether a message told `channel` its program, program 0 too. A channel that was told
+    /// none plays the program it starts with here, which an instrument with an unknown start
+    /// may not.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_midi_receiver::midi1::{MidiChannel, U7, receiver as midi1};
+    /// # use tutti_midi_receiver::ChannelSettings;
+    /// use tutti_midi_receiver::{Config, Receiver};
+    /// use tutti_ump::{Group, midi2::ChannelVoice};
+    ///
+    /// # let notes = midi1::Config::new(NonZeroUsize::new(16).unwrap());
+    /// # let config = Config::new(notes, ChannelSettings::DEFAULT);
+    /// let mut receiver = Receiver::<u32>::new(Group::MIN, config);
+    /// assert!(!receiver.was_told_program(MidiChannel::MIN));
+    /// let first = ChannelVoice::ProgramChange { program: U7::MIN, bank: None };
+    /// receiver.receive(MidiChannel::MIN, first, 0, |_| None);
+    /// assert!(receiver.was_told_program(MidiChannel::MIN));
+    /// ```
+    #[must_use]
+    pub fn was_told_program(&self, channel: MidiChannel) -> bool {
+        self.stated[channel.index()].contains(ChannelItem::Value(ChannelValue::Program))
     }
 
     /// Returns the configuration it was built with.
@@ -3601,7 +3630,8 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
         parameters.clear_all();
         *moved = [ItemSet::EMPTY; 16];
         *stated = [ItemSet::EMPTY; 16];
-        put_backs.forget();
+        // A receiver reset by its caller reads a new song, which has put nothing back.
+        *put_backs = PutBacks::default();
         *notes_reset = [Set::EMPTY; 16];
         output.per_note.clear();
         translator.reset();

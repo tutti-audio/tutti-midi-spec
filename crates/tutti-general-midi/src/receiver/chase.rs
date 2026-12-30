@@ -50,15 +50,7 @@ impl channel_voice::ChaseRecord for Checkpoint {
     }
 
     fn record_put_backs(&mut self, put_backs: PutBacks) {
-        let had = channel_voice::ChaseRecord::channel_voice(self).put_backs();
-        let system = had.count(PutBack::System);
         channel_voice::ChaseRecord::record_put_backs(&mut self.universal, put_backs);
-        // The System Off that followed a put-back's System On asks for no return: the On had
-        // just put the values back, so they are the start's however the target takes the Off.
-        let voice = channel_voice::ChaseRecord::channel_voice(self);
-        if voice.has_unknown_start() && put_backs.count(PutBack::System) != system {
-            self.off_told = false;
-        }
     }
 
     // What a drum channel ignores is not sent to it, and neither is a Program Change whose bank
@@ -115,11 +107,19 @@ pub trait ChaseRecord: universal_receiver::ChaseRecord {
     /// Makes the record that of a fresh target, in place, once a walk has returned the target
     /// to the start: [`Checkpoint::reset`].
     fn start_anew(&mut self);
+
+    /// Ends a walk that brought the target to its source. A System Off it sent has its values
+    /// after it, so the target has to be returned to the start for none of it.
+    fn end_walk(&mut self);
 }
 
 impl ChaseRecord for Checkpoint {
     fn general_midi(&self) -> &Checkpoint {
         self
+    }
+
+    fn end_walk(&mut self) {
+        self.off_told = false;
     }
 
     fn start_anew(&mut self) {
@@ -346,7 +346,7 @@ pub(crate) fn write_packet<R: ChaseRecord>(
 /// Has `record` hold `count` of `kind`.
 pub(crate) fn take_put_back<R: ChaseRecord>(record: &mut R, kind: PutBack, count: u32) {
     let mut had = *channel_voice::ChaseRecord::channel_voice(record).put_backs();
-    had.take(kind, count);
+    had.set_count(kind, count);
     channel_voice::ChaseRecord::record_put_backs(record, had);
 }
 
@@ -1212,8 +1212,9 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
                         if !to_start {
                             let mut had =
                                 *channel_voice::ChaseRecord::channel_voice(record).put_backs();
-                            had.take_all(self.universal.channel_voice_receiver().put_backs());
+                            had.set_counts(self.universal.channel_voice_receiver().put_backs());
                             channel_voice::ChaseRecord::record_put_backs(record, had);
+                            record.end_walk();
                         }
                         return Ok(ControlFlow::Continue(()));
                     }

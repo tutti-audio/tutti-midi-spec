@@ -55,9 +55,14 @@ impl PutBack {
 /// For each [`PutBack`], how many of it a receiver has read, and where the last one came among
 /// those of the others.
 ///
-/// A chase sends its target the kinds of which the source has more than the record of the
-/// target, in the order their last ones came, and then has the record take the source's counts,
+/// A chase to a record of an instrument with an unknown start
+/// ([`Checkpoint::for_unknown_instrument`](crate::Checkpoint::for_unknown_instrument)), and no
+/// other, sends its target the kinds of which the source has more than the record, in the order their last ones came, and then has the record take the source's counts,
 /// lower ones too.
+///
+/// A receiver reset by its caller starts its counts over, as it reads a song from its start
+/// again; a record keeps what its target has had. A receiver given only the packets of a chase
+/// has counted only what the chase sent.
 ///
 /// # Examples
 ///
@@ -68,7 +73,7 @@ impl PutBack {
 /// let mut record = PutBacks::default();
 /// source.count_one(PutBack::System);
 /// assert_eq!(source.next_due(&record, u32::MAX, |_| true), Some((PutBack::System, 1)));
-/// record.take(PutBack::System, source.count(PutBack::System));
+/// record.set_count(PutBack::System, source.count(PutBack::System));
 /// assert_eq!(source.next_due(&record, u32::MAX, |_| true), None);
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -112,35 +117,29 @@ impl PutBacks {
     }
 
     /// Returns the kind `record` is to be sent next, with its [`last`](Self::last): of those
-    /// `is_taken` says, the one that came first, before `before`, and of which `record` has
+    /// `includes` says, the one that came first, before `before`, and of which `record` has
     /// fewer than this.
     #[must_use]
     pub fn next_due(
         &self,
         record: &Self,
         before: u32,
-        is_taken: impl Fn(PutBack) -> bool,
+        includes: impl Fn(PutBack) -> bool,
     ) -> Option<(PutBack, u32)> {
         PutBack::all()
-            .filter(|&kind| is_taken(kind) && self.count(kind) > record.count(kind))
+            .filter(|&kind| includes(kind) && self.count(kind) > record.count(kind))
             .map(|kind| (kind, self.last(kind)))
             .filter(|&(_, last)| last != 0 && last < before)
             .min_by_key(|&(_, last)| last)
     }
 
     /// Sets how many of `kind` this record has been sent.
-    pub fn take(&mut self, kind: PutBack, count: u32) {
+    pub fn set_count(&mut self, kind: PutBack, count: u32) {
         self.counts[kind.index()] = count;
     }
 
     /// Sets this record's counts to those of `source`, lower ones too.
-    pub fn take_all(&mut self, source: &Self) {
+    pub fn set_counts(&mut self, source: &Self) {
         self.counts = source.counts;
-    }
-
-    /// Keeps the counts and has nothing sent again: a receiver reset by its caller says
-    /// nothing, and a later one of a kind is still one more.
-    pub fn forget(&mut self) {
-        self.last = [0; KINDS];
     }
 }

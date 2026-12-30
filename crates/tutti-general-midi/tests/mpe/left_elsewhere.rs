@@ -1226,3 +1226,272 @@ fn a_per_note_management_reset_is_written() {
     let song = [vec![midi2(0, reset)]];
     assert_the_jump_is_the_song(config(), Protocol::Midi2, &other, &song);
 }
+
+/// A player that jumps about one song, rebuilding what it reads from the start each time, as a
+/// file player does.
+#[derive(Clone)]
+struct Jumps {
+    config: Config,
+    protocol: Protocol,
+    unknown: bool,
+    preset: Option<u8>,
+    before: Vec<Step>,
+    song: Vec<Step>,
+    /// Where the player goes next, and whether it plays there or jumps.
+    places: Vec<(usize, bool)>,
+}
+
+impl Jumps {
+    fn run(&self) -> Option<String> {
+        let layout = self.preset.map(|members| {
+            let count = MemberCount::new(members).unwrap();
+            Zones::from_zone(Configuration::new(ZoneKind::Lower, count).into())
+        });
+        let new = || {
+            let receiver = Receiver::new(Group::MIN, self.config).with_initialized_layout(layout);
+            Instrument {
+                receiver,
+                reader: Reader::new(Group::MIN, DeviceId::DEFAULT),
+            }
+        };
+        let record = if self.unknown {
+            Checkpoint::for_unknown_instrument(self.config)
+        } else {
+            Checkpoint::new(self.config)
+        };
+        let mut player = Player {
+            source: new(),
+            record: record.with_initialized_layout(layout),
+            reader: Reader::new(Group::MIN, DeviceId::DEFAULT),
+            target: new(),
+            protocol: self.protocol,
+        };
+        player.target.play(self.before.iter().flatten());
+        let mut at = 0;
+        for (place, &(to, live)) in self.places.iter().enumerate() {
+            let to = to.min(self.song.len());
+            if live && to >= at {
+                player.play(&self.song[at..to]);
+                at = to;
+                continue;
+            }
+            at = to;
+            let mut first = Vec::new();
+            for time in 0..3 {
+                // The second time the source is read on, and the third it is built again.
+                if time != 1 {
+                    player.source.receiver.reset();
+                    player.source.reader = Reader::new(Group::MIN, DeviceId::DEFAULT);
+                    player.read(&self.song[..to]);
+                }
+                let chase = player.chase();
+                if time == 0 {
+                    first = chase;
+                } else if !chase.is_empty() {
+                    let shown = |of: &[Ump]| of.iter().take(12).map(short).collect::<Vec<_>>();
+                    return Some(format!(
+                        "place {place}, time {time}: {} then {} packets\n{:?}\n{:?}",
+                        first.len(),
+                        chase.len(),
+                        shown(&first),
+                        shown(&chase)
+                    ));
+                }
+            }
+        }
+        None
+    }
+
+    fn shorten(&mut self) {
+        let mut shorter = true;
+        while shorter {
+            shorter = false;
+            for list in 0..3 {
+                let mut at = 0;
+                loop {
+                    let mut less = self.clone();
+                    let len = match list {
+                        0 => less.places.len(),
+                        1 => less.song.len(),
+                        _ => less.before.len(),
+                    };
+                    if at >= len {
+                        break;
+                    }
+                    match list {
+                        0 => drop(less.places.remove(at)),
+                        1 => {
+                            less.song.remove(at);
+                            for place in &mut less.places {
+                                place.0 -= usize::from(place.0 > at);
+                            }
+                        }
+                        _ => drop(less.before.remove(at)),
+                    }
+                    if less.run().is_some() {
+                        *self = less;
+                        shorter = true;
+                    } else {
+                        at += 1;
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Once a chase has finished, another to the same place sends nothing, whether the source was
+/// read on or built again, over random songs, configurations and both kinds of record, with a
+/// player that plays on and jumps back.
+#[test]
+fn a_finished_chase_leaves_nothing_to_send_however_the_player_jumps() {
+    let mut random = Random(0xBB67_AE85_84CA_A73B);
+    for round in 0..1_000 {
+        let config = [routing_config(), config(), general_midi()][round % 3];
+        let protocol = PROTOCOLS[random.below(2) as usize];
+        let song = song(&mut random, 30);
+        let places = (0..1 + random.below(6))
+            .map(|_| {
+                let to = random.below(song.len() as u64 + 1) as usize;
+                (to, random.below(4) == 0)
+            })
+            .collect();
+        let mut jumps = Jumps {
+            config,
+            protocol,
+            unknown: random.below(2) == 0,
+            preset: [None, None, Some(14), Some(5)][random.below(4) as usize],
+            before: self::song(&mut random, 20),
+            song,
+            places,
+        };
+        if jumps.run().is_none() {
+            continue;
+        }
+        jumps.shorten();
+        let shown = |steps: &[Step]| {
+            let steps = steps.iter();
+            let steps: Vec<Vec<String>> = steps.map(|s| s.iter().map(short).collect()).collect();
+            steps
+        };
+        panic!(
+            "round {round} {protocol:?} unknown {} preset {:?} before {:?}\nsong {:?} places {:?}\n{}",
+            jumps.unknown,
+            jumps.preset,
+            shown(&jumps.before),
+            shown(&jumps.song),
+            jumps.places,
+            jumps.run().unwrap()
+        );
+    }
+}
+
+/// A tuning of one note and a System Reset after it: the GM System Off that the chase sends
+/// asks no second return of the record.
+#[test]
+fn a_system_off_that_a_chase_sent_is_not_answered_at_the_next() {
+    let bytes = [
+        0x7E, 0x7F, 0x08, 0x07, 0x00, 0x00, 0x01, 0x40, 0x43, 0x00, 0x00,
+    ];
+    let bytes: Vec<U7> = bytes.iter().map(|&byte| u7(byte)).collect();
+    let payload = sysex7::Payload::from(bytes.as_slice());
+    let tune: Step = sysex7::Packets::from_payload(Group::MIN, payload).collect();
+    for config in [config(), general_midi()] {
+        for protocol in PROTOCOLS {
+            for new in [false, true] {
+                let mut player = Player::new(config, protocol, &[]);
+                if new {
+                    player.record = Checkpoint::new(config);
+                }
+                player.read(&[tune.clone(), system_reset()]);
+                let _ = player.chase();
+                for _ in 0..3 {
+                    assert_eq!(player.chase(), [], "new {new} {protocol:?}");
+                }
+            }
+        }
+    }
+}
+
+/// A source that is reset and read again is a new song from its start: what it counted to put
+/// values back goes to nothing, so no message that put them back is sent once more.
+#[test]
+fn a_source_built_again_sends_nothing_to_the_same_place() {
+    let song = [
+        general(gm::Mode::SystemOn),
+        vec![cc(0, 7, 20)],
+        vec![cc(0, 121, 0)],
+    ];
+    for config in [routing_config(), config(), general_midi()] {
+        for protocol in PROTOCOLS {
+            let mut player = Player::new(config, protocol, &[]);
+            player.read(&song);
+            let _ = player.chase();
+            for _ in 0..2 {
+                player.source.receiver.reset();
+                player.source.reader = Reader::new(Group::MIN, DeviceId::DEFAULT);
+                player.read(&song);
+                assert_eq!(player.chase(), [], "{protocol:?}");
+            }
+        }
+    }
+}
+
+/// A member of a preset zone is told program 0, which its record has as the start's: the
+/// instrument another song left plays another, so it is sent.
+#[test]
+fn a_member_told_program_0_is_sent_it() {
+    let lower = Configuration::new(ZoneKind::Lower, MemberCount::new(14).unwrap());
+    let preset = Some(Zones::from_zone(lower.into()));
+    let program = |number| vec![midi1(1, channel_voice::Message::ProgramChange(u7(number)))];
+    let mono = vec![cc(1, 126, 1)];
+    for config in [routing_config(), config(), general_midi()] {
+        let new = || Instrument {
+            receiver: Receiver::new(Group::MIN, config).with_initialized_layout(preset),
+            reader: Reader::new(Group::MIN, DeviceId::DEFAULT),
+        };
+        let record = <Checkpoint>::for_unknown_instrument(config);
+        let mut player = Player {
+            source: new(),
+            record: record.with_initialized_layout(preset),
+            reader: Reader::new(Group::MIN, DeviceId::DEFAULT),
+            target: new(),
+            protocol: Protocol::Midi1,
+        };
+        player.target.play(mono.iter().chain(&program(40)));
+        player.read(&[mono.clone(), program(0)]);
+        let _ = player.chase();
+        let voice = player.target.receiver.general_midi().universal_receiver();
+        let has = voice.channel_voice_receiver().channel(channel(1)).program();
+        assert_eq!(has.map(|program| program.number), Some(u7(0)));
+        assert_eq!(player.chase(), []);
+    }
+}
+
+/// A zone's channel ignores a Per-Note Management message, so none is sent to it to take away
+/// a Poly Pressure the song no longer has, at every jump.
+#[test]
+fn a_zone_channel_is_sent_no_per_note_reset() {
+    let pressed = channel_voice::Message::PolyphonicKeyPressure {
+        note: key(60),
+        pressure: u7(127),
+    };
+    let lower = Configuration::new(ZoneKind::Lower, MemberCount::new(5).unwrap());
+    let preset = Some(Zones::from_zone(lower.into()));
+    let new = || Instrument {
+        receiver: Receiver::new(Group::MIN, routing_config()).with_initialized_layout(preset),
+        reader: Reader::new(Group::MIN, DeviceId::DEFAULT),
+    };
+    let record = <Checkpoint>::for_unknown_instrument(routing_config());
+    let mut player = Player {
+        source: new(),
+        record: record.with_initialized_layout(preset),
+        reader: Reader::new(Group::MIN, DeviceId::DEFAULT),
+        target: new(),
+        protocol: Protocol::Midi2,
+    };
+    player.play(&[vec![midi1(0, pressed)]]);
+    player.source.receiver.reset();
+    let _ = player.chase();
+    assert_eq!(player.chase(), []);
+}

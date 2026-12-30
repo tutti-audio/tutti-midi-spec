@@ -198,7 +198,7 @@
 
 use alloc::vec::Vec;
 use core::num::NonZeroUsize;
-use tutti_midi_receiver::PutBack;
+use tutti_midi_receiver::{PutBack, PutBacks};
 
 use tutti_midi_receiver::LiftedPedals;
 use tutti_midi_receiver::{self as channel_voice, ChannelItem, ChannelSettings, Event};
@@ -1495,10 +1495,12 @@ impl Checkpoint {
     /// Where the source was told a message that puts the device back (GM System On or Off) more
     /// often than this record was sent one, the chase sends a GM message first and what followed
     /// it after. It silences all that sounds, and General MIDI gives a device 100 ms after a
-    /// System On, which the chase does not wait: pace it with `chase_paced`. The record then has
-    /// it, so a chase that follows sends none for it. A device without General MIDI is sent
-    /// none. The same holds for the other messages that put values back, down to a Per-Note
-    /// Management reset.
+    /// System On, which the chase does not wait: pace it with `chase_paced`. A device without
+    /// General MIDI is sent no GM message.
+    ///
+    /// Each message that puts values back, down to a Per-Note Management reset, goes this way:
+    /// the record then has it, so a chase that follows sends nothing for it. A source built
+    /// again from the packets of a chase has counted only what the chase sent.
     ///
     /// What the source never was told stays as the instrument has it, except where the chase has
     /// to write there for another reason: to write a parameter it selects its number.
@@ -2292,9 +2294,7 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
         );
         drop(out);
         self.grouped.clear();
-        let mut had = *self.universal.channel_voice_receiver().put_backs();
-        had.forget();
-        self.universal.set_put_backs(had);
+        self.universal.set_put_backs(PutBacks::default());
     }
 
     /// Counts a message of `kind` that a layer above read.
@@ -2303,13 +2303,17 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
         self.universal.count_put_back(kind);
     }
 
+    /// Sets the put-backs, for a layer above that resets this receiver for a message.
+    #[cfg(feature = "mpe")]
+    pub(crate) fn set_put_backs(&mut self, put_backs: PutBacks) {
+        self.universal.set_put_backs(put_backs);
+    }
+
     /// Forgets what messages said, after a reset no message asked for.
     #[cfg(feature = "mpe")]
     pub(crate) fn forget_said(&mut self) {
         self.state.said = Said::default();
-        let mut had = *self.universal.channel_voice_receiver().put_backs();
-        had.forget();
-        self.universal.set_put_backs(had);
+        self.universal.set_put_backs(PutBacks::default());
     }
 
     /// Returns whether `channel` plays melody or drums now.

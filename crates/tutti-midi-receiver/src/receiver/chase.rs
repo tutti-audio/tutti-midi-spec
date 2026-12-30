@@ -742,7 +742,7 @@ fn walk<S: Copy + Eq + core::hash::Hash, T: Copy + Eq + core::hash::Hash>(
 /// Has `record` hold `count` of `kind`.
 fn take_put_back<R: ChaseRecord>(record: &mut R, kind: PutBack, count: u32) {
     let mut had = *record.channel_voice().put_backs();
-    had.take(kind, count);
+    had.set_count(kind, count);
     record.record_put_backs(had);
 }
 
@@ -1082,7 +1082,7 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
         });
         if flow.is_continue() {
             let mut had = *record.channel_voice().put_backs();
-            had.take_all(&self.put_backs);
+            had.set_counts(&self.put_backs);
             record.record_put_backs(had);
         }
         Ok(flow)

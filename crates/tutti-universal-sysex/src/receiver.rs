@@ -490,7 +490,10 @@ impl Checkpoint {
             given,
             changes,
         } = &mut *self.record;
+        // What the target has had stays had.
+        let had = *channel_voice.put_backs();
         channel_voice.reset();
+        channel_voice.set_put_backs(had);
         store.clear();
         *master = Master::new();
         *master_stated = MasterSettings::default();
