@@ -419,12 +419,6 @@ fn make_answerable(
         // A bank that waits is MIDI 1.0's.
         before.retain(|step| kind(step) != Kind::Bank);
     }
-    // A zone set up and taken down again put channels back that the last layout does not name.
-    let mut zones = 0;
-    song.retain(|step| {
-        zones += u32::from(kind(step) == Kind::Zone);
-        kind(step) != Kind::Zone || zones == 1
-    });
     if before.iter().any(|step| kind(step) == Kind::Zone) {
         if random.below(2) == 0 {
             before.retain(|step| kind(step) != Kind::Zone);
@@ -799,6 +793,24 @@ fn a_zone_the_song_turned_off_is_turned_off() {
     let mcm = |members| [vec![cc(0, 101, 0), cc(0, 100, 6), cc(0, 6, members)]];
     for protocol in PROTOCOLS {
         assert_the_jump_is_the_song(config(), protocol, &mcm(15), &mcm(0));
+    }
+}
+
+/// A narrower zone, or none, after a wide one: the channels the wide one had were put back.
+#[test]
+fn the_channels_of_a_wider_zone_before_are_put_back() {
+    let mcm = |on, members| vec![cc(on, 101, 0), cc(on, 100, 6), cc(on, 6, members)];
+    let other = [vec![cc(5, 7, 20), cc(12, 10, 0)]];
+    let songs = [
+        vec![mcm(0, 15), mcm(0, 3)],
+        vec![mcm(0, 15), mcm(0, 0)],
+        vec![mcm(15, 15), mcm(0, 3)],
+        vec![mcm(0, 15), mcm(15, 7), mcm(0, 2)],
+    ];
+    for song in &songs {
+        for protocol in PROTOCOLS {
+            assert_the_jump_is_the_song(config(), protocol, &other, song);
+        }
     }
 }
 

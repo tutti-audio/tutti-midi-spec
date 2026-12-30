@@ -537,7 +537,9 @@ impl Checkpoint {
     /// writes all the source was told, also at the value a receiver starts with. A DLS On,
     /// which puts the channels back, is sent again, ahead of the values.
     ///
-    /// What the source never was told stays as the instrument has it.
+    /// What the source never was told stays as the instrument has it. So does the value a
+    /// controller had on its own job before a Controller Destination Setting routed it: its
+    /// routed position is written, after the route, which the target takes as the position alone.
     ///
     /// A player that takes [`new`](Self::new) in its place gets no error and no count: its chase
     /// can leave out what was told at a start value.

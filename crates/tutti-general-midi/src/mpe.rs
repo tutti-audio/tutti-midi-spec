@@ -229,9 +229,10 @@ pub struct Changes {
 const CHANNELS: usize = 16;
 
 /// The most packets the zones' own messages take in a chase, past what the two walks and the
-/// routings write: the two configurations, for each channel a routing put away, its program,
-/// its sensitivity and its third dimension, and for each zone its pedals and its mode twice.
-const ZONE_MESSAGES: usize = 2 + CHANNELS * 5 + 2 * (PEDALS.len() + 2);
+/// routings write: for each zone its deactivation, its widest configuration and its
+/// configuration, of four packets each; for each channel a routing put away, its program, its
+/// sensitivity and its third dimension; and for each zone its pedals and its mode twice.
+const ZONE_MESSAGES: usize = 2 * 3 * 4 + CHANNELS * 5 + 2 * (PEDALS.len() + 2);
 
 /// A General MIDI 2 receiver with MPE zones.
 ///
@@ -270,6 +271,8 @@ pub struct Receiver<Id, L = Zones> {
     /// Which zones, Lower and Upper, a message named or a System Reset put back, also where
     /// that left none.
     zones_said: [bool; 2],
+    /// The most Member Channels each zone had since the last System Reset.
+    widest: [u8; 2],
     /// The events of the last call, and how many have been taken.
     out: Vec<Event<Id>>,
     given: usize,
@@ -562,6 +565,7 @@ impl<Id: Copy + Eq + core::hash::Hash, L: Layout> Receiver<Id, L> {
             initialized_layout: None,
             monophonic: [false; CHANNELS],
             zones_said: [false; 2],
+            widest: [0; 2],
             given: 0,
             zones_changed: false,
             reset_channels: Set::EMPTY,
@@ -892,6 +896,7 @@ impl<Id: Copy + Eq + core::hash::Hash, L: Layout> Receiver<Id, L> {
         self.general_midi.reset();
         self.drain();
         self.monophonic = [false; CHANNELS];
+        self.widest = [0; 2];
         self.apply(self.initialized_layout);
         self.zones_said = [true; 2];
         self.reset_channels = MidiChannel::all().collect();
@@ -1003,6 +1008,7 @@ impl<Id: Copy + Eq + core::hash::Hash, L: Layout> Receiver<Id, L> {
             zones: &mut self.zones,
             monophonic: &mut self.monophonic,
             zones_said: &mut self.zones_said,
+            widest: &mut self.widest,
         }
     }
 
@@ -1022,6 +1028,7 @@ impl<Id: Copy + Eq + core::hash::Hash, L: Layout> Clone for Receiver<Id, L> {
             initialized_layout: self.initialized_layout,
             monophonic: self.monophonic,
             zones_said: self.zones_said,
+            widest: self.widest,
             out: Vec::with_capacity(self.out.capacity()),
             given: 0,
             zones_changed: self.zones_changed,

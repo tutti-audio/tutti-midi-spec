@@ -32,7 +32,7 @@ use tutti_midi1::control_change::ControllerNumber;
 use tutti_midi1::parameter_number::{PitchBendSensitivity, Rpn};
 use tutti_midi1::receiver as midi1;
 use tutti_midi1::{MidiChannel, U7};
-use tutti_mpe::zone::Kind;
+use tutti_mpe::zone::{Configuration, Kind, MemberCount};
 use tutti_mpe::{Layout, Zones, mcm};
 use tutti_ump::midi2::{Bank, ChannelVoice, ControlValue};
 use tutti_ump::stream::Protocol;
@@ -42,7 +42,7 @@ use tutti_universal_sysex::controller_destination_setting::{self, ControlSource,
 use tutti_universal_sysex::receiver as universal_receiver;
 use tutti_universal_sysex::{Addressed, Universal, universal};
 
-use super::zoning::{Device, Zoning, layout_of};
+use super::zoning::{Device, KINDS, Zoning, layout_of, member_counts};
 use super::{
     CHANNELS, PEDALS, Receiver, ignores_bank_select, is_for_zone_only, is_mode_message, is_pedal,
     routing,
@@ -91,6 +91,8 @@ pub struct Checkpoint<L = Zones> {
     monophonic: [bool; CHANNELS],
     /// Which zones, Lower and Upper, the target was told of.
     zones_said: [bool; 2],
+    /// The most Member Channels each zone of the target had, as far as it was told.
+    widest: [u8; 2],
 }
 
 impl<L: Layout> Checkpoint<L> {
@@ -110,7 +112,13 @@ impl<L: Layout> Checkpoint<L> {
     /// A zone the source was told of is turned off and set up as the source has it, so a
     /// Configuration Message with no Member Channels turns off what another song set up. A GM
     /// message that stands for a System message goes ahead of the zones. A zone the source never
-    /// was told of, and all else it never was told, stays as the instrument has it.
+    /// was told of, and all else it never was told, stays as the instrument has it. A zone that
+    /// was wider before is set up at its widest first, which puts back the channels it left.
+    ///
+    /// One thing is not brought over. Where a System Reset, then a tuning program selection, then
+    /// a Configuration Message that cleared the selection leave a channel of the source on tuning
+    /// program 0 as the instrument has it, the target is left in equal temperament, because the
+    /// walk sends neither a System Reset nor a selection the source no longer has.
     ///
     /// A player that takes [`new`](Self::new) in its place gets no error and no count: its chase
     /// can leave out what was told at a start value.
@@ -126,6 +134,7 @@ impl<L: Layout> Checkpoint<L> {
             zones: None,
             monophonic: [false; CHANNELS],
             zones_said: [false; 2],
+            widest: [0; 2],
         }
     }
 
@@ -161,6 +170,7 @@ impl<L: Layout> Checkpoint<L> {
         self.zones = None;
         self.monophonic = [false; CHANNELS];
         let initialized = self.initialized;
+        self.widest = [0; 2];
         self.zoning().apply(initialized);
         // A target just reset stands where it starts.
         self.zones_said = [true; 2];
@@ -206,6 +216,7 @@ impl<L: Layout> Checkpoint<L> {
             zones: &mut self.zones,
             monophonic: &mut self.monophonic,
             zones_said: &mut self.zones_said,
+            widest: &mut self.widest,
         }
     }
 }
@@ -561,8 +572,6 @@ const LIFT_STEPS: usize = 2 * ROUTE_STEPS + PEDALS.len();
 /// The places of one Manager Channel's steps in a stage.
 const STEPS: u16 = 0x0800;
 
-const KINDS: [Kind; 2] = [Kind::Lower, Kind::Upper];
-
 /// The message of `layout` that configures its zone of `kind`.
 fn configuration<L: Layout>(layout: Option<L>, kind: Kind) -> Option<mcm::Message> {
     let messages = layout?.configuration_messages();
@@ -614,6 +623,7 @@ struct Kept<L> {
     zones: Option<L>,
     monophonic: [bool; CHANNELS],
     zones_said: [bool; 2],
+    widest: [u8; 2],
 }
 
 impl<Id: Copy + Eq + core::hash::Hash, L: Layout> Receiver<Id, L> {
@@ -626,6 +636,7 @@ impl<Id: Copy + Eq + core::hash::Hash, L: Layout> Receiver<Id, L> {
             zones: self.layout(),
             monophonic: self.monophonic,
             zones_said: self.zones_said,
+            widest: self.widest,
         }
     }
 
@@ -646,6 +657,7 @@ impl<Id: Copy + Eq + core::hash::Hash, L: Layout> Receiver<Id, L> {
         self.zones = checkpoint.zones;
         self.monophonic = checkpoint.monophonic;
         self.zones_said = checkpoint.zones_said;
+        self.widest = checkpoint.widest;
         self.zones_changed = true;
         // The receiver below keeps its own Manager Channels.
         for channel in MidiChannel::all() {
@@ -832,6 +844,7 @@ impl<Id: Copy + Eq + core::hash::Hash, L: Layout> Receiver<Id, L> {
             initialized_layout: _,
             monophonic,
             zones_said,
+            widest,
             // What was reported.
             out: _,
             given: _,
@@ -843,6 +856,7 @@ impl<Id: Copy + Eq + core::hash::Hash, L: Layout> Receiver<Id, L> {
             zones: *zones,
             monophonic: *monophonic,
             zones_said: *zones_said,
+            widest: *widest,
         }
     }
 
@@ -905,13 +919,26 @@ impl<Id: Copy + Eq + core::hash::Hash, L: Layout> Receiver<Id, L> {
                         && universal.channel_voice_receiver().has_unknown_start()
                         && kept.zones_said[index]
                         && !record.mpe().zones_said[index];
+                    // A zone that was wider put back the channels it then left, so such a
+                    // target is told of it at its widest first.
+                    let widest = kept.widest[index];
+                    let was_wider = !to_start
+                        && universal.channel_voice_receiver().has_unknown_start()
+                        && widest > member_counts(target)[index]
+                        && (!record.mpe().zones_said[index] || widest > record.mpe().widest[index]);
                     // Each deactivation before the first configuration.
                     let message = match cursor.place {
                         // A zone the source was told of is turned off first, so that its
                         // channels are put back as setting it up put them back in the song.
-                        0 | 1 => (untold || wanted.is_none() && has.is_some())
+                        0 | 1 => (untold || was_wider || wanted.is_none() && has.is_some())
                             .then_some(mcm::Message::Deactivate(kind)),
-                        2 | 3 => wanted.filter(|&wanted| has != Some(wanted)),
+                        2 | 3 => MemberCount::new(widest)
+                            .filter(|_| was_wider)
+                            .map(|count| mcm::Message::Configure(Configuration::new(kind, count))),
+                        4 | 5 => match wanted {
+                            Some(wanted) => (has != Some(wanted)).then_some(wanted),
+                            None => has.map(|_| mcm::Message::Deactivate(kind)),
+                        },
                         _ => {
                             let next = if target.is_some() {
                                 Stage::Lifts

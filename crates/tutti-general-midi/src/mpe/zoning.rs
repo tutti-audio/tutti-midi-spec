@@ -58,7 +58,25 @@ pub(super) struct Zoning<'a, D, L> {
     pub(super) monophonic: &'a mut [bool; CHANNELS],
     /// Which zones, Lower and Upper, an MPE Configuration Message named.
     pub(super) zones_said: &'a mut [bool; 2],
+    /// The most Member Channels each zone had since the device was last put back: the
+    /// channels a later, narrower zone left were put back to their start.
+    pub(super) widest: &'a mut [u8; 2],
 }
+
+/// The Member Channels of each zone of `layout`, Lower and Upper.
+pub(super) fn member_counts<L: Layout>(layout: Option<L>) -> [u8; 2] {
+    KINDS.map(|kind| {
+        let manager = kind.manager_channel();
+        let members = MidiChannel::all().filter(|&channel| {
+            channel != manager
+                && layout.and_then(|zones| zones.manager_of(channel)) == Some(manager)
+        });
+        members.fold(0, |count, _| count + 1)
+    })
+}
+
+/// Both kinds of zone, in the order of what is kept for each.
+pub(super) const KINDS: [Kind; 2] = [Kind::Lower, Kind::Upper];
 
 impl<D: Device, L: Layout> Zoning<'_, D, L> {
     /// The zones with the sensitivities their channels have now.
@@ -167,6 +185,10 @@ impl<D: Device, L: Layout> Zoning<'_, D, L> {
         }
         let zones = self.layout();
         let (reply, reset) = self.device.read_universal(heard);
+        if reset {
+            // Every channel was put back, those of the wider zones before among them.
+            *self.widest = member_counts(zones);
+        }
         if reset && let Some(zones) = zones {
             // A System message resets every channel. The zones stay, so their channels stay
             // Melody Channels in Poly or Mono Mode as the layout says.
@@ -186,6 +208,9 @@ impl<D: Device, L: Layout> Zoning<'_, D, L> {
     pub(super) fn apply(&mut self, layout: Option<L>) {
         let old = *self.zones;
         *self.zones = layout;
+        for (widest, members) in self.widest.iter_mut().zip(member_counts(layout)) {
+            *widest = (*widest).max(members);
+        }
         self.device.report_zones();
         let manager_in =
             |zones: Option<L>, channel| zones.and_then(|zones| zones.manager_of(channel));
