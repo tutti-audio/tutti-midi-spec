@@ -393,8 +393,14 @@ fn stop_each<W: Walk>(
             // same cursor, it and the chase after it send what the chase after an unstopped one
             // does.
             let owed = match (way, index, after) {
-                (Way::Live(_, true), Some(index), Some(after)) if at == packets => {
-                    Some((resumed + after, passed_on[index].2)).filter(|(has, wants)| has != wants)
+                (Way::Live(message, true), Some(index), Some(after)) if at == packets => {
+                    // A zone's first Configuration Message makes a record that did not know
+                    // the zones forget what it sent, so the walk that goes on may write some
+                    // of it over again.
+                    let wants = passed_on[index].2;
+                    let has = resumed + after;
+                    let repeats = sets_a_zone_up(message) && has > wants;
+                    (has != wants && !repeats).then_some((has, wants))
                 }
                 _ => None,
             };
@@ -421,10 +427,7 @@ fn shown(steps: &[Step]) -> Vec<Vec<String>> {
     steps.map(|step| step.iter().map(short).collect()).collect()
 }
 
-/// The two ways that pass nothing on start from an instrument that another song left. Those
-/// that pass a message on start from a new one: what is passed on before the walk has sent all
-/// its Configuration Messages can be undone by one of them, on an instrument that had those
-/// channels in a zone the record does not know of.
+/// Stops the walks of the drawn songs, and passes messages on while they are stopped.
 ///
 /// `zones` says whether the songs set any up: General MIDI 2's walk is given those that do not.
 fn stop_the_drawn_songs<W: Walk>(zones: bool) {
@@ -445,7 +448,7 @@ fn stop_the_drawn_songs<W: Walk>(zones: bool) {
     // `STOP_ROUNDS=6000` draws more songs than a test run has time for.
     let rounds = std::env::var("STOP_ROUNDS").ok();
     let rounds = rounds.and_then(|rounds| rounds.parse().ok());
-    for round in 0..rounds.unwrap_or(60) {
+    for round in 0..rounds.unwrap_or(36) {
         let config = [routing_config(), config(), general_midi()][round % 3];
         let protocol = PROTOCOLS[random.below(2) as usize];
         let mut lists = [
@@ -462,6 +465,7 @@ fn stop_the_drawn_songs<W: Walk>(zones: bool) {
         let [before, song, _] = &lists;
         differs::<W>(config, protocol, before, song, &live, &plain, &mut found);
         differs::<W>(config, protocol, &[], song, &live, &passing, &mut found);
+        differs::<W>(config, protocol, before, song, &live, &passing, &mut found);
     }
     // Songs for the stages that the drawn ones seldom have a message in: each is chased to in
     // full, and then another is, as after a jump. A preset zone is what a walk back to the start
@@ -680,6 +684,151 @@ fn a_sensitivity_that_is_written_is_let_go() {
     let live = core::slice::from_ref(&system_off);
     stop_each(&start, [&first, &then], live, &ways, &mut found);
     assert!(found.is_empty(), "{found:?}");
+}
+
+/// The line of channel 6's volume in what the target holds.
+fn volume_of_channel_6(player: &Player<Mpe>, protocol: Protocol) -> Vec<String> {
+    let state = player.target.state(protocol);
+    let is_it = |line: &&String| line.starts_with("5 cc 7 ");
+    state.iter().filter(is_it).cloned().collect()
+}
+
+/// A fader that a person moves while a chase is still being sent, before the chase has set up
+/// the zones of an instrument whose zones it does not know.
+#[test]
+fn a_fader_moved_while_a_chase_is_being_sent_is_sent_again() {
+    let volume = vec![cc(0, 7, 33)];
+    let ways = [(Way::Live(&volume, true), Some(0))];
+    let song = [zone(0, 0), zone(15, 0)];
+    stop_one(
+        &[zone(15, 15)],
+        &song,
+        &ways,
+        core::slice::from_ref(&volume),
+    );
+}
+
+/// A zone turned off after a chase puts its channels back on an instrument that was left in it.
+#[test]
+fn a_zone_turned_off_after_a_chase_keeps_the_volume() {
+    for protocol in PROTOCOLS {
+        let song = [vec![cc(5, 7, 33)]];
+        let mut player = Player::<Mpe>::new(general_midi(), protocol, &[zone(0, 15)], &song);
+        player.chase();
+        let wanted = volume_of_channel_6(&player, protocol);
+        player.pass_on(&zone(0, 0));
+        assert_ne!(volume_of_channel_6(&player, protocol), wanted);
+        player.chase();
+        assert_eq!(
+            volume_of_channel_6(&player, protocol),
+            wanted,
+            "{protocol:?}"
+        );
+    }
+}
+
+/// A walk back to the start that is stopped in a sensitivity and then dropped, its message
+/// finished, leaves no parameter selected.
+#[test]
+fn a_finished_sensitivity_is_let_go() {
+    let count = MemberCount::new(5).unwrap();
+    let preset = Some(Zones::from_zone(
+        Configuration::new(ZoneKind::Lower, count).into(),
+    ));
+    let song = [vec![
+        cc(1, 101, 0),
+        cc(1, 100, 0),
+        cc(1, 6, 24),
+        cc(1, 101, 127),
+        cc(1, 100, 127),
+    ]];
+    let mut start = Player::<Mpe>::new(general_midi(), Protocol::Midi1, &[], &[]);
+    start.preset(general_midi(), preset);
+    start.jump(general_midi(), preset, &song);
+    start.chase();
+    let mut stopped_in_it = 0;
+    for at in 1.. {
+        let mut player = start.clone();
+        let mut cursor = Mpe::cursor(Protocol::Midi1);
+        let mut sent = Vec::new();
+        let source = &player.source.receiver;
+        let flow = source
+            .chase_to_start_paced(&mut player.record, &mut cursor, |packet| {
+                sent.push(packet);
+                if sent.len() < at {
+                    ControlFlow::Continue(())
+                } else {
+                    ControlFlow::Break(())
+                }
+            })
+            .unwrap();
+        if flow.is_continue() {
+            break;
+        }
+        player.target.play(&sent);
+        if !format!("{cursor:?}").contains("stage: Sensitivities") {
+            continue;
+        }
+        stopped_in_it += 1;
+        player.finish_message(&mut cursor);
+        let general_midi = player.target.receiver.general_midi();
+        let voice = general_midi.universal_receiver().channel_voice_receiver();
+        for channel in tutti_midi1::MidiChannel::all() {
+            assert_eq!(voice.selected_registered(channel), None, "after {at}");
+        }
+    }
+    assert_ne!(stopped_in_it, 0);
+}
+
+/// A record that knew everything carries out what a zone passed on does to its channels.
+#[test]
+fn a_record_that_knew_everything_carries_out_a_zone_passed_on() {
+    for protocol in PROTOCOLS {
+        let song = [vec![cc(5, 7, 33)]];
+        let mut player = Player::<Mpe>::new(general_midi(), protocol, &[], &song);
+        player.record = player.target.receiver.checkpoint();
+        player.chase();
+        let wanted = volume_of_channel_6(&player, protocol);
+        // The instrument is sent the zone; the song does not have it.
+        for packet in zone(0, 15) {
+            player.target.play([&packet]);
+            Mpe::record_sent(&mut player.record, &mut player.reader, packet);
+        }
+        assert_ne!(volume_of_channel_6(&player, protocol), wanted);
+        player.chase();
+        assert_eq!(
+            volume_of_channel_6(&player, protocol),
+            wanted,
+            "{protocol:?}"
+        );
+    }
+}
+
+/// A Reset All Controllers on channel 1 goes to the members of a zone that an instrument may
+/// have been left in.
+#[test]
+fn a_reset_on_a_manager_channel_is_made_good_on_its_zone() {
+    let count = MemberCount::new(5).unwrap();
+    let preset = Some(Zones::from_zone(
+        Configuration::new(ZoneKind::Lower, count).into(),
+    ));
+    for protocol in PROTOCOLS {
+        let song = [vec![cc(5, 11, 10)]];
+        let mut player = Player::<Mpe>::new(general_midi(), protocol, &[], &song);
+        player.target.receiver =
+            Receiver::new(Group::MIN, general_midi()).with_initialized_layout(preset);
+        let expression = |player: &Player<Mpe>| {
+            let state = player.target.state(protocol);
+            let is_it = |line: &&String| line.starts_with("5 cc 11 ");
+            state.iter().filter(is_it).cloned().collect::<Vec<_>>()
+        };
+        player.chase();
+        let wanted = expression(&player);
+        player.pass_on(&[cc(0, 121, 0)]);
+        assert_ne!(expression(&player), wanted);
+        player.chase();
+        assert_eq!(expression(&player), wanted, "{protocol:?}");
+    }
 }
 
 /// The record took a zone's stage for done while the deactivations were still to be sent.

@@ -691,7 +691,11 @@ fn next_position<Id: Copy + Eq + core::hash::Hash>(
         kept.position.to_u7() == wanted.position.to_u7()
     } else {
         kept.position == wanted.position
-    };
+    } && !(record.told.unsure_positions.contains(channel)
+        // Where the source was only ever at rest there, nothing says where it wants it.
+        && source
+            .0
+            .is_some_and(|source| source.told.position.contains(channel)));
     let controller = ControllerNumber::new(wanted.controller.get())?;
     let message = ChannelVoice::control_change(controller, wanted.position);
     (!same).then_some(Next::Voice(channel, message))
@@ -779,8 +783,9 @@ fn next_keys<Id: Copy + Eq + core::hash::Hash>(
             .into_iter()
             .flat_map(|s| s.receiver.key_values(channel, key))
     };
+    let unsure = record.told.unsure_keys[channel.index()].contains(key);
     for control in wanted() {
-        if record.key_value(channel, key, control.controller) != Some(control.value) {
+        if unsure || record.key_value(channel, key, control.controller) != Some(control.value) {
             add(control);
         }
     }
@@ -1664,7 +1669,7 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
                 (Some(control), kept) => {
                     let same = kept.is_some_and(|kept| {
                         kept.controller == control.controller && kept.ranges == control.ranges
-                    });
+                    }) && !record.told.unsure_routes.contains(channel);
                     // A route that waits still lifts the one the target has.
                     if midi1 && waits(control.controller) {
                         let other = kept.filter(|kept| kept.controller != control.controller)?;

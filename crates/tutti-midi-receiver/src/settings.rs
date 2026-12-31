@@ -253,6 +253,13 @@ const EVERY_MSB: Set<ControllerNumber> = {
 };
 
 impl ChannelSettings {
+    /// Keeps every value, and names no more than `start` does: the numbers and the bank a
+    /// message named are forgotten.
+    pub(crate) fn forget_told(&mut self, start: &Self) {
+        self.told = start.told;
+        self.bank_named = start.bank_named;
+    }
+
     /// The most messages [`chase`](Self::chase) writes: 219.
     ///
     /// That is the program, the two halves of 30 pairs, 48 controllers from 64 up, pressure, the

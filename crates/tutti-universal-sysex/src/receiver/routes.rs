@@ -357,6 +357,13 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
                         self.channel_voice.channel(channel).controller(number)
                     }),
                 };
+                self.told.unsure_routes.remove(channel);
+                if before
+                    .controller()
+                    .is_none_or(|old| old.get() != number.get())
+                {
+                    self.told.position.remove(channel);
+                }
                 self.routes[index].control = Some(Control {
                     number,
                     ranges,
@@ -425,6 +432,8 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
             && control.number.get() == controller.get()
         {
             control.position = value;
+            self.told.position.insert(channel);
+            self.told.unsure_positions.remove(channel);
             self.changes.routes.insert(channel);
         }
         self.changes.base.channels.insert(channel);

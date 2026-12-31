@@ -1584,6 +1584,27 @@ impl Checkpoint {
         self.universal.translate(channel, message)
     }
 
+    /// Forgets what the target's `channel` was told, and keeps what it holds: for a channel
+    /// that changed with no message to show it, as by hand at the instrument, or by a profile
+    /// turned on. The next chase writes all the source was told there
+    /// ([`universal_receiver::Checkpoint::forget_channel`]).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_general_midi::receiver::{Checkpoint, Config};
+    /// # use tutti_midi1::MidiChannel;
+    /// # use tutti_units::Semitones;
+    /// # use tutti_universal_sysex::tuning::Capacity;
+    /// # let config = Config::new(NonZeroUsize::new(16).unwrap(), Semitones::new(48.0), Capacity::DEFAULT);
+    /// let mut sent = Checkpoint::new(config);
+    /// sent.forget_channel(MidiChannel::MIN);
+    /// ```
+    pub fn forget_channel(&mut self, channel: MidiChannel) {
+        self.universal.forget_channel(channel);
+    }
+
     /// Takes a channel message sent to the target.
     pub fn record_sent(&mut self, channel: MidiChannel, message: ChannelVoice) {
         let record = self.universal.record_mut();
