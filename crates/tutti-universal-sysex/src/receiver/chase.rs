@@ -358,6 +358,8 @@ enum Stage {
     Tuning,
     Master,
     ScaleOctave,
+    /// What a controller to be routed had on its own job: after the route it is out of reach.
+    Unrouted,
     /// Routing returns the controller routed before to its start.
     Routes,
     Channels,
@@ -376,7 +378,8 @@ impl Stage {
             Self::Dls => Self::Tuning,
             Self::Tuning => Self::Master,
             Self::Master => Self::ScaleOctave,
-            Self::ScaleOctave => Self::Routes,
+            Self::ScaleOctave => Self::Unrouted,
+            Self::Unrouted => Self::Routes,
             Self::Routes => Self::Channels,
             Self::Channels => Self::Positions,
             Self::Positions => Self::Keys,
@@ -694,6 +697,41 @@ fn next_position<Id: Copy + Eq + core::hash::Hash>(
     (!same).then_some(Next::Voice(channel, message))
 }
 
+/// The value of the controller that the walk is about to route on the channel `place`, where
+/// the target, which does not route it yet, has another on its own job.
+fn next_unrouted<Id: Copy + Eq + core::hash::Hash>(
+    source: Source<'_, Id>,
+    record: &Receiver<u8>,
+    place: u32,
+) -> Option<Next> {
+    let channel = u8::try_from(place).ok().and_then(MidiChannel::new)?;
+    let source = source.0?;
+    let wanted = source
+        .receiver
+        .controller_destinations(channel)
+        .control_change?;
+    let controller = ControllerNumber::new(wanted.controller.get())?;
+    if record.is_routed_controller(channel, controller) {
+        return None;
+    }
+    let data = DataController::new(controller)?;
+    let item = ChannelItem::Controller(data);
+    let value = source
+        .receiver
+        .channel_voice
+        .channel(channel)
+        .controller(controller);
+    let is_moved = source.receiver.channel_voice.moved(channel).contains(item);
+    // Told to the source and never to a target that may stand anywhere.
+    let untold = record.channel_voice.has_unknown_start()
+        && is_moved
+        && !record.channel_voice.moved(channel).contains(item);
+    let differs = value != record.channel_voice.channel(channel).controller(controller);
+    let is_answerable = is_moved || !record.channel_voice.has_unknown_start();
+    let message = ChannelVoice::control_change(controller, value);
+    (untold || differs && is_answerable).then_some(Next::Voice(channel, message))
+}
+
 /// Whether a route of `controller` is made after the channel voice state on MIDI 1.0: Data
 /// Entry and the High Resolution Velocity Prefix, which routed are no part of a sequence.
 fn waits(controller: setting::ControllerNumber) -> bool {
@@ -897,7 +935,9 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
     ///   and routing another returns the one before to its own job. That route stays. If the
     ///   source was told all of them, the target's route stays with no destinations instead,
     ///   and its controller does not do its own job until a reset.
-    /// - **A routed controller's own value** is not written: nothing hears it.
+    /// - **A routed controller's own value** is written ahead of its route, for what reads it.
+    ///   Where the target routes the controller already, it takes a value as the position, and
+    ///   keeps its own.
     /// - **On MIDI 1.0, a target that routes Data Entry** (CC 6) takes no parameter value. A
     ///   route of CC 6 or CC 88 that the source has is made after the channel voice state.
     /// - **A key value** the source lacks is written as `40H`, the factory default, where the
@@ -1313,6 +1353,7 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
             Stage::UnselectedTuning => 0,
             Stage::Master => 6,
             Stage::ScaleOctave => 16,
+            Stage::Unrouted => 16,
             Stage::Routes => 16 * 3,
             Stage::Positions => 16 * 2,
             Stage::Keys => 16 * 128,
@@ -1355,6 +1396,8 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
                 // The poly pressure routing, `place % 3 == 1`, is every channel's.
                 Stage::Routes if place % 3 != 1 && skipped(unrouted, place / 3) => None,
                 Stage::Positions if skipped(unrouted, place / 2) => None,
+                Stage::Unrouted if skipped(unrouted, place) => None,
+                Stage::Unrouted => next_unrouted(source, record, place),
                 Stage::Routes => self.next_route(source, record, midi1, place),
                 Stage::Positions => next_position(source, record, midi1, place),
                 Stage::Keys => next_keys(source, record, place),
