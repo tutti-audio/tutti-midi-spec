@@ -1,16 +1,27 @@
 //! A paced chase that stops midway: after every packet of every drawn song it is stopped, in the
 //! ways an app can, and the target ends where a walk that was never stopped leaves it.
 
+use core::cell::RefCell;
 use core::ops::ControlFlow;
+use std::collections::BTreeSet;
 
 use tutti_general_midi::mpe::Receiver;
 use tutti_general_midi::mpe::{ChaseCursor, Checkpoint};
 use tutti_general_midi::receiver::{self as general_midi_receiver, Config};
+use tutti_midi1::U7;
 use tutti_midi1::channel_voice;
+use tutti_mpe::Zones;
+use tutti_mpe::zone::{Configuration, Kind as ZoneKind, MemberCount};
+use tutti_ump::reserved::MaybeReserved;
 use tutti_ump::stream::Protocol;
 use tutti_ump::{Group, Message, Ump};
+use tutti_universal_sysex::controller_destination_setting::{self as setting, ControlSource};
+use tutti_universal_sysex::key_based_instrument_control as key_based;
+use tutti_universal_sysex::tuning::{
+    FrequencyData, KeyChange, KeyChanges, NonRealTime, SingleNoteTuningChangeBank,
+};
 use tutti_universal_sysex::universal::{Reader, Received};
-use tutti_universal_sysex::{DeviceId, gm, universal};
+use tutti_universal_sysex::{DeviceId, Universal, gm, universal};
 
 use crate::left_elsewhere::*;
 use crate::support::*;
@@ -31,7 +42,7 @@ enum Way<'a> {
 /// target and sends a System message by stages of its own.
 trait Walk {
     type Record: Clone;
-    type Cursor;
+    type Cursor: core::fmt::Debug;
     fn record(config: Config) -> Self::Record;
     fn cursor(protocol: Protocol) -> Self::Cursor;
     fn chase(
@@ -47,6 +58,33 @@ trait Walk {
         emit: impl FnMut(Ump) -> ControlFlow<()>,
     );
     fn record_sent(record: &mut Self::Record, reader: &mut Reader, packet: Ump);
+    /// The source of this walk, where its stages are declared.
+    const SOURCE: &str;
+    /// The stages that hold no message to stop after.
+    const SILENT: [&str; 2];
+    fn preset(_record: &mut Self::Record, _layout: Option<Zones>) {}
+}
+
+thread_local! {
+    /// The stages a walk of this test was stopped in.
+    static STOPPED_IN: RefCell<BTreeSet<String>> = const { RefCell::new(BTreeSet::new()) };
+}
+
+/// Returns the stages that hold a message and that no walk of this test was stopped in. A
+/// cursor names its own stage first, and the variants are read from the source, so that a stage
+/// added there has to be stopped in here.
+fn stages_not_stopped_in<W: Walk>() -> Vec<String> {
+    let body = W::SOURCE.split_once("\nenum Stage {\n").unwrap().1;
+    let body = body.split_once("\n}\n").unwrap().0;
+    let declared = body
+        .lines()
+        .filter_map(|line| line.trim().strip_suffix(','))
+        .filter(|name| !name.starts_with("//") && !W::SILENT.contains(name));
+    let stopped = STOPPED_IN.take();
+    declared
+        .filter(|&name| !stopped.contains(name))
+        .map(str::to_owned)
+        .collect()
 }
 
 struct Mpe;
@@ -54,6 +92,12 @@ struct Mpe;
 impl Walk for Mpe {
     type Record = Checkpoint;
     type Cursor = ChaseCursor;
+    const SOURCE: &str = include_str!("../../src/mpe/chase.rs");
+    const SILENT: [&str; 2] = ["Return", "End"];
+
+    fn preset(record: &mut Checkpoint, layout: Option<Zones>) {
+        *record = record.clone().with_initialized_layout(layout);
+    }
 
     fn record(config: Config) -> Checkpoint {
         Checkpoint::for_unknown_instrument(config)
@@ -92,6 +136,9 @@ struct GeneralMidi2;
 impl Walk for GeneralMidi2 {
     type Record = general_midi_receiver::Checkpoint;
     type Cursor = general_midi_receiver::ChaseCursor;
+    const SOURCE: &str = include_str!("../../src/receiver/chase.rs");
+    // The System message is sent once its stage is left.
+    const SILENT: [&str; 2] = ["System", "End"];
 
     fn record(config: Config) -> Self::Record {
         Self::Record::for_unknown_instrument(config)
@@ -175,6 +222,19 @@ impl<W: Walk> Player<W> {
         }
     }
 
+    /// Gives both instruments and the record the zones of `layout` to start with.
+    fn preset(&mut self, config: Config, layout: Option<Zones>) {
+        self.target.receiver = Receiver::new(Group::MIN, config).with_initialized_layout(layout);
+        W::preset(&mut self.record, layout);
+    }
+
+    /// Has the source read `song` from its start instead, as a player does that jumps.
+    fn jump(&mut self, config: Config, layout: Option<Zones>, song: &[Step]) {
+        self.source = Instrument::new(config);
+        self.source.receiver = Receiver::new(Group::MIN, config).with_initialized_layout(layout);
+        self.source.play(song.iter().flatten());
+    }
+
     /// Walks from `cursor` until `most` packets are out or the walk is over, and returns how many
     /// were and whether it stopped.
     fn walk(&mut self, cursor: &mut W::Cursor, most: usize) -> (usize, bool) {
@@ -187,6 +247,12 @@ impl<W: Walk> Player<W> {
                 ControlFlow::Break(())
             }
         });
+        if flow.is_break() {
+            let debug = format!("{cursor:?}");
+            let stage = debug.split_once("stage: ").unwrap().1;
+            let stage = stage.split([',', ' ']).next().unwrap().to_owned();
+            STOPPED_IN.with_borrow_mut(|stages| stages.insert(stage));
+        }
         self.target.play(&sent);
         (sent.len(), flow.is_break())
     }
@@ -272,6 +338,19 @@ fn differs<W: Walk>(
     found: &mut std::collections::BTreeMap<String, (usize, String)>,
 ) {
     let start = Player::<W>::new(config, protocol, before, song);
+    stop_each(&start, [before, song], live, ways, found);
+}
+
+/// Stops the walk of `start` after each of its packets, in `ways`. The two lists are what led
+/// there, to be shown.
+fn stop_each<W: Walk>(
+    start: &Player<W>,
+    [before, song]: [&[Step]; 2],
+    live: &[Vec<Ump>],
+    ways: &[(Way<'_>, Option<usize>)],
+    found: &mut std::collections::BTreeMap<String, (usize, String)>,
+) {
+    let protocol = start.protocol;
     let mut whole = start.clone();
     let packets = whole.chase();
     // For each way, what an unstopped walk ends at, and what a chase after that sends.
@@ -363,7 +442,10 @@ fn stop_the_drawn_songs<W: Walk>(zones: bool) {
         })
         .collect();
     let mut found = std::collections::BTreeMap::new();
-    for round in 0..60 {
+    // `STOP_ROUNDS=6000` draws more songs than a test run has time for.
+    let rounds = std::env::var("STOP_ROUNDS").ok();
+    let rounds = rounds.and_then(|rounds| rounds.parse().ok());
+    for round in 0..rounds.unwrap_or(60) {
         let config = [routing_config(), config(), general_midi()][round % 3];
         let protocol = PROTOCOLS[random.below(2) as usize];
         let mut lists = [
@@ -381,11 +463,154 @@ fn stop_the_drawn_songs<W: Walk>(zones: bool) {
         differs::<W>(config, protocol, before, song, &live, &plain, &mut found);
         differs::<W>(config, protocol, &[], song, &live, &passing, &mut found);
     }
+    // Songs for the stages that the drawn ones seldom have a message in: each is chased to in
+    // full, and then another is, as after a jump. A preset zone is what a walk back to the start
+    // has Sensitivities and Modes to write for.
+    let songs = songs_for_each_stage(zones);
+    let count = MemberCount::new(5).unwrap();
+    let preset = Some(Zones::from_zone(
+        Configuration::new(ZoneKind::Lower, count).into(),
+    ));
+    let jumps = if zones {
+        vec![
+            (7, 8, routing_config(), None),
+            (8, 7, config(), None),
+            (2, 4, config(), preset),
+            (0, 3, general_midi(), preset),
+        ]
+    } else {
+        vec![(3, 1, general_midi(), None), (6, 5, routing_config(), None)]
+    };
+    for (first, then, config, layout) in jumps {
+        let (first, then) = (&songs[first], &songs[then]);
+        for protocol in PROTOCOLS {
+            let mut start = Player::<W>::new(config, protocol, &[], &[]);
+            start.preset(config, layout);
+            start.jump(config, layout, first);
+            start.chase();
+            start.jump(config, layout, then);
+            let lists = [first.as_slice(), then.as_slice()];
+            stop_each(&start, lists, &live, &plain, &mut found);
+            stop_each(&start, lists, &live, &passing, &mut found);
+        }
+    }
     let report: Vec<String> = found
         .iter()
         .map(|(way, (count, detail))| format!("{way}: {count} walks, such as {detail}"))
         .collect();
     assert!(report.is_empty(), "{}", report.join("\n\n"));
+    assert_eq!(stages_not_stopped_in::<W>(), [""; 0]);
+}
+
+/// Songs that set up what the drawn ones seldom leave on at their end: zones, members that
+/// differ, bend sensitivities, routings, Mono Mode, pedals, drums, effects and tunings.
+fn songs_for_each_stage(zones: bool) -> Vec<Vec<Step>> {
+    let control = |on, controller, value| vec![cc(on, controller, value)];
+    let program = |on, value| {
+        let message = channel_voice::Message::ProgramChange(u7(value));
+        vec![midi1(on, message)]
+    };
+    let parameter = |on, number, value| vec![cc(on, 101, 0), cc(on, 100, number), cc(on, 6, value)];
+    let routing = |on| {
+        let destination = setting::Destination {
+            parameter: MaybeReserved::Value(setting::ControlledParameter::Pitch),
+            range: u7(0x46),
+        };
+        let message = setting::Message::new(ControlSource::ChannelPressure, channel(on))
+            .with_destination(destination)
+            .unwrap();
+        sysex(Universal::RealTime(
+            universal::RealTime::ControllerDestinationSetting(message),
+        ))
+    };
+    let key_volume = |on| {
+        let control = key_based::Control {
+            controller: key_based::ControllerNumber::new(7).unwrap(),
+            value: u7(30),
+        };
+        let message = key_based::Message::new(channel(on), key(60))
+            .with_control(control)
+            .unwrap();
+        sysex(Universal::RealTime(
+            universal::RealTime::KeyBasedInstrumentControl(message),
+        ))
+    };
+    let stored_tuning = |program| {
+        let mut changes = KeyChanges::new();
+        let change = KeyChange {
+            key: key(64),
+            frequency: FrequencyData::equal_tempered(key(67)),
+        };
+        changes.push_within_capacity(change).unwrap();
+        non_real_time(universal::NonRealTime::MidiTuningStandard(
+            NonRealTime::SingleNoteTuningChangeWithBank(SingleNoteTuningChangeBank {
+                bank: U7::MIN,
+                program: u7(program),
+                changes,
+            }),
+        ))
+    };
+    let system_on = |mode| non_real_time(universal::NonRealTime::GeneralMidi(mode));
+    let level_2 = system_on(gm::Mode::Level2SystemOn);
+    let melody = vec![
+        level_2.clone(),
+        control(9, 0, 0x78),
+        program(9, 8),
+        key_volume(10),
+        routing(0),
+        routing(5),
+        control(0, 64, 127),
+        control(0, 7, 90),
+        parameter(0, 0, 12),
+        program(2, 7),
+    ];
+    // Channel 11 is told what a drum channel drops, and then made one.
+    let drums = vec![
+        level_2.clone(),
+        control(10, 0, 0x79),
+        program(10, 3),
+        parameter(10, 2, 0x42),
+        control(10, 5, 64),
+        control(10, 0, 0x78),
+        program(10, 16),
+        key_volume(10),
+    ];
+    let tuned = vec![
+        level_2.clone(),
+        stored_tuning(1),
+        parameter(0, 3, 1),
+        parameter(1, 3, 1),
+    ];
+    // With no System message: a target that was told one is returned to the start first.
+    let own = vec![control(0, 7, 4), parameter(1, 0, 24), program(2, 9)];
+    // A stored program 0 ends the equal temperament that a System message leaves. A target
+    // that has the program and was left in equal temperament is told to select it.
+    let program_0 = vec![stored_tuning(0)];
+    let left_equal = vec![stored_tuning(0), level_2.clone()];
+    let bare = vec![level_2.clone()];
+    let mut songs = vec![melody, drums, tuned, own, bare, program_0, left_equal];
+    if zones {
+        songs.extend([
+            vec![
+                level_2.clone(),
+                zone(0, 3),
+                zone(15, 3),
+                parameter(1, 0, 24),
+                control(0, 64, 127),
+                control(1, 74, 9),
+                control(15, 7, 70),
+                routing(0),
+            ],
+            // Members that differ, in a Mono Mode zone.
+            vec![
+                zone(0, 3),
+                program(1, 30),
+                program(2, 31),
+                control(1, 126, 1),
+            ],
+        ]);
+    }
+    songs
 }
 
 /// Whether `packets` hold an MPE Configuration Message.
@@ -428,6 +653,33 @@ fn zone(manager: u8, members: u8) -> Step {
         cc(manager, 100, 6),
         cc(manager, 6, members),
     ]
+}
+
+/// The walk a new cursor took left the sensitivity it wrote for a zone's member selected, on a
+/// target that had no parameter selected.
+#[test]
+fn a_sensitivity_that_is_written_is_let_go() {
+    let count = MemberCount::new(5).unwrap();
+    let preset = Some(Zones::from_zone(
+        Configuration::new(ZoneKind::Lower, count).into(),
+    ));
+    let volume = vec![cc(0, 7, 4)];
+    let level_2 = non_real_time(universal::NonRealTime::GeneralMidi(
+        gm::Mode::Level2SystemOn,
+    ));
+    let system_off = non_real_time(universal::NonRealTime::GeneralMidi(gm::Mode::SystemOff));
+    let ways = [(Way::Live(&system_off, false), Some(0))];
+    let mut found = std::collections::BTreeMap::new();
+    let sensitivity = vec![cc(1, 101, 0), cc(1, 100, 0), cc(1, 6, 24)];
+    let (first, then) = ([volume, sensitivity], [level_2]);
+    let mut start = Player::<Mpe>::new(general_midi(), Protocol::Midi1, &[], &[]);
+    start.preset(general_midi(), preset);
+    start.jump(general_midi(), preset, &first);
+    start.chase();
+    start.jump(general_midi(), preset, &then);
+    let live = core::slice::from_ref(&system_off);
+    stop_each(&start, [&first, &then], live, &ways, &mut found);
+    assert!(found.is_empty(), "{found:?}");
 }
 
 /// The record took a zone's stage for done while the deactivations were still to be sent.

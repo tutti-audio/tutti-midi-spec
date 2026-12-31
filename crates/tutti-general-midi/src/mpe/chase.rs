@@ -1207,16 +1207,27 @@ impl<Id: Copy + Eq + core::hash::Hash, L: Layout> Receiver<Id, L> {
                     cursor.walk.sending = self.lift(manager, channels, step, to_start, record);
                 }
                 Stage::Sensitivities => {
-                    let Some(channel) = u8::try_from(cursor.place).ok().and_then(MidiChannel::new)
-                    else {
+                    // Two places a channel: its sensitivity, and what follows it.
+                    let (at, step) = (cursor.place / 2, cursor.place % 2);
+                    let Some(channel) = u8::try_from(at).ok().and_then(MidiChannel::new) else {
                         cursor.go(Stage::Modes, group);
                         continue;
                     };
                     cursor.place += 1;
-                    cursor.walk.sending = target
-                        .and_then(|zones| zones.pitch_bend_sensitivity(channel))
-                        .and_then(|wanted| sensitivity_message(channel, wanted, record))
-                        .map(|voice| Sending::voice(channel, voice));
+                    cursor.walk.sending = if step == 0 {
+                        let wanted = target.and_then(|zones| zones.pitch_bend_sensitivity(channel));
+                        let message = wanted
+                            .and_then(|wanted| sensitivity_message(channel, wanted, record))
+                            .map(|voice| Sending::voice(channel, voice));
+                        // MIDI 1.0 leaves the parameter selected, and no walk of a channel
+                        // follows that would let it go: a return forgets it was selected.
+                        if message.is_none() || cursor.protocol != Protocol::Midi1 {
+                            cursor.place += 1;
+                        }
+                        message
+                    } else {
+                        Some(Sending::Deselect { channel, part: 0 })
+                    };
                 }
                 Stage::Routings => {
                     let (manager, step) = (cursor.place / STEPS, cursor.place % STEPS);
