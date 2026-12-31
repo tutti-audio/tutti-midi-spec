@@ -1,11 +1,14 @@
 //! Controller Destination Setting (CA-022): the routings, the controller that does their work,
 //! and the pitch they give.
 
+use core::ops::ControlFlow;
 use tutti_midi1::channel_voice::Message as Midi1;
+use tutti_ump::Message;
 use tutti_ump::reserved::MaybeReserved;
 use tutti_universal_sysex::controller_destination_setting::{
     self as setting, ControlSource, ControlledParameter, Destination,
 };
+use tutti_universal_sysex::receiver::{ChaseCursor, Checkpoint};
 
 use super::*;
 use tutti_midi_ci::device::{Device, Event as CiEvent};
@@ -737,5 +740,37 @@ fn a_channel_acts_with_its_routed_controller_at_the_start() {
         let every = number(every);
         let alone = receiver.acting_controller(channel(0), every);
         assert_eq!(acts.controller(every), alone, "{every:?}");
+    }
+}
+
+/// The value a controller had on its own job is read back, though it is routed.
+#[test]
+fn a_chase_brings_what_a_routed_controller_had_on_its_own_job() {
+    let mut source = receiver();
+    read(&mut source, full(16, true), 1);
+    set(&mut source, routing(control(16), 0, 12));
+    let records = [
+        Checkpoint::new(config(poly(16))),
+        Checkpoint::for_unknown_instrument(config(poly(16))),
+    ];
+    for mut told in records {
+        let mut target = receiver();
+        let mut reader =
+            universal::Reader::new(Group::MIN, tutti_universal_sysex::DeviceId::DEFAULT);
+        let flow = source.chase_paced(&mut told, &mut ChaseCursor::default(), |packet| {
+            if let Ok(Message::Midi2ChannelVoice(address, message)) = packet.decode() {
+                target.receive(address.channel, message, 0, |_| None);
+            } else if let Some(universal::Received::Message(heard)) = reader.push(packet) {
+                target.receive_universal(heard);
+            }
+            ControlFlow::Continue(())
+        });
+        assert_eq!(flow, Ok(ControlFlow::Continue(())));
+        let own = |of: &Receiver<u32>| {
+            let settings = of.channel_voice_receiver().channel(channel(0));
+            settings.controller(number(16))
+        };
+        assert_eq!(own(&target), own(&source));
+        assert_eq!(position(&target), position(&source));
     }
 }

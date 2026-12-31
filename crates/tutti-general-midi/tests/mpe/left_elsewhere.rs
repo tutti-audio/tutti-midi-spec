@@ -660,9 +660,7 @@ impl Apart {
         }
     }
 
-    // Four things stay apart, none made by the put-backs:
-    // - Controller 16 is the one a Controller Destination Setting here routes, and a chase that
-    //   writes the route ahead of the controller's value leaves the target without the value.
+    // Three things stay apart, none made by the put-backs:
     // - Which channels are marked as in equal temperament, where no key sounds different for it
     //   (the `sounds` line).
     // - A System Reset, a tuning selected, and an MPE Configuration Message that clears the
@@ -677,8 +675,7 @@ impl Apart {
         when: &str,
     ) -> Option<String> {
         let stays_apart = |wants: &str| {
-            wants.contains(" cc 16 ")
-                || wants.contains(" equal ")
+            wants.contains(" equal ")
                 || self.selection_cleared && wants.contains(" sounds ")
                 || self.key_before_program && wants.contains(" key ")
         };
@@ -860,7 +857,7 @@ fn a_chase_to_a_new_instrument_is_packet_for_packet_what_it_was() {
             .unwrap();
         source.receiver.chase(&mut add);
     }
-    assert_eq!((packets, digest), (72_913, 15_671_476_919_909_870_889));
+    assert_eq!((packets, digest), (72_913, 9_842_931_480_494_929_809));
 }
 
 /// Checks that a jump to `song` leaves an instrument `before` left as playing the song does, at
