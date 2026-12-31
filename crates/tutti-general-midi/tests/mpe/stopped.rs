@@ -7,11 +7,14 @@ use std::collections::BTreeSet;
 
 use tutti_general_midi::mpe::Receiver;
 use tutti_general_midi::mpe::{ChaseCursor, Checkpoint};
-use tutti_general_midi::receiver::{self as general_midi_receiver, Config};
+use tutti_general_midi::receiver::{self as general_midi_receiver, Config, InitializedMode, Modes};
+use tutti_midi_receiver::{ChannelSettings, Program};
 use tutti_midi1::U7;
 use tutti_midi1::channel_voice;
+use tutti_midi1::receiver::PedalsAndModes;
 use tutti_mpe::Zones;
 use tutti_mpe::zone::{Configuration, Kind as ZoneKind, MemberCount};
+use tutti_ump::midi2::{Bank, ChannelVoice};
 use tutti_ump::reserved::MaybeReserved;
 use tutti_ump::stream::Protocol;
 use tutti_ump::{Group, Message, Ump};
@@ -828,6 +831,105 @@ fn a_reset_on_a_manager_channel_is_made_good_on_its_zone() {
         assert_ne!(expression(&player), wanted);
         player.chase();
         assert_eq!(expression(&player), wanted, "{protocol:?}");
+    }
+}
+
+/// Returns the banks `chase` names for `channel`, each as (MSB, LSB).
+fn banks_named(chase: &[Ump], channel: u8) -> Vec<(u8, u8)> {
+    let mut banks = Vec::new();
+    let mut msb = 0;
+    for packet in chase {
+        match packet.decode() {
+            Ok(Message::Midi1ChannelVoice(address, message))
+                if address.channel.index() == usize::from(channel) =>
+            {
+                if let channel_voice::Message::ControlChange { controller, value } = message {
+                    match controller.get() {
+                        0 => msb = value.get(),
+                        32 => banks.push((msb, value.get())),
+                        _ => {}
+                    }
+                }
+            }
+            Ok(Message::Midi2ChannelVoice(
+                address,
+                ChannelVoice::ProgramChange {
+                    bank: Some(bank), ..
+                },
+            )) if address.channel.index() == usize::from(channel) => {
+                banks.push((bank.msb.get(), bank.lsb.get()));
+            }
+            _ => {}
+        }
+    }
+    banks
+}
+
+/// A program sent again after a forgetting names the bank its channel starts on, whatever that
+/// is, where the song named none: a drum channel is not sent a melody's.
+#[test]
+fn a_program_sent_again_names_the_bank_its_channel_starts_on() {
+    let own = general_midi().with_modes(Modes::Own(
+        InitializedMode {
+            initial_values: ChannelSettings::DEFAULT.with_program(Program {
+                bank: Some(Bank {
+                    msb: u7(5),
+                    lsb: u7(3),
+                }),
+                number: u7(0),
+            }),
+            ..InitializedMode::PLAIN
+        },
+        PedalsAndModes::Apply,
+    ));
+    let level = |mode| Some(non_real_time(universal::NonRealTime::GeneralMidi(mode)));
+    let cases = [
+        (config(), None, [(0, 0), (0, 0)]),
+        (own, None, [(5, 3), (5, 3)]),
+        (
+            general_midi(),
+            level(gm::Mode::SystemOn),
+            [(0x79, 0), (0x78, 0)],
+        ),
+        (
+            general_midi(),
+            level(gm::Mode::Level2SystemOn),
+            [(0x79, 0), (0x78, 0)],
+        ),
+    ];
+    for (config, mode, banks) in cases {
+        for protocol in PROTOCOLS {
+            let program = |on| vec![midi1(on, channel_voice::Message::ProgramChange(u7(7)))];
+            // A Bank Select that waits after the program, so that the program's own bank has
+            // to be said before it can be sent again.
+            let waits = |on| vec![cc(on, 0, 1), cc(on, 32, 2)];
+            let mut song: Vec<Step> = mode.clone().into_iter().collect();
+            song.extend([program(0), program(9), waits(0), waits(9)]);
+            let mut player = Player::<Mpe>::new(config, protocol, &[], &song);
+            player.chase();
+            for channel in tutti_midi1::MidiChannel::all() {
+                player.record.forget_channel(channel);
+            }
+            let mut chase = Vec::new();
+            let source = &player.source.receiver;
+            let mut cursor = Mpe::cursor(protocol);
+            let flow = source
+                .chase_paced(&mut player.record, &mut cursor, |packet| {
+                    chase.push(packet);
+                    ControlFlow::Continue(())
+                })
+                .unwrap();
+            assert!(flow.is_continue());
+            for (channel, bank) in [0, 9].into_iter().zip(banks) {
+                let named = banks_named(&chase, channel);
+                assert!(
+                    named.iter().all(|&named| named == bank || named == (1, 2))
+                        // MIDI 2.0 has no Bank Select to wait, and may leave the bank unnamed.
+                        && (protocol == Protocol::Midi2 || named.contains(&bank)),
+                    "{protocol:?} {mode:?}: channel {channel} starts on {bank:?}, sent {named:?}"
+                );
+            }
+        }
     }
 }
 

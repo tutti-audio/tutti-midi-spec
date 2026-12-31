@@ -629,6 +629,14 @@ fn disagreement(
     None
 }
 
+/// Whether channel `on` of `instrument` starts on bank 0/0.
+fn starts_on_bank_0(instrument: &Instrument, on: u8) -> bool {
+    let universal = instrument.receiver.general_midi().universal_receiver();
+    let start = universal.channel_voice_receiver().start(channel(on));
+    let bank = start.program().and_then(|program| program.bank);
+    bank.is_none_or(|bank| bank.msb.get() == 0 && bank.lsb.get() == 0)
+}
+
 /// Where a target may stand apart from an instrument that played `song`.
 struct Apart {
     /// Whether a System Reset, a tuning selected and an MPE Configuration Message that clears
@@ -697,8 +705,12 @@ impl Apart {
                     .then(|| !self.selects_on[usize::from(number)])
             };
             let_go(wants) == Some(true)
-                || has.replace("Some(Bank { msb: U7(0), lsb: U7(0) })", "None") == wants
-                    && wants.contains(" program ")
+                // Only where 0/0 is the bank the channel starts on.
+                || wants.split_once(" program ").is_some_and(|(number, _)| {
+                    let number = number.parse::<u8>().ok();
+                    number.is_some_and(|number| starts_on_bank_0(played, number))
+                        && has.replace("Some(Bank { msb: U7(0), lsb: U7(0) })", "None") == wants
+                })
                 || wants.contains(" equal ")
                 || self.selection_cleared && wants.contains(" sounds ")
                 || self.key_before_program && wants.contains(" key ")
