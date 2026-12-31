@@ -173,6 +173,10 @@ pub(crate) enum Sending {
         voice: ChannelVoice,
         part: u8,
     },
+    /// The two halves of the MIDI 1.0 Registered Parameter Number that selects nothing, which
+    /// MIDI 2.0 has no message for.
+    #[cfg(feature = "mpe")]
+    Deselect { channel: MidiChannel, part: u8 },
 }
 
 impl Sending {
@@ -222,6 +226,20 @@ impl Sending {
                 let count = packets.len();
                 let part = usize::from(part);
                 Some((packets.nth(part)?.into(), part + 1 == count))
+            }
+            #[cfg(feature = "mpe")]
+            Sending::Deselect { channel, part } => {
+                if protocol == Protocol::Midi2 {
+                    return None;
+                }
+                let halves = [ControllerNumber::RPN_MSB, ControllerNumber::RPN_LSB];
+                let message = midi1_voice::Message::ControlChange {
+                    controller: *halves.get(usize::from(part))?,
+                    value: const { U7::new(127).unwrap() },
+                };
+                let address = Address { group, channel };
+                let packet = Message::Midi1ChannelVoice(address, message).into();
+                Some((packet, usize::from(part) + 1 == halves.len()))
             }
         }
     }
@@ -405,6 +423,18 @@ fn keep_sent<R: ChaseRecord>(
             (!last).then_some(Sending::Voice {
                 channel,
                 voice,
+                part: part.saturating_add(1),
+            })
+        }
+        #[cfg(feature = "mpe")]
+        Sending::Deselect { channel, part } => {
+            if let Ok(Message::Midi1ChannelVoice(_, sent)) = packet.decode()
+                && let Some(read) = record.translate(channel, sent)
+            {
+                record.record_sent(channel, read);
+            }
+            (!last).then_some(Sending::Deselect {
+                channel,
                 part: part.saturating_add(1),
             })
         }
