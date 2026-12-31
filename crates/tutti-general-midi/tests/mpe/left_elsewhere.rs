@@ -1493,3 +1493,22 @@ fn a_zone_channel_is_sent_no_per_note_reset() {
     let _ = player.chase();
     assert_eq!(player.chase(), []);
 }
+
+/// A Member Channel of a Mono Mode zone that was told a program and no bank is sent no bank.
+#[test]
+fn a_mono_member_told_no_bank_is_sent_none() {
+    let zone = vec![cc(0, 101, 0), cc(0, 100, 6), cc(0, 6, 5)];
+    let program = vec![midi1(1, channel_voice::Message::ProgramChange(u7(9)))];
+    let song = [zone, vec![cc(1, 126, 1)], program];
+    for config in [routing_config(), config()] {
+        for protocol in PROTOCOLS {
+            let mut played = Instrument::new(config);
+            played.play(song.iter().flatten());
+            let mut player = Player::new(config, protocol, &[]);
+            player.read(&song);
+            let _ = player.chase();
+            assert_eq!(player.target.state(protocol), played.state(protocol));
+            assert_eq!(player.chase(), []);
+        }
+    }
+}

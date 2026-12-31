@@ -639,6 +639,15 @@ fn channels_of<L: Layout>(layout: L, manager: MidiChannel) -> Set<MidiChannel> {
         .collect()
 }
 
+/// Whether `receiver` was told a bank for the program `channel` has.
+fn names_a_bank<Id: Copy + Eq + core::hash::Hash>(
+    receiver: &universal_receiver::Receiver<Id>,
+    channel: MidiChannel,
+) -> bool {
+    let program = receiver.channel_voice_receiver().channel(channel).program();
+    program.is_some_and(|program| program.bank.is_some())
+}
+
 /// The first Member Channel of the zone of `manager`.
 fn lowest_member<L: Layout>(layout: L, manager: MidiChannel) -> Option<MidiChannel> {
     channels_of(layout, manager)
@@ -1165,7 +1174,13 @@ impl<Id: Copy + Eq + core::hash::Hash, L: Layout> Receiver<Id, L> {
                             .map(|channel| {
                                 let (program, lsb) = self.wanted_program(channel, to_start, record);
                                 let msb = self.general_midi.program(channel).bank.msb;
-                                let bank = Some(Bank { msb, lsb });
+                                // A channel that was told no bank has none to bring to a
+                                // target that was sent none: General MIDI's would stay on it.
+                                let source = self.general_midi.universal_receiver();
+                                let banked = to_start
+                                    || names_a_bank(source, channel)
+                                    || names_a_bank(record.universal_receiver(), channel);
+                                let bank = banked.then_some(Bank { msb, lsb });
                                 (channel, ChannelVoice::ProgramChange { program, bank })
                             }),
                     };
