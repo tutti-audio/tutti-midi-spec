@@ -840,17 +840,14 @@ fn banks_named(chase: &[Ump], channel: u8) -> Vec<(u8, u8)> {
     let mut msb = 0;
     for packet in chase {
         match packet.decode() {
-            Ok(Message::Midi1ChannelVoice(address, message))
-                if address.channel.index() == usize::from(channel) =>
-            {
-                if let channel_voice::Message::ControlChange { controller, value } = message {
-                    match controller.get() {
-                        0 => msb = value.get(),
-                        32 => banks.push((msb, value.get())),
-                        _ => {}
-                    }
-                }
-            }
+            Ok(Message::Midi1ChannelVoice(
+                address,
+                channel_voice::Message::ControlChange { controller, value },
+            )) if address.channel.index() == usize::from(channel) => match controller.get() {
+                0 => msb = value.get(),
+                32 => banks.push((msb, value.get())),
+                _ => {}
+            },
             Ok(Message::Midi2ChannelVoice(
                 address,
                 ChannelVoice::ProgramChange {
