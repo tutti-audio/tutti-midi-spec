@@ -1529,17 +1529,26 @@ impl Checkpoint {
         Self::with(config, universal)
     }
 
-    fn with(config: Config, mut universal: universal_receiver::Checkpoint) -> Self {
-        let mut state = State::new();
-        let record = universal.record_mut();
-        state.enter(&config, record, Status::Initialized, &mut |_| {});
-        let _ = record.take_changes();
-        Self {
+    fn with(config: Config, universal: universal_receiver::Checkpoint) -> Self {
+        let mut record = Self {
             config,
             universal,
-            state,
+            state: State::new(),
             off_told: OffTold::No,
-        }
+        };
+        record.enter_initialized();
+        record
+    }
+
+    /// Brings the General MIDI part, and what it sets of the universal record, to where a
+    /// receiver starts.
+    fn enter_initialized(&mut self) {
+        self.state = State::new();
+        let record = self.universal.record_mut();
+        self.state
+            .enter(&self.config, record, Status::Initialized, &mut |_| {});
+        let _ = record.take_changes();
+        self.off_told = OffTold::No;
     }
 
     /// Makes this record that of a fresh target again, in place: it allocates nothing. What
@@ -1564,14 +1573,39 @@ impl Checkpoint {
     /// ```
     pub fn reset(&mut self) {
         self.universal.reset();
-        self.state = State::new();
-        let record = self.universal.record_mut();
         // The target has had one more reset, as the instrument that reads it has.
-        record.count_put_back(PutBack::System);
-        self.state
-            .enter(&self.config, record, Status::Initialized, &mut |_| {});
-        let _ = record.take_changes();
-        self.off_told = OffTold::No;
+        self.universal.record_mut().count_put_back(PutBack::System);
+        self.enter_initialized();
+    }
+
+    /// Forgets all the target was sent, as something else may have sent to it since: the record
+    /// is then that of [`for_unknown_instrument`](Self::for_unknown_instrument), and the next
+    /// chase writes all the source was told, the System messages among it. It allocates
+    /// nothing.
+    ///
+    /// The configuration, the Reset All Controllers lists and the losses stay, as
+    /// [`reset`](Self::reset) keeps them. `reset` is for a target that was itself reset: it
+    /// keeps how many messages that put values back the target was sent, and this forgets that.
+    /// Begin a new [`ChaseCursor`] for the next chase.
+    ///
+    /// What the record held of the target is gone, so a chase to the start has nothing of it to
+    /// return. Where only one channel changed, [`forget_channel`](Self::forget_channel) keeps
+    /// the rest.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_general_midi::receiver::{Checkpoint, Config};
+    /// # use tutti_units::Semitones;
+    /// # use tutti_universal_sysex::tuning::Capacity;
+    /// # let config = Config::new(NonZeroUsize::new(16).unwrap(), Semitones::new(48.0), Capacity::DEFAULT);
+    /// let mut sent = Checkpoint::new(config);
+    /// sent.forget_instrument();
+    /// ```
+    pub fn forget_instrument(&mut self) {
+        self.universal.forget_instrument();
+        self.enter_initialized();
     }
 
     /// Reads a MIDI 1.0 message of `channel` as the target does
@@ -1587,7 +1621,8 @@ impl Checkpoint {
     /// Forgets what the target's `channel` was told: for a channel that changed with no
     /// message to show it, as by hand at the instrument, or by a profile turned on. The next chase
     /// writes all the source was told there
-    /// ([`universal_receiver::Checkpoint::forget_channel`]).
+    /// ([`universal_receiver::Checkpoint::forget_channel`]). Where anything may have changed,
+    /// use [`forget_instrument`](Self::forget_instrument).
     ///
     /// # Examples
     ///

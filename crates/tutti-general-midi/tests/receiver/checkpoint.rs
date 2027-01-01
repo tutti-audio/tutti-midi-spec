@@ -14,6 +14,10 @@ use super::effects::global_parameters;
 use super::keys::key_message;
 use super::*;
 use tutti_general_midi::receiver::Changes;
+use tutti_general_midi::receiver::ChaseCursor;
+use tutti_ump::stream::Protocol;
+use tutti_universal_sysex::Addressed;
+use tutti_universal_sysex::Recipient;
 
 /// What a stream does to a receiver.
 #[derive(Clone, Debug)]
@@ -274,4 +278,75 @@ fn a_checkpoint_of_another_capacity_is_refused() {
         })
     );
     assert_eq!(told(&rig.receiver), before);
+}
+
+/// What `source` writes to `record`, and what it writes when asked again.
+fn chases(
+    source: &Receiver<u32>,
+    mut record: tutti_general_midi::receiver::Checkpoint,
+    protocol: Protocol,
+) -> [Vec<Ump>; 2] {
+    [(), ()].map(|()| {
+        let mut packets = Vec::new();
+        let _ = source
+            .chase_paced(&mut record, &mut ChaseCursor::new(protocol), |packet| {
+                packets.push(packet);
+                core::ops::ControlFlow::Continue(())
+            })
+            .expect("the same capacity");
+        packets
+    })
+}
+
+/// A record of a target that was sent `steps`.
+fn sent_record(steps: &[Step]) -> tutti_general_midi::receiver::Checkpoint {
+    let mut record = tutti_general_midi::receiver::Checkpoint::new(config());
+    for step in steps {
+        match step.clone() {
+            Step::Voice(on, message) => record.record_sent(channel(on), message),
+            Step::Midi1(on, message) => {
+                if let Some(voice) = record.translate(channel(on), message) {
+                    record.record_sent(channel(on), voice);
+                }
+            }
+            Step::Universal(message) => record.record_sent_universal(&Addressed {
+                device_id: ALL,
+                message: *message,
+            }),
+            Step::Own(message) => record.record_sent_universal(&Addressed {
+                device_id: Recipient::Device(DeviceId::DEFAULT),
+                message: *message,
+            }),
+        }
+    }
+    record
+}
+
+#[test]
+fn a_record_that_forgot_the_instrument_is_sent_what_a_new_one_is() {
+    let new = || tutti_general_midi::receiver::Checkpoint::for_unknown_instrument(config());
+    for seed in 0..200 {
+        let source = after(&stream(seed, 300, 40), 0);
+        let mut forgot = sent_record(&stream(seed + 1000, 300, 40));
+        match seed % 3 {
+            0 => {
+                let _ = source
+                    .chase_paced(&mut forgot, &mut ChaseCursor::default(), |_| {
+                        core::ops::ControlFlow::Continue(())
+                    })
+                    .expect("the same capacity");
+            }
+            // A target that was reset, which the record keeps a count of.
+            1 => forgot.reset(),
+            _ => {}
+        }
+        assert_no_alloc(|| forgot.forget_instrument());
+        for protocol in [Protocol::Midi1, Protocol::Midi2] {
+            assert_eq!(
+                chases(&source, forgot.clone(), protocol),
+                chases(&source, new(), protocol),
+                "seed {seed} {protocol:?}"
+            );
+        }
+    }
 }

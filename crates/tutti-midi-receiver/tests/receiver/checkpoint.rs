@@ -10,9 +10,11 @@ use tutti_midi_set::Set;
 use tutti_midi1::parameter_number::Nrpn;
 
 use super::*;
+use tutti_midi_receiver::ChaseCursor;
 use tutti_midi_receiver::{CapacityMismatch, Checkpoint, PerNote, PerNoteCapacity};
 use tutti_midi_receiver::{Reset, ResetList, ResetLists, ResetValues, Unlisted};
 use tutti_midi1::control_change::ControllerNumber;
+use tutti_ump::stream::Protocol;
 
 /// What a stream does to a receiver.
 #[derive(Clone, Copy, Debug)]
@@ -320,4 +322,65 @@ fn a_restore_leaves_the_reset_lists_as_set() {
     rig.receiver.set_reset_lists(channel(1), ResetLists::NONE);
     rig.receiver.restore(&saved).unwrap();
     assert_eq!(rig.receiver.reset_lists(channel(1)), ResetLists::NONE);
+}
+
+/// What `source` writes to `record`, and what it writes when asked again.
+fn chases(
+    source: &Receiver<u32>,
+    mut record: tutti_midi_receiver::Checkpoint,
+    protocol: Protocol,
+) -> [Vec<Ump>; 2] {
+    [(), ()].map(|()| {
+        let mut packets = Vec::new();
+        let _ = source
+            .chase_paced(&mut record, &mut ChaseCursor::new(protocol), |packet| {
+                packets.push(packet);
+                core::ops::ControlFlow::Continue(())
+            })
+            .expect("the same capacity");
+        packets
+    })
+}
+
+/// A record of a target that was sent `steps`.
+fn sent_record(steps: &[Step]) -> tutti_midi_receiver::Checkpoint {
+    let mut record = tutti_midi_receiver::Checkpoint::new(POLY);
+    for &step in steps {
+        match step {
+            Step::Voice(on, message) => record.record_sent(channel(on), message),
+            Step::Midi1(on, message) => {
+                if let Some(voice) = record.translate(channel(on), message) {
+                    record.record_sent(channel(on), voice);
+                }
+            }
+            Step::MasterTuning(..) | Step::PitchControl(..) => {}
+        }
+    }
+    record
+}
+
+#[test]
+fn a_record_that_forgot_the_instrument_is_sent_what_a_new_one_is() {
+    let new = || tutti_midi_receiver::Checkpoint::for_unknown_instrument(POLY);
+    for seed in 0..200 {
+        let source = after(&stream(seed, 300, 40), 0);
+        let mut forgot = sent_record(&stream(seed + 1000, 300, 40));
+        // What a chase leaves in the record is forgotten too.
+        if seed % 2 == 0 {
+            let _ = source
+                .chase_paced(&mut forgot, &mut ChaseCursor::default(), |_| {
+                    core::ops::ControlFlow::Continue(())
+                })
+                .expect("the same capacity");
+        }
+        assert_no_alloc(|| forgot.forget_instrument());
+        assert_eq!(forgot, new(), "seed {seed}");
+        for protocol in [Protocol::Midi1, Protocol::Midi2] {
+            assert_eq!(
+                chases(&source, forgot.clone(), protocol),
+                chases(&source, new(), protocol),
+                "seed {seed} {protocol:?}"
+            );
+        }
+    }
 }

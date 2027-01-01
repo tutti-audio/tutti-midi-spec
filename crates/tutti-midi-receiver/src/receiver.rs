@@ -606,6 +606,40 @@ impl Checkpoint {
         self.record.output.begin();
     }
 
+    /// Forgets all the target was sent, as something else may have sent to it since: the record
+    /// is then that of [`for_unknown_instrument`](Self::for_unknown_instrument), and the next
+    /// chase writes all the source was told. It allocates nothing.
+    ///
+    /// The configuration, what [`set_reset_lists`](Self::set_reset_lists) set and the
+    /// [losses](Self::losses) stay, as [`reset`](Self::reset) keeps them. Unlike `reset`, it
+    /// also forgets how many messages that put values back the target was sent, so those are
+    /// sent again. Begin a new [`ChaseCursor`] for the next chase.
+    ///
+    /// What the record held of the target is gone, so a
+    /// [chase to the start](Receiver::chase_to_start_paced) has nothing of it to return. Where
+    /// only one channel changed, [`forget_channel`](Self::forget_channel) keeps the rest.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_midi_receiver::ChannelSettings;
+    /// # use tutti_midi_receiver::midi1::{MidiChannel, receiver as midi1};
+    /// # use tutti_midi_receiver::{Checkpoint, Config};
+    /// # use tutti_ump::midi2::{BendValue, ChannelVoice};
+    /// # let notes = midi1::Config::new(NonZeroUsize::new(16).unwrap());
+    /// # let config = Config::new(notes, ChannelSettings::DEFAULT);
+    /// let mut sent = Checkpoint::new(config);
+    /// sent.record_sent(MidiChannel::MIN, ChannelVoice::PitchBend(BendValue::MAX));
+    /// // The player stopped feeding the instrument, and another one did.
+    /// sent.forget_instrument();
+    /// assert_eq!(sent, Checkpoint::for_unknown_instrument(config));
+    /// ```
+    pub fn forget_instrument(&mut self) {
+        self.record.forget_instrument();
+        self.record.output.begin();
+    }
+
     /// Reads a MIDI 1.0 message the way the target's [`Receiver::translate`] does, and returns
     /// the MIDI 2.0 message to give [`record_sent`](Self::record_sent).
     ///
@@ -789,6 +823,7 @@ impl Checkpoint {
     /// Forgets what the target's `channel` was told
     /// ([`Receiver::forget_channel`]): for a channel that changed with no message to show it, as
     /// by hand at the instrument. The whole record is from then on one of an unknown start.
+    /// Where anything may have changed, use [`forget_instrument`](Self::forget_instrument).
     ///
     /// # Examples
     ///
@@ -2957,6 +2992,10 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
     /// The whole receiver, and not only `channel`, is from then on one that an instrument with an
     /// unknown start made ([`has_unknown_start`](Self::has_unknown_start)).
     ///
+    /// Where anything may have changed, use [`forget_instrument`](Self::forget_instrument):
+    /// forgetting every channel keeps what is set for the whole instrument, and how many
+    /// messages that put values back the target was sent.
+    ///
     /// # Examples
     ///
     /// See the example on [`Checkpoint::forget_channel`].
@@ -3710,6 +3749,32 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
         *system = System::default();
         self.sound_off_every_channel();
         self.follow_every_channel();
+    }
+
+    /// Forgets all the receiver was told, as one that keeps a record of a target does where
+    /// anything may have been sent there: [`reset`](Self::reset), and from then on the
+    /// receiver is one that an instrument with an unknown start made
+    /// ([`has_unknown_start`](Self::has_unknown_start)). It allocates nothing.
+    ///
+    /// See [`Checkpoint::forget_instrument`].
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_ump::Group;
+    /// # use tutti_midi_receiver::ChannelSettings;
+    /// # use tutti_midi_receiver::midi1::receiver as midi1;
+    /// # use tutti_midi_receiver::{Config, Receiver};
+    /// # let notes = midi1::Config::new(NonZeroUsize::new(16).unwrap());
+    /// # let config = Config::new(notes, ChannelSettings::DEFAULT);
+    /// let mut record = Receiver::<u8>::new(Group::MIN, config);
+    /// record.forget_instrument();
+    /// assert!(record.has_unknown_start());
+    /// ```
+    pub fn forget_instrument(&mut self) {
+        self.reset();
+        self.is_start_unknown = true;
     }
 
     /// Takes one System Common message: a quarter frame, a Song Position Pointer or a Song

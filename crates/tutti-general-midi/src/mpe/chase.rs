@@ -132,8 +132,9 @@ impl<L: Layout> Checkpoint<L> {
     ///
     /// A zone's Configuration Message that reaches the instrument while a chase is being sent,
     /// between two calls of one paced walk, can leave the record wrong: it takes the instrument
-    /// to have what the walk had yet to send, and no later chase sends it. Begin a new record
-    /// with this then, and the next chase sends all the source was told.
+    /// to have what the walk had yet to send, and no later chase sends it. Call
+    /// [`forget_instrument`](Self::forget_instrument) then, and the next chase sends all the
+    /// source was told.
     ///
     /// A player that takes [`new`](Self::new) in its place gets no error and no count: its chase
     /// can leave out what was told at a start value.
@@ -195,6 +196,44 @@ impl<L: Layout> Checkpoint<L> {
         // A target just reset stands where it starts.
     }
 
+    /// Forgets all the target was sent, as something else may have sent to it since: the record
+    /// is then that of [`for_unknown_instrument`](Self::for_unknown_instrument), and the next
+    /// chase writes all the source was told, its zones and System messages among it. It
+    /// allocates nothing.
+    ///
+    /// The configuration, the layout of
+    /// [`with_initialized_layout`](Self::with_initialized_layout), the Reset All Controllers
+    /// lists and the losses stay. [`reset`](Self::reset) is for a target that was itself reset:
+    /// it keeps how many messages that put values back the target was sent, and this forgets
+    /// that. Begin a new [`ChaseCursor`] for the next chase.
+    ///
+    /// What the record held of the target is gone, so a chase to the start has nothing of it to
+    /// return. Where only one channel changed, [`forget_channel`](Self::forget_channel) keeps
+    /// the rest.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_general_midi::mpe::Checkpoint;
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_general_midi::receiver::Config;
+    /// # use tutti_units::Semitones;
+    /// # use tutti_universal_sysex::tuning::Capacity;
+    /// # let config = Config::new(NonZeroUsize::new(16).unwrap(), Semitones::new(48.0), Capacity::DEFAULT);
+    /// let mut sent = <Checkpoint>::new(config);
+    /// // The player left the instrument to others, and now comes back to it.
+    /// sent.forget_instrument();
+    /// ```
+    pub fn forget_instrument(&mut self) {
+        self.record.forget_instrument();
+        self.zones = None;
+        self.monophonic = [false; CHANNELS];
+        self.widest = [0; 2];
+        self.heard = [false; 2];
+        let initialized = self.initialized;
+        self.zoning().apply(initialized);
+    }
+
     /// Records a message the target was sent.
     ///
     /// A record of an instrument that may stand anywhere does not know its zones, so it
@@ -249,8 +288,8 @@ impl<L: Layout> Checkpoint<L> {
     /// not set up, the next chase sends again what the other channels were told.
     ///
     /// It does not make good a zone message that reached the target while a chase was being
-    /// sent: begin a new record for that
-    /// ([`for_unknown_instrument`](Self::for_unknown_instrument)).
+    /// sent, and neither does it send again what put values back:
+    /// [`forget_instrument`](Self::forget_instrument) does.
     ///
     /// # Examples
     ///

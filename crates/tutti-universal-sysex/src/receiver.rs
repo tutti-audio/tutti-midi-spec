@@ -473,10 +473,20 @@ impl Checkpoint {
     /// assert!(sent == Checkpoint::new(config));
     /// ```
     pub fn reset(&mut self) {
+        let channel_voice = &mut self.record.channel_voice;
+        // What the target has had stays had.
+        let had = *channel_voice.put_backs();
+        channel_voice.reset();
+        channel_voice.set_put_backs(had);
+        self.reset_all_but_channel_voice();
+    }
+
+    /// [`reset`](Self::reset), of all but the record of the channel voice messages.
+    fn reset_all_but_channel_voice(&mut self) {
         // Every field is named, so that a new one does not compile until it is placed here.
         let Receiver {
             config: _,
-            channel_voice,
+            channel_voice: _,
             store,
             master,
             master_stated,
@@ -497,10 +507,6 @@ impl Checkpoint {
             given,
             changes,
         } = &mut *self.record;
-        // What the target has had stays had.
-        let had = *channel_voice.put_backs();
-        channel_voice.reset();
-        channel_voice.set_put_backs(had);
         store.clear();
         *master = Master::new();
         *master_stated = MasterSettings::default();
@@ -558,6 +564,40 @@ impl Checkpoint {
         checkpoint.record.channel_voice =
             *channel_voice::Checkpoint::for_unknown_instrument(config.channel_voice).into_record();
         checkpoint
+    }
+
+    /// Forgets all the target was sent, as something else may have sent to it since: the record
+    /// is then that of [`for_unknown_instrument`](Self::for_unknown_instrument), and the next
+    /// chase writes all the source was told. It allocates nothing.
+    ///
+    /// The configuration, the Reset All Controllers lists and the losses stay, as
+    /// [`reset`](Self::reset) keeps them. Unlike `reset`, it also forgets how many messages
+    /// that put values back the target was sent, so those are sent again. Begin a new
+    /// [`ChaseCursor`] for the next chase.
+    ///
+    /// What the record held of the target is gone, so a chase to the start has nothing of it to
+    /// return. Where only one channel changed, [`forget_channel`](Self::forget_channel) keeps
+    /// the rest.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_midi1::{MidiChannel, receiver as midi1};
+    /// # use tutti_midi_receiver::ChannelSettings;
+    /// # use tutti_midi_receiver as channel_voice;
+    /// # use tutti_universal_sysex::receiver::{Checkpoint, Config};
+    /// # use tutti_universal_sysex::tuning::Capacity;
+    /// # let notes = midi1::Config::new(NonZeroUsize::new(16).unwrap());
+    /// # let channel_voice = channel_voice::Config::new(notes, ChannelSettings::DEFAULT);
+    /// # let config = Config::new(channel_voice, Capacity::DEFAULT);
+    /// let mut sent = Checkpoint::new(config);
+    /// sent.forget_instrument();
+    /// assert!(sent == Checkpoint::for_unknown_instrument(config));
+    /// ```
+    pub fn forget_instrument(&mut self) {
+        self.record.channel_voice.forget_instrument();
+        self.reset_all_but_channel_voice();
     }
 
     /// Reads a MIDI 1.0 message the way the target's [`Receiver::translate`] does, and returns
@@ -661,6 +701,7 @@ impl Checkpoint {
     /// message to show it, as by hand at the instrument, or by a profile turned on. The next chase
     /// writes all the source was told there, its routings and key values among it
     /// ([`channel_voice::Receiver::forget_channel`](tutti_midi_receiver::Receiver::forget_channel)).
+    /// Where anything may have changed, use [`forget_instrument`](Self::forget_instrument).
     ///
     /// # Examples
     ///

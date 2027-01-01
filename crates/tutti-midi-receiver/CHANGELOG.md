@@ -12,6 +12,7 @@
 
 ### Additions
 
+- `Receiver::forget_instrument` and `Checkpoint::forget_instrument` forget all the target was sent, as something else may have sent to it since: the record is then that of `for_unknown_instrument`, also of the messages that put values back.
 - `Checkpoint::for_unknown_instrument` makes the record of an instrument that another song may have left anywhere: a chase to it writes all the source was told, also at the value a receiver starts with. `Checkpoint::new` records an instrument at its start, so a player that is connected to one and takes `new` can leave those out (the Pitch Bend at its centre, no channel pressure, the mode the channel is in, what a Reset All Controllers put back), with no error and no count. What put several values back, a Reset All Controllers or a Per-Note Management reset, is sent again ahead of the values where the record was sent fewer of them than the source was told, and so is a Bank Select that waits for its Program Change. What the source never was told stays as the instrument has it, except where the chase writes there for another reason. A record follows one source. `chase_messages` grows, here and in the layers above, which are built on it.
 - `Receiver::was_told_program` says whether a message gave a channel its program.
 - `PutBack` and `PutBacks` count the messages that put values back, by kind and in order. `Receiver::put_backs`, `count_put_back`, `set_put_backs` and `chase_put_backs_paced` give them to the layers above. `Receiver::has_unknown_start` says which of the two a record is.
