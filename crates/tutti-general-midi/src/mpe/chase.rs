@@ -30,7 +30,7 @@ use tutti_midi_receiver as channel_voice;
 use tutti_midi_set::Set;
 use tutti_midi1::channel_voice as midi1_voice;
 use tutti_midi1::control_change::ControllerNumber;
-use tutti_midi1::parameter_number::{PitchBendSensitivity, Rpn};
+use tutti_midi1::parameter_number::{DataEntry, PitchBendSensitivity, Rpn};
 use tutti_midi1::receiver as midi1;
 use tutti_midi1::{MidiChannel, U7};
 use tutti_mpe::zone::{Configuration, Kind, MemberCount};
@@ -92,6 +92,9 @@ pub struct Checkpoint<L = Zones> {
     monophonic: [bool; CHANNELS],
     /// The most Member Channels each zone of the target had, as far as it was told.
     widest: [u8; 2],
+    /// Whether the record was sent a Configuration Message of the Lower and of the Upper Zone,
+    /// or was reset: what it knows of the target's zones.
+    heard: [bool; 2],
 }
 
 impl<L: Layout> Checkpoint<L> {
@@ -127,6 +130,11 @@ impl<L: Layout> Checkpoint<L> {
     /// program 0 as the instrument has it, the target is left in equal temperament, because the
     /// walk sends neither a System Reset nor a selection the source no longer has.
     ///
+    /// A zone's Configuration Message that reaches the instrument while a chase is being sent,
+    /// between two calls of one paced walk, can leave the record wrong: it takes the instrument
+    /// to have what the walk had yet to send, and no later chase sends it. Begin a new record
+    /// with this then, and the next chase sends all the source was told.
+    ///
     /// A player that takes [`new`](Self::new) in its place gets no error and no count: its chase
     /// can leave out what was told at a start value.
     #[must_use]
@@ -141,6 +149,7 @@ impl<L: Layout> Checkpoint<L> {
             zones: None,
             monophonic: [false; CHANNELS],
             widest: [0; 2],
+            heard: [false; 2],
         }
     }
 
@@ -181,13 +190,84 @@ impl<L: Layout> Checkpoint<L> {
         self.monophonic = [false; CHANNELS];
         let initialized = self.initialized;
         self.widest = [0; 2];
+        self.heard = [true; 2];
         self.zoning().apply(initialized);
         // A target just reset stands where it starts.
     }
 
     /// Records a message the target was sent.
+    ///
+    /// A record of an instrument that may stand anywhere does not know its zones, so it
+    /// [forgets](Self::forget_channel) what a message may have changed there:
+    ///
+    /// - every channel, at the first Configuration Message of each zone, which resets the
+    ///   channels it moves, so the next chase writes again all the source was told;
+    /// - every other channel, at a Reset All Controllers on channel 1 or 16 while that zone has
+    ///   had no Configuration Message, which a zone's Manager Channel passes to its members.
     pub fn record_sent(&mut self, channel: MidiChannel, message: ChannelVoice) {
+        let zone = match message {
+            ChannelVoice::RegisteredController { controller, value } => {
+                mcm::Message::try_from((channel, controller, DataEntry::from(value)))
+                    .ok()
+                    .map(|configuration| configuration.kind())
+            }
+            _ => None,
+        };
+        if let Some(zone) = zone
+            && !core::mem::replace(&mut self.heard[usize::from(zone == Kind::Upper)], true)
+            && self.settings().has_unknown_start()
+        {
+            for each in MidiChannel::all() {
+                self.forget_channel(each);
+            }
+        }
         let _ = self.zoning().receive(channel, message, 0, |_| None);
+        if let ChannelVoice::ControlChange {
+            controller: ControllerNumber::RESET_ALL_CONTROLLERS,
+            ..
+        } = message
+            && let Some(zone) = KINDS
+                .into_iter()
+                .find(|kind| kind.manager_channel() == channel)
+            && !self.heard[usize::from(zone == Kind::Upper)]
+            && self.settings().has_unknown_start()
+        {
+            for each in MidiChannel::all().filter(|&each| each != channel) {
+                self.forget_channel(each);
+            }
+        }
+    }
+
+    /// Forgets what the target's `channel` was told, and keeps the zones: for a channel that
+    /// changed with no message to show it, as by hand at the instrument, or by a profile turned
+    /// on. The next chase writes all the source was told there
+    /// ([`general_midi::Checkpoint::forget_channel`]).
+    ///
+    /// The whole record, and not only `channel`, is from then on one of an unknown start. So it
+    /// also forgets as [`record_sent`](Self::record_sent) says a record of an instrument that
+    /// may stand anywhere does: after a Reset All Controllers on channel 1 or 16 with that zone
+    /// not set up, the next chase sends again what the other channels were told.
+    ///
+    /// It does not make good a zone message that reached the target while a chase was being
+    /// sent: begin a new record for that
+    /// ([`for_unknown_instrument`](Self::for_unknown_instrument)).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_general_midi::mpe::Checkpoint;
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_general_midi::receiver::Config;
+    /// # use tutti_midi1::MidiChannel;
+    /// # use tutti_units::Semitones;
+    /// # use tutti_universal_sysex::tuning::Capacity;
+    /// # let config = Config::new(NonZeroUsize::new(16).unwrap(), Semitones::new(48.0), Capacity::DEFAULT);
+    /// // The player knows that someone turned a knob on channel 3 of the instrument.
+    /// let mut sent = <Checkpoint>::new(config);
+    /// sent.forget_channel(MidiChannel::new(2).unwrap());
+    /// ```
+    pub fn forget_channel(&mut self, channel: MidiChannel) {
+        self.record.forget_channel(channel);
     }
 
     /// Records a Universal message the target was sent.
@@ -323,7 +403,9 @@ impl<L: Layout> general_midi::ChaseRecord for Checkpoint<L> {
     fn start_anew(&mut self) {
         // What the target has had stays had.
         let had = *channel_voice::ChaseRecord::channel_voice(self).put_backs();
+        let heard = self.heard;
         self.reset();
+        self.heard = heard;
         channel_voice::ChaseRecord::record_put_backs(self, had);
     }
 }
@@ -698,6 +780,7 @@ impl<Id: Copy + Eq + core::hash::Hash, L: Layout> Receiver<Id, L> {
             zones: self.layout(),
             monophonic: self.monophonic,
             widest: self.widest,
+            heard: [false; 2],
         }
     }
 
@@ -824,7 +907,8 @@ impl<Id: Copy + Eq + core::hash::Hash, L: Layout> Receiver<Id, L> {
     }
 
     /// Writes the rest of the message `cursor` is part way through, and nothing more: see
-    /// [`universal_receiver::Receiver::finish_message`].
+    /// [`universal_receiver::Receiver::finish_message`]. Over MIDI 1.0, a walk stopped in a
+    /// Pitch Bend Sensitivity also lets the parameter's selection go here.
     ///
     /// Call it before you drop a cursor, whose walk you will not finish.
     ///
@@ -836,11 +920,24 @@ impl<Id: Copy + Eq + core::hash::Hash, L: Layout> Receiver<Id, L> {
         &self,
         record: &mut R,
         cursor: &mut ChaseCursor,
-        emit: impl FnMut(Ump) -> ControlFlow<()>,
+        mut emit: impl FnMut(Ump) -> ControlFlow<()>,
     ) -> Result<ControlFlow<()>, universal_receiver::CapacityMismatch> {
         // The walk under this one is on the Group of this one.
         let group = cursor.group.unwrap_or(self.group);
         cursor.walk = cursor.walk.with_group(group);
+        let flow = self
+            .general_midi
+            .finish_message(record, &mut cursor.walk, &mut emit)?;
+        // An odd place of this stage follows a sensitivity: the selection it left.
+        if flow.is_break() || cursor.stage != Stage::Sensitivities || cursor.place.is_multiple_of(2)
+        {
+            return Ok(flow);
+        }
+        let channel = u8::try_from(cursor.place / 2)
+            .ok()
+            .and_then(MidiChannel::new);
+        cursor.walk.sending = channel.map(|channel| Sending::Deselect { channel, part: 0 });
+        cursor.place += 1;
         self.general_midi
             .finish_message(record, &mut cursor.walk, emit)
     }

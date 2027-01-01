@@ -786,6 +786,42 @@ impl Checkpoint {
         self.record.receive(channel, message, 0, |_| None);
     }
 
+    /// Forgets what the target's `channel` was told
+    /// ([`Receiver::forget_channel`]): for a channel that changed with no message to show it, as
+    /// by hand at the instrument. The whole record is from then on one of an unknown start.
+    ///
+    /// # Examples
+    ///
+    /// The next chase writes the bend again:
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// # use core::ops::ControlFlow;
+    /// # use tutti_midi_receiver::ChannelSettings;
+    /// # use tutti_midi_receiver::midi1::{MidiChannel, receiver as midi1};
+    /// # use tutti_midi_receiver::{ChaseCursor, Checkpoint, Config, Receiver};
+    /// # use tutti_ump::Group;
+    /// # use tutti_ump::midi2::{BendValue, ChannelVoice};
+    /// # let notes = midi1::Config::new(NonZeroUsize::new(16).unwrap());
+    /// # let config = Config::new(notes, ChannelSettings::DEFAULT);
+    /// let mut source = Receiver::<u32>::new(Group::MIN, config);
+    /// let bend = ChannelVoice::PitchBend(BendValue::MAX);
+    /// source.receive(MidiChannel::MIN, bend, 1, |_| None);
+    /// let mut sent = Checkpoint::new(config);
+    /// sent.record_sent(MidiChannel::MIN, bend);
+    /// sent.forget_channel(MidiChannel::MIN);
+    /// let mut packets = 0;
+    /// source.chase_paced(&mut sent, &mut ChaseCursor::default(), |_| {
+    ///     packets += 1;
+    ///     ControlFlow::Continue(())
+    /// })?;
+    /// assert_eq!(packets, 1);
+    /// # Ok::<(), tutti_midi_receiver::CapacityMismatch>(())
+    /// ```
+    pub fn forget_channel(&mut self, channel: MidiChannel) {
+        self.record.forget_channel(channel);
+    }
+
     /// Sets the Reset All Controllers lists of the target's `channel`, as
     /// [`Receiver::set_reset_lists`] does.
     ///
@@ -2908,6 +2944,36 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
         self.send_per_note_sensitivity(channel);
         self.report_if_moved(channel, pitch);
         self.follow_channel(channel);
+    }
+
+    /// Forgets what `channel` was told.
+    ///
+    /// It is for a receiver that keeps a record of a target whose channel may have changed with
+    /// no message to show it. A [paced chase](Self::chase_paced) against it then writes all the
+    /// source was told on `channel`, also what the record had already. The channel's settings
+    /// stay as the record has them; its parameter values and per-note values are dropped, since
+    /// nothing marks them.
+    ///
+    /// The whole receiver, and not only `channel`, is from then on one that an instrument with an
+    /// unknown start made ([`has_unknown_start`](Self::has_unknown_start)).
+    ///
+    /// # Examples
+    ///
+    /// See the example on [`Checkpoint::forget_channel`].
+    pub fn forget_channel(&mut self, channel: MidiChannel) {
+        let index = channel.index();
+        self.moved[index] = ItemSet::EMPTY;
+        self.stated[index] = ItemSet::EMPTY;
+        let start = *self.start(channel);
+        self.channels[index].forget_told(&start);
+        for owner in Parameter::owners(index) {
+            self.parameters.clear(owner);
+        }
+        self.output.per_note.clear_channel(Address {
+            group: self.group,
+            channel,
+        });
+        self.is_start_unknown = true;
     }
 
     /// Resets the settings of `channel` as Reset All Controllers does (RP-015), but leaves the

@@ -169,6 +169,7 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
         if !self.keyed.contains(message.channel) {
             return;
         }
+        self.told.unsure_keys[message.channel.index()].remove(message.key);
         let owner = owner(message.channel, message.key);
         for control in message.controls() {
             let id = u16::from(control.controller.get());

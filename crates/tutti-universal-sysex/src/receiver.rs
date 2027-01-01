@@ -307,6 +307,13 @@ struct Told {
     channel_pressure: Set<MidiChannel>,
     /// The channels whose routing of Polyphonic Key Pressure was given.
     poly_pressure: Set<MidiChannel>,
+    /// The channels whose routed controller a message moved.
+    position: Set<MidiChannel>,
+    /// What a record was made to forget ([`Checkpoint::forget_channel`]) and has not been sent
+    /// since: the routed controller's route and its position, and each key's values. None has a mark of having been told, so these say which is not to be trusted.
+    unsure_routes: Set<MidiChannel>,
+    unsure_positions: Set<MidiChannel>,
+    unsure_keys: [Set<NoteNumber>; 16],
 }
 
 /// How far a key sounds from equal temperament, in the parts the tuning messages move apart.
@@ -648,6 +655,40 @@ impl Checkpoint {
     pub fn record_sent_universal(&mut self, sent: &Addressed) {
         // A dump request's reply is the target's to make.
         let _ = self.record.receive_universal(*sent);
+    }
+
+    /// Forgets what the target's `channel` was told: for a channel that changed with no
+    /// message to show it, as by hand at the instrument, or by a profile turned on. The next chase
+    /// writes all the source was told there, its routings and key values among it
+    /// ([`channel_voice::Receiver::forget_channel`](tutti_midi_receiver::Receiver::forget_channel)).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_midi1::{MidiChannel, receiver as midi1};
+    /// # use tutti_midi_receiver::ChannelSettings;
+    /// # use tutti_midi_receiver as channel_voice;
+    /// # use tutti_universal_sysex::receiver::{Checkpoint, Config};
+    /// # use tutti_universal_sysex::tuning::Capacity;
+    /// # let notes = midi1::Config::new(NonZeroUsize::new(16).unwrap());
+    /// # let channel_voice = channel_voice::Config::new(notes, ChannelSettings::DEFAULT);
+    /// # let config = Config::new(channel_voice, Capacity::DEFAULT);
+    /// let mut sent = Checkpoint::new(config);
+    /// sent.forget_channel(MidiChannel::MIN);
+    /// assert!(sent != Checkpoint::new(config));
+    /// ```
+    pub fn forget_channel(&mut self, channel: MidiChannel) {
+        let record = &mut *self.record;
+        record.channel_voice.forget_channel(channel);
+        let told = &mut record.told;
+        told.scale_octave.remove(channel);
+        told.channel_pressure.remove(channel);
+        told.poly_pressure.remove(channel);
+        told.position.remove(channel);
+        told.unsure_routes.insert(channel);
+        told.unsure_positions.insert(channel);
+        told.unsure_keys[channel.index()] = (0..=127).filter_map(NoteNumber::new).collect();
     }
 
     /// Sets the Reset All Controllers lists the target's `channel` has of its own, as
@@ -1519,6 +1560,11 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
         // As a new channel: the offsets, which stay, keep what was said of them.
         self.told.channel_pressure.remove(channel);
         self.told.poly_pressure.remove(channel);
+        self.told.position.remove(channel);
+        // And is as a new one says it is.
+        self.told.unsure_routes.remove(channel);
+        self.told.unsure_positions.remove(channel);
+        self.told.unsure_keys[channel.index()] = Set::EMPTY;
         self.routed_pitch[channel.index()] = RoutedPitch::NONE;
         self.clear_keys(channel);
     }
@@ -1596,6 +1642,7 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
         for told in [
             &mut self.told.channel_pressure,
             &mut self.told.poly_pressure,
+            &mut self.told.position,
         ] {
             if told.contains(source) {
                 told.insert(read);

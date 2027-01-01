@@ -629,17 +629,27 @@ fn disagreement(
     None
 }
 
+/// Whether channel `on` of `instrument` starts on bank 0/0.
+pub(crate) fn starts_on_bank_0(instrument: &Instrument, on: u8) -> bool {
+    let universal = instrument.receiver.general_midi().universal_receiver();
+    let start = universal.channel_voice_receiver().start(channel(on));
+    let bank = start.program().and_then(|program| program.bank);
+    bank.is_none_or(|bank| bank.msb.get() == 0 && bank.lsb.get() == 0)
+}
+
 /// Where a target may stand apart from an instrument that played `song`.
-struct Apart {
+pub(crate) struct Apart {
     /// Whether a System Reset, a tuning selected and an MPE Configuration Message that clears
     /// the selection are in the song.
     selection_cleared: bool,
     /// Whether a Program Change follows a Key-Based Instrument Control in the song.
     key_before_program: bool,
+    /// The channels the song selects a parameter on.
+    pub(crate) selects_on: [bool; 16],
 }
 
 impl Apart {
-    fn new(song: &[Step]) -> Self {
+    pub(crate) fn new(song: &[Step]) -> Self {
         let reset = |step: &Step| format!("{:?}", step[0].decode()).contains("RealTime(Reset)");
         let was_reset = song.iter().any(reset);
         let any = |text: &str| {
@@ -654,19 +664,33 @@ impl Apart {
         let key_before_program = song[first_key..]
             .iter()
             .any(|step| short(&step[0]).contains("ProgramChange"));
+        let selects_on = core::array::from_fn(|on| {
+            song.iter().flatten().any(|packet| {
+                let text = short(packet);
+                let selector = [98, 99, 100, 101]
+                    .iter()
+                    .any(|number| text.contains(&format!("controller: ({number}),")));
+                selector && text.contains(&format!("ch({on}) "))
+            })
+        });
         Self {
             selection_cleared,
             key_before_program,
+            selects_on,
         }
     }
 
-    // Three things stay apart, none made by the put-backs:
+    // Five things stay apart, none made by the put-backs:
     // - Which channels are marked as in equal temperament, where no key sounds different for it
     //   (the `sounds` line).
     // - A System Reset, a tuning selected, and an MPE Configuration Message that clears the
     //   selection leave the channel playing program 0 of the other song's tunings in the song,
     //   and in equal temperament after the System On that stands for the System Reset.
     // - A key's controller given before a Program Change does not reach the target.
+    // - A parameter another song left selected on a channel the song selects none on: a chase
+    //   that writes a parameter there ends with none selected.
+    // - A program played on the bank a channel starts on, written out: a chase that sends a
+    //   program again names the bank.
     fn differ(
         &self,
         protocol: Protocol,
@@ -674,8 +698,20 @@ impl Apart {
         played: &Instrument,
         when: &str,
     ) -> Option<String> {
-        let stays_apart = |wants: &str| {
-            wants.contains(" equal ")
+        let stays_apart = |wants: &str, has: &str| {
+            let let_go = |of: &str| {
+                let number = of.split_once(" selected ")?.0.parse::<u8>().ok()?;
+                has.ends_with(" selected None")
+                    .then(|| !self.selects_on[usize::from(number)])
+            };
+            let_go(wants) == Some(true)
+                // Only where 0/0 is the bank the channel starts on.
+                || wants.split_once(" program ").is_some_and(|(number, _)| {
+                    let number = number.parse::<u8>().ok();
+                    number.is_some_and(|number| starts_on_bank_0(played, number))
+                        && has.replace("Some(Bank { msb: U7(0), lsb: U7(0) })", "None") == wants
+                })
+                || wants.contains(" equal ")
                 || self.selection_cleared && wants.contains(" sounds ")
                 || self.key_before_program && wants.contains(" key ")
         };
@@ -683,7 +719,7 @@ impl Apart {
         let lines: Vec<_> = wants
             .iter()
             .zip(&has)
-            .filter(|(wants, has)| wants != has && !stays_apart(wants))
+            .filter(|(wants, has)| wants != has && !stays_apart(wants, has))
             .map(|(wants, has)| format!("played: {wants}\n jumped: {has}"))
             .take(6)
             .collect();
