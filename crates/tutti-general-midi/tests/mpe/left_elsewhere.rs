@@ -630,7 +630,7 @@ fn disagreement(
 }
 
 /// Whether channel `on` of `instrument` starts on bank 0/0.
-fn starts_on_bank_0(instrument: &Instrument, on: u8) -> bool {
+pub(crate) fn starts_on_bank_0(instrument: &Instrument, on: u8) -> bool {
     let universal = instrument.receiver.general_midi().universal_receiver();
     let start = universal.channel_voice_receiver().start(channel(on));
     let bank = start.program().and_then(|program| program.bank);
@@ -638,18 +638,18 @@ fn starts_on_bank_0(instrument: &Instrument, on: u8) -> bool {
 }
 
 /// Where a target may stand apart from an instrument that played `song`.
-struct Apart {
+pub(crate) struct Apart {
     /// Whether a System Reset, a tuning selected and an MPE Configuration Message that clears
     /// the selection are in the song.
     selection_cleared: bool,
     /// Whether a Program Change follows a Key-Based Instrument Control in the song.
     key_before_program: bool,
     /// The channels the song selects a parameter on.
-    selects_on: [bool; 16],
+    pub(crate) selects_on: [bool; 16],
 }
 
 impl Apart {
-    fn new(song: &[Step]) -> Self {
+    pub(crate) fn new(song: &[Step]) -> Self {
         let reset = |step: &Step| format!("{:?}", step[0].decode()).contains("RealTime(Reset)");
         let was_reset = song.iter().any(reset);
         let any = |text: &str| {

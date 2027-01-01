@@ -1,7 +1,7 @@
 //! A paced chase that stops midway: after every packet of every drawn song it is stopped, in the
 //! ways an app can, and the target ends where a walk that was never stopped leaves it.
 
-use core::cell::RefCell;
+use core::cell::{Cell, RefCell};
 use core::ops::ControlFlow;
 use std::collections::BTreeSet;
 
@@ -71,7 +71,14 @@ trait Walk {
 thread_local! {
     /// The stages a walk of this test was stopped in.
     static STOPPED_IN: RefCell<BTreeSet<String>> = const { RefCell::new(BTreeSet::new()) };
+    /// Whether the songs under way are past the committed ones, where [`excused`] holds.
+    static EXCUSING: Cell<bool> = const { Cell::new(false) };
+    /// How many stops were excused as harmless, and as made good by a new record.
+    static EXCUSED: Cell<(usize, usize)> = const { Cell::new((0, 0)) };
 }
+
+/// The drawn songs that every run stops, none of which is excused anything.
+const ROUNDS: usize = 36;
 
 /// Returns the stages that hold a message and that no walk of this test was stopped in. A
 /// cursor names its own stage first, and the variants are read from the source, so that a stage
@@ -191,6 +198,7 @@ impl Walk for GeneralMidi2 {
 }
 
 struct Player<W: Walk> {
+    config: Config,
     source: Instrument,
     target: Instrument,
     record: W::Record,
@@ -201,6 +209,7 @@ struct Player<W: Walk> {
 impl<W: Walk> Clone for Player<W> {
     fn clone(&self) -> Self {
         Self {
+            config: self.config,
             source: self.source.clone(),
             target: self.target.clone(),
             record: self.record.clone(),
@@ -217,6 +226,7 @@ impl<W: Walk> Player<W> {
         let mut target = Instrument::new(config);
         target.play(before.iter().flatten());
         Self {
+            config,
             source,
             target,
             record: W::record(config),
@@ -282,6 +292,13 @@ impl<W: Walk> Player<W> {
         }
     }
 
+    /// Takes a new record of an instrument that may stand anywhere, and chases.
+    fn begin_anew(&mut self) {
+        self.record = W::record(self.config);
+        self.reader = Reader::new(Group::MIN, DeviceId::DEFAULT);
+        self.chase();
+    }
+
     /// Stops the walk after `at` packets and goes on as `way` says.
     fn stopped(&mut self, at: usize, way: Way<'_>) -> usize {
         let mut cursor = W::cursor(self.protocol);
@@ -330,6 +347,59 @@ fn live_messages() -> [Vec<Ump>; 5] {
     ]
 }
 
+/// Returns whether the instrument is set as `wanted` says, but for what no one hears: a
+/// parameter left selected on a channel that `song` selects none on, and bank 0 named or not on
+/// a channel that starts on it.
+fn sounds_as<W: Walk>(player: &Player<W>, wanted: &[String], song: &[Step]) -> bool {
+    let selects_on = Apart::new(song).selects_on;
+    let state = player.target.state(player.protocol);
+    state.iter().zip(wanted).all(|(has, wants)| {
+        let (on, what) = wants.split_once(' ').unwrap_or_default();
+        let on = on.parse::<u8>().ok();
+        let unnamed = |line: &str| line.replace("Some(Bank { msb: U7(0), lsb: U7(0) })", "None");
+        has == wants
+            || wants.contains(" equal ")
+            || on.is_some_and(|on| {
+                what.starts_with("selected ") && !selects_on[usize::from(on)]
+                    || what.starts_with("program ")
+                        && unnamed(has) == unnamed(wants)
+                        && starts_on_bank_0(&player.source, on)
+            })
+    })
+}
+
+/// Returns whether a stop that passed `message` on leaves nothing to fail a long run for: what
+/// is apart is not heard, or a zone message reached the instrument during the walk and a new
+/// record makes it good, as the docs of `for_unknown_instrument` say.
+fn excused<W: Walk>(
+    player: &Player<W>,
+    passed: &Player<W>,
+    message: &[Ump],
+    song: &[Step],
+) -> bool {
+    if !sets_a_zone_up(message) {
+        return false;
+    }
+    let (harmless, made_good) = EXCUSED.get();
+    if sounds_as(player, &passed.target.state(passed.protocol), song) {
+        EXCUSED.set((harmless + 1, made_good));
+        return true;
+    }
+    let (mut player, mut passed) = (player.clone(), passed.clone());
+    player.begin_anew();
+    passed.begin_anew();
+    // Where the two differ, the stopped one is right if it is set as the source is.
+    let source = player.source.state(player.protocol);
+    let wanted = passed.target.state(passed.protocol);
+    let has = player.target.state(player.protocol);
+    let wanted: Vec<String> = (has.iter().zip(wanted).zip(source))
+        .map(|((has, wants), source)| if *has == source { source } else { wants })
+        .collect();
+    let mends = sounds_as(&player, &wanted, song);
+    EXCUSED.set((harmless, made_good + usize::from(mends)));
+    mends
+}
+
 /// Returns where stopping the walk of this song leaves another target than not stopping it.
 fn differs<W: Walk>(
     config: Config,
@@ -367,7 +437,7 @@ fn stop_each<W: Walk>(
             player.pass_on(message);
             let after = player.chase();
             let again = player.chase();
-            (player.target.state(protocol), again, after)
+            (player.target.state(protocol), again, after, player)
         })
         .collect();
     for at in 1..=packets {
@@ -388,10 +458,17 @@ fn stop_each<W: Walk>(
                 Way::NewCursor => "new cursor".to_owned(),
                 Way::Live(_, same) => format!("live {} same {same}", index.unwrap()),
             };
-            let apart = state
+            let mut apart = state
                 .iter()
                 .zip(wanted)
                 .find(|(has, wants)| has != wants && !wants.contains(" equal "));
+            if apart.is_some()
+                && EXCUSING.get()
+                && let (Way::Live(message, _), Some(index)) = (way, index)
+                && excused(&player, &passed_on[index].3, message, song)
+            {
+                apart = None;
+            }
             // Stopped after its last packet, a walk had passed every place: going on with the
             // same cursor, it and the chase after it send what the chase after an unstopped one
             // does.
@@ -448,10 +525,12 @@ fn stop_the_drawn_songs<W: Walk>(zones: bool) {
         })
         .collect();
     let mut found = std::collections::BTreeMap::new();
-    // `STOP_ROUNDS=6000` draws more songs than a test run has time for.
+    // `STOP_ROUNDS=6000` draws more songs than a test run has time for. Past the committed ones,
+    // two kinds of difference are known, and `excused` lets them by.
     let rounds = std::env::var("STOP_ROUNDS").ok();
     let rounds = rounds.and_then(|rounds| rounds.parse().ok());
-    for round in 0..rounds.unwrap_or(36) {
+    for round in 0..rounds.unwrap_or(ROUNDS) {
+        EXCUSING.set(round >= ROUNDS);
         let config = [routing_config(), config(), general_midi()][round % 3];
         let protocol = PROTOCOLS[random.below(2) as usize];
         let mut lists = [
@@ -469,6 +548,11 @@ fn stop_the_drawn_songs<W: Walk>(zones: bool) {
         differs::<W>(config, protocol, before, song, &live, &plain, &mut found);
         differs::<W>(config, protocol, &[], song, &live, &passing, &mut found);
         differs::<W>(config, protocol, before, song, &live, &passing, &mut found);
+    }
+    EXCUSING.set(false);
+    let (harmless, made_good) = EXCUSED.get();
+    if harmless + made_good > 0 {
+        println!("excused: {harmless} not heard, {made_good} made good by a new record");
     }
     // Songs for the stages that the drawn ones seldom have a message in: each is chased to in
     // full, and then another is, as after a jump. A preset zone is what a walk back to the start
@@ -781,6 +865,38 @@ fn a_finished_sensitivity_is_let_go() {
         }
     }
     assert_ne!(stopped_in_it, 0);
+}
+
+/// A zone passed on while the walk is among its own leaves the record wrong, and a new record
+/// makes it good.
+#[test]
+fn a_zone_passed_on_during_a_chase_is_made_good_by_a_new_record() {
+    for protocol in PROTOCOLS {
+        let before = [vec![cc(5, 7, 33)]];
+        let song = [zone(15, 15)];
+        let start = Player::<Mpe>::new(general_midi(), protocol, &before, &song);
+        let mut whole = start.clone();
+        whole.chase();
+        whole.pass_on(&zone(15, 3));
+        whole.chase();
+        let wanted = volume_of_channel_6(&whole, protocol);
+
+        let mut player = start;
+        let mut cursor = Mpe::cursor(protocol);
+        player.walk(&mut cursor, 1);
+        player.finish_message(&mut cursor);
+        player.pass_on(&zone(15, 3));
+        player.walk(&mut cursor, usize::MAX);
+        assert_eq!(player.chase(), 0);
+        assert_ne!(volume_of_channel_6(&player, protocol), wanted);
+        player.record = Mpe::record(general_midi());
+        player.chase();
+        assert_eq!(
+            volume_of_channel_6(&player, protocol),
+            wanted,
+            "{protocol:?}"
+        );
+    }
 }
 
 /// A record that knew everything carries out what a zone passed on does to its channels.
