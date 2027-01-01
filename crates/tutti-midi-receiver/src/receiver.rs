@@ -579,6 +579,11 @@ impl Checkpoint {
     /// with [`set_reset_lists`](Self::set_reset_lists), which no message changes, stay, and so
     /// does the count of [`losses`](Self::losses).
     ///
+    /// What [`set_start`](Self::set_start) said is lost with it: say it again afterwards.
+    ///
+    /// For a target that others have sent to since, which may stand anywhere, call
+    /// [`forget_instrument`](Self::forget_instrument) in its place.
+    ///
     /// # Examples
     ///
     /// ```
@@ -618,6 +623,8 @@ impl Checkpoint {
     /// What the record held of the target is gone, so a
     /// [chase to the start](Receiver::chase_to_start_paced) has nothing of it to return. Where
     /// only one channel changed, [`forget_channel`](Self::forget_channel) keeps the rest.
+    ///
+    /// What [`set_start`](Self::set_start) said is lost with it: say it again afterwards.
     ///
     /// # Examples
     ///
@@ -1183,7 +1190,10 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
 
     /// Whether this is the record of an instrument that may stand anywhere, as
     /// [`Checkpoint::for_unknown_instrument`] makes it: a layer above, which reads the record as
-    /// a receiver, chases its own state by the same rule. A receiver of your own is none.
+    /// a receiver, chases its own state by the same rule. A [`Receiver`] is one once
+    /// [`forget_channel`](Self::forget_channel) or
+    /// [`forget_instrument`](Self::forget_instrument) was called on it, and stays one over
+    /// [`reset`](Self::reset).
     #[must_use]
     pub const fn has_unknown_start(&self) -> bool {
         self.is_start_unknown
@@ -3698,6 +3708,8 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
     }
 
     /// Returns to the state [`new`](Self::new) gave, keeping [`losses`](Self::losses).
+    /// For a target that others have sent to since, which may stand anywhere, call
+    /// [`forget_instrument`](Self::forget_instrument) in its place.
     pub fn reset(&mut self) {
         // Every field is named, so that a new one does not compile until it is placed here.
         let Self {
@@ -3757,6 +3769,8 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
     /// ([`has_unknown_start`](Self::has_unknown_start)). It allocates nothing.
     ///
     /// See [`Checkpoint::forget_instrument`].
+    ///
+    /// What [`set_start`](Self::set_start) said is lost with it: say it again afterwards.
     ///
     /// # Examples
     ///

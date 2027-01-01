@@ -3,8 +3,10 @@
 
 use assert_no_alloc::assert_no_alloc;
 use tutti_general_midi::slot_path;
+use tutti_midi_receiver::{Reset, ResetList, ResetLists, ResetValues, Unlisted};
 use tutti_midi1::channel_voice::Message as Midi1;
-use tutti_ump::Ump;
+use tutti_midi1::parameter_number::Nrpn;
+use tutti_ump::{Message, Ump};
 use tutti_universal_sysex::controller_destination_setting::ControlSource;
 use tutti_universal_sysex::receiver::CapacityMismatch;
 use tutti_universal_sysex::tuning::Count;
@@ -349,4 +351,59 @@ fn a_record_that_forgot_the_instrument_is_sent_what_a_new_one_is() {
             );
         }
     }
+}
+
+/// What the target does on a Reset All Controllers, and what the record lost, are nothing it was
+/// sent.
+#[test]
+fn a_record_that_forgot_the_instrument_keeps_its_reset_lists_and_losses() {
+    static KEEPS_MODULATION: ResetList = ResetList {
+        controllers: &[(ControllerNumber::MODULATION_WHEEL, Reset::Keep)],
+        parameters: &[],
+        settings: &[],
+        unlisted: Unlisted::Rp015,
+        values: ResetValues::Any,
+    };
+    let mut lists = ResetLists::NONE;
+    lists.push(&KEEPS_MODULATION).unwrap();
+    let config = config().with_nrpn();
+    let mut record = tutti_general_midi::receiver::Checkpoint::new(config);
+    record.set_reset_lists(channel(0), lists).unwrap();
+    // More parameters than a receiver has room for.
+    for bank in 0..32 {
+        for index in 0..128 {
+            let parameter = ChannelVoice::AssignableController {
+                controller: Nrpn::new(u7(bank), u7(index)),
+                value: ControlValue::MAX,
+            };
+            record.record_sent(channel(0), parameter);
+        }
+    }
+    let lost = record.losses();
+    assert_ne!(lost, Losses::ZERO);
+
+    assert_no_alloc(|| record.forget_instrument());
+    assert_eq!(record.losses(), lost);
+
+    // The list keeps the Modulation Wheel over a Reset All Controllers, so a chase to a record
+    // that was sent both has it still to write only if the list is gone.
+    let modulation = ChannelVoice::control_change(
+        ControllerNumber::MODULATION_WHEEL,
+        ControlValue::new(0xC800_0000),
+    );
+    let reset =
+        ChannelVoice::control_change(ControllerNumber::RESET_ALL_CONTROLLERS, ControlValue::MIN);
+    record.record_sent(channel(0), modulation);
+    record.record_sent(channel(0), reset);
+    let mut source = Receiver::<u32>::new(Group::MIN, config);
+    source.receive(channel(0), modulation, 0, |_| None);
+    let written = chases(&source, record, Protocol::Midi2);
+    let modulation = Ump::from(Message::midi2(
+        tutti_ump::Address {
+            group: Group::MIN,
+            channel: channel(0),
+        },
+        modulation,
+    ));
+    assert!(!written[0].contains(&modulation), "{written:?}");
 }

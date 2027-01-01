@@ -133,8 +133,8 @@ impl<L: Layout> Checkpoint<L> {
     /// A zone's Configuration Message that reaches the instrument while a chase is being sent,
     /// between two calls of one paced walk, can leave the record wrong: it takes the instrument
     /// to have what the walk had yet to send, and no later chase sends it. Call
-    /// [`forget_instrument`](Self::forget_instrument) then, and the next chase sends all the
-    /// source was told.
+    /// [`forget_instrument`](Self::forget_instrument) then, and with a new [`ChaseCursor`] the
+    /// next chase sends all the source was told.
     ///
     /// A player that takes [`new`](Self::new) in its place gets no error and no count: its chase
     /// can leave out what was told at a start value.
@@ -165,6 +165,9 @@ impl<L: Layout> Checkpoint<L> {
 
     /// Makes this record that of a fresh target again, in place: it allocates nothing
     /// ([`general_midi::Checkpoint::reset`]).
+    ///
+    /// For a target that others have sent to since, which may stand anywhere, call
+    /// [`forget_instrument`](Self::forget_instrument) in its place.
     ///
     /// # Examples
     ///
@@ -202,10 +205,11 @@ impl<L: Layout> Checkpoint<L> {
     /// allocates nothing.
     ///
     /// The configuration, the layout of
-    /// [`with_initialized_layout`](Self::with_initialized_layout), the Reset All Controllers
-    /// lists and the losses stay. [`reset`](Self::reset) is for a target that was itself reset:
+    /// [`with_initialized_layout`](Self::with_initialized_layout) and the losses stay. [`reset`](Self::reset) is for a target that was itself reset:
     /// it keeps how many messages that put values back the target was sent, and this forgets
-    /// that. Begin a new [`ChaseCursor`] for the next chase.
+    /// that. Begin a new [`ChaseCursor`] for the next chase, and a new
+    /// [`universal::Reader`] for what you send: a
+    /// System Exclusive message open in the old one would go on into the forgotten record.
     ///
     /// What the record held of the target is gone, so a chase to the start has nothing of it to
     /// return. Where only one channel changed, [`forget_channel`](Self::forget_channel) keeps

@@ -452,6 +452,11 @@ impl Checkpoint {
     /// in the room it already has. It does not allocate. The Reset All Controllers lists set
     /// with [`set_reset_lists`](Self::set_reset_lists), which no message changes, stay.
     ///
+    /// What [`set_start`](Self::set_start) said is lost with it: say it again afterwards.
+    ///
+    /// For a target that others have sent to since, which may stand anywhere, call
+    /// [`forget_instrument`](Self::forget_instrument) in its place.
+    ///
     /// # Examples
     ///
     /// ```
@@ -572,12 +577,16 @@ impl Checkpoint {
     ///
     /// The configuration, the Reset All Controllers lists and the losses stay, as
     /// [`reset`](Self::reset) keeps them. Unlike `reset`, it also forgets how many messages
-    /// that put values back the target was sent, so those are sent again. Begin a new
-    /// [`ChaseCursor`] for the next chase.
+    /// that put values back the target was sent, so those are sent again. Begin
+    /// a new [`ChaseCursor`] for the next chase, and a new
+    /// [`universal::Reader`] for what you send: a System Exclusive
+    /// message open in the old one would go on into the forgotten record.
     ///
     /// What the record held of the target is gone, so a chase to the start has nothing of it to
     /// return. Where only one channel changed, [`forget_channel`](Self::forget_channel) keeps
     /// the rest.
+    ///
+    /// What [`set_start`](Self::set_start) said is lost with it: say it again afterwards.
     ///
     /// # Examples
     ///
