@@ -130,6 +130,11 @@ impl<L: Layout> Checkpoint<L> {
     /// program 0 as the instrument has it, the target is left in equal temperament, because the
     /// walk sends neither a System Reset nor a selection the source no longer has.
     ///
+    /// A zone's Configuration Message that reaches the instrument while a chase is being sent,
+    /// between two calls of one paced walk, can leave the record wrong: it takes the instrument
+    /// to have what the walk had yet to send, and no later chase sends it. Begin a new record
+    /// with this then, and the next chase sends all the source was told.
+    ///
     /// A player that takes [`new`](Self::new) in its place gets no error and no count: its chase
     /// can leave out what was told at a start value.
     #[must_use]
@@ -196,7 +201,7 @@ impl<L: Layout> Checkpoint<L> {
     /// [forgets](Self::forget_channel) what a message may have changed there:
     ///
     /// - every channel, at the first Configuration Message of each zone, which resets the
-    ///   channels it moves;
+    ///   channels it moves, so the next chase writes again all the source was told;
     /// - every other channel, at a Reset All Controllers on channel 1 or 16 while that zone has
     ///   had no Configuration Message, which a zone's Manager Channel passes to its members.
     pub fn record_sent(&mut self, channel: MidiChannel, message: ChannelVoice) {
@@ -233,10 +238,19 @@ impl<L: Layout> Checkpoint<L> {
         }
     }
 
-    /// Forgets what the target's `channel` was told, and keeps what it holds and the zones: for
-    /// a channel that changed with no message to show it, as by hand at the instrument, or by a
-    /// profile turned on. The next chase writes all the source was told there
+    /// Forgets what the target's `channel` was told, and keeps the zones: for a channel that
+    /// changed with no message to show it, as by hand at the instrument, or by a profile turned
+    /// on. The next chase writes all the source was told there
     /// ([`general_midi::Checkpoint::forget_channel`]).
+    ///
+    /// The whole record, and not only `channel`, is from then on one of an unknown start. So it
+    /// also forgets as [`record_sent`](Self::record_sent) says a record of an instrument that
+    /// may stand anywhere does: after a Reset All Controllers on channel 1 or 16 with that zone
+    /// not set up, the next chase sends again what the other channels were told.
+    ///
+    /// It does not make good a zone message that reached the target while a chase was being
+    /// sent: begin a new record for that
+    /// ([`for_unknown_instrument`](Self::for_unknown_instrument)).
     ///
     /// # Examples
     ///

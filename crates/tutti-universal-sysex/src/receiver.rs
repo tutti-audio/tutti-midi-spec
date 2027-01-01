@@ -657,10 +657,9 @@ impl Checkpoint {
         let _ = self.record.receive_universal(*sent);
     }
 
-    /// Forgets what the target's `channel` was told, and keeps what it holds: for a channel
-    /// that changed with no message to show it, as by hand at the instrument, or by a profile
-    /// turned on. The next chase writes all the source was told there, its routings and key
-    /// values among it
+    /// Forgets what the target's `channel` was told: for a channel that changed with no
+    /// message to show it, as by hand at the instrument, or by a profile turned on. The next chase
+    /// writes all the source was told there, its routings and key values among it
     /// ([`channel_voice::Receiver::forget_channel`](tutti_midi_receiver::Receiver::forget_channel)).
     ///
     /// # Examples

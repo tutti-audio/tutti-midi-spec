@@ -1584,9 +1584,9 @@ impl Checkpoint {
         self.universal.translate(channel, message)
     }
 
-    /// Forgets what the target's `channel` was told, and keeps what it holds: for a channel
-    /// that changed with no message to show it, as by hand at the instrument, or by a profile
-    /// turned on. The next chase writes all the source was told there
+    /// Forgets what the target's `channel` was told: for a channel that changed with no
+    /// message to show it, as by hand at the instrument, or by a profile turned on. The next chase
+    /// writes all the source was told there
     /// ([`universal_receiver::Checkpoint::forget_channel`]).
     ///
     /// # Examples

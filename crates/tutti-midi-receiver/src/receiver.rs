@@ -786,9 +786,9 @@ impl Checkpoint {
         self.record.receive(channel, message, 0, |_| None);
     }
 
-    /// Forgets what the target's `channel` was told, and keeps what it holds
+    /// Forgets what the target's `channel` was told
     /// ([`Receiver::forget_channel`]): for a channel that changed with no message to show it, as
-    /// by hand at the instrument.
+    /// by hand at the instrument. The whole record is from then on one of an unknown start.
     ///
     /// # Examples
     ///
@@ -2946,14 +2946,16 @@ impl<Id: Copy + Eq + core::hash::Hash> Receiver<Id> {
         self.follow_channel(channel);
     }
 
-    /// Forgets what `channel` was told, and keeps what it holds.
+    /// Forgets what `channel` was told.
     ///
     /// It is for a receiver that keeps a record of a target whose channel may have changed with
-    /// no message to show it. From then on the receiver is one that an instrument with an unknown
-    /// start made ([`has_unknown_start`](Self::has_unknown_start)), so a
-    /// [paced chase](Self::chase_paced) against it writes all the source was told on `channel`,
-    /// also what the record holds already. The parameter values and per-note values of the
-    /// channel are dropped, since nothing marks them.
+    /// no message to show it. A [paced chase](Self::chase_paced) against it then writes all the
+    /// source was told on `channel`, also what the record had already. The channel's settings
+    /// stay as the record has them; its parameter values and per-note values are dropped, since
+    /// nothing marks them.
+    ///
+    /// The whole receiver, and not only `channel`, is from then on one that an instrument with an
+    /// unknown start made ([`has_unknown_start`](Self::has_unknown_start)).
     ///
     /// # Examples
     ///
