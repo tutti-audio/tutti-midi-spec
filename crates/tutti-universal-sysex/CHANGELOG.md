@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `receiver::Checkpoint::forget_instrument` forgets all the target was sent, its Master settings among it: the next chase writes all the source was told.
 - A chase writes what a routed controller had on its own job ahead of its Controller Destination Setting, where the target does not route it yet; before, the target kept its own value.
 - `receiver::Checkpoint::for_unknown_instrument` makes the record of an instrument that another song may have left anywhere. A chase to it also writes the Master settings the source was told at the value they start with: volume and balance for each of the two device IDs, fine and coarse tuning. `new` in its place gives no error and no count. It writes the tunings, Scale/Octave Tunings, pressure routings and DLS messages the source was told, and sends a DLS On, which puts the channels back, again where the record was sent fewer of them (`chase_put_backs_paced` writes only that and the channels' own). `Receiver::count_put_back` and `set_put_backs` are for a layer over this one. `chase_messages` grows.
 - `Recipient` is `Serialize` and `Deserialize` with the `serde` feature.

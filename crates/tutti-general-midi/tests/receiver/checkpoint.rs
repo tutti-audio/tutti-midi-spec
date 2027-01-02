@@ -3,8 +3,10 @@
 
 use assert_no_alloc::assert_no_alloc;
 use tutti_general_midi::slot_path;
+use tutti_midi_receiver::{Reset, ResetList, ResetLists, ResetValues, Unlisted};
 use tutti_midi1::channel_voice::Message as Midi1;
-use tutti_ump::Ump;
+use tutti_midi1::parameter_number::Nrpn;
+use tutti_ump::{Message, Ump};
 use tutti_universal_sysex::controller_destination_setting::ControlSource;
 use tutti_universal_sysex::receiver::CapacityMismatch;
 use tutti_universal_sysex::tuning::Count;
@@ -14,6 +16,10 @@ use super::effects::global_parameters;
 use super::keys::key_message;
 use super::*;
 use tutti_general_midi::receiver::Changes;
+use tutti_general_midi::receiver::ChaseCursor;
+use tutti_ump::stream::Protocol;
+use tutti_universal_sysex::Addressed;
+use tutti_universal_sysex::Recipient;
 
 /// What a stream does to a receiver.
 #[derive(Clone, Debug)]
@@ -274,4 +280,130 @@ fn a_checkpoint_of_another_capacity_is_refused() {
         })
     );
     assert_eq!(told(&rig.receiver), before);
+}
+
+/// What `source` writes to `record`, and what it writes when asked again.
+fn chases(
+    source: &Receiver<u32>,
+    mut record: tutti_general_midi::receiver::Checkpoint,
+    protocol: Protocol,
+) -> [Vec<Ump>; 2] {
+    [(), ()].map(|()| {
+        let mut packets = Vec::new();
+        let _ = source
+            .chase_paced(&mut record, &mut ChaseCursor::new(protocol), |packet| {
+                packets.push(packet);
+                core::ops::ControlFlow::Continue(())
+            })
+            .expect("the same capacity");
+        packets
+    })
+}
+
+/// A record of a target that was sent `steps`.
+fn sent_record(steps: &[Step]) -> tutti_general_midi::receiver::Checkpoint {
+    let mut record = tutti_general_midi::receiver::Checkpoint::new(config());
+    for step in steps {
+        match step.clone() {
+            Step::Voice(on, message) => record.record_sent(channel(on), message),
+            Step::Midi1(on, message) => {
+                if let Some(voice) = record.translate(channel(on), message) {
+                    record.record_sent(channel(on), voice);
+                }
+            }
+            Step::Universal(message) => record.record_sent_universal(&Addressed {
+                device_id: ALL,
+                message: *message,
+            }),
+            Step::Own(message) => record.record_sent_universal(&Addressed {
+                device_id: Recipient::Device(DeviceId::DEFAULT),
+                message: *message,
+            }),
+        }
+    }
+    record
+}
+
+#[test]
+fn a_record_that_forgot_the_instrument_is_sent_what_a_new_one_is() {
+    let new = || tutti_general_midi::receiver::Checkpoint::for_unknown_instrument(config());
+    for seed in 0..200 {
+        let source = after(&stream(seed, 300, 40), 0);
+        let mut forgot = sent_record(&stream(seed + 1000, 300, 40));
+        match seed % 3 {
+            0 => {
+                let _ = source
+                    .chase_paced(&mut forgot, &mut ChaseCursor::default(), |_| {
+                        core::ops::ControlFlow::Continue(())
+                    })
+                    .expect("the same capacity");
+            }
+            // A target that was reset, which the record keeps a count of.
+            1 => forgot.reset(),
+            _ => {}
+        }
+        assert_no_alloc(|| forgot.forget_instrument());
+        for protocol in [Protocol::Midi1, Protocol::Midi2] {
+            assert_eq!(
+                chases(&source, forgot.clone(), protocol),
+                chases(&source, new(), protocol),
+                "seed {seed} {protocol:?}"
+            );
+        }
+    }
+}
+
+/// What the target does on a Reset All Controllers, and what the record lost, are nothing it was
+/// sent.
+#[test]
+fn a_record_that_forgot_the_instrument_keeps_its_reset_lists_and_losses() {
+    static KEEPS_MODULATION: ResetList = ResetList {
+        controllers: &[(ControllerNumber::MODULATION_WHEEL, Reset::Keep)],
+        parameters: &[],
+        settings: &[],
+        unlisted: Unlisted::Rp015,
+        values: ResetValues::Any,
+    };
+    let mut lists = ResetLists::NONE;
+    lists.push(&KEEPS_MODULATION).unwrap();
+    let config = config().with_nrpn();
+    let mut record = tutti_general_midi::receiver::Checkpoint::new(config);
+    record.set_reset_lists(channel(0), lists).unwrap();
+    // More parameters than a receiver has room for.
+    for bank in 0..32 {
+        for index in 0..128 {
+            let parameter = ChannelVoice::AssignableController {
+                controller: Nrpn::new(u7(bank), u7(index)),
+                value: ControlValue::MAX,
+            };
+            record.record_sent(channel(0), parameter);
+        }
+    }
+    let lost = record.losses();
+    assert_ne!(lost, Losses::ZERO);
+
+    assert_no_alloc(|| record.forget_instrument());
+    assert_eq!(record.losses(), lost);
+
+    // The list keeps the Modulation Wheel over a Reset All Controllers, so a chase to a record
+    // that was sent both has it still to write only if the list is gone.
+    let modulation = ChannelVoice::control_change(
+        ControllerNumber::MODULATION_WHEEL,
+        ControlValue::new(0xC800_0000),
+    );
+    let reset =
+        ChannelVoice::control_change(ControllerNumber::RESET_ALL_CONTROLLERS, ControlValue::MIN);
+    record.record_sent(channel(0), modulation);
+    record.record_sent(channel(0), reset);
+    let mut source = Receiver::<u32>::new(Group::MIN, config);
+    source.receive(channel(0), modulation, 0, |_| None);
+    let written = chases(&source, record, Protocol::Midi2);
+    let modulation = Ump::from(Message::midi2(
+        tutti_ump::Address {
+            group: Group::MIN,
+            channel: channel(0),
+        },
+        modulation,
+    ));
+    assert!(!written[0].contains(&modulation), "{written:?}");
 }

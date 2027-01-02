@@ -1548,3 +1548,61 @@ fn a_mono_member_told_no_bank_is_sent_none() {
         }
     }
 }
+
+#[test]
+fn a_record_that_forgot_the_instrument_is_sent_what_a_new_one_is() {
+    let lower = Configuration::new(ZoneKind::Lower, MemberCount::new(7).unwrap());
+    let mut random = Random(0x5851_F42D_4C95_7F2D);
+    for round in 0..300 {
+        let config = [routing_config(), config(), general_midi()][round % 3];
+        let layout = [None, Some(Zones::from_zone(lower.into()))][round / 3 % 2];
+        let before = song(&mut random, 40);
+        let played = song(&mut random, 24);
+        let mut source = Instrument::new(config);
+        source.receiver = Receiver::new(Group::MIN, config).with_initialized_layout(layout);
+        source.play(played.iter().flatten());
+        let new = || {
+            let record = <Checkpoint>::for_unknown_instrument(config);
+            record.with_initialized_layout(layout)
+        };
+        let mut forgot = <Checkpoint>::new(config).with_initialized_layout(layout);
+        let mut reader = Reader::new(Group::MIN, DeviceId::DEFAULT);
+        for &packet in before.iter().flatten() {
+            forgot.record_sent_ump(&mut reader, packet);
+        }
+        match round % 4 {
+            0 => {
+                let _ = source
+                    .receiver
+                    .chase_paced(&mut forgot, &mut ChaseCursor::default(), |_| {
+                        core::ops::ControlFlow::Continue(())
+                    })
+                    .unwrap();
+            }
+            1 => forgot.reset(),
+            _ => {}
+        }
+        assert_no_alloc::assert_no_alloc(|| forgot.forget_instrument());
+        for protocol in PROTOCOLS {
+            let chases = |mut record: Checkpoint| {
+                [(), ()].map(|()| {
+                    let mut packets = Vec::new();
+                    let mut cursor = ChaseCursor::new(protocol);
+                    let _ = source
+                        .receiver
+                        .chase_paced(&mut record, &mut cursor, |packet| {
+                            packets.push(packet);
+                            core::ops::ControlFlow::Continue(())
+                        })
+                        .unwrap();
+                    packets
+                })
+            };
+            assert_eq!(
+                chases(forgot.clone()),
+                chases(new()),
+                "round {round} {protocol:?}"
+            );
+        }
+    }
+}

@@ -7,6 +7,11 @@ use tutti_universal_sysex::receiver::CapacityMismatch;
 use tutti_universal_sysex::tuning::Name;
 
 use super::*;
+use tutti_ump::Ump;
+use tutti_ump::stream::Protocol;
+use tutti_universal_sysex::Addressed;
+use tutti_universal_sysex::Recipient;
+use tutti_universal_sysex::receiver::ChaseCursor;
 
 /// What a stream does to a receiver.
 #[derive(Clone, Debug)]
@@ -280,4 +285,76 @@ fn a_clone_keeps_what_is_not_taken() {
     let changes = rig.receiver.take_changes();
     assert!(changes.master && !changes.base.channels.contains(channel(0)));
     assert_eq!(copy.take_changes(), changes);
+}
+
+/// What `source` writes to `record`, and what it writes when asked again.
+fn chases(
+    source: &Rig,
+    mut record: tutti_universal_sysex::receiver::Checkpoint,
+    protocol: Protocol,
+) -> [Vec<Ump>; 2] {
+    [(), ()].map(|()| {
+        let mut packets = Vec::new();
+        let _ = source
+            .receiver
+            .chase_paced(&mut record, &mut ChaseCursor::new(protocol), |packet| {
+                packets.push(packet);
+                core::ops::ControlFlow::Continue(())
+            })
+            .expect("the same capacity");
+        packets
+    })
+}
+
+/// A record of a target that was sent `steps`.
+fn sent_record(steps: &[Step]) -> tutti_universal_sysex::receiver::Checkpoint {
+    let mut record = tutti_universal_sysex::receiver::Checkpoint::new(room());
+    for step in steps {
+        match step {
+            Step::Voice(on, message) => record.record_sent(channel(*on), *message),
+            Step::Universal(message) => record.record_sent_universal(&Addressed {
+                device_id: Recipient::AllCall,
+                message: **message,
+            }),
+            Step::Reset => record.reset(),
+            Step::Name(..) | Step::TunedChannels(_) => {}
+        }
+    }
+    record
+}
+
+#[test]
+fn a_record_that_forgot_the_instrument_is_sent_what_a_new_one_is() {
+    let new = || tutti_universal_sysex::receiver::Checkpoint::for_unknown_instrument(room());
+    for seed in 0..200 {
+        // The streams hold nothing that puts values back, so one Reset All Controllers ends the
+        // source's, and the target was sent two.
+        let reset_all = Step::Voice(
+            0,
+            control_change(ControllerNumber::RESET_ALL_CONTROLLERS, 0),
+        );
+        let mut steps = stream(seed, 300, 40);
+        steps.push(reset_all.clone());
+        let source = after(&steps, 0);
+        let mut steps = stream(seed + 1000, 300, 40);
+        steps.extend([reset_all.clone(), reset_all]);
+        let mut forgot = sent_record(&steps);
+        if seed % 2 == 0 {
+            let _ = source
+                .receiver
+                .chase_paced(&mut forgot, &mut ChaseCursor::default(), |_| {
+                    core::ops::ControlFlow::Continue(())
+                })
+                .expect("the same capacity");
+        }
+        assert_no_alloc(|| forgot.forget_instrument());
+        assert!(forgot == new(), "seed {seed}");
+        for protocol in [Protocol::Midi1, Protocol::Midi2] {
+            assert_eq!(
+                chases(&source, forgot.clone(), protocol),
+                chases(&source, new(), protocol),
+                "seed {seed} {protocol:?}"
+            );
+        }
+    }
 }
